@@ -55,12 +55,12 @@ Note: `GetType()` is available for runtime type inspection.
 Value types (`Int`, `Bool`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any`, implicit boxing occurs:
 
 ```silk
-let x: Int = 42      // Stored as unboxed System.Int32
-let y: Any = 42      // Boxed to System.Object
-let z: Any = x       // Boxing occurs here
+let x: Int = 42        // Stored as unboxed System.Int32
+let y: Any = 42        // Boxed to System.Object
+let z: Any = x         // Boxing occurs here
 
 func Process(value: Any) { ... }
-Process(42)          // Int is boxed when passed
+Process(42)            // Int is boxed when passed
 ```
 
 > **Rule 3.1:** When a value type is used where `Any` is expected, the value is implicitly boxed. This has performance implications for hot paths.
@@ -108,26 +108,47 @@ Silk's primitive types map directly to .NET primitive types:
 
 | Silk Type | .NET Type | Size | Description |
 |-----------|-----------|------|-------------|
-| `Byte` | `System.Byte` | 8 bits | Unsigned integer 0-255 |
-| `Short` | `System.Int16` | 16 bits | Signed integer |
-| `Int` | `System.Int32` | 32 bits | Signed integer |
-| `Long` | `System.Int64` | 64 bits | Signed integer |
+| `Int8` | `System.SByte` | 8 bits | Signed integer -128 to 127 |
+| `Int16` | `System.Int16` | 16 bits | Signed integer |
+| `Int32` | `System.Int32` | 32 bits | Signed integer |
+| `Int64` | `System.Int64` | 64 bits | Signed integer |
+| `UInt8` | `System.Byte` | 8 bits | Unsigned integer 0-255 |
+| `UInt16` | `System.UInt16` | 16 bits | Unsigned integer |
+| `UInt32` | `System.UInt32` | 32 bits | Unsigned integer |
+| `UInt64` | `System.UInt64` | 64 bits | Unsigned integer |
+| `NInt` | `System.IntPtr` | Platform | Platform-sized signed integer |
+| `NUInt` | `System.UIntPtr` | Platform | Platform-sized unsigned integer |
 | `Float` | `System.Single` | 32 bits | IEEE 754 floating-point |
 | `Double` | `System.Double` | 64 bits | IEEE 754 floating-point |
-| `Bool` | `System.Bool` | 1 bit | `true` or `false` |
+| `Bool` | `System.Boolean` | 1 bit | `true` or `false` |
 | `Char` | `System.Char` | 16 bits | Unicode character |
+
+### Type Aliases
+
+For convenience, Silk provides short aliases for common types:
+
+| Alias | Canonical Type |
+|-------|----------------|
+| `Int` | `Int32` |
+| `Long` | `Int64` |
+| `Byte` | `UInt8` |
 
 ### Numeric Types
 
 #### Integer Types
 
 ```silk
-let byte: Byte = 127
-let short: Short = 32767
-let int: Int = 2147483647
-let long: Long = 9223372036854775807L
+let int8: Int8 = 127
+let int16: Int16 = 32767
+let int32: Int32 = 2147483647
+let int64: Int64 = 9223372036854775807L
 
-// Hex and binary literals
+let uint8: UInt8 = 255
+let uint16: UInt16 = 65535
+let uint32: UInt32 = 4294967295
+let uint64: UInt64 = 18446744073709551615
+
+// Hex and binary literals (using aliases)
 let hex: Int = 0xFF
 let binary: Int = 0b1010
 ```
@@ -188,9 +209,11 @@ let multiline: String = """
 When numeric types are mixed in operations, the narrower type is promoted:
 
 ```
-Byte → Short → Int → Long → Float → Double
-                      ↑
-                    Char
+Int8 → Int16 → Int32 → Int64 → Float → Double
+                  ↑
+                Char
+
+UInt8 → UInt16 → UInt32 → UInt64 → Float → Double
 ```
 
 ```silk
@@ -281,8 +304,8 @@ let list = [1, 2, 3] // Inferred as List<Int>
 > **Rule 3.10:** Variables without initializers must have explicit type annotations.
 
 ```silk
-let x: Int  // OK with explicit type, deferred initialization
-x = 42      // Assigned before use
+let x: Int    // OK with explicit type, deferred initialization
+x = 42        // Assigned before use
 ```
 
 ### Function Return Type Inference

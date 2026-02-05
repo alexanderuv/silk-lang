@@ -44,10 +44,16 @@ func Example() {
 
 | Silk Type | .NET Type | C# Type |
 |-----------|-----------|---------|
-| `Byte` | `System.Byte` | `byte` |
-| `Short` | `System.Int16` | `short` |
-| `Int` | `System.Int32` | `int` |
-| `Long` | `System.Int64` | `long` |
+| `Int8` | `System.SByte` | `sbyte` |
+| `Int16` | `System.Int16` | `short` |
+| `Int32` | `System.Int32` | `int` |
+| `Int64` | `System.Int64` | `long` |
+| `UInt8` | `System.Byte` | `byte` |
+| `UInt16` | `System.UInt16` | `ushort` |
+| `UInt32` | `System.UInt32` | `uint` |
+| `UInt64` | `System.UInt64` | `ulong` |
+| `NInt` | `System.IntPtr` | `nint` |
+| `NUInt` | `System.UIntPtr` | `nuint` |
 | `Float` | `System.Single` | `float` |
 | `Double` | `System.Double` | `double` |
 | `Bool` | `System.Boolean` | `bool` |
@@ -56,6 +62,16 @@ func Example() {
 | `Unit` | `System.Void` | `void` |
 | `Any` | `System.Object` | `object` |
 | `Nothing` | (no instances) | - |
+
+### Type Aliases
+
+| Alias | Canonical Type | C# Equivalent |
+|-------|----------------|---------------|
+| `Int` | `Int32` | `int` |
+| `Long` | `Int64` | `long` |
+| `Byte` | `UInt8` | `byte` |
+
+> **Note:** `NInt` and `NUInt` are platform-sized integers (32 bits on 32-bit platforms, 64 bits on 64-bit platforms). Use these for P/Invoke interop with native code.
 
 ### Collection Mappings
 

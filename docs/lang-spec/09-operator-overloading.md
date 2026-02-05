@@ -101,7 +101,7 @@ let discounted = total / 2     // Money(540)
 ```silk
 struct Date(let Days: Int) : Comparable<Date> {
     operator func...(other: Date) = DateRange(self, other)
-    override func CompareTo(other: Date) = Days.CompareTo(other.Days)
+    override func CompareTo(other: Date): Int = Days.CompareTo(other.Days)
 }
 
 let start = Date(1)

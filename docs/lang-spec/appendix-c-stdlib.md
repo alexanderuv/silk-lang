@@ -161,8 +161,8 @@ true.ToString()         // "true"
 ### Parse Functions
 
 ```silk
-func Int.Parse(s: String): Int           // Throws on invalid input
-func Int.TryParse(s: String): Int?       // Returns null on invalid input
+func Int.Parse(s: String): Int         // Throws on invalid input
+func Int.TryParse(s: String): Int?     // Returns null on invalid input
 
 func Long.Parse(s: String): Long
 func Long.TryParse(s: String): Long?
@@ -177,8 +177,8 @@ func Bool.TryParse(s: String): Bool?
 #### Examples
 
 ```silk
-let n = Int.Parse("42")              // 42
-let m = Int.TryParse("abc")          // null
+let n = Int.Parse("42")            // 42
+let m = Int.TryParse("abc")        // null
 let d = Double.Parse("3.14")         // 3.14
 ```
 

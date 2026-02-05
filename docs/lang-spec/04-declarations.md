@@ -134,7 +134,7 @@ Parameters with `let` or `var` become properties:
 ```silk
 class Person(
     let Name: String,        // Read-only property
-    var Age: Int,            // Mutable property
+    var Age: Int,          // Mutable property
     email: String            // Constructor parameter only (not a property)
 )
 ```
@@ -268,7 +268,7 @@ class C : A, B {
 
 ```silk
 object Logger {
-    private var logs = List<String>()
+    private var logs: List<String> = []
 
     mutating func Log(message: String) {
         logs.Add(message)
@@ -433,7 +433,7 @@ func String.AddExclamation(): String = self + "!"
 "Hello".AddExclamation()  // "Hello!"
 
 // Generic extension function
-func <T> List<T>.SecondOrNull(): T? = if (Count >= 2) self[1] else null
+func<T> List<T>.SecondOrNull(): T? = if (Count >= 2) self[1] else null
 
 // Extension on nullable type
 func String?.OrEmpty(): String = self ?? ""
@@ -588,7 +588,7 @@ Increment(ref: x)  // x is now 6
 ```silk
 class Person {
     let Name: String = "Unknown"      // Read-only
-    var Age: Int = 0                  // Mutable
+    var Age: Int = 0                // Mutable
 }
 ```
 
@@ -614,7 +614,7 @@ class Rectangle(let Width: Int, let Height: Int) {
 Properties without backing fields must use `var` (not `let`) because their value is computed dynamically rather than being a constant:
 
 ```silk
-var IsAdult: Boolean
+var IsAdult: Bool
     get() = Age >= 18
 ```
 

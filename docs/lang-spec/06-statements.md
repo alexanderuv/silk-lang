@@ -21,7 +21,7 @@ CreateUser()               // Side-effecting call
 ```silk
 let x = 42                 // Type inferred
 let y: String = "hello"    // Type explicit
-let z: Int                 // Deferred initialization
+let z: Int               // Deferred initialization
 z = Compute()              // Must initialize before use
 ```
 
@@ -36,7 +36,7 @@ z = Compute()              // Must initialize before use
 ```silk
 var count = 0              // Type inferred
 var name: String = ""      // Type explicit
-var result: Int            // Uninitialized
+var result: Int          // Uninitialized
 ```
 
 > **Rule 6.5:** `var` bindings can be reassigned.

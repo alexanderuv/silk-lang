@@ -387,7 +387,7 @@ throw IllegalArgumentException("Invalid value")
 ### Lambda Expressions
 
 ```silk
-{ x: Int -> x * 2 }              // Explicit parameter
+{ x: Int -> x * 2 }            // Explicit parameter
 { x, y -> x + y }                // Multiple parameters
 { it * 2 }                       // Implicit 'it' parameter
 { -> Print("Hello") }          // No parameters (explicit)

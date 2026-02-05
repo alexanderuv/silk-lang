@@ -127,7 +127,7 @@ func Main() {
 ### Milestone 4: Primitive Types & Type Checking
 **Weeks 7-8**
 
-- Types: `Int`, `Long`, `Float`, `Double`, `Boolean`, `Char`, `String`, `Unit`
+- Types: `Int`, `Long`, `Float`, `Double`, `Bool`, `Char`, `String`, `Unit`
 - Type inference for locals
 - Operator type checking
 - Type mapping to .NET types
@@ -348,7 +348,7 @@ interface Producer<out T> {
     func Produce(): T
 }
 
-func<T : Comparable<T>> Max(a: T, b: T): T = if a > b then a else b
+func<T : Comparable<T>> Max(a: T, b: T): T = if (a > b) a else b
 ```
 
 ---

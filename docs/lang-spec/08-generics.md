@@ -30,7 +30,7 @@ interface Container<T> {
 ```silk
 func<T> Identity(value: T): T = value
 
-func<T, R> Transform(value: T, f: (T) -> R): R = f(value)
+func<T, R> Transform(value: T, transform: (T) -> R): R = transform(value)
 ```
 
 ### Multiple Type Parameters
@@ -324,7 +324,7 @@ map["one"] = 1
 let list = [1, 2, 3]
 
 // These work at runtime on .NET:
-Print(list is List<Int>)      // Can check generic type
+Print(list is List<Int>)    // Can check generic type
 Print(list.GetType())         // Generic type info available
 ```
 

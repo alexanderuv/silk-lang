@@ -16,7 +16,7 @@
 ### Week 7: Type System Foundation
 
 - [ ] Expand `TypeSymbol` hierarchy
-  - [ ] `PrimitiveTypeSymbol` (Int, Long, Float, Double, Bool, Char, String, Unit)
+  - [ ] `PrimitiveTypeSymbol` (Int8, Int16, Int32, Int64, UInt8, UInt16, UInt32, UInt64, NInt, NUInt, Float, Double, Bool, Char, String, Unit)
   - [ ] `AnyTypeSymbol` (top type)
   - [ ] `NothingTypeSymbol` (bottom type)
   - [ ] `ErrorTypeSymbol` (for recovery)
@@ -28,16 +28,25 @@
 
 - [ ] Map to .NET types
   - [ ] Create type reference resolution
-  - [ ] Int → System.Int32
-  - [ ] Long → System.Int64
+  - [ ] Int8 → System.SByte
+  - [ ] Int16 → System.Int16
+  - [ ] Int32 → System.Int32
+  - [ ] Int64 → System.Int64
+  - [ ] UInt8 → System.Byte
+  - [ ] UInt16 → System.UInt16
+  - [ ] UInt32 → System.UInt32
+  - [ ] UInt64 → System.UInt64
+  - [ ] NInt → System.IntPtr
+  - [ ] NUInt → System.UIntPtr
   - [ ] Float → System.Single
   - [ ] Double → System.Double
-  - [ ] Bool → System.Bool
+  - [ ] Bool → System.Boolean
   - [ ] Char → System.Char
   - [ ] String → System.String
   - [ ] Unit → System.Void
   - [ ] Any → System.Object
   - [ ] Nothing → (special handling)
+  - [ ] Type aliases: Int → Int32, Long → Int64, Byte → UInt8
 
 - [ ] Implement literal typing
   - [ ] Integer literals → Int (or Long if `L` suffix)
@@ -87,11 +96,12 @@
 ## Type Compatibility Rules
 
 ```
-Int    <: Long  <: Float <: Double  (numeric promotion)
-Char   <: Int   (character to integer)
-T      <: T?    (nullable widening - future)
-Nothing <: T    (bottom type)
-T      <: Any   (top type)
+Int8  <: Int16 <: Int32 <: Int64 <: Float <: Double  (signed numeric promotion)
+UInt8 <: UInt16 <: UInt32 <: UInt64 <: Float <: Double  (unsigned numeric promotion)
+Char  <: Int  (character to integer)
+T     <: T?    (nullable widening - future)
+Nothing <: T   (bottom type)
+T     <: Any   (top type)
 ```
 
 ## Operator Type Rules
@@ -228,14 +238,14 @@ public void Integration_NumericPromotion_EmitsConversion()
 
 Integer addition:
 ```il
-ldloc.0      // load int
-ldloc.1      // load int
-add          // int + int
+ldloc.0      // load int32
+ldloc.1      // load int32
+add          // int32 + int32
 ```
 
 Mixed addition (Int + Double):
 ```il
-ldloc.0      // load int
+ldloc.0      // load int32
 conv.r8      // convert to double
 ldloc.1      // load double
 add          // double + double
