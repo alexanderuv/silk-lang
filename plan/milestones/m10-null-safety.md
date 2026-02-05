@@ -63,7 +63,7 @@
   - [ ] Invalidate on reassignment
 
 - [ ] Smart cast limitations
-  - [ ] Only for val (immutable)
+  - [ ] Only for let (immutable)
   - [ ] Not for var (could change)
   - [ ] Not for properties (could have custom getter)
   - [ ] Mark when smart cast not applicable
@@ -89,68 +89,68 @@
 
 ```kotlin
 // Nullable types
-fun process(name: String?) {
+func Process(name: String?) {
     // Error: name might be null
-    // println(name.length)
+    // Print(name.length)
 
     // Safe call - returns Int?
-    val length: Int? = name?.length
+    let length: Int? = name?.Length
 
     // Elvis - provides default
-    val safeLength: Int = name?.length ?: 0
+    let safeLength: Int = name?.Length ?: 0
 
     // Not-null assertion - throws if null
-    val forcedLength: Int = name!!.length
+    let forcedLength: Int = name!!.Length
 
     // Null check enables smart cast
     if (name != null) {
         // name is String here (smart cast)
-        println(name.length)
+        Print(name.Length)
     }
 
     // Early return pattern
     if (name == null) return
     // name is String here
-    println(name.uppercase())
+    Print(name.ToUpper())
 }
 
 // Safe call chains
-fun getCity(person: Person?): String? {
-    return person?.address?.city?.name
+func GetCity(person: Person?): String? {
+    return person?.Address?.City?.Name
 }
 
 // Elvis with throw
-fun requireName(name: String?): String {
+func RequireName(name: String?): String {
     return name ?: throw IllegalArgumentException("Name required")
 }
 
 // When with smart casts
-fun describe(obj: Any?): String {
+func Describe(obj: Any?): String {
     return when {
         obj == null -> "null"
-        obj is String -> "String of length ${obj.length}"
+        obj is String -> "String of length ${obj.Length}"
         obj is Int -> "Int: $obj"
         else -> "Unknown"
     }
 }
 
 // Safe cast
-fun asString(obj: Any): String? {
+func AsString(obj: Any): String? {
     return obj as? String  // null if cast fails
 }
 
 // Let for null handling
-fun processNullable(value: String?) {
+func ProcessNullable(value: String?) {
     value?.let {
         // 'it' is non-null String here
-        println(it.uppercase())
+        Print(it.ToUpper())
     }
 }
 
 // Collection null safety
-fun processItems(items: List<String>?) {
-    items?.forEach { item ->
-        println(item)
+func ProcessItems(items: List<String>?) {
+    items?.ForEach { item ->
+        Print(item)
     }
 }
 ```
@@ -159,7 +159,7 @@ fun processItems(items: List<String>?) {
 
 ### Safe Call (`?.`)
 ```il
-// name?.length
+// name?.Length
 ldloc.0               // load name
 dup
 brtrue.s IL_NOTNULL
@@ -214,15 +214,15 @@ IL_OK:
 
 ```kotlin
 // Java/C# interop
-val list = ArrayList<String>()  // ArrayList<String!>!
+let list = ArrayList<String>()  // ArrayList<String!>!
 
 // Explicit handling
-val item: String = list.get(0)   // OK, but might throw at runtime
-val item: String? = list.get(0)  // OK, safe
+let item: String = list.Get(0)   // OK, but might throw at runtime
+let item: String? = list.Get(0)  // OK, safe
 
 // Warning on implicit platform type
-fun test(): String {
-    return list.get(0)  // Warning: platform type String!
+func Test(): String {
+    return list.Get(0)  // Warning: platform type String!
 }
 ```
 
@@ -243,8 +243,8 @@ fun test(): String {
 public void NullSafety_PreventsDereference()
 {
     var source = @"
-        fun test(s: String?) {
-            println(s.length)
+        func Test(s: String?) {
+            Print(s.Length)
         }
     ";
     var result = Compile(source);
@@ -255,10 +255,10 @@ public void NullSafety_PreventsDereference()
 public void SafeCall_ReturnsNullForNull()
 {
     var source = @"
-        fun test(s: String?): Int? = s?.length
-        fun main() {
-            println(test(null))
-            println(test(""hello""))
+        func Test(s: String?): Int? = s?.Length
+        func Main() {
+            Print(Test(null))
+            Print(Test(""hello""))
         }
     ";
     var output = CompileAndRun(source);
@@ -269,10 +269,10 @@ public void SafeCall_ReturnsNullForNull()
 public void Elvis_ProvidesDefault()
 {
     var source = @"
-        fun test(s: String?): Int = s?.length ?: -1
-        fun main() {
-            println(test(null))
-            println(test(""hi""))
+        func Test(s: String?): Int = s?.Length ?: -1
+        func Main() {
+            Print(Test(null))
+            Print(Test(""hi""))
         }
     ";
     var output = CompileAndRun(source);
@@ -283,11 +283,11 @@ public void Elvis_ProvidesDefault()
 public void SmartCast_AfterNullCheck()
 {
     var source = @"
-        fun test(s: String?) {
+        func Test(s: String?) {
             if (s == null) return
-            println(s.length)  // s is String here
+            Print(s.Length)  // s is String here
         }
-        fun main() { test(""hello"") }
+        func Main() { Test(""hello"") }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("5\n", output);
@@ -297,10 +297,10 @@ public void SmartCast_AfterNullCheck()
 public void NotNull_ThrowsOnNull()
 {
     var source = @"
-        fun test(s: String?) {
-            println(s!!.length)
+        func Test(s: String?) {
+            Print(s!!.Length)
         }
-        fun main() { test(null) }
+        func Main() { Test(null) }
     ";
     Assert.Throws<NullReferenceException>(() => CompileAndRun(source));
 }
@@ -309,20 +309,20 @@ public void NotNull_ThrowsOnNull()
 ## Error Messages
 
 ```
-error[E0060]: Cannot call 'length' on nullable type 'String?'
+error[E0060]: Cannot call 'Length' on nullable type 'String?'
   --> src/main.silk:3:15
    |
- 3 |     println(s.length)
+ 3 |     Print(s.Length)
    |               ^^^^^^
    |
-   = help: use safe call: s?.length
-           or assert non-null: s!!.length
+   = help: use safe call: s?.Length
+           or assert non-null: s!!.Length
            or check for null first
 
 error[E0061]: Cannot assign null to non-nullable type 'String'
   --> src/main.silk:2:16
    |
- 2 |     val s: String = null
+ 2 |     let s: String = null
    |            ^^^^^^   ^^^^ null
    |
    = help: use nullable type: String?
@@ -330,7 +330,7 @@ error[E0061]: Cannot assign null to non-nullable type 'String'
 warning[W0010]: Platform type 'String!' used implicitly
   --> src/main.silk:5:12
    |
- 5 |     return list.get(0)
+ 5 |     return list.Get(0)
    |            ^^^^^^^^^^^
    |
    = help: add explicit type annotation: String or String?

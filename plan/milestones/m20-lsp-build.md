@@ -235,9 +235,9 @@
       "documentation": "Prints a line to stdout"
     },
     {
-      "label": "PrintLine",
+      "label": "Print",
       "kind": 3,
-      "detail": "func PrintLine(message: Any?)"
+      "detail": "func Print(message: Any?)"
     }
   ]
 }

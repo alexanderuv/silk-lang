@@ -14,8 +14,8 @@
 ### Week 29-30: Destructuring & Operators
 
 - [ ] Implement destructuring declarations
-  - [ ] Parse `val (a, b) = pair`
-  - [ ] Call `componentN()` methods
+  - [ ] Parse `(a, b) = pair` (destructuring pattern in for/assignment)
+  - [ ] Call `ComponentN()` methods
   - [ ] Works with data classes
   - [ ] Works in for loops
 
@@ -26,46 +26,48 @@
   - [ ] Emit as regular methods
 
 - [ ] Arithmetic operators
-  - [ ] `plus` (+), `minus` (-), `times` (*), `div` (/), `rem` (%)
-  - [ ] `unaryPlus` (+a), `unaryMinus` (-a)
-  - [ ] `inc` (++), `dec` (--)
+  - [ ] `+`, `-`, `*`, `/`, `%`
+  - [ ] Unary `+`, `-`
+  - [ ] `++`, `--`
 
 - [ ] Comparison operators
-  - [ ] `compareTo` (<, >, <=, >=)
+  - [ ] Implement `IComparable<T>.CompareTo` for `<`, `>`, `<=`, `>=`
   - [ ] Must return Int
 
 - [ ] Equality operators
-  - [ ] `equals` (==, !=)
-  - [ ] Reference equality (===, !==) not overloadable
+  - [ ] Override `Equals(other: Any?)` for `==`, `!=`
+  - [ ] Reference equality (`===`, `!==`) not overloadable
 
-- [ ] Index operators
-  - [ ] `get` (a[i])
-  - [ ] `set` (a[i] = v)
+- [ ] Index operators (subscript)
+  - [ ] `subscript` with getter (a[i])
+  - [ ] `subscript` with setter (a[i] = v)
 
 - [ ] Invoke operator
-  - [ ] `invoke` (a())
+  - [ ] `operator func()()` (a())
   - [ ] Allows objects to be called like functions
 
 - [ ] Augmented assignment
-  - [ ] `plusAssign` (+=), etc.
-  - [ ] Prefer `plusAssign` if available
+  - [ ] `operator func+=`, `operator func-=`, etc.
+  - [ ] Prefer `+=` if available, else use `+` and assign
 
 - [ ] Range operators
-  - [ ] `rangeTo` (..)
-  - [ ] `rangeUntil` (..<)
+  - [ ] `operator func...` (inclusive range)
+  - [ ] `operator func..<` (exclusive range)
 
 - [ ] Contains operator
-  - [ ] `contains` (in, !in)
+  - [ ] `a in b` maps to `b.Contains(a)` (like .NET `ICollection<T>.Contains`)
 
 ## Supported Syntax (This Milestone)
 
 ```silk
 // Destructuring
-struct Point(let x: Int, let y: Int)
+struct Point(let X: Int, let Y: Int)
 
 func Main() {
     let point = Point(10, 20)
-    let (x, y) = point  // Calls Component1(), Component2()
+    let x: Int
+    let y: Int
+    (x, y) = point  // Calls Component1(), Component2()
     Print("x=$x, y=$y")
 
     // In for loop
@@ -74,19 +76,21 @@ func Main() {
         Print("$x, $y")
     }
 
-    // With maps
-    let map = ["a": 1, "b": 2]
+    // With maps - use Dictionary constructor
+    let map = Dictionary<String, Int>()
+    map["a"] = 1
+    map["b"] = 2
     for (key, value) in map {
         Print("$key -> $value")
     }
 }
 
 // Operator overloading
-struct Vector(let x: Double, let y: Double) {
-    operator func +(other: Vector) = Vector(x + other.x, y + other.y)
-    operator func -(other: Vector) = Vector(x - other.x, y - other.y)
-    operator func *(scalar: Double) = Vector(x * scalar, y * scalar)
-    operator func -() = Vector(-x, -y)
+struct Vector(let X: Double, let Y: Double) {
+    operator func +(other: Vector): Vector = Vector(X + other.X, Y + other.Y)
+    operator func -(other: Vector): Vector = Vector(X - other.X, Y - other.Y)
+    operator func *(scalar: Double): Vector = Vector(X * scalar, Y * scalar)
+    operator func -(): Vector = Vector(-X, -Y)  // unary minus
 }
 
 func Main() {
@@ -98,85 +102,88 @@ func Main() {
     Print(-v1)           // Vector(-1.0, -2.0)
 }
 
-// Index operators
-class Matrix(let rows: Int, let cols: Int) {
-    private var data = Array(rows) { DoubleArray(cols) }
+// Index operators (subscript)
+class Matrix(let Rows: Int, let Cols: Int) {
+    private var data = Array(Rows) { DoubleArray(Cols) }
 
-    operator func this[row: Int, col: Int]: Double {
-        get() = data[row][col]
+    subscript(row: Int, col: Int) -> Double {
+        get { data[row][col] }
         set(value) { data[row][col] = value }
     }
 }
 
-fun main() {
-    val m = Matrix(3, 3)
+func Main() {
+    let m = Matrix(3, 3)
     m[0, 0] = 1.0
-    println(m[0, 0])  // 1.0
+    Print(m[0, 0])  // 1.0
 }
 
 // Invoke operator
-class Greeter(val greeting: String) {
-    operator fun invoke(name: String): String = "$greeting, $name!"
+class Greeter(let Greeting: String) {
+    operator func ()(name: String): String = "$Greeting, $name!"
 }
 
-fun main() {
-    val greet = Greeter("Hello")
-    println(greet("World"))  // "Hello, World!"
+func Main() {
+    let greet = Greeter("Hello")
+    Print(greet("World"))  // "Hello, World!"
 }
 
-// Comparison via compareTo
-class Version(val major: Int, val minor: Int) : Comparable<Version> {
-    override operator fun compareTo(other: Version): Int {
+// Comparison via IComparable
+class Version(let Major: Int, let Minor: Int) : IComparable<Version> {
+    override func CompareTo(other: Version): Int {
         return when {
-            major != other.major -> major - other.major
-            else -> minor - other.minor
+            Major != other.Major -> Major - other.Major
+            else -> Minor - other.Minor
         }
     }
 }
 
-fun main() {
-    val v1 = Version(1, 0)
-    val v2 = Version(2, 0)
-    println(v1 < v2)  // true
+func Main() {
+    let v1 = Version(1, 0)
+    let v2 = Version(2, 0)
+    Print(v1 < v2)  // true
 }
 
-// Contains operator
-class NumberRange(val start: Int, val end: Int) {
-    operator fun contains(value: Int): Boolean = value in start..end
+// Contains operator (in)
+class NumberRange(let Start: Int, let End: Int) {
+    func Contains(value: Int): Bool = value >= Start && value <= End
 }
 
-fun main() {
-    val range = NumberRange(1, 10)
-    println(5 in range)   // true
-    println(15 in range)  // false
+func Main() {
+    let range = NumberRange(1, 10)
+    Print(5 in range)   // true
+    Print(15 in range)  // false
 }
 ```
 
-## Operator to Method Mapping
+## Operator Declaration Syntax
 
-| Operator | Method Name | Signature |
-|----------|-------------|-----------|
-| `a + b` | `a.plus(b)` | `operator fun plus(other: T): R` |
-| `a - b` | `a.minus(b)` | `operator fun minus(other: T): R` |
-| `a * b` | `a.times(b)` | `operator fun times(other: T): R` |
-| `a / b` | `a.div(b)` | `operator fun div(other: T): R` |
-| `a % b` | `a.rem(b)` | `operator fun rem(other: T): R` |
-| `+a` | `a.unaryPlus()` | `operator fun unaryPlus(): R` |
-| `-a` | `a.unaryMinus()` | `operator fun unaryMinus(): R` |
-| `++a` | `a.inc()` | `operator fun inc(): T` |
-| `--a` | `a.dec()` | `operator fun dec(): T` |
-| `a[i]` | `a.get(i)` | `operator fun get(index: I): R` |
-| `a[i] = v` | `a.set(i, v)` | `operator fun set(index: I, value: V)` |
-| `a()` | `a.invoke()` | `operator fun invoke(): R` |
-| `a(x)` | `a.invoke(x)` | `operator fun invoke(x: T): R` |
-| `a..b` | `a.rangeTo(b)` | `operator fun rangeTo(that: T): R` |
-| `a in b` | `b.contains(a)` | `operator fun contains(element: T): Boolean` |
-| `a < b` | `a.compareTo(b) < 0` | `operator fun compareTo(other: T): Int` |
-| `a += b` | `a.plusAssign(b)` | `operator fun plusAssign(other: T)` |
+| Expression | Declaration |
+|------------|-------------|
+| `a + b` | `operator func +(other: T): R` |
+| `a - b` | `operator func -(other: T): R` |
+| `a * b` | `operator func *(other: T): R` |
+| `a / b` | `operator func /(other: T): R` |
+| `a % b` | `operator func %(other: T): R` |
+| `+a` | `operator func +(): R` |
+| `-a` | `operator func -(): R` |
+| `++a`, `a++` | `operator func ++(): T` |
+| `--a`, `a--` | `operator func --(): T` |
+| `a[i]` | `subscript(i: I) -> R { get }` |
+| `a[i] = v` | `subscript(i: I) -> R { get set }` |
+| `a()` | `operator func ()(): R` |
+| `a(x)` | `operator func ()(x: T): R` |
+| `a...b` | `operator func ...(other: T): R` |
+| `a..<b` | `operator func ..<(other: T): R` |
+| `a in b` | `func Contains(element: T): Bool` |
+| `a < b` | `IComparable<T>.CompareTo(other: T): Int` |
+| `a == b` | `Equals(other: Any?): Boolean` |
+| `a += b` | `operator func +=(other: T)` |
+| destructuring | `operator func Component1(): T`, etc. |
 
 ## Acceptance Criteria
 
-- [ ] Destructuring calls componentN methods
+- [ ] Destructuring calls ComponentN methods
 - [ ] All operators can be overloaded
 - [ ] Operators map to correct methods
 
@@ -184,13 +191,15 @@ fun main() {
 
 ```csharp
 [Fact]
-public void Destructuring_DataClass()
+public void Destructuring_Struct()
 {
     var source = @"
-        data class Point(val x: Int, val y: Int)
-        fun main() {
-            val (x, y) = Point(1, 2)
-            println(""$x,$y"")
+        struct Point(let X: Int, let Y: Int)
+        func Main() {
+            let x: Int
+            let y: Int
+            (x, y) = Point(1, 2)
+            Print(""$x,$y"")
         }
     ";
     var output = CompileAndRun(source);
@@ -201,26 +210,34 @@ public void Destructuring_DataClass()
 public void Operator_Plus_Overloaded()
 {
     var source = @"
-        data class Vec(val x: Int, val y: Int) {
-            operator fun plus(o: Vec) = Vec(x + o.x, y + o.y)
+        struct Vec(let X: Int, let Y: Int) {
+            operator func +(o: Vec): Vec = Vec(X + o.X, Y + o.Y)
         }
-        fun main() { println(Vec(1, 2) + Vec(3, 4)) }
+        func Main() { Print(Vec(1, 2) + Vec(3, 4)) }
     ";
     var output = CompileAndRun(source);
-    Assert.Equal("Vec(x=4, y=6)\n", output);
+    Assert.Equal("Vec(X=4, Y=6)\n", output);
 }
 ```
 
 ## Error Messages
 
 ```
-error[E0112]: Operator 'plus' must be marked 'operator'
+error[E0112]: Binary operator '+' requires 'operator' modifier
   --> src/main.silk:3:5
    |
- 3 |     fun plus(other: Vec) = ...
-   |     ^^^
+ 3 |     func +(other: Vec) = ...
+   |     ^^^^
    |
-   = help: add 'operator' modifier: operator fun plus(...)
+   = help: add 'operator' modifier: operator func +(other: Vec)
+
+error[E0113]: Operator '+' has wrong signature
+  --> src/main.silk:3:5
+   |
+ 3 |     operator func +(other: Vec): String = ...
+   |                                  ^^^^^^
+   |
+   = note: binary '+' should return a type compatible with the operands
 ```
 
 ## Deliverables
@@ -230,5 +247,5 @@ error[E0112]: Operator 'plus' must be marked 'operator'
 
 ## Notes
 
-- Destructuring: works with any ComponentN() methods
+- Destructuring: works with any `ComponentN()` methods
 - Operators: standard .NET operator methods for interop

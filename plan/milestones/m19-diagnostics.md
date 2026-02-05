@@ -52,7 +52,7 @@
 - [ ] Implement warning system
   - [ ] Warning codes (WXXX)
   - [ ] Configurable severity
-  - [ ] Suppress with `@Suppress`
+  - [ ] Suppress with compiler directive (TODO: define attribute syntax in grammar)
   - [ ] Treat warnings as errors flag
 
 - [ ] Common warnings
@@ -89,17 +89,17 @@
 error[E0001]: Type mismatch
   --> src/main.silk:15:12
    |
-14 |     fun process(): String {
+14 |     func Process(): String {
 15 |         return 42
    |                ^^ expected String, found Int
    |
-   = note: function 'process' is declared to return String at line 14
+   = note: function 'Process' is declared to return String at line 14
    = help: convert to string: 42.toString()
 
 warning[W0001]: Unused variable 'x'
   --> src/main.silk:8:9
    |
- 8 |     val x = calculate()
+ 8 |     let x = Calculate()
    |         ^ variable 'x' is never used
    |
    = help: prefix with underscore to suppress: _x
@@ -111,19 +111,19 @@ error[E0015]: Cannot find 'prntln' in scope
 12 |     prntln("Hello")
    |     ^^^^^^ not found
    |
-   = help: did you mean 'println'?
+   = help: did you mean 'Print'?
 
 error[E0020]: Null safety violation
   --> src/main.silk:5:10
    |
- 3 |     fun getName(): String? = ...
+ 3 |     func GetName(): String? = ...
    |                    ------- returns nullable String?
 ...
- 5 |     val len = getName().length
-   |               ^^^^^^^^^ cannot call 'length' on nullable
+ 5 |     let len = GetName().Length
+   |               ^^^^^^^^^ cannot call 'Length' on nullable
    |
-   = help: use safe call: getName()?.length
-           or assert non-null: getName()!!.length
+   = help: use safe call: GetName()?.Length
+           or assert non-null: GetName()!!.Length
 ```
 
 ## Error Codes
@@ -198,7 +198,7 @@ error[E0020]: Null safety violation
 - [ ] "Did you mean" for typos
 - [ ] Multiple errors reported per file
 - [ ] Warnings for common issues
-- [ ] `@Suppress` works
+- [ ] Warning suppression works (requires attribute grammar addition)
 - [ ] Machine-readable output available
 
 ## Test Plan
@@ -208,7 +208,7 @@ error[E0020]: Null safety violation
 public void Error_ShowsSourceContext()
 {
     var source = @"
-        fun test(): String {
+        func Test(): String {
             return 42
         }
     ";
@@ -223,10 +223,10 @@ public void Error_ShowsSourceContext()
 [Fact]
 public void Error_SuggestsDidYouMean()
 {
-    var source = @"fun main() { prntln(""hi"") }";
+    var source = @"func Main() { prntln(""hi"") }";
     var result = Compile(source);
 
-    Assert.Contains("did you mean 'println'",
+    Assert.Contains("did you mean 'Print'",
         result.Diagnostics.First().FormattedMessage);
 }
 
@@ -234,10 +234,10 @@ public void Error_SuggestsDidYouMean()
 public void Error_MultipleErrorsReported()
 {
     var source = @"
-        fun test() {
-            val x: String = 42
-            val y: Int = ""hello""
-            unknownFunc()
+        func Test() {
+            let x: String = 42
+            let y: Int = ""hello""
+            UnknownFunc()
         }
     ";
     var result = Compile(source);
@@ -248,7 +248,7 @@ public void Error_MultipleErrorsReported()
 [Fact]
 public void Warning_UnusedVariable()
 {
-    var source = @"fun test() { val x = 42 }";
+    var source = @"func Test() { let x = 42 }";
     var result = Compile(source);
 
     Assert.Contains(result.Diagnostics,
@@ -256,16 +256,13 @@ public void Warning_UnusedVariable()
 }
 
 [Fact]
+// TODO: Warning suppression test - requires attribute syntax to be added to grammar
+// Example of desired functionality (syntax TBD):
+//   func Test() { let x = 42 }  // with some suppression mechanism
 public void Warning_CanBeSuppressed()
 {
-    var source = @"
-        @Suppress(""UNUSED_VARIABLE"")
-        fun test() { val x = 42 }
-    ";
-    var result = Compile(source);
-
-    Assert.DoesNotContain(result.Diagnostics,
-        d => d.Code == "W0001");
+    // Test implementation pending attribute grammar definition
+    Assert.True(true, "Placeholder: attribute syntax needed in grammar");
 }
 ```
 
@@ -311,7 +308,7 @@ public void Warning_CanBeSuppressed()
 3. "Did you mean" suggestions
 4. Actionable help text
 5. Warning system
-6. @Suppress annotation
+6. Warning suppression mechanism (requires attribute grammar addition)
 7. Error recovery (multiple errors)
 8. Machine-readable output
 

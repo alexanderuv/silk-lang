@@ -6,7 +6,7 @@
 
 ## Objectives
 
-1. Implement data classes with auto-generated members
+1. Implement classes with auto-generated members
 2. Add sealed classes/interfaces
 3. Implement object declarations (singletons)
 4. Add companion objects
@@ -14,12 +14,12 @@
 
 ## Tasks
 
-### Week 21: Data Classes & Sealed Types
+### Week 21: Classes with Auto-Generated Members & Sealed Types
 
-- [ ] Implement `data class` modifier
-  - [ ] Parse data class syntax
-  - [ ] Validate: at least one primary constructor param
-  - [ ] All primary params must be val or var
+- [ ] Implement auto-generated members for classes with primary constructors
+  - [ ] Parse class syntax with primary constructor
+  - [ ] Validate: at least one primary constructor param for auto-generation
+  - [ ] All primary params must be let or var
 
 - [ ] Generate `equals()` method
   - [ ] Compare all primary constructor properties
@@ -44,7 +44,7 @@
   - [ ] For destructuring support
   - [ ] One per primary property
 
-- [ ] Restrict data class features
+- [ ] Restrict auto-generated member features
   - [ ] Cannot be abstract, open, sealed, or inner
   - [ ] Can implement interfaces
   - [ ] Can have body with additional members
@@ -92,7 +92,7 @@
   - [ ] Enums can have properties and methods
 
 - [ ] Update IL emitter
-  - [ ] Generate data class methods
+  - [ ] Generate auto-generated class methods (Equals, GetHashCode, ToString, Copy, ComponentN)
   - [ ] Emit sealed class hierarchy
   - [ ] Emit singleton pattern for objects
   - [ ] Emit companion as nested class
@@ -101,8 +101,8 @@
 ## Supported Syntax (This Milestone)
 
 ```silk
-// Data class
-data class User(
+// Class with auto-generated members (Equals, GetHashCode, ToString, Copy, ComponentN)
+class User(
     let Id: Int,
     let Name: String,
     let Email: String
@@ -131,8 +131,8 @@ func Main() {
 
 // Sealed class hierarchy
 sealed class Result<out T> {
-    data class Success<T>(let Value: T) : Result<T>()
-    data class Error(let Message: String) : Result<Nothing>()
+    class Success<T>(let Value: T) : Result<T>()
+    class Error(let Message: String) : Result<Nothing>()
     object Loading : Result<Nothing>()
 }
 
@@ -145,21 +145,21 @@ func HandleResult(result: Result<String>): String = when result {
 
 // Sealed interface
 sealed interface Command {
-    data class Start(let Id: String) : Command
-    data class Stop(let Id: String) : Command
+    class Start(let Id: String) : Command
+    class Stop(let Id: String) : Command
     object Reset : Command
 }
 
 // Object declaration (singleton)
 object Logger {
-    private var logs: List<String> = []
+    private var Logs: List<String> = []
 
     func Log(message: String) {
-        logs = logs + [message]
+        Logs = Logs + [message]
         Print(message)
     }
 
-    func GetLogs(): List<String> = logs
+    func GetLogs(): List<String> = Logs
 }
 
 func Main() {
@@ -228,11 +228,17 @@ func Main() {
     let parsed = Direction.ValueOf("EAST")
 }
 
-// Enum with constructor parameters
-enum class Color(let Rgb: Int) {
+// Enum with properties (defined in body, entries provide values)
+enum class Color {
     RED(0xFF0000),
     GREEN(0x00FF00),
     BLUE(0x0000FF);
+
+    let Rgb: Int
+
+    init(rgb: Int) {
+        Rgb = rgb
+    }
 
     func ToHex(): String = Rgb.ToString("X6")
 }
@@ -270,10 +276,18 @@ interface Describable {
     func Describe(): String
 }
 
-enum class Planet(let Mass: Double, let Radius: Double) : Describable {
+enum class Planet : Describable {
     MERCURY(3.303e23, 2.4397e6),
     VENUS(4.869e24, 6.0518e6),
     EARTH(5.976e24, 6.37814e6);
+
+    let Mass: Double
+    let Radius: Double
+
+    init(mass: Double, radius: Double) {
+        Mass = mass
+        Radius = radius
+    }
 
     override func Describe(): String = "$Name: mass=$Mass, radius=$Radius"
 
@@ -295,7 +309,7 @@ func ToSymbol(dir: Direction): String = when dir {
 
 ## IL Emission
 
-### Data Class Members
+### Auto-Generated Class Members
 ```il
 // Equals(other: Any?): Boolean
 .method public hidebysig virtual instance bool Equals(object other)
@@ -399,7 +413,7 @@ IL_FALSE:
 }
 
 // Enum with properties: emit as sealed class with static instances
-// enum class Color(let Rgb: Int) { RED(0xFF0000), ... }
+// enum class Color { RED(0xFF0000), ... ; let Rgb: Int; init(rgb: Int) { ... } }
 .class public abstract sealed Color extends [System.Runtime]System.Object
 {
     .field public initonly int32 Rgb
@@ -422,7 +436,7 @@ IL_FALSE:
 
 ## Acceptance Criteria
 
-- [ ] Data class generates all required members
+- [ ] Class with primary constructor generates all required members
 - [ ] `Equals`/`GetHashCode` are consistent
 - [ ] `Copy` allows partial changes
 - [ ] Destructuring works with components
@@ -439,10 +453,10 @@ IL_FALSE:
 
 ```csharp
 [Fact]
-public void DataClass_Equals_StructuralEquality()
+public void Class_Equals_StructuralEquality()
 {
     var source = @"
-        data class Point(let X: Int, let Y: Int)
+        class Point(let X: Int, let Y: Int)
         func Main() {
             let p1 = Point(1, 2)
             let p2 = Point(1, 2)
@@ -456,10 +470,10 @@ public void DataClass_Equals_StructuralEquality()
 }
 
 [Fact]
-public void DataClass_Copy_CreatesModifiedCopy()
+public void Class_Copy_CreatesModifiedCopy()
 {
     var source = @"
-        data class User(let Name: String, let Age: Int)
+        class User(let Name: String, let Age: Int)
         func Main() {
             let u1 = User(""Alice"", 30)
             let u2 = u1.Copy(Age: 31)
@@ -475,8 +489,8 @@ public void Sealed_WhenExhaustive_NoElseNeeded()
 {
     var source = @"
         sealed class Expr
-        data class Num(let Value: Int) : Expr()
-        data class Add(let Left: Expr, let Right: Expr) : Expr()
+        class Num(let Value: Int) : Expr()
+        class Add(let Left: Expr, let Right: Expr) : Expr()
 
         func Eval(e: Expr): Int = when e {
             is Num -> e.Value
@@ -543,10 +557,16 @@ public void Enum_BasicUsage()
 public void Enum_WithProperties()
 {
     var source = @"
-        enum class Color(let Rgb: Int) {
+        enum class Color {
             RED(0xFF0000),
             GREEN(0x00FF00),
-            BLUE(0x0000FF)
+            BLUE(0x0000FF);
+
+            let Rgb: Int
+
+            init(rgb: Int) {
+                Rgb = rgb
+            }
         }
         func Main() {
             Print(Color.RED.Rgb)
@@ -591,11 +611,11 @@ public void Enum_ExhaustiveWhen()
 ## Error Messages
 
 ```
-error[E0070]: Data class must have at least one primary constructor parameter
+error[E0070]: Class with auto-generated members must have at least one primary constructor parameter
   --> src/main.silk:1:1
    |
- 1 | data class Empty
-   | ^^^^^^^^^^^^^^^^
+ 1 | class Empty
+   | ^^^^^^^^^^^
 
 error[E0071]: 'when' expression on sealed type must be exhaustive
   --> src/main.silk:5:5
@@ -642,7 +662,7 @@ error[E0075]: 'when' expression on enum must be exhaustive
 
 ## Deliverables
 
-1. Data classes with Equals/GetHashCode/ToString/Copy/ComponentN
+1. Classes with auto-generated Equals/GetHashCode/ToString/Copy/ComponentN
 2. Sealed classes and interfaces
 3. Exhaustive when for sealed types
 4. Object declarations (singletons)
@@ -653,7 +673,7 @@ error[E0075]: 'when' expression on enum must be exhaustive
 
 ## Notes
 
-- Data class: consider `[System.Runtime.CompilerServices.Record]` attribute
+- Classes with auto-generated members: consider `[System.Runtime.CompilerServices.Record]` attribute
 - Sealed: track subclasses at compile time
 - Object: use `Lazy<T>` or double-checked locking
 - Companion: can be referenced as `ClassName.Companion` or just `ClassName`

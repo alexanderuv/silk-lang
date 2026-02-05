@@ -85,21 +85,20 @@
 
 ### Hard Keywords
 ```
-abstract   as         break      by         catch      class
-const      continue   deinit     do         else       enum
-false      final      finally    for        func       get
-if         import     in         init       interface  internal
-is         let        local      mutating   namespace  null
-object     open       operator   out        override   private
-protected  public     ref        return     sealed     self
-set        stackalloc struct     subscript  super      throw
-true       try        var        vararg     when       where
-while
+abstract   as         break      catch      class      const
+continue   deinit     do         else       enum       false
+final      finally    for        func       get        if
+import     in         init       interface  internal   is
+let        local      mutating   namespace  null       object
+open       operator   out        override   private    protected
+public     ref        return     sealed     self       set
+stackalloc struct     subscript  super      throw      true
+try        var        when       where      while
 ```
 
 ### Soft Keywords
 ```
-extension  field      infix      it
+by         extension  field      infix      it         vararg
 ```
 
 ### Operators
@@ -107,7 +106,7 @@ extension  field      infix      it
 +    -    *    /    %    =    ==   !=   ===  !==
 <    >    <=   >=   &&   ||   !    ?.   ?:   !!
 ?    ++   --   +=   -=   *=   /=   %=   ->   ...
-..<  &    |    ^    ~    <<   >>   \
+..<  \
 ```
 
 ### Punctuation

@@ -54,13 +54,15 @@
   - [ ] XML documentation comments
 
 - [ ] Implement attributes
-  - [ ] Parse `@Attribute` syntax
+  - [ ] Add `[Attribute]` syntax to grammar (see grammar/silk.ebnf)
+  - [ ] Parse `[Attribute]` syntax
   - [ ] Map to .NET custom attributes
   - [ ] Attribute arguments
   - [ ] Attribute targets
 
 - [ ] Implement async/await
-  - [ ] `suspend` functions (Silk syntax)
+  - [ ] Add `async` modifier to grammar (see grammar/silk.ebnf)
+  - [ ] `async func` functions (Silk syntax)
   - [ ] Map to `async` in IL
   - [ ] Return `Task<T>`
   - [ ] `await` expressions
@@ -84,7 +86,7 @@
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Importing .NET types
 import System.Collections.Generic.Dictionary
 import System.Net.Http.HttpClient
@@ -92,119 +94,125 @@ import System.Text.Json.JsonSerializer
 import System.Linq.*  // Extension methods
 
 // Using .NET classes
-fun main() {
-    val dict = Dictionary<String, Int>()
+func Main() {
+    let dict = Dictionary<String, Int>()
     dict["one"] = 1
     dict["two"] = 2
 
-    for ((key, value) in dict) {
-        println("$key = $value")
+    for (key, value) in dict {
+        Print("$key = $value")
     }
 }
 
 // Using LINQ
-fun main() {
-    val numbers = listOf(1, 2, 3, 4, 5)
-    val sum = numbers.Sum()           // LINQ extension
-    val evens = numbers.Where { it % 2 == 0 }.ToList()
-    println(evens)
+func Main() {
+    let numbers = [1, 2, 3, 4, 5]
+    let sum = numbers.Sum()           // LINQ extension
+    let evens = numbers.Where { it % 2 == 0 }.ToList()
+    Print(evens)
 }
 
 // Async/await
-suspend fun fetchData(url: String): String {
-    val client = HttpClient()
+// NOTE: Async syntax needs grammar addition. Proposed: `async func` modifier
+// For now, showing the intended semantics:
+async func FetchData(url: String): String {
+    let client = HttpClient()
     return client.GetStringAsync(url).await()
 }
 
-suspend fun main() {
-    val data = fetchData("https://api.example.com/data")
-    println(data)
+async func Main() {
+    let data = FetchData("https://api.example.com/data")
+    Print(data)
 }
 
 // Multiple async calls
-suspend fun fetchAll(): List<String> {
-    val urls = listOf("url1", "url2", "url3")
-    return urls.map { url ->
-        async { fetchData(url) }  // Launch concurrent
+async func FetchAll(): List<String> {
+    let urls = ["url1", "url2", "url3"]
+    return urls.Map { url ->
+        async { FetchData(url) }  // Launch concurrent
     }.awaitAll()
 }
 
 // Async with timeout
-suspend fun fetchWithTimeout(url: String): String? {
+async func FetchWithTimeout(url: String): String? {
     return withTimeoutOrNull(5000) {
-        fetchData(url)
+        FetchData(url)
     }
 }
 
 // Attributes
-@Serializable
-data class User(val name: String, val age: Int)
+// NOTE: Attribute syntax needs grammar addition. Proposed: `[Attribute]` syntax
+// For now, showing the intended semantics:
+// [Serializable]
+class User(let Name: String, let Age: Int)
 
-@Deprecated("Use newMethod instead")
-fun oldMethod() { }
+// [Deprecated("Use NewMethod instead")]
+func OldMethod() { }
 
-@JvmStatic
-fun staticForJava() { }
+// [DotNetStatic]
+func StaticForDotNet() { }
 
-// Custom attribute
-@Target(AnnotationTarget.CLASS)
-@Retention(AnnotationRetention.RUNTIME)
-annotation class MyAnnotation(val value: String)
+// NOTE: Custom attributes need grammar addition
+// Proposed syntax for attribute declaration:
+// class MyAttribute : Attribute {
+//     let Value: String
+//     init(value: String) { self.Value = value }
+// }
 
-@MyAnnotation("test")
+// [MyAttribute("test")]
 class MyClass
 
 // Exception handling
-fun riskyOperation(): Int {
+func RiskyOperation(): Int {
     try {
         return parseInt("not a number")
     } catch (e: NumberFormatException) {
-        println("Invalid number: ${e.message}")
+        Print("Invalid number: ${e.message}")
         return 0
     } catch (e: Exception) {
-        println("Unexpected error")
+        Print("Unexpected error")
         throw e
     } finally {
-        println("Cleanup")
+        Print("Cleanup")
     }
 }
 
 // Working with events
 class Button {
-    fun onClick(handler: () -> Unit) {
+    func OnClick(handler: () -> Unit) {
         // Event subscription
     }
 }
 
-fun main() {
-    val button = Button()
-    button.onClick {
-        println("Clicked!")
+func Main() {
+    let button = Button()
+    button.OnClick {
+        Print("Clicked!")
     }
 }
 
 // Nullable interop with .NET
-fun processNetObject(obj: NetClass) {
-    // obj.nullableProperty is String? in Silk
-    val name = obj.nullableProperty ?: "default"
+func ProcessNetObject(obj: NetClass) {
+    // obj.NullableProperty is String? in Silk
+    let name = obj.NullableProperty ?: "default"
 
     // .NET method returning nullable
-    val result: String? = obj.MaybeGetValue()
+    let result: String? = obj.MaybeGetValue()
 }
 
 // Using .NET value types
-fun main() {
-    val guid = System.Guid.NewGuid()
-    val dateTime = System.DateTime.Now
-    val span = System.TimeSpan.FromHours(2.0)
+func Main() {
+    let guid = System.Guid.NewGuid()
+    let dateTime = System.DateTime.Now
+    let span = System.TimeSpan.FromHours(2.0)
 }
 
 // Generic .NET types
-fun main() {
-    val list = System.Collections.Generic.List<String>()
+func Main() {
+    let list = System.Collections.Generic.List<String>()
     list.Add("hello")
     list.Add("world")
-    println(list.Count)
+    Print(list.Count)
 }
 ```
 
@@ -212,20 +220,24 @@ fun main() {
 
 | Silk | .NET |
 |------|------|
-| `suspend fun` | `async Task` / `async Task<T>` |
+| `async func` | `async Task` / `async Task<T>` |
 | `.await()` | `await` |
 | `async { }` | `Task.Run { }` |
 | `awaitAll()` | `Task.WhenAll()` |
 | `withTimeout` | `Task.WaitAsync(TimeSpan)` |
 
+**Note**: The `async` modifier needs to be added to the grammar. See grammar/silk.ebnf.
+
 ## Attribute Mapping
 
-| Silk | .NET |
+| Silk (proposed) | .NET |
 |------|------|
-| `@Serializable` | `[System.SerializableAttribute]` |
-| `@Deprecated(msg)` | `[System.ObsoleteAttribute(msg)]` |
-| `@JvmStatic` | Static method generation |
-| `@Target(...)` | `[System.AttributeUsage(...)]` |
+| `[Serializable]` | `[System.SerializableAttribute]` |
+| `[Deprecated(msg)]` | `[System.ObsoleteAttribute(msg)]` |
+| `[DotNetStatic]` | Static method generation |
+| `[AttributeUsage(...)]` | `[System.AttributeUsage(...)]` |
+
+**Note**: Attribute syntax `[Attribute]` needs to be added to the grammar. See grammar/silk.ebnf.
 
 ## IL Emission
 
@@ -266,11 +278,11 @@ public void Interop_UseNetLibrary()
 {
     var source = @"
         import System.Collections.Generic.List
-        fun main() {
-            val list = List<Int>()
+        func Main() {
+            let list = List<Int>()
             list.Add(1)
             list.Add(2)
-            println(list.Count)
+            Print(list.Count)
         }
     ";
     var output = CompileAndRun(source);
@@ -282,12 +294,12 @@ public void Interop_AsyncAwait()
 {
     var source = @"
         import System.Threading.Tasks.Task
-        suspend fun delayed(): Int {
+        async func Delayed(): Int {
             Task.Delay(100).await()
             return 42
         }
-        suspend fun main() {
-            println(delayed())
+        async func Main() {
+            Print(Delayed())
         }
     ";
     var output = CompileAndRun(source);
@@ -299,9 +311,9 @@ public void Interop_LinqExtensions()
 {
     var source = @"
         import System.Linq.*
-        fun main() {
-            val nums = listOf(1, 2, 3, 4, 5)
-            println(nums.Where { it > 2 }.Sum())
+        func Main() {
+            let nums = [1, 2, 3, 4, 5]
+            Print(nums.Where { it > 2 }.Sum())
         }
     ";
     var output = CompileAndRun(source);
@@ -313,28 +325,29 @@ public void Interop_SilkCallableFromCSharp()
 {
     var silkSource = @"
         class Calculator {
-            fun add(a: Int, b: Int): Int = a + b
+            func Add(a: Int, b: Int): Int = a + b
         }
     ";
     var assembly = CompileSilk(silkSource);
 
     // Call from C#
     dynamic calc = Activator.CreateInstance(assembly.GetType("Calculator"));
-    Assert.Equal(5, calc.add(2, 3));
+    Assert.Equal(5, calc.Add(2, 3));
 }
 
 [Fact]
 public void Interop_Attributes()
 {
+    // NOTE: Attribute syntax [Attribute] needs grammar addition
     var source = @"
-        @Deprecated(""Use newMethod"")
-        fun oldMethod() { }
+        [Deprecated(""Use NewMethod"")]
+        func OldMethod() { }
     ";
     var assembly = CompileSilk(source);
-    var method = assembly.GetType("Program").GetMethod("oldMethod");
+    var method = assembly.GetType("Program").GetMethod("OldMethod");
     var attr = method.GetCustomAttribute<ObsoleteAttribute>();
     Assert.NotNull(attr);
-    Assert.Equal("Use newMethod", attr.Message);
+    Assert.Equal("Use NewMethod", attr.Message);
 }
 ```
 
@@ -349,21 +362,21 @@ error[E0130]: Cannot find type 'System.NonExistent'
    |
    = help: check the assembly reference and type name
 
-error[E0131]: 'await' can only be used in suspend functions
+error[E0131]: 'await' can only be used in async functions
   --> src/main.silk:3:10
    |
  3 |     task.await()
    |          ^^^^^
    |
-   = help: mark enclosing function as 'suspend'
+   = help: mark enclosing function as 'async func'
 
-error[E0132]: Attribute '@Test' requires argument 'name'
+error[E0132]: Attribute '[Test]' requires argument 'name'
   --> src/main.silk:1:1
    |
- 1 | @Test
-   | ^^^^^
+ 1 | [Test]
+   | ^^^^^^
    |
-   = help: provide required argument: @Test(name = "...")
+   = help: provide required argument: [Test(name: "...")]
 ```
 
 ## Deliverables

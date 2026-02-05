@@ -36,7 +36,12 @@
 
 ### Week 36: Property Delegation
 
-- [ ] Parse property delegation
+**Note**: Property delegation syntax (`let x by delegate`) is not yet in the grammar.
+The grammar needs to be extended to support this feature. See `grammar/silk.ebnf`.
+The `by` keyword currently only supports interface delegation in class declarations.
+
+- [ ] Extend grammar for property delegation
+  - [ ] Add `by` clause to `propertyDeclaration`
   - [ ] `let x by delegate`
   - [ ] `var x by delegate`
   - [ ] Explicit type: `let x: T by delegate`
@@ -56,10 +61,10 @@
   - [ ] Callback on change
   - [ ] `Vetoable` variant
 
-- [ ] Implement map delegation
-  - [ ] `let x by map`
+- [ ] Implement dictionary delegation
+  - [ ] `let x by dict`
   - [ ] Property name as key
-  - [ ] For Map with var binding: read/write
+  - [ ] For Dictionary with var binding: read/write
 
 - [ ] Local delegated properties
   - [ ] `let x by Lazy { ... }` in function
@@ -71,28 +76,28 @@
 // Interface delegation
 interface Printer {
     func Print(message: String)
-    func PrintLine(message: String)
+    func Print(message: String)
 }
 
 class ConsolePrinter : Printer {
     override func Print(message: String) = Console.Write(message)
-    override func PrintLine(message: String) = Console.WriteLine(message)
+    override func Print(message: String) = Console.WriteLine(message)
 }
 
 class LoggingPrinter(private let delegate: Printer) : Printer by delegate {
     // All Printer methods forwarded to delegate
 
     // Can override specific methods
-    override func PrintLine(message: String) {
+    override func Print(message: String) {
         delegate.Print("[LOG] ")
-        delegate.PrintLine(message)
+        delegate.Print(message)
     }
 }
 
 func Main() {
     let printer = LoggingPrinter(ConsolePrinter())
     printer.Print("Hello ")      // Forwarded directly
-    printer.PrintLine("World")   // Uses override: "[LOG] World"
+    printer.Print("World")   // Uses override: "[LOG] World"
 }
 
 // Multiple interface delegation
@@ -116,12 +121,12 @@ class Combined(a: A, b: B) : A by a, B by b
 
 // Lazy property delegation
 class Config {
-    let Settings: Map<String, String> by Lazy {
+    let Settings: Dictionary<String, String> by Lazy {
         Print("Loading settings...")
         LoadFromFile()
     }
 
-    private func LoadFromFile(): Map<String, String> {
+    private func LoadFromFile(): Dictionary<String, String> {
         return ["key": "value"]
     }
 }
@@ -129,8 +134,8 @@ class Config {
 func Main() {
     let config = Config()
     // Settings not loaded yet
-    Print(config.Settings)  // "Loading settings..." then map
-    Print(config.Settings)  // Just map (cached)
+    Print(config.Settings)  // "Loading settings..." then dictionary
+    Print(config.Settings)  // Just dictionary (cached)
 }
 
 // Observable property delegation
@@ -151,15 +156,15 @@ func Main() {
     user.Age = -1         // Rejected, stays 25
 }
 
-// Map delegation
-class UserFromMap(map: Map<String, Any>) {
-    let Name: String by map
-    let Age: Int by map
+// Dictionary delegation
+class UserFromDictionary(dict: Dictionary<String, Any>) {
+    let Name: String by dict
+    let Age: Int by dict
 }
 
 func Main() {
-    let data = ["name": "Bob", "age": 30]
-    let user = UserFromMap(data)
+    let data = ["Name": "Bob", "Age": 30]
+    let user = UserFromDictionary(data)
     Print(user.Name)  // "Bob"
     Print(user.Age)   // 30
 }
@@ -282,7 +287,7 @@ interface PropertyInfo {
 - [ ] Lazy delegate evaluates once
 - [ ] Observable delegate notifies on change
 - [ ] Vetoable can reject changes
-- [ ] Map delegation works
+- [ ] Dictionary delegation works
 - [ ] Custom delegates work
 - [ ] Local delegated properties work
 
@@ -350,9 +355,9 @@ public void ObservableDelegate_NotifiesOnChange()
 public void MapDelegate_ReadsFromMap()
 {
     var source = @"
-        class Config(map: Map<String, Any>) {
-            let Host: String by map
-            let Port: Int by map
+        class Config(dict: Dictionary<String, Any>) {
+            let Host: String by dict
+            let Port: Int by dict
         }
         func Main() {
             let c = Config([""Host"": ""localhost"", ""Port"": 8080])
@@ -398,7 +403,7 @@ error[E0122]: Var property requires 'SetValue' operator on delegate
 2. Property delegation protocol
 3. Built-in lazy delegate
 4. Built-in observable/vetoable delegates
-5. Map delegation
+5. Dictionary delegation
 6. Custom delegate support
 7. Local delegated properties
 

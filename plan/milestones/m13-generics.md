@@ -17,9 +17,9 @@
 
 - [ ] Parse generic syntax
   - [ ] `class Box<T>` - type parameters
-  - [ ] `fun <T> identity(x: T): T` - generic functions
+  - [ ] `func <T> Identity(x: T): T` - generic functions
   - [ ] Multiple type parameters: `<K, V>`
-  - [ ] Nested generics: `Map<String, List<Int>>`
+  - [ ] Nested generics: `Dictionary<String, List<Int>>`
 
 - [ ] Implement type parameter symbols
   - [ ] `TypeParameterSymbol`
@@ -76,84 +76,84 @@
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Generic class
-class Box<T>(val value: T) {
-    fun get(): T = value
+class Box<T>(let value: T) {
+    func Get(): T = value
 
-    fun <R> map(transform: (T) -> R): Box<R> {
+    func <R> Map(transform: (T) -> R): Box<R> {
         return Box(transform(value))
     }
 }
 
-fun main() {
-    val intBox = Box(42)
-    val stringBox = intBox.map { it.toString() }
-    println(stringBox.get())  // "42"
+func Main() {
+    let intBox = Box(42)
+    let stringBox = intBox.Map { it.ToString() }
+    Print(stringBox.Get())  // "42"
 }
 
 // Generic function
-fun <T> identity(value: T): T = value
+func <T> Identity(value: T): T = value
 
-func<T> SingletonList(item: T): List<T> = [item]
+func <T> SingletonList(item: T): List<T> = ListOf(item)
 
-func<K, V> SingletonMap(key: K, value: V): Map<K, V> = [key: value]
+func <K, V> SingletonDictionary(key: K, value: V): Dictionary<K, V> = [key: value]
 
 // Type inference
-fun main() {
-    val x = identity(42)        // T inferred as Int
-    val y = identity("hello")   // T inferred as String
-    val list = singletonList(1) // T inferred as Int
+func Main() {
+    let x = Identity(42)        // T inferred as Int
+    let y = Identity("hello")   // T inferred as String
+    let list = SingletonList(1) // T inferred as Int
 }
 
 // Upper bound constraint
-fun <T : Comparable<T>> max(a: T, b: T): T {
+func <T : Comparable<T>> Max(a: T, b: T): T {
     return if (a > b) a else b
 }
 
-fun <T : Number> double(value: T): Double {
-    return value.toDouble() * 2
+func <T : Number> Double(value: T): Double {
+    return value.ToDouble() * 2
 }
 
 // Multiple constraints
-fun <T> process(value: T) where T : Comparable<T>, T : Serializable {
+func <T> Process(value: T) where T : Comparable<T>, T : Serializable {
     // T must implement both
 }
 
 // Covariance (out)
 interface Producer<out T> {
-    fun produce(): T
+    func Produce(): T
 }
 
 class AnimalProducer : Producer<Animal> {
-    override fun produce(): Animal = Animal()
+    override func Produce(): Animal = Animal()
 }
 
-fun useProducer(producer: Producer<Animal>) {
-    val animal = producer.produce()
+func UseProducer(producer: Producer<Animal>) {
+    let animal = producer.Produce()
 }
 
-fun main() {
-    val dogProducer: Producer<Dog> = DogProducer()
-    useProducer(dogProducer)  // OK: Producer<Dog> is Producer<Animal>
+func Main() {
+    let dogProducer: Producer<Dog> = DogProducer()
+    UseProducer(dogProducer)  // OK: Producer<Dog> is Producer<Animal>
 }
 
 // Contravariance (in)
 interface Consumer<in T> {
-    fun consume(item: T)
+    func Consume(item: T)
 }
 
 class AnyConsumer : Consumer<Any> {
-    override fun consume(item: Any) { println(item) }
+    override func Consume(item: Any) { Print(item) }
 }
 
-fun feedDog(consumer: Consumer<Dog>) {
-    consumer.consume(Dog())
+func FeedDog(consumer: Consumer<Dog>) {
+    consumer.Consume(Dog())
 }
 
-fun main() {
-    val anyConsumer: Consumer<Any> = AnyConsumer()
-    feedDog(anyConsumer)  // OK: Consumer<Any> is Consumer<Dog>
+func Main() {
+    let anyConsumer: Consumer<Any> = AnyConsumer()
+    FeedDog(anyConsumer)  // OK: Consumer<Any> is Consumer<Dog>
 }
 
 // Use-site variance (projections)
@@ -165,29 +165,29 @@ func Copy(from: List<out Any>, to: mutating List<in Any>) {
 
 // Generic constraints with multiple bounds
 interface Persistable {
-    fun save()
+    func Save()
 }
 
-fun <T> persist(item: T) where T : Comparable<T>, T : Persistable {
-    item.save()
+func <T> Persist(item: T) where T : Comparable<T>, T : Persistable {
+    item.Save()
 }
 ```
 
 ## Type Argument Inference
 
-```kotlin
+```silk
 // From argument types
-fun <T> listOf(vararg items: T): List<T>
-listOf(1, 2, 3)  // T = Int
+func <T> ListOf(vararg items: T): List<T>
+ListOf(1, 2, 3)  // T = Int
 
 // From expected type
-fun <T> emptyList(): List<T>
-val strings: List<String> = emptyList()  // T = String
+func <T> EmptyList(): List<T>
+let strings: List<String> = EmptyList()  // T = String
 
 // From multiple sources
-fun <T> combine(a: T, b: T): List<T>
-combine(1, 2)      // T = Int
-combine(1, "x")    // T = Any (common supertype)
+func <T> Combine(a: T, b: T): List<T>
+Combine(1, 2)      // T = Int
+Combine(1, "x")    // T = Any (common supertype)
 ```
 
 ## Variance Rules
@@ -195,18 +195,18 @@ combine(1, "x")    // T = Any (common supertype)
 | Modifier | Meaning | Allowed Positions |
 |----------|---------|-------------------|
 | (none) | Invariant | Anywhere |
-| `out` | Covariant | Return types, val properties |
+| `out` | Covariant | Return types, let properties |
 | `in` | Contravariant | Parameter types |
 
-```kotlin
+```silk
 interface Container<out T> {
-    fun get(): T          // OK: T in out position
-    // fun set(t: T)      // Error: T in in position
+    func Get(): T          // OK: T in out position
+    // func Set(t: T)      // Error: T in in position
 }
 
 interface Sink<in T> {
-    fun put(t: T)         // OK: T in in position
-    // fun get(): T       // Error: T in out position
+    func Put(t: T)         // OK: T in in position
+    // func Get(): T       // Error: T in out position
 }
 ```
 
@@ -260,10 +260,10 @@ interface Sink<in T> {
 public void Generic_Class_HoldsTypedValue()
 {
     var source = @"
-        class Box<T>(val value: T)
-        fun main() {
-            val box = Box(42)
-            println(box.value)
+        class Box<T>(let Value: T)
+        func Main() {
+            let box = Box(42)
+            Print(box.Value)
         }
     ";
     var output = CompileAndRun(source);
@@ -274,9 +274,9 @@ public void Generic_Class_HoldsTypedValue()
 public void Generic_Function_InfersType()
 {
     var source = @"
-        fun <T> identity(x: T): T = x
-        fun main() {
-            println(identity(""hello""))
+        func <T> Identity(x: T): T = x
+        func Main() {
+            Print(Identity(""hello""))
         }
     ";
     var output = CompileAndRun(source);
@@ -287,9 +287,9 @@ public void Generic_Function_InfersType()
 public void Generic_Constraint_EnforcedAtCallSite()
 {
     var source = @"
-        fun <T : Comparable<T>> max(a: T, b: T): T = if (a > b) a else b
+        func <T : Comparable<T>> Max(a: T, b: T): T = if (a > b) a else b
         class NoCompare
-        fun main() { max(NoCompare(), NoCompare()) }
+        func Main() { Max(NoCompare(), NoCompare()) }
     ";
     var result = Compile(source);
     Assert.Contains(result.Diagnostics, d => d.Code == "E0090");
@@ -299,13 +299,13 @@ public void Generic_Constraint_EnforcedAtCallSite()
 public void Covariance_AllowsSubtype()
 {
     var source = @"
-        interface Producer<out T> { fun produce(): T }
+        interface Producer<out T> { func Produce(): T }
         open class Animal
         class Dog : Animal()
-        class DogProducer : Producer<Dog> { override fun produce() = Dog() }
+        class DogProducer : Producer<Dog> { override func Produce() = Dog() }
 
-        fun useAnimal(p: Producer<Animal>) { p.produce() }
-        fun main() { useAnimal(DogProducer()) }
+        func UseAnimal(p: Producer<Animal>) { p.Produce() }
+        func Main() { UseAnimal(DogProducer()) }
     ";
     var result = Compile(source);
     Assert.True(result.Success);
@@ -318,23 +318,23 @@ public void Covariance_AllowsSubtype()
 error[E0090]: Type argument 'NoCompare' does not satisfy constraint 'Comparable<NoCompare>'
   --> src/main.silk:5:10
    |
- 5 |     max(NoCompare(), NoCompare())
+ 5 |     Max(NoCompare(), NoCompare())
    |         ^^^^^^^^^^^
    |
-   = note: 'max' requires T : Comparable<T>
+   = note: 'Max' requires T : Comparable<T>
 
 error[E0091]: Type parameter 'T' is declared as 'out' but used in 'in' position
   --> src/main.silk:2:15
    |
- 2 |     fun set(t: T)
-   |               ^
+ 2 |     func Set(t: T)
+   |                 ^
    |
    = note: 'out' type parameters can only appear in return types
 
 error[E0092]: Cannot use 'Animal' as type argument: expected subtype of 'Dog'
   --> src/main.silk:8:20
    |
- 8 |     val x: List<Dog> = animalList
+ 8 |     let x: List<Dog> = animalList
    |                        ^^^^^^^^^^
    |
    = note: List is invariant in T

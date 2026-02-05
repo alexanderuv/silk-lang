@@ -36,7 +36,7 @@
   - [ ] `SuperExpression`
   - [ ] `AsExpression` (a as Type)
   - [ ] `IsExpression` (a is Type)
-  - [ ] `ElvisExpression` (a ?? b)
+  - [ ] `ElvisExpression` (a ?: b)
   - [ ] `StringTemplateExpression`
   - [ ] `ObjectCreationExpression` (Type(args))
   - [ ] `ParenthesizedExpression`
@@ -136,7 +136,7 @@
 | 5 | `==` `!=` `===` `!==` | Left |
 | 4 | `&&` | Left |
 | 3 | `\|\|` | Left |
-| 2 | `??` | Right |
+| 2 | `?:` | Right |
 | 1 | `=` `+=` `-=` etc. | Right |
 
 ## Grammar Snippets
@@ -151,21 +151,21 @@ declaration = functionDeclaration
             | objectDeclaration
             | propertyDeclaration
 
-functionDeclaration = modifiers "func" typeParameters? identifier
-                     "(" parameters ")" (":" type)? functionBody?
+functionDeclaration = modifiers "func" typeParameters? [ receiverType "." ]
+                     identifier "(" parameters ")" [ ":" type ]
+                     typeConstraints? functionBody?
 
 classDeclaration = modifiers "class" identifier typeParameters?
-                   primaryConstructor? (":" delegationSpecifiers)?
-                   classBody?
+                   primaryConstructor? [ ":" delegationSpecifiers ]
+                   typeConstraints? classBody?
 
-structDeclaration = modifiers "struct" identifier typeParameters?
-                    primaryConstructor? structBody?
+structDeclaration = modifiers [ "local" ] "struct" identifier typeParameters?
+                    primaryConstructor? [ ":" interfaceTypes ]
+                    typeConstraints? structBody?
 
-expression = assignment
+expression = disjunction
 
-assignment = elvis (assignmentOp elvis)*
-
-elvis = disjunction ("??" disjunction)*
+elvis = rangeExpression { "?:" rangeExpression }
 
 disjunction = conjunction ("||" conjunction)*
 

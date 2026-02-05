@@ -73,7 +73,7 @@
 
 ```silk
 // If expression
-func Abs(x: Int): Int = if x >= 0 then x else -x
+func Abs(x: Int): Int = if x >= 0 { x } else { -x }
 
 func Describe(x: Int): String {
     return if x == 0 {
@@ -161,7 +161,7 @@ func Main() {
 
 ### If Expression
 ```il
-// if x > 0 then 1 else -1
+// if x > 0 { 1 } else { -1 }
 ldloc.0        // load x
 ldc.i4.0       // load 0
 bgt IL_TRUE    // branch if greater
@@ -211,8 +211,8 @@ IL_END:
 
 | Expression | Type |
 |------------|------|
-| `if c then a else b` | Common supertype of a and b |
-| `if c then a` (no else) | Unit |
+| `if c { a } else { b }` | Common supertype of a and b |
+| `if c { a }` (no else) | Unit |
 | `when { ... }` | Common supertype of all branches |
 | `while c { body }` | Unit |
 | `for x in r { body }` | Unit |
@@ -235,7 +235,7 @@ public void If_Expression_ReturnsValue()
 {
     var source = @"
         func Main() {
-            let x = if true then 1 else 2
+            let x = if true { 1 } else { 2 }
             Print(x)
         }
     ";
@@ -324,10 +324,10 @@ error[E0030]: 'when' expression must be exhaustive
 error[E0031]: 'if' used as expression requires 'else' branch
   --> src/main.silk:3:10
    |
- 3 |     let x = if cond then 1
-   |             ^^^^^^^^^^^^^^
+ 3 |     let x = if cond { 1 }
+   |             ^^^^^^^^^^^^^
    |
-   = help: add 'else' with a value: if cond then 1 else 0
+   = help: add 'else' with a value: if cond { 1 } else { 0 }
 
 error[E0032]: 'break' is not allowed outside a loop
   --> src/main.silk:5:5

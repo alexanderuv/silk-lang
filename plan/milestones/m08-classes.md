@@ -42,7 +42,7 @@ Classes are implemented after structs (M5) because they build on the same founda
   - [ ] Bind constructor body (implicit)
 
 - [ ] Implement `init` blocks
-  - [ ] Parse `init { }` syntax
+  - [ ] Parse `init() { }` syntax
   - [ ] Execute after field initialization
   - [ ] Multiple init blocks (in order)
   - [ ] `Require` for validation
@@ -91,7 +91,7 @@ class Person(let Name: String, var Age: Int)
 
 // Class with init block for validation
 class User(let Name: String, let Email: String) {
-    init {
+    init() {
         Require(Name.Length > 0) { "Name cannot be empty" }
         Require(Email.Contains("@")) { "Invalid email format" }
     }
@@ -210,7 +210,7 @@ func Main() {
 ### Init Block Emission
 
 ```il
-// class User(let Name: String) { init { Require(Name.Length > 0) } }
+// class User(let Name: String) { init() { Require(Name.Length > 0) } }
 .method public hidebysig specialname rtspecialname
     instance void .ctor(string name) cil managed
 {
@@ -297,7 +297,7 @@ public void Class_InitBlock_ValidatesOnConstruction()
 {
     var source = @"
         class Positive(let Value: Int) {
-            init {
+            init() {
                 Require(Value > 0) { ""Value must be positive"" }
             }
         }

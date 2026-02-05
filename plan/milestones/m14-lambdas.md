@@ -48,23 +48,24 @@
 
 - [ ] Implement closure analysis
   - [ ] Track captured variables
-  - [ ] val capture: by value
+  - [ ] let capture: by letue
   - [ ] var capture: by reference
   - [ ] `this` capture in lambdas
 
 - [ ] Generate closure classes
   - [ ] Capture fields
   - [ ] Invoke method
-  - [ ] Constructor with captured values
+  - [ ] Constructor with captured letues
 
 - [ ] Optimize simple cases
   - [ ] Non-capturing lambda: singleton
   - [ ] Simple capture: inline if possible
 
 - [ ] Implement function references
-  - [ ] `::functionName` - top-level
-  - [ ] `instance::method` - bound
-  - [ ] `Type::method` - unbound
+  - [ ] **NOTE**: Add `::` syntax to grammar (silk.ebnf) first
+  - [ ] `::FunctionName` - top-level
+  - [ ] `instance::Method` - bound
+  - [ ] `Type::Method` - unbound
   - [ ] `::ClassName` - constructor
 
 - [ ] Trailing lambda special cases
@@ -81,41 +82,41 @@
 
 ```kotlin
 // Basic lambda
-val add: (Int, Int) -> Int = { a, b -> a + b }
-val square: (Int) -> Int = { x -> x * x }
-val greet: () -> String = { "Hello!" }
+let add: (Int, Int) -> Int = { a, b -> a + b }
+let square: (Int) -> Int = { x -> x * x }
+let greet: () -> String = { "Hello!" }
 
 // Implicit 'it' parameter
-val double: (Int) -> Int = { it * 2 }
-val isEven: (Int) -> Boolean = { it % 2 == 0 }
+let double: (Int) -> Int = { it * 2 }
+let isEven: (Int) -> Boolean = { it % 2 == 0 }
 
 // Type inference
-val numbers = listOf(1, 2, 3, 4, 5)
-val doubled = numbers.map { it * 2 }
-val filtered = numbers.filter { it > 2 }
+let numbers = [1, 2, 3, 4, 5]
+let doubled = numbers.Map { it * 2 }
+let filtered = numbers.Filter { it > 2 }
 
 // Higher-order functions
-fun <T, R> transform(value: T, fn: (T) -> R): R = fn(value)
+func <T, R> Transform(letue: T, fn: (T) -> R): R = fn(letue)
 
-fun operate(a: Int, b: Int, op: (Int, Int) -> Int): Int = op(a, b)
+func Operate(a: Int, b: Int, op: (Int, Int) -> Int): Int = op(a, b)
 
-fun main() {
-    println(transform(5) { it * 2 })         // 10
-    println(operate(3, 4) { x, y -> x + y }) // 7
+func Main() {
+    Print(Transform(5) { it * 2 })         // 10
+    Print(Operate(3, 4) { x, y -> x + y }) // 7
 }
 
 // Returning functions
-fun multiplier(factor: Int): (Int) -> Int {
+func Multiplier(factor: Int): (Int) -> Int {
     return { it * factor }
 }
 
-fun main() {
-    val triple = multiplier(3)
-    println(triple(5))  // 15
+func Main() {
+    let triple = Multiplier(3)
+    Print(triple(5))  // 15
 }
 
 // Closure capturing
-fun counter(): () -> Int {
+func Counter(): () -> Int {
     var count = 0
     return {
         count += 1
@@ -123,67 +124,69 @@ fun counter(): () -> Int {
     }
 }
 
-fun main() {
-    val next = counter()
-    println(next())  // 1
-    println(next())  // 2
-    println(next())  // 3
+func Main() {
+    let next = Counter()
+    Print(next())  // 1
+    Print(next())  // 2
+    Print(next())  // 3
 }
 
 // Trailing lambda syntax
-fun main() {
+func Main() {
     // Trailing lambda
-    numbers.forEach { println(it) }
+    numbers.ForEach { Print(it) }
 
     // Multiple lambdas: only last can trail
-    numbers.fold(0) { acc, x -> acc + x }
+    numbers.Fold(0) { acc, x -> acc + x }
 
     // Parens optional if only param is lambda
-    run { println("Hello") }
+    Run { Print("Hello") }
 }
 
 // Function references
-fun isPositive(n: Int): Boolean = n > 0
+// NOTE: The :: syntax for function references is not yet in the grammar (silk.ebnf).
+// This syntax needs to be added to the grammar before implementation.
+func IsPositive(n: Int): Boolean = n > 0
 
-fun main() {
-    // Function reference
-    val filtered = numbers.filter(::isPositive)
+func Main() {
+    // Function reference (syntax TBD - :: not in grammar)
+    let filtered = numbers.Filter(::IsPositive)
 
-    // Constructor reference
-    val strings = numbers.map(::String)
+    // Constructor reference (syntax TBD - :: not in grammar)
+    let strings = numbers.Map(::String)
 
-    // Bound reference
-    val str = "hello"
-    val upper = str::uppercase
-    println(upper())  // HELLO
+    // Bound reference (syntax TBD - :: not in grammar)
+    let str = "hello"
+    let upper = str::Uppercase
+    Print(upper())  // HELLO
 
-    // Unbound reference
-    val lengths = listOf("a", "bb", "ccc").map(String::length)
+    // Unbound reference (syntax TBD - :: not in grammar)
+    let lengths = ["a", "bb", "ccc"].Map(String::Length)
 }
 
 // Lambdas with receiver (for stdlib)
-fun StringBuilder.buildString(block: StringBuilder.() -> Unit): String {
+func StringBuilder.BuildString(block: StringBuilder.() -> Unit): String {
     block()
-    return toString()
+    return ToString()
 }
 
-fun main() {
-    val result = StringBuilder().buildString {
-        append("Hello, ")
-        append("World!")
+func Main() {
+    let result = StringBuilder().BuildString {
+        Append("Hello, ")
+        Append("World!")
     }
-    println(result)  // "Hello, World!"
+    Print(result)  // "Hello, World!"
 }
 
 // SAM conversion (if target is interface with single abstract method)
 interface Runnable {
-    fun run()
+    func Run()
 }
 
-fun execute(r: Runnable) { r.run() }
+func Execute(r: Runnable) { r.Run() }
 
-fun main() {
-    execute { println("Running!") }  // Lambda converted to Runnable
+func Main() {
+    Execute { Print("Running!") }  // Lambda converted to Runnable
 }
 ```
 
@@ -240,8 +243,8 @@ fun main() {
 
 ### Function Reference
 ```il
-// ::isPositive
-ldftn bool Program::isPositive(int32)
+// ::IsPositive
+ldftn bool Program::IsPositive(int32)
 newobj instance void [System.Runtime]System.Func`2<int32, bool>::.ctor(object, native int)
 ```
 
@@ -263,9 +266,9 @@ newobj instance void [System.Runtime]System.Func`2<int32, bool>::.ctor(object, n
 public void Lambda_BasicExecution()
 {
     var source = @"
-        fun main() {
-            val add = { a: Int, b: Int -> a + b }
-            println(add(2, 3))
+        func Main() {
+            let add = { a: Int, b: Int -> a + b }
+            Print(add(2, 3))
         }
     ";
     var output = CompileAndRun(source);
@@ -276,9 +279,9 @@ public void Lambda_BasicExecution()
 public void Lambda_ImplicitIt()
 {
     var source = @"
-        fun main() {
-            val double = { it: Int -> it * 2 }  // explicit for test
-            println(listOf(1, 2, 3).map { it * 2 })
+        func Main() {
+            let double = { it: Int -> it * 2 }  // explicit for test
+            Print([1, 2, 3].Map { it * 2 })
         }
     ";
     var output = CompileAndRun(source);
@@ -289,14 +292,14 @@ public void Lambda_ImplicitIt()
 public void Closure_CapturesVariable()
 {
     var source = @"
-        fun makeCounter(): () -> Int {
+        func MakeCounter(): () -> Int {
             var count = 0
             return { count += 1; count }
         }
-        fun main() {
-            val counter = makeCounter()
-            println(counter())
-            println(counter())
+        func Main() {
+            let counter = MakeCounter()
+            Print(counter())
+            Print(counter())
         }
     ";
     var output = CompileAndRun(source);
@@ -306,11 +309,12 @@ public void Closure_CapturesVariable()
 [Fact]
 public void FunctionReference_TopLevel()
 {
+    // NOTE: :: syntax for function references not yet in grammar
     var source = @"
-        fun isEven(n: Int) = n % 2 == 0
-        fun main() {
-            val evens = listOf(1, 2, 3, 4).filter(::isEven)
-            println(evens)
+        func IsEven(n: Int) = n % 2 == 0
+        func Main() {
+            let evens = [1, 2, 3, 4].Filter(::IsEven)
+            Print(evens)
         }
     ";
     var output = CompileAndRun(source);
@@ -321,11 +325,11 @@ public void FunctionReference_TopLevel()
 public void TrailingLambda_Syntax()
 {
     var source = @"
-        fun repeat(times: Int, action: () -> Unit) {
-            for (i in 1..times) action()
+        func Repeat(times: Int, action: () -> Unit) {
+            for (i in 1...times) action()
         }
-        fun main() {
-            repeat(3) { print(""x"") }
+        func Main() {
+            Repeat(3) { print(""x"") }
         }
     ";
     var output = CompileAndRun(source);
@@ -339,7 +343,7 @@ public void TrailingLambda_Syntax()
 error[E0100]: Cannot use 'it' in lambda with multiple parameters
   --> src/main.silk:2:20
    |
- 2 |     val f = { a, b -> it + 1 }
+ 2 |     let f = { a, b -> it + 1 }
    |                       ^^
    |
    = help: use explicit parameter names: { a, b -> a + b }
@@ -347,13 +351,13 @@ error[E0100]: Cannot use 'it' in lambda with multiple parameters
 error[E0101]: Type mismatch: expected (Int) -> String, found (Int) -> Int
   --> src/main.silk:3:15
    |
- 3 |     val f: (Int) -> String = { it * 2 }
+ 3 |     let f: (Int) -> String = { it * 2 }
    |                              ^^^^^^^^^
 
 error[E0102]: Cannot infer type for lambda parameter 'x'
   --> src/main.silk:2:15
    |
- 2 |     val f = { x -> x + 1 }
+ 2 |     let f = { x -> x + 1 }
    |               ^
    |
    = help: add explicit type: { x: Int -> x + 1 }
@@ -365,13 +369,13 @@ error[E0102]: Cannot infer type for lambda parameter 'x'
 2. Function types `(A) -> B`
 3. Implicit `it` parameter
 4. Higher-order functions
-5. Closure capturing (val and var)
+5. Closure capturing (let and var)
 6. Function references (::)
 7. Trailing lambda syntax
 
 ## Notes
 
 - Use `System.Func`/`System.Action` for .NET interop
-- Capture analysis: val = copy, var = box in closure class
+- Capture analysis: let = copy, var = box in closure class
 - Consider lambda inlining optimization (M14)
 - SAM conversion: treat interface as function type

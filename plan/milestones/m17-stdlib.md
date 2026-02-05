@@ -17,9 +17,13 @@
 
 - [ ] Collection literals
   - [ ] List literals `[1, 2, 3]`
-  - [ ] Set literals `Set([1, 2, 3])`
-  - [ ] Map literals `["key": value]`
-  - [ ] `arrayOf()`, typed arrays
+  - [ ] Dictionary literals `["key": value]`
+  - [ ] `ExpressibleByArrayLiteral` protocol (like Swift)
+    - [ ] `let list: List<Int> = [1, 2, 3]`
+    - [ ] `let set: Set<Int> = [1, 2, 3]`
+    - [ ] `let array: Array<Int> = [1, 2, 3]`
+  - [ ] `ExpressibleByDictionaryLiteral` protocol
+    - [ ] `let dict: Dictionary<String, Int> = ["a": 1]`
 
 - [ ] Collection transformations
   - [ ] `map`, `flatMap`, `mapNotNull`
@@ -37,7 +41,7 @@
   - [ ] `any`, `all`, `none`
 
 - [ ] Collection conversions
-  - [ ] `ToList`, `ToSet`, `ToMap`
+  - [ ] `ToList`, `ToSet`, `ToDictionary`
   - [ ] `associate`, `associateBy`, `associateWith`
   - [ ] `groupBy`, `partition`
 
@@ -76,10 +80,10 @@
   - [ ] `lazy { }` - lazy initialization
 
 - [ ] I/O utilities
-  - [ ] `print`, `println`
-  - [ ] `readLine`
-  - [ ] `File.readText`, `File.writeText`
-  - [ ] `File.readLines`, `File.useLines`
+  - [ ] `Print`
+  - [ ] `ReadLine`
+  - [ ] `File.ReadText`, `File.WriteText`
+  - [ ] `File.ReadLines`, `File.UseLines`
 
 - [ ] Numeric utilities
   - [ ] `coerceIn`, `coerceAtLeast`, `coerceAtMost`
@@ -95,116 +99,116 @@
 
 ```silk
 // Collection creation
-let list = [1, 2, 3]
-var mutable: List<String> = []
-let set = Set(["a", "b", "c"])
-let map = ["key": "value", "foo": "bar"]
+let list = [1, 2, 3]                        // List<Int> inferred
+var mutable: List<String> = []              // Empty list
+let set: Set<Int> = [1, 2, 3]               // Set via ExpressibleByArrayLiteral
+let dict = ["key": "value", "foo": "bar"]   // Dictionary<String, String> inferred
 
 // Collection operations
 let numbers = (1...100).ToList()
 
-val result = numbers
-    .filter { it % 2 == 0 }
-    .map { it * 2 }
-    .take(10)
-    .sorted()
+let result = numbers
+    .Filter { it % 2 == 0 }
+    .Map { it * 2 }
+    .Take(10)
+    .Sorted()
 
-val sum = numbers.fold(0) { acc, n -> acc + n }
-val max = numbers.maxOrNull()
-val grouped = numbers.groupBy { it % 10 }
+let sum = numbers.Fold(0) { acc, n -> acc + n }
+let max = numbers.MaxOrNull()
+let grouped = numbers.GroupBy { it % 10 }
 
 // Scope functions
-val length = "hello".let { it.length }
+let length = "hello".Let { it.Length }
 
-val user = User().apply {
+let user = User().Apply {
     name = "Alice"
     email = "alice@example.com"
 }
 
-val result = StringBuilder().run {
-    append("Hello, ")
-    append("World!")
-    toString()
+let result = StringBuilder().Run {
+    Append("Hello, ")
+    Append("World!")
+    ToString()
 }
 
-with(config) {
-    validate()
-    save()
+With(config) {
+    Validate()
+    Save()
 }
 
-processUser(user.also { println("Processing: $it") })
+ProcessUser(user.Also { Print("Processing: $it") })
 
-val positive = value.takeIf { it > 0 }
-val nonEmpty = list.takeUnless { it.isEmpty() }
+let positive = value.TakeIf { it > 0 }
+let nonEmpty = list.TakeUnless { it.IsEmpty() }
 
 // Nullable handling with scope functions
-val name = user?.name?.let { processName(it) } ?: "default"
+let name = user?.name?.Let { ProcessName(it) } ?: "default"
 
 // String utilities
-val input = "  Hello World  "
-val trimmed = input.trim()
-val words = input.split(" ")
-val upper = input.uppercase()
+let input = "  Hello World  "
+let trimmed = input.Trim()
+let words = input.Split(" ")
+let upper = input.Uppercase()
 
-val number = "42".toIntOrNull() ?: 0
+let number = "42".ToIntOrNull() ?: 0
 
-"hello".run {
-    println(uppercase())
-    println(reversed())
+"hello".Run {
+    Print(Uppercase())
+    Print(Reversed())
 }
 
 // Preconditions
-fun divide(a: Int, b: Int): Int {
-    require(b != 0) { "Divisor cannot be zero" }
+func Divide(a: Int, b: Int): Int {
+    Require(b != 0) { "Divisor cannot be zero" }
     return a / b
 }
 
-fun process(data: Data?) {
-    val validated = requireNotNull(data) { "Data is required" }
-    check(validated.isValid) { "Data must be valid" }
+func Process(data: Data?) {
+    let validated = RequireNotNull(data) { "Data is required" }
+    Check(validated.isValid) { "Data must be valid" }
 }
 
-fun notYet(): Nothing {
+func NotYet(): Nothing {
     TODO("Implement this feature")
 }
 
 // I/O
-fun main() {
-    print("Enter name: ")
-    val name = readLine() ?: "Anonymous"
-    println("Hello, $name!")
+func Main() {
+    Print("Enter name: ")
+    let name = ReadLine() ?: "Anonymous"
+    Print("Hello, $name!")
 }
 
 // File I/O
-val content = File("data.txt").readText()
-File("output.txt").writeText("Hello!")
+let content = File("data.txt").ReadText()
+File("output.txt").WriteText("Hello!")
 
-File("large.txt").useLines { lines ->
-    lines.filter { it.isNotBlank() }
-         .forEach { println(it) }
+File("large.txt").UseLines { lines ->
+    lines.Filter { it.IsNotBlank() }
+         .ForEach { Print(it) }
 }
 
 // Numeric utilities
-val clamped = value.coerceIn(0, 100)
-val atLeast = value.coerceAtLeast(0)
+let clamped = value.CoerceIn(0, 100)
+let atLeast = value.CoerceAtLeast(0)
 
-for (i in 10 downTo 1) {
-    println(i)
+for i in 10.DownTo(1) {
+    Print(i)
 }
 
-for (i in 0 until 10) {  // 0..9
-    println(i)
+for i in 0.Until(10) {  // 0..9
+    Print(i)
 }
 
 // Timing
-val elapsed = measureTimeMillis {
-    heavyComputation()
+let elapsed = MeasureTimeMillis {
+    HeavyComputation()
 }
-println("Took ${elapsed}ms")
+Print("Took ${elapsed}ms")
 
 // Repeat
-repeat(5) {
-    println("Hello!")
+Repeat(5) {
+    Print("Hello!")
 }
 ```
 
@@ -218,13 +222,13 @@ repeat(5) {
 | `apply` | `this` | Context object | Object configuration |
 | `also` | `it` | Context object | Side effects |
 
-```kotlin
+```silk
 // Decision tree
-val result = obj?.let { }         // Transform nullable
-val result = obj.run { }          // Config + compute
-with(obj) { }                     // Group calls on obj
-obj.apply { }                     // Configure obj
-obj.also { }                      // Side effect, keep obj
+let result = obj?.Let { }         // Transform nullable
+let result = obj.Run { }          // Config + compute
+With(obj) { }                     // Group calls on obj
+obj.Apply { }                     // Configure obj
+obj.Also { }                      // Side effect, keep obj
 ```
 
 ## Implementation Notes
@@ -271,11 +275,11 @@ func<T> T.TakeUnless(predicate: (T) -> Boolean): T? =
 public void Collections_MapFilter()
 {
     var source = @"
-        fun main() {
-            val result = listOf(1, 2, 3, 4, 5)
-                .filter { it % 2 == 0 }
-                .map { it * 10 }
-            println(result)
+        func Main() {
+            let result = [1, 2, 3, 4, 5]
+                .Filter { it % 2 == 0 }
+                .Map { it * 10 }
+            Print(result)
         }
     ";
     var output = CompileAndRun(source);
@@ -286,9 +290,9 @@ public void Collections_MapFilter()
 public void ScopeFunctions_Let()
 {
     var source = @"
-        fun main() {
-            val result = ""hello"".let { it.length }
-            println(result)
+        func Main() {
+            let result = ""hello"".Let { it.Length }
+            Print(result)
         }
     ";
     var output = CompileAndRun(source);
@@ -300,12 +304,12 @@ public void ScopeFunctions_Apply()
 {
     var source = @"
         class Config { var host = """"; var port = 0 }
-        fun main() {
-            val c = Config().apply {
+        func Main() {
+            let c = Config().Apply {
                 host = ""localhost""
                 port = 8080
             }
-            println(""${c.host}:${c.port}"")
+            Print(""${c.host}:${c.port}"")
         }
     ";
     var output = CompileAndRun(source);
@@ -316,8 +320,8 @@ public void ScopeFunctions_Apply()
 public void Preconditions_RequireThrows()
 {
     var source = @"
-        fun test(x: Int) { require(x > 0) { ""Must be positive"" } }
-        fun main() { test(-1) }
+        func Test(x: Int) { Require(x > 0) { ""Must be positive"" } }
+        func Main() { Test(-1) }
     ";
     Assert.Throws<ArgumentException>(() => CompileAndRun(source));
 }
@@ -326,10 +330,10 @@ public void Preconditions_RequireThrows()
 public void String_Extensions()
 {
     var source = @"
-        fun main() {
-            println(""  hello  "".trim())
-            println(""hello"".uppercase())
-            println(""42"".toIntOrNull())
+        func Main() {
+            Print(""  hello  "".Trim())
+            Print(""hello"".Uppercase())
+            Print(""42"".ToIntOrNull())
         }
     ";
     var output = CompileAndRun(source);

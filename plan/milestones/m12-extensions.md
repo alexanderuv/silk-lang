@@ -18,7 +18,7 @@ Silk has two distinct extension mechanisms:
 
 1. **Extension Functions/Properties**: Kotlin-style syntax for adding methods to external types
    ```silk
-   func String.shout(): String = self.uppercase() + "!"
+   func String.Shout(): String = self.Uppercase() + "!"
    ```
 
 2. **Extension Blocks**: Swift-style blocks for partitioning code of your own types
@@ -26,11 +26,11 @@ Silk has two distinct extension mechanisms:
    class Person(let Name: String)
 
    extension Person {
-       func greet(): String = "Hello, I'm $Name"
+       func Greet(): String = "Hello, I'm $Name"
    }
 
    extension Person : Serializable {
-       func serialize(): String = ...
+       func Serialize(): String = ...
    }
    ```
 
@@ -95,7 +95,7 @@ Silk has two distinct extension mechanisms:
   - [ ] Local extension beats imported
 
 - [ ] Extension on generic types
-  - [ ] `func <T> List<T>.first(): T`
+  - [ ] `func <T> List<T>.First(): T`
   - [ ] Match against parameterized types
   - [ ] Handle variance
 
@@ -119,7 +119,7 @@ func String.AddExclamation(): String = self + "!"
 
 func String.Repeat(times: Int): String {
     let builder = StringBuilder()
-    for i in 1..times {
+    for i in 1...times {
         builder.Append(self)
     }
     return builder.ToString()
@@ -154,11 +154,13 @@ func main() {
 }
 
 // Generic extension
-func <T> List<T>.SecondOrNull(): T? = if (Count >= 2) self[1] else null
+func <T> List<T>.SecondOrNull(): T? {
+    if Count >= 2 { return self[1] } else { return null }
+}
 
 func <T : Comparable<T>> List<T>.IsSorted(): Boolean {
-    for i in 0 until Count - 1 {
-        if (self[i] > self[i + 1]) return false
+    for i in 0..<Count - 1 {
+        if self[i] > self[i + 1] { return false }
     }
     return true
 }
@@ -189,10 +191,10 @@ class A {
 }
 
 // Using C# extension methods
-import System.Linq.*
+import System.Linq.Enumerable
 
-func main() {
-    let numbers = listOf(1, 2, 3, 4, 5)
+func Main() {
+    let numbers = [1, 2, 3, 4, 5]
     let sum = numbers.Sum()  // LINQ extension
     Print(sum)
 }
