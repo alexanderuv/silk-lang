@@ -24,14 +24,14 @@
 
 **Purpose**: AST skeleton and shared types required by all user stories
 
-- [ ] T001 Create base SyntaxNode abstract class in src/Silk.Compiler/Syntax/SyntaxNode.cs
-- [ ] T002 [P] Create SeparatedList<T> helper struct in src/Silk.Compiler/Syntax/SeparatedList.cs
-- [ ] T003 [P] Create Precedence enum in src/Silk.Compiler/Syntax/Internal/PrecedenceTable.cs
-- [ ] T004 [P] Create BinaryOperatorKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/BinaryOperatorKind.cs
-- [ ] T005 [P] Create UnaryOperatorKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/UnaryOperatorKind.cs
-- [ ] T006 [P] Create ModifierKind enum in src/Silk.Compiler/Syntax/Nodes/Other/ModifierKind.cs
-- [ ] T007 [P] Create LiteralKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/LiteralKind.cs
-- [ ] T008 [P] Create AssignmentOperatorKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/AssignmentOperatorKind.cs
+- [X] T001 Create base SyntaxNode abstract class in src/Silk.Compiler/Syntax/SyntaxNode.cs
+- [X] T002 [P] Create SeparatedList<T> helper struct in src/Silk.Compiler/Syntax/SeparatedList.cs
+- [X] T003 [P] Create Precedence enum in src/Silk.Compiler/Syntax/Internal/PrecedenceTable.cs
+- [X] T004 [P] Create BinaryOperatorKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/BinaryOperatorKind.cs
+- [X] T005 [P] Create UnaryOperatorKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/UnaryOperatorKind.cs
+- [X] T006 [P] Create ModifierKind enum in src/Silk.Compiler/Syntax/Nodes/Other/ModifierKind.cs
+- [X] T007 [P] Create LiteralKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/LiteralKind.cs
+- [X] T008 [P] Create AssignmentOperatorKind enum in src/Silk.Compiler/Syntax/Nodes/Expressions/AssignmentOperatorKind.cs
 
 ---
 
@@ -43,94 +43,94 @@
 
 ### 2.1 Expression Node Skeletons
 
-- [ ] T009 Create abstract Expression base class in src/Silk.Compiler/Syntax/Nodes/Expressions/Expression.cs
-- [ ] T010 [P] Create LiteralExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/LiteralExpression.cs
-- [ ] T011 [P] Create IdentifierExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IdentifierExpression.cs
-- [ ] T012 [P] Create BinaryExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/BinaryExpression.cs
-- [ ] T013 [P] Create BinaryOperator node skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/BinaryOperator.cs
-- [ ] T014 [P] Create UnaryExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/UnaryExpression.cs
-- [ ] T015 [P] Create ParenthesizedExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/ParenthesizedExpression.cs
-- [ ] T016 [P] Create IfExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IfExpression.cs
-- [ ] T017 [P] Create WhenExpression and WhenEntry skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/WhenExpression.cs
-- [ ] T018 [P] Create WhenCondition hierarchy (ExpressionWhenCondition, InWhenCondition, IsWhenCondition) in src/Silk.Compiler/Syntax/Nodes/Expressions/WhenCondition.cs
-- [ ] T019 [P] Create TryExpression, CatchClause, FinallyClause skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/TryExpression.cs
-- [ ] T020 [P] Create CallExpression and Argument skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/CallExpression.cs
-- [ ] T021 [P] Create MemberAccessExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/MemberAccessExpression.cs
-- [ ] T022 [P] Create IndexExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IndexExpression.cs
-- [ ] T023 [P] Create AsExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/AsExpression.cs
-- [ ] T024 [P] Create IsExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IsExpression.cs
-- [ ] T025 [P] Create InExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/InExpression.cs
-- [ ] T026 [P] Create RangeExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/RangeExpression.cs
-- [ ] T027 [P] Create LambdaExpression and LambdaParameter skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/LambdaExpression.cs
-- [ ] T028 [P] Create AssignmentExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/AssignmentExpression.cs
-- [ ] T029 [P] Create jump expression skeletons (ReturnExpression, BreakExpression, ContinueExpression, ThrowExpression) in src/Silk.Compiler/Syntax/Nodes/Expressions/JumpExpressions.cs
-- [ ] T030 [P] Create SelfExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/SelfExpression.cs
-- [ ] T031 [P] Create SuperExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/SuperExpression.cs
-- [ ] T032 [P] Create ObjectLiteralExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/ObjectLiteralExpression.cs
-- [ ] T033 [P] Create KeyPathExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/KeyPathExpression.cs
-- [ ] T034 [P] Create StackallocExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/StackallocExpression.cs
-- [ ] T035 [P] Create InterpolatedStringExpression and parts skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/InterpolatedStringExpression.cs
-- [ ] T036 [P] Create ErrorExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/ErrorExpression.cs
+- [X] T009 Create abstract Expression base class in src/Silk.Compiler/Syntax/Nodes/Expressions/Expression.cs
+- [X] T010 [P] Create LiteralExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/LiteralExpression.cs
+- [X] T011 [P] Create IdentifierExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IdentifierExpression.cs
+- [X] T012 [P] Create BinaryExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/BinaryExpression.cs
+- [X] T013 [P] Create BinaryOperator node skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/BinaryOperator.cs
+- [X] T014 [P] Create UnaryExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/UnaryExpression.cs
+- [X] T015 [P] Create ParenthesizedExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/ParenthesizedExpression.cs
+- [X] T016 [P] Create IfExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IfExpression.cs
+- [X] T017 [P] Create WhenExpression and WhenEntry skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/WhenExpression.cs
+- [X] T018 [P] Create WhenCondition hierarchy (ExpressionWhenCondition, InWhenCondition, IsWhenCondition) in src/Silk.Compiler/Syntax/Nodes/Expressions/WhenCondition.cs
+- [X] T019 [P] Create TryExpression, CatchClause, FinallyClause skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/TryExpression.cs
+- [X] T020 [P] Create CallExpression and Argument skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/CallExpression.cs
+- [X] T021 [P] Create MemberAccessExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/MemberAccessExpression.cs
+- [X] T022 [P] Create IndexExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IndexExpression.cs
+- [X] T023 [P] Create AsExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/AsExpression.cs
+- [X] T024 [P] Create IsExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/IsExpression.cs
+- [X] T025 [P] Create InExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/InExpression.cs
+- [X] T026 [P] Create RangeExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/RangeExpression.cs
+- [X] T027 [P] Create LambdaExpression and LambdaParameter skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/LambdaExpression.cs
+- [X] T028 [P] Create AssignmentExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/AssignmentExpression.cs
+- [X] T029 [P] Create jump expression skeletons (ReturnExpression, BreakExpression, ContinueExpression, ThrowExpression) in src/Silk.Compiler/Syntax/Nodes/Expressions/JumpExpressions.cs
+- [X] T030 [P] Create SelfExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/SelfExpression.cs
+- [X] T031 [P] Create SuperExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/SuperExpression.cs
+- [X] T032 [P] Create ObjectLiteralExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/ObjectLiteralExpression.cs
+- [X] T033 [P] Create KeyPathExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/KeyPathExpression.cs
+- [X] T034 [P] Create StackallocExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/StackallocExpression.cs
+- [X] T035 [P] Create InterpolatedStringExpression and parts skeletons in src/Silk.Compiler/Syntax/Nodes/Expressions/InterpolatedStringExpression.cs
+- [X] T036 [P] Create ErrorExpression skeleton in src/Silk.Compiler/Syntax/Nodes/Expressions/ErrorExpression.cs
 
 ### 2.2 Statement Node Skeletons
 
-- [ ] T037 Create abstract Statement base class in src/Silk.Compiler/Syntax/Nodes/Statements/Statement.cs
-- [ ] T038 [P] Create ExpressionStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/ExpressionStatement.cs
-- [ ] T039 [P] Create ForStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/ForStatement.cs
-- [ ] T040 [P] Create WhileStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/WhileStatement.cs
-- [ ] T041 [P] Create DoWhileStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/DoWhileStatement.cs
-- [ ] T042 [P] Create Block skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/Block.cs
+- [X] T037 Create abstract Statement base class in src/Silk.Compiler/Syntax/Nodes/Statements/Statement.cs
+- [X] T038 [P] Create ExpressionStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/ExpressionStatement.cs
+- [X] T039 [P] Create ForStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/ForStatement.cs
+- [X] T040 [P] Create WhileStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/WhileStatement.cs
+- [X] T041 [P] Create DoWhileStatement skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/DoWhileStatement.cs
+- [X] T042 [P] Create Block skeleton in src/Silk.Compiler/Syntax/Nodes/Statements/Block.cs
 
 ### 2.3 Declaration Node Skeletons
 
-- [ ] T043 Create abstract Declaration base class in src/Silk.Compiler/Syntax/Nodes/Declarations/Declaration.cs
-- [ ] T044 [P] Create FunctionDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/FunctionDeclaration.cs
-- [ ] T045 [P] Create FunctionBody hierarchy (BlockFunctionBody, ExpressionFunctionBody) in src/Silk.Compiler/Syntax/Nodes/Declarations/FunctionBody.cs
-- [ ] T046 [P] Create PropertyDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/PropertyDeclaration.cs
-- [ ] T047 [P] Create ClassDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/ClassDeclaration.cs
-- [ ] T048 [P] Create StructDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/StructDeclaration.cs
-- [ ] T049 [P] Create InterfaceDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/InterfaceDeclaration.cs
-- [ ] T050 [P] Create ObjectDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/ObjectDeclaration.cs
-- [ ] T051 [P] Create ExtensionDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/ExtensionDeclaration.cs
-- [ ] T052 [P] Create EnumDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/EnumDeclaration.cs
-- [ ] T053 [P] Create SubscriptDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/SubscriptDeclaration.cs
-- [ ] T054 [P] Create InitializerDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/InitializerDeclaration.cs
-- [ ] T055 [P] Create DeinitializerDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/DeinitializerDeclaration.cs
+- [X] T043 Create abstract Declaration base class in src/Silk.Compiler/Syntax/Nodes/Declarations/Declaration.cs
+- [X] T044 [P] Create FunctionDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/FunctionDeclaration.cs
+- [X] T045 [P] Create FunctionBody hierarchy (BlockFunctionBody, ExpressionFunctionBody) in src/Silk.Compiler/Syntax/Nodes/Declarations/FunctionBody.cs
+- [X] T046 [P] Create PropertyDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/PropertyDeclaration.cs
+- [X] T047 [P] Create ClassDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/ClassDeclaration.cs
+- [X] T048 [P] Create StructDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/StructDeclaration.cs
+- [X] T049 [P] Create InterfaceDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/InterfaceDeclaration.cs
+- [X] T050 [P] Create ObjectDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/ObjectDeclaration.cs
+- [X] T051 [P] Create ExtensionDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/ExtensionDeclaration.cs
+- [X] T052 [P] Create EnumDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/EnumDeclaration.cs
+- [X] T053 [P] Create SubscriptDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/SubscriptDeclaration.cs
+- [X] T054 [P] Create InitializerDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/InitializerDeclaration.cs
+- [X] T055 [P] Create DeinitializerDeclaration skeleton in src/Silk.Compiler/Syntax/Nodes/Declarations/DeinitializerDeclaration.cs
 
 ### 2.4 Type Syntax Node Skeletons
 
-- [ ] T056 Create abstract TypeSyntax base class in src/Silk.Compiler/Syntax/Nodes/Types/TypeSyntax.cs
-- [ ] T057 [P] Create SimpleTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/SimpleTypeSyntax.cs
-- [ ] T058 [P] Create QualifiedTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/QualifiedTypeSyntax.cs
-- [ ] T059 [P] Create NullableTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/NullableTypeSyntax.cs
-- [ ] T060 [P] Create FunctionTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/FunctionTypeSyntax.cs
-- [ ] T061 [P] Create ParenthesizedTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/ParenthesizedTypeSyntax.cs
-- [ ] T062 [P] Create ErrorTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/ErrorTypeSyntax.cs
+- [X] T056 Create abstract TypeSyntax base class in src/Silk.Compiler/Syntax/Nodes/Types/TypeSyntax.cs
+- [X] T057 [P] Create SimpleTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/SimpleTypeSyntax.cs
+- [X] T058 [P] Create QualifiedTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/QualifiedTypeSyntax.cs
+- [X] T059 [P] Create NullableTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/NullableTypeSyntax.cs
+- [X] T060 [P] Create FunctionTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/FunctionTypeSyntax.cs
+- [X] T061 [P] Create ParenthesizedTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/ParenthesizedTypeSyntax.cs
+- [X] T062 [P] Create ErrorTypeSyntax skeleton in src/Silk.Compiler/Syntax/Nodes/Types/ErrorTypeSyntax.cs
 
 ### 2.5 Supporting Node Skeletons
 
-- [ ] T063 [P] Create CompilationUnit skeleton in src/Silk.Compiler/Syntax/Nodes/Other/CompilationUnit.cs
-- [ ] T064 [P] Create NamespaceDirective skeleton in src/Silk.Compiler/Syntax/Nodes/Other/NamespaceDirective.cs
-- [ ] T065 [P] Create ImportDirective skeleton in src/Silk.Compiler/Syntax/Nodes/Other/ImportDirective.cs
-- [ ] T066 [P] Create QualifiedName skeleton in src/Silk.Compiler/Syntax/Nodes/Other/QualifiedName.cs
-- [ ] T067 [P] Create Parameter skeleton in src/Silk.Compiler/Syntax/Nodes/Other/Parameter.cs
-- [ ] T068 [P] Create TypeParameter skeleton in src/Silk.Compiler/Syntax/Nodes/Other/TypeParameter.cs
-- [ ] T069 [P] Create TypeParameterList skeleton in src/Silk.Compiler/Syntax/Nodes/Other/TypeParameterList.cs
-- [ ] T070 [P] Create TypeArgumentList skeleton in src/Silk.Compiler/Syntax/Nodes/Other/TypeArgumentList.cs
-- [ ] T071 [P] Create TypeConstraintClause and TypeConstraint skeletons in src/Silk.Compiler/Syntax/Nodes/Other/TypeConstraint.cs
-- [ ] T072 [P] Create Modifier skeleton in src/Silk.Compiler/Syntax/Nodes/Other/Modifier.cs
-- [ ] T073 [P] Create PrimaryConstructor and PrimaryConstructorParameter skeletons in src/Silk.Compiler/Syntax/Nodes/Other/PrimaryConstructor.cs
-- [ ] T074 [P] Create DelegationSpecifier hierarchy (ConstructorDelegation, InterfaceDelegation) in src/Silk.Compiler/Syntax/Nodes/Other/DelegationSpecifier.cs
-- [ ] T075 [P] Create ErrorNode skeleton in src/Silk.Compiler/Syntax/Nodes/Other/ErrorNode.cs
+- [X] T063 [P] Create CompilationUnit skeleton in src/Silk.Compiler/Syntax/Nodes/Other/CompilationUnit.cs
+- [X] T064 [P] Create NamespaceDirective skeleton in src/Silk.Compiler/Syntax/Nodes/Other/NamespaceDirective.cs
+- [X] T065 [P] Create ImportDirective skeleton in src/Silk.Compiler/Syntax/Nodes/Other/ImportDirective.cs
+- [X] T066 [P] Create QualifiedName skeleton in src/Silk.Compiler/Syntax/Nodes/Other/QualifiedName.cs
+- [X] T067 [P] Create Parameter skeleton in src/Silk.Compiler/Syntax/Nodes/Other/Parameter.cs
+- [X] T068 [P] Create TypeParameter skeleton in src/Silk.Compiler/Syntax/Nodes/Other/TypeParameter.cs
+- [X] T069 [P] Create TypeParameterList skeleton in src/Silk.Compiler/Syntax/Nodes/Other/TypeParameterList.cs
+- [X] T070 [P] Create TypeArgumentList skeleton in src/Silk.Compiler/Syntax/Nodes/Other/TypeArgumentList.cs
+- [X] T071 [P] Create TypeConstraintClause and TypeConstraint skeletons in src/Silk.Compiler/Syntax/Nodes/Other/TypeConstraint.cs
+- [X] T072 [P] Create Modifier skeleton in src/Silk.Compiler/Syntax/Nodes/Other/Modifier.cs
+- [X] T073 [P] Create PrimaryConstructor and PrimaryConstructorParameter skeletons in src/Silk.Compiler/Syntax/Nodes/Other/PrimaryConstructor.cs
+- [X] T074 [P] Create DelegationSpecifier hierarchy (ConstructorDelegation, InterfaceDelegation) in src/Silk.Compiler/Syntax/Nodes/Other/DelegationSpecifier.cs
+- [X] T075 [P] Create ErrorNode skeleton in src/Silk.Compiler/Syntax/Nodes/Other/ErrorNode.cs
 
 ### 2.6 Visitor Pattern
 
-- [ ] T076 Create SyntaxNodeVisitor base class in src/Silk.Compiler/Syntax/SyntaxNodeVisitor.cs
-- [ ] T077 Create SyntaxNodeVisitor<T> generic base class in src/Silk.Compiler/Syntax/SyntaxNodeVisitorT.cs
+- [X] T076 Create SyntaxNodeVisitor base class in src/Silk.Compiler/Syntax/SyntaxNodeVisitor.cs
+- [X] T077 Create SyntaxNodeVisitor<T> generic base class in src/Silk.Compiler/Syntax/SyntaxNodeVisitorT.cs
 
 ### 2.7 Parser Skeleton
 
-- [ ] T078 Create Parser class skeleton with constructor and public Parse method in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T078 Create Parser class skeleton with constructor and public Parse method in src/Silk.Compiler/Syntax/Parser.cs
 
 **Checkpoint**: AST skeleton complete - TDD Phase 2 (failing tests) can begin
 
@@ -144,20 +144,20 @@
 
 ### Tests for User Story 1 (TDD Phase 2 - Must FAIL initially)
 
-- [ ] T079 [P] [US1] Write precedence tests (15 levels) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserPrecedenceTests.cs
-- [ ] T080 [P] [US1] Write literal expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T081 [P] [US1] Write binary expression tests (+, -, *, /, %, ==, !=, <, >, &&, ||, etc.) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T082 [P] [US1] Write unary expression tests (prefix: +, -, !, ++, --; postfix: ++, --, !!) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T083 [P] [US1] Write parenthesized expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T084 [P] [US1] Write safe navigation tests (a?.b?.c) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T085 [P] [US1] Write assignment expression tests (=, +=, -=, *=, /=, %=) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T086 [P] [US1] Write range expression tests (..., ..<) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T087 [P] [US1] Write type check expression tests (is, !is, as, as?) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T088 [P] [US1] Write containment expression tests (in, !in) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T089 [P] [US1] Write elvis operator tests (?:) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T090 [P] [US1] Write call expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T091 [P] [US1] Write index expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T092 [P] [US1] Write member access expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T079 [P] [US1] Write precedence tests (15 levels) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserPrecedenceTests.cs
+- [X] T080 [P] [US1] Write literal expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T081 [P] [US1] Write binary expression tests (+, -, *, /, %, ==, !=, <, >, &&, ||, etc.) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T082 [P] [US1] Write unary expression tests (prefix: +, -, !, ++, --; postfix: ++, --, !!) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T083 [P] [US1] Write parenthesized expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T084 [P] [US1] Write safe navigation tests (a?.b?.c) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T085 [P] [US1] Write assignment expression tests (=, +=, -=, *=, /=, %=) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T086 [P] [US1] Write range expression tests (..., ..<) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T087 [P] [US1] Write type check expression tests (is, !is, as, as?) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T088 [P] [US1] Write containment expression tests (in, !in) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T089 [P] [US1] Write elvis operator tests (?:) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T090 [P] [US1] Write call expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T091 [P] [US1] Write index expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T092 [P] [US1] Write member access expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
 
 ### Implementation for User Story 1 (TDD Phase 3 - Make tests pass)
 
