@@ -1,0 +1,18 @@
+// Nullability expressions sample
+
+// Null literal
+let nothing = null
+
+// Safe navigation
+let safeProp = obj?.property
+let safeChain = a?.b?.c?.d
+let safeMethod = obj?.method()
+
+// Not-null assertion
+let assertNonNull = value!!
+
+// Safe indexing
+let safeIndex = array?[0]
+
+// Elvis operator with chains
+let safeElvis = a?.b?.c ?: defaultValue

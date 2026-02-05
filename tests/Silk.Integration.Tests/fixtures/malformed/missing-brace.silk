@@ -1,0 +1,9 @@
+// Malformed: missing closing brace
+
+func Foo() {
+    let x = 1
+    // Missing closing brace
+
+func Bar() {
+    let y = 2
+}

@@ -1,0 +1,55 @@
+// Class declarations sample
+
+// Simple class
+class Empty { }
+
+// Class with members
+class Person {
+    let name: String
+    var age: Int
+
+    func Greet(): String = "Hello, I'm $name"
+}
+
+// Primary constructor
+class Point(let x: Int, let y: Int)
+
+// Primary constructor with default values
+class Circle(let center: Point, let radius: Double = 1.0)
+
+// Inheritance
+class Animal {
+    func Speak(): String = "..."
+}
+
+class Dog : Animal() {
+    override func Speak(): String = "Woof!"
+}
+
+// Multiple interfaces
+class MyService : Service, Disposable {
+    func Dispose() { }
+}
+
+// Generic class
+class Box<T> {
+    var value: T
+}
+
+// Generic with constraints
+class Container<T> where T: Comparable {
+    let items: List<T>
+}
+
+// Modifiers
+abstract class Shape {
+    abstract func Area(): Double
+}
+
+sealed class Singleton {
+    // ...
+}
+
+open class Extensible {
+    open func Hook() { }
+}

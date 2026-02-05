@@ -1,0 +1,45 @@
+// Loops sample
+
+// For loop
+for i in 0..<10 {
+    print(i)
+}
+
+// For with explicit type
+for item: String in items {
+    process(item)
+}
+
+// While loop
+while condition {
+    doWork()
+}
+
+// Do-while loop
+do {
+    attemptOperation()
+} while !success
+
+// Labeled loops
+outer@ for i in 0..<10 {
+    inner@ for j in 0..<10 {
+        if shouldBreakAll {
+            break@outer
+        }
+        if shouldSkipInner {
+            continue@inner
+        }
+        process(i, j)
+    }
+}
+
+// Break and continue
+for item in items {
+    if item == null {
+        continue
+    }
+    if item.isTerminal {
+        break
+    }
+    process(item)
+}

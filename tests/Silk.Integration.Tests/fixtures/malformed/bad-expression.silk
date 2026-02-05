@@ -1,0 +1,12 @@
+// Malformed: bad expressions
+
+func Test() {
+    // Incomplete binary expression
+    let x = 1 +
+
+    // Double operators
+    let y = a ++ ++ b
+
+    // Missing operand
+    let z = * 3
+}

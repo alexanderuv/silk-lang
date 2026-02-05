@@ -181,6 +181,21 @@ public class ParserControlFlowTests
         Assert.Equal(BinaryOperatorKind.Equals, binary.Operator.Kind);
     }
 
+    [Fact]
+    public void Parse_WhenExpressionWithComparisonCondition()
+    {
+        // x < 10 -> "small" - the comparison should parse, then arrow
+        var expr = ParseExpression("when { x < 10 -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Single(whenExpr.Entries);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<ExpressionWhenCondition>(entry.Conditions[0]);
+        // Key assertion: the condition is x < 10, a binary expression
+        var binary = Assert.IsType<BinaryExpression>(condition.Expression);
+        Assert.Equal(BinaryOperatorKind.LessThan, binary.Operator.Kind);
+    }
+
     #endregion
 
     #region T153: When Entry Tests

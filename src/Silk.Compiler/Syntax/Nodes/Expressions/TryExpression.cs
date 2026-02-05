@@ -55,23 +55,19 @@ public sealed class TryExpression : Expression
 /// </summary>
 public sealed class CatchClause : SyntaxNode
 {
-    public CatchClause(Token catchKeyword, Token? openParen, Token? name, Token? colon, TypeSyntax? exceptionType, Token? closeParen, Block body)
+    public CatchClause(Token catchKeyword, Token? name, Token? colon, TypeSyntax? exceptionType, Block body)
     {
         CatchKeyword = catchKeyword;
-        OpenParen = openParen;
         Name = name;
         Colon = colon;
         ExceptionType = exceptionType;
-        CloseParen = closeParen;
         Body = body;
     }
 
     public Token CatchKeyword { get; }
-    public Token? OpenParen { get; }
     public Token? Name { get; }
     public Token? Colon { get; }
     public TypeSyntax? ExceptionType { get; }
-    public Token? CloseParen { get; }
     public Block Body { get; }
 
     public override TextSpan Span => TextSpan.FromBounds(CatchKeyword.Span.Start, Body.Span.End);

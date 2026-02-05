@@ -1,0 +1,26 @@
+// Precedence test expressions
+
+// Multiplicative binds tighter than additive
+let p1 = 1 + 2 * 3          // = 7, not 9
+let p2 = 10 - 8 / 2         // = 6, not 1
+
+// Comparison binds tighter than logical
+let p3 = a < b && b < c
+let p4 = x > 0 || y > 0
+
+// Conjunction binds tighter than disjunction
+let p5 = a || b && c        // = a || (b && c)
+
+// Type checks vs comparisons
+let p6 = x is Int && x > 0
+
+// Elvis is right-associative
+let p7 = a ?: b ?: c        // = a ?: (b ?: c)
+
+// Unary binds tighter than binary
+let p8 = -a + b             // = (-a) + b
+let p9 = !a && b            // = (!a) && b
+
+// Postfix binds tightest
+let p10 = a!!.b             // = (a!!).b
+let p11 = arr[0].field      // = (arr[0]).field

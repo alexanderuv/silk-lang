@@ -1,0 +1,20 @@
+// Malformed: multiple errors in one file
+
+// Error 1: Missing parameter type
+func Foo(x) { }
+
+// Error 2: Missing closing paren
+func Bar(a: Int, b: Int {
+    return a + b
+}
+
+// Error 3: Invalid declaration
+class {
+    let x = 1
+}
+
+// Error 4: Missing expression
+let value =
+
+// Valid declaration (parser should recover)
+func ValidFunc(): Int = 42

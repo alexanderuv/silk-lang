@@ -1,0 +1,36 @@
+// Struct declarations sample
+
+// Simple struct
+struct Empty { }
+
+// Struct with primary constructor
+struct Point(let x: Int, let y: Int)
+
+// Struct with computed properties
+struct Rectangle(let width: Int, let height: Int) {
+    var area: Int { get { width * height } }
+}
+
+// Local struct (inside a function)
+func Example() {
+    local struct TempData(let value: Int)
+    let data = TempData(42)
+}
+
+// Generic struct
+struct Pair<A, B>(let first: A, let second: B)
+
+// Struct implementing interface
+struct Vector : Equatable {
+    let x: Double
+    let y: Double
+}
+
+// Struct with methods
+struct Counter(var count: Int = 0) {
+    mutating func Increment() {
+        count += 1
+    }
+
+    func Current(): Int = count
+}

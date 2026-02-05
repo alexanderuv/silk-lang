@@ -1,0 +1,37 @@
+// If-else expressions sample
+
+// Simple if
+let result = if x > 0 { "positive" } else { "non-positive" }
+
+// If without else (Unit result)
+if condition {
+    doSomething()
+}
+
+// If-else chain
+let grade = if score >= 90 { "A" }
+    else if score >= 80 { "B" }
+    else if score >= 70 { "C" }
+    else if score >= 60 { "D" }
+    else { "F" }
+
+// Nested if
+let nested = if a > 0 {
+    if b > 0 { "both positive" }
+    else { "a positive, b non-positive" }
+} else {
+    if b > 0 { "a non-positive, b positive" }
+    else { "both non-positive" }
+}
+
+// If as expression
+func Abs(x: Int): Int = if x >= 0 { x } else { -x }
+
+// If with blocks
+if condition {
+    let temp = compute()
+    process(temp)
+    temp
+} else {
+    defaultValue
+}

@@ -820,4 +820,64 @@ public class ParserDeclarationTests
     }
 
     #endregion
+
+    #region When Expression in Let Declaration
+
+    [Fact]
+    public void Parse_LetWithWhenExpressionComparison()
+    {
+        // This tests parsing a let declaration with a when expression that contains in-range condition
+        var source = @"let tier = when age {
+    in 0..<13 -> ""child""
+    in 13..<20 -> ""teen""
+}";
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
+
+        Assert.Single(unit.Declarations);
+        Assert.Empty(parser.Diagnostics);
+        var prop = Assert.IsType<PropertyDeclaration>(unit.Declarations[0]);
+        Assert.IsType<WhenExpression>(prop.Initializer);
+    }
+
+    [Theory]
+    [InlineData("let p1 = 1 + 2 * 3")]
+    [InlineData("let p2 = 10 - 8 / 2")]
+    [InlineData("let p3 = a < b && b < c")]
+    [InlineData("let p4 = x > 0 || y > 0")]
+    [InlineData("let p5 = a || b && c")]
+    [InlineData("let p6 = x is Int && x > 0")]
+    [InlineData("let p7 = a ?: b ?: c")]
+    [InlineData("let p8 = -a + b")]
+    [InlineData("let p9 = !a && b")]
+    [InlineData("let p10 = a!!.b")]
+    [InlineData("let p11 = arr[0].field")]
+    public void Parse_PrecedenceExpressions(string source)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
+
+        foreach (var d in parser.Diagnostics)
+            System.Console.WriteLine($"Diagnostic: {d}");
+
+        Assert.Empty(parser.Diagnostics);
+    }
+
+    [Fact]
+    public void Parse_ChainedAssignmentIsNotValid()
+    {
+        // In Silk, assignments are statements, not expressions.
+        // Therefore `var a = b = c = 0` should fail because `b = c = 0` is not a valid expression.
+        var source = "var a = b = c = 0";
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        parser.Parse();
+
+        // Parser should reject this - assignments are not expressions
+        Assert.NotEmpty(parser.Diagnostics);
+    }
+
+    #endregion
 }

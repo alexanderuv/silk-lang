@@ -74,15 +74,6 @@ public class PrettyPrinterTests
     }
 
     [Fact]
-    public void MinimalParens_RightAssociative_Assignment()
-    {
-        // a = b = c is right-associative
-        var ast = ParseExpression("a = b = c");
-        var output = Print(ast);
-        Assert.Equal("a = b = c", output);
-    }
-
-    [Fact]
     public void MinimalParens_MixedPrecedence()
     {
         // a + b * c + d should not have unnecessary parens

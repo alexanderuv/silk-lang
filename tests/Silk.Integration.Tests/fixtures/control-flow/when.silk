@@ -1,0 +1,56 @@
+// When expressions sample
+
+// When with subject
+let name = when x {
+    1 -> "one"
+    2 -> "two"
+    3 -> "three"
+    else -> "many"
+}
+
+// When without subject
+let size = when {
+    x < 10 -> "small"
+    x < 100 -> "medium"
+    else -> "large"
+}
+
+// Multiple conditions
+let category = when x {
+    1, 2, 3 -> "low"
+    4, 5, 6 -> "medium"
+    7, 8, 9 -> "high"
+    else -> "unknown"
+}
+
+// Range conditions
+let tier = when age {
+    in 0..<13 -> "child"
+    in 13..<20 -> "teen"
+    in 20..<65 -> "adult"
+    else -> "senior"
+}
+
+// Type conditions
+let description = when value {
+    is String -> "text: $value"
+    is Int -> "number: $value"
+    is List -> "collection of ${value.count}"
+    else -> "unknown type"
+}
+
+// When with blocks
+let result = when status {
+    Status.Success -> {
+        log("Operation successful")
+        data
+    }
+    Status.Error -> {
+        log("Operation failed")
+        null
+    }
+    else -> {
+        log("Unknown status")
+        null
+    }
+}

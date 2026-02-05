@@ -1,0 +1,37 @@
+// Interface declarations sample
+
+// Simple interface
+interface Comparable {
+    func CompareTo(other: Self): Int
+}
+
+// Interface with default implementation
+interface Printable {
+    func Description(): String
+
+    func Print() {
+        print(self.Description())
+    }
+}
+
+// Generic interface
+interface Container<T> {
+    func Add(item: T)
+    func Remove(item: T): Bool
+    func Contains(item: T): Bool
+}
+
+// Interface inheritance
+interface Collection<T> : Container<T>, Iterable<T> {
+    var count: Int { get }
+}
+
+// Interface with properties
+interface Named {
+    var name: String { get }
+}
+
+// Interface with subscript
+interface Indexable<T> {
+    subscript(index: Int): T { get set }
+}

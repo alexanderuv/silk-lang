@@ -538,7 +538,8 @@ public sealed class IsWhenCondition : WhenCondition
 
 ### TryExpression
 
-**Grammar**: `tryExpression = "try" block { catchBlock } [ finallyBlock ]`
+**Grammar**: `tryExpression = "try" block { catchClause } [ finallyClause ]`
+**Grammar**: `catchClause = "catch" [ identifier ":" type ] block`
 
 ```csharp
 public sealed class TryExpression : Expression
@@ -552,11 +553,9 @@ public sealed class TryExpression : Expression
 public sealed class CatchClause : SyntaxNode
 {
     public Token CatchKeyword { get; }
-    public Token OpenParen { get; }
-    public Token ParameterName { get; }
-    public Token Colon { get; }
-    public TypeSyntax ExceptionType { get; }
-    public Token CloseParen { get; }
+    public Token? ParameterName { get; }  // null for catch-all
+    public Token? Colon { get; }
+    public TypeSyntax? ExceptionType { get; }
     public Block Body { get; }
 }
 

@@ -301,6 +301,17 @@ public class ParserExpressionTests
         Assert.True(unary.IsPostfix);
     }
 
+    [Fact]
+    public void Parse_NotNullAssertionThenMemberAccess()
+    {
+        // a!!.b should parse as (a!!).b
+        var expr = Parse("a!!.b");
+        var member = Assert.IsType<MemberAccessExpression>(expr);
+        Assert.Equal("b", member.MemberName.Value);
+        var unary = Assert.IsType<UnaryExpression>(member.Target);
+        Assert.Equal(UnaryOperatorKind.NotNull, unary.Kind);
+    }
+
     #endregion
 
     #region Parenthesized Expressions
@@ -351,53 +362,62 @@ public class ParserExpressionTests
 
     #endregion
 
-    #region Assignment Expressions
+    #region Assignment Statements
+    // Note: Assignments are statements in Silk, not expressions.
+    // They can only appear in statement context (inside blocks/functions).
+
+    private static AssignmentExpression ParseAssignmentInBlock(string assignment)
+    {
+        // Wrap in a function to create statement context
+        var source = $"func test() {{ {assignment} }}";
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
+        var func = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
+        var blockBody = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(func.Body);
+        var stmt = Assert.IsType<Silk.Compiler.Syntax.Nodes.Statements.ExpressionStatement>(blockBody.Block.Statements[0]);
+        return Assert.IsType<AssignmentExpression>(stmt.Expression);
+    }
 
     [Fact]
     public void Parse_SimpleAssignment()
     {
-        var expr = Parse("x = 42");
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
+        var assignment = ParseAssignmentInBlock("x = 42");
         Assert.Equal(AssignmentOperatorKind.Assign, assignment.Kind);
     }
 
     [Fact]
     public void Parse_AddAssignment()
     {
-        var expr = Parse("x += 1");
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
+        var assignment = ParseAssignmentInBlock("x += 1");
         Assert.Equal(AssignmentOperatorKind.AddAssign, assignment.Kind);
     }
 
     [Fact]
     public void Parse_SubtractAssignment()
     {
-        var expr = Parse("x -= 1");
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
+        var assignment = ParseAssignmentInBlock("x -= 1");
         Assert.Equal(AssignmentOperatorKind.SubtractAssign, assignment.Kind);
     }
 
     [Fact]
     public void Parse_MultiplyAssignment()
     {
-        var expr = Parse("x *= 2");
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
+        var assignment = ParseAssignmentInBlock("x *= 2");
         Assert.Equal(AssignmentOperatorKind.MultiplyAssign, assignment.Kind);
     }
 
     [Fact]
     public void Parse_DivideAssignment()
     {
-        var expr = Parse("x /= 2");
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
+        var assignment = ParseAssignmentInBlock("x /= 2");
         Assert.Equal(AssignmentOperatorKind.DivideAssign, assignment.Kind);
     }
 
     [Fact]
     public void Parse_ModuloAssignment()
     {
-        var expr = Parse("x %= 2");
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
+        var assignment = ParseAssignmentInBlock("x %= 2");
         Assert.Equal(AssignmentOperatorKind.ModuloAssign, assignment.Kind);
     }
 
@@ -547,6 +567,18 @@ public class ParserExpressionTests
         var expr = Parse("a?[0]");
         var index = Assert.IsType<IndexExpression>(expr);
         Assert.True(index.IsSafeNavigation);
+    }
+
+    [Fact]
+    public void Parse_IndexThenMemberAccess()
+    {
+        // arr[0].field should parse as (arr[0]).field
+        // Note: 'field' is a keyword in Silk, but keywords are valid as member names
+        var expr = Parse("arr[0].field");
+        var member = Assert.IsType<MemberAccessExpression>(expr);
+        Assert.Equal(TokenKind.FieldKeyword, member.MemberName.Kind);
+        var index = Assert.IsType<IndexExpression>(member.Target);
+        Assert.IsType<IdentifierExpression>(index.Target);
     }
 
     #endregion

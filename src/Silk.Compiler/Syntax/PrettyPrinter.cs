@@ -420,19 +420,15 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitCatchClause(CatchClause node)
     {
         Append("catch");
-        if (node.Name.HasValue || node.ExceptionType != null)
+        if (node.Name.HasValue)
         {
-            Append(" (");
-            if (node.Name.HasValue)
+            Append(" ");
+            Append(node.Name.Value.Value?.ToString() ?? "");
+            if (node.ExceptionType != null)
             {
-                Append(node.Name.Value.Value?.ToString() ?? "");
-                if (node.ExceptionType != null)
-                {
-                    Append(": ");
-                    node.ExceptionType.Accept(this);
-                }
+                Append(": ");
+                node.ExceptionType.Accept(this);
             }
-            Append(")");
         }
         Append(" ");
         node.Body.Accept(this);
@@ -527,6 +523,81 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitSuperExpression(SuperExpression node)
     {
         Append("super");
+    }
+
+    public override void VisitObjectLiteralExpression(ObjectLiteralExpression node)
+    {
+        Append("object");
+        if (node.BaseTypes.Count > 0)
+        {
+            Append(": ");
+            PrintSeparatedList(node.BaseTypes, ", ");
+        }
+        Append(" { ");
+        for (int i = 0; i < node.Members.Length; i++)
+        {
+            if (i > 0) Append("; ");
+            node.Members[i].Accept(this);
+        }
+        Append(" }");
+    }
+
+    public override void VisitStackallocExpression(StackallocExpression node)
+    {
+        Append("stackalloc ");
+        node.Type.Accept(this);
+        Append("[");
+        node.Size.Accept(this);
+        Append("]");
+    }
+
+    public override void VisitInterpolatedStringExpression(InterpolatedStringExpression node)
+    {
+        Append("\"");
+        foreach (var part in node.Parts)
+        {
+            part.Accept(this);
+        }
+        Append("\"");
+    }
+
+    public override void VisitInterpolatedStringText(InterpolatedStringText node)
+    {
+        Append(EscapeString(node.Text));
+    }
+
+    public override void VisitInterpolatedStringInterpolation(InterpolatedStringInterpolation node)
+    {
+        if (node.Expression is IdentifierExpression ident)
+        {
+            Append("$");
+            Append(ident.Name);
+        }
+        else
+        {
+            Append("${");
+            node.Expression.Accept(this);
+            Append("}");
+        }
+    }
+
+    public override void VisitKeyPathExpression(KeyPathExpression node)
+    {
+        Append("\\");
+        if (node.Type != null)
+        {
+            node.Type.Accept(this);
+        }
+        foreach (var component in node.Components)
+        {
+            component.Accept(this);
+        }
+    }
+
+    public override void VisitKeyPathComponent(KeyPathComponent node)
+    {
+        Append(".");
+        Append(node.Member.Value?.ToString() ?? "");
     }
 
     // ========== Statements ==========

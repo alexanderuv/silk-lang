@@ -308,20 +308,20 @@
 
 ### Tests for User Story 5 (TDD Phase 2 - Must FAIL initially)
 
-- [ ] T179 [P] [US5] Write expression round-trip tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserRoundTripTests.cs
-- [ ] T180 [P] [US5] Write declaration round-trip tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserRoundTripTests.cs
-- [ ] T181 [P] [US5] Write control flow round-trip tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserRoundTripTests.cs
-- [ ] T182 [P] [US5] Write minimal parentheses tests in tests/Silk.Compiler.Tests/Syntax/PrettyPrinter/PrettyPrinterTests.cs
-- [ ] T183 [P] [US5] Write indentation tests in tests/Silk.Compiler.Tests/Syntax/PrettyPrinter/PrettyPrinterTests.cs
+- [X] T179 [P] [US5] Write expression round-trip tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserRoundTripTests.cs
+- [X] T180 [P] [US5] Write declaration round-trip tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserRoundTripTests.cs
+- [X] T181 [P] [US5] Write control flow round-trip tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserRoundTripTests.cs
+- [X] T182 [P] [US5] Write minimal parentheses tests in tests/Silk.Compiler.Tests/Syntax/PrettyPrinter/PrettyPrinterTests.cs
+- [X] T183 [P] [US5] Write indentation tests in tests/Silk.Compiler.Tests/Syntax/PrettyPrinter/PrettyPrinterTests.cs
 
 ### Implementation for User Story 5 (TDD Phase 3 - Make tests pass)
 
-- [ ] T184 [US5] Create PrettyPrinter class extending SyntaxNodeVisitor in src/Silk.Compiler/Syntax/PrettyPrinter.cs
-- [ ] T185 [US5] Implement expression printing with minimal parentheses in src/Silk.Compiler/Syntax/PrettyPrinter.cs
-- [ ] T186 [US5] Implement declaration printing in src/Silk.Compiler/Syntax/PrettyPrinter.cs
-- [ ] T187 [US5] Implement statement printing in src/Silk.Compiler/Syntax/PrettyPrinter.cs
-- [ ] T188 [US5] Implement type syntax printing in src/Silk.Compiler/Syntax/PrettyPrinter.cs
-- [ ] T189 [US5] Implement indentation management in src/Silk.Compiler/Syntax/PrettyPrinter.cs
+- [X] T184 [US5] Create PrettyPrinter class extending SyntaxNodeVisitor in src/Silk.Compiler/Syntax/PrettyPrinter.cs
+- [X] T185 [US5] Implement expression printing with minimal parentheses in src/Silk.Compiler/Syntax/PrettyPrinter.cs
+- [X] T186 [US5] Implement declaration printing in src/Silk.Compiler/Syntax/PrettyPrinter.cs
+- [X] T187 [US5] Implement statement printing in src/Silk.Compiler/Syntax/PrettyPrinter.cs
+- [X] T188 [US5] Implement type syntax printing in src/Silk.Compiler/Syntax/PrettyPrinter.cs
+- [X] T189 [US5] Implement indentation management in src/Silk.Compiler/Syntax/PrettyPrinter.cs
 
 **Checkpoint**: User Story 5 complete - round-trip tests passing
 
@@ -333,27 +333,27 @@
 
 ### Tests for Error Recovery
 
-- [ ] T190 [P] Write error recovery tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
-- [ ] T191 [P] Write namespace/import directive tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T192 [P] Write compilation unit tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T193 [P] Write interpolated string tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T194 [P] Write self/super expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T195 [P] Write object literal tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T196 [P] Write stackalloc expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T190 [P] Write error recovery tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
+- [X] T191 [P] Write namespace/import directive tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
+- [X] T192 [P] Write compilation unit tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
+- [X] T193 [P] Write interpolated string tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
+- [X] T194 [P] Write self/super expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
+- [X] T195 [P] Write object literal tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
+- [X] T196 [P] Write stackalloc expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserErrorRecoveryTests.cs
 
 ### Implementation for Error Recovery
 
-- [ ] T197 Implement ParseCompilationUnit in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T198 Implement ParseNamespaceDirective in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T199 Implement ParseImportDirective in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T200 Implement error recovery with synchronization points in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T201 Implement ErrorNode, ErrorExpression, ErrorTypeSyntax creation in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T202 Implement ParseInterpolatedString in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T203 Implement ParseSelfExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T204 Implement ParseSuperExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T205 Implement ParseObjectLiteralExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T206 Implement ParseStackallocExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T207 Implement ParseKeyPathExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T197 Implement ParseCompilationUnit in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T198 Implement ParseNamespaceDirective in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T199 Implement ParseImportDirective in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T200 Implement error recovery with synchronization points in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T201 Implement ErrorNode, ErrorExpression, ErrorTypeSyntax creation in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T202 Implement ParseInterpolatedString in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T203 Implement ParseSelfExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T204 Implement ParseSuperExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T205 Implement ParseObjectLiteralExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T206 Implement ParseStackallocExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T207 Implement ParseKeyPathExpression in src/Silk.Compiler/Syntax/Parser.cs
 
 **Checkpoint**: Full parser complete with error recovery
 
@@ -363,10 +363,10 @@
 
 **Purpose**: Sample files, final validation, and cleanup
 
-- [ ] T208 [P] Create sample expressions .silk files in samples/expressions/
-- [ ] T209 [P] Create sample declarations .silk files in samples/declarations/
-- [ ] T210 [P] Create sample control-flow .silk files in samples/control-flow/
-- [ ] T211 [P] Create malformed .silk files for error recovery testing in samples/malformed/
+- [X] T208 [P] Create sample expressions .silk files in samples/expressions/
+- [X] T209 [P] Create sample declarations .silk files in samples/declarations/
+- [X] T210 [P] Create sample control-flow .silk files in samples/control-flow/
+- [X] T211 [P] Create malformed .silk files for error recovery testing in samples/malformed/
 - [ ] T212 Run all sample files through parser and verify success
 - [ ] T213 Verify all success criteria from spec.md are met
 - [ ] T214 Verify test coverage exceeds 90% of AST node types

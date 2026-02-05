@@ -116,6 +116,37 @@ public sealed class Parser
         return Current;
     }
 
+    /// <summary>
+    /// Checks if the current token can be used as a name (identifier or contextual keyword).
+    /// Keywords are valid as member names after '.'.
+    /// </summary>
+    private bool IsNameToken()
+    {
+        var kind = Current.Kind;
+        // Identifier
+        if (kind == TokenKind.Identifier)
+            return true;
+        // Hard keywords (AbstractKeyword to WhileKeyword)
+        if (kind >= TokenKind.AbstractKeyword && kind <= TokenKind.WhileKeyword)
+            return true;
+        // Soft keywords (ByKeyword to VarargKeyword)
+        if (kind >= TokenKind.ByKeyword && kind <= TokenKind.VarargKeyword)
+            return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Expects a name token (identifier or keyword) for use as a member name.
+    /// </summary>
+    private Token ExpectName(string message)
+    {
+        if (IsNameToken())
+            return Advance();
+
+        ReportError(message);
+        return Current;
+    }
+
     #endregion
 
     #region Compilation Unit
@@ -132,14 +163,37 @@ public sealed class Parser
 
     private NamespaceDirective? ParseNamespaceDirective()
     {
-        // TODO: Implement in Phase 8
-        return null;
+        var namespaceKeyword = Advance(); // namespace
+        var name = ParseQualifiedName();
+        return new NamespaceDirective(namespaceKeyword, name);
     }
 
     private ImmutableArray<ImportDirective> ParseImports()
     {
-        // TODO: Implement in Phase 8
-        return ImmutableArray<ImportDirective>.Empty;
+        var imports = ImmutableArray.CreateBuilder<ImportDirective>();
+        while (Check(TokenKind.ImportKeyword))
+        {
+            var importKeyword = Advance(); // import
+            var name = ParseQualifiedName();
+            imports.Add(new ImportDirective(importKeyword, name, null, null));
+        }
+        return imports.ToImmutable();
+    }
+
+    private QualifiedName ParseQualifiedName()
+    {
+        var parts = ImmutableArray.CreateBuilder<Token>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
+
+        parts.Add(Expect(TokenKind.Identifier, "Expected identifier"));
+
+        while (Check(TokenKind.Dot))
+        {
+            separators.Add(Advance()); // .
+            parts.Add(Expect(TokenKind.Identifier, "Expected identifier after '.'"));
+        }
+
+        return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
     }
 
     private ImmutableArray<SyntaxNode> ParseDeclarations()
@@ -178,9 +232,12 @@ public sealed class Parser
 
     private SyntaxNode? SkipUnknownToken()
     {
-        // Skip unknown tokens to prevent infinite loops
+        // Report error and skip unknown tokens to prevent infinite loops
         if (!IsAtEnd)
+        {
+            ReportError($"Unexpected token '{Current.Kind}'");
             Advance();
+        }
         return null;
     }
 
@@ -331,10 +388,10 @@ public sealed class Parser
         var paramModifiers = ImmutableArray<Modifier>.Empty;
 
         // Check for parameter modifiers (ref, vararg)
-        if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword))
+        if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
         {
             var modBuilder = ImmutableArray.CreateBuilder<Modifier>();
-            while (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword))
+            while (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
             {
                 if (TryParseModifier(out var mod))
                     modBuilder.Add(mod);
@@ -369,6 +426,21 @@ public sealed class Parser
         }
 
         var colon = Expect(TokenKind.Colon, "Expected ':' after parameter name");
+
+        // Check for ref/vararg after colon (e.g., a: ref T)
+        if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
+        {
+            var modBuilder = paramModifiers.IsEmpty
+                ? ImmutableArray.CreateBuilder<Modifier>()
+                : paramModifiers.ToBuilder();
+            while (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
+            {
+                if (TryParseModifier(out var mod))
+                    modBuilder.Add(mod);
+            }
+            paramModifiers = modBuilder.ToImmutable();
+        }
+
         var type = ParseFullTypeSyntax();
 
         // Default value
@@ -448,9 +520,9 @@ public sealed class Parser
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
-            // For now, treat everything as an expression statement
-            var expr = ParseExpressionCore((int)Precedence.None);
-            statements.Add(new ExpressionStatement(expr, null));
+            var statement = ParseStatement();
+            if (statement != null)
+                statements.Add(statement);
 
             // Consume optional semicolon
             if (Check(TokenKind.Semicolon))
@@ -459,6 +531,144 @@ public sealed class Parser
 
         var closeBrace = Expect(TokenKind.CloseBrace);
         return new Block(openBrace, statements.ToImmutable(), closeBrace);
+    }
+
+    private SyntaxNode? ParseStatement()
+    {
+        // Check for declarations (let, var, func, class, struct, etc.)
+        if (IsAtDeclarationStart())
+        {
+            return ParseDeclaration();
+        }
+
+        // Check for loop statements
+        if (Check(TokenKind.ForKeyword))
+            return ParseForStatement(null, null);
+        if (Check(TokenKind.WhileKeyword))
+            return ParseWhileStatement(null, null);
+        if (Check(TokenKind.DoKeyword))
+            return ParseDoWhileStatement(null, null);
+
+        // Parse the expression (could be target of assignment)
+        var expr = ParseExpressionCore((int)Precedence.None);
+
+        // Check for assignment (assignments are statements, not expressions)
+        if (IsAssignmentOperator())
+        {
+            return ParseAssignmentStatement(expr);
+        }
+
+        return new ExpressionStatement(expr, null);
+    }
+
+    private bool IsAssignmentOperator()
+    {
+        var kind = Current.Kind;
+        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
+            return true; // = but not == or ===
+        if (kind == TokenKind.Plus && CheckSequence(TokenKind.Plus, TokenKind.Equals))
+            return true; // +=
+        if (kind == TokenKind.Minus && CheckSequence(TokenKind.Minus, TokenKind.Equals))
+            return true; // -=
+        if (kind == TokenKind.Star && CheckSequence(TokenKind.Star, TokenKind.Equals))
+            return true; // *=
+        if (kind == TokenKind.Slash && CheckSequence(TokenKind.Slash, TokenKind.Equals))
+            return true; // /=
+        if (kind == TokenKind.Percent && CheckSequence(TokenKind.Percent, TokenKind.Equals))
+            return true; // %=
+        return false;
+    }
+
+    private ExpressionStatement ParseAssignmentStatement(Expression target)
+    {
+        var kind = Current.Kind;
+        AssignmentOperatorKind opKind;
+        int tokenCount;
+
+        if (kind == TokenKind.Equals)
+        {
+            opKind = AssignmentOperatorKind.Assign;
+            tokenCount = 1;
+        }
+        else if (kind == TokenKind.Plus)
+        {
+            opKind = AssignmentOperatorKind.AddAssign;
+            tokenCount = 2;
+        }
+        else if (kind == TokenKind.Minus)
+        {
+            opKind = AssignmentOperatorKind.SubtractAssign;
+            tokenCount = 2;
+        }
+        else if (kind == TokenKind.Star)
+        {
+            opKind = AssignmentOperatorKind.MultiplyAssign;
+            tokenCount = 2;
+        }
+        else if (kind == TokenKind.Slash)
+        {
+            opKind = AssignmentOperatorKind.DivideAssign;
+            tokenCount = 2;
+        }
+        else // Percent
+        {
+            opKind = AssignmentOperatorKind.ModuloAssign;
+            tokenCount = 2;
+        }
+
+        var tokens = ImmutableArray.CreateBuilder<Token>(tokenCount);
+        for (var i = 0; i < tokenCount; i++)
+            tokens.Add(Advance());
+
+        // Parse the value (assignments are NOT expressions, so value cannot be another assignment)
+        var value = ParseExpressionCore((int)Precedence.None);
+
+        var assignment = new AssignmentExpression(target, tokens.ToImmutable(), opKind, value);
+        return new ExpressionStatement(assignment, null);
+    }
+
+    private bool IsAtDeclarationStart()
+    {
+        var kind = Current.Kind;
+
+        // Direct declaration keywords
+        if (kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
+            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
+            or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword)
+        {
+            return true;
+        }
+
+        // Check for modifier followed by declaration
+        if (IsModifierKeyword(kind))
+        {
+            // Look ahead to see if this leads to a declaration
+            var pos = _position;
+            while (pos < _tokens.Count && IsModifierKeyword(_tokens[pos].Kind))
+                pos++;
+            if (pos < _tokens.Count)
+            {
+                var afterModifiers = _tokens[pos].Kind;
+                return afterModifiers is TokenKind.LetKeyword or TokenKind.VarKeyword
+                    or TokenKind.FuncKeyword or TokenKind.ClassKeyword or TokenKind.StructKeyword
+                    or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword
+                    or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsModifierKeyword(TokenKind kind)
+    {
+        return kind is TokenKind.PublicKeyword or TokenKind.PrivateKeyword
+            or TokenKind.ProtectedKeyword or TokenKind.InternalKeyword
+            or TokenKind.OpenKeyword or TokenKind.FinalKeyword
+            or TokenKind.AbstractKeyword or TokenKind.OverrideKeyword
+            or TokenKind.SealedKeyword or TokenKind.ConstKeyword
+            or TokenKind.OperatorKeyword or TokenKind.InfixKeyword
+            or TokenKind.MutatingKeyword or TokenKind.VarargKeyword
+            or TokenKind.LocalKeyword;
     }
 
     private ClassDeclaration ParseClassDeclaration(ImmutableArray<Modifier> modifiers)
@@ -922,15 +1132,19 @@ public sealed class Parser
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var subscriptKeyword = Advance(); // subscript
-        var openBracket = Expect(TokenKind.OpenBracket);
+
+        // Type parameters (optional)
+        var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
+
+        var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
-        var closeBracket = Expect(TokenKind.CloseBracket);
+        var closeParen = Expect(TokenKind.CloseParen);
 
         var colon = Expect(TokenKind.Colon, "Expected ':' after subscript parameters");
         var returnType = ParseFullTypeSyntax();
         var accessors = ParsePropertyAccessors();
 
-        return new SubscriptDeclaration(modifiers, subscriptKeyword, openBracket, parameters, closeBracket, colon, returnType, accessors);
+        return new SubscriptDeclaration(modifiers, subscriptKeyword, openParen, parameters, closeParen, colon, returnType, accessors);
     }
 
     #endregion
@@ -1117,21 +1331,22 @@ public sealed class Parser
         var kind = Current.Kind;
 
         // Check for multi-token operators first
-        // Assignment operators (=, +=, -=, *=, /=, %=)
+        // NOTE: Assignment operators (=, +=, -=, etc.) are NOT expressions in Silk.
+        // They are statements only. They return 0 here so they don't parse as infix operators.
         if (kind == TokenKind.Equals)
         {
-            // Could be ==, ===, or plain =
+            // Could be ==, ===, or plain = (plain = is not an expression)
             if (CheckSequence(TokenKind.Equals, TokenKind.Equals, TokenKind.Equals))
                 return (int)Precedence.Equality; // ===
             if (CheckSequence(TokenKind.Equals, TokenKind.Equals))
                 return (int)Precedence.Equality; // ==
-            return (int)Precedence.Assignment; // =
+            return 0; // = is not an expression operator
         }
 
         if (kind == TokenKind.Plus)
         {
             if (CheckSequence(TokenKind.Plus, TokenKind.Equals))
-                return (int)Precedence.Assignment; // +=
+                return 0; // += is not an expression operator
             if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
                 return (int)Precedence.Postfix; // ++ (postfix)
             return (int)Precedence.Additive; // +
@@ -1142,7 +1357,7 @@ public sealed class Parser
             if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
                 return 0; // -> is arrow, not subtraction
             if (CheckSequence(TokenKind.Minus, TokenKind.Equals))
-                return (int)Precedence.Assignment; // -=
+                return 0; // -= is not an expression operator
             if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
                 return (int)Precedence.Postfix; // -- (postfix)
             return (int)Precedence.Additive; // -
@@ -1151,21 +1366,21 @@ public sealed class Parser
         if (kind == TokenKind.Star)
         {
             if (CheckSequence(TokenKind.Star, TokenKind.Equals))
-                return (int)Precedence.Assignment; // *=
+                return 0; // *= is not an expression operator
             return (int)Precedence.Multiplicative; // *
         }
 
         if (kind == TokenKind.Slash)
         {
             if (CheckSequence(TokenKind.Slash, TokenKind.Equals))
-                return (int)Precedence.Assignment; // /=
+                return 0; // /= is not an expression operator
             return (int)Precedence.Multiplicative; // /
         }
 
         if (kind == TokenKind.Percent)
         {
             if (CheckSequence(TokenKind.Percent, TokenKind.Equals))
-                return (int)Precedence.Assignment; // %=
+                return 0; // %= is not an expression operator
             return (int)Precedence.Multiplicative; // %
         }
 
@@ -1369,6 +1584,19 @@ public sealed class Parser
             TokenKind.WhileKeyword => ParseWhileStatement(null, null),
             TokenKind.DoKeyword => ParseDoWhileStatement(null, null),
 
+            // Self/super expressions
+            TokenKind.SelfKeyword => ParseSelfExpression(),
+            TokenKind.SuperKeyword => ParseSuperExpression(),
+
+            // Object literal expression
+            TokenKind.ObjectKeyword => ParseObjectLiteralExpression(),
+
+            // Stackalloc expression
+            TokenKind.StackallocKeyword => ParseStackallocExpression(),
+
+            // Key path expression
+            TokenKind.Backslash => ParseKeyPathExpression(),
+
             // Lambda/block expression
             TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
 
@@ -1401,22 +1629,42 @@ public sealed class Parser
             return new LiteralExpression(contentToken, LiteralKind.String, contentToken.Value);
         }
 
-        // TODO: Handle interpolated strings in Phase 8
-        // For now, just collect content and return a simple string
-        var content = "";
+        // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
+        var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
+
         while (!Check(TokenKind.StringEnd) && !IsAtEnd)
         {
-            if (Check(TokenKind.StringContent))
+            switch (Current.Kind)
             {
-                content += Current.Value as string ?? "";
+                case TokenKind.StringContent:
+                    var textToken = Advance();
+                    parts.Add(new InterpolatedStringText(textToken));
+                    break;
+
+                case TokenKind.InterpolatedIdentifier:
+                    // Simple $identifier interpolation
+                    var identToken = Advance();
+                    var identExpr = new IdentifierExpression(identToken);
+                    parts.Add(new InterpolatedStringInterpolation(null, identExpr, null));
+                    break;
+
+                case TokenKind.InterpolationStart:
+                    // Complex ${expression} interpolation
+                    var interpStart = Advance();
+                    var expr = ParseExpressionCore((int)Precedence.None);
+                    var interpEnd = Check(TokenKind.InterpolationEnd) ? Advance() : (Token?)null;
+                    parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
+                    break;
+
+                default:
+                    // Skip unexpected tokens to avoid infinite loop
+                    Advance();
+                    break;
             }
-            Advance();
         }
 
-        if (Check(TokenKind.StringEnd))
-            Advance();
-
-        return new LiteralExpression(startToken, LiteralKind.String, content);
+        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Current;
+        return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
     }
 
     private Expression ParseInfixExpression(Expression left)
@@ -1632,7 +1880,7 @@ public sealed class Parser
     private Expression ParseMemberAccess(Expression target)
     {
         var dotToken = Advance(); // .
-        var memberName = Expect(TokenKind.Identifier, "Expected member name");
+        var memberName = ExpectName("Expected member name");
         var result = new MemberAccessExpression(target, dotToken, null, memberName);
 
         // Check for trailing lambda: obj.method { ... }
@@ -1648,7 +1896,7 @@ public sealed class Parser
     {
         var questionToken = Advance(); // ?
         var dotToken = Advance(); // .
-        var memberName = Expect(TokenKind.Identifier, "Expected member name");
+        var memberName = ExpectName("Expected member name");
         var result = new MemberAccessExpression(target, dotToken, questionToken, memberName);
 
         // Check for trailing lambda: obj?.method { ... }
@@ -1970,7 +2218,9 @@ public sealed class Parser
     {
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
-        return ParseExpressionCore((int)Precedence.None);
+        // Parse at precedence above Containment (80) to avoid consuming 'in' that starts the next when entry.
+        // This means 'x in list' as a when body must be wrapped in braces: { x in list }
+        return ParseExpressionCore((int)Precedence.Containment + 1);
     }
 
     private TryExpression ParseTryExpression()
@@ -1999,11 +2249,9 @@ public sealed class Parser
     {
         var catchKeyword = Advance(); // catch
 
-        Token? openParen = null;
         Token? name = null;
         Token? colon = null;
         TypeSyntax? exceptionType = null;
-        Token? closeParen = null;
 
         // Check for parameter: name: Type or just { for catch-all
         if (Check(TokenKind.Identifier))
@@ -2015,7 +2263,7 @@ public sealed class Parser
 
         var body = ParseBlock();
 
-        return new CatchClause(catchKeyword, openParen, name, colon, exceptionType, closeParen, body);
+        return new CatchClause(catchKeyword, name, colon, exceptionType, body);
     }
 
     private ReturnExpression ParseReturnExpression()
@@ -2072,6 +2320,88 @@ public sealed class Parser
         var throwKeyword = Advance(); // throw
         var expression = ParseExpressionCore((int)Precedence.None);
         return new ThrowExpression(throwKeyword, expression);
+    }
+
+    private SelfExpression ParseSelfExpression()
+    {
+        var selfKeyword = Advance(); // self
+        return new SelfExpression(selfKeyword);
+    }
+
+    private SuperExpression ParseSuperExpression()
+    {
+        var superKeyword = Advance(); // super
+        return new SuperExpression(superKeyword);
+    }
+
+    private ObjectLiteralExpression ParseObjectLiteralExpression()
+    {
+        var objectKeyword = Advance(); // object
+
+        // Optional base types
+        Token? colon = null;
+        var baseTypes = SeparatedList<TypeSyntax>.Empty;
+        if (Check(TokenKind.Colon))
+        {
+            colon = Advance(); // :
+            baseTypes = ParseSeparatedTypeList();
+        }
+
+        // Parse body
+        var openBrace = Expect(TokenKind.OpenBrace, "Expected '{' after object");
+        var members = ParseTypeMembers();
+        var closeBrace = Expect(TokenKind.CloseBrace, "Expected '}' after object body");
+
+        return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
+    }
+
+    private SeparatedList<TypeSyntax> ParseSeparatedTypeList()
+    {
+        var types = ImmutableArray.CreateBuilder<TypeSyntax>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
+
+        types.Add(ParseTypeSyntax());
+
+        while (Check(TokenKind.Comma))
+        {
+            separators.Add(Advance()); // ,
+            types.Add(ParseTypeSyntax());
+        }
+
+        return new SeparatedList<TypeSyntax>(types.ToImmutable(), separators.ToImmutable());
+    }
+
+    private StackallocExpression ParseStackallocExpression()
+    {
+        var stackallocKeyword = Advance(); // stackalloc
+        var elementType = ParseTypeSyntax();
+        var openBracket = Expect(TokenKind.OpenBracket, "Expected '[' after stackalloc type");
+        var size = ParseExpressionCore((int)Precedence.None);
+        var closeBracket = Expect(TokenKind.CloseBracket, "Expected ']' after stackalloc size");
+        return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
+    }
+
+    private KeyPathExpression ParseKeyPathExpression()
+    {
+        var backslash = Advance(); // \
+
+        // Optional type
+        TypeSyntax? type = null;
+        if (Check(TokenKind.Identifier))
+        {
+            type = ParseTypeSyntax();
+        }
+
+        // Parse components (.member, .member, ...)
+        var components = ImmutableArray.CreateBuilder<KeyPathComponent>();
+        while (Check(TokenKind.Dot))
+        {
+            var dot = Advance();
+            var member = Expect(TokenKind.Identifier, "Expected member name after '.' in key path");
+            components.Add(new KeyPathComponent(dot, member));
+        }
+
+        return new KeyPathExpression(backslash, type, components.ToImmutable());
     }
 
     private Expression ParseLabeledStatement()

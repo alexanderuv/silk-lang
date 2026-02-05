@@ -1,0 +1,46 @@
+// Generics sample
+
+// Generic function
+func Swap<T>(a: ref T, b: ref T) {
+    let temp = a
+    a = b
+    b = temp
+}
+
+// Multiple type parameters
+func Pair<A, B>(first: A, second: B): Tuple<A, B> {
+    return Tuple(first, second)
+}
+
+// Type constraints
+func Sort<T>(items: List<T>) where T: Comparable {
+    // ...
+}
+
+// Multiple constraints
+func Process<T>(item: T) where T: Serializable, T: Validatable {
+    item.Validate()
+    let data = item.Serialize()
+}
+
+// Variance annotations
+interface Producer<out T> {
+    func Produce(): T
+}
+
+interface Consumer<in T> {
+    func Consume(item: T)
+}
+
+// Generic class with constraints
+class Repository<T> where T: Entity {
+    func FindById(id: Int): T? { /* ... */ }
+    func Save(entity: T) { /* ... */ }
+}
+
+// Generic extension
+extension List<T> where T: Numeric {
+    func Sum(): T {
+        // ...
+    }
+}

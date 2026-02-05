@@ -1,6 +1,8 @@
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using Xunit;
 
@@ -17,6 +19,19 @@ public class ParserPrecedenceTests
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         return parser.ParseExpression();
+    }
+
+    private static AssignmentExpression ParseAssignment(string source)
+    {
+        // Assignments are statements, not expressions - wrap in function context
+        var wrapped = $"func test() {{ {source} }}";
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(wrapped));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
+        var func = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        var blockBody = Assert.IsType<BlockFunctionBody>(func.Body);
+        var stmt = Assert.IsType<ExpressionStatement>(blockBody.Block.Statements[0]);
+        return Assert.IsType<AssignmentExpression>(stmt.Expression);
     }
 
     #region Basic Precedence
@@ -105,10 +120,9 @@ public class ParserPrecedenceTests
     [Fact]
     public void Elvis_BindsTighter_Than_Assignment()
     {
-        // a ?: b = c should parse as (a ?: b) = c (though semantically questionable)
-        var expr = Parse("a = b ?: c");
+        // a = b ?: c should parse as a = (b ?: c)
+        var assignment = ParseAssignment("a = b ?: c");
 
-        var assignment = Assert.IsType<AssignmentExpression>(expr);
         var target = Assert.IsType<IdentifierExpression>(assignment.Target);
         Assert.Equal("a", target.Name);
 

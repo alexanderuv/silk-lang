@@ -14,18 +14,18 @@ public sealed class SubscriptDeclaration : Declaration
     public SubscriptDeclaration(
         ImmutableArray<Modifier> modifiers,
         Token subscriptKeyword,
-        Token openBracket,
+        Token openParen,
         SeparatedList<Parameter> parameters,
-        Token closeBracket,
+        Token closeParen,
         Token colon,
         TypeSyntax returnType,
         PropertyAccessors accessors)
     {
         Modifiers = modifiers;
         SubscriptKeyword = subscriptKeyword;
-        OpenBracket = openBracket;
+        OpenParen = openParen;
         Parameters = parameters;
-        CloseBracket = closeBracket;
+        CloseParen = closeParen;
         Colon = colon;
         ReturnType = returnType;
         Accessors = accessors;
@@ -33,9 +33,9 @@ public sealed class SubscriptDeclaration : Declaration
 
     public ImmutableArray<Modifier> Modifiers { get; }
     public Token SubscriptKeyword { get; }
-    public Token OpenBracket { get; }
+    public Token OpenParen { get; }
     public SeparatedList<Parameter> Parameters { get; }
-    public Token CloseBracket { get; }
+    public Token CloseParen { get; }
     public Token Colon { get; }
     public TypeSyntax ReturnType { get; }
     public PropertyAccessors Accessors { get; }

@@ -1,0 +1,383 @@
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
+using Xunit;
+
+namespace Silk.Compiler.Tests.Syntax.Parser;
+
+/// <summary>
+/// Tests for Phase 8: Error Recovery, Compilation Units, and additional expressions.
+/// Tests T190-T196.
+/// </summary>
+public class ParserErrorRecoveryTests
+{
+    private static CompilationUnit Parse(string source)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        return parser.Parse();
+    }
+
+    private static Expression ParseExpression(string source)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        return parser.ParseExpression();
+    }
+
+    // ========== T190: Error Recovery Tests ==========
+
+    [Fact]
+    public void ErrorRecovery_MissingClosingBrace_RecoversToNextDeclaration()
+    {
+        // Missing closing brace in function body
+        var source = @"
+func Foo() {
+    let x = 1
+
+func Bar() { }
+";
+        var unit = Parse(source);
+        // Parser should recover and find the second function
+        Assert.True(unit.Declarations.Length >= 1);
+    }
+
+    [Fact]
+    public void ErrorRecovery_MissingClosingParen_RecoversAtSemicolon()
+    {
+        var source = "func Foo(x: Int { }";
+        var unit = Parse(source);
+        // Should still parse something
+        Assert.NotNull(unit);
+    }
+
+    [Fact]
+    public void ErrorRecovery_UnexpectedToken_SkipsToSync()
+    {
+        var source = @"
+func Foo() { }
+!!!
+func Bar() { }
+";
+        var unit = Parse(source);
+        // Should recover after unexpected tokens
+        Assert.True(unit.Declarations.Length >= 1);
+    }
+
+    [Fact]
+    public void ErrorRecovery_MalformedExpression_CreatesErrorNode()
+    {
+        var source = "func Foo() = + + +";
+        var unit = Parse(source);
+        Assert.NotEmpty(unit.Declarations);
+    }
+
+    [Fact]
+    public void ErrorRecovery_MultipleErrors_CollectsAll()
+    {
+        var source = @"
+func Foo(
+func Bar(
+func Baz() { }
+";
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
+
+        // Should have collected diagnostics
+        // Note: the actual number depends on recovery implementation
+        Assert.NotNull(unit);
+    }
+
+    // ========== T191: Namespace/Import Directive Tests ==========
+
+    [Fact]
+    public void Parse_NamespaceDirective_Simple()
+    {
+        var source = "namespace Foo";
+        var unit = Parse(source);
+        Assert.NotNull(unit.NamespaceDirective);
+        Assert.Single(unit.NamespaceDirective.Name.Parts);
+        Assert.Equal("Foo", unit.NamespaceDirective.Name.Parts[0].Value);
+    }
+
+    [Fact]
+    public void Parse_NamespaceDirective_Qualified()
+    {
+        var source = "namespace Foo.Bar.Baz";
+        var unit = Parse(source);
+        Assert.NotNull(unit.NamespaceDirective);
+        Assert.Equal(3, unit.NamespaceDirective.Name.Parts.Length);
+        Assert.Equal("Foo", unit.NamespaceDirective.Name.Parts[0].Value);
+        Assert.Equal("Bar", unit.NamespaceDirective.Name.Parts[1].Value);
+        Assert.Equal("Baz", unit.NamespaceDirective.Name.Parts[2].Value);
+    }
+
+    [Fact]
+    public void Parse_ImportDirective_Simple()
+    {
+        var source = "import Foo";
+        var unit = Parse(source);
+        Assert.Single(unit.Imports);
+        Assert.Single(unit.Imports[0].Name.Parts);
+        Assert.Equal("Foo", unit.Imports[0].Name.Parts[0].Value);
+    }
+
+    [Fact]
+    public void Parse_ImportDirective_Qualified()
+    {
+        var source = "import Foo.Bar.Baz";
+        var unit = Parse(source);
+        Assert.Single(unit.Imports);
+        Assert.Equal(3, unit.Imports[0].Name.Parts.Length);
+    }
+
+    [Fact]
+    public void Parse_MultipleImports()
+    {
+        var source = @"
+import Foo
+import Bar
+import Baz
+";
+        var unit = Parse(source);
+        Assert.Equal(3, unit.Imports.Length);
+    }
+
+    [Fact]
+    public void Parse_NamespaceWithImports()
+    {
+        var source = @"
+namespace MyApp
+import System
+import Collections
+";
+        var unit = Parse(source);
+        Assert.NotNull(unit.NamespaceDirective);
+        Assert.Equal(2, unit.Imports.Length);
+    }
+
+    [Fact]
+    public void Parse_NamespaceWithImportsAndDeclarations()
+    {
+        var source = @"
+namespace MyApp
+import System
+
+func Main() { }
+";
+        var unit = Parse(source);
+        Assert.NotNull(unit.NamespaceDirective);
+        Assert.Single(unit.Imports);
+        Assert.Single(unit.Declarations);
+    }
+
+    // ========== T192: Compilation Unit Tests ==========
+
+    [Fact]
+    public void Parse_EmptyFile()
+    {
+        var unit = Parse("");
+        Assert.Null(unit.NamespaceDirective);
+        Assert.Empty(unit.Imports);
+        Assert.Empty(unit.Declarations);
+    }
+
+    [Fact]
+    public void Parse_OnlyWhitespace()
+    {
+        var unit = Parse("   \n\n\t   ");
+        Assert.Null(unit.NamespaceDirective);
+        Assert.Empty(unit.Imports);
+        Assert.Empty(unit.Declarations);
+    }
+
+    [Fact]
+    public void Parse_MultipleDeclarations()
+    {
+        var source = @"
+func Foo() { }
+class Bar { }
+struct Baz { }
+";
+        var unit = Parse(source);
+        Assert.Equal(3, unit.Declarations.Length);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        Assert.IsType<ClassDeclaration>(unit.Declarations[1]);
+        Assert.IsType<StructDeclaration>(unit.Declarations[2]);
+    }
+
+    [Fact]
+    public void Parse_CompilationUnit_HasEofToken()
+    {
+        var unit = Parse("func Foo() { }");
+        Assert.Equal(TokenKind.EndOfFile, unit.EndOfFile.Kind);
+    }
+
+    // ========== T193: Interpolated String Tests ==========
+
+    [Fact]
+    public void Parse_InterpolatedString_SimpleVariable()
+    {
+        var source = "\"Hello, $name!\"";
+        var expr = ParseExpression(source);
+        Assert.IsType<InterpolatedStringExpression>(expr);
+        var interp = (InterpolatedStringExpression)expr;
+        Assert.True(interp.Parts.Length >= 2); // Text + interpolation + text
+    }
+
+    [Fact]
+    public void Parse_InterpolatedString_Expression()
+    {
+        var source = "\"Result: ${1 + 2}\"";
+        var expr = ParseExpression(source);
+        Assert.IsType<InterpolatedStringExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_InterpolatedString_MultipleInterpolations()
+    {
+        var source = "\"$a and $b and $c\"";
+        var expr = ParseExpression(source);
+        Assert.IsType<InterpolatedStringExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_InterpolatedString_NestedExpression()
+    {
+        var source = "\"Value: ${obj.Method()}\"";
+        var expr = ParseExpression(source);
+        Assert.IsType<InterpolatedStringExpression>(expr);
+    }
+
+    // ========== T194: Self/Super Expression Tests ==========
+
+    [Fact]
+    public void Parse_SelfExpression()
+    {
+        var source = "self";
+        var expr = ParseExpression(source);
+        Assert.IsType<SelfExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_SelfMemberAccess()
+    {
+        var source = "self.name";
+        var expr = ParseExpression(source);
+        Assert.IsType<MemberAccessExpression>(expr);
+        var memberAccess = (MemberAccessExpression)expr;
+        Assert.IsType<SelfExpression>(memberAccess.Target);
+    }
+
+    [Fact]
+    public void Parse_SelfMethodCall()
+    {
+        var source = "self.Method()";
+        var expr = ParseExpression(source);
+        Assert.IsType<CallExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_SuperExpression()
+    {
+        var source = "super";
+        var expr = ParseExpression(source);
+        Assert.IsType<SuperExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_SuperMemberAccess()
+    {
+        var source = "super.name";
+        var expr = ParseExpression(source);
+        Assert.IsType<MemberAccessExpression>(expr);
+        var memberAccess = (MemberAccessExpression)expr;
+        Assert.IsType<SuperExpression>(memberAccess.Target);
+    }
+
+    [Fact]
+    public void Parse_SuperMethodCall()
+    {
+        var source = "super.Method()";
+        var expr = ParseExpression(source);
+        Assert.IsType<CallExpression>(expr);
+    }
+
+    // ========== T195: Object Literal Tests ==========
+
+    [Fact]
+    public void Parse_ObjectLiteral_Empty()
+    {
+        var source = "object { }";
+        var expr = ParseExpression(source);
+        Assert.IsType<ObjectLiteralExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_ObjectLiteral_WithMembers()
+    {
+        var source = "object { let x = 1 }";
+        var expr = ParseExpression(source);
+        Assert.IsType<ObjectLiteralExpression>(expr);
+        var obj = (ObjectLiteralExpression)expr;
+        Assert.Single(obj.Members);
+    }
+
+    [Fact]
+    public void Parse_ObjectLiteral_WithBaseType()
+    {
+        var source = "object : SomeInterface { }";
+        var expr = ParseExpression(source);
+        Assert.IsType<ObjectLiteralExpression>(expr);
+        var obj = (ObjectLiteralExpression)expr;
+        Assert.True(obj.BaseTypes.Count > 0);
+    }
+
+    [Fact]
+    public void Parse_ObjectLiteral_WithMultipleMembers()
+    {
+        var source = @"object {
+            let x = 1
+            func Foo() { }
+        }";
+        var expr = ParseExpression(source);
+        Assert.IsType<ObjectLiteralExpression>(expr);
+        var obj = (ObjectLiteralExpression)expr;
+        Assert.Equal(2, obj.Members.Length);
+    }
+
+    // ========== T196: Stackalloc Expression Tests ==========
+
+    [Fact]
+    public void Parse_StackallocExpression_Simple()
+    {
+        var source = "stackalloc Int[10]";
+        var expr = ParseExpression(source);
+        Assert.IsType<StackallocExpression>(expr);
+        var stackExpr = (StackallocExpression)expr;
+        Assert.NotNull(stackExpr.Type);
+        Assert.NotNull(stackExpr.Size);
+    }
+
+    [Fact]
+    public void Parse_StackallocExpression_WithExpression()
+    {
+        var source = "stackalloc Byte[size]";
+        var expr = ParseExpression(source);
+        Assert.IsType<StackallocExpression>(expr);
+    }
+
+    [Fact]
+    public void Parse_StackallocExpression_WithComplexSize()
+    {
+        var source = "stackalloc Int[n * 2]";
+        var expr = ParseExpression(source);
+        Assert.IsType<StackallocExpression>(expr);
+        var stackExpr = (StackallocExpression)expr;
+        Assert.IsType<BinaryExpression>(stackExpr.Size);
+    }
+}

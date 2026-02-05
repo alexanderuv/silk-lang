@@ -1,0 +1,31 @@
+// Logical expressions sample
+
+// Comparison operators
+let eq = a == b
+let neq = a != b
+let lt = a < b
+let lte = a <= b
+let gt = a > b
+let gte = a >= b
+
+// Reference equality
+let refEq = obj1 === obj2
+let refNeq = obj1 !== obj2
+
+// Logical operators
+let andResult = a && b
+let orResult = a || b
+let notResult = !condition
+
+// Type checks
+let isCheck = x is Int
+let notIsCheck = x !is String
+let asCast = x as Int
+let safeCast = x as? Int
+
+// Containment checks
+let inCheck = x in collection
+let notInCheck = x !in items
+
+// Elvis operator
+let elvis = nullable ?: defaultValue

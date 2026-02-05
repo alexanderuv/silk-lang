@@ -1,0 +1,44 @@
+// Function declarations sample
+
+// Simple function
+func Greet() {
+    print("Hello, World!")
+}
+
+// Function with parameters
+func Add(a: Int, b: Int): Int {
+    return a + b
+}
+
+// Expression body
+func Square(x: Int): Int = x * x
+
+// Parameter labels
+func Greet(_ name: String) {
+    print("Hello, $name!")
+}
+
+func Move(from source: Point, to destination: Point) {
+    // ...
+}
+
+// Default parameters
+func Greet(name: String = "World"): String = "Hello, $name!"
+
+// Generic function
+func Identity<T>(x: T): T = x
+
+// Function with type constraints
+func Max<T>(a: T, b: T): T where T: Comparable {
+    return if a > b { a } else { b }
+}
+
+// Modifiers
+public func PublicFunc() { }
+private func PrivateFunc() { }
+override func OverriddenFunc() { }
+
+// Function type parameter
+func ApplyTwice<T>(f: (T) -> T, x: T): T {
+    return f(f(x))
+}
