@@ -76,28 +76,28 @@ The `by` keyword currently only supports interface delegation in class declarati
 // Interface delegation
 interface Printer {
     func Print(message: String)
-    func Print(message: String)
+    func PrintLine(message: String)
 }
 
 class ConsolePrinter : Printer {
     override func Print(message: String) = Console.Write(message)
-    override func Print(message: String) = Console.WriteLine(message)
+    override func PrintLine(message: String) = Console.WriteLine(message)
 }
 
 class LoggingPrinter(private let delegate: Printer) : Printer by delegate {
     // All Printer methods forwarded to delegate
 
     // Can override specific methods
-    override func Print(message: String) {
+    override func PrintLine(message: String) {
         delegate.Print("[LOG] ")
-        delegate.Print(message)
+        delegate.PrintLine(message)
     }
 }
 
 func Main() {
     let printer = LoggingPrinter(ConsolePrinter())
-    printer.Print("Hello ")      // Forwarded directly
-    printer.Print("World")   // Uses override: "[LOG] World"
+    printer.Print("Hello ")       // Forwarded directly
+    printer.PrintLine("World")    // Uses override: "[LOG] World"
 }
 
 // Multiple interface delegation

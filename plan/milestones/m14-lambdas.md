@@ -48,14 +48,14 @@
 
 - [ ] Implement closure analysis
   - [ ] Track captured variables
-  - [ ] let capture: by letue
+  - [ ] let capture: by value
   - [ ] var capture: by reference
   - [ ] `this` capture in lambdas
 
 - [ ] Generate closure classes
   - [ ] Capture fields
   - [ ] Invoke method
-  - [ ] Constructor with captured letues
+  - [ ] Constructor with captured values
 
 - [ ] Optimize simple cases
   - [ ] Non-capturing lambda: singleton
@@ -80,7 +80,7 @@
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Basic lambda
 let add: (Int, Int) -> Int = { a, b -> a + b }
 let square: (Int) -> Int = { x -> x * x }
@@ -88,7 +88,7 @@ let greet: () -> String = { "Hello!" }
 
 // Implicit 'it' parameter
 let double: (Int) -> Int = { it * 2 }
-let isEven: (Int) -> Boolean = { it % 2 == 0 }
+let isEven: (Int) -> Bool = { it % 2 == 0 }
 
 // Type inference
 let numbers = [1, 2, 3, 4, 5]
@@ -96,7 +96,7 @@ let doubled = numbers.Map { it * 2 }
 let filtered = numbers.Filter { it > 2 }
 
 // Higher-order functions
-func <T, R> Transform(letue: T, fn: (T) -> R): R = fn(letue)
+func <T, R> Transform(value: T, fn: (T) -> R): R = fn(value)
 
 func Operate(a: Int, b: Int, op: (Int, Int) -> Int): Int = op(a, b)
 
@@ -146,7 +146,7 @@ func Main() {
 // Function references
 // NOTE: The :: syntax for function references is not yet in the grammar (silk.ebnf).
 // This syntax needs to be added to the grammar before implementation.
-func IsPositive(n: Int): Boolean = n > 0
+func IsPositive(n: Int): Bool = n > 0
 
 func Main() {
     // Function reference (syntax TBD - :: not in grammar)

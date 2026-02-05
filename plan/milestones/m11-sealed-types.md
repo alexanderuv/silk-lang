@@ -208,15 +208,15 @@ func Main() {
 
 // Simple enum
 enum class Direction {
-    NORTH,
-    SOUTH,
-    EAST,
-    WEST
+    North,
+    South,
+    East,
+    West
 }
 
 func Main() {
-    let dir = Direction.NORTH
-    Print(dir.Name)      // "NORTH"
+    let dir = Direction.North
+    Print(dir.Name)      // "North"
     Print(dir.Ordinal)   // 0
 
     // All values
@@ -225,14 +225,14 @@ func Main() {
     }
 
     // Parse from string
-    let parsed = Direction.ValueOf("EAST")
+    let parsed = Direction.ValueOf("East")
 }
 
 // Enum with properties (defined in body, entries provide values)
 enum class Color {
-    RED(0xFF0000),
-    GREEN(0x00FF00),
-    BLUE(0x0000FF);
+    Red(0xFF0000),
+    Green(0x00FF00),
+    Blue(0x0000FF);
 
     let Rgb: Int
 
@@ -244,20 +244,20 @@ enum class Color {
 }
 
 func Main() {
-    let color = Color.RED
+    let color = Color.Red
     Print(color.Rgb)       // 16711680
     Print(color.ToHex())   // "FF0000"
 }
 
 // Enum with abstract method (each entry overrides)
 enum class Operation {
-    ADD {
+    Add {
         override func Apply(a: Int, b: Int): Int = a + b
     },
-    SUBTRACT {
+    Subtract {
         override func Apply(a: Int, b: Int): Int = a - b
     },
-    MULTIPLY {
+    Multiply {
         override func Apply(a: Int, b: Int): Int = a * b
     };
 
@@ -267,8 +267,8 @@ enum class Operation {
 func Calculate(op: Operation, x: Int, y: Int): Int = op.Apply(x, y)
 
 func Main() {
-    Print(Calculate(Operation.ADD, 5, 3))       // 8
-    Print(Calculate(Operation.MULTIPLY, 5, 3)) // 15
+    Print(Calculate(Operation.Add, 5, 3))       // 8
+    Print(Calculate(Operation.Multiply, 5, 3)) // 15
 }
 
 // Enum implementing interface
@@ -277,9 +277,9 @@ interface Describable {
 }
 
 enum class Planet : Describable {
-    MERCURY(3.303e23, 2.4397e6),
-    VENUS(4.869e24, 6.0518e6),
-    EARTH(5.976e24, 6.37814e6);
+    Mercury(3.303e23, 2.4397e6),
+    Venus(4.869e24, 6.0518e6),
+    Earth(5.976e24, 6.37814e6);
 
     let Mass: Double
     let Radius: Double
@@ -299,10 +299,10 @@ enum class Planet : Describable {
 
 // Exhaustive when with enum
 func ToSymbol(dir: Direction): String = when dir {
-    Direction.NORTH -> "^"
-    Direction.SOUTH -> "v"
-    Direction.EAST -> ">"
-    Direction.WEST -> "<"
+    Direction.North -> "^"
+    Direction.South -> "v"
+    Direction.East -> ">"
+    Direction.West -> "<"
     // No else needed - exhaustive
 }
 ```
@@ -311,7 +311,7 @@ func ToSymbol(dir: Direction): String = when dir {
 
 ### Auto-Generated Class Members
 ```il
-// Equals(other: Any?): Boolean
+// Equals(other: Any?): Bool
 .method public hidebysig virtual instance bool Equals(object other)
 {
     ldarg.1
@@ -401,32 +401,32 @@ IL_FALSE:
 
 ### Enum Class
 ```il
-// enum class Direction { NORTH, SOUTH, EAST, WEST }
+// enum class Direction { North, South, East, West }
 .class public sealed Direction extends [System.Runtime]System.Enum
 {
     .field public specialname rtspecialname int32 value__
 
-    .field public static literal valuetype Direction NORTH = int32(0)
-    .field public static literal valuetype Direction SOUTH = int32(1)
-    .field public static literal valuetype Direction EAST = int32(2)
-    .field public static literal valuetype Direction WEST = int32(3)
+    .field public static literal valuetype Direction North = int32(0)
+    .field public static literal valuetype Direction South = int32(1)
+    .field public static literal valuetype Direction East = int32(2)
+    .field public static literal valuetype Direction West = int32(3)
 }
 
 // Enum with properties: emit as sealed class with static instances
-// enum class Color { RED(0xFF0000), ... ; let Rgb: Int; init(rgb: Int) { ... } }
+// enum class Color { Red(0xFF0000), ... ; let Rgb: Int; init(rgb: Int) { ... } }
 .class public abstract sealed Color extends [System.Runtime]System.Object
 {
     .field public initonly int32 Rgb
     .field public initonly int32 Ordinal
     .field public initonly string Name
 
-    .field public static initonly class Color RED
-    .field public static initonly class Color GREEN
-    .field public static initonly class Color BLUE
+    .field public static initonly class Color Red
+    .field public static initonly class Color Green
+    .field public static initonly class Color Blue
 
     .method private static void .cctor()
     {
-        // Initialize RED, GREEN, BLUE instances
+        // Initialize Red, Green, Blue instances
     }
 
     .method public static class Color[] Values() { ... }
@@ -542,15 +542,15 @@ public void Companion_AccessibleViaClassName()
 public void Enum_BasicUsage()
 {
     var source = @"
-        enum class Direction { NORTH, SOUTH, EAST, WEST }
+        enum class Direction { North, South, East, West }
         func Main() {
-            let dir = Direction.NORTH
+            let dir = Direction.North
             Print(dir.Name)
             Print(dir.Ordinal)
         }
     ";
     var output = CompileAndRun(source);
-    Assert.Equal("NORTH\n0\n", output);
+    Assert.Equal("North\n0\n", output);
 }
 
 [Fact]
@@ -558,9 +558,9 @@ public void Enum_WithProperties()
 {
     var source = @"
         enum class Color {
-            RED(0xFF0000),
-            GREEN(0x00FF00),
-            BLUE(0x0000FF);
+            Red(0xFF0000),
+            Green(0x00FF00),
+            Blue(0x0000FF);
 
             let Rgb: Int
 
@@ -569,8 +569,8 @@ public void Enum_WithProperties()
             }
         }
         func Main() {
-            Print(Color.RED.Rgb)
-            Print(Color.GREEN.Rgb)
+            Print(Color.Red.Rgb)
+            Print(Color.Green.Rgb)
         }
     ";
     var output = CompileAndRun(source);
@@ -581,10 +581,10 @@ public void Enum_WithProperties()
 public void Enum_ValuesAndValueOf()
 {
     var source = @"
-        enum class Status { PENDING, ACTIVE, COMPLETED }
+        enum class Status { Pending, Active, Completed }
         func Main() {
             Print(Status.Values().Count)
-            Print(Status.ValueOf(""ACTIVE"").Ordinal)
+            Print(Status.ValueOf(""Active"").Ordinal)
         }
     ";
     var output = CompileAndRun(source);
@@ -595,13 +595,13 @@ public void Enum_ValuesAndValueOf()
 public void Enum_ExhaustiveWhen()
 {
     var source = @"
-        enum class Light { RED, YELLOW, GREEN }
+        enum class Light { Red, Yellow, Green }
         func Action(light: Light): String = when light {
-            Light.RED -> ""Stop""
-            Light.YELLOW -> ""Caution""
-            Light.GREEN -> ""Go""
+            Light.Red -> ""Stop""
+            Light.Yellow -> ""Caution""
+            Light.Green -> ""Go""
         }
-        func Main() { Print(Action(Light.GREEN)) }
+        func Main() { Print(Action(Light.Green)) }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("Go\n", output);
@@ -634,13 +634,13 @@ error[E0072]: Sealed class subclass must be in same file
    |
    = note: SealedBase is defined in base.silk
 
-error[E0073]: Enum entry 'INVALID' not found in 'Direction'
+error[E0073]: Enum entry 'Invalid' not found in 'Direction'
   --> src/main.silk:3:10
    |
- 3 |     Direction.ValueOf("INVALID")
+ 3 |     Direction.ValueOf("Invalid")
    |               ^^^^^^^^^^^^^^^^^
    |
-   = help: valid entries are: NORTH, SOUTH, EAST, WEST
+   = help: valid entries are: North, South, East, West
 
 error[E0074]: Enum class cannot be extended
   --> src/main.silk:2:1
@@ -656,7 +656,7 @@ error[E0075]: 'when' expression on enum must be exhaustive
  5 |     when (dir) {
    |     ^^^^
    |
-   = note: missing cases: Direction.WEST
+   = note: missing cases: Direction.West
    = help: add missing cases or 'else' branch
 ```
 

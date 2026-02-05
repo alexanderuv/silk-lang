@@ -28,7 +28,7 @@ let v3 = v1 + v2  // Vector(4.0, 6.0)
 |------------|-------------|
 | `+a` | `operator func+(): R` |
 | `-a` | `operator func-(): R` |
-| `!a` | `operator func!(): Boolean` |
+| `!a` | `operator func!(): Bool` |
 
 ```silk
 struct Point(let X: Int, let Y: Int) {
@@ -100,7 +100,7 @@ let discounted = total / 2     // Money(540)
 
 ```silk
 struct Date(let Days: Int) : Comparable<Date> {
-    operator func...(other: Date) = DateRange(this, other)
+    operator func...(other: Date) = DateRange(self, other)
     override func CompareTo(other: Date) = Days.CompareTo(other.Days)
 }
 
@@ -120,7 +120,7 @@ The `in` operator is implemented via `Contains`:
 
 ```silk
 class NumberRange(let Start: Int, let End: Int) {
-    func Contains(value: Int): Boolean = value in Start...End
+    func Contains(value: Int): Bool = value in Start...End
 }
 
 let range = NumberRange(1, 10)
@@ -128,7 +128,7 @@ let range = NumberRange(1, 10)
 15 in range    // false
 ```
 
-> **Rule 9.5:** `Contains` must return `Boolean`.
+> **Rule 9.5:** `Contains` must return `Bool`.
 
 ## 9.4 Indexed Access Operators
 
@@ -220,7 +220,7 @@ Equality maps to `Equals`:
 
 ```silk
 struct Point(let X: Int, let Y: Int) {
-    override func Equals(other: Any?): Boolean {
+    override func Equals(other: Any?): Bool {
         if other !is Point { return false }
         return X == other.X && Y == other.Y
     }
@@ -311,7 +311,7 @@ for (key, value) in map {
 |----------|-------------|
 | `+a` | `operator func+(): R` |
 | `-a` | `operator func-(): R` |
-| `!a` | `operator func!(): Boolean` |
+| `!a` | `operator func!(): Bool` |
 | `a++`, `++a` | `operator func++(): T` |
 | `a--`, `--a` | `operator func--(): T` |
 | `a + b` | `operator func+(other: T): R` |
@@ -321,13 +321,13 @@ for (key, value) in map {
 | `a % b` | `operator func%(other: T): R` |
 | `a...b` | `operator func...(other: T): R` |
 | `a..<b` | `operator func..<(other: T): R` |
-| `a in b` | `b.Contains(a): Boolean` |
+| `a in b` | `b.Contains(a): Bool` |
 | `a[i]` | `subscript(i: I) -> R { get() }` |
 | `a[i] = v` | `subscript(i: I) -> R { set(v) }` |
 | `a()` | `operator func()(): R` |
 | `a(x)` | `operator func()(x: T): R` |
 | `a < b` | `IComparable<T>.CompareTo(other: T): Int` |
-| `a == b` | `Equals(other: Any?): Boolean` |
+| `a == b` | `Equals(other: Any?): Bool` |
 | `a += b` | `operator func+=(other: T)` |
 | destructuring | `operator func Component1(): T` |
 

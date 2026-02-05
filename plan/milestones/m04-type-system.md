@@ -16,7 +16,7 @@
 ### Week 7: Type System Foundation
 
 - [ ] Expand `TypeSymbol` hierarchy
-  - [ ] `PrimitiveTypeSymbol` (Int, Long, Float, Double, Boolean, Char, String, Unit)
+  - [ ] `PrimitiveTypeSymbol` (Int, Long, Float, Double, Bool, Char, String, Unit)
   - [ ] `AnyTypeSymbol` (top type)
   - [ ] `NothingTypeSymbol` (bottom type)
   - [ ] `ErrorTypeSymbol` (for recovery)
@@ -32,7 +32,7 @@
   - [ ] Long → System.Int64
   - [ ] Float → System.Single
   - [ ] Double → System.Double
-  - [ ] Boolean → System.Boolean
+  - [ ] Bool → System.Bool
   - [ ] Char → System.Char
   - [ ] String → System.String
   - [ ] Unit → System.Void
@@ -42,7 +42,7 @@
 - [ ] Implement literal typing
   - [ ] Integer literals → Int (or Long if `L` suffix)
   - [ ] Float literals → Double (or Float if `f` suffix)
-  - [ ] Boolean literals → Boolean
+  - [ ] Bool literals → Bool
   - [ ] String literals → String
   - [ ] Char literals → Char
   - [ ] Null literal → Nothing?
@@ -57,9 +57,9 @@
 
 - [ ] Define operator rules
   - [ ] Arithmetic: numeric × numeric → numeric (promotion)
-  - [ ] Comparison: comparable × comparable → Boolean
-  - [ ] Equality: any × any → Boolean
-  - [ ] Logical: Boolean × Boolean → Boolean
+  - [ ] Comparison: comparable × comparable → Bool
+  - [ ] Equality: any × any → Bool
+  - [ ] Logical: Bool × Bool → Bool
   - [ ] String concatenation: String + any → String
 
 - [ ] Implement numeric promotion
@@ -101,10 +101,10 @@ T      <: Any   (top type)
 | `+` `-` `*` `/` | Numeric | Numeric | Wider numeric |
 | `%` | Int/Long | Int/Long | Same |
 | `+` | String | Any | String |
-| `<` `>` `<=` `>=` | Comparable | Comparable | Boolean |
-| `==` `!=` | Any | Any | Boolean |
-| `&&` `\|\|` | Boolean | Boolean | Boolean |
-| `!` | Boolean | - | Boolean |
+| `<` `>` `<=` `>=` | Comparable | Comparable | Bool |
+| `==` `!=` | Any | Any | Bool |
+| `&&` `\|\|` | Bool | Bool | Bool |
+| `!` | Bool | - | Bool |
 | `-` (unary) | Numeric | - | Same |
 
 ## Supported Syntax (This Milestone)
@@ -122,7 +122,7 @@ func WithTypes(): Double {
     return x + y  // Int promoted to Double
 }
 
-func Comparison(): Boolean {
+func Comparison(): Bool {
     let a = 10
     let b = 20
     return a < b && b > 0
@@ -153,13 +153,13 @@ error[E0010]: Type mismatch
    |            |
    |            expected String
 
-error[E0011]: Operator '+' cannot be applied to Boolean and Int
+error[E0011]: Operator '+' cannot be applied to Bool and Int
   --> src/main.silk:5:15
    |
  5 |     let x = true + 1
    |             ^^^^   ^ Int
    |             |
-   |             Boolean
+   |             Bool
 
 error[E0012]: Cannot infer type for 'x', please add explicit type annotation
   --> src/main.silk:2:5

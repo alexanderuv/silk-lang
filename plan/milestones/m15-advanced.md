@@ -177,7 +177,7 @@ func Main() {
 | `a..<b` | `operator func ..<(other: T): R` |
 | `a in b` | `func Contains(element: T): Bool` |
 | `a < b` | `IComparable<T>.CompareTo(other: T): Int` |
-| `a == b` | `Equals(other: Any?): Boolean` |
+| `a == b` | `Equals(other: Any?): Bool` |
 | `a += b` | `operator func +=(other: T)` |
 | destructuring | `operator func Component1(): T`, etc. |
 

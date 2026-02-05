@@ -34,7 +34,7 @@ PrintAnything(MyClass()) // Any class
 
 | Method | Description |
 |--------|-------------|
-| `Equals(other: Any?): Boolean` | Instance equality |
+| `Equals(other: Any?): Bool` | Instance equality |
 | `GetHashCode(): Int` | Hash code for collections |
 | `ToString(): String` | String representation |
 
@@ -52,7 +52,7 @@ Note: `GetType()` is available for runtime type inspection.
 
 #### Boxing of Value Types
 
-Value types (`Int`, `Boolean`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any`, implicit boxing occurs:
+Value types (`Int`, `Bool`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any`, implicit boxing occurs:
 
 ```silk
 let x: Int = 42      // Stored as unboxed System.Int32
@@ -114,7 +114,7 @@ Silk's primitive types map directly to .NET primitive types:
 | `Long` | `System.Int64` | 64 bits | Signed integer |
 | `Float` | `System.Single` | 32 bits | IEEE 754 floating-point |
 | `Double` | `System.Double` | 64 bits | IEEE 754 floating-point |
-| `Boolean` | `System.Boolean` | 1 bit | `true` or `false` |
+| `Bool` | `System.Bool` | 1 bit | `true` or `false` |
 | `Char` | `System.Char` | 16 bits | Unicode character |
 
 ### Numeric Types
@@ -140,11 +140,11 @@ let double: Double = 3.14159265358979
 let scientific: Double = 1.5e10
 ```
 
-### Boolean Type
+### Bool Type
 
 ```silk
-let flag: Boolean = true
-let negative: Boolean = false
+let flag: Bool = true
+let negative: Bool = false
 ```
 
 ### Character Type

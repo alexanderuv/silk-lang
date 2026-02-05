@@ -50,7 +50,7 @@ func Example() {
 | `Long` | `System.Int64` | `long` |
 | `Float` | `System.Single` | `float` |
 | `Double` | `System.Double` | `double` |
-| `Boolean` | `System.Boolean` | `bool` |
+| `Bool` | `System.Boolean` | `bool` |
 | `Char` | `System.Char` | `char` |
 | `String` | `System.String` | `string` |
 | `Unit` | `System.Void` | `void` |
@@ -444,7 +444,7 @@ let result: String? = NetMethod()        // Or accept nullable
 ```silk
 // Wrap .NET APIs with Silk-style extensions
 func StringBuilder.Append(value: Any): StringBuilder {
-    this.Append(value)
-    return this
+    self.Append(value)
+    return self
 }
 ```

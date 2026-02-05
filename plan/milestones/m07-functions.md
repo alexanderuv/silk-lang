@@ -120,7 +120,7 @@ func IsEven(x: Int) = x % 2 == 0
 
 // Local functions
 func ProcessData(items: List<Int>): Int {
-    func IsValid(item: Int): Boolean {
+    func IsValid(item: Int): Bool {
         return item > 0 && item < 100
     }
 

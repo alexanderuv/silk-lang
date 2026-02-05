@@ -39,14 +39,14 @@ Silk has two distinct extension mechanisms:
 ### Week 23: Extension Functions
 
 - [ ] Parse extension function syntax
-  - [ ] `fun Type.name()` syntax
+  - [ ] `func Type.Name()` syntax
   - [ ] Receiver type before function name
-  - [ ] `this` refers to receiver
+  - [ ] `self` refers to receiver
 
 - [ ] Implement extension binding
   - [ ] Create `ExtensionFunctionSymbol`
   - [ ] Track receiver type
-  - [ ] Bind `this` to receiver in body
+  - [ ] Bind `self` to receiver in body
 
 - [ ] Implement extension resolution
   - [ ] Extensions are in scope when imported
@@ -59,8 +59,8 @@ Silk has two distinct extension mechanisms:
   - [ ] Infer types from receiver
 
 - [ ] Implement extensions on nullable
-  - [ ] `fun String?.orEmpty(): String`
-  - [ ] `this` can be null inside
+  - [ ] `func String?.OrEmpty(): String`
+  - [ ] `self` can be null inside
   - [ ] Callable on nullable values
 
 - [ ] Update IL emitter
@@ -125,7 +125,7 @@ func String.Repeat(times: Int): String {
     return builder.ToString()
 }
 
-func main() {
+func Main() {
     Print("Hello".AddExclamation())  // "Hello!"
     Print("Hi".Repeat(3))            // "HiHiHi"
 }
@@ -137,7 +137,7 @@ var String.WordCount: Int
 var String.LastChar: Char
     get() = self[Length - 1]
 
-func main() {
+func Main() {
     Print("hello world".WordCount)  // 2
     Print("hello".LastChar)         // 'o'
 }
@@ -145,9 +145,9 @@ func main() {
 // Extension on nullable type
 func String?.OrEmpty(): String = self ?? ""
 
-func String?.IsNullOrBlank(): Boolean = self == null || self.IsBlank()
+func String?.IsNullOrBlank(): Bool = self == null || self.IsBlank()
 
-func main() {
+func Main() {
     let s: String? = null
     Print(s.OrEmpty())        // ""
     Print(s.IsNullOrBlank())  // true
@@ -158,7 +158,7 @@ func <T> List<T>.SecondOrNull(): T? {
     if Count >= 2 { return self[1] } else { return null }
 }
 
-func <T : Comparable<T>> List<T>.IsSorted(): Boolean {
+func <T : Comparable<T>> List<T>.IsSorted(): Bool {
     for i in 0..<Count - 1 {
         if self[i] > self[i + 1] { return false }
     }
@@ -235,9 +235,9 @@ extension Person : Comparable<Person>, Hashable {
 
 // Private helpers in extension (full access to type)
 extension Person {
-    private func ValidateEmail(): Boolean = Email.Contains("@")
+    private func ValidateEmail(): Bool = Email.Contains("@")
 
-    func IsValid(): Boolean = Name.IsNotEmpty() && ValidateEmail()
+    func IsValid(): Bool = Name.IsNotEmpty() && ValidateEmail()
 }
 ```
 
@@ -317,15 +317,15 @@ extension Person {
 4. **Specificity**: More specific receiver type wins
 5. **Nullability**: `T?.ext()` matches nullable, `T.ext()` requires non-null
 
-```kotlin
+```silk
 class Example {
-    fun foo() = "member"
+    func Foo() = "member"
 }
 
-fun Example.foo() = "extension"  // Never called!
+func Example.Foo() = "extension"  // Never called!
 
-fun main() {
-    Example().foo()  // "member"
+func Main() {
+    Example().Foo()  // "member"
 }
 ```
 
@@ -360,7 +360,7 @@ public void ExtensionFunction_CalledOnReceiver()
 {
     var source = @"
         func String.Shout(): String = self.ToUpper() + ""!""
-        func main() { Print(""hello"".Shout()) }
+        func Main() { Print(""hello"".Shout()) }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("HELLO!\n", output);
@@ -371,7 +371,7 @@ public void ExtensionProperty_HasGetter()
 {
     var source = @"
         var String.Doubled: String get() = self + self
-        func main() { Print(""hi"".Doubled) }
+        func Main() { Print(""hi"".Doubled) }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("hihi\n", output);
@@ -382,7 +382,7 @@ public void ExtensionFunction_OnNullable_WorksWithNull()
 {
     var source = @"
         func String?.Safe(): String = self ?? ""(null)""
-        func main() {
+        func Main() {
             let s: String? = null
             Print(s.Safe())
         }
@@ -397,7 +397,7 @@ public void ExtensionFunction_MemberTakesPrecedence()
     var source = @"
         class Example { func Test() = ""member"" }
         func Example.Test() = ""extension""
-        func main() { Print(Example().Test()) }
+        func Main() { Print(Example().Test()) }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("member\n", output);
@@ -429,7 +429,7 @@ public void ExtensionBlock_AddsMethods()
             func Greet(): String = ""Hello, "" + Name
         }
 
-        func main() { Print(Person(""Alice"").Greet()) }
+        func Main() { Print(Person(""Alice"").Greet()) }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("Hello, Alice\n", output);
@@ -449,9 +449,9 @@ public void ExtensionBlock_AddsInterfaceConformance()
             func Greet(): String = ""Hi, I'm "" + Name
         }
 
-        func greetAny(g: Greeter) = g.Greet()
+        func GreetAny(g: Greeter) = g.Greet()
 
-        func main() { Print(greetAny(Person(""Bob""))) }
+        func Main() { Print(GreetAny(Person(""Bob""))) }
     ";
     var output = CompileAndRun(source);
     Assert.Equal("Hi, I'm Bob\n", output);
@@ -468,7 +468,7 @@ public void ExtensionBlock_HasFullAccessToPrivate()
             func Get(): Int = count
         }
 
-        func main() {
+        func Main() {
             let c = Counter()
             c.Increment()
             c.Increment()
@@ -507,7 +507,7 @@ public void ExtensionBlock_MultipleExtensions_Merged()
             func Mul(a: Int, b: Int): Int = a * b
         }
 
-        func main() {
+        func Main() {
             let m = Math()
             Print(m.Add(2, 3))
             Print(m.Mul(2, 3))

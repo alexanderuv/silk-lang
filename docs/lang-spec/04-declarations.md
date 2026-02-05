@@ -310,15 +310,15 @@ func Handle(result: Result<String>): String = when result {
 
 ```silk
 enum class Color(let Rgb: Int) {
-    RED(0xFF0000),
-    GREEN(0x00FF00),
-    BLUE(0x0000FF);
+    Red(0xFF0000),
+    Green(0x00FF00),
+    Blue(0x0000FF);
 
     func Hex(): String = "#${Rgb.ToString(16).PadLeft(6, '0')}"
 }
 
-let color = Color.RED
-Print(color.Name)      // RED
+let color = Color.Red
+Print(color.Name)      // Red
 Print(color.Ordinal)   // 0
 Print(color.Hex())     // #ff0000
 ```

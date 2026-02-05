@@ -64,7 +64,7 @@ Structs are implemented before classes because they are simpler:
   - [ ] Error messages for violations
 
 - [ ] Auto-generate members
-  - [ ] `Equals(other: Any?): Boolean`
+  - [ ] `Equals(other: Any?): Bool`
   - [ ] `GetHashCode(): Int`
   - [ ] `ToString(): String`
 
@@ -103,7 +103,7 @@ struct Counter(var Count: Int) {
 
     func Get(): Int = Count
 
-    func IsZero(): Boolean = Count == 0
+    func IsZero(): Bool = Count == 0
 }
 
 // Struct with computed property

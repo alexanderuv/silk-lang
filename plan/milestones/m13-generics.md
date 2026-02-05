@@ -78,11 +78,11 @@
 
 ```silk
 // Generic class
-class Box<T>(let value: T) {
-    func Get(): T = value
+class Box<T>(let Value: T) {
+    func Get(): T = Value
 
     func <R> Map(transform: (T) -> R): Box<R> {
-        return Box(transform(value))
+        return Box(transform(Value))
     }
 }
 

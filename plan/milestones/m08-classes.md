@@ -132,7 +132,7 @@ class BankAccount(private var balance: Int = 0) {
         balance += amount
     }
 
-    func Withdraw(amount: Int): Boolean {
+    func Withdraw(amount: Int): Bool {
         if amount > balance {
             return false
         }
@@ -377,13 +377,13 @@ error[E0026]: Cannot assign to property 'Name' declared with 'let'
  5 |     p.Name = "New"
    |     ^^^^^^^^^^^^^^
 
-error[E0027]: Require condition must be a Boolean expression
+error[E0027]: Require condition must be a Bool expression
   --> src/main.silk:3:17
    |
  3 |         Require("not a bool")
    |                 ^^^^^^^^^^^^
    |
-   = note: expected Boolean, found String
+   = note: expected Bool, found String
 
 error[E0028]: Cannot access private member 'balance' outside class 'BankAccount'
   --> src/main.silk:8:10

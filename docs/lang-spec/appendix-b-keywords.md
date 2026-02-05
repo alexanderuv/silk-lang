@@ -97,8 +97,8 @@ Hard keywords are always reserved and cannot be used as identifiers without esca
 
 | Keyword | Description |
 |---------|-------------|
-| `true` | Boolean true |
-| `false` | Boolean false |
+| `true` | Bool true |
+| `false` | Bool false |
 | `null` | Null reference |
 
 ### Other Keywords

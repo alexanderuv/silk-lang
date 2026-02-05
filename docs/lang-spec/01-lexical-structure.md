@@ -218,7 +218,7 @@ floatSuffix = "f" | "F" ;
 1. Without suffix, floating-point literals are `Double`
 2. The `f` or `F` suffix forces `Float` type
 
-### Boolean Literals
+### Bool Literals
 
 ```ebnf
 booleanLiteral = "true" | "false" ;
@@ -335,3 +335,39 @@ The lexer produces the following token categories:
 - *Trailing trivia* appears after a token, on the same line
 
 Trivia is preserved in the syntax tree for tooling (formatters, IDE support) but does not affect program semantics.
+
+## 1.10 Naming Conventions
+
+Silk follows .NET naming conventions to ensure consistency and interoperability.
+
+### PascalCase
+
+All symbols use PascalCase except private fields and local variables:
+
+| Symbol Kind | Convention | Examples |
+|-------------|------------|----------|
+| Types (class, struct, interface, enum) | PascalCase | `Person`, `Counter`, `IDrawable`, `Direction` |
+| Enum members | PascalCase | `North`, `South`, `Red`, `Green` |
+| Methods and functions | PascalCase | `GetName()`, `Calculate()`, `ToString()` |
+| Properties | PascalCase | `Name`, `Count`, `IsValid` |
+| Public fields | PascalCase | `Value`, `Data` |
+| Type parameters | PascalCase | `T`, `TKey`, `TValue` |
+| Namespaces | PascalCase | `System.Collections`, `MyApp.Models` |
+
+### camelCase
+
+| Symbol Kind | Convention | Examples |
+|-------------|------------|----------|
+| Private fields | camelCase | `name`, `count`, `isInitialized` |
+| Local variables | camelCase | `result`, `index`, `tempValue` |
+| Parameters | camelCase | `name: String`, `count: Int` |
+
+### Special Identifiers
+
+| Identifier | Purpose |
+|------------|---------|
+| `self` | Reference to current instance |
+| `it` | Implicit lambda parameter |
+| `field` | Backing field in property accessors |
+
+> **Rule 1.7:** Enum members follow PascalCase to align with .NET conventions.

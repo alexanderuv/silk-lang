@@ -32,7 +32,7 @@
   - [ ] Multiple values: `1, 2, 3 -> ...`
   - [ ] Range checking: `in 1..10 -> ...`
   - [ ] Type checking: `is String -> ...`
-  - [ ] Boolean guards: `x > 0 -> ...`
+  - [ ] Bool guards: `x > 0 -> ...`
   - [ ] Else clause: `else -> ...`
 
 - [ ] When with subject
@@ -48,7 +48,7 @@
 
 - [ ] Implement while loop
   - [ ] Parse while statement
-  - [ ] Bind condition (must be Boolean)
+  - [ ] Bind condition (must be Bool)
   - [ ] Bind body
   - [ ] Emit loop IL
 

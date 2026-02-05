@@ -91,11 +91,11 @@ open class Animal(let Name: String) {
     func Describe(): String = "$Name says ${Speak()}"
 }
 
-class Dog(Name: String) : Animal(Name) {
+class Dog(name: String) : Animal(name) {
     override func Speak(): String = "Woof!"
 }
 
-class Cat(Name: String) : Animal(Name) {
+class Cat(name: String) : Animal(name) {
     override func Speak(): String = "Meow!"
 }
 
@@ -185,7 +185,7 @@ class C : A, B {
 }
 
 func Main() {
-    let animal: Animal = Dog(Name: "Buddy")
+    let animal: Animal = Dog(name: "Buddy")
     Print(animal.Speak())     // "Woof!" (virtual dispatch)
     Print(animal.Describe())  // "Buddy says Woof!"
 
@@ -199,7 +199,7 @@ func Main() {
 
 ### Inheritance
 ```il
-// class Dog(Name: String) : Animal(Name)
+// class Dog(name: String) : Animal(name)
 .class public Dog extends Animal
 {
     .method public hidebysig specialname rtspecialname

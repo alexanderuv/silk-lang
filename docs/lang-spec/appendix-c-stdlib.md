@@ -68,7 +68,7 @@ Print("Hello, $name!")
 Throws `AssertionError` if the condition is false.
 
 ```silk
-func Assert(condition: Boolean, message: () -> String = { "Assertion failed" }): Unit
+func Assert(condition: Bool, message: () -> String = { "Assertion failed" }): Unit
 ```
 
 The message lambda is only evaluated if the assertion fails.
@@ -85,7 +85,7 @@ Assert(list.IsNotEmpty(), { "Expected non-empty list" })
 Throws `IllegalArgumentException` if the condition is false. Use for validating function arguments.
 
 ```silk
-func Require(condition: Boolean, message: () -> String = { "Requirement failed" }): Unit
+func Require(condition: Bool, message: () -> String = { "Requirement failed" }): Unit
 ```
 
 #### Examples
@@ -102,7 +102,7 @@ func Divide(a: Int, b: Int): Int {
 Throws `IllegalStateException` if the condition is false. Use for validating object state.
 
 ```silk
-func Check(condition: Boolean, message: () -> String = { "Check failed" }): Unit
+func Check(condition: Bool, message: () -> String = { "Check failed" }): Unit
 ```
 
 #### Examples
@@ -170,8 +170,8 @@ func Long.TryParse(s: String): Long?
 func Double.Parse(s: String): Double
 func Double.TryParse(s: String): Double?
 
-func Boolean.Parse(s: String): Boolean   // "true" or "false"
-func Boolean.TryParse(s: String): Boolean?
+func Bool.Parse(s: String): Bool   // "true" or "false"
+func Bool.TryParse(s: String): Bool?
 ```
 
 #### Examples

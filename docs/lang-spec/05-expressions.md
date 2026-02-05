@@ -20,7 +20,7 @@ This chapter specifies all expression forms in Silk. Expressions produce values 
 
 > **Rule 5.2:** Floating-point literals without suffix are `Double`.
 
-### Boolean Literals
+### Bool Literals
 
 ```silk
 true
@@ -150,7 +150,7 @@ matrix[row, col]                  // Multiple indices
 |----------|------|-------------|
 | `+a` | Unary plus | Identity (rarely used) |
 | `-a` | Unary minus | Negation |
-| `!a` | Logical not | Boolean negation |
+| `!a` | Logical not | Bool negation |
 | `++a` | Prefix increment | Increments, then returns value |
 | `--a` | Prefix decrement | Decrements, then returns value |
 
@@ -459,7 +459,7 @@ let big = stackalloc LargeStruct(...)
 |------------|------|
 | Numeric literal | Int, Long, Double, Float |
 | String literal | String |
-| Boolean literal | Boolean |
+| Bool literal | Bool |
 | `null` | Nothing? |
 | `if c { a } else { b }` | Common supertype of a, b |
 | `when { ... }` | Common supertype of all branches |

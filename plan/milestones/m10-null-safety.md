@@ -87,7 +87,7 @@
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Nullable types
 func Process(name: String?) {
     // Error: name might be null
@@ -212,7 +212,7 @@ IL_OK:
 
 ## Platform Types
 
-```kotlin
+```silk
 // Java/C# interop
 let list = ArrayList<String>()  // ArrayList<String!>!
 

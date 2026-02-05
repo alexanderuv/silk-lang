@@ -169,7 +169,7 @@ while i < 10 {
 }
 ```
 
-> **Rule 6.12:** The condition must be a `Boolean` expression.
+> **Rule 6.12:** The condition must be a `Bool` expression.
 
 > **Rule 6.13:** While loop returns `Unit`.
 
