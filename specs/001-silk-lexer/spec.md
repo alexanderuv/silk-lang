@@ -32,7 +32,7 @@ A compiler developer needs to tokenize Silk source code to produce a stream of t
 **Acceptance Scenarios**:
 
 1. **Given** a source file containing `func Main() { let x = 5 }`, **When** the lexer processes it, **Then** it produces tokens: `func`, `Main`, `(`, `)`, `{`, `let`, `x`, `=`, `5`, `}` with correct token types.
-2. **Given** a source file containing all 51 hard keywords, **When** the lexer processes it, **Then** each keyword is recognized with its specific token type (not as an identifier).
+2. **Given** a source file containing all 53 hard keywords, **When** the lexer processes it, **Then** each keyword is recognized with its specific token type (not as an identifier).
 3. **Given** a source file with the identifier `functionName`, **When** the lexer processes it, **Then** it produces an identifier token (not a keyword), even though it starts with `func`.
 
 ---
@@ -132,7 +132,7 @@ A compiler developer needs accurate line and column information for each token t
 **Acceptance Scenarios**:
 
 1. **Given** source code spanning multiple lines, **When** the lexer processes it, **Then** each token reports correct line and column numbers.
-2. **Given** source code with Unicode characters, **When** the lexer processes it, **Then** column positions account for character widths correctly.
+2. **Given** source code with Unicode characters, **When** the lexer processes it, **Then** column positions are counted as UTF-16 code unit indices (matching .NET string indexing).
 3. **Given** a token at line 5, column 10, **When** a diagnostic references it, **Then** the diagnostic message shows "line 5, column 10".
 
 ---
@@ -151,14 +151,14 @@ A compiler developer needs accurate line and column information for each token t
 
 ### Functional Requirements
 
-- **FR-001**: System MUST recognize all 51 hard keywords: `abstract`, `as`, `break`, `catch`, `class`, `const`, `continue`, `deinit`, `do`, `else`, `enum`, `false`, `final`, `finally`, `for`, `func`, `get`, `if`, `import`, `in`, `init`, `interface`, `internal`, `is`, `let`, `local`, `mutating`, `namespace`, `null`, `object`, `open`, `operator`, `out`, `override`, `private`, `protected`, `public`, `ref`, `return`, `sealed`, `self`, `set`, `stackalloc`, `struct`, `subscript`, `super`, `throw`, `true`, `try`, `var`, `when`, `where`, `while`
+- **FR-001**: System MUST recognize all 53 hard keywords: `abstract`, `as`, `break`, `catch`, `class`, `const`, `continue`, `deinit`, `do`, `else`, `enum`, `false`, `final`, `finally`, `for`, `func`, `get`, `if`, `import`, `in`, `init`, `interface`, `internal`, `is`, `let`, `local`, `mutating`, `namespace`, `null`, `object`, `open`, `operator`, `out`, `override`, `private`, `protected`, `public`, `ref`, `return`, `sealed`, `self`, `set`, `stackalloc`, `struct`, `subscript`, `super`, `throw`, `true`, `try`, `var`, `when`, `where`, `while`
 - **FR-002**: System MUST recognize all 6 soft keywords: `by`, `extension`, `field`, `infix`, `it`, `vararg`
-- **FR-003**: System MUST recognize single-character operator tokens: `+`, `-`, `*`, `/`, `%`, `=`, `<`, `>`, `&`, `|`, `!`, `?`, `.`, `\`. Multi-character operators (e.g., `==`, `!=`, `&&`, `->`, `...`) are formed by the parser from single-character tokens to avoid generic closing `>>` ambiguity.
+- **FR-003**: System MUST recognize single-character operator tokens: `+`, `-`, `*`, `/`, `%`, `=`, `<`, `>`, `&`, `|`, `!`, `?`, `.`, `\`, `~`, `^`. Multi-character operators (e.g., `==`, `!=`, `&&`, `->`, `...`) are formed by the parser from single-character tokens to avoid generic closing `>>` ambiguity.
 - **FR-004**: System MUST recognize all punctuation: `(`, `)`, `{`, `}`, `[`, `]`, `,`, `.`, `:`, `;`, `@` (note: `$` is only valid within string interpolation, not as standalone punctuation)
 - **FR-005**: System MUST parse integer literals in decimal, hexadecimal (`0x`/`0X`), and binary (`0b`/`0B`) formats
 - **FR-006**: System MUST parse long literals with `L` suffix (case-insensitive)
 - **FR-007**: System MUST parse floating-point literals with optional `f`/`F` suffix and scientific notation (`e`/`E`)
-- **FR-008**: System MUST parse regular string literals with escape sequences (`\n`, `\t`, `\\`, `\"`, etc.)
+- **FR-008**: System MUST parse regular string literals with escape sequences: `\\` (backslash), `\"` (double quote), `\'` (single quote), `\n` (newline), `\r` (carriage return), `\t` (tab), `\0` (null), `\b` (backspace), `\f` (form feed)
 - **FR-009**: System MUST parse raw/multiline string literals delimited by `"""`
 - **FR-010**: System MUST tokenize string interpolation with `$identifier` and `${expression}` syntax
 - **FR-011**: System MUST handle line comments starting with `//`
@@ -201,7 +201,7 @@ A compiler developer needs accurate line and column information for each token t
 ### Measurable Outcomes
 
 - **SC-001**: All 51 hard keywords are correctly identified with 100% accuracy
-- **SC-002**: All operators including multi-character operators are correctly recognized
+- **SC-002**: All 16 single-character operator tokens are correctly recognized; parser combines into multi-character operators as needed
 - **SC-003**: All number literal formats (decimal, hex, binary, float, double, scientific) parse correctly with accurate values
 - **SC-004**: String literals with all escape sequences produce correct string values
 - **SC-005**: String interpolation tokenization produces correct token sequences for parser consumption
@@ -209,4 +209,4 @@ A compiler developer needs accurate line and column information for each token t
 - **SC-007**: Position tracking is accurate to the character for every token
 - **SC-008**: Invalid input produces helpful diagnostics without causing lexer crashes
 - **SC-009**: Test coverage on lexer module exceeds 95%
-- **SC-010**: Lexer processes source files without excessive memory allocation (allocation-efficient design)
+- **SC-010**: Lexer processes source files with less than 200 bytes overhead per token on average (allocation-efficient design)
