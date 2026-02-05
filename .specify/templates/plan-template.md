@@ -39,12 +39,15 @@
 
 ```text
 specs/[###-feature]/
+├── spec.md              # Feature specification (/speckit.specify command)
 ├── plan.md              # This file (/speckit.plan command output)
-├── research.md          # Phase 0 output (/speckit.plan command)
-├── data-model.md        # Phase 1 output (/speckit.plan command)
-├── quickstart.md        # Phase 1 output (/speckit.plan command)
-├── contracts/           # Phase 1 output (/speckit.plan command)
-└── tasks.md             # Phase 2 output (/speckit.tasks command - NOT created by /speckit.plan)
+├── research.md          # Technical investigation (/speckit.plan command)
+├── tasks.md             # Implementation tasks (/speckit.tasks command)
+└── [additional]/        # Feature-specific artifacts as needed:
+    ├── architecture.md  # High-level design (compiler features)
+    ├── ast-nodes.md     # AST specifications (parser/semantic features)
+    ├── il-mapping.md    # IL emission details (codegen features)
+    └── grammar.ebnf     # Grammar amendments (syntax features)
 ```
 
 ### Source Code (repository root)

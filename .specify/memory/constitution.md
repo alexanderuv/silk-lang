@@ -1,21 +1,21 @@
 <!--
   Sync Impact Report
   ==================
-  Version change: N/A → 1.0.0 (initial constitution)
+  Version change: 1.0.0 → 1.1.0 (MINOR - TDD methodology expanded)
+
+  Modified principles:
+  - V. Test-Driven Development → V. Test-Driven Development (Skeleton-First TDD)
+    - Expanded with explicit skeleton-first methodology
+    - Added three-phase TDD workflow: skeleton → failing tests → implementation
 
   Added sections:
-  - Core Principles: I. Readability-First, II. .NET Interoperability, III. Kotlin Parity,
-    IV. Explicit Over Implicit, V. Test-Driven Development
-  - Language Scope (constraints defining what Silk includes/excludes)
-  - Development Standards (code quality and contribution guidelines)
-  - Governance (amendment procedure and versioning)
+  - Detailed TDD workflow under Principle V
+  - Artifact guidance section specifying compiler-appropriate documentation
 
-  Removed sections: None (initial version)
-
-  Modified principles: None (initial version)
+  Removed sections: None
 
   Templates requiring updates:
-  - .specify/templates/plan-template.md: ✅ No updates needed (generic constitution reference)
+  - .specify/templates/plan-template.md: ✅ Updated - replaced cloud artifacts with compiler-appropriate ones
   - .specify/templates/spec-template.md: ✅ No updates needed (generic template)
   - .specify/templates/tasks-template.md: ✅ No updates needed (generic template)
   - .specify/templates/checklist-template.md: ✅ No updates needed (generic template)
@@ -96,17 +96,41 @@ Silk MUST favor explicit declarations over implicit behavior where ambiguity cou
 review, debug, and maintain. This principle balances Kotlin's conciseness with .NET's
 explicitness tradition.
 
-### V. Test-Driven Development
+### V. Test-Driven Development (Skeleton-First TDD)
 
-All Silk language features MUST be validated through comprehensive tests before release.
+All Silk language features MUST be validated through comprehensive tests. Development
+MUST follow a rigorous skeleton-first TDD methodology.
 
+**TDD Workflow (Three Phases)**:
+
+1. **Phase 1 - Skeleton Creation**: Define ALL interfaces, classes, structs, and their
+   method signatures with stub implementations:
+   - Methods MUST throw `NotImplementedException` or return placeholder values
+   - Properties MUST have minimal no-op implementations
+   - The codebase MUST compile successfully with zero implementation
+   - This phase establishes the complete API surface before any logic
+
+2. **Phase 2 - Test Specification**: Write comprehensive tests against the skeleton:
+   - All tests MUST execute and FAIL (100% failure rate expected)
+   - Tests document expected behavior as executable specifications
+   - Test coverage MUST include happy paths, edge cases, and error conditions
+   - Tests serve as the authoritative specification for implementation
+
+3. **Phase 3 - Implementation**: Implement actual logic to make tests pass:
+   - Implement one component at a time, running tests after each change
+   - A feature is complete when all its tests pass
+   - Refactoring permitted only when tests are green
+
+**Testing Requirements**:
 - Language features require specification tests demonstrating expected behavior
 - Compiler changes require regression tests for existing functionality
 - Error messages MUST be tested for clarity and accuracy
 - Interoperability with .NET MUST be verified through integration tests
 
 **Rationale**: A programming language affects all code written in it. Defects have
-multiplicative impact. TDD ensures correctness and documents expected behavior.
+multiplicative impact. Skeleton-first TDD ensures complete API design before
+implementation, prevents scope creep, and documents expected behavior as executable
+specifications. The compile-first approach catches interface mismatches early.
 
 ## Language Scope
 
@@ -142,10 +166,36 @@ Silk targets developers who want Kotlin's ergonomics on the .NET platform.
 - Performance-critical paths MUST have benchmarks
 - Breaking changes MUST follow semantic versioning
 
+### Documentation Artifacts
+
+Silk is a compiler and tooling project. Documentation MUST use artifacts appropriate
+for compiler development:
+
+**Required artifacts**:
+- `spec.md` - Feature specification with acceptance criteria
+- `plan.md` - Implementation plan with technical design
+- `tasks.md` - Actionable implementation tasks
+- `research.md` - Technical investigation and alternatives analysis
+
+**Compiler-specific artifacts** (as needed):
+- High-level architecture documents
+- AST node specifications
+- IL emission mappings
+- Grammar amendments
+- Error message catalogs
+
+**Explicitly excluded** (cloud/web development artifacts):
+- `quickstart.md` - Not applicable for compiler internals
+- `data-model.md` - Use AST specifications instead
+- API endpoint documentation - Not applicable
+- Deployment guides - Not applicable for compiler development
+
 ### Contribution Guidelines
 
 - Features require a specification document before implementation
 - PRs MUST include tests demonstrating the change
+- Skeleton implementations MUST compile before tests are written
+- Tests MUST fail before implementation begins
 - Commit messages MUST follow conventional commits format
 - Code review required for all changes to main branch
 
@@ -172,6 +222,7 @@ Constitution versions follow semantic versioning:
 
 - All PRs MUST be checked against constitution principles
 - Design documents MUST reference relevant principles
+- TDD workflow compliance MUST be verified (skeleton → failing tests → implementation)
 - Deviations require explicit justification and core team approval
 
-**Version**: 1.0.0 | **Ratified**: 2026-02-04 | **Last Amended**: 2026-02-04
+**Version**: 1.1.0 | **Ratified**: 2026-02-04 | **Last Amended**: 2026-02-05
