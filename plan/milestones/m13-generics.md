@@ -17,7 +17,7 @@
 
 - [ ] Parse generic syntax
   - [ ] `class Box<T>` - type parameters
-  - [ ] `func <T> Identity(x: T): T` - generic functions
+  - [ ] `func Identity<T>(x: T): T` - generic functions
   - [ ] Multiple type parameters: `<K, V>`
   - [ ] Nested generics: `Dictionary<String, List<Int>>`
 
@@ -81,7 +81,7 @@
 class Box<T>(let Value: T) {
     func Get(): T = Value
 
-    func <R> Map(transform: (T) -> R): Box<R> {
+    func Map<R>(transform: (T) -> R): Box<R> {
         return Box(transform(Value))
     }
 }
@@ -93,11 +93,11 @@ func Main() {
 }
 
 // Generic function
-func <T> Identity(value: T): T = value
+func Identity<T>(value: T): T = value
 
-func <T> SingletonList(item: T): List<T> = ListOf(item)
+func SingletonList<T>(item: T): List<T> = ListOf(item)
 
-func <K, V> SingletonDictionary(key: K, value: V): Dictionary<K, V> = [key: value]
+func SingletonDictionary<K, V>(key: K, value: V): Dictionary<K, V> = [key: value]
 
 // Type inference
 func Main() {
@@ -107,16 +107,16 @@ func Main() {
 }
 
 // Upper bound constraint
-func <T : Comparable<T>> Max(a: T, b: T): T {
+func Max<T : Comparable<T>>(a: T, b: T): T {
     return if (a > b) a else b
 }
 
-func <T : Number> Double(value: T): Double {
+func Double<T : Number>(value: T): Double {
     return value.ToDouble() * 2
 }
 
 // Multiple constraints
-func <T> Process(value: T) where T : Comparable<T>, T : Serializable {
+func Process<T>(value: T) where T : Comparable<T>, T : Serializable {
     // T must implement both
 }
 
@@ -168,7 +168,7 @@ interface Persistable {
     func Save()
 }
 
-func <T> Persist(item: T) where T : Comparable<T>, T : Persistable {
+func Persist<T>(item: T) where T : Comparable<T>, T : Persistable {
     item.Save()
 }
 ```
@@ -177,15 +177,15 @@ func <T> Persist(item: T) where T : Comparable<T>, T : Persistable {
 
 ```silk
 // From argument types
-func <T> ListOf(vararg items: T): List<T>
+func ListOf<T>(vararg items: T): List<T>
 ListOf(1, 2, 3)  // T = Int
 
 // From expected type
-func <T> EmptyList(): List<T>
+func EmptyList<T>(): List<T>
 let strings: List<String> = EmptyList()  // T = String
 
 // From multiple sources
-func <T> Combine(a: T, b: T): List<T>
+func Combine<T>(a: T, b: T): List<T>
 Combine(1, 2)      // T = Int
 Combine(1, "x")    // T = Any (common supertype)
 ```
@@ -274,7 +274,7 @@ public void Generic_Class_HoldsTypedValue()
 public void Generic_Function_InfersType()
 {
     var source = @"
-        func <T> Identity(x: T): T = x
+        func Identity<T>(x: T): T = x
         func Main() {
             Print(Identity(""hello""))
         }
@@ -287,7 +287,7 @@ public void Generic_Function_InfersType()
 public void Generic_Constraint_EnforcedAtCallSite()
 {
     var source = @"
-        func <T : Comparable<T>> Max(a: T, b: T): T = if (a > b) a else b
+        func Max<T : Comparable<T>>(a: T, b: T): T = if (a > b) a else b
         class NoCompare
         func Main() { Max(NoCompare(), NoCompare()) }
     ";

@@ -433,7 +433,7 @@ func String.AddExclamation(): String = self + "!"
 "Hello".AddExclamation()  // "Hello!"
 
 // Generic extension function
-func<T> List<T>.SecondOrNull(): T? = if (Count >= 2) self[1] else null
+func List<T>.SecondOrNull<T>(): T? = if (Count >= 2) self[1] else null
 
 // Extension on nullable type
 func String?.OrEmpty(): String = self ?? ""

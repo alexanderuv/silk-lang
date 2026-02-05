@@ -196,7 +196,7 @@ class Widget {
     }
 }
 
-func<T> Build(factory: Factory<T>): T = factory.Create()
+func Build<T>(factory: Factory<T>): T = factory.Create()
 
 func Main() {
     let widget = Build(Widget)  // Pass companion as Factory

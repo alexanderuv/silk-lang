@@ -183,7 +183,7 @@ class CachedProperty<T>(private let compute: () -> T) {
     }
 }
 
-func<T> Cached(compute: () -> T) = CachedProperty(compute)
+func Cached<T>(compute: () -> T) = CachedProperty(compute)
 
 class Example {
     let Expensive: Int by Cached {

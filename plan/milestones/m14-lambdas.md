@@ -96,7 +96,7 @@ let doubled = numbers.Map { it * 2 }
 let filtered = numbers.Filter { it > 2 }
 
 // Higher-order functions
-func <T, R> Transform(value: T, fn: (T) -> R): R = fn(value)
+func Transform<T, R>(value: T, fn: (T) -> R): R = fn(value)
 
 func Operate(a: Int, b: Int, op: (Int, Int) -> Int): Int = op(a, b)
 

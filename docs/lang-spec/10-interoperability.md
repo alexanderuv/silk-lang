@@ -350,7 +350,7 @@ let dict = System.Collections.Generic.Dictionary<String, Int>()
 Silk constraints map to .NET constraints:
 
 ```silk
-func<T : IDisposable> Use(resource: T, action: (T) -> Unit) {
+func Use<T : IDisposable>(resource: T, action: (T) -> Unit) {
     try {
         action(resource)
     } finally {

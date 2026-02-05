@@ -341,14 +341,14 @@ func Main() {
 
 ```silk
 class Box<T>(let Value: T) {
-    func<R> Map(transform: (T) -> R): Box<R> = Box(transform(Value))
+    func Map<R>(transform: (T) -> R): Box<R> = Box(transform(Value))
 }
 
 interface Producer<out T> {
     func Produce(): T
 }
 
-func<T : Comparable<T>> Max(a: T, b: T): T = if (a > b) a else b
+func Max<T : Comparable<T>>(a: T, b: T): T = if (a > b) a else b
 ```
 
 ---

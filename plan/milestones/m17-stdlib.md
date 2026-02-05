@@ -235,26 +235,26 @@ obj.Also { }                      // Side effect, keep obj
 
 ```silk
 // Scope function implementations
-func <T, R> T.Let(block: (T) -> R): R = block(self)
+func T.Let<T, R>(block: (T) -> R): R = block(self)
 
-func <T, R> T.Run(block: T.() -> R): R = block()
+func T.Run<T, R>(block: T.() -> R): R = block()
 
-func <T, R> With(receiver: T, block: T.() -> R): R = receiver.block()
+func With<T, R>(receiver: T, block: T.() -> R): R = receiver.block()
 
-func <T> T.Apply(block: T.() -> Unit): T {
+func T.Apply<T>(block: T.() -> Unit): T {
     block()
     return self
 }
 
-func <T> T.Also(block: (T) -> Unit): T {
+func T.Also<T>(block: (T) -> Unit): T {
     block(self)
     return self
 }
 
-func <T> T.TakeIf(predicate: (T) -> Bool): T? =
+func T.TakeIf<T>(predicate: (T) -> Bool): T? =
     if predicate(self) { self } else { null }
 
-func <T> T.TakeUnless(predicate: (T) -> Bool): T? =
+func T.TakeUnless<T>(predicate: (T) -> Bool): T? =
     if !predicate(self) { self } else { null }
 ```
 

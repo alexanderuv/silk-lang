@@ -95,7 +95,7 @@ Silk has two distinct extension mechanisms:
   - [ ] Local extension beats imported
 
 - [ ] Extension on generic types
-  - [ ] `func <T> List<T>.First(): T`
+  - [ ] `func List<T>.First<T>(): T`
   - [ ] Match against parameterized types
   - [ ] Handle variance
 
@@ -154,11 +154,11 @@ func Main() {
 }
 
 // Generic extension
-func <T> List<T>.SecondOrNull(): T? {
+func List<T>.SecondOrNull<T>(): T? {
     if Count >= 2 { return self[1] } else { return null }
 }
 
-func <T : Comparable<T>> List<T>.IsSorted(): Bool {
+func List<T>.IsSorted<T : Comparable<T>>(): Bool {
     for i in 0..<Count - 1 {
         if self[i] > self[i + 1] { return false }
     }
@@ -166,9 +166,9 @@ func <T : Comparable<T>> List<T>.IsSorted(): Bool {
 }
 
 // Extension with type parameters (scope functions)
-func <T, R> T.Let(block: (T) -> R): R = block(self)
+func T.Let<T, R>(block: (T) -> R): R = block(self)
 
-func <T> T.Also(block: (T) -> Unit): T {
+func T.Also<T>(block: (T) -> Unit): T {
     block(self)
     return self
 }

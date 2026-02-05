@@ -28,9 +28,9 @@ interface Container<T> {
 ### Generic Functions
 
 ```silk
-func<T> Identity(value: T): T = value
+func Identity<T>(value: T): T = value
 
-func<T, R> Transform(value: T, transform: (T) -> R): R = transform(value)
+func Transform<T, R>(value: T, transform: (T) -> R): R = transform(value)
 ```
 
 ### Multiple Type Parameters
@@ -38,7 +38,7 @@ func<T, R> Transform(value: T, transform: (T) -> R): R = transform(value)
 ```silk
 class Pair<A, B>(let First: A, let Second: B)
 
-func<K, V> SingletonMap(key: K, value: V): Map<K, V> = [key: value]
+func SingletonMap<K, V>(key: K, value: V): Map<K, V> = [key: value]
 ```
 
 ## 8.2 Type Parameter Syntax
@@ -73,7 +73,7 @@ let mixed = [1, "a"]              // List<Any>
 ### From Expected Type
 
 ```silk
-func<T> EmptyList(): List<T>
+func EmptyList<T>(): List<T>
 
 let strings: List<String> = EmptyList()  // T inferred as String
 ```
@@ -81,7 +81,7 @@ let strings: List<String> = EmptyList()  // T inferred as String
 ### From Multiple Sources
 
 ```silk
-func<T> Combine(a: T, b: T): List<T>
+func Combine<T>(a: T, b: T): List<T>
 
 Combine(1, 2)           // T = Int
 Combine("a", "b")       // T = String
@@ -104,11 +104,11 @@ let pair = Pair<Int, String>(1, "one")
 Constrain a type parameter to be a subtype of a specific type:
 
 ```silk
-func<T : Comparable<T>> Max(a: T, b: T): T {
+func Max<T : Comparable<T>>(a: T, b: T): T {
     return if a > b { a } else { b }
 }
 
-func<T : Number> Double(value: T): Double {
+func Double<T : Number>(value: T): Double {
     return value.ToDouble() * 2
 }
 ```
@@ -120,7 +120,7 @@ func<T : Number> Double(value: T): Double {
 ### Multiple Constraints (Where Clause)
 
 ```silk
-func<T> Process(value: T) where T : Comparable<T>, T : Serializable {
+func Process<T>(value: T) where T : Comparable<T>, T : Serializable {
     // T must implement both interfaces
 }
 
@@ -134,7 +134,7 @@ class MyClass<T> where T : CharSequence, T : Comparable<T> {
 ### Non-Nullable Constraint
 
 ```silk
-func<T : Any> RequireNonNull(value: T?): T {
+func RequireNonNull<T : Any>(value: T?): T {
     return value ?: throw IllegalArgumentException()
 }
 ```

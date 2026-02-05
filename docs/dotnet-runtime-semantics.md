@@ -847,7 +847,7 @@ let big = stackalloc LargeStruct(...)
 **Decision**: Silk provides built-in numeric constraints leveraging .NET's generic math:
 
 ```silk
-func <T: Numeric> sum(values: List<T>): T {
+func sum<T: Numeric>(values: List<T>): T {
     var result = T.zero
     for (v in values) {
         result += v

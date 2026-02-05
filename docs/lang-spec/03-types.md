@@ -351,7 +351,7 @@ numbers.Map { x: Int -> x * 2 }
 Type arguments can be inferred from usage:
 
 ```silk
-func <T> Identity(value: T): T = value
+func Identity<T>(value: T): T = value
 
 let x = Identity(42)        // T inferred as Int
 let y = Identity("hello")   // T inferred as String

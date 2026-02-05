@@ -342,12 +342,12 @@ let nonNullNames: List<String> = names.FilterNotNull()
 ### Nullable Type Parameters
 
 ```silk
-func<T> Process(value: T?) {
+func Process<T>(value: T?) {
     // T could be nullable or non-nullable
     // value is always nullable here
 }
 
-func<T : Any> ProcessNonNull(value: T) {
+func ProcessNonNull<T : Any>(value: T) {
     // T is constrained to non-nullable
     // value is non-null
 }
@@ -356,7 +356,7 @@ func<T : Any> ProcessNonNull(value: T) {
 ### Generic Constraints
 
 ```silk
-func<T : Any> RequireNonNull(value: T?): T {
+func RequireNonNull<T : Any>(value: T?): T {
     return value ?: throw IllegalArgumentException("null value")
 }
 ```
