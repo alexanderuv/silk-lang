@@ -1,0 +1,4 @@
+// Hello World in Silk
+func Main() {
+    let message = "Hello, World!"
+}

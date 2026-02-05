@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Silk.Compiler/Silk.Compiler.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Silk.Compiler.Tests/Silk.Compiler.Tests.csproj" />
+  </Folder>
+</Solution>

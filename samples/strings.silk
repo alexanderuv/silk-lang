@@ -1,0 +1,7 @@
+// String literals sample
+let simple = "hello"
+let escaped = "hello\nworld"
+let raw = """
+    This is a
+    multiline string
+"""

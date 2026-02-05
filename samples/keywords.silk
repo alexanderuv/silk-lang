@@ -1,0 +1,14 @@
+// Keywords sample
+abstract class Base {
+    public func doSomething()
+}
+
+class Derived : Base {
+    override public func doSomething() {
+        let x = 5
+        var y = 10
+        if x < y {
+            return
+        }
+    }
+}

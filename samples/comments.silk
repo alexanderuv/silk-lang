@@ -1,0 +1,8 @@
+// Line comment
+let x = 5 // trailing comment
+
+/* Block comment */
+let y = 10
+
+/* Nested /* block */ comment */
+let z = 15

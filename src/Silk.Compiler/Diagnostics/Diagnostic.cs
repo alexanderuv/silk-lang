@@ -1,0 +1,40 @@
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Diagnostics;
+
+/// <summary>
+/// Represents a diagnostic message at a specific location.
+/// </summary>
+public sealed class Diagnostic
+{
+    private readonly object[] _messageArgs;
+
+    internal Diagnostic(DiagnosticDescriptor descriptor, TextSpan span, params object[] messageArgs)
+    {
+        Descriptor = descriptor;
+        Span = span;
+        _messageArgs = messageArgs;
+    }
+
+    /// <summary>
+    /// Gets the descriptor for this diagnostic.
+    /// </summary>
+    public DiagnosticDescriptor Descriptor { get; }
+
+    /// <summary>
+    /// Gets the location span of this diagnostic.
+    /// </summary>
+    public TextSpan Span { get; }
+
+    /// <summary>
+    /// Gets the formatted message.
+    /// </summary>
+    public string Message => string.Format(Descriptor.MessageFormat, _messageArgs);
+
+    /// <summary>
+    /// Gets the severity of this diagnostic.
+    /// </summary>
+    public DiagnosticSeverity Severity => Descriptor.Severity;
+
+    public override string ToString() => $"{Descriptor.Id}: {Message}";
+}
