@@ -1,0 +1,337 @@
+# Chapter 1: Lexical Structure
+
+This chapter defines the lexical grammar of Silk: how source text is divided into tokens.
+
+## 1.1 Source Encoding
+
+Silk source files use UTF-8 encoding. The file extension is `.silk`.
+
+```ebnf
+sourceFile = { sourceElement } EOF ;
+sourceElement = whitespace | comment | token ;
+```
+
+## 1.2 Whitespace
+
+Whitespace separates tokens but is otherwise insignificant. Whitespace characters are:
+
+| Character | Name | Unicode |
+|-----------|------|---------|
+| Space | SPACE | U+0020 |
+| Tab | HORIZONTAL TAB | U+0009 |
+| Newline | LINE FEED | U+000A |
+| Carriage Return | CARRIAGE RETURN | U+000D |
+
+```ebnf
+whitespace = { " " | "\t" | "\n" | "\r" } ;
+```
+
+Silk is not whitespace-sensitive for structure (unlike Python). Semicolons are optional; newlines can act as statement terminators in most contexts.
+
+## 1.3 Comments
+
+Silk supports two comment forms:
+
+### Line Comments
+
+Line comments begin with `//` and extend to the end of the line:
+
+```silk
+// This is a line comment
+let x = 10  // This is also a comment
+```
+
+### Block Comments
+
+Block comments begin with `/*` and end with `*/`. They may span multiple lines and may be nested:
+
+```silk
+/* This is a block comment */
+
+/*
+ * Multi-line block comment
+ * with conventional asterisks
+ */
+
+/* Outer /* nested */ comment */
+```
+
+```ebnf
+lineComment = "//" { any character except newline } newline ;
+blockComment = "/*" { any character | blockComment } "*/" ;
+comment = lineComment | blockComment ;
+```
+
+## 1.4 Identifiers
+
+Identifiers name entities such as variables, functions, classes, and properties.
+
+```ebnf
+identifier = letter { letter | digit | "_" } ;
+letter = "a"..."z" | "A"..."Z" | unicodeLetter ;
+digit = "0"..."9" ;
+unicodeLetter = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *) ;
+```
+
+**Rules:**
+1. Identifiers must begin with a letter (including Unicode letters)
+2. Subsequent characters may be letters, digits, or underscores
+3. Identifiers are case-sensitive
+4. Keywords cannot be used as identifiers (see [1.5](#15-keywords))
+
+**Examples:**
+```silk
+name
+_private
+camelCase
+PascalCase
+日本語  // Unicode identifiers allowed
+```
+
+### Escaped Identifiers
+
+To use a keyword as an identifier, surround it with backticks:
+
+```silk
+let `class` = "reserved word as identifier"
+func `func`() { }
+```
+
+## 1.5 Keywords
+
+Keywords are reserved words with special meaning. They cannot be used as identifiers without escaping.
+
+### Hard Keywords
+
+Hard keywords are always reserved:
+
+```
+abstract   as         break      by         catch      class
+const      continue   deinit     do         else       enum
+false      final      finally    for        func       get
+if         import     in         init       interface  internal
+is         let        local      mutating   namespace  null
+object     open       operator   out        override   private
+protected  public     ref        return     sealed     self
+set        stackalloc struct     super      throw      true
+try        var        vararg     when       where      while
+```
+
+**Notes:**
+- `struct` denotes value types; `local struct` denotes stack-only types
+- `namespace` specifies the namespace for declarations
+- Type aliases use `import X.Y.Z as Alias` syntax
+- Classes and members are final by default; use `open` to allow overriding
+- `mutating` marks methods that modify state
+- `self` refers to the current instance (not `this`)
+
+### Soft Keywords
+
+Soft keywords have special meaning only in certain contexts:
+
+| Keyword | Context |
+|---------|---------|
+| `extension` | Extension function or property declaration |
+| `field` | Property backing field reference |
+| `it` | Implicit lambda parameter |
+| `infix` | Infix function declaration |
+
+## 1.6 Operators and Punctuation
+
+### Operators
+
+```
++    -    *    /    %           // Arithmetic
+=    ==   !=   ===  !==         // Assignment and equality
+<    >    <=   >=               // Comparison
+&&   ||   !                     // Logical
+?.   ?:   !!   ?                // Null safety
+++   --                         // Increment/decrement
++=   -=   *=   /=   %=          // Compound assignment
+->   ...  ..<                   // Special operators
+&    |    ^    ~    <<   >>     // Bitwise (via functions)
+\                               // KeyPath prefix
+```
+
+### Punctuation
+
+```
+(  )      // Parentheses - grouping, function calls
+{  }      // Braces - blocks, lambdas
+[  ]      // Brackets - indexing, type parameters
+,         // Comma - separator
+.         // Dot - member access
+:         // Colon - type annotation, inheritance
+;         // Semicolon - optional statement terminator
+@         // At - annotations
+$         // Dollar - string interpolation
+```
+
+## 1.7 Literals
+
+### Integer Literals
+
+```ebnf
+integerLiteral = decimalLiteral | hexLiteral | binaryLiteral ;
+decimalLiteral = digit { digit | "_" } [ "L" ] ;
+hexLiteral = "0" ( "x" | "X" ) hexDigit { hexDigit | "_" } [ "L" ] ;
+binaryLiteral = "0" ( "b" | "B" ) binaryDigit { binaryDigit | "_" } [ "L" ] ;
+hexDigit = digit | "a"..."f" | "A"..."F" ;
+binaryDigit = "0" | "1" ;
+```
+
+**Examples:**
+```silk
+123         // Int
+123L        // Long
+0xFF        // Int (hex)
+0xCAFE_BABE // Int with underscores
+0b1010      // Int (binary)
+1_000_000   // Int with underscores for readability
+```
+
+**Rules:**
+1. Without suffix, integer literals are `Int` if they fit, otherwise `Long`
+2. The `L` suffix forces `Long` type
+3. Underscores may appear between digits for readability
+
+### Floating-Point Literals
+
+```ebnf
+floatLiteral = decimalLiteral "." decimalLiteral [ exponent ] [ floatSuffix ]
+             | decimalLiteral exponent [ floatSuffix ]
+             | decimalLiteral floatSuffix ;
+exponent = ( "e" | "E" ) [ "+" | "-" ] decimalLiteral ;
+floatSuffix = "f" | "F" ;
+```
+
+**Examples:**
+```silk
+3.14        // Double
+3.14f       // Float
+1e10        // Double (scientific)
+1.5e-3      // Double (0.0015)
+2.5E+6f     // Float (2500000.0)
+```
+
+**Rules:**
+1. Without suffix, floating-point literals are `Double`
+2. The `f` or `F` suffix forces `Float` type
+
+### Boolean Literals
+
+```ebnf
+booleanLiteral = "true" | "false" ;
+```
+
+### Character Literals
+
+```ebnf
+characterLiteral = "'" ( character | escapeSequence ) "'" ;
+escapeSequence = "\" ( "t" | "n" | "r" | "\" | "'" | "\"" | "$" | unicodeEscape ) ;
+unicodeEscape = "u" hexDigit hexDigit hexDigit hexDigit ;
+```
+
+**Examples:**
+```silk
+'a'         // Character
+'\n'        // Newline
+'\t'        // Tab
+'\u0041'    // Unicode 'A'
+```
+
+### String Literals
+
+#### Regular Strings
+
+```ebnf
+stringLiteral = '"' { stringCharacter | escapeSequence | interpolation } '"' ;
+stringCharacter = (* any character except ", \, $ *) ;
+```
+
+**Examples:**
+```silk
+"Hello, World!"
+"Line 1\nLine 2"
+"Tab\there"
+"Quote: \"Hi\""
+```
+
+#### Raw Strings
+
+Raw strings are delimited by triple quotes and preserve whitespace and special characters:
+
+```ebnf
+rawStringLiteral = '"""' { rawStringCharacter | interpolation } '"""' ;
+rawStringCharacter = (* any character except """ sequence *) ;
+```
+
+**Examples:**
+```silk
+"""
+    This is a raw string.
+    It preserves whitespace
+    and "quotes" without escaping.
+"""
+
+let json = """
+    {
+        "name": "Silk",
+        "version": "1.0"
+    }
+""".TrimIndent()
+```
+
+### String Interpolation
+
+String templates embed expressions within strings:
+
+```ebnf
+interpolation = "$" identifier | "$" "{" expression "}" ;
+```
+
+**Examples:**
+```silk
+let name = "World"
+"Hello, $name!"              // Simple variable
+"Sum: ${1 + 2}"              // Expression
+"Length: ${name.Length}"     // Member access
+"Escaped: \$notVariable"     // Literal $
+```
+
+**Rules:**
+1. `$identifier` inserts the value of the identifier
+2. `${expression}` evaluates the expression and inserts its string representation
+3. `\$` produces a literal dollar sign
+
+### Null Literal
+
+```ebnf
+nullLiteral = "null" ;
+```
+
+The `null` literal represents the absence of a value. Its type is `Nothing?`, which is a subtype of all nullable types.
+
+## 1.8 Tokens
+
+The lexer produces the following token categories:
+
+| Category | Examples |
+|----------|----------|
+| Keywords | `func`, `class`, `let`, `var` |
+| Identifiers | `name`, `MyClass`, `_private` |
+| Integer literals | `123`, `0xFF`, `0b1010` |
+| Float literals | `3.14`, `1e10`, `2.5f` |
+| Character literals | `'a'`, `'\n'` |
+| String literals | `"hello"`, `"""raw"""` |
+| Operators | `+`, `==`, `?.` |
+| Punctuation | `(`, `)`, `{`, `}` |
+
+## 1.9 Trivia
+
+*Trivia* consists of whitespace and comments. Trivia is attached to tokens:
+
+- *Leading trivia* appears before a token
+- *Trailing trivia* appears after a token, on the same line
+
+Trivia is preserved in the syntax tree for tooling (formatters, IDE support) but does not affect program semantics.

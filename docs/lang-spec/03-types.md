@@ -1,0 +1,383 @@
+# Chapter 3: Types
+
+This chapter defines Silk's type system, including value types (structs), reference types (classes), function types, and type inference.
+
+## 3.1 Type Hierarchy
+
+Silk has a unified type hierarchy with `Any` as the root:
+
+```
+        Any
+       / | \
+      /  |  \
+   Int String Class...
+      \  |  /
+       \ | /
+       Nothing
+```
+
+### Any
+
+`Any` is the root of the non-nullable type hierarchy. All non-nullable types are subtypes of `Any`.
+
+```silk
+func PrintAnything(value: Any) {
+    Print(value.ToString())
+}
+
+PrintAnything(42)        // Int
+PrintAnything("hello")   // String
+PrintAnything(MyClass()) // Any class
+```
+
+`Any` provides three members available on all types:
+
+| Method | Description |
+|--------|-------------|
+| `Equals(other: Any?): Boolean` | Instance equality |
+| `GetHashCode(): Int` | Hash code for collections |
+| `ToString(): String` | String representation |
+
+#### Runtime Representation
+
+At runtime, `Any` maps to `System.Object`. However, `Any` presents a restricted interface—only the three methods above are exposed. The following `System.Object` members are intentionally excluded from `Any`:
+
+| Excluded Member | Reason |
+|-----------------|--------|
+| `MemberwiseClone()` | Protected; shallow copy rarely needed |
+| `Finalize()` | Protected; discouraged in modern .NET |
+| `ReferenceEquals()` | Available as stdlib function, not a method on `Any` |
+
+Note: `GetType()` is available for runtime type inspection.
+
+#### Boxing of Value Types
+
+Value types (`Int`, `Boolean`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any`, implicit boxing occurs:
+
+```silk
+let x: Int = 42      // Stored as unboxed System.Int32
+let y: Any = 42      // Boxed to System.Object
+let z: Any = x       // Boxing occurs here
+
+func Process(value: Any) { ... }
+Process(42)          // Int is boxed when passed
+```
+
+> **Rule 3.1:** When a value type is used where `Any` is expected, the value is implicitly boxed. This has performance implications for hot paths.
+
+### Any?
+
+`Any?` is the root of the entire type hierarchy, including nullable types. All types are subtypes of `Any?`.
+
+### Nothing
+
+`Nothing` is the *bottom type* with no instances. It is a subtype of all types.
+
+`Nothing` is the return type of:
+- Functions that never return normally (infinite loops)
+- Functions that always throw exceptions
+- The `throw` expression
+
+```silk
+func Fail(message: String): Nothing {
+    throw IllegalArgumentException(message)
+}
+
+// Nothing is a subtype of any type, so this is valid:
+let x: Int = if condition { 42 } else { Fail("error") }
+```
+
+### Unit
+
+`Unit` represents the absence of a meaningful value. It is similar to `void` in other languages but is a real type with a single value.
+
+```silk
+func PrintHello(): Unit {
+    Print("Hello")
+}
+
+// Equivalent (Unit return is implicit):
+func PrintHello() {
+    Print("Hello")
+}
+```
+
+## 3.2 Primitive Types
+
+Silk's primitive types map directly to .NET primitive types:
+
+| Silk Type | .NET Type | Size | Description |
+|-----------|-----------|------|-------------|
+| `Byte` | `System.Byte` | 8 bits | Unsigned integer 0-255 |
+| `Short` | `System.Int16` | 16 bits | Signed integer |
+| `Int` | `System.Int32` | 32 bits | Signed integer |
+| `Long` | `System.Int64` | 64 bits | Signed integer |
+| `Float` | `System.Single` | 32 bits | IEEE 754 floating-point |
+| `Double` | `System.Double` | 64 bits | IEEE 754 floating-point |
+| `Boolean` | `System.Boolean` | 1 bit | `true` or `false` |
+| `Char` | `System.Char` | 16 bits | Unicode character |
+
+### Numeric Types
+
+#### Integer Types
+
+```silk
+let byte: Byte = 127
+let short: Short = 32767
+let int: Int = 2147483647
+let long: Long = 9223372036854775807L
+
+// Hex and binary literals
+let hex: Int = 0xFF
+let binary: Int = 0b1010
+```
+
+#### Floating-Point Types
+
+```silk
+let float: Float = 3.14f
+let double: Double = 3.14159265358979
+let scientific: Double = 1.5e10
+```
+
+### Boolean Type
+
+```silk
+let flag: Boolean = true
+let negative: Boolean = false
+```
+
+### Character Type
+
+```silk
+let letter: Char = 'A'
+let newline: Char = '\n'
+let unicode: Char = '\u0041'
+```
+
+### String Type
+
+`String` maps to `System.String` and is immutable:
+
+```silk
+let greeting: String = "Hello, World!"
+let multiline: String = """
+    Line 1
+    Line 2
+"""
+```
+
+## 3.3 Type Compatibility
+
+### Subtyping Rules
+
+> **Rule 3.2:** `T` is a subtype of `T` (reflexivity).
+
+> **Rule 3.3:** If `T` is a subtype of `U` and `U` is a subtype of `V`, then `T` is a subtype of `V` (transitivity).
+
+> **Rule 3.4:** `Nothing` is a subtype of all types.
+
+> **Rule 3.5:** All non-nullable types are subtypes of `Any`.
+
+> **Rule 3.6:** `T` is a subtype of `T?` (non-nullable to nullable widening).
+
+> **Rule 3.7:** `T?` is NOT a subtype of `T` (nullable to non-nullable requires explicit handling).
+
+### Numeric Promotion
+
+When numeric types are mixed in operations, the narrower type is promoted:
+
+```
+Byte → Short → Int → Long → Float → Double
+                      ↑
+                    Char
+```
+
+```silk
+let i: Int = 10
+let d: Double = 3.14
+let result: Double = i + d  // Int promoted to Double
+```
+
+> **Rule 3.8:** Numeric promotion is implicit only when no precision is lost.
+
+## 3.4 Nullable Types
+
+Any type `T` can be made nullable by appending `?`:
+
+```silk
+let name: String = "Alice"     // Non-nullable
+let nickname: String? = null   // Nullable
+
+// Non-nullable cannot be null:
+// let error: String = null    // Compile error
+```
+
+See [Chapter 7](07-null-safety.md) for complete null safety rules.
+
+## 3.5 Function Types
+
+Function types represent functions as values:
+
+```ebnf
+functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" returnType ;
+```
+
+| Syntax | Description |
+|--------|-------------|
+| `() -> T` | No parameters, returns T |
+| `(A) -> T` | One parameter of type A |
+| `(A, B) -> T` | Two parameters |
+| `A.() -> T` | Extension function type with receiver A |
+| `((A) -> B)?` | Nullable function type |
+
+### Function Type Examples
+
+```silk
+// Function that takes Int and returns String
+let intToString: (Int) -> String = { it.ToString() }
+
+// Function with multiple parameters
+let add: (Int, Int) -> Int = { a, b -> a + b }
+
+// Function returning Unit
+let printer: (String) -> Unit = { Print(it) }
+
+// Function with no parameters
+let supplier: () -> Int = { 42 }
+
+// Extension function type
+let ExtFun: String.() -> Int = { self.Length }
+"hello".ExtFun()  // 5
+```
+
+### .NET Mapping
+
+Function types map to .NET delegate types:
+
+| Silk Type | .NET Type |
+|-----------|-----------|
+| `() -> Unit` | `System.Action` |
+| `() -> T` | `System.Func<T>` |
+| `(T) -> Unit` | `System.Action<T>` |
+| `(T) -> R` | `System.Func<T, R>` |
+| `(T1, T2) -> R` | `System.Func<T1, T2, R>` |
+
+## 3.6 Type Inference
+
+Silk supports local type inference, allowing types to be omitted when they can be determined from context.
+
+### Variable Type Inference
+
+```silk
+let x = 42           // Inferred as Int
+let y = 3.14         // Inferred as Double
+let z = "hello"      // Inferred as String
+let list = [1, 2, 3] // Inferred as List<Int>
+```
+
+> **Rule 3.9:** Variable type is inferred from the initializer expression.
+
+> **Rule 3.10:** Variables without initializers must have explicit type annotations.
+
+```silk
+let x: Int  // OK with explicit type, deferred initialization
+x = 42      // Assigned before use
+```
+
+### Function Return Type Inference
+
+Single-expression functions can infer their return type:
+
+```silk
+func Double(x: Int) = x * 2  // Return type inferred as Int
+
+func Greet(name: String) = "Hello, $name"  // Inferred as String
+```
+
+> **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
+
+```silk
+// Unit return is implicit:
+func PrintHello() {
+    Print("Hello")
+}
+
+// Non-Unit requires annotation:
+func Calculate(): Int {
+    return 42
+}
+```
+
+### Lambda Type Inference
+
+Lambda parameter types are inferred from context:
+
+```silk
+let numbers = [1, 2, 3]
+
+// Parameter type inferred from List<Int>
+numbers.Map { it * 2 }
+
+// Explicit parameter type when needed
+numbers.Map { x: Int -> x * 2 }
+```
+
+### Generic Type Argument Inference
+
+Type arguments can be inferred from usage:
+
+```silk
+func <T> Identity(value: T): T = value
+
+let x = Identity(42)        // T inferred as Int
+let y = Identity("hello")   // T inferred as String
+
+// From expected type
+let list: List<String> = EmptyList()  // T inferred as String
+```
+
+## 3.7 Type Checking and Casting
+
+### Type Checking with `is`
+
+```silk
+if value is String {
+    // value is smart-cast to String here
+    Print(value.Length)
+}
+
+if value !is String {
+    return
+}
+// value is String here (smart cast)
+```
+
+### Safe Cast with `as?`
+
+Returns `null` if the cast fails:
+
+```silk
+let str: String? = value as? String
+```
+
+### Unsafe Cast with `as`
+
+Throws `ClassCastException` if the cast fails:
+
+```silk
+let str: String = value as String  // May throw
+```
+
+## 3.9 Type Compatibility Rules Summary
+
+| From | To | Allowed |
+|------|-----|---------|
+| `T` | `T` | Yes |
+| `T` | `T?` | Yes (widening) |
+| `T?` | `T` | No (requires `!!` or null check) |
+| `Subclass` | `Superclass` | Yes |
+| `Nothing` | Any type | Yes |
+| `Int` | `Long` | Yes (promotion) |
+| `Int` | `Double` | Yes (promotion) |
+| `Long` | `Int` | No (narrowing requires explicit cast) |

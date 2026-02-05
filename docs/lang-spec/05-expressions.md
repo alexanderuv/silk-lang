@@ -1,0 +1,469 @@
+# Chapter 5: Expressions
+
+This chapter specifies all expression forms in Silk. Expressions produce values and have types.
+
+## 5.1 Literals
+
+### Numeric Literals
+
+```silk
+42              // Int
+42L             // Long
+3.14            // Double
+3.14f           // Float
+0xFF            // Int (hexadecimal)
+0b1010          // Int (binary)
+1_000_000       // Int with separators
+```
+
+> **Rule 5.1:** Integer literals without suffix are `Int` if the value fits, otherwise `Long`.
+
+> **Rule 5.2:** Floating-point literals without suffix are `Double`.
+
+### Boolean Literals
+
+```silk
+true
+false
+```
+
+### Character Literals
+
+```silk
+'a'
+'\n'
+'\u0041'
+```
+
+### String Literals
+
+```silk
+"Hello, World!"
+"Line 1\nLine 2"
+"""
+    Raw string
+    with preserved
+    formatting
+"""
+```
+
+### String Templates
+
+```silk
+let name = "Alice"
+"Hello, $name!"              // Simple interpolation
+"Length: ${name.Length}"     // Expression interpolation
+```
+
+> **Rule 5.3:** `$identifier` evaluates the identifier and converts to string.
+
+> **Rule 5.4:** `${expression}` evaluates the expression and converts to string.
+
+### Null Literal
+
+```silk
+null
+```
+
+> **Rule 5.5:** `null` has type `Nothing?`, which is a subtype of all nullable types.
+
+## 5.2 Name Expressions
+
+### Simple Identifiers
+
+```silk
+x           // Variable reference
+myFunction  // Function reference
+MyClass     // Class/Struct reference
+```
+
+### Self Expression
+
+```silk
+self            // Current receiver
+self@Outer      // Labeled self (enclosing class)
+```
+
+### Super Expression
+
+```silk
+super.Method()           // Call superclass method
+super<Interface>.Method() // Call specific superclass (diamond)
+```
+
+## 5.3 Operators
+
+Operators are listed by precedence, from highest to lowest.
+
+### Postfix Operators (Precedence 15)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a++` | Postfix increment | Returns value, then increments |
+| `a--` | Postfix decrement | Returns value, then decrements |
+| `a!!` | Not-null assertion | Throws if null, returns non-null |
+
+```silk
+var x = 5
+let y = x++    // y = 5, x = 6
+
+let s: String? = null
+s!!            // Throws NullReferenceException
+```
+
+### Member Access (Precedence 15)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a.b` | Member access | Access member `b` of `a` |
+| `a?.b` | Safe call | Access `b` if `a` is not null, else null |
+| `\T.b` | KeyPath | Reference to member `b` of type `T` |
+
+```silk
+person.Name           // Access property
+person?.Name          // Safe access (returns null if person is null)
+\Person.Name          // KeyPath to property
+```
+
+### Function Call (Precedence 15)
+
+```silk
+function(arg1, arg2)              // Positional arguments
+function(label: value)            // Labeled argument
+function(arg1, label: value)      // Mixed
+function { lambda }               // Trailing lambda
+function(arg) { lambda }          // Argument + trailing lambda
+```
+
+### Index Access (Precedence 15)
+
+```silk
+array[index]                      // Get element
+array[index] = value              // Set element
+map[key]                          // Get value
+matrix[row, col]                  // Multiple indices
+```
+
+### Prefix Unary Operators (Precedence 13)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `+a` | Unary plus | Identity (rarely used) |
+| `-a` | Unary minus | Negation |
+| `!a` | Logical not | Boolean negation |
+| `++a` | Prefix increment | Increments, then returns value |
+| `--a` | Prefix decrement | Decrements, then returns value |
+
+```silk
+let x = 5
+let y = ++x    // x = 6, y = 6
+
+let flag = true
+!flag          // false
+```
+
+### Type Operators (Precedence 12)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a as T` | Unsafe cast | Cast to type, throws on failure |
+| `a as? T` | Safe cast | Cast to type, returns null on failure |
+
+```silk
+let str = value as String       // May throw ClassCastException
+let str = value as? String      // Returns null if not String
+```
+
+### Multiplicative Operators (Precedence 11)
+
+| Operator | Name | Overload |
+|----------|------|----------|
+| `a * b` | Multiplication | `operator func *(other: T): R` |
+| `a / b` | Division | `operator func /(other: T): R` |
+| `a % b` | Remainder | `operator func %(other: T): R` |
+
+### Additive Operators (Precedence 10)
+
+| Operator | Name | Overload |
+|----------|------|----------|
+| `a + b` | Addition | `operator func +(other: T): R` |
+| `a - b` | Subtraction | `operator func -(other: T): R` |
+
+### Range Operators (Precedence 9)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a...b` | Inclusive range | Creates range from a to b inclusive |
+| `a..<b` | Exclusive range | Creates range from a to b exclusive |
+
+```silk
+1...5     // 1, 2, 3, 4, 5
+1..<5     // 1, 2, 3, 4
+```
+
+### Infix Operators (Precedence 7-8)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a in b` | Containment | `b.Contains(a)` |
+| `a !in b` | Non-containment | `!b.Contains(a)` |
+| `a is T` | Type check | True if a is of type T |
+| `a !is T` | Negated type check | True if a is not of type T |
+
+User-defined infix functions can also be used at this precedence level.
+
+```silk
+5 in 1...10     // true
+"x" in list     // list.Contains("x")
+value is String // Type check
+```
+
+### Comparison Operators (Precedence 6)
+
+| Operator | Name | Translation |
+|----------|------|-------------|
+| `a < b` | Less than | `a.CompareTo(b) < 0` |
+| `a > b` | Greater than | `a.CompareTo(b) > 0` |
+| `a <= b` | Less or equal | `a.CompareTo(b) <= 0` |
+| `a >= b` | Greater or equal | `a.CompareTo(b) >= 0` |
+
+### Equality Operators (Precedence 5)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a == b` | Structural equality | `a?.Equals(b) ?: (b === null)` |
+| `a != b` | Structural inequality | `!(a == b)` |
+| `a === b` | Referential equality | Same object instance |
+| `a !== b` | Referential inequality | Different object instances |
+
+```silk
+let a = [1, 2, 3]
+let b = [1, 2, 3]
+a == b     // true (same contents)
+a === b    // false (different instances)
+```
+
+### Logical Conjunction (Precedence 4)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a && b` | Logical AND | Short-circuit evaluation |
+
+> **Rule 5.6:** `&&` evaluates `b` only if `a` is true.
+
+### Logical Disjunction (Precedence 3)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a \|\| b` | Logical OR | Short-circuit evaluation |
+
+> **Rule 5.7:** `||` evaluates `b` only if `a` is false.
+
+### Elvis Operator (Precedence 2)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a ?: b` | Elvis | Returns `a` if not null, else `b` |
+
+```silk
+let name = nullableName ?: "Unknown"
+let value = GetValue() ?: throw IllegalStateException()
+```
+
+### Assignment Operators (Precedence 1)
+
+| Operator | Description |
+|----------|-------------|
+| `a = b` | Assignment |
+| `a += b` | Add-assign: `a = a + b` or `operator func +=(other: T)` |
+| `a -= b` | Subtract-assign: `a = a - b` or `operator func -=(other: T)` |
+| `a *= b` | Multiply-assign: `a = a * b` or `operator func *=(other: T)` |
+| `a /= b` | Divide-assign: `a = a / b` or `operator func /=(other: T)` |
+| `a %= b` | Remainder-assign: `a = a % b` or `operator func %=(other: T)` |
+
+## 5.4 Conditional Expressions
+
+### If Expression
+
+`if` is an expression that returns a value:
+
+```silk
+let max = if a > b { a } else { b }
+
+let description = if x < 0 {
+    "negative"
+} else if x == 0 {
+    "zero"
+} else {
+    "positive"
+}
+```
+
+> **Rule 5.8:** When `if` is used as an expression, both branches are required.
+
+> **Rule 5.9:** The type of an `if` expression is the common supertype of both branches.
+
+### When Expression
+
+Pattern matching expression:
+
+```silk
+// With subject
+when x {
+    1 -> "one"
+    2 -> "two"
+    3, 4 -> "few"
+    in 5...10 -> "several"
+    is String -> "string of length ${x.Length}"
+    else -> "many"
+}
+
+// Without subject
+when {
+    x < 0 -> "negative"
+    x == 0 -> "zero"
+    else -> "positive"
+}
+```
+
+#### When Conditions
+
+| Form | Meaning |
+|------|---------|
+| `value` | Equals the subject |
+| `v1, v2, v3` | Equals any listed value |
+| `in range` | Subject is in range |
+| `!in range` | Subject is not in range |
+| `is Type` | Subject is of type |
+| `!is Type` | Subject is not of type |
+| `else` | Default case |
+
+> **Rule 5.10:** When used as an expression, `when` must be exhaustive (cover all cases or have `else`).
+
+> **Rule 5.11:** For sealed classes, `when` is exhaustive when all subclasses are covered.
+
+## 5.5 Jump Expressions
+
+### Return Expression
+
+```silk
+return             // Return Unit from enclosing function
+return value       // Return value from enclosing function
+return@label       // Return from labeled function
+return@label value // Return value from labeled function
+```
+
+> **Rule 5.12:** `return` without a value returns `Unit`.
+
+> **Rule 5.13:** The type of a `return` expression is `Nothing`.
+
+### Break and Continue
+
+```silk
+break              // Exit innermost loop
+break@label        // Exit labeled loop
+continue           // Skip to next iteration
+continue@label     // Skip in labeled loop
+```
+
+```silk
+outer@ for i in 1...10 {
+    for j in 1...10 {
+        if condition { break@outer }
+    }
+}
+```
+
+### Throw Expression
+
+```silk
+throw IllegalArgumentException("Invalid value")
+```
+
+> **Rule 5.14:** The type of a `throw` expression is `Nothing`.
+
+## 5.6 Function Calls and Lambdas
+
+### Lambda Expressions
+
+```silk
+{ x: Int -> x * 2 }              // Explicit parameter
+{ x, y -> x + y }                // Multiple parameters
+{ it * 2 }                       // Implicit 'it' parameter
+{ -> Print("Hello") }          // No parameters (explicit)
+{ Print("Hello") }             // No parameters (implicit)
+```
+
+> **Rule 5.15:** Single-parameter lambdas can use implicit `it` parameter.
+
+> **Rule 5.16:** Lambda return type is inferred from the last expression.
+
+### Trailing Lambda Syntax
+
+```silk
+list.Map { it * 2 }
+list.Filter { it > 0 }
+list.Fold(0) { acc, x -> acc + x }
+```
+
+> **Rule 5.17:** If the last parameter is a function type, the lambda can be placed outside parentheses.
+
+> **Rule 5.18:** If the only argument is a lambda, parentheses can be omitted.
+
+### KeyPath References
+
+```silk
+\topLevelFunction           // Function reference
+\String.Length              // Member reference
+\Type.init                  // Constructor reference
+```
+
+## 5.7 Object Creation
+
+```silk
+let person = Person("Alice", 30)
+let list = List<String>()
+```
+
+> **Rule 5.19:** Object creation uses constructor call syntax (no `new` keyword).
+
+## 5.8 Try Expression
+
+```silk
+let result = try {
+    ParseInt(input)
+} catch (e: NumberFormatException) {
+    0
+}
+```
+
+> **Rule 5.20:** `try` is an expression; its type is the common supertype of the try block and catch blocks.
+
+## 5.9 Stack Allocation
+
+Explicit stack allocation for arrays and single values:
+
+```silk
+// Stack-allocated array
+let buffer = stackalloc[100] Int
+
+// Stack-allocated single struct
+let big = stackalloc LargeStruct(...)
+```
+
+> **Rule 5.21:** `stackalloc` expressions create stack-allocated memory that is automatically freed when the scope exits.
+
+## 5.9 Expression Type Rules Summary
+
+| Expression | Type |
+|------------|------|
+| Numeric literal | Int, Long, Double, Float |
+| String literal | String |
+| Boolean literal | Boolean |
+| `null` | Nothing? |
+| `if c { a } else { b }` | Common supertype of a, b |
+| `when { ... }` | Common supertype of all branches |
+| `a ?: b` | Common supertype of non-null a, b |
+| `throw e` | Nothing |
+| `return` | Nothing |
+| `{ ... }` | Function type |

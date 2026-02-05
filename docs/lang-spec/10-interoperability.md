@@ -1,0 +1,450 @@
+# Chapter 10: .NET Interoperability
+
+This chapter specifies how Silk interoperates with the .NET ecosystem.
+
+## 10.1 Overview
+
+Silk compiles to .NET IL and provides seamless interoperability:
+
+- **Consuming .NET**: Use any .NET library from Silk
+- **Exposing to .NET**: Silk types are consumable from C#, F#, VB.NET
+
+## 10.2 Importing .NET Types
+
+### Import Syntax
+
+```silk
+import System.Collections.Generic.List
+import System.Collections.Generic.Dictionary
+import System.Text.StringBuilder
+import System.Net.Http.HttpClient
+```
+
+### Using Imported Types
+
+```silk
+import System.Collections.Generic.List
+import System.Text.StringBuilder
+
+func Example() {
+    let list = List<String>()
+    list.Add("hello")
+    list.Add("world")
+
+    let sb = StringBuilder()
+    sb.Append("Hello, ")
+    sb.Append("World!")
+    Print(sb.ToString())
+}
+```
+
+## 10.3 Type Mappings
+
+### Primitive Type Mappings
+
+| Silk Type | .NET Type | C# Type |
+|-----------|-----------|---------|
+| `Byte` | `System.Byte` | `byte` |
+| `Short` | `System.Int16` | `short` |
+| `Int` | `System.Int32` | `int` |
+| `Long` | `System.Int64` | `long` |
+| `Float` | `System.Single` | `float` |
+| `Double` | `System.Double` | `double` |
+| `Boolean` | `System.Boolean` | `bool` |
+| `Char` | `System.Char` | `char` |
+| `String` | `System.String` | `string` |
+| `Unit` | `System.Void` | `void` |
+| `Any` | `System.Object` | `object` |
+| `Nothing` | (no instances) | - |
+
+### Collection Mappings
+
+| Silk Type | Default .NET Type |
+|-----------|-------------------|
+| `List<T>` | `System.Collections.Generic.IList<T>` |
+| `Set<T>` | `System.Collections.Generic.ISet<T>` |
+| `Map<K, V>` | `System.Collections.Generic.IDictionary<K, V>` |
+| `Array<T>` | `T[]` |
+
+### Function Type Mappings
+
+| Silk Type | .NET Type |
+|-----------|-----------|
+| `() -> Unit` | `System.Action` |
+| `() -> T` | `System.Func<T>` |
+| `(T) -> Unit` | `System.Action<T>` |
+| `(T) -> R` | `System.Func<T, R>` |
+| `(T1, T2) -> R` | `System.Func<T1, T2, R>` |
+| ... | Up to 16 parameters |
+
+## 10.4 Calling .NET Code
+
+### Instance Methods
+
+```silk
+let list = System.Collections.Generic.List<String>()
+list.Add("hello")              // Instance method
+let count = list.Count         // Property
+let first = list[0]            // Indexer
+```
+
+### Static Methods
+
+```silk
+let guid = System.Guid.NewGuid()
+let now = System.DateTime.Now
+let max = System.Math.Max(10, 20)
+```
+
+### Extension Methods (LINQ)
+
+```silk
+import System.Linq
+
+let numbers = [1, 2, 3, 4, 5]
+let sum = numbers.Sum()
+let evens = numbers.Where { it % 2 == 0 }.ToList()
+let doubled = numbers.Select { it * 2 }
+```
+
+### Constructors
+
+```silk
+let list = System.Collections.Generic.List<Int>()
+let dict = System.Collections.Generic.Dictionary<String, Int>()
+let date = System.DateTime(2024, 1, 15)
+```
+
+### Properties
+
+```silk
+let sb = System.Text.StringBuilder()
+sb.Capacity = 100              // Set property
+let cap = sb.Capacity          // Get property
+```
+
+### Indexers
+
+```silk
+let list = System.Collections.Generic.List<String>()
+list.Add("hello")
+let item = list[0]             // Get via indexer
+list[0] = "world"              // Set via indexer
+```
+
+## 10.5 Exposing Silk to .NET
+
+Silk classes and functions are accessible from C# and other .NET languages:
+
+### Silk Code
+
+```silk
+namespace com.example
+
+class Calculator {
+    func Add(a: Int, b: Int): Int = a + b
+}
+
+func Greet(name: String): String = "Hello, $name!"
+```
+
+### C# Usage
+
+```csharp
+using Com.Example;
+
+var calc = new Calculator();
+int sum = calc.Add(2, 3);  // 5
+
+string greeting = Program.Greet("World");
+```
+
+### Visibility Mapping
+
+| Silk | .NET |
+|------|------|
+| `public` | `public` |
+| `internal` | `internal` |
+| `protected` | `protected` |
+| `private` | `private` |
+
+### Properties
+
+Silk properties become .NET properties:
+
+```silk
+class Person(let Name: String, var Age: Int)
+```
+
+```csharp
+// C# usage
+var p = new Person("Alice", 30);
+string name = p.Name;  // Property getter
+p.Age = 31;            // Property setter
+```
+
+## 10.6 Nullability Interop
+
+### Reading .NET Nullability Annotations
+
+| .NET Annotation | Silk Type |
+|-----------------|-----------|
+| `[NotNull]` | `T` (non-nullable) |
+| `[MaybeNull]` | `T?` (nullable) |
+| No annotation | `T!` (platform type) |
+
+```silk
+// .NET method with nullable annotations
+// C#: string? GetNickname()
+let nickname: String? = person.GetNickname()
+
+// C#: string GetName() [NotNull]
+let name: String = person.GetName()
+
+// C#: string GetValue() (no annotation)
+let value = person.GetValue()  // Platform type T!
+```
+
+### Emitting Nullability
+
+Silk emits .NET nullable annotations:
+
+```silk
+func Process(name: String, nickname: String?): String?
+```
+
+Generated with:
+- `name` parameter: non-nullable
+- `nickname` parameter: `[MaybeNull]`
+- Return type: `[MaybeNull]`
+
+## 10.7 Async/Await
+
+> **Future Feature:** Async/await support is planned but not yet specified. This section is a placeholder.
+
+Silk will provide seamless interoperability with .NET's `Task<T>` and `async`/`await` patterns. The exact syntax and semantics are to be determined.
+
+## 10.8 Exception Handling
+
+### Catching .NET Exceptions
+
+```silk
+import System.FormatException
+import System.IO.IOException
+
+try {
+    RiskyOperation()
+} catch (e: FormatException) {
+    Print("Format error: ${e.Message}")
+} catch (e: IOException) {
+    Print("IO error: ${e.Message}")
+} catch (e: Exception) {
+    Print("Unknown error: ${e.Message}")
+}
+```
+
+### Throwing Exceptions
+
+```silk
+func Validate(input: String) {
+    if input.IsEmpty() {
+        throw System.ArgumentException("Input cannot be empty", "input")
+    }
+}
+```
+
+### Exception Hierarchy
+
+Silk uses the .NET exception hierarchy:
+- `System.Exception` - base class
+- `System.SystemException` - system exceptions
+- `System.ApplicationException` - application exceptions
+
+## 10.9 Attributes
+
+### Using .NET Attributes
+
+```silk
+@System.Serializable
+class User(let Name: String, let Age: Int)
+
+@System.Obsolete("Use NewMethod instead")
+func OldMethod() { }
+
+@System.Runtime.CompilerServices.MethodImpl(
+    System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining
+)
+func FastMethod() { }
+```
+
+### Attribute Targets
+
+```silk
+@file:System.Runtime.CompilerServices.InternalsVisibleTo("Tests")
+
+class MyClass {
+    @field:System.NonSerialized
+    let TransientData: String = ""
+
+    @get:System.ComponentModel.Description("The name property")
+    let Name: String = ""
+}
+```
+
+### Common Attribute Mappings
+
+| Silk Annotation | .NET Attribute |
+|-----------------|----------------|
+| `@Deprecated("msg")` | `[Obsolete("msg")]` |
+| `@Target(...)` | `[AttributeUsage(...)]` |
+
+## 10.10 Events
+
+### Subscribing to Events
+
+```silk
+let button = System.Windows.Forms.Button()
+button.Click += { sender, args ->
+    Print("Button clicked!")
+}
+```
+
+### Unsubscribing
+
+```silk
+let handler = EventHandler { sender, args ->
+    Print("Clicked")
+}
+button.Click += handler
+// Later:
+button.Click -= handler
+```
+
+## 10.11 Generics Interop
+
+### Using .NET Generic Types
+
+```silk
+let list = System.Collections.Generic.List<String>()
+let dict = System.Collections.Generic.Dictionary<String, Int>()
+```
+
+### Constraints
+
+Silk constraints map to .NET constraints:
+
+```silk
+func<T : IDisposable> Use(resource: T, action: (T) -> Unit) {
+    try {
+        action(resource)
+    } finally {
+        resource.Dispose()
+    }
+}
+```
+
+### Variance
+
+.NET variance annotations are respected:
+
+```silk
+// IEnumerable<out T> in .NET is covariant
+let strings: IEnumerable<String> = ["a", "b"]
+let objects: IEnumerable<Any> = strings  // OK, covariant
+```
+
+## 10.12 Value Types
+
+### .NET Structs
+
+.NET value types (structs) work in Silk:
+
+```silk
+let point = System.Drawing.Point(10, 20)
+let guid = System.Guid.NewGuid()
+let span = System.TimeSpan.FromHours(2.0)
+```
+
+### Boxing
+
+Value types are automatically boxed when needed:
+
+```silk
+let point = System.Drawing.Point(10, 20)
+let obj: Any = point  // Boxing occurs
+```
+
+## 10.13 Delegates
+
+### Using .NET Delegates
+
+```silk
+let comparison = System.Comparison<Int> { a, b -> a.CompareTo(b) }
+list.Sort(comparison)
+
+let action = System.Action { Print("Hello") }
+action.Invoke()
+```
+
+### Creating Delegate Instances
+
+```silk
+let handler = System.EventHandler { sender, args ->
+    Print("Event received from $sender")
+}
+```
+
+## 10.14 NuGet Packages
+
+### Referencing Packages
+
+Silk projects can reference NuGet packages through the project file:
+
+```xml
+<ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.0" />
+</ItemGroup>
+```
+
+### Using Package Types
+
+```silk
+import Newtonsoft.Json.JsonConvert
+
+struct User(let Name: String, let Age: Int)
+
+func Serialize(user: User): String = JsonConvert.SerializeObject(user)
+func Deserialize(json: String): User = JsonConvert.DeserializeObject<User>(json)
+```
+
+## 10.15 Best Practices
+
+### Prefer Silk Idioms
+
+```silk
+// Prefer Silk's list literals over .NET List constructor
+let list = [1, 2, 3]  // Good
+let list2 = System.Collections.Generic.List<Int>()  // Verbose
+
+// Use Silk's null safety
+let name: String? = obj.GetName()?.Trim()
+```
+
+### Handle Platform Types Explicitly
+
+```silk
+// Make platform types explicit
+let result: String = NetMethod() ?: ""  // Handle null
+let result: String? = NetMethod()        // Or accept nullable
+```
+
+### Use Extension Functions for .NET APIs
+
+```silk
+// Wrap .NET APIs with Silk-style extensions
+func StringBuilder.Append(value: Any): StringBuilder {
+    this.Append(value)
+    return this
+}
+```

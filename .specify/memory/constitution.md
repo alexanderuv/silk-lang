@@ -57,7 +57,7 @@ interoperability, Silk leverages existing libraries, tools, and developer knowle
 Silk MUST implement Kotlin's core language constructs adapted for .NET semantics.
 
 Included features (Kotlin equivalents):
-- Classes, interfaces, objects, data classes, sealed classes/interfaces
+- Classes, structs, interfaces, objects, sealed classes/interfaces
 - Properties with custom getters/setters
 - Primary constructors and init blocks
 - Extension functions and properties
@@ -68,12 +68,11 @@ Included features (Kotlin equivalents):
 - Collection operators (map, filter, reduce, etc.)
 - String templates
 - Companion objects
-- Default and named arguments
+- Default and labeled arguments
 - Destructuring declarations
 - Operator overloading
 - Delegation (`by` keyword)
 - Inline functions
-- Reified type parameters
 
 Explicitly excluded:
 - DSL builders and receiver-based DSL syntax

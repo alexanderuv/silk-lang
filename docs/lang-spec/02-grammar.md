@@ -1,0 +1,515 @@
+# Chapter 2: Grammar
+
+This chapter defines the syntactic grammar of Silk in EBNF notation.
+
+> **Note:** The authoritative grammar is in `grammar/silk.ebnf`. This chapter provides a summary with explanations.
+
+## 2.1 Notation
+
+This specification uses Extended Backus-Naur Form (EBNF):
+
+| Notation | Meaning |
+|----------|---------|
+| `=` | Definition |
+| `\|` | Alternative |
+| `( )` | Grouping |
+| `[ ]` | Optional (0 or 1) |
+| `{ }` | Repetition (0 or more) |
+| `" "` | Terminal string |
+| `UPPER` | Token from lexer |
+
+## 2.2 Compilation Unit
+
+A Silk source file is a *compilation unit*:
+
+```ebnf
+compilationUnit = [ namespaceDirective ] { importDirective } { declaration } EOF ;
+
+namespaceDirective = "namespace" qualifiedName ;
+
+importDirective = "import" qualifiedName [ "as" IDENTIFIER ] ;
+
+qualifiedName = IDENTIFIER { "." IDENTIFIER } ;
+```
+
+**Example:**
+```silk
+namespace com.example.myapp
+
+import System.Collections.Generic.List
+import System.Text.StringBuilder as SB
+
+class MyClass { }
+
+func Main() { }
+```
+
+## 2.3 Declarations
+
+```ebnf
+declaration = classDeclaration
+            | structDeclaration
+            | interfaceDeclaration
+            | objectDeclaration
+            | functionDeclaration
+            | propertyDeclaration
+            | enumDeclaration ;
+
+modifiers = { modifier } ;
+
+modifier = visibilityModifier
+         | inheritanceModifier
+         | classModifier
+         | memberModifier
+         | functionModifier
+         | parameterModifier ;
+
+visibilityModifier = "public" | "private" | "protected" | "internal" ;
+inheritanceModifier = "open" | "final" | "abstract" | "override" ;
+classModifier = "sealed" ;
+memberModifier = "const" ;
+functionModifier = "operator" | "infix" | "mutating" ;
+parameterModifier = "vararg" | "ref" | "mutating" ;
+```
+
+### Struct Declaration
+
+Structs are value types with automatic value equality, GetHashCode, and ToString.
+
+```ebnf
+structDeclaration = modifiers [ "local" ] "struct" IDENTIFIER
+                    [ typeParameters ]
+                    [ primaryConstructor ]
+                    [ ":" interfaceTypes ]
+                    [ typeConstraints ]
+                    [ structBody ] ;
+
+primaryConstructor = "(" [ structParameters ] ")" ;
+
+structParameters = structParameter { "," structParameter } ;
+
+structParameter = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ] ;
+
+parameterLabel = IDENTIFIER | "_" ;
+
+interfaceTypes = qualifiedType { "," qualifiedType } ;
+
+structBody = "{" { structMember } "}" ;
+
+structMember = functionDeclaration
+             | propertyDeclaration
+             | initializer ;
+```
+
+**`local struct`** creates a stack-only type (maps to `ref struct` in IL) that cannot escape to the heap. Used for types containing interior pointers like `Span<T>`.
+
+### Class Declaration
+
+Classes are reference types allocated on the heap.
+
+```ebnf
+classDeclaration = modifiers "class" IDENTIFIER
+                   [ typeParameters ]
+                   [ primaryConstructor ]
+                   [ ":" delegationSpecifiers ]
+                   [ typeConstraints ]
+                   [ classBody ] ;
+
+primaryConstructor = "(" [ classParameters ] ")" ;
+
+classParameters = classParameter { "," classParameter } ;
+
+classParameter = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ] ;
+
+delegationSpecifiers = delegationSpecifier { "," delegationSpecifier } ;
+
+delegationSpecifier = constructorInvocation
+                    | qualifiedType [ "by" expression ] ;
+
+constructorInvocation = qualifiedType "(" [ arguments ] ")" ;
+
+classBody = "{" { classMember } "}" ;
+
+classMember = declaration
+            | initializer
+            | deinitializer ;
+
+initializer = modifiers "init" "(" [ parameters ] ")" block ;
+
+deinitializer = "deinit" block ;
+```
+
+### Interface Declaration
+
+```ebnf
+interfaceDeclaration = modifiers "interface" IDENTIFIER
+                       [ typeParameters ]
+                       [ ":" delegationSpecifiers ]
+                       [ interfaceBody ] ;
+
+interfaceBody = "{" { interfaceMember } "}" ;
+
+interfaceMember = functionDeclaration
+                | propertyDeclaration ;
+```
+
+### Object Declaration
+
+```ebnf
+objectDeclaration = modifiers "object" IDENTIFIER
+                    [ ":" delegationSpecifiers ]
+                    [ classBody ] ;
+```
+
+### Function Declaration
+
+The `mutating` modifier marks methods that modify state - can only be called on `var` bindings.
+
+```ebnf
+functionDeclaration = modifiers "func"
+                      [ typeParameters ]
+                      [ receiverType "." ]
+                      IDENTIFIER
+                      "(" [ parameters ] ")"
+                      [ ":" type ]
+                      [ typeConstraints ]
+                      [ functionBody ] ;
+
+receiverType = type ;
+
+parameters = parameter { "," parameter } ;
+
+parameter = [ modifiers ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ] ;
+
+functionBody = block | "=" expression ;
+
+block = "{" { statement } "}" ;
+```
+
+### Property Declaration
+
+```ebnf
+propertyDeclaration = modifiers ( "let" | "var" )
+                      [ typeParameters ]
+                      [ receiverType "." ]
+                      IDENTIFIER
+                      [ ":" type ]
+                      [ "=" expression ]
+                      [ propertyAccessors ] ;
+
+propertyAccessors = getter [ setter ] | setter [ getter ] ;
+
+getter = modifiers "get" [ "(" ")" ] [ functionBody ] ;
+
+setter = modifiers "set" [ "(" setterParameter ")" ] [ functionBody ] ;
+
+setterParameter = [ IDENTIFIER ":" ] type ;
+```
+
+## 2.4 Type Parameters
+
+```ebnf
+typeParameters = "<" typeParameter { "," typeParameter } ">" ;
+
+typeParameter = [ varianceModifier ] IDENTIFIER [ ":" typeBound ] ;
+
+typeBound = type { "&" type } ;
+
+varianceModifier = "in" | "out" ;
+
+typeArguments = "<" typeArgument { "," typeArgument } ">" ;
+
+typeArgument = type | "*" | varianceModifier type ;
+
+typeConstraints = "where" typeConstraint { "," typeConstraint } ;
+
+typeConstraint = IDENTIFIER ":" typeBound ;
+```
+
+## 2.5 Types
+
+```ebnf
+type = typeReference | nullableType | functionType | parenthesizedType ;
+
+typeReference = qualifiedType ;
+
+qualifiedType = simpleType { "." simpleType } ;
+
+simpleType = IDENTIFIER [ typeArguments ] ;
+
+nullableType = typeReference "?" ;
+
+functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;
+
+parameterTypes = type { "," type } ;
+
+parenthesizedType = "(" type ")" ;
+```
+
+## 2.6 Statements
+
+```ebnf
+statement = declaration
+          | assignment
+          | loopStatement
+          | expressionStatement ;
+
+assignment = assignableExpression assignmentOperator expression ;
+
+assignmentOperator = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+
+assignableExpression = IDENTIFIER
+                     | postfixUnaryExpression navigationSuffix
+                     | postfixUnaryExpression indexingSuffix ;
+
+loopStatement = forStatement | whileStatement | doWhileStatement ;
+
+forStatement = "for" "(" variableDeclaration "in" expression ")" controlBody ;
+
+whileStatement = "while" "(" expression ")" controlBody ;
+
+doWhileStatement = "do" controlBody "while" "(" expression ")" ;
+
+controlBody = block | statement ;
+
+expressionStatement = expression ;
+
+variableDeclaration = [ "let" | "var" ] IDENTIFIER [ ":" type ]
+                    | "(" IDENTIFIER { "," IDENTIFIER } ")" ;
+```
+
+## 2.7 Expressions
+
+Expressions are defined by precedence level, from lowest to highest.
+
+### Disjunction Level (Precedence 3)
+
+```ebnf
+expression = disjunction ;
+
+disjunction = conjunction { "||" conjunction } ;
+```
+
+### Conjunction Level (Precedence 4)
+
+```ebnf
+conjunction = equality { "&&" equality } ;
+```
+
+### Equality Level (Precedence 5)
+
+```ebnf
+equality = comparison { equalityOperator comparison } ;
+
+equalityOperator = "==" | "!=" | "===" | "!==" ;
+```
+
+### Comparison Level (Precedence 6)
+
+```ebnf
+comparison = infixOperation { comparisonOperator infixOperation } ;
+
+comparisonOperator = "<" | ">" | "<=" | ">=" ;
+```
+
+### Infix Operations (Precedence 7-8)
+
+```ebnf
+infixOperation = elvisExpression { infixOperator elvisExpression } ;
+
+infixOperator = "in" | "!in" | "is" | "!is"
+              | IDENTIFIER ;    (* user-defined infix functions *)
+```
+
+### Elvis Level (Precedence 2)
+
+```ebnf
+elvisExpression = rangeExpression { "?:" rangeExpression } ;
+```
+
+### Range Level (Precedence 9)
+
+```ebnf
+rangeExpression = additiveExpression { rangeOperator additiveExpression } ;
+
+rangeOperator = "..." | "..<" ;
+```
+
+### Additive Level (Precedence 10)
+
+```ebnf
+additiveExpression = multiplicativeExpression { additiveOperator multiplicativeExpression } ;
+
+additiveOperator = "+" | "-" ;
+```
+
+### Multiplicative Level (Precedence 11)
+
+```ebnf
+multiplicativeExpression = asExpression { multiplicativeOperator asExpression } ;
+
+multiplicativeOperator = "*" | "/" | "%" ;
+```
+
+### Type Cast Level (Precedence 12)
+
+```ebnf
+asExpression = prefixUnaryExpression { asOperator type } ;
+
+asOperator = "as" | "as?" ;
+```
+
+### Prefix Unary Level (Precedence 13)
+
+```ebnf
+prefixUnaryExpression = { prefixUnaryOperator } postfixUnaryExpression ;
+
+prefixUnaryOperator = "+" | "-" | "!" | "++" | "--" ;
+```
+
+### Postfix Unary Level (Precedence 14-15)
+
+```ebnf
+postfixUnaryExpression = primaryExpression { postfixUnarySuffix } ;
+
+postfixUnarySuffix = postfixUnaryOperator
+                   | callSuffix
+                   | indexingSuffix
+                   | navigationSuffix ;
+
+postfixUnaryOperator = "++" | "--" | "!!" ;
+
+callSuffix = [ typeArguments ] "(" [ arguments ] ")" [ lambdaLiteral ]
+           | lambdaLiteral ;
+
+arguments = argument { "," argument } ;
+
+argument = [ IDENTIFIER ":" ] expression ;
+
+indexingSuffix = "[" expression { "," expression } "]" ;
+
+navigationSuffix = memberAccessOperator IDENTIFIER
+                 | memberAccessOperator "init"      (* constructor reference *)
+                 | memberAccessOperator "self" ;    (* metatype access *)
+
+memberAccessOperator = "." | "?." ;
+```
+
+### Primary Expressions
+
+```ebnf
+primaryExpression = parenthesizedExpression
+                  | literalConstant
+                  | stringLiteral
+                  | selfExpression
+                  | superExpression
+                  | ifExpression
+                  | whenExpression
+                  | tryExpression
+                  | jumpExpression
+                  | lambdaLiteral
+                  | objectLiteral
+                  | keyPathExpression
+                  | stackallocExpression
+                  | simpleIdentifier ;
+
+parenthesizedExpression = "(" expression ")" ;
+
+literalConstant = INTEGER_LITERAL
+                | FLOAT_LITERAL
+                | CHARACTER_LITERAL
+                | "true" | "false"
+                | "null" ;
+
+selfExpression = "self" [ "@" IDENTIFIER ] ;
+
+superExpression = "super" [ "<" type ">" ] [ "@" IDENTIFIER ] ;
+```
+
+### If Expression
+
+```ebnf
+ifExpression = "if" "(" expression ")" controlBody [ "else" controlBody ] ;
+```
+
+### When Expression
+
+```ebnf
+whenExpression = "when" [ "(" expression ")" ] "{" { whenEntry } "}" ;
+
+whenEntry = whenCondition { "," whenCondition } "->" controlBody
+          | "else" "->" controlBody ;
+
+whenCondition = expression
+              | "in" expression
+              | "!in" expression
+              | "is" type
+              | "!is" type ;
+```
+
+### Try Expression
+
+```ebnf
+tryExpression = "try" block { catchBlock } [ finallyBlock ] ;
+
+catchBlock = "catch" "(" IDENTIFIER ":" type ")" block ;
+
+finallyBlock = "finally" block ;
+```
+
+### Jump Expressions
+
+```ebnf
+jumpExpression = "return" [ "@" IDENTIFIER ] [ expression ]
+               | "break" [ "@" IDENTIFIER ]
+               | "continue" [ "@" IDENTIFIER ]
+               | "throw" expression ;
+```
+
+### Lambda Literals
+
+```ebnf
+lambdaLiteral = "{" [ lambdaParameters "->" ] statements "}" ;
+
+lambdaParameters = lambdaParameter { "," lambdaParameter } ;
+
+lambdaParameter = IDENTIFIER [ ":" type ]
+                | "(" IDENTIFIER { "," IDENTIFIER } ")" ":" type ;
+```
+
+### KeyPath Expression
+
+```ebnf
+keyPathExpression = "\" type "." IDENTIFIER { "." IDENTIFIER } ;
+```
+
+### Stack Allocation
+
+Explicit stack allocation for arrays and single values:
+
+```ebnf
+stackallocExpression = "stackalloc" "[" expression "]" type
+                     | "stackalloc" type "(" [ arguments ] ")" ;
+```
+
+## 2.8 Operator Precedence Summary
+
+| Precedence | Operators | Associativity |
+|------------|-----------|---------------|
+| 15 | `()` `[]` `.` `?.` `!!` | Left |
+| 14 | `++` `--` (postfix) | Left |
+| 13 | `!` `-` `+` (unary) `++` `--` (prefix) | Right |
+| 12 | `as` `as?` | Left |
+| 11 | `*` `/` `%` | Left |
+| 10 | `+` `-` | Left |
+| 9 | `...` `..<` | Left |
+| 8 | `in` `!in` | Left |
+| 7 | `is` `!is` | Left |
+| 6 | `<` `>` `<=` `>=` | Left |
+| 5 | `==` `!=` `===` `!==` | Left |
+| 4 | `&&` | Left |
+| 3 | `\|\|` | Left |
+| 2 | `?:` | Right |
+| 1 | `=` `+=` `-=` `*=` `/=` `%=` | Right |
+
+See [Appendix A](appendix-a-precedence.md) for the complete precedence table.

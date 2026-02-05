@@ -1,0 +1,391 @@
+# Chapter 6: Statements
+
+This chapter specifies statements, which perform actions and control program flow.
+
+## 6.1 Expression Statements
+
+Any expression can be used as a statement:
+
+```silk
+Print("Hello")           // Function call
+x++                        // Increment
+CreateUser()               // Side-effecting call
+```
+
+> **Rule 6.1:** Expression statements evaluate the expression and discard the result (unless it is `Unit`).
+
+## 6.2 Variable Declarations
+
+### Let Declarations (Immutable Binding)
+
+```silk
+let x = 42                 // Type inferred
+let y: String = "hello"    // Type explicit
+let z: Int                 // Deferred initialization
+z = Compute()              // Must initialize before use
+```
+
+> **Rule 6.2:** `let` bindings cannot be reassigned after initialization.
+
+> **Rule 6.3:** `let` bindings must be initialized before first use.
+
+> **Rule 6.4:** For classes, `let` prevents reassignment but allows calling `mutating` methods (mutability is controlled by the type's methods).
+
+### Var Declarations (Mutable Binding)
+
+```silk
+var count = 0              // Type inferred
+var name: String = ""      // Type explicit
+var result: Int            // Uninitialized
+```
+
+> **Rule 6.5:** `var` bindings can be reassigned.
+
+> **Rule 6.6:** `var` bindings allow calling `mutating` methods on structs/classes.
+
+> **Rule 6.7:** `var` bindings must be initialized before first read.
+
+### Destructuring Declarations
+
+```silk
+let (x, y) = point                    // Destructure struct
+let (name, age) = person              // Multiple values
+let (key, value) = mapEntry           // Map entry
+var (a, b) = pair                     // Mutable destructuring
+```
+
+> **Rule 6.8:** Destructuring calls `Component1()`, `Component2()`, etc. on the right-hand side.
+
+```silk
+struct Point(let X: Int, let Y: Int)
+let point = Point(10, 20)
+let (x, y) = point    // x = point.Component1(), y = point.Component2()
+```
+
+Destructuring in for loops:
+
+```silk
+for (key, value) in map {
+    Print("$key -> $value")
+}
+```
+
+Use underscore to skip components:
+
+```silk
+let (_, y) = point    // Ignore x
+```
+
+## 6.3 Assignments
+
+### Simple Assignment
+
+```silk
+x = 42
+object.Property = value
+array[index] = element
+```
+
+### Compound Assignment
+
+```silk
+x += 5      // x = x + 5 (or operator func +=)
+x -= 3      // x = x - 3
+x *= 2      // x = x * 2
+x /= 4      // x = x / 4
+x %= 3      // x = x % 3
+```
+
+> **Rule 6.9:** Compound assignment prefers `+=` operator over `+` + assignment if both exist.
+
+### Increment and Decrement
+
+```silk
+x++         // Post-increment
+++x         // Pre-increment
+x--         // Post-decrement
+--x         // Pre-decrement
+```
+
+## 6.4 Control Flow Statements
+
+### If Statement
+
+When used as a statement (not expression):
+
+```silk
+if condition {
+    DoSomething()
+}
+
+if condition {
+    DoSomething()
+} else {
+    DoSomethingElse()
+}
+
+if a {
+    // ...
+} else if b {
+    // ...
+} else {
+    // ...
+}
+```
+
+> **Rule 6.10:** If used as a statement, the `else` branch is optional.
+
+### When Statement
+
+```silk
+when x {
+    1 -> Print("one")
+    2 -> Print("two")
+    else -> Print("other")
+}
+
+when {
+    x < 0 -> Print("negative")
+    x == 0 -> Print("zero")
+    else -> Print("positive")
+}
+```
+
+> **Rule 6.11:** When used as a statement, `else` is optional (unless compiler can prove all cases aren't covered).
+
+### While Loop
+
+```silk
+while condition {
+    // body
+}
+```
+
+```silk
+var i = 0
+while i < 10 {
+    Print(i)
+    i += 1
+}
+```
+
+> **Rule 6.12:** The condition must be a `Boolean` expression.
+
+> **Rule 6.13:** While loop returns `Unit`.
+
+### Do-While Loop
+
+```silk
+do {
+    // body
+} while condition
+```
+
+```silk
+var input: String
+do {
+    input = ReadLine() ?: ""
+    Process(input)
+} while input.IsNotEmpty()
+```
+
+> **Rule 6.14:** The body executes at least once.
+
+### For Loop
+
+For loops iterate over anything that provides an iterator:
+
+```silk
+for item in collection {
+    Print(item)
+}
+
+for i in 1...10 {
+    Print(i)
+}
+
+for (index, value) in list.WithIndex() {
+    Print("$index: $value")
+}
+```
+
+> **Rule 6.15:** The iterable must have a `GetEnumerator()` method returning an `IEnumerator<T>`.
+
+> **Rule 6.16:** For loop returns `Unit`.
+
+### Range Iterations
+
+```silk
+for i in 1...5 { }            // 1, 2, 3, 4, 5 (inclusive)
+for i in 1..<5 { }            // 1, 2, 3, 4 (exclusive end)
+```
+
+### Break Statement
+
+```silk
+for i in 1...10 {
+    if i == 5 { break }
+    Print(i)
+}
+// Output: 1, 2, 3, 4
+```
+
+> **Rule 6.17:** `break` exits the innermost enclosing loop.
+
+### Continue Statement
+
+```silk
+for i in 1...10 {
+    if i % 2 == 0 { continue }
+    Print(i)
+}
+// Output: 1, 3, 5, 7, 9
+```
+
+> **Rule 6.18:** `continue` skips to the next iteration of the innermost enclosing loop.
+
+### Labeled Loops
+
+```silk
+outer@ for i in 1...10 {
+    for j in 1...10 {
+        if condition { break@outer }
+        if otherCondition { continue@outer }
+    }
+}
+```
+
+> **Rule 6.19:** Labels are identifiers followed by `@`.
+
+> **Rule 6.20:** `break@label` and `continue@label` target the labeled loop.
+
+## 6.5 Exception Handling
+
+### Try-Catch-Finally
+
+```silk
+try {
+    RiskyOperation()
+} catch (e: SpecificException) {
+    HandleSpecific(e)
+} catch (e: Exception) {
+    HandleGeneral(e)
+} finally {
+    Cleanup()
+}
+```
+
+> **Rule 6.21:** `catch` blocks are checked in order; the first matching type handles the exception.
+
+> **Rule 6.22:** The `finally` block always executes (whether or not an exception occurred).
+
+### Throw Statement
+
+```silk
+throw IllegalArgumentException("Invalid input: $value")
+```
+
+> **Rule 6.23:** `throw` can throw any object that extends `System.Exception`.
+
+### Try as Expression
+
+```silk
+let result = try {
+    ParseInt(input)
+} catch (e: NumberFormatException) {
+    -1
+} finally {
+    Print("Parsing complete")
+}
+```
+
+## 6.6 Blocks and Scope
+
+### Block Statements
+
+A block is a sequence of statements enclosed in braces:
+
+```silk
+{
+    let x = 1
+    let y = 2
+    Print(x + y)
+}
+```
+
+> **Rule 6.24:** Variables declared in a block are scoped to that block.
+
+### Scope Rules
+
+```silk
+let x = 1                    // Outer scope
+
+func Example() {
+    let y = 2                // Function scope
+
+    if true {
+        let z = 3            // Block scope
+        Print(x + y + z)     // All visible
+    }
+
+    // z is not visible here
+}
+```
+
+> **Rule 6.25:** Inner scopes can access variables from enclosing scopes.
+
+> **Rule 6.26:** Variables in inner scopes can shadow outer variables.
+
+```silk
+let x = 1
+func Example() {
+    let x = 2    // Shadows outer x
+    Print(x)   // Prints 2
+}
+```
+
+## 6.7 Statement Termination
+
+Silk uses newlines as implicit statement terminators in most contexts:
+
+```silk
+let x = 1
+let y = 2
+Print(x + y)
+```
+
+Semicolons are optional but can be used to separate statements on the same line:
+
+```silk
+let x = 1; let y = 2; Print(x + y)
+```
+
+Statements can span multiple lines when the continuation is unambiguous:
+
+```silk
+let result = ComputeValue()
+    .Transform()
+    .Finalize()
+
+let sum = 1 +
+    2 +
+    3
+```
+
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete.
+
+## 6.8 Type Rules for Control Flow
+
+| Statement | Type |
+|-----------|------|
+| Variable declaration | Unit |
+| Assignment | Unit |
+| `if` (statement) | Unit |
+| `when` (statement) | Unit |
+| `while` | Unit |
+| `do-while` | Unit |
+| `for` | Unit |
+| `break` | Nothing |
+| `continue` | Nothing |
+| `throw` | Nothing |
+| `return` | Nothing |

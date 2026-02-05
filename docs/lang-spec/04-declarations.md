@@ -1,0 +1,713 @@
+# Chapter 4: Declarations
+
+This chapter specifies classes, structs, interfaces, functions, properties, and other declarations.
+
+## 4.1 Namespaces and Imports
+
+### Namespace Declaration
+
+A namespace declaration specifies the namespace for all declarations in the file:
+
+```silk
+namespace com.example.myapp
+```
+
+> **Rule 4.1:** Namespace declarations must appear first in the file (after comments).
+
+> **Rule 4.2:** If omitted, declarations are placed in the root (unnamed) namespace.
+
+### Import Declarations
+
+Imports make external declarations available:
+
+```silk
+import System.Collections.Generic.List      // Single type
+import System.Collections.Generic.List as GList  // Type with alias
+import System.Text.StringBuilder as SB      // Alias for convenience
+```
+
+> **Rule 4.3:** The `as` clause provides an alias for the imported type. Namespace-level wildcard imports are not supported.
+
+## 4.2 Structs
+
+Structs are value types with automatic value equality, GetHashCode, ToString, Copy, and destructuring support. See [.NET Runtime Semantics](../dotnet-runtime-semantics.md) for design rationale.
+
+### Struct Declaration
+
+```silk
+struct Point(let X: Int, let Y: Int)
+
+struct Counter(var Count: Int) {
+    mutating func Increment() {
+        Count += 1
+    }
+
+    func Get(): Int = Count
+}
+```
+
+Primary constructor parameters with `let` or `var` become fields:
+- `let` fields are immutable (maps to `initonly` in IL)
+- `var` fields are mutable
+
+### local struct (Stack-Only)
+
+`local struct` creates a stack-only type that cannot escape to the heap:
+
+```silk
+local struct Slice<T>(ptr: Ptr<T>, len: Int)
+```
+
+**Restrictions:**
+- Cannot be boxed to `Any`
+- Cannot be a field in a class
+- Cannot be a field in a regular struct
+- Cannot be captured in closures
+- Cannot be used across `await` boundaries
+- Can implement interfaces (following C# 13)
+
+### The `mutating` Keyword
+
+Methods that modify struct state must be marked `mutating`:
+
+```silk
+struct Counter(var Count: Int) {
+    mutating func Increment() {
+        Count += 1
+    }
+
+    func Get(): Int = Count  // Non-mutating, can be called on 'let' binding
+}
+
+let c1 = Counter(0)
+c1.Increment()  // ERROR: cannot call mutating method on 'let' binding
+c1.Get()        // OK
+
+var c2 = Counter(0)
+c2.Increment()  // OK: 'var' binding allows mutating calls
+```
+
+> **Rule 4.4:** `mutating` methods can only be called on `var` bindings.
+
+> **Rule 4.5:** Structs with only `let` fields are implicitly `readonly` (no defensive copies needed).
+
+## 4.3 Classes
+
+Classes are reference types allocated on the heap. Use for inheritance, recursive structures, and shared state.
+
+### Class Declaration
+
+```silk
+class Person(let Name: String, var Age: Int) {
+    // Class body
+}
+```
+
+### Visibility Modifiers
+
+| Modifier | Visibility |
+|----------|------------|
+| `public` | Visible everywhere (default for class members) |
+| `internal` | Visible within the same module (default for top-level) |
+| `protected` | Visible in class and subclasses |
+| `private` | Visible only in the declaring scope |
+
+### Inheritance Modifiers
+
+| Modifier | Meaning |
+|----------|---------|
+| `open` | Can be extended or overridden |
+| `final` | Cannot be extended or overridden (default) |
+| `abstract` | Must be implemented in subclasses |
+| `override` | Overrides a base class member |
+
+### Primary Constructor
+
+The primary constructor is part of the class header:
+
+```silk
+class Person(let Name: String, var Age: Int)
+```
+
+Parameters with `let` or `var` become properties:
+
+```silk
+class Person(
+    let Name: String,        // Read-only property
+    var Age: Int,            // Mutable property
+    email: String            // Constructor parameter only (not a property)
+)
+```
+
+Default parameter values:
+
+```silk
+class Person(
+    let Name: String,
+    var Age: Int = 0,
+    let Country: String = "Unknown"
+)
+```
+
+### Initializers
+
+Initializers (named `init`) provide additional construction logic:
+
+```silk
+class Person(let Name: String) {
+    let UpperName: String
+
+    init() {
+        require(Name.IsNotEmpty()) { "Name cannot be empty" }
+        UpperName = Name.ToUpper()
+    }
+}
+```
+
+Additional initializers can take parameters:
+
+```silk
+class Person {
+    let Name: String
+    let Age: Int
+
+    init(name: String) {
+        self.init(name: name, age: 0)
+    }
+
+    init(name: String, age: Int) {
+        self.Name = name
+        self.Age = age
+    }
+}
+```
+
+> **Rule 4.6:** Initializers must delegate to another initializer via `self.init(...)` or to a superclass via `super.init(...)`.
+
+### Deinitializers
+
+Deinitializers run when an object is garbage collected:
+
+```silk
+class Resource {
+    deinit {
+        Cleanup()
+    }
+}
+```
+
+### Class Inheritance
+
+```silk
+open class Animal(let Name: String) {
+    open func Speak(): String = "..."
+}
+
+class Dog(name: String) : Animal(name) {
+    override func Speak(): String = "Woof!"
+}
+```
+
+> **Rule 4.7:** Classes are `final` by default; use `open` to allow inheritance.
+
+> **Rule 4.8:** Methods are `final` by default; use `open` to allow overriding.
+
+> **Rule 4.9:** `override` modifier is required when overriding base members.
+
+## 4.4 Interfaces
+
+Interfaces define contracts with optional default implementations:
+
+```silk
+interface Drawable {
+    func Draw()                          // Abstract method
+
+    func GetColor(): String = "black"    // Default implementation
+}
+
+interface Named {
+    let Name: String                    // Abstract property
+}
+```
+
+### Interface Implementation
+
+```silk
+class Circle(override let Name: String) : Drawable, Named {
+    override func Draw() {
+        Print("Drawing circle: $Name")
+    }
+}
+```
+
+> **Rule 4.10:** All abstract members of implemented interfaces must be implemented (or inherited).
+
+### Diamond Problem Resolution
+
+When multiple interfaces provide default implementations for the same method:
+
+```silk
+interface A {
+    func Test(): String = "A"
+}
+
+interface B {
+    func Test(): String = "B"
+}
+
+class C : A, B {
+    override func Test(): String = super<A>.Test() + super<B>.Test()
+}
+```
+
+> **Rule 4.11:** Explicit override is required when inheriting conflicting default implementations.
+
+## 4.5 Objects
+
+### Object Declarations (Singletons)
+
+```silk
+object Logger {
+    private var logs = List<String>()
+
+    mutating func Log(message: String) {
+        logs.Add(message)
+        Print(message)
+    }
+}
+
+// Usage
+Logger.Log("Application started")
+```
+
+> **Rule 4.12:** Object declarations create a single instance, initialized lazily on first access.
+
+
+## 4.6 Sealed Classes
+
+Sealed classes restrict inheritance to known subclasses:
+
+```silk
+sealed class Result<out T> {
+    struct Success<T>(let Value: T) : Result<T>()
+    struct Error(let Message: String) : Result<Nothing>()
+    object Loading : Result<Nothing>()
+}
+
+func Handle(result: Result<String>): String = when result {
+    is Result.Success -> "Got: ${result.Value}"
+    is Result.Error -> "Error: ${result.Message}"
+    Result.Loading -> "Loading..."
+    // No else needed - exhaustive
+}
+```
+
+> **Rule 4.13:** All subclasses of a sealed class must be declared in the same file.
+
+> **Rule 4.14:** `when` expressions on sealed class instances are exhaustive if all subclasses are covered.
+
+### Enum Classes
+
+```silk
+enum class Color(let Rgb: Int) {
+    RED(0xFF0000),
+    GREEN(0x00FF00),
+    BLUE(0x0000FF);
+
+    func Hex(): String = "#${Rgb.ToString(16).PadLeft(6, '0')}"
+}
+
+let color = Color.RED
+Print(color.Name)      // RED
+Print(color.Ordinal)   // 0
+Print(color.Hex())     // #ff0000
+```
+
+## 4.7 Functions
+
+### Function Declaration
+
+```silk
+func Greet(name: String): String {
+    return "Hello, $name!"
+}
+
+// Single-expression form
+func Greet(name: String): String = "Hello, $name!"
+
+// Return type inference (single-expression)
+func Greet(name: String) = "Hello, $name!"
+
+// Unit return (implicit)
+func Log(message: String) {
+    Print(message)
+}
+```
+
+> **Rule 4.15:** Functions without an explicit return type return `Unit` by default.
+
+### Parameter Labels
+
+Parameters can have separate external labels and internal names, following Swift's conventions:
+
+```silk
+// External label "to", internal name "recipient"
+func Send(to recipient: String, message: String) {
+    Print("Sending '$message' to $recipient")
+}
+
+Send(to: "Alice", message: "Hello")  // Uses external labels
+
+// Underscore omits the external label (positional argument)
+func Greet(_ name: String) {
+    Print("Hello, $name!")
+}
+
+Greet("Bob")  // No label required
+
+// When label equals name, write it once (default)
+func Process(value: Int) = value * 2
+
+Process(value: 42)  // Label is "value"
+```
+
+> **Rule 4.16:** Parameters have three forms:
+> - `label internalName: Type` — external label differs from internal name
+> - `_ name: Type` — no external label (positional only)
+> - `name: Type` — label equals internal name
+
+### Default Parameters
+
+```silk
+func Greet(_ name: String, with greeting: String = "Hello"): String {
+    return "$greeting, $name!"
+}
+
+Greet("Alice")                       // "Hello, Alice!"
+Greet("Alice", with: "Hi")           // "Hi, Alice!"
+```
+
+### Labeled Arguments
+
+```silk
+func Format(
+    _ value: Int,
+    prefix: String = "",
+    suffix: String = "",
+    pad: Int = 0
+): String = prefix + value.ToString().PadLeft(pad, '0') + suffix
+
+Format(42, suffix: "px", pad: 4)  // "0042px"
+```
+
+> **Rule 4.17:** Labeled arguments can appear in any order after positional arguments.
+
+### Vararg Parameters
+
+```silk
+func Sum(vararg numbers: Int): Int {
+    var total = 0
+    for n in numbers { total += n }
+    return total
+}
+
+Sum(1, 2, 3)           // 6
+Sum(1, 2, 3, 4, 5)     // 15
+
+let array = [1, 2, 3]
+Sum(*array)            // Spread operator
+Sum(0, *array, 4)      // Mixed
+```
+
+> **Rule 4.18:** At most one parameter may be `vararg`.
+
+> **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must use labeled syntax.
+
+### Extension Functions
+
+Extension functions add methods to existing types using Kotlin-style syntax:
+
+```silk
+func String.AddExclamation(): String = self + "!"
+
+"Hello".AddExclamation()  // "Hello!"
+
+// Generic extension function
+func <T> List<T>.SecondOrNull(): T? = if (Count >= 2) self[1] else null
+
+// Extension on nullable type
+func String?.OrEmpty(): String = self ?? ""
+```
+
+> **Rule 4.20:** Extension functions do not actually modify the extended class.
+
+> **Rule 4.21:** Extensions are resolved statically based on declared type, not runtime type.
+
+### Extension Properties
+
+Extension properties add computed properties to existing types:
+
+```silk
+var String.WordCount: Int
+    get() = self.Split(" ").Filter { it.IsNotEmpty() }.Count
+
+var String.LastChar: Char
+    get() = self[Length - 1]
+
+"hello world".WordCount  // 2
+"hello".LastChar         // 'o'
+```
+
+> **Rule 4.21.1:** Extension properties cannot have backing fields; they must be computed.
+
+## 4.7.1 Extension Blocks
+
+Extension blocks partition a type's implementation across multiple locations, similar to C#'s partial classes or Swift's extensions. Unlike extension functions which add methods to external types, extension blocks organize code for types you control.
+
+### Basic Extension Block
+
+```silk
+// Primary definition
+class Person(let Name: String, let Email: String)
+
+// Extend with additional functionality
+extension Person {
+    func Greet(): String = "Hello, I'm $Name"
+
+    func SendEmail(message: String) {
+        Mailer.Send(to: Email, body: message)
+    }
+}
+
+// Another extension, perhaps in another file
+extension Person {
+    var Initials: String
+        get() = Name.Split(" ").Map { it[0] }.JoinToString("")
+}
+```
+
+### Conformance Extensions
+
+Extension blocks can add interface conformance:
+
+```silk
+interface Serializable {
+    func Serialize(): String
+}
+
+interface Comparable<T> {
+    func CompareTo(other: T): Int
+}
+
+class Person(let Name: String, let Age: Int)
+
+// Add Serializable conformance
+extension Person : Serializable {
+    func Serialize(): String = """{"name": "$Name", "age": $Age}"""
+}
+
+// Add Comparable conformance in a separate extension
+extension Person : Comparable<Person> {
+    func CompareTo(other: Person): Int = Name.CompareTo(other.Name)
+}
+```
+
+### Extension Blocks vs Extension Functions
+
+| Feature | Extension Functions | Extension Blocks |
+|---------|--------------------|--------------------|
+| Syntax | `func Type.name()` | `extension Type { }` |
+| Purpose | Add methods to external types | Organize code for your own types |
+| Access | Public members only | Full access including private |
+| Location | Anywhere | Same module as type |
+| Interface conformance | No | Yes |
+
+```silk
+// Extension function: adds to external type (e.g., from .NET)
+func String.Shout(): String = self.ToUpper() + "!"
+
+// Extension block: organizes your own type
+class MyClass(let Value: Int)
+
+extension MyClass {
+    private func Helper(): Int = Value * 2  // Can access/add private members
+    func Compute(): Int = Helper() + 1
+}
+```
+
+> **Rule 4.21.2:** Extension blocks can only extend types defined in the same module.
+
+> **Rule 4.21.3:** Extension blocks have full access to the extended type, including private members.
+
+> **Rule 4.21.4:** Extension blocks can add interface conformance to types.
+
+> **Rule 4.21.5:** Extension blocks cannot add stored properties or primary constructor parameters.
+
+### Local Functions
+
+Functions can be declared inside other functions:
+
+```silk
+func Outer() {
+    func Inner(x: Int): Int = x * 2
+
+    Print(Inner(5))  // 10
+}
+```
+
+Local functions can access variables from the enclosing scope (closure):
+
+```silk
+func Counter(): () -> Int {
+    var count = 0
+    func Increment(): Int {
+        count += 1
+        return count
+    }
+    return \Increment
+}
+```
+
+### The ref Parameter Modifier
+
+Pass by reference for explicit mutation:
+
+```silk
+func Increment(counter: ref Int) {
+    counter += 1
+}
+
+var x = 5
+Increment(ref: x)  // x is now 6
+```
+
+## 4.8 Properties
+
+### Property Declaration
+
+```silk
+class Person {
+    let Name: String = "Unknown"      // Read-only
+    var Age: Int = 0                  // Mutable
+}
+```
+
+### Custom Accessors
+
+```silk
+class Rectangle(let Width: Int, let Height: Int) {
+    var Area: Int
+        get() = Width * Height
+
+    var Scale: Double = 1.0
+        set(value) {
+            require(value > 0) { "Scale must be positive" }
+            field = value
+        }
+}
+```
+
+> **Rule 4.22:** `field` refers to the backing field in custom accessors.
+
+### Computed Properties
+
+Properties without backing fields must use `var` (not `let`) because their value is computed dynamically rather than being a constant:
+
+```silk
+var IsAdult: Boolean
+    get() = Age >= 18
+```
+
+> **Rule 4.22.1:** Computed properties must be declared with `var`, not `let`, since their value is not constant.
+
+### Delegated Properties
+
+```silk
+let LazyValue: String by lazy {
+    Print("Computing...")
+    "Hello"
+}
+
+class User {
+    var Name: String by Delegates.observable("") { _, old, new ->
+        Print("Changed from $old to $new")
+    }
+}
+```
+
+## 4.9 Subscripts
+
+Subscripts provide indexed access to types, similar to array bracket notation.
+
+### Basic Subscript
+
+```silk
+class Matrix(let Rows: Int, let Cols: Int) {
+    private var Data = Array<Int>(Rows * Cols, 0)
+
+    subscript(row: Int, col: Int) -> Int {
+        get() = Data[row * Cols + col]
+        set(value) { Data[row * Cols + col] = value }
+    }
+}
+
+let m = Matrix(3, 3)
+m[0, 1] = 42         // set
+let x = m[0, 1]      // get
+```
+
+### Read-Only Subscript
+
+```silk
+class ReadOnlyList<T>(private let Items: List<T>) {
+    subscript(index: Int) -> T {
+        get() = Items[index]
+    }
+}
+
+// Single-expression shorthand
+class ReadOnlyList<T>(private let Items: List<T>) {
+    subscript(index: Int) -> T = Items[index]
+}
+```
+
+### Multiple Subscripts
+
+Types can define multiple subscripts with different parameter types:
+
+```silk
+class Dictionary<K, V> {
+    subscript(key: K) -> V? { ... }
+    subscript(key: K, default defaultValue: V) -> V { ... }
+}
+
+let dict = Dictionary<String, Int>()
+let val = dict["key"]                    // V?
+let valOrDefault = dict["key", default: 0]  // V
+```
+
+> **Rule 4.25:** Subscripts must have at least one parameter.
+
+> **Rule 4.26:** Subscripts can be overloaded by parameter types.
+
+> **Rule 4.27:** Subscripts in structs that modify state must be marked `mutating` on the setter.
+
+## 4.10 Abstract Classes
+
+```silk
+abstract class Shape {
+    abstract func Area(): Double
+    abstract func Perimeter(): Double
+
+    func Describe(): String = "Area: ${Area()}, Perimeter: ${Perimeter()}"
+}
+
+class Circle(let Radius: Double) : Shape() {
+    override func Area() = Math.PI * Radius * Radius
+    override func Perimeter() = 2 * Math.PI * Radius
+}
+```
+
+> **Rule 4.23:** Abstract classes cannot be instantiated directly.
+
+> **Rule 4.24:** Abstract members must be overridden in non-abstract subclasses.

@@ -1,0 +1,984 @@
+(* ============================================================================
+   Silk Language Grammar
+   ============================================================================
+
+   This is the authoritative EBNF grammar for the Silk compiler implementation.
+   It supersedes any grammar fragments in the language specification documents.
+
+   Notation:
+     =       Definition
+     |       Alternative
+     [ ]     Optional (0 or 1)
+     { }     Repetition (0 or more)
+     ( )     Grouping
+     " "     Terminal string
+     UPPER   Token from lexer
+     (* *)   Comment
+
+   ============================================================================ *)
+
+
+(* ============================================================================
+   Compilation Unit
+   ============================================================================ *)
+
+compilationUnit
+    = [ namespaceDirective ] { importDirective } { declaration } EOF
+    ;
+
+namespaceDirective
+    = "namespace" qualifiedName
+    ;
+
+importDirective
+    = "import" qualifiedName [ "as" IDENTIFIER ]
+    ;
+
+(* Semantic validation: `as` aliases are only valid for types, not namespaces.
+   The compiler should emit an error if a namespace is imported with an alias. *)
+
+qualifiedName
+    = IDENTIFIER { "." IDENTIFIER }
+    ;
+
+
+(* ============================================================================
+   Declarations
+   ============================================================================ *)
+
+declaration
+    = classDeclaration
+    | structDeclaration
+    | interfaceDeclaration
+    | objectDeclaration
+    | extensionDeclaration
+    | functionDeclaration
+    | propertyDeclaration
+    | subscriptDeclaration
+    | enumDeclaration
+    ;
+
+modifiers
+    = { modifier }
+    ;
+
+modifier
+    = visibilityModifier
+    | inheritanceModifier
+    | classModifier
+    | memberModifier
+    | functionModifier
+    | parameterModifier
+    ;
+
+visibilityModifier
+    = "public" | "private" | "protected" | "internal"
+    ;
+
+inheritanceModifier
+    = "open" | "final" | "abstract" | "override"
+    ;
+
+classModifier
+    = "sealed"
+    ;
+
+memberModifier
+    = "const"
+    ;
+
+functionModifier
+    = "operator" | "infix" | "mutating"
+    ;
+
+parameterModifier
+    = "vararg"
+    ;
+
+
+(* ============================================================================
+   Struct Declaration
+   ============================================================================
+
+   Structs are value types with automatic value equality, hashCode, and toString.
+   Primary constructor parameters become fields.
+
+   `local struct` creates a stack-only type that cannot escape to the heap.
+   ============================================================================ *)
+
+structDeclaration
+    = modifiers [ "local" ] "struct" IDENTIFIER
+      [ typeParameters ]
+      [ primaryConstructor ]
+      [ ":" interfaceTypes ]
+      [ typeConstraints ]
+      [ structBody ]
+    ;
+
+primaryConstructor
+    = "(" [ structParameters ] ")"
+    ;
+
+structParameters
+    = structParameter { "," structParameter }
+    ;
+
+structParameter
+    = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ]
+    ;
+
+interfaceTypes
+    = qualifiedType { "," qualifiedType }
+    ;
+
+structBody
+    = "{" { structMember } "}"
+    ;
+
+structMember
+    = functionDeclaration
+    | propertyDeclaration
+    | subscriptDeclaration
+    | initializer
+    ;
+
+
+(* ============================================================================
+   Class Declaration
+   ============================================================================
+
+   Classes are reference types allocated on the heap.
+   Used for inheritance, recursive structures, shared state.
+   ============================================================================ *)
+
+classDeclaration
+    = modifiers "class" IDENTIFIER
+      [ typeParameters ]
+      [ primaryConstructor ]
+      [ ":" delegationSpecifiers ]
+      [ typeConstraints ]
+      [ classBody ]
+    ;
+
+
+classParameters
+    = classParameter { "," classParameter }
+    ;
+
+classParameter
+    = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ]
+    ;
+
+delegationSpecifiers
+    = delegationSpecifier { "," delegationSpecifier }
+    ;
+
+delegationSpecifier
+    = constructorInvocation
+    | qualifiedType [ "by" expression ]
+    ;
+
+constructorInvocation
+    = qualifiedType "(" [ arguments ] ")"
+    ;
+
+classBody
+    = "{" { classMember } "}"
+    ;
+
+classMember
+    = declaration
+    | initializer
+    | deinitializer
+    ;
+
+initializer
+    = modifiers "init" "(" [ parameters ] ")" block
+    ;
+
+(* Initializer delegation: call `self.init(...)` or `super.init(...)` in the body.
+   Type metadata: use `Type.self` to get the metatype value. *)
+
+deinitializer
+    = "deinit" block
+    ;
+
+
+(* ============================================================================
+   Interface Declaration
+   ============================================================================ *)
+
+interfaceDeclaration
+    = modifiers "interface" IDENTIFIER
+      [ typeParameters ]
+      [ ":" interfaceTypes ]
+      [ typeConstraints ]
+      [ interfaceBody ]
+    ;
+
+interfaceBody
+    = "{" { interfaceMember } "}"
+    ;
+
+interfaceMember
+    = functionDeclaration
+    | propertyDeclaration
+    | subscriptDeclaration
+    ;
+
+
+(* ============================================================================
+   Object Declaration (Singleton)
+   ============================================================================ *)
+
+objectDeclaration
+    = modifiers "object" IDENTIFIER
+      [ ":" delegationSpecifiers ]
+      [ classBody ]
+    ;
+
+
+(* ============================================================================
+   Extension Declaration
+   ============================================================================
+
+   Extension blocks partition a type's implementation across multiple locations,
+   similar to C# partial classes or Swift extensions. Used for code organization.
+
+   - Can add methods, computed properties, subscripts, and initializers
+   - Can add interface conformance
+   - Cannot add stored properties
+   - Must be in the same module as the extended type
+
+   Note: Extension functions (Kotlin-style `func Type.name()`) are separate -
+   they use the receiverType in functionDeclaration/propertyDeclaration.
+   ============================================================================ *)
+
+extensionDeclaration
+    = "extension" qualifiedType
+      [ ":" interfaceTypes ]
+      [ typeConstraints ]
+      extensionBody
+    ;
+
+extensionBody
+    = "{" { extensionMember } "}"
+    ;
+
+extensionMember
+    = functionDeclaration
+    | propertyDeclaration
+    | subscriptDeclaration
+    | initializer
+    ;
+
+
+(* ============================================================================
+   Function Declaration
+   ============================================================================
+
+   `mutating` marks methods that modify state - can only be called on `var` bindings.
+   ============================================================================ *)
+
+functionDeclaration
+    = modifiers "func"
+      [ typeParameters ]
+      [ receiverType "." ]
+      IDENTIFIER
+      "(" [ parameters ] ")"
+      [ ":" type ]
+      [ typeConstraints ]
+      [ functionBody ]
+    ;
+
+receiverType
+    = type
+    ;
+
+parameters
+    = parameter { "," parameter }
+    ;
+
+(* Parameter syntax:
+     name: Type              - label equals name (default)
+     label name: Type        - external label differs from internal name
+     _ name: Type            - no external label (positional argument)
+     name: ref Type          - pass by reference
+     name: mutating Type     - allows calling mutating methods
+
+   Semantically, every parameter has a label. When omitted, label defaults to name. *)
+parameter
+    = [ parameterModifier ] [ parameterLabel ] IDENTIFIER ":" [ typeModifier ] type [ "=" expression ]
+    ;
+
+typeModifier
+    = "ref"                     (* pass by reference *)
+    | "mutating"                (* allows calling mutating methods on parameter *)
+    ;
+
+parameterLabel
+    = IDENTIFIER                (* external label differs from internal name *)
+    | "_"                       (* no external label - positional only *)
+    ;
+
+functionBody
+    = block
+    | "=" expression
+    ;
+
+block
+    = "{" { statement } "}"
+    ;
+
+
+(* ============================================================================
+   Property Declaration
+   ============================================================================ *)
+
+propertyDeclaration
+    = modifiers ( "let" | "var" )
+      [ typeParameters ]
+      [ receiverType "." ]
+      IDENTIFIER
+      [ ":" type ]
+      [ "=" expression ]
+      [ propertyAccessors ]
+    ;
+
+propertyAccessors
+    = getter [ setter ]
+    | setter [ getter ]
+    ;
+
+getter
+    = modifiers "get" [ "(" ")" ] [ functionBody ]
+    ;
+
+setter
+    = modifiers "set" [ "(" setterParameter ")" ] [ functionBody ]
+    ;
+
+setterParameter
+    = [ IDENTIFIER ":" ] type
+    ;
+
+
+(* ============================================================================
+   Subscript Declaration
+   ============================================================================
+
+   Subscripts provide indexed access to types (like array[index]).
+   Similar to Swift's subscript keyword.
+   ============================================================================ *)
+
+subscriptDeclaration
+    = modifiers "subscript"
+      [ typeParameters ]
+      "(" [ parameters ] ")"
+      "->" type
+      [ typeConstraints ]
+      ( subscriptBody | "=" expression )
+    ;
+
+subscriptBody
+    = "{" getter [ setter ] "}"
+    | "{" setter [ getter ] "}"
+    ;
+
+
+(* ============================================================================
+   Enum Declaration
+   ============================================================================ *)
+
+enumDeclaration
+    = modifiers "enum" "class" IDENTIFIER
+      [ typeParameters ]
+      [ ":" interfaceTypes ]
+      [ enumBody ]
+    ;
+
+enumBody
+    = "{" [ enumEntries ] [ ";" { classMember } ] "}"
+    ;
+
+enumEntries
+    = enumEntry { "," enumEntry } [ "," ]
+    ;
+
+enumEntry
+    = IDENTIFIER [ "(" arguments ")" ] [ classBody ]
+    ;
+
+
+(* ============================================================================
+   Type Parameters and Constraints
+   ============================================================================
+
+   Silk provides built-in constraints for generic math:
+     Numeric, Integer, FloatingPoint, Signed, Unsigned
+   ============================================================================ *)
+
+typeParameters
+    = "<" typeParameter { "," typeParameter } ">"
+    ;
+
+typeParameter
+    = [ varianceModifier ] IDENTIFIER [ ":" typeBound ]
+    ;
+
+typeBound
+    = type { "&" type }
+    ;
+
+varianceModifier
+    = "in" | "out"
+    ;
+
+typeArguments
+    = "<" typeArgument { "," typeArgument } ">"
+    ;
+
+typeArgument
+    = type
+    | varianceModifier type
+    ;
+
+typeConstraints
+    = "where" typeConstraint { "," typeConstraint }
+    ;
+
+typeConstraint
+    = IDENTIFIER ":" typeBound
+    ;
+
+
+(* ============================================================================
+   Types
+   ============================================================================ *)
+
+type
+    = typeReference
+    | nullableType
+    | functionType
+    | parenthesizedType
+    ;
+
+typeReference
+    = qualifiedType
+    ;
+
+qualifiedType
+    = simpleType { "." simpleType }
+    ;
+
+simpleType
+    = IDENTIFIER [ typeArguments ]
+    ;
+
+nullableType
+    = typeReference "?"
+    ;
+
+functionType
+    = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type
+    ;
+
+parameterTypes
+    = type { "," type }
+    ;
+
+parenthesizedType
+    = "(" type ")"
+    ;
+
+
+(* ============================================================================
+   Statements
+   ============================================================================ *)
+
+statement
+    = declaration
+    | assignment
+    | loopStatement
+    | expressionStatement
+    ;
+
+assignment
+    = assignableExpression assignmentOperator expression
+    ;
+
+assignmentOperator
+    = "=" | "+=" | "-=" | "*=" | "/=" | "%="
+    ;
+
+assignableExpression
+    = IDENTIFIER
+    | postfixUnaryExpression navigationSuffix
+    | postfixUnaryExpression indexingSuffix
+    ;
+
+loopStatement
+    = forStatement
+    | whileStatement
+    | doWhileStatement
+    ;
+
+forStatement
+    = "for" variableDeclaration "in" expression block
+    ;
+
+whileStatement
+    = "while" expression block
+    ;
+
+doWhileStatement
+    = "do" block "while" expression
+    ;
+
+(* Note: Silk requires braces for control flow bodies.
+   This eliminates the need for parentheses around conditions. *)
+
+expressionStatement
+    = expression
+    ;
+
+variableDeclaration
+    = [ "let" | "var" ] IDENTIFIER [ ":" type ]
+    | "(" IDENTIFIER { "," IDENTIFIER } ")"
+    ;
+
+
+(* ============================================================================
+   Expressions
+   ============================================================================
+
+   Expressions are defined by precedence level, from lowest to highest.
+   ============================================================================ *)
+
+expression
+    = disjunction
+    ;
+
+(* Precedence 3: Logical OR *)
+disjunction
+    = conjunction { "||" conjunction }
+    ;
+
+(* Precedence 4: Logical AND *)
+conjunction
+    = equality { "&&" equality }
+    ;
+
+(* Precedence 5: Equality *)
+equality
+    = comparison { equalityOperator comparison }
+    ;
+
+equalityOperator
+    = "==" | "!=" | "===" | "!=="
+    ;
+
+(* Precedence 6: Comparison *)
+comparison
+    = infixOperation { comparisonOperator infixOperation }
+    ;
+
+comparisonOperator
+    = "<" | ">" | "<=" | ">="
+    ;
+
+(* Precedence 7-8: Infix operations (in, is) *)
+infixOperation
+    = elvisExpression { infixOperator elvisExpression }
+    ;
+
+infixOperator
+    = "in" | "!in" | "is" | "!is"
+    | IDENTIFIER   (* user-defined infix functions *)
+    ;
+
+(* Precedence 2: Elvis operator *)
+elvisExpression
+    = rangeExpression { "?:" rangeExpression }
+    ;
+
+(* Precedence 9: Range *)
+rangeExpression
+    = additiveExpression { rangeOperator additiveExpression }
+    ;
+
+rangeOperator
+    = "..." | "..<"
+    ;
+
+(* Precedence 10: Additive *)
+additiveExpression
+    = multiplicativeExpression { additiveOperator multiplicativeExpression }
+    ;
+
+additiveOperator
+    = "+" | "-"
+    ;
+
+(* Precedence 11: Multiplicative *)
+multiplicativeExpression
+    = asExpression { multiplicativeOperator asExpression }
+    ;
+
+multiplicativeOperator
+    = "*" | "/" | "%"
+    ;
+
+(* Precedence 12: Type cast *)
+asExpression
+    = prefixUnaryExpression { asOperator type }
+    ;
+
+asOperator
+    = "as" | "as?"
+    ;
+
+(* Precedence 13: Prefix unary *)
+prefixUnaryExpression
+    = { prefixUnaryOperator } postfixUnaryExpression
+    ;
+
+prefixUnaryOperator
+    = "+" | "-" | "!" | "++" | "--"
+    ;
+
+(* Precedence 14-15: Postfix unary *)
+postfixUnaryExpression
+    = primaryExpression { postfixUnarySuffix }
+    ;
+
+postfixUnarySuffix
+    = postfixUnaryOperator
+    | callSuffix
+    | indexingSuffix
+    | navigationSuffix
+    ;
+
+postfixUnaryOperator
+    = "++" | "--" | "!!"
+    ;
+
+callSuffix
+    = [ typeArguments ] "(" [ arguments ] ")" [ lambdaLiteral ]
+    | lambdaLiteral
+    ;
+
+arguments
+    = argument { "," argument }
+    ;
+
+argument
+    = [ IDENTIFIER ":" ] expression      (* label: value syntax for labeled arguments *)
+    ;
+
+indexingSuffix
+    = "[" expression { "," expression } "]"
+    ;
+
+navigationSuffix
+    = memberAccessOperator IDENTIFIER
+    | memberAccessOperator "init"      (* constructor reference: Type.init *)
+    | memberAccessOperator "self"      (* metatype access: Type.self *)
+    ;
+
+memberAccessOperator
+    = "." | "?."
+    ;
+
+
+(* ============================================================================
+   Primary Expressions
+   ============================================================================ *)
+
+primaryExpression
+    = parenthesizedExpression
+    | literalConstant
+    | stringLiteral
+    | selfExpression
+    | superExpression
+    | ifExpression
+    | whenExpression
+    | tryExpression
+    | jumpExpression
+    | lambdaLiteral
+    | objectLiteral
+    | keyPathExpression
+    | stackallocExpression
+    | simpleIdentifier
+    ;
+
+parenthesizedExpression
+    = "(" expression ")"
+    ;
+
+literalConstant
+    = INTEGER_LITERAL
+    | FLOAT_LITERAL
+    | CHARACTER_LITERAL
+    | "true"
+    | "false"
+    | "null"
+    ;
+
+stringLiteral
+    = STRING_LITERAL
+    | RAW_STRING_LITERAL
+    ;
+
+selfExpression
+    = "self" [ "@" IDENTIFIER ]
+    ;
+
+superExpression
+    = "super" [ "<" type ">" ] [ "@" IDENTIFIER ]
+    ;
+
+simpleIdentifier
+    = IDENTIFIER
+    ;
+
+
+(* ============================================================================
+   Conditional Expressions
+   ============================================================================ *)
+
+ifExpression
+    = "if" expression block [ "else" ( ifExpression | block ) ]
+    ;
+
+whenExpression
+    = "when" [ expression ] "{" { whenEntry } "}"
+    ;
+
+whenEntry
+    = whenCondition { "," whenCondition } "->" controlBody
+    | "else" "->" controlBody
+    ;
+
+whenCondition
+    = expression
+    | "in" expression
+    | "!in" expression
+    | "is" type
+    | "!is" type
+    ;
+
+
+(* ============================================================================
+   Try Expression
+   ============================================================================ *)
+
+tryExpression
+    = "try" block { catchBlock } [ finallyBlock ]
+    ;
+
+catchBlock
+    = "catch" "(" IDENTIFIER ":" type ")" block
+    ;
+
+finallyBlock
+    = "finally" block
+    ;
+
+
+(* ============================================================================
+   Jump Expressions
+   ============================================================================ *)
+
+jumpExpression
+    = "return" [ "@" IDENTIFIER ] [ expression ]
+    | "break" [ "@" IDENTIFIER ]
+    | "continue" [ "@" IDENTIFIER ]
+    | "throw" expression
+    ;
+
+
+(* ============================================================================
+   Lambda Expressions
+   ============================================================================ *)
+
+lambdaLiteral
+    = "{" [ lambdaParameters "->" ] statements "}"
+    ;
+
+lambdaParameters
+    = lambdaParameter { "," lambdaParameter }
+    ;
+
+lambdaParameter
+    = IDENTIFIER [ ":" type ]
+    | "(" IDENTIFIER { "," IDENTIFIER } ")" ":" type
+    ;
+
+statements
+    = { statement }
+    ;
+
+
+(* ============================================================================
+   Object Literal
+   ============================================================================ *)
+
+objectLiteral
+    = "object" [ ":" delegationSpecifiers ] classBody
+    ;
+
+
+(* ============================================================================
+   KeyPath Expression
+   ============================================================================ *)
+
+keyPathExpression
+    = "\" type "." IDENTIFIER { "." IDENTIFIER }
+    ;
+
+
+(* ============================================================================
+   Stack Allocation
+   ============================================================================
+
+   Explicit stack allocation for arrays and single values.
+   ============================================================================ *)
+
+stackallocExpression
+    = "stackalloc" "[" expression "]" type
+    | "stackalloc" type "(" [ arguments ] ")"
+    ;
+
+
+(* ============================================================================
+   Lexical Grammar
+   ============================================================================ *)
+
+IDENTIFIER
+    = letter { letter | digit | "_" }
+    | "`" { any character except "`" } "`"   (* escaped identifier *)
+    ;
+
+INTEGER_LITERAL
+    = decimalLiteral [ "L" ]
+    | hexLiteral [ "L" ]
+    | binaryLiteral [ "L" ]
+    ;
+
+decimalLiteral
+    = digit { digit | "_" }
+    ;
+
+hexLiteral
+    = "0" ( "x" | "X" ) hexDigit { hexDigit | "_" }
+    ;
+
+binaryLiteral
+    = "0" ( "b" | "B" ) binaryDigit { binaryDigit | "_" }
+    ;
+
+FLOAT_LITERAL
+    = decimalLiteral "." decimalLiteral [ exponent ] [ floatSuffix ]
+    | decimalLiteral exponent [ floatSuffix ]
+    | decimalLiteral floatSuffix
+    ;
+
+exponent
+    = ( "e" | "E" ) [ "+" | "-" ] decimalLiteral
+    ;
+
+floatSuffix
+    = "f" | "F"
+    ;
+
+CHARACTER_LITERAL
+    = "'" ( character | escapeSequence ) "'"
+    ;
+
+STRING_LITERAL
+    = '"' { stringCharacter | escapeSequence | interpolation } '"'
+    ;
+
+RAW_STRING_LITERAL
+    = '"""' { rawStringCharacter | interpolation } '"""'
+    ;
+
+escapeSequence
+    = "\" ( "t" | "n" | "r" | "\" | "'" | '"' | "$" | unicodeEscape )
+    ;
+
+unicodeEscape
+    = "u" hexDigit hexDigit hexDigit hexDigit
+    ;
+
+interpolation
+    = "$" IDENTIFIER
+    | "$" "{" expression "}"
+    ;
+
+letter
+    = "a"..."z" | "A"..."Z" | unicodeLetter
+    ;
+
+digit
+    = "0"..."9"
+    ;
+
+hexDigit
+    = digit | "a"..."f" | "A"..."F"
+    ;
+
+binaryDigit
+    = "0" | "1"
+    ;
+
+unicodeLetter
+    = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *)
+    ;
+
+
+(* ============================================================================
+   Keywords
+   ============================================================================ *)
+
+(*
+Hard Keywords (always reserved):
+    abstract   as         break      catch      class      const
+    continue   deinit     do         else       enum       false
+    final      finally    for        func       get        if
+    import     in         init       interface  internal   is
+    let        local      mutating   namespace  null       object
+    open       operator   out        override   private    protected
+    public     ref        return     sealed     self       set
+    stackalloc struct     subscript  super      throw      true
+    try        var        when       where      while
+
+Soft Keywords (contextual):
+    by         extension  field      infix      it         vararg
+*)
+
+
+(* ============================================================================
+   Operator Precedence Summary
+   ============================================================================
+
+   | Precedence | Operators                          | Associativity |
+   |------------|------------------------------------|---------------|
+   | 15         | () [] . ?. !!                      | Left          |
+   | 14         | ++ -- (postfix)                    | Left          |
+   | 13         | ! - + (unary) ++ -- (prefix)       | Right         |
+   | 12         | as as?                             | Left          |
+   | 11         | * / %                              | Left          |
+   | 10         | + -                                | Left          |
+   | 9          | ... ..<                            | Left          |
+   | 8          | in !in                             | Left          |
+   | 7          | is !is                             | Left          |
+   | 6          | < > <= >=                          | Left          |
+   | 5          | == != === !==                      | Left          |
+   | 4          | &&                                 | Left          |
+   | 3          | ||                                 | Left          |
+   | 2          | ?:                                 | Right         |
+   | 1          | = += -= *= /= %=                   | Right         |
+
+   ============================================================================ *)
