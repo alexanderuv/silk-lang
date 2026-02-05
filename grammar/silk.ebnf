@@ -242,20 +242,22 @@ objectDeclaration
    Extension Declaration
    ============================================================================
 
-   Extension blocks partition a type's implementation across multiple locations,
-   similar to C# partial classes or Swift extensions. Used for code organization.
+   Extension blocks add members to existing types without modifying their source,
+   similar to C# partial classes or Swift extensions.
 
    - Can add methods, computed properties, subscripts, and initializers
    - Can add interface conformance
    - Cannot add stored properties
-   - Must be in the same module as the extended type
+   - Must be in the same module as the extended type (for non-generic extensions)
 
-   Note: Extension functions (Kotlin-style `func Type.name()`) are separate -
-   they use the receiverType in functionDeclaration/propertyDeclaration.
+   Generic extensions allow extending all types matching a constraint:
+     extension<T> T { ... }                    // Extend all types
+     extension<T: Comparable> T { ... }        // Extend types with constraint
+     extension<T> List<T> { ... }              // Extend generic types
    ============================================================================ *)
 
 extensionDeclaration
-    = "extension" qualifiedType
+    = "extension" [ typeParameters ] qualifiedType
       [ ":" interfaceTypes ]
       [ typeConstraints ]
       extensionBody
@@ -282,17 +284,12 @@ extensionMember
 
 functionDeclaration
     = modifiers "func"
-      [ receiverType "." ]
       IDENTIFIER
       [ typeParameters ]
       "(" [ parameters ] ")"
       [ ":" type ]
       [ typeConstraints ]
       [ functionBody ]
-    ;
-
-receiverType
-    = type
     ;
 
 parameters
@@ -337,7 +334,6 @@ block
 
 propertyDeclaration
     = modifiers ( "let" | "var" )
-      [ receiverType "." ]
       IDENTIFIER
       [ typeParameters ]
       [ ":" type ]

@@ -234,28 +234,31 @@ obj.Also { }                      // Side effect, keep obj
 ## Implementation Notes
 
 ```silk
-// Scope function implementations
-func T.Let<T, R>(block: (T) -> R): R = block(self)
+// Scope function implementations using extension blocks
+extension<T> T {
+    func Let<R>(block: (T) -> R): R = block(self)
 
-func T.Run<T, R>(block: T.() -> R): R = block()
+    func Run<R>(block: T.() -> R): R = block()
 
+    func Apply(block: T.() -> Unit): T {
+        block()
+        return self
+    }
+
+    func Also(block: (T) -> Unit): T {
+        block(self)
+        return self
+    }
+
+    func TakeIf(predicate: (T) -> Bool): T? =
+        if predicate(self) { self } else { null }
+
+    func TakeUnless(predicate: (T) -> Bool): T? =
+        if !predicate(self) { self } else { null }
+}
+
+// Standalone function (not an extension)
 func With<T, R>(receiver: T, block: T.() -> R): R = receiver.block()
-
-func T.Apply<T>(block: T.() -> Unit): T {
-    block()
-    return self
-}
-
-func T.Also<T>(block: (T) -> Unit): T {
-    block(self)
-    return self
-}
-
-func T.TakeIf<T>(predicate: (T) -> Bool): T? =
-    if predicate(self) { self } else { null }
-
-func T.TakeUnless<T>(predicate: (T) -> Bool): T? =
-    if !predicate(self) { self } else { null }
 ```
 
 ## Acceptance Criteria

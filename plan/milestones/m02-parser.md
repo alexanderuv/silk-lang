@@ -149,11 +149,15 @@ declaration = functionDeclaration
             | structDeclaration
             | interfaceDeclaration
             | objectDeclaration
+            | extensionDeclaration
             | propertyDeclaration
 
-functionDeclaration = modifiers "func" typeParameters? [ receiverType "." ]
-                     identifier "(" parameters ")" [ ":" type ]
+functionDeclaration = modifiers "func" identifier typeParameters?
+                     "(" parameters ")" [ ":" type ]
                      typeConstraints? functionBody?
+
+extensionDeclaration = "extension" typeParameters? qualifiedType
+                      [ ":" interfaceTypes ] typeConstraints? extensionBody
 
 classDeclaration = modifiers "class" identifier typeParameters?
                    primaryConstructor? [ ":" delegationSpecifiers ]

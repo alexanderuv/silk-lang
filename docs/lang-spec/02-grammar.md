@@ -51,6 +51,7 @@ declaration = classDeclaration
             | structDeclaration
             | interfaceDeclaration
             | objectDeclaration
+            | extensionDeclaration
             | functionDeclaration
             | propertyDeclaration
             | enumDeclaration ;
@@ -161,21 +162,59 @@ objectDeclaration = modifiers "object" IDENTIFIER
                     [ classBody ] ;
 ```
 
+### Extension Declaration
+
+Extensions add members to existing types without modifying their source. Generic extensions can extend all types matching a constraint.
+
+```ebnf
+extensionDeclaration = "extension" [ typeParameters ] qualifiedType
+                       [ ":" interfaceTypes ]
+                       [ typeConstraints ]
+                       extensionBody ;
+
+extensionBody = "{" { extensionMember } "}" ;
+
+extensionMember = functionDeclaration
+                | propertyDeclaration
+                | initializer ;
+```
+
+**Examples:**
+
+```silk
+// Extend a specific type
+extension String {
+    func Reversed(): String = ...
+}
+
+// Generic extension - extend all types
+extension<T> T {
+    func Let<R>(block: (T) -> R): R = block(self)
+}
+
+// Generic extension with constraint
+extension<T: Comparable> T {
+    func ClampedTo(range: ClosedRange<T>): T = ...
+}
+
+// Extend a generic type
+extension<T> List<T> {
+    func SecondOrNull(): T? = if self.Count >= 2 { self[1] } else { null }
+}
+```
+
 ### Function Declaration
 
 The `mutating` modifier marks methods that modify state - can only be called on `var` bindings.
 
 ```ebnf
 functionDeclaration = modifiers "func"
-                      [ typeParameters ]
-                      [ receiverType "." ]
                       IDENTIFIER
+                      [ typeParameters ]
                       "(" [ parameters ] ")"
                       [ ":" type ]
                       [ typeConstraints ]
                       [ functionBody ] ;
-
-receiverType = type ;
 
 parameters = parameter { "," parameter } ;
 
@@ -190,9 +229,8 @@ block = "{" { statement } "}" ;
 
 ```ebnf
 propertyDeclaration = modifiers ( "let" | "var" )
-                      [ typeParameters ]
-                      [ receiverType "." ]
                       IDENTIFIER
+                      [ typeParameters ]
                       [ ":" type ]
                       [ "=" expression ]
                       [ propertyAccessors ] ;
