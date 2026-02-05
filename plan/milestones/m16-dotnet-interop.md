@@ -2,7 +2,7 @@
 
 **Duration**: Weeks 31-32
 **Status**: Not Started
-**Dependencies**: M15 (Delegation)
+**Dependencies**: M15 (Advanced Features)
 
 ## Objectives
 

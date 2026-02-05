@@ -45,7 +45,7 @@
   - [ ] Boolean literals → Boolean
   - [ ] String literals → String
   - [ ] Char literals → Char
-  - [ ] Null literal → Nothing
+  - [ ] Null literal → Nothing?
 
 ### Week 8: Type Checking & Inference
 
@@ -69,7 +69,7 @@
   - [ ] Emit conversion IL when needed
 
 - [ ] Implement type inference
-  - [ ] Infer from initializer: `val x = 42` → x: Int
+  - [ ] Infer from initializer: `let x = 42` → x: Int
   - [ ] Infer function return from body (single expression)
   - [ ] Require explicit type when ambiguous
 
@@ -109,36 +109,36 @@ T      <: Any   (top type)
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
-fun arithmetic(): Int {
-    val a = 10
-    val b = 20
+```silk
+func Arithmetic(): Int {
+    let a = 10
+    let b = 20
     return a + b * 2
 }
 
-fun withTypes(): Double {
-    val x: Int = 42
-    val y: Double = 3.14
+func WithTypes(): Double {
+    let x: Int = 42
+    let y: Double = 3.14
     return x + y  // Int promoted to Double
 }
 
-fun comparison(): Boolean {
-    val a = 10
-    val b = 20
+func Comparison(): Boolean {
+    let a = 10
+    let b = 20
     return a < b && b > 0
 }
 
-fun stringConcat(): String {
-    val name = "World"
-    val count = 42
+func StringConcat(): String {
+    let name = "World"
+    let count = 42
     return "Hello, " + name + "! Count: " + count
 }
 
-fun main() {
-    println(arithmetic())    // 50
-    println(withTypes())     // 45.14
-    println(comparison())    // true
-    println(stringConcat())  // Hello, World! Count: 42
+func Main() {
+    Print(Arithmetic())    // 50
+    Print(WithTypes())     // 45.14
+    Print(Comparison())    // true
+    Print(StringConcat())  // Hello, World! Count: 42
 }
 ```
 
@@ -148,7 +148,7 @@ fun main() {
 error[E0010]: Type mismatch
   --> src/main.silk:3:12
    |
- 3 |     val x: String = 42
+ 3 |     let x: String = 42
    |            ^^^^^^   ^^ found Int
    |            |
    |            expected String
@@ -156,7 +156,7 @@ error[E0010]: Type mismatch
 error[E0011]: Operator '+' cannot be applied to Boolean and Int
   --> src/main.silk:5:15
    |
- 5 |     val x = true + 1
+ 5 |     let x = true + 1
    |             ^^^^   ^ Int
    |             |
    |             Boolean
@@ -164,7 +164,7 @@ error[E0011]: Operator '+' cannot be applied to Boolean and Int
 error[E0012]: Cannot infer type for 'x', please add explicit type annotation
   --> src/main.silk:2:5
    |
- 2 |     val x
+ 2 |     let x
    |         ^
 ```
 
@@ -183,7 +183,7 @@ error[E0012]: Cannot infer type for 'x', please add explicit type annotation
 [Fact]
 public void TypeChecker_IntPlusDouble_ProducesDouble()
 {
-    var source = @"fun test(): Double { return 1 + 2.0 }";
+    var source = @"func Test(): Double { return 1 + 2.0 }";
     var bound = Bind(source);
 
     var returnExpr = GetReturnExpression(bound);
@@ -193,7 +193,7 @@ public void TypeChecker_IntPlusDouble_ProducesDouble()
 [Fact]
 public void TypeChecker_TypeMismatch_ReportsError()
 {
-    var source = @"fun test(): String { return 42 }";
+    var source = @"func Test(): String { return 42 }";
     var result = Compile(source);
 
     Assert.Contains(result.Diagnostics,
@@ -203,7 +203,7 @@ public void TypeChecker_TypeMismatch_ReportsError()
 [Fact]
 public void TypeChecker_Inference_InfersFromInitializer()
 {
-    var source = @"fun test() { val x = 42; val y: Int = x }";
+    var source = @"func Test() { let x = 42; let y: Int = x }";
     var result = Compile(source);
 
     Assert.True(result.Success);
@@ -213,10 +213,10 @@ public void TypeChecker_Inference_InfersFromInitializer()
 public void Integration_NumericPromotion_EmitsConversion()
 {
     var source = @"
-        fun main() {
-            val x: Int = 10
-            val y: Double = 3.14
-            println(x + y)
+        func Main() {
+            let x: Int = 10
+            let y: Double = 3.14
+            Print(x + y)
         }
     ";
     var output = CompileAndRun(source);

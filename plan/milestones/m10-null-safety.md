@@ -1,8 +1,8 @@
-# Milestone 9: Null Safety
+# Milestone 10: Null Safety
 
-**Duration**: Weeks 17-18
+**Duration**: Weeks 19-20
 **Status**: Not Started
-**Dependencies**: M8 (Inheritance)
+**Dependencies**: M9 (Inheritance & Interfaces)
 
 ## Objectives
 
@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### Week 17: Nullable Types & Operators
+### Week 19: Nullable Types & Operators
 
 - [ ] Implement nullable type syntax
   - [ ] Parse `Type?` as nullable
@@ -48,7 +48,7 @@
   - [ ] Error on nullable dereference
   - [ ] Error on assigning null to non-null
 
-### Week 18: Smart Casts & Platform Types
+### Week 20: Smart Casts & Platform Types
 
 - [ ] Implement flow analysis
   - [ ] Track known types per variable per code path

@@ -49,7 +49,7 @@
 ### Week 2: Lexer Implementation
 
 - [ ] Implement `TokenKind` enum
-  - [ ] Keywords (40+)
+  - [ ] Keywords (50+)
   - [ ] Operators (30+)
   - [ ] Punctuation (15+)
   - [ ] Literals (identifiers, numbers, strings)
@@ -68,7 +68,7 @@
   - [ ] String literal parsing (regular, raw, multiline)
   - [ ] String interpolation tokenization
   - [ ] Operator recognition (including multi-char)
-  - [ ] Comment handling (line, block)
+  - [ ] Comment handling (line, block, nested)
   - [ ] Unicode identifier support
   - [ ] Error recovery (invalid characters)
 
@@ -83,39 +83,45 @@
 
 ## Token Reference
 
-### Keywords
+### Hard Keywords
 ```
 abstract   as         break      by         catch      class
-companion  const      continue   data       do         else
-enum       false      final      finally    for        fun
-get        if         import     in         init
-interface  internal   is         lazy       null       object
-open       operator   out        override   package    private
-protected  public     return     sealed     set
-super      this       throw      true       try        typealias
-val        var        when       where      while
+const      continue   deinit     do         else       enum
+false      final      finally    for        func       get
+if         import     in         init       interface  internal
+is         let        local      mutating   namespace  null
+object     open       operator   out        override   private
+protected  public     ref        return     sealed     self
+set        stackalloc struct     subscript  super      throw
+true       try        var        vararg     when       where
+while
+```
+
+### Soft Keywords
+```
+extension  field      infix      it
 ```
 
 ### Operators
 ```
-+    -    *    /    %    =    ==   !=   <    >
-<=   >=   &&   ||   !    ?.   ?:   !!   ?    ++
---   +=   -=   *=   /=   %=   ->   ..   ..<  ::
-&    |    ^    ~    <<   >>
++    -    *    /    %    =    ==   !=   ===  !==
+<    >    <=   >=   &&   ||   !    ?.   ?:   !!
+?    ++   --   +=   -=   *=   /=   %=   ->   ...
+..<  &    |    ^    ~    <<   >>   \
 ```
 
 ### Punctuation
 ```
-(  )  {  }  [  ]  ,  .  :  ;  @  $  #
+(  )  {  }  [  ]  ,  .  :  ;  @  $
 ```
 
 ## Acceptance Criteria
 
-- [ ] All 40+ keywords recognized correctly
+- [ ] All 50+ keywords recognized correctly
 - [ ] All operators including compound operators work
 - [ ] Number literals: `123`, `123L`, `0xFF`, `0b1010`, `3.14`, `3.14f`, `1e10`
 - [ ] String literals: `"hello"`, `"""multiline"""`, `"$var"`, `"${expr}"`
-- [ ] Comments: `// line`, `/* block */`
+- [ ] Comments: `// line`, `/* block */`, `/* nested /* block */ */`
 - [ ] Position tracking accurate to character
 - [ ] Invalid character produces diagnostic, doesn't crash
 - [ ] >95% code coverage on lexer module
@@ -126,7 +132,7 @@ val        var        when       where      while
 [Fact]
 public void Lexer_Keywords_AllRecognized()
 {
-    var keywords = new[] { "fun", "val", "var", "class", /* ... */ };
+    var keywords = new[] { "func", "let", "var", "class", "struct", /* ... */ };
     foreach (var kw in keywords)
     {
         var tokens = Lex(kw);
@@ -151,6 +157,15 @@ public void Lexer_Numbers_AllFormats()
     Assert.Equal(0xFF, Lex("0xFF")[0].Value);
     Assert.Equal(3.14, Lex("3.14")[0].Value);
 }
+
+[Fact]
+public void Lexer_SelfKeyword_Recognized()
+{
+    var tokens = Lex("self.Name");
+    Assert.Equal(TokenKind.Self, tokens[0].Kind);
+    Assert.Equal(TokenKind.Dot, tokens[1].Kind);
+    Assert.Equal(TokenKind.Identifier, tokens[2].Kind);
+}
 ```
 
 ## Deliverables
@@ -165,3 +180,5 @@ public void Lexer_Numbers_AllFormats()
 - String interpolation requires careful token design for parser
 - Consider `SyntaxTrivia` for whitespace/comments (Roslyn pattern)
 - Lexer should be allocation-efficient (reusable buffer)
+- `self` is used instead of `this` per lang-spec
+- Block comments can be nested

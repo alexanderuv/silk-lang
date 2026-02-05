@@ -73,8 +73,7 @@
   - [ ] Variable declaration
 
 - [ ] Implement built-in function mapping
-  - [ ] `println(x)` → `System.Console.WriteLine`
-  - [ ] `print(x)` → `System.Console.Write`
+  - [ ] `Print(x)` → `System.Console.WriteLine`
 
 - [ ] Build CLI tool
   - [ ] Parse command-line arguments
@@ -90,32 +89,32 @@
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // hello.silk
-fun main() {
-    println("Hello, World!")
+func Main() {
+    Print("Hello, World!")
 }
 
 // variables.silk
-fun main() {
-    val message = "Silk"
-    println(message)
+func Main() {
+    let message = "Silk"
+    Print(message)
 }
 
 // functions.silk
-fun greet(name: String) {
-    println("Hello, ")
-    println(name)
+func Greet(name: String) {
+    Print("Hello, ")
+    Print(name)
 }
 
-fun main() {
-    greet("Developer")
+func Main() {
+    Greet("Developer")
 }
 ```
 
 ## IL Emission Example
 
-For `println("Hello")`:
+For `Print("Hello")`:
 
 ```il
 .method public static void Main() cil managed
@@ -180,7 +179,7 @@ Assembly (.dll)
 [Fact]
 public void Compiler_HelloWorld_ProducesValidAssembly()
 {
-    var source = @"fun main() { println(""Hello"") }";
+    var source = @"func Main() { Print(""Hello"") }";
     var result = Compile(source);
 
     Assert.True(result.Success);
@@ -193,7 +192,7 @@ public void Compiler_HelloWorld_ProducesValidAssembly()
 [Fact]
 public void Compiler_UndefinedVariable_ReportsError()
 {
-    var source = @"fun main() { println(x) }";
+    var source = @"func Main() { Print(x) }";
     var result = Compile(source);
 
     Assert.False(result.Success);
@@ -205,12 +204,26 @@ public void Compiler_UndefinedVariable_ReportsError()
 public void Compiler_FunctionCalls_WorkCorrectly()
 {
     var source = @"
-        fun greet() { println(""Hi"") }
-        fun main() { greet() }
+        func Greet() { Print(""Hi"") }
+        func Main() { Greet() }
     ";
     var result = Compile(source);
     var output = RunAssembly(result.OutputPath);
     Assert.Equal("Hi\n", output);
+}
+
+[Fact]
+public void Compiler_LocalVariables_Work()
+{
+    var source = @"
+        func Main() {
+            let name = ""World""
+            Print(name)
+        }
+    ";
+    var result = Compile(source);
+    var output = RunAssembly(result.OutputPath);
+    Assert.Equal("World\n", output);
 }
 ```
 
@@ -248,3 +261,4 @@ silkc --help
 - Entry point needs `[STAThread]` for some scenarios
 - Consider embedding Silk.Stdlib reference (later)
 - Assembly name derived from first source file or `-o` flag
+- `Print()` is a compiler built-in, not stdlib (stdlib comes in M17)

@@ -1,8 +1,8 @@
-# Milestone 12: Generics Foundation
+# Milestone 13: Generics
 
-**Duration**: Weeks 23-24
+**Duration**: Weeks 25-26
 **Status**: Not Started
-**Dependencies**: M11 (Extensions)
+**Dependencies**: M12 (Extensions)
 
 ## Objectives
 
@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### Week 23: Generic Declarations
+### Week 25: Generic Declarations
 
 - [ ] Parse generic syntax
   - [ ] `class Box<T>` - type parameters
@@ -41,7 +41,7 @@
   - [ ] Infer from expected return type
   - [ ] Handle multiple inference sites
 
-### Week 24: Constraints & Variance
+### Week 26: Constraints & Variance
 
 - [ ] Implement type constraints
   - [ ] Upper bound: `<T : SomeType>`

@@ -1,8 +1,8 @@
-# Milestone 11: Extensions
+# Milestone 12: Extensions
 
-**Duration**: Weeks 21-22
+**Duration**: Weeks 23-24
 **Status**: Not Started
-**Dependencies**: M10 (Special Classes)
+**Dependencies**: M11 (Sealed Types, Objects & Enums)
 
 ## Objectives
 
@@ -36,7 +36,7 @@ Silk has two distinct extension mechanisms:
 
 ## Tasks
 
-### Week 21: Extension Functions
+### Week 23: Extension Functions
 
 - [ ] Parse extension function syntax
   - [ ] `fun Type.name()` syntax
@@ -68,7 +68,7 @@ Silk has two distinct extension mechanisms:
   - [ ] Add `[Extension]` attribute
   - [ ] First parameter is receiver
 
-### Week 22: Extension Properties, Blocks & Scoping
+### Week 24: Extension Properties, Blocks & Scoping
 
 - [ ] Implement extension properties
   - [ ] `var Type.prop: T get() = ...`

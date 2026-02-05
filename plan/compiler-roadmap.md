@@ -51,7 +51,7 @@
 │  LOWERING                                                       │
 │  - Desugar high-level constructs                                │
 │  - When → IL switch/jumps                                       │
-│  - Data class → generated members                               │
+│  - Struct → generated members                                   │
 │  - Extension functions → static methods                         │
 └─────────────────────────────────────────────────────────────────┘
                                 │
@@ -79,239 +79,105 @@
 | CLI | System.CommandLine | Modern .NET CLI framework |
 | Build | MSBuild + dotnet CLI | Standard .NET tooling |
 
+---
+
 ## Phase 1: Foundation (Milestones 1-3)
 
 **Goal**: Minimal compiler that can emit "Hello, World!" as a .NET executable.
 
----
-
 ### Milestone 1: Project Structure & Lexer
 **Weeks 1-2**
 
-#### Deliverables
-- [ ] Solution structure with proper project separation
-- [ ] Complete lexer implementation
-- [ ] Token types for entire language (future-proof)
-- [ ] Lexer test suite (>95% coverage)
-- [ ] Basic diagnostic infrastructure
-
-#### Project Structure
-```
-silk/
-├── src/
-│   ├── Silk.Compiler/           # Main compiler library
-│   │   ├── Lexing/
-│   │   │   ├── Lexer.cs
-│   │   │   ├── Token.cs
-│   │   │   ├── TokenKind.cs
-│   │   │   └── SourceText.cs
-│   │   ├── Diagnostics/
-│   │   │   ├── Diagnostic.cs
-│   │   │   ├── DiagnosticBag.cs
-│   │   │   └── TextSpan.cs
-│   │   └── Silk.Compiler.csproj
-│   └── Silk.Cli/                # Command-line interface
-│       ├── Program.cs
-│       └── Silk.Cli.csproj
-├── tests/
-│   ├── Silk.Compiler.Tests/
-│   │   ├── Lexing/
-│   │   │   └── LexerTests.cs
-│   │   └── Silk.Compiler.Tests.csproj
-│   └── Silk.Integration.Tests/  # End-to-end tests
-│       └── Silk.Integration.Tests.csproj
-├── samples/                     # Example .silk files
-├── plan/                        # This roadmap
-└── Silk.sln
-```
-
-#### Token Categories
-```
-Keywords:        fun, val, var, class, interface, object, data, sealed,
-                 if, else, when, while, for, in, return, throw, try,
-                 catch, finally, is, as, true, false, null, this, super,
-                 import, package, public, private, protected, internal,
-                 open, override, abstract, final, companion, init,
-                 get, set, by, where, out, in (variance)
-
-Operators:       + - * / % = == != < > <= >= && || ! ?. ?: !! ?
-                 += -= *= /= %= ++ -- -> .. ..<  ::
-
-Punctuation:     ( ) { } [ ] , . : ; @ $ #
-
-Literals:        integers, floats, strings, multiline strings, chars
-```
-
-#### Success Criteria
-- Lexer correctly tokenizes all Kotlin-like syntax
-- Source positions tracked accurately for error reporting
-- String interpolation tokens handled (for later parsing)
-- Unicode identifiers supported
-
----
+- Complete lexer for Silk syntax
+- Keywords: `func`, `let`, `var`, `struct`, `class`, `interface`, etc.
+- All operators per lang-spec
+- Token types for entire language (future-proof)
+- Lexer test suite (>95% coverage)
 
 ### Milestone 2: Parser Foundation
 **Weeks 3-4**
 
-#### Deliverables
-- [ ] AST node type hierarchy
-- [ ] Expression parser (Pratt parsing)
-- [ ] Statement parser
-- [ ] Declaration parser (functions, variables)
-- [ ] Parser test suite
-- [ ] Pretty-printer for AST (debugging)
-
-#### AST Node Categories
-```
-Expressions:     Literal, Identifier, Binary, Unary, Call, MemberAccess,
-                 Index, If, When, Lambda, This, Super, As, Is, Elvis,
-                 SafeCall, NotNull, StringTemplate, ObjectCreation
-
-Statements:      Expression, Return, Throw, While, For, Assignment,
-                 ValDeclaration, VarDeclaration
-
-Declarations:    Function, Class, Interface, Object, Property, Parameter,
-                 TypeParameter, CompanionObject, Init, Constructor
-
-Types:           NamedType, NullableType, FunctionType, GenericType
-```
-
-#### Parsing Strategy
-- Recursive descent for declarations and statements
-- Pratt parsing for expressions (handles precedence elegantly)
-- Lookahead limited to 2 tokens (keep it simple)
-
-#### Success Criteria
-- Parse basic Silk programs without semantic analysis
-- Syntax errors report meaningful messages with locations
-- AST can be pretty-printed back to valid Silk
-
----
+- AST node type hierarchy
+- Recursive descent parser for declarations
+- Pratt parser for expressions
+- Expression/statement/declaration parsing
+- AST pretty-printer for debugging
 
 ### Milestone 3: Minimal End-to-End Compiler
 **Weeks 5-6**
 
-#### Deliverables
-- [ ] Basic symbol table (scopes, name resolution)
-- [ ] Minimal type representation
-- [ ] IL emitter for trivial programs
-- [ ] CLI tool (`silkc`) that compiles `.silk` → `.dll`
-- [ ] "Hello, World!" compiles and runs
-
-#### Supported Syntax (Milestone 3)
-```kotlin
-// hello.silk
-fun main() {
-    println("Hello, World!")
+**Minimal supported syntax:**
+```silk
+func Main() {
+    Print("Hello, World!")
 }
 ```
 
-#### Implementation Notes
-- Use `System.Reflection.Metadata` + `System.Reflection.PortableExecutable`
-- Emit calls to `System.Console.WriteLine`
-- Entry point marked with proper .NET attributes
-- Produce executable that runs with `dotnet hello.dll`
-
-#### Success Criteria
-- `silkc hello.silk` produces `hello.dll`
-- `dotnet hello.dll` prints "Hello, World!"
-- Error messages for undefined functions, syntax errors
-- Foundation for incremental feature addition
+**Key points:**
+- `Print()` is a **compiler built-in** mapping to `Console.WriteLine`
+- No stdlib required yet
+- Only `String` and basic literals needed
 
 ---
 
 ## Phase 2: Type System (Milestones 4-5)
 
-**Goal**: Working type system with primitives, classes, and basic type checking.
-
----
+**Goal**: Working type system with primitives and structs.
 
 ### Milestone 4: Primitive Types & Type Checking
 **Weeks 7-8**
 
-#### Deliverables
-- [ ] Primitive types: Int, Long, Float, Double, Boolean, Char, String, Unit
-- [ ] Type checking for expressions
-- [ ] Type inference for local variables
-- [ ] Binary operator type checking
-- [ ] Function return type validation
+- Types: `Int`, `Long`, `Float`, `Double`, `Boolean`, `Char`, `String`, `Unit`
+- Type inference for locals
+- Operator type checking
+- Type mapping to .NET types
 
-#### Type Mapping to .NET
-| Silk Type | .NET Type |
-|-----------|-----------|
-| Int | System.Int32 |
-| Long | System.Int64 |
-| Float | System.Single |
-| Double | System.Double |
-| Boolean | System.Boolean |
-| Char | System.Char |
-| String | System.String |
-| Unit | System.Void |
-| Any | System.Object |
-| Nothing | (bottom type, special) |
+```silk
+func Add(a: Int, b: Int): Int = a + b
 
-#### Supported Syntax (Milestone 4)
-```kotlin
-fun add(a: Int, b: Int): Int {
-    return a + b
-}
-
-fun main() {
-    val x = 42           // type inferred as Int
-    val y: Double = 3.14
-    val sum = add(x, 10)
-    println(sum)
+func Main() {
+    let x = 42           // inferred as Int
+    let y: Double = 3.14
+    Print(Add(x, 10))
 }
 ```
 
-#### Success Criteria
-- Type errors caught at compile time with clear messages
-- Numeric operations emit correct IL
-- Type inference works for obvious cases
-
----
-
-### Milestone 5: Classes & Objects
+### Milestone 5: Structs
 **Weeks 9-10**
 
-#### Deliverables
-- [ ] Class declarations (no inheritance yet)
-- [ ] Properties (val/var)
-- [ ] Primary constructors
-- [ ] Secondary constructors
-- [ ] Init blocks
-- [ ] Object instantiation
-- [ ] Member access (`.` operator)
+**Rationale:** Structs are simpler than classes:
+- Value types with automatic equality/hashCode/toString
+- No inheritance concerns
+- No deinit/finalizers
+- `mutating` keyword is straightforward
 
-#### Supported Syntax (Milestone 5)
-```kotlin
-class Person(val name: String, var age: Int) {
-    init {
-        require(age >= 0)
+**Supported syntax:**
+```silk
+struct Point(let X: Int, let Y: Int)
+
+struct Counter(var Count: Int) {
+    mutating func Increment() {
+        Count += 1
     }
 
-    fun greet(): String {
-        return "Hello, I'm $name"
-    }
+    func Get(): Int = Count
 }
 
-fun main() {
-    val person = Person("Alice", 30)
-    println(person.greet())
-    person.age = 31
+func Main() {
+    let p = Point(10, 20)
+    Print(p.X)           // 10
+
+    var c = Counter(0)
+    c.Increment()
+    Print(c.Get())       // 1
 }
 ```
 
-#### IL Generation Notes
-- Classes emit as .NET classes
-- Properties emit as fields + get/set methods
-- Primary constructor becomes the default constructor
-- Init blocks merged into constructor body
-
-#### Success Criteria
-- Classes interoperable with C# (can instantiate Silk class from C#)
-- Property access works correctly
-- Constructor validation runs
+**IL generation:**
+- Emit as .NET `struct` (value type)
+- Auto-generate `Equals`, `GetHashCode`, `ToString`
+- `let` fields → `initonly`
+- `mutating` → compile-time check only
 
 ---
 
@@ -319,371 +185,182 @@ fun main() {
 
 **Goal**: Complete control flow constructs.
 
----
-
 ### Milestone 6: Control Flow Expressions
 **Weeks 11-12**
 
-#### Deliverables
-- [ ] If/else as expressions
-- [ ] When expressions (basic pattern matching)
-- [ ] While loops
-- [ ] For loops with ranges
-- [ ] Break and continue
-- [ ] Return with value
-
-#### Supported Syntax (Milestone 6)
-```kotlin
-fun describe(x: Int): String {
-    return when {
-        x < 0 -> "negative"
-        x == 0 -> "zero"
-        x < 10 -> "small"
-        else -> "large"
-    }
+```silk
+func Describe(x: Int): String = when {
+    x < 0 -> "negative"
+    x == 0 -> "zero"
+    else -> "positive"
 }
 
-fun factorial(n: Int): Int {
+func Factorial(n: Int): Int {
     var result = 1
-    for (i in 1..n) {
+    for i in 1..n {
         result = result * i
     }
     return result
 }
-
-fun main() {
-    val message = if (factorial(5) > 100) "big" else "small"
-    println(message)
-}
 ```
 
-#### When Expression Compilation
-- Simple when → chain of if/else
-- When with subject → switch on type or value
-- Exhaustiveness checking for sealed types (later milestone)
-
-#### Success Criteria
-- If/when are expressions (have values)
-- Ranges work with for loops
-- Control flow type checking (all branches return compatible types)
+**Note:** Ranges (`1..n`) can be compiler built-ins initially.
 
 ---
 
-## Phase 4: Functions Deep Dive (Milestone 7)
+## Phase 4: Functions (Milestone 7)
 
-**Goal**: Full function capabilities matching Kotlin.
-
----
+**Goal**: Full function capabilities.
 
 ### Milestone 7: Advanced Functions
 **Weeks 13-14**
 
-#### Deliverables
-- [ ] Method overloading
-- [ ] Default parameter values
-- [ ] Labeled arguments
-- [ ] Local functions
-- [ ] Single-expression functions
-- [ ] Vararg parameters
+```silk
+func Greet(_ name: String, with greeting: String = "Hello"): String {
+    return "$greeting, $name!"
+}
 
-#### Supported Syntax (Milestone 7)
-```kotlin
-fun greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
-
-fun process(vararg numbers: Int): Int {
-    fun sum(a: Int, b: Int) = a + b  // local function
+func Sum(vararg numbers: Int): Int {
     var total = 0
-    for (n in numbers) {
-        total = sum(total, n)
-    }
+    for n in numbers { total += n }
     return total
 }
 
-fun main() {
-    println(greet("Alice"))                    // "Hello, Alice!"
-    println(greet(name: "Bob", greeting: "Hi"))  // "Hi, Bob!"
-    println(process(1, 2, 3, 4, 5))           // 15
+func Main() {
+    Print(Greet("Alice"))                    // "Hello, Alice!"
+    Print(Greet("Bob", with: "Hi"))          // "Hi, Bob!"
+    Print(Sum(1, 2, 3, 4, 5))                // 15
 }
 ```
 
-#### IL Notes
-- Default parameters: emit overloads or use `[Optional]` + `[DefaultParameterValue]`
-- Labeled arguments: reorder at call site during lowering
-- Local functions: emit as private methods or lambdas (closure analysis)
-- Vararg: emit as `params` array
-
-#### Success Criteria
-- Overload resolution matches Kotlin semantics
-- Default/labeled args interop with C# callers
-- Local functions can capture outer variables
-
 ---
 
-## Phase 5: OOP Completion (Milestones 8-10)
+## Phase 5: OOP (Milestones 8-11)
 
-**Goal**: Full object-oriented features including inheritance, interfaces, and special classes.
+**Goal**: Full object-oriented features including classes, inheritance, null safety, and special classes.
 
----
-
-### Milestone 8: Inheritance & Interfaces
+### Milestone 8: Classes
 **Weeks 15-16**
 
-#### Deliverables
-- [ ] Class inheritance (`open`, `override`, `final`)
-- [ ] Interface definitions
-- [ ] Interface implementation
-- [ ] Abstract classes and methods
-- [ ] Super calls
-- [ ] Multiple interface inheritance
+Now that structs work, add reference types:
 
-#### Supported Syntax (Milestone 8)
-```kotlin
-interface Drawable {
-    fun draw()
-    fun getColor(): String = "black"  // default implementation
-}
-
-abstract class Shape : Drawable {
-    abstract fun area(): Double
-}
-
-open class Rectangle(val width: Double, val height: Double) : Shape() {
-    override fun area() = width * height
-    override fun draw() { println("Drawing rectangle") }
-}
-
-class Square(size: Double) : Rectangle(size, size) {
-    override fun draw() {
-        super.draw()
-        println("(it's a square)")
+```silk
+class Person(let Name: String, var Age: Int) {
+    init {
+        Require(Age >= 0) { "Age cannot be negative" }
     }
+
+    func Greet(): String = "Hello, I'm $Name"
+}
+
+func Main() {
+    let person = Person("Alice", 30)
+    Print(person.Greet())
+    person.Age = 31
 }
 ```
 
-#### IL Notes
-- `open` → class/method not sealed
-- `override` → IL override flag
-- `abstract` → IL abstract flag
-- Interface default methods → default interface methods (.NET 8+) or traits pattern
+**Key differences from structs:**
+- Reference semantics (heap allocated)
+- `init` blocks
+- No auto-generated equality (must override explicitly)
+- Foundation for inheritance
 
-#### Success Criteria
-- Polymorphism works correctly
-- Interface default methods callable
-- C# can extend Silk classes and implement Silk interfaces
-
----
-
-### Milestone 9: Null Safety
+### Milestone 9: Inheritance & Interfaces
 **Weeks 17-18**
 
-#### Deliverables
-- [ ] Nullable types (`Type?`)
-- [ ] Safe call operator (`?.`)
-- [ ] Elvis operator (`?:`)
-- [ ] Not-null assertion (`!!`)
-- [ ] Smart casts after null checks
-- [ ] Platform types for .NET interop
-
-#### Supported Syntax (Milestone 9)
-```kotlin
-fun processName(name: String?) {
-    // Safe call
-    val length = name?.length ?: 0
-
-    // Smart cast after check
-    if (name != null) {
-        println(name.uppercase())  // name is String here, not String?
-    }
-
-    // Not-null assertion (throws if null)
-    val forced = name!!
+```silk
+interface Drawable {
+    func Draw()
+    func GetColor(): String = "black"  // default impl
 }
 
-fun main() {
-    processName("hello")
-    processName(null)
+open class Shape(let Name: String) {
+    open func Area(): Double = 0.0
+}
+
+class Circle(let Radius: Double) : Shape("Circle"), Drawable {
+    override func Area(): Double = 3.14159 * Radius * Radius
+    override func Draw() { Print("Drawing $Name") }
 }
 ```
 
-#### Implementation Notes
-- Nullable tracking in type system (not runtime)
-- Smart casts require flow analysis
-- Platform types: .NET reference types treated as `Type!` (nullable unknown)
-- `!!` emits null check + throw
-
-#### Success Criteria
-- Null dereference caught at compile time
-- Smart casts work in if/when branches
-- .NET nullability annotations respected where present
-
----
-
-### Milestone 10: Data Classes & Special Classes
+### Milestone 10: Null Safety
 **Weeks 19-20**
 
-#### Deliverables
-- [ ] Data classes (auto-generated equals, hashCode, toString, copy)
-- [ ] Sealed classes and interfaces
-- [ ] Object declarations (singletons)
-- [ ] Companion objects
-- [ ] Exhaustive when for sealed hierarchies
+```silk
+func ProcessName(name: String?) {
+    let length = name?.Length ?? 0
 
-#### Supported Syntax (Milestone 10)
-```kotlin
-data class User(val id: Int, val name: String, val email: String)
-
-sealed interface Result {
-    data class Success(val value: String) : Result
-    data class Error(val message: String) : Result
-    object Loading : Result
-}
-
-class UserService {
-    companion object {
-        fun create(): UserService = UserService()
+    if name != null {
+        Print(name.ToUpper())  // smart cast
     }
-}
-
-fun handle(result: Result): String = when (result) {
-    is Result.Success -> result.value
-    is Result.Error -> "Error: ${result.message}"
-    Result.Loading -> "Loading..."
-    // No else needed - sealed is exhaustive
 }
 ```
 
-#### IL Notes
-- Data class → generate members during lowering phase
-- Sealed → emit class hierarchy, track for exhaustiveness
-- Object → emit as class with private ctor + static INSTANCE field
-- Companion → emit as nested static class
+### Milestone 11: Sealed Classes & Enums
+**Weeks 21-22**
 
-#### Success Criteria
-- Data class equals/hashCode match Kotlin behavior
-- Sealed when requires no else branch (exhaustive)
-- Objects are true singletons
+```silk
+sealed class Result<out T> {
+    struct Success<T>(let Value: T) : Result<T>()
+    struct Error(let Message: String) : Result<Nothing>()
+    object Loading : Result<Nothing>()
+}
+
+func Handle(result: Result<String>): String = when result {
+    is Result.Success -> result.Value
+    is Result.Error -> "Error: ${result.Message}"
+    Result.Loading -> "Loading..."
+    // No else needed - exhaustive
+}
+```
 
 ---
 
-## Phase 6: Extensions & Generics (Milestones 11-12)
+## Phase 6: Extensions & Generics (Milestones 12-13)
 
 **Goal**: Extension mechanisms and generic programming.
 
----
+### Milestone 12: Extensions
+**Weeks 23-24**
 
-### Milestone 11: Extension Functions & Properties
-**Weeks 21-22**
+```silk
+func String.AddExclamation(): String = self + "!"
 
-#### Deliverables
-- [ ] Extension function declarations
-- [ ] Extension function resolution
-- [ ] Extension properties
-- [ ] Extensions on nullable types
-- [ ] Scope and import rules for extensions
+var String.WordCount: Int
+    get() = self.Split(" ").Count
 
-#### Supported Syntax (Milestone 11)
-```kotlin
-fun String.addExclamation(): String = this + "!"
-
-fun Int?.orZero(): Int = this ?: 0
-
-val String.wordCount: Int
-    get() = this.split(" ").size
-
-fun main() {
-    println("Hello".addExclamation())  // "Hello!"
-
-    val x: Int? = null
-    println(x.orZero())  // 0
-
-    println("hello world".wordCount)  // 2
+func Main() {
+    Print("Hello".AddExclamation())  // "Hello!"
 }
 ```
 
-#### IL Notes
-- Extension functions → static methods with `[Extension]` attribute
-- First parameter is the receiver type
-- Resolution: member functions take precedence over extensions
+### Milestone 13: Generics
+**Weeks 25-26**
 
-#### Success Criteria
-- Extensions callable from C# as static methods
-- Extension resolution follows Kotlin rules
-- Extensions on primitives work
-
----
-
-### Milestone 12: Generics Foundation
-**Weeks 23-24**
-
-#### Deliverables
-- [ ] Generic class declarations
-- [ ] Generic function declarations
-- [ ] Type parameter constraints (`: Type`, `where`)
-- [ ] Variance (`in`, `out`)
-- [ ] Generic type inference
-
-#### Supported Syntax (Milestone 12)
-```kotlin
-class Box<T>(val value: T) {
-    fun map<R>(transform: (T) -> R): Box<R> = Box(transform(value))
+```silk
+class Box<T>(let Value: T) {
+    func<R> Map(transform: (T) -> R): Box<R> = Box(transform(Value))
 }
 
 interface Producer<out T> {
-    fun produce(): T
+    func Produce(): T
 }
 
-interface Consumer<in T> {
-    fun consume(item: T)
-}
-
-fun <T : Comparable<T>> max(a: T, b: T): T = if (a > b) a else b
-
-fun main() {
-    val box = Box(42)
-    val stringBox = box.map { it.toString() }
-    println(max(10, 20))
-}
+func<T : Comparable<T>> Max(a: T, b: T): T = if a > b then a else b
 ```
-
-#### IL Notes
-- Generics map directly to .NET generics
-- Variance annotations → IL covariant/contravariant flags
-- Constraints → IL generic constraints
-
-#### Success Criteria
-- Generic types interoperable with .NET generic collections
-- Variance allows safe substitution
-- Type inference works for common cases
 
 ---
 
-## Phase 7: Lambdas & Functional (Milestones 13-14)
+## Phase 7: Functional (Milestones 14-15)
 
 **Goal**: First-class functions and functional programming support.
 
----
+### Milestone 14: Lambdas & Higher-Order Functions
+**Weeks 27-28**
 
-### Milestone 13: Lambdas & Higher-Order Functions
-**Weeks 25-26**
-
-#### Deliverables
-- [ ] Lambda expressions
-- [ ] Function types (`(A, B) -> C`)
-- [ ] Higher-order functions
-- [ ] Closures (capturing outer variables)
-- [ ] Trailing lambda syntax
-- [ ] `it` implicit parameter
-
-#### Supported Syntax (Milestone 13)
 ```silk
-func<T, R> List<T>.Map(transform: (T) -> R): List<R> {
-    var result: List<R> = []
-    for item in self {
-        result = result + [transform(item)]
-    }
-    return result
-}
-
 func Main() {
     let numbers = [1, 2, 3]
 
@@ -692,340 +369,151 @@ func Main() {
 
     // Trailing lambda with `it`
     let tripled = numbers.Map { it * 3 }
-
-    // Closure
-    val factor = 4
-    val quadrupled = numbers.map { it * factor }
 }
 ```
 
-#### IL Notes
-- Lambdas → delegate instances (System.Func/System.Action or custom)
-- Closures → generate closure class capturing variables
-- Trailing lambda is purely syntactic (parsing)
+### Milestone 15: Advanced Features
+**Weeks 29-30**
 
-#### Success Criteria
-- Lambdas work with .NET LINQ
-- Closures capture correctly (by reference for var, by value for val)
-- Trailing lambda syntax feels natural
+- Destructuring declarations
+- Operator overloading
+- Inline functions
 
----
-
-### Milestone 14: Inline Functions & Advanced Features
-**Weeks 27-28**
-
-#### Deliverables
-- [ ] Inline functions
-- [ ] Destructuring declarations
-- [ ] Operator overloading
-- [ ] Component functions for destructuring
-
-#### Supported Syntax (Milestone 14)
 ```silk
-func<T> IsInstance(value: Any): Boolean = value is T  // works on .NET, no special syntax
-
-operator func Point.+(other: Point) = Point(x + other.x, y + other.y)
-
-struct Point(let x: Int, let y: Int)
+struct Point(let X: Int, let Y: Int) {
+    operator func +(other: Point) = Point(X + other.X, Y + other.Y)
+}
 
 func Main() {
     let (x, y) = Point(10, 20)  // destructuring
     Print("x=$x, y=$y")
-
-    let p1 = Point(1, 2)
-    let p2 = Point(3, 4)
-    let p3 = p1 + p2  // operator overloading
-
-    Print(IsInstance<String>("hello"))  // true
 }
 ```
 
-#### IL Notes
-- Operators: emit as specially named methods (`op_Addition`, etc.)
-- Destructuring: call `Component1()`, `Component2()`, etc.
-
-#### Success Criteria
-- Inline functions reduce allocation for lambdas
-- Operators interop with C# operator overloading
-
 ---
 
-## Phase 8: Delegation & Advanced OOP (Milestone 15)
+## Phase 8: Interop & Stdlib (Milestones 16-17)
 
-**Goal**: Kotlin's delegation pattern.
+**Goal**: .NET interoperability and standard library.
 
----
-
-### Milestone 15: Delegation
-**Weeks 29-30**
-
-#### Deliverables
-- [ ] Interface delegation (`by` keyword)
-- [ ] Property delegation (lazy, observable patterns)
-- [ ] Delegated properties infrastructure
-- [ ] Built-in delegates: `lazy`, `observable`
-
-#### Supported Syntax (Milestone 15)
-```kotlin
-interface Printer {
-    fun print(message: String)
-}
-
-class ConsolePrinter : Printer {
-    override fun print(message: String) = println(message)
-}
-
-class EnhancedPrinter(printer: Printer) : Printer by printer {
-    fun printBold(message: String) = print("**$message**")
-}
-
-class Config {
-    val lazyValue: String by lazy {
-        println("Computing...")
-        "Hello"
-    }
-
-    var observed: Int by observable(0) { old, new ->
-        println("Changed from $old to $new")
-    }
-}
-```
-
-#### IL Notes
-- Interface delegation: generate forwarding methods
-- Property delegation: store delegate instance, call getValue/setValue
-- Lazy: use `System.Lazy<T>` or custom implementation
-
-#### Success Criteria
-- Delegation reduces boilerplate correctly
-- Lazy initialization works as expected
-- Observable pattern notifies on changes
-
----
-
-## Phase 9: .NET Interop Deep Dive (Milestone 16)
-
-**Goal**: Seamless interoperability with .NET ecosystem.
-
----
-
-### Milestone 16: .NET Interoperability
+### Milestone 16: .NET Interop
 **Weeks 31-32**
 
-#### Deliverables
-- [ ] Calling any .NET library from Silk
-- [ ] Silk types usable from C#/F#
-- [ ] Attribute support (`@Annotation`)
-- [ ] Async/await with .NET Tasks
-- [ ] Exception handling interop
-- [ ] Reference assembly reading
-
-#### Supported Syntax (Milestone 16)
-```kotlin
+```silk
 import System.Net.Http.HttpClient
-import System.Threading.Tasks.Task
 
-@Serializable
-data class ApiResponse(val data: String)
-
-suspend fun fetchData(url: String): String {
-    val client = HttpClient()
-    return client.GetStringAsync(url).await()
-}
-
-fun main() {
-    try {
-        val result = runBlocking { fetchData("https://api.example.com") }
-        println(result)
-    } catch (e: Exception) {
-        println("Error: ${e.message}")
-    }
+func Main() {
+    let client = HttpClient()
+    // Use .NET types directly
 }
 ```
-
-#### Notes
-- Async/await maps to .NET Task (not Kotlin coroutines)
-- `suspend` becomes `async` in IL
-- Attributes → .NET custom attributes
-- Exception hierarchy matches .NET
-
-#### Success Criteria
-- Can use any NuGet package from Silk
-- Silk libraries publishable to NuGet
-- Async code interops with C# async
-
----
-
-## Phase 10: Standard Library (Milestone 17)
-
-**Goal**: Essential standard library extensions.
-
----
 
 ### Milestone 17: Standard Library
 **Weeks 33-34**
 
-#### Deliverables
-- [ ] Collection extensions (map, filter, flatMap, fold, etc.)
-- [ ] String extensions (trim, split, replace, etc.)
-- [ ] Scope functions (let, run, with, apply, also)
-- [ ] Preconditions (require, check, error)
-- [ ] Range utilities
-- [ ] Basic I/O utilities
+**Dependencies satisfied:**
+- Generics (M13) - for `List<T>`, `Map<K,V>`
+- Extensions (M12) - for `.Map()`, `.Filter()`
+- Lambdas (M14) - for scope functions, HOFs
+- .NET Interop (M16) - to wrap BCL collections
 
-#### Standard Library Structure
-```
-Silk.Stdlib/
-├── Collections/
-│   ├── CollectionExtensions.cs
-│   ├── ListExtensions.cs
-│   └── MapExtensions.cs
-├── Text/
-│   ├── StringExtensions.cs
-│   └── StringBuilder.cs
-├── Scope/
-│   └── ScopeFunctions.cs
-├── Preconditions/
-│   └── Preconditions.cs
-└── IO/
-    └── Files.cs
-```
+**Stdlib contents:**
+- Collection extensions: `Map`, `Filter`, `FlatMap`, `Fold`
+- Scope functions: `Let`, `Run`, `With`, `Apply`, `Also`
+- String extensions
+- Preconditions: `Require`, `Check`, `Error`
 
-#### Sample API
-```kotlin
-// Scope functions
-val result = someNullable?.let {
-    process(it)
-} ?: defaultValue
+---
 
-// Collection extensions
-val evens = (1..100).filter { it % 2 == 0 }
-                    .map { it * 2 }
-                    .take(10)
-                    .toList()
+## Phase 9: Tooling (Milestones 18-20)
 
-// Preconditions
-fun divide(a: Int, b: Int): Int {
-    require(b != 0) { "Divisor cannot be zero" }
-    return a / b
+**Goal**: Developer experience and build integration.
+
+### Milestone 18: Objects & Delegation
+**Weeks 35-36**
+
+```silk
+object Logger {
+    func Log(message: String) { Print(message) }
+}
+
+class Config {
+    let LazyValue: String by lazy { "computed" }
 }
 ```
 
-#### Success Criteria
-- Scope functions work as in Kotlin
-- Collection operations chain fluently
-- Standard library feels familiar to Kotlin developers
-
----
-
-## Phase 11: Tooling (Milestones 18-19)
-
-**Goal**: Developer experience tooling.
-
----
-
-### Milestone 18: Error Messages & Diagnostics
-**Weeks 35-36**
-
-#### Deliverables
-- [ ] Comprehensive, clear error messages
-- [ ] Warning system with severity levels
-- [ ] Error codes for documentation
-- [ ] Suggestions/hints for common mistakes
-- [ ] Parser error recovery
-- [ ] Multiple errors per compilation
-
-#### Error Message Quality
-```
-error[E0001]: Type mismatch
-  --> src/main.silk:15:12
-   |
-15 |     val x: String = 42
-   |            ^^^^^^   ^^ expected String, found Int
-   |            |
-   |            expected due to this type annotation
-   |
-   = help: consider converting: 42.toString()
-```
-
-#### Success Criteria
-- Errors are actionable (tell user how to fix)
-- Multiple errors reported (don't stop at first)
-- Parser recovers to find more errors
-
----
-
-### Milestone 19: Language Server Protocol (LSP)
+### Milestone 19: Diagnostics & LSP
 **Weeks 37-38**
 
-#### Deliverables
-- [ ] LSP server implementation
-- [ ] Go to definition
-- [ ] Find references
-- [ ] Hover information
-- [ ] Diagnostics (real-time errors)
-- [ ] Basic completion
-- [ ] VS Code extension skeleton
+- Comprehensive error messages
+- Language Server Protocol
+- VS Code extension
 
-#### LSP Features Priority
-1. **Diagnostics** - Errors/warnings as you type
-2. **Go to Definition** - Navigate to declarations
-3. **Hover** - Type information on hover
-4. **Find References** - Find all usages
-5. **Completion** - Basic autocomplete
-
-#### Success Criteria
-- VS Code extension provides useful IDE features
-- Diagnostics update within 500ms of typing
-- Go to definition works across files
-
----
-
-## Phase 12: Build Integration (Milestone 20)
-
-**Goal**: Integrate with .NET build ecosystem.
-
----
-
-### Milestone 20: Build System Integration
+### Milestone 20: Build Integration
 **Weeks 39-40**
 
-#### Deliverables
-- [ ] MSBuild task for Silk compilation
-- [ ] `.silkproj` project file format
-- [ ] `dotnet new silk` template
-- [ ] NuGet package creation support
-- [ ] Multi-project solution support
-- [ ] Debug symbol generation (.pdb)
+- MSBuild task
+- `.silkproj` format
+- `dotnet new silk` template
 
-#### Project File Format
-```xml
-<!-- MyProject.silkproj -->
-<Project Sdk="Silk.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
-  </PropertyGroup>
+---
 
-  <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
-  </ItemGroup>
-</Project>
+## Dependency Graph
+
+```
+M1 ──► M2 ──► M3 (Foundation)
+              │
+              ▼
+              M4 (Primitives)
+              │
+              ▼
+              M5 (Structs)
+              │
+              ▼
+              M6 (Control Flow)
+              │
+              ▼
+              M7 (Functions)
+              │
+              ▼
+              M8 (Classes)
+              │
+              ▼
+         M9 ──► M10 ──► M11 (OOP complete)
+              │
+              ▼
+        M12 ──► M13 (Extensions + Generics)
+              │
+              ▼
+        M14 ──► M15 (Functional)
+              │
+              ▼
+             M16 (.NET Interop)
+              │
+              ▼
+             M17 (Stdlib)
+              │
+              ├──► M18 (Objects/Delegation)
+              │
+              ├──► M19 (Diagnostics/LSP)
+              │
+              └──► M20 (Build System)
 ```
 
-#### CLI Commands
-```bash
-dotnet new silk -n MyProject      # Create new Silk project
-dotnet build                      # Build using MSBuild
-dotnet run                        # Build and run
-dotnet pack                       # Create NuGet package
-silkc src/*.silk -o out.dll       # Direct compiler invocation
-```
+---
 
-#### Success Criteria
-- `dotnet build` works on Silk projects
-- NuGet packages created from Silk code
-- Debugging works in VS Code / Rider
+## Stdlib Dependency Analysis
+
+| Stdlib Feature | Required Compiler Feature | Milestone |
+|----------------|--------------------------|-----------|
+| `List<T>`, `Map<K,V>` | Generics | M13 |
+| `.Map()`, `.Filter()` | Extension functions + Lambdas | M12, M14 |
+| Scope functions (`Let`, `Run`) | Lambdas + receiver syntax | M14 |
+| `TakeIf`, `TakeUnless` | Extensions + Nullability | M12, M10 |
+| `Require`, `Check` | Function overloading | M7 |
+| Collection wrappers | .NET Interop | M16 |
+
+**Conclusion:** Stdlib (M17) cannot come earlier than after M16 without significant feature reduction.
 
 ---
 
@@ -1039,44 +527,7 @@ silkc src/*.silk -o out.dll       # Direct compiler invocation
 | Performance of generated code | Medium | Benchmark early, optimize hot paths |
 | LSP complexity | Low | Use existing LSP libraries, start minimal |
 
-## Dependencies Between Milestones
-
-```
-M1 ──► M2 ──► M3 (Foundation complete)
-              │
-              ▼
-         M4 ──► M5 (Types + Classes)
-              │
-              ▼
-              M6 (Control Flow)
-              │
-              ▼
-              M7 (Functions)
-              │
-              ▼
-         M8 ──► M9 ──► M10 (OOP complete)
-              │
-              ▼
-        M11 ──► M12 (Extensions + Generics)
-              │
-              ▼
-        M13 ──► M14 (Functional)
-              │
-              ▼
-             M15 (Delegation)
-              │
-              ▼
-             M16 (.NET Interop)
-              │
-              ▼
-             M17 (Stdlib)
-              │
-              ├──► M18 (Diagnostics)
-              │
-              ├──► M19 (LSP) ─► requires M18
-              │
-              └──► M20 (Build System)
-```
+---
 
 ## Success Metrics
 
@@ -1087,6 +538,8 @@ M1 ──► M2 ──► M3 (Foundation complete)
 | Error message quality | 100% have actionable suggestions |
 | .NET interop | 100% of BCL callable |
 | IDE responsiveness | <500ms for diagnostics |
+
+---
 
 ## Post-1.0 Roadmap (Future)
 

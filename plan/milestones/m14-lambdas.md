@@ -1,8 +1,8 @@
-# Milestone 13: Lambdas & Higher-Order Functions
+# Milestone 14: Lambdas & Higher-Order Functions
 
-**Duration**: Weeks 25-26
+**Duration**: Weeks 27-28
 **Status**: Not Started
-**Dependencies**: M12 (Generics)
+**Dependencies**: M13 (Generics)
 
 ## Objectives
 
@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### Week 25: Lambdas & Function Types
+### Week 27: Lambdas & Function Types
 
 - [ ] Parse lambda syntax
   - [ ] `{ x -> x + 1 }` - with parameter
@@ -44,7 +44,7 @@
   - [ ] Trailing lambda syntax
   - [ ] Return function from function
 
-### Week 26: Closures & Advanced
+### Week 28: Closures & Advanced
 
 - [ ] Implement closure analysis
   - [ ] Track captured variables

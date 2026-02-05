@@ -1,8 +1,8 @@
-# Milestone 14: Destructuring & Operators
+# Milestone 15: Advanced Features
 
-**Duration**: Weeks 27-28
+**Duration**: Weeks 29-30
 **Status**: Not Started
-**Dependencies**: M13 (Lambdas)
+**Dependencies**: M14 (Lambdas & Higher-Order Functions)
 
 ## Objectives
 
@@ -11,7 +11,7 @@
 
 ## Tasks
 
-### Week 27-28: Destructuring & Operators
+### Week 29-30: Destructuring & Operators
 
 - [ ] Implement destructuring declarations
   - [ ] Parse `val (a, b) = pair`

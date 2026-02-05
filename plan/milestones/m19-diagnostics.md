@@ -1,8 +1,8 @@
-# Milestone 18: Error Messages & Diagnostics
+# Milestone 19: Diagnostics
 
-**Duration**: Weeks 35-36
+**Duration**: Weeks 37-38
 **Status**: Not Started
-**Dependencies**: M17 (Stdlib)
+**Dependencies**: M18 (Delegation)
 
 ## Objectives
 
@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### Week 35: Error Message Quality
+### Week 37: Error Message Quality
 
 - [ ] Audit all existing error messages
   - [ ] Review clarity and actionability
@@ -47,7 +47,7 @@
   - [ ] Provide solution options
   - [ ] Link to documentation
 
-### Week 36: Warnings & Recovery
+### Week 38: Warnings & Recovery
 
 - [ ] Implement warning system
   - [ ] Warning codes (WXXX)

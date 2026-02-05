@@ -1,8 +1,8 @@
-# Milestone 15: Delegation
+# Milestone 18: Delegation
 
-**Duration**: Weeks 29-30
+**Duration**: Weeks 35-36
 **Status**: Not Started
-**Dependencies**: M14 (Advanced Features)
+**Dependencies**: M17 (Standard Library)
 
 ## Objectives
 
@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### Week 29: Interface Delegation
+### Week 35: Interface Delegation
 
 - [ ] Parse delegation syntax
   - [ ] `class C(b: B) : A by b`
@@ -34,143 +34,143 @@
   - [ ] Store result
   - [ ] Access in forwarded methods
 
-### Week 30: Property Delegation
+### Week 36: Property Delegation
 
 - [ ] Parse property delegation
-  - [ ] `val x by delegate`
+  - [ ] `let x by delegate`
   - [ ] `var x by delegate`
-  - [ ] Explicit type: `val x: T by delegate`
+  - [ ] Explicit type: `let x: T by delegate`
 
 - [ ] Implement delegation protocol
-  - [ ] `getValue(thisRef, property): T`
-  - [ ] `setValue(thisRef, property, value)` (for var)
-  - [ ] `KProperty` metadata
+  - [ ] `GetValue(thisRef, property): T`
+  - [ ] `SetValue(thisRef, property, value)` (for var)
+  - [ ] `PropertyInfo` metadata
 
 - [ ] Implement lazy delegate
-  - [ ] `lazy { initializer }`
+  - [ ] `Lazy { initializer }`
   - [ ] Thread-safe by default
   - [ ] LazyThreadSafetyMode options
 
 - [ ] Implement observable delegate
-  - [ ] `observable(initial) { old, new -> ... }`
+  - [ ] `Observable(initial) { old, new -> ... }`
   - [ ] Callback on change
-  - [ ] `vetoable` variant
+  - [ ] `Vetoable` variant
 
 - [ ] Implement map delegation
-  - [ ] `val x by map`
+  - [ ] `let x by map`
   - [ ] Property name as key
   - [ ] For Map with var binding: read/write
 
 - [ ] Local delegated properties
-  - [ ] `val x by lazy { ... }` in function
+  - [ ] `let x by Lazy { ... }` in function
   - [ ] Same delegation protocol
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Interface delegation
 interface Printer {
-    fun print(message: String)
-    fun println(message: String)
+    func Print(message: String)
+    func PrintLine(message: String)
 }
 
 class ConsolePrinter : Printer {
-    override fun print(message: String) = kotlin.io.print(message)
-    override fun println(message: String) = kotlin.io.println(message)
+    override func Print(message: String) = Console.Write(message)
+    override func PrintLine(message: String) = Console.WriteLine(message)
 }
 
-class LoggingPrinter(private val delegate: Printer) : Printer by delegate {
+class LoggingPrinter(private let delegate: Printer) : Printer by delegate {
     // All Printer methods forwarded to delegate
 
     // Can override specific methods
-    override fun println(message: String) {
-        delegate.print("[LOG] ")
-        delegate.println(message)
+    override func PrintLine(message: String) {
+        delegate.Print("[LOG] ")
+        delegate.PrintLine(message)
     }
 }
 
-fun main() {
-    val printer = LoggingPrinter(ConsolePrinter())
-    printer.print("Hello ")      // Forwarded directly
-    printer.println("World")     // Uses override: "[LOG] World"
+func Main() {
+    let printer = LoggingPrinter(ConsolePrinter())
+    printer.Print("Hello ")      // Forwarded directly
+    printer.PrintLine("World")   // Uses override: "[LOG] World"
 }
 
 // Multiple interface delegation
 interface A {
-    fun a()
+    func DoA()
 }
 
 interface B {
-    fun b()
+    func DoB()
 }
 
 class AImpl : A {
-    override fun a() = println("A")
+    override func DoA() = Print("A")
 }
 
 class BImpl : B {
-    override fun b() = println("B")
+    override func DoB() = Print("B")
 }
 
 class Combined(a: A, b: B) : A by a, B by b
 
 // Lazy property delegation
 class Config {
-    val settings: Map<String, String> by lazy {
-        println("Loading settings...")
-        loadFromFile()
+    let Settings: Map<String, String> by Lazy {
+        Print("Loading settings...")
+        LoadFromFile()
     }
 
-    private fun loadFromFile(): Map<String, String> {
-        return mapOf("key" to "value")
+    private func LoadFromFile(): Map<String, String> {
+        return ["key": "value"]
     }
 }
 
-fun main() {
-    val config = Config()
+func Main() {
+    let config = Config()
     // Settings not loaded yet
-    println(config.settings)  // "Loading settings..." then map
-    println(config.settings)  // Just map (cached)
+    Print(config.Settings)  // "Loading settings..." then map
+    Print(config.Settings)  // Just map (cached)
 }
 
 // Observable property delegation
 class User {
-    var name: String by observable("Anonymous") { old, new ->
-        println("Name changed from $old to $new")
+    var Name: String by Observable("Anonymous") { old, new ->
+        Print("Name changed from $old to $new")
     }
 
-    var age: Int by vetoable(0) { old, new ->
+    var Age: Int by Vetoable(0) { old, new ->
         new >= 0  // Reject negative ages
     }
 }
 
-fun main() {
-    val user = User()
-    user.name = "Alice"   // "Name changed from Anonymous to Alice"
-    user.age = 25         // Accepted
-    user.age = -1         // Rejected, stays 25
+func Main() {
+    let user = User()
+    user.Name = "Alice"   // "Name changed from Anonymous to Alice"
+    user.Age = 25         // Accepted
+    user.Age = -1         // Rejected, stays 25
 }
 
 // Map delegation
 class UserFromMap(map: Map<String, Any>) {
-    val name: String by map
-    val age: Int by map
+    let Name: String by map
+    let Age: Int by map
 }
 
-fun main() {
-    val data = mapOf("name" to "Bob", "age" to 30)
-    val user = UserFromMap(data)
-    println(user.name)  // "Bob"
-    println(user.age)   // 30
+func Main() {
+    let data = ["name": "Bob", "age": 30]
+    let user = UserFromMap(data)
+    Print(user.Name)  // "Bob"
+    Print(user.Age)   // 30
 }
 
 // Custom delegate
-class CachedProperty<T>(private val compute: () -> T) {
+class CachedProperty<T>(private let compute: () -> T) {
     private var cached: T? = null
     private var initialized = false
 
-    operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
-        if (!initialized) {
+    operator func GetValue(thisRef: Any?, property: PropertyInfo): T {
+        if !initialized {
             cached = compute()
             initialized = true
         }
@@ -178,39 +178,39 @@ class CachedProperty<T>(private val compute: () -> T) {
     }
 }
 
-fun <T> cached(compute: () -> T) = CachedProperty(compute)
+func<T> Cached(compute: () -> T) = CachedProperty(compute)
 
 class Example {
-    val expensive: Int by cached {
-        println("Computing...")
+    let Expensive: Int by Cached {
+        Print("Computing...")
         42
     }
 }
 
 // Local delegated property
-fun example() {
-    val lazyValue by lazy {
-        println("Computed!")
+func Example() {
+    let lazyValue by Lazy {
+        Print("Computed!")
         "Hello"
     }
 
-    println("Before access")
-    println(lazyValue)  // "Computed!" then "Hello"
-    println(lazyValue)  // Just "Hello"
+    Print("Before access")
+    Print(lazyValue)  // "Computed!" then "Hello"
+    Print(lazyValue)  // Just "Hello"
 }
 
 // Delegate with explicit type
-val number: Number by lazy { 42 }  // Type is Number, not Int
+let Number: Number by Lazy { 42 }  // Type is Number, not Int
 
 // Providing delegate (advanced)
 class ResourceDelegate<T> {
-    operator fun provideDelegate(
+    operator func ProvideDelegate(
         thisRef: Any?,
-        prop: KProperty<*>
+        prop: PropertyInfo
     ): ReadOnlyProperty<Any?, T> {
         // Validation, setup, etc.
         return object : ReadOnlyProperty<Any?, T> {
-            override fun getValue(thisRef: Any?, property: KProperty<*>): T {
+            override func GetValue(thisRef: Any?, property: PropertyInfo): T {
                 // ...
             }
         }
@@ -220,21 +220,21 @@ class ResourceDelegate<T> {
 
 ## Delegation Protocol
 
-### For `val` (read-only):
-```kotlin
-operator fun getValue(thisRef: R, property: KProperty<*>): T
+### For `let` (read-only):
+```silk
+operator func GetValue(thisRef: R, property: PropertyInfo): T
 ```
 
 ### For `var` (mutable):
-```kotlin
-operator fun getValue(thisRef: R, property: KProperty<*>): T
-operator fun setValue(thisRef: R, property: KProperty<*>, value: T)
+```silk
+operator func GetValue(thisRef: R, property: PropertyInfo): T
+operator func SetValue(thisRef: R, property: PropertyInfo, value: T)
 ```
 
-### KProperty Interface:
-```kotlin
-interface KProperty<out V> {
-    val name: String
+### PropertyInfo Interface:
+```silk
+interface PropertyInfo {
+    let Name: String
     // ... other metadata
 }
 ```
@@ -249,12 +249,12 @@ interface KProperty<out V> {
     .field private class Printer delegate
 
     // Forwarded method
-    .method public virtual void print(string message)
+    .method public virtual void Print(string message)
     {
         ldarg.0
         ldfld class Printer LoggingPrinter::delegate
         ldarg.1
-        callvirt instance void Printer::print(string)
+        callvirt instance void Printer::Print(string)
         ret
     }
 }
@@ -262,7 +262,7 @@ interface KProperty<out V> {
 
 ### Lazy Delegation
 ```il
-// val x by lazy { ... }
+// let x by Lazy { ... }
 .field private class [System.Runtime]System.Lazy`1<int32> '<x>k__BackingLazy'
 
 .method public instance int32 get_x()
@@ -293,13 +293,13 @@ interface KProperty<out V> {
 public void InterfaceDelegation_ForwardsMethods()
 {
     var source = @"
-        interface Greeter { fun greet(): String }
-        class HelloGreeter : Greeter { override fun greet() = ""Hello"" }
+        interface Greeter { func Greet(): String }
+        class HelloGreeter : Greeter { override func Greet() = ""Hello"" }
         class PrefixedGreeter(g: Greeter) : Greeter by g
 
-        fun main() {
-            val g = PrefixedGreeter(HelloGreeter())
-            println(g.greet())
+        func Main() {
+            let g = PrefixedGreeter(HelloGreeter())
+            Print(g.Greet())
         }
     ";
     var output = CompileAndRun(source);
@@ -311,16 +311,16 @@ public void LazyDelegate_EvaluatesOnce()
 {
     var source = @"
         class Example {
-            val value: Int by lazy {
-                print(""computing "")
+            let Value: Int by Lazy {
+                Print(""computing "")
                 42
             }
         }
-        fun main() {
-            val e = Example()
-            print(e.value)
-            print("" "")
-            print(e.value)
+        func Main() {
+            let e = Example()
+            Print(e.Value)
+            Print("" "")
+            Print(e.Value)
         }
     ";
     var output = CompileAndRun(source);
@@ -332,14 +332,14 @@ public void ObservableDelegate_NotifiesOnChange()
 {
     var source = @"
         class User {
-            var name: String by observable(""?"") { old, new ->
-                print(""$old->$new "")
+            var Name: String by Observable(""?"") { old, new ->
+                Print(""$old->$new "")
             }
         }
-        fun main() {
-            val u = User()
-            u.name = ""A""
-            u.name = ""B""
+        func Main() {
+            let u = User()
+            u.Name = ""A""
+            u.Name = ""B""
         }
     ";
     var output = CompileAndRun(source);
@@ -351,12 +351,12 @@ public void MapDelegate_ReadsFromMap()
 {
     var source = @"
         class Config(map: Map<String, Any>) {
-            val host: String by map
-            val port: Int by map
+            let Host: String by map
+            let Port: Int by map
         }
-        fun main() {
-            val c = Config(mapOf(""host"" to ""localhost"", ""port"" to 8080))
-            println(""${c.host}:${c.port}"")
+        func Main() {
+            let c = Config([""Host"": ""localhost"", ""Port"": 8080])
+            Print(""${c.Host}:${c.Port}"")
         }
     ";
     var output = CompileAndRun(source);
@@ -367,13 +367,13 @@ public void MapDelegate_ReadsFromMap()
 ## Error Messages
 
 ```
-error[E0120]: Delegate type must have 'getValue' operator
+error[E0120]: Delegate type must have 'GetValue' operator
   --> src/main.silk:3:15
    |
- 3 |     val x by InvalidDelegate()
+ 3 |     let x by InvalidDelegate()
    |              ^^^^^^^^^^^^^^^^^
    |
-   = note: required signature: operator fun getValue(thisRef: Any?, property: KProperty<*>): T
+   = note: required signature: operator func GetValue(thisRef: Any?, property: PropertyInfo): T
 
 error[E0121]: Cannot delegate to interface not implemented by delegate
   --> src/main.silk:2:25
@@ -383,13 +383,13 @@ error[E0121]: Cannot delegate to interface not implemented by delegate
    |
    = note: D does not implement A
 
-error[E0122]: Var property requires 'setValue' operator on delegate
+error[E0122]: Var property requires 'SetValue' operator on delegate
   --> src/main.silk:3:15
    |
  3 |     var x by readOnlyDelegate
    |              ^^^^^^^^^^^^^^^^
    |
-   = help: use 'val' for read-only delegate, or add setValue to delegate
+   = help: use 'let' for read-only delegate, or add SetValue to delegate
 ```
 
 ## Deliverables
@@ -405,6 +405,6 @@ error[E0122]: Var property requires 'setValue' operator on delegate
 ## Notes
 
 - Lazy: use `System.Lazy<T>` for thread safety
-- KProperty: lightweight metadata struct
+- PropertyInfo: lightweight metadata struct wrapping .NET PropertyInfo
 - Interface delegation: generate forwarding methods at compile time
 - Multiple delegates: each interface to its own delegate

@@ -29,6 +29,7 @@
 
 - [ ] Implement labeled arguments
   - [ ] Parse `label: value` in call arguments
+  - [ ] Parse `_` for unlabeled external name
   - [ ] Match labeled args to parameters
   - [ ] Allow mixing positional and labeled
   - [ ] Reorder at call site during lowering
@@ -52,7 +53,7 @@
   - [ ] Generate closure class if needed
 
 - [ ] Implement single-expression functions
-  - [ ] Parse `fun f() = expr` syntax
+  - [ ] Parse `func F() = expr` syntax
   - [ ] Infer return type from expression
   - [ ] Emit as regular function body
 
@@ -62,31 +63,26 @@
   - [ ] Caller: pack arguments into array
   - [ ] Emit as `params` array in IL
 
-- [ ] Implement spread operator
-  - [ ] Parse `*array` in call arguments
-  - [ ] Spread array into vararg parameter
-  - [ ] Combine spread with regular args
-
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Method overloading
-fun greet() {
-    println("Hello!")
+func Greet() {
+    Print("Hello!")
 }
 
-fun greet(name: String) {
-    println("Hello, $name!")
+func Greet(name: String) {
+    Print("Hello, $name!")
 }
 
-fun greet(name: String, times: Int) {
-    for (i in 1..times) {
-        println("Hello, $name!")
+func Greet(name: String, times: Int) {
+    for i in 1...times {
+        Print("Hello, $name!")
     }
 }
 
 // Default parameters
-fun createUser(
+func CreateUser(
     name: String,
     age: Int = 0,
     email: String = ""
@@ -94,27 +90,43 @@ fun createUser(
     return User(name, age, email)
 }
 
-// Labeled arguments
-fun main() {
-    createUser("Alice")
-    createUser("Bob", age: 25)
-    createUser(name: "Charlie", email: "c@test.com")
-    createUser("Dave", email: "d@test.com", age: 30)
+// Labeled arguments (Swift-style with underscore)
+func Greet(_ name: String, with greeting: String = "Hello"): String {
+    return "$greeting, $name!"
+}
+
+func Main() {
+    // Unlabeled first arg, labeled second arg
+    Print(Greet("Alice"))                    // "Hello, Alice!"
+    Print(Greet("Bob", with: "Hi"))          // "Hi, Bob!"
+}
+
+// More labeled argument examples
+func SendEmail(
+    to recipient: String,
+    subject: String,
+    body: String
+) {
+    // Implementation
+}
+
+func Main() {
+    SendEmail(to: "user@example.com", subject: "Hello", body: "Hi there")
 }
 
 // Single-expression functions
-fun double(x: Int) = x * 2
-fun isEven(x: Int) = x % 2 == 0
+func Double(x: Int) = x * 2
+func IsEven(x: Int) = x % 2 == 0
 
 // Local functions
-fun processData(items: List<Int>): Int {
-    fun isValid(item: Int): Boolean {
+func ProcessData(items: List<Int>): Int {
+    func IsValid(item: Int): Boolean {
         return item > 0 && item < 100
     }
 
     var sum = 0
-    for (item in items) {
-        if (isValid(item)) {
+    for item in items {
+        if IsValid(item) {
             sum = sum + item
         }
     }
@@ -122,32 +134,46 @@ fun processData(items: List<Int>): Int {
 }
 
 // Local function with closure
-fun counter(): () -> Int {
+func MakeCounter(): () -> Int {
     var count = 0
-    fun increment(): Int {
+    func Increment(): Int {
         count = count + 1
         return count
     }
-    return ::increment  // function reference (future)
+    return Increment
 }
 
 // Vararg parameters
-fun sum(vararg numbers: Int): Int {
+func Sum(vararg numbers: Int): Int {
     var total = 0
-    for (n in numbers) {
+    for n in numbers {
         total = total + n
     }
     return total
 }
 
-fun main() {
-    println(sum(1, 2, 3))        // 6
-    println(sum(1, 2, 3, 4, 5))  // 15
-
-    val arr = intArrayOf(1, 2, 3)
-    println(sum(*arr))           // spread operator
-    println(sum(0, *arr, 4))     // mixed
+func Main() {
+    Print(Sum(1, 2, 3))        // 6
+    Print(Sum(1, 2, 3, 4, 5))  // 15
 }
+```
+
+## Parameter Label Rules
+
+| Declaration | Call Site |
+|------------|-----------|
+| `func F(name: String)` | `F(name: "Alice")` |
+| `func F(_ name: String)` | `F("Alice")` |
+| `func F(to name: String)` | `F(to: "Alice")` |
+
+```silk
+// Internal name vs external label
+func Move(from source: Point, to destination: Point) {
+    // Use 'source' and 'destination' internally
+}
+
+// Called with external labels
+Move(from: p1, to: p2)
 ```
 
 ## Overload Resolution Rules
@@ -158,28 +184,28 @@ fun main() {
 4. **Labeled args**: Labeled arguments must match parameter labels
 5. **Ambiguity**: Error if multiple candidates remain
 
-```kotlin
-fun test(x: Int) { }
-fun test(x: Int, y: Int) { }
-fun test(x: Int, y: Int = 0) { }
+```silk
+func Test(x: Int) { }
+func Test(x: Int, y: Int) { }
+func Test(x: Int, y: Int = 0) { }
 
-test(1)       // Ambiguous between #1 and #3
-test(1, 2)    // Ambiguous between #2 and #3
+Test(1)       // Ambiguous between #1 and #3
+Test(1, 2)    // Ambiguous between #2 and #3
 ```
 
 ## IL Emission
 
 ### Default Parameters (Strategy 1: Overloads)
 ```csharp
-// fun greet(name: String, greeting: String = "Hello")
+// func Greet(name: String, greeting: String = "Hello")
 // Generates:
-void greet(string name) => greet(name, "Hello");
-void greet(string name, string greeting) { ... }
+void Greet(string name) => Greet(name, "Hello");
+void Greet(string name, string greeting) { ... }
 ```
 
 ### Default Parameters (Strategy 2: Optional)
 ```il
-.method public static void greet(
+.method public static void Greet(
     string name,
     [opt] string greeting) cil managed
 {
@@ -190,8 +216,8 @@ void greet(string name, string greeting) { ... }
 
 ### Vararg
 ```il
-// fun sum(vararg numbers: Int)
-.method public static int32 sum(int32[] numbers) cil managed
+// func Sum(vararg numbers: Int)
+.method public static int32 Sum(int32[] numbers) cil managed
 {
     .param [1]
     .custom instance void [System.Runtime]System.ParamArrayAttribute::.ctor()
@@ -205,9 +231,9 @@ void greet(string name, string greeting) { ... }
 - [ ] Default parameters work at call sites
 - [ ] Labeled arguments allow any order
 - [ ] Mixed positional/labeled arguments work
+- [ ] Underscore label allows unlabeled calls
 - [ ] Local functions can access outer scope
 - [ ] Vararg accepts variable argument count
-- [ ] Spread operator unpacks arrays
 
 ## Test Plan
 
@@ -216,11 +242,11 @@ void greet(string name, string greeting) { ... }
 public void Overload_SelectsByArity()
 {
     var source = @"
-        fun test(): String = ""zero""
-        fun test(x: Int): String = ""one""
-        fun main() {
-            println(test())
-            println(test(1))
+        func Test(): String = ""zero""
+        func Test(x: Int): String = ""one""
+        func Main() {
+            Print(Test())
+            Print(Test(1))
         }
     ";
     var output = CompileAndRun(source);
@@ -231,24 +257,24 @@ public void Overload_SelectsByArity()
 public void DefaultParams_UsedWhenOmitted()
 {
     var source = @"
-        fun greet(name: String, greeting: String = ""Hello""): String =
-            greeting + "", "" + name
-        fun main() {
-            println(greet(""World""))
-            println(greet(""World"", ""Hi""))
+        func Greet(_ name: String, with greeting: String = ""Hello""): String =
+            ""$greeting, $name!""
+        func Main() {
+            Print(Greet(""World""))
+            Print(Greet(""World"", with: ""Hi""))
         }
     ";
     var output = CompileAndRun(source);
-    Assert.Equal("Hello, World\nHi, World\n", output);
+    Assert.Equal("Hello, World!\nHi, World!\n", output);
 }
 
 [Fact]
 public void LabeledArgs_AllowReordering()
 {
     var source = @"
-        fun format(a: Int, b: Int, c: Int): String = ""$a-$b-$c""
-        fun main() {
-            println(format(c: 3, a: 1, b: 2))
+        func Format(a: Int, b: Int, c: Int): String = ""$a-$b-$c""
+        func Main() {
+            Print(Format(c: 3, a: 1, b: 2))
         }
     ";
     var output = CompileAndRun(source);
@@ -259,12 +285,12 @@ public void LabeledArgs_AllowReordering()
 public void LocalFunction_CapturesVariable()
 {
     var source = @"
-        fun main() {
+        func Main() {
             var counter = 0
-            fun increment() { counter = counter + 1 }
-            increment()
-            increment()
-            println(counter)
+            func Increment() { counter = counter + 1 }
+            Increment()
+            Increment()
+            Print(counter)
         }
     ";
     var output = CompileAndRun(source);
@@ -275,13 +301,13 @@ public void LocalFunction_CapturesVariable()
 public void Vararg_AcceptsMultipleArgs()
 {
     var source = @"
-        fun sum(vararg nums: Int): Int {
+        func Sum(vararg nums: Int): Int {
             var total = 0
-            for (n in nums) { total = total + n }
+            for n in nums { total = total + n }
             return total
         }
-        fun main() {
-            println(sum(1, 2, 3, 4, 5))
+        func Main() {
+            Print(Sum(1, 2, 3, 4, 5))
         }
     ";
     var output = CompileAndRun(source);
@@ -292,31 +318,31 @@ public void Vararg_AcceptsMultipleArgs()
 ## Error Messages
 
 ```
-error[E0040]: Ambiguous overload for 'test'
+error[E0040]: Ambiguous overload for 'Test'
   --> src/main.silk:8:5
    |
- 8 |     test(1)
+ 8 |     Test(1)
    |     ^^^^^^^
    |
    = note: candidates:
-           fun test(x: Int)
-           fun test(x: Int, y: Int = 0)
+           func Test(x: Int)
+           func Test(x: Int, y: Int = 0)
    = help: use labeled arguments to disambiguate
 
-error[E0041]: No matching function for call test(String, Int)
+error[E0041]: No matching function for call Test(String, Int)
   --> src/main.silk:5:5
    |
- 5 |     test("hello", 42)
+ 5 |     Test("hello", 42)
    |     ^^^^^^^^^^^^^^^^^
    |
    = note: available overloads:
-           fun test(x: Int)
-           fun test(x: Int, y: Int)
+           func Test(x: Int)
+           func Test(x: Int, y: Int)
 
-error[E0042]: Unknown parameter name 'z' in function 'format'
+error[E0042]: Unknown parameter label 'z' in function 'Format'
   --> src/main.silk:3:12
    |
- 3 |     format(z: 1)
+ 3 |     Format(z: 1)
    |            ^
    |
    = help: available parameters: a, b, c
@@ -326,10 +352,10 @@ error[E0042]: Unknown parameter name 'z' in function 'format'
 
 1. Method overloading with resolution
 2. Default parameter values
-3. Labeled argument support
+3. Labeled argument support with underscore
 4. Local functions with closures
 5. Single-expression function syntax
-6. Vararg parameters with spread
+6. Vararg parameters
 
 ## Notes
 
@@ -337,3 +363,4 @@ error[E0042]: Unknown parameter name 'z' in function 'format'
 - Local functions: consider inlining simple cases
 - Closure classes: generate `<>c__DisplayClass` style
 - Vararg position: must be last, only one allowed
+- Label `_` means "no external label required"

@@ -1,8 +1,8 @@
-# Milestone 8: Inheritance & Interfaces
+# Milestone 9: Inheritance & Interfaces
 
-**Duration**: Weeks 15-16
+**Duration**: Weeks 17-18
 **Status**: Not Started
-**Dependencies**: M7 (Functions)
+**Dependencies**: M8 (Classes)
 
 ## Objectives
 
@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### Week 15: Inheritance
+### Week 17: Inheritance
 
 - [ ] Implement class inheritance
   - [ ] Parse `: SuperClass()` syntax
@@ -49,7 +49,7 @@
   - [ ] Walk inheritance chain
   - [ ] Handle shadowing
 
-### Week 16: Interfaces
+### Week 18: Interfaces
 
 - [ ] Implement interface declarations
   - [ ] Parse interface syntax
@@ -83,105 +83,115 @@
 
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // Open class for inheritance
-open class Animal(val name: String) {
-    open fun speak(): String = "..."
+open class Animal(let Name: String) {
+    open func Speak(): String = "..."
 
-    fun describe(): String = "$name says ${speak()}"
+    func Describe(): String = "$Name says ${Speak()}"
 }
 
 class Dog(name: String) : Animal(name) {
-    override fun speak(): String = "Woof!"
+    override func Speak(): String = "Woof!"
 }
 
 class Cat(name: String) : Animal(name) {
-    override fun speak(): String = "Meow!"
+    override func Speak(): String = "Meow!"
 }
 
 // Abstract class
 abstract class Shape {
-    abstract fun area(): Double
-    abstract fun perimeter(): Double
+    abstract func Area(): Double
+    abstract func Perimeter(): Double
 
-    fun describe(): String = "Area: ${area()}, Perimeter: ${perimeter()}"
+    func Describe(): String = "Area: ${Area()}, Perimeter: ${Perimeter()}"
 }
 
-class Rectangle(val width: Double, val height: Double) : Shape() {
-    override fun area() = width * height
-    override fun perimeter() = 2 * (width + height)
+class Rectangle(let Width: Double, let Height: Double) : Shape() {
+    override func Area() = Width * Height
+    override func Perimeter() = 2 * (Width + Height)
 }
 
 // Interfaces
 interface Drawable {
-    fun draw()
+    func Draw()
 
     // Default implementation
-    fun getColor(): String = "black"
+    func GetColor(): String = "black"
 }
 
 interface Clickable {
-    fun onClick()
+    func OnClick()
 }
 
-class Button(val label: String) : Drawable, Clickable {
-    override fun draw() {
-        println("Drawing button: $label")
+class Button(let Label: String) : Drawable, Clickable {
+    override func Draw() {
+        Print("Drawing button: $Label")
     }
 
-    override fun onClick() {
-        println("Button clicked: $label")
+    override func OnClick() {
+        Print("Button clicked: $Label")
     }
 }
 
 // Interface with property
 interface Named {
-    val name: String
+    let Name: String
 }
 
-class Person(override val name: String) : Named
+class Person(override let Name: String) : Named
 
 // Visibility
 open class Parent {
-    public val publicVal = 1
-    protected val protectedVal = 2
-    private val privateVal = 3
-    internal val internalVal = 4
+    public let PublicVal = 1
+    protected let ProtectedVal = 2
+    private let PrivateVal = 3
+    internal let InternalVal = 4
 
-    protected open fun protectedMethod() { }
+    protected open func ProtectedMethod() { }
 }
 
 class Child : Parent() {
-    fun test() {
-        println(publicVal)     // OK
-        println(protectedVal)  // OK - subclass
-        // println(privateVal) // Error - private
-        println(internalVal)   // OK - same module
+    func Test() {
+        Print(PublicVal)     // OK
+        Print(ProtectedVal)  // OK - subclass
+        // Print(PrivateVal) // Error - private
+        Print(InternalVal)   // OK - same module
     }
 
-    override fun protectedMethod() { } // OK
+    override func ProtectedMethod() { } // OK
 }
 
 // Super calls
 open class Base {
-    open fun greet() = "Hello from Base"
+    open func Greet() = "Hello from Base"
 }
 
 class Derived : Base() {
-    override fun greet() = super.greet() + " and Derived"
+    override func Greet() = super.Greet() + " and Derived"
 }
 
 // Diamond problem resolution
 interface A {
-    fun test(): String = "A"
+    func Test(): String = "A"
 }
 
 interface B {
-    fun test(): String = "B"
+    func Test(): String = "B"
 }
 
 class C : A, B {
-    override fun test(): String = super<A>.test() + super<B>.test()
+    override func Test(): String = super<A>.Test() + super<B>.Test()
+}
+
+func Main() {
+    let animal: Animal = Dog("Buddy")
+    Print(animal.Speak())     // "Woof!" (virtual dispatch)
+    Print(animal.Describe())  // "Buddy says Woof!"
+
+    let button = Button("Submit")
+    button.Draw()
+    button.OnClick()
 }
 ```
 
@@ -202,7 +212,7 @@ class C : A, B {
     }
 
     .method public hidebysig virtual
-        instance string speak() cil managed
+        instance string Speak() cil managed
     {
         ldstr "Woof!"
         ret
@@ -215,10 +225,10 @@ class C : A, B {
 .class interface public abstract auto ansi Drawable
 {
     .method public hidebysig newslot abstract virtual
-        instance void draw() cil managed { }
+        instance void Draw() cil managed { }
 
     .method public hidebysig newslot virtual
-        instance string getColor() cil managed
+        instance string GetColor() cil managed
     {
         ldstr "black"
         ret
@@ -228,9 +238,9 @@ class C : A, B {
 
 ### Virtual Dispatch
 ```il
-// animal.speak() - virtual call
+// animal.Speak() - virtual call
 ldloc.0                    // load animal reference
-callvirt instance string Animal::speak()
+callvirt instance string Animal::Speak()
 ```
 
 ## Modifier Rules
@@ -260,11 +270,11 @@ callvirt instance string Animal::speak()
 public void Inheritance_VirtualDispatch()
 {
     var source = @"
-        open class Animal { open fun speak() = ""..."" }
-        class Dog : Animal() { override fun speak() = ""Woof"" }
-        fun main() {
-            val animal: Animal = Dog()
-            println(animal.speak())
+        open class Animal { open func Speak() = ""..."" }
+        class Dog : Animal() { override func Speak() = ""Woof"" }
+        func Main() {
+            let animal: Animal = Dog()
+            Print(animal.Speak())
         }
     ";
     var output = CompileAndRun(source);
@@ -275,13 +285,13 @@ public void Inheritance_VirtualDispatch()
 public void Interface_Implementation()
 {
     var source = @"
-        interface Greeter { fun greet(): String }
+        interface Greeter { func Greet(): String }
         class HelloGreeter : Greeter {
-            override fun greet() = ""Hello""
+            override func Greet() = ""Hello""
         }
-        fun main() {
-            val g: Greeter = HelloGreeter()
-            println(g.greet())
+        func Main() {
+            let g: Greeter = HelloGreeter()
+            Print(g.Greet())
         }
     ";
     var output = CompileAndRun(source);
@@ -292,8 +302,8 @@ public void Interface_Implementation()
 public void Abstract_CannotInstantiate()
 {
     var source = @"
-        abstract class Shape { abstract fun area(): Int }
-        fun main() { val s = Shape() }
+        abstract class Shape { abstract func Area(): Int }
+        func Main() { let s = Shape() }
     ";
     var result = Compile(source);
     Assert.Contains(result.Diagnostics, d => d.Code == "E0050");
@@ -303,8 +313,8 @@ public void Abstract_CannotInstantiate()
 public void Override_RequiresOpenBase()
 {
     var source = @"
-        class Base { fun test() {} }
-        class Derived : Base() { override fun test() {} }
+        class Base { func Test() {} }
+        class Derived : Base() { override func Test() {} }
     ";
     var result = Compile(source);
     Assert.Contains(result.Diagnostics, d => d.Code == "E0051");
@@ -317,26 +327,26 @@ public void Override_RequiresOpenBase()
 error[E0050]: Cannot instantiate abstract class 'Shape'
   --> src/main.silk:3:10
    |
- 3 |     val s = Shape()
+ 3 |     let s = Shape()
    |             ^^^^^^^
 
-error[E0051]: Cannot override 'test': base method is not open
+error[E0051]: Cannot override 'Test': base method is not open
   --> src/main.silk:4:5
    |
- 4 |     override fun test() { }
+ 4 |     override func Test() { }
    |     ^^^^^^^^
    |
    = help: mark base method as 'open' to allow overriding
 
-error[E0052]: Method 'draw' must be marked 'override'
+error[E0052]: Method 'Draw' must be marked 'override'
   --> src/main.silk:5:5
    |
- 5 |     fun draw() { }
+ 5 |     func Draw() { }
    |     ^^^
    |
-   = help: add 'override' modifier: override fun draw()
+   = help: add 'override' modifier: override func Draw()
 
-error[E0053]: Class 'Button' must implement 'onClick' from Clickable
+error[E0053]: Class 'Button' must implement 'OnClick' from Clickable
   --> src/main.silk:2:1
    |
  2 | class Button : Drawable, Clickable { }
@@ -357,4 +367,4 @@ error[E0053]: Class 'Button' must implement 'onClick' from Clickable
 - Default: classes are `final`, methods are `final`
 - Interface default methods: consider .NET 8+ default interface methods
 - Protected: also visible in same file (Kotlin behavior)
-- Consider `sealed` modifier (used in M10 for sealed classes)
+- `sealed` modifier used in M11 for sealed classes

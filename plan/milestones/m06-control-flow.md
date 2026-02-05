@@ -2,7 +2,7 @@
 
 **Duration**: Weeks 11-12
 **Status**: Not Started
-**Dependencies**: M5 (Classes)
+**Dependencies**: M5 (Structs)
 
 ## Objectives
 
@@ -38,7 +38,7 @@
 - [ ] When with subject
   - [ ] `when (x) { ... }` syntax
   - [ ] Subject used in conditions
-  - [ ] Smart cast after type check (basic, expand in M9)
+  - [ ] Smart cast after type check (basic, expand in M10)
 
 - [ ] IL emission for conditionals
   - [ ] If: `brfalse`, `br`
@@ -53,16 +53,15 @@
   - [ ] Emit loop IL
 
 - [ ] Implement for loop
-  - [ ] Parse `for (x in collection)` syntax
+  - [ ] Parse `for x in collection` syntax
   - [ ] Bind iteration variable
   - [ ] Bind iterable expression
-  - [ ] Support ranges: `1..10`, `1 until 10`
+  - [ ] Support ranges: `1..10`, `1..<10`
 
 - [ ] Implement ranges
-  - [ ] `..` operator (inclusive)
-  - [ ] `until` / `..<` (exclusive end)
-  - [ ] `downTo` for reverse
-  - [ ] `step` for increment
+  - [ ] `...` operator (inclusive)
+  - [ ] `..<` operator (exclusive end)
+  - [ ] Ranges as compiler built-ins initially
 
 - [ ] Implement break/continue
   - [ ] Parse break/continue statements
@@ -70,28 +69,24 @@
   - [ ] Error if used outside loop
   - [ ] Emit IL jumps
 
-- [ ] Labeled loops (optional)
-  - [ ] `loop@ for (...)` syntax
-  - [ ] `break@loop`, `continue@loop`
-
 ## Supported Syntax (This Milestone)
 
-```kotlin
+```silk
 // If expression
-fun abs(x: Int): Int = if (x >= 0) x else -x
+func Abs(x: Int): Int = if x >= 0 then x else -x
 
-fun describe(x: Int): String {
-    return if (x == 0) {
+func Describe(x: Int): String {
+    return if x == 0 {
         "zero"
-    } else if (x > 0) {
+    } else if x > 0 {
         "positive"
     } else {
         "negative"
     }
 }
 
-// When expression
-fun gradeToLetter(grade: Int): String = when {
+// When expression (without subject)
+func GradeToLetter(grade: Int): String = when {
     grade >= 90 -> "A"
     grade >= 80 -> "B"
     grade >= 70 -> "C"
@@ -99,7 +94,8 @@ fun gradeToLetter(grade: Int): String = when {
     else -> "F"
 }
 
-fun describe(obj: Any): String = when (obj) {
+// When expression (with subject)
+func Describe(obj: Any): String = when obj {
     1 -> "One"
     "Hello" -> "Greeting"
     is String -> "Some string"
@@ -108,50 +104,56 @@ fun describe(obj: Any): String = when (obj) {
 }
 
 // While loop
-fun countDown(from: Int) {
+func CountDown(from: Int) {
     var n = from
-    while (n > 0) {
-        println(n)
+    while n > 0 {
+        Print(n)
         n = n - 1
     }
 }
 
 // For loop with range
-fun sumTo(n: Int): Int {
+func SumTo(n: Int): Int {
     var sum = 0
-    for (i in 1..n) {
+    for i in 1...n {
         sum = sum + i
     }
     return sum
 }
 
 // Range variations
-fun rangeExamples() {
-    for (i in 1..5) { }        // 1, 2, 3, 4, 5
-    for (i in 1 until 5) { }   // 1, 2, 3, 4
-    for (i in 5 downTo 1) { }  // 5, 4, 3, 2, 1
-    for (i in 1..10 step 2) { } // 1, 3, 5, 7, 9
+func RangeExamples() {
+    for i in 1...5 { }       // 1, 2, 3, 4, 5 (inclusive)
+    for i in 1..<5 { }       // 1, 2, 3, 4 (exclusive end)
 }
 
 // Break and continue
-fun findFirst(items: List<Int>, target: Int): Int {
+func FindFirst(items: List<Int>, target: Int): Int {
     var result = -1
-    for (i in 0 until items.size) {
-        if (items[i] == target) {
-            result = i
+    var index = 0
+    for item in items {
+        if item == target {
+            result = index
             break
         }
+        index = index + 1
     }
     return result
 }
 
-fun sumPositives(items: List<Int>): Int {
+func SumPositives(items: List<Int>): Int {
     var sum = 0
-    for (item in items) {
-        if (item < 0) continue
+    for item in items {
+        if item < 0 { continue }
         sum = sum + item
     }
     return sum
+}
+
+func Main() {
+    Print(Abs(-5))              // 5
+    Print(GradeToLetter(85))    // B
+    Print(SumTo(5))             // 15
 }
 ```
 
@@ -159,7 +161,7 @@ fun sumPositives(items: List<Int>): Int {
 
 ### If Expression
 ```il
-// if (x > 0) 1 else -1
+// if x > 0 then 1 else -1
 ldloc.0        // load x
 ldc.i4.0       // load 0
 bgt IL_TRUE    // branch if greater
@@ -173,7 +175,7 @@ IL_END:
 
 ### While Loop
 ```il
-// while (x > 0) { x = x - 1 }
+// while x > 0 { x = x - 1 }
 IL_LOOP:
 ldloc.0        // load x
 ldc.i4.0       // load 0
@@ -188,14 +190,14 @@ IL_END:
 
 ### For Loop (Range)
 ```il
-// for (i in 1..5) { println(i) }
+// for i in 1...5 { Print(i) }
 ldc.i4.1
 stloc.0        // i = 1
 IL_LOOP:
 ldloc.0        // load i
 ldc.i4.5       // load 5
 bgt IL_END     // if i > 5, exit
-ldloc.0        // load i for println
+ldloc.0        // load i for Print
 call void System.Console::WriteLine(int32)
 ldloc.0        // load i
 ldc.i4.1       // load 1
@@ -209,11 +211,11 @@ IL_END:
 
 | Expression | Type |
 |------------|------|
-| `if (c) a else b` | Common supertype of a and b |
-| `if (c) a` (no else) | Unit |
+| `if c then a else b` | Common supertype of a and b |
+| `if c then a` (no else) | Unit |
 | `when { ... }` | Common supertype of all branches |
-| `while (c) body` | Unit |
-| `for (x in r) body` | Unit |
+| `while c { body }` | Unit |
+| `for x in r { body }` | Unit |
 
 ## Acceptance Criteria
 
@@ -232,9 +234,9 @@ IL_END:
 public void If_Expression_ReturnsValue()
 {
     var source = @"
-        fun main() {
-            val x = if (true) 1 else 2
-            println(x)
+        func Main() {
+            let x = if true then 1 else 2
+            Print(x)
         }
     ";
     var output = CompileAndRun(source);
@@ -245,15 +247,15 @@ public void If_Expression_ReturnsValue()
 public void When_Expression_MatchesCorrectBranch()
 {
     var source = @"
-        fun describe(x: Int): String = when {
+        func Describe(x: Int): String = when {
             x < 0 -> ""negative""
             x == 0 -> ""zero""
             else -> ""positive""
         }
-        fun main() {
-            println(describe(-5))
-            println(describe(0))
-            println(describe(10))
+        func Main() {
+            Print(Describe(-5))
+            Print(Describe(0))
+            Print(Describe(10))
         }
     ";
     var output = CompileAndRun(source);
@@ -264,12 +266,12 @@ public void When_Expression_MatchesCorrectBranch()
 public void For_Range_Iterates()
 {
     var source = @"
-        fun main() {
+        func Main() {
             var sum = 0
-            for (i in 1..5) {
+            for i in 1...5 {
                 sum = sum + i
             }
-            println(sum)  // 1+2+3+4+5 = 15
+            Print(sum)  // 1+2+3+4+5 = 15
         }
     ";
     var output = CompileAndRun(source);
@@ -280,10 +282,10 @@ public void For_Range_Iterates()
 public void While_Loop_Executes()
 {
     var source = @"
-        fun main() {
+        func Main() {
             var x = 3
-            while (x > 0) {
-                println(x)
+            while x > 0 {
+                Print(x)
                 x = x - 1
             }
         }
@@ -296,10 +298,10 @@ public void While_Loop_Executes()
 public void Break_ExitsLoop()
 {
     var source = @"
-        fun main() {
-            for (i in 1..10) {
-                if (i == 4) break
-                println(i)
+        func Main() {
+            for i in 1...10 {
+                if i == 4 { break }
+                Print(i)
             }
         }
     ";
@@ -314,7 +316,7 @@ public void Break_ExitsLoop()
 error[E0030]: 'when' expression must be exhaustive
   --> src/main.silk:2:5
    |
- 2 |     when (x) {
+ 2 |     when x {
    |     ^^^^
    |
    = help: add an 'else' branch or cover all cases
@@ -322,10 +324,10 @@ error[E0030]: 'when' expression must be exhaustive
 error[E0031]: 'if' used as expression requires 'else' branch
   --> src/main.silk:3:10
    |
- 3 |     val x = if (cond) 1
-   |             ^^^^^^^^^^^
+ 3 |     let x = if cond then 1
+   |             ^^^^^^^^^^^^^^
    |
-   = help: add 'else' with a value: if (cond) 1 else 0
+   = help: add 'else' with a value: if cond then 1 else 0
 
 error[E0032]: 'break' is not allowed outside a loop
   --> src/main.silk:5:5
@@ -347,5 +349,5 @@ error[E0032]: 'break' is not allowed outside a loop
 
 - If used as statement (no value needed) → emit pop if needed
 - When may compile to switch IL for dense int cases
-- Range expressions need `IntRange` type (or inline expansion)
-- Consider `IntProgression` for step/downTo
+- Range expressions use `...` (inclusive) and `..<` (exclusive) operators
+- Consider `IntRange` type for range representation

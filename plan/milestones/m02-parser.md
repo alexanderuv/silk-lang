@@ -25,18 +25,18 @@
   - [ ] `IdentifierExpression`
   - [ ] `BinaryExpression` (a + b, a && b, etc.)
   - [ ] `UnaryExpression` (!a, -a, ++a, a!!)
-  - [ ] `CallExpression` (foo(a, b))
+  - [ ] `CallExpression` (Foo(a, b))
   - [ ] `MemberAccessExpression` (a.b)
   - [ ] `SafeCallExpression` (a?.b)
   - [ ] `IndexExpression` (a[i])
   - [ ] `IfExpression` (if ... else)
   - [ ] `WhenExpression` (when { ... })
   - [ ] `LambdaExpression` ({ x -> x + 1 })
-  - [ ] `ThisExpression`
+  - [ ] `SelfExpression`
   - [ ] `SuperExpression`
   - [ ] `AsExpression` (a as Type)
   - [ ] `IsExpression` (a is Type)
-  - [ ] `ElvisExpression` (a ?: b)
+  - [ ] `ElvisExpression` (a ?? b)
   - [ ] `StringTemplateExpression`
   - [ ] `ObjectCreationExpression` (Type(args))
   - [ ] `ParenthesizedExpression`
@@ -49,19 +49,19 @@
   - [ ] `ForStatement`
   - [ ] `BreakStatement`
   - [ ] `ContinueStatement`
-  - [ ] `ValDeclarationStatement`
+  - [ ] `LetDeclarationStatement`
   - [ ] `VarDeclarationStatement`
   - [ ] `AssignmentStatement`
 
 - [ ] Define declaration nodes
   - [ ] `FunctionDeclaration`
   - [ ] `ClassDeclaration`
+  - [ ] `StructDeclaration`
   - [ ] `InterfaceDeclaration`
   - [ ] `ObjectDeclaration`
   - [ ] `PropertyDeclaration`
   - [ ] `ParameterDeclaration`
   - [ ] `TypeParameterDeclaration`
-  - [ ] `CompanionObjectDeclaration`
   - [ ] `InitBlockDeclaration`
   - [ ] `ConstructorDeclaration`
 
@@ -72,9 +72,9 @@
   - [ ] `GenericType`
 
 - [ ] Define compilation unit
-  - [ ] `CompilationUnit` (package, imports, declarations)
+  - [ ] `CompilationUnit` (namespace, imports, declarations)
   - [ ] `ImportDirective`
-  - [ ] `PackageDirective`
+  - [ ] `NamespaceDirective`
 
 ### Week 4: Parser Implementation
 
@@ -99,7 +99,7 @@
 - [ ] Implement declaration parser
   - [ ] Modifier parsing (public, private, etc.)
   - [ ] Function parsing
-  - [ ] Class parsing
+  - [ ] Class/struct parsing
   - [ ] Interface parsing
   - [ ] Property parsing
 
@@ -129,37 +129,43 @@
 | 12 | `as` `as?` | Left |
 | 11 | `*` `/` `%` | Left |
 | 10 | `+` `-` | Left |
-| 9 | `..` `..<` | Left |
+| 9 | `...` `..<` | Left |
 | 8 | `in` `!in` | Left |
 | 7 | `is` `!is` | Left |
 | 6 | `<` `>` `<=` `>=` | Left |
 | 5 | `==` `!=` `===` `!==` | Left |
 | 4 | `&&` | Left |
 | 3 | `\|\|` | Left |
-| 2 | `?:` | Right |
+| 2 | `??` | Right |
 | 1 | `=` `+=` `-=` etc. | Right |
 
 ## Grammar Snippets
 
 ```ebnf
-compilationUnit = packageDirective? importDirective* declaration*
+compilationUnit = namespaceDirective? importDirective* declaration*
 
 declaration = functionDeclaration
             | classDeclaration
+            | structDeclaration
             | interfaceDeclaration
             | objectDeclaration
             | propertyDeclaration
 
-functionDeclaration = modifiers "fun" typeParameters? identifier
+functionDeclaration = modifiers "func" typeParameters? identifier
                      "(" parameters ")" (":" type)? functionBody?
 
 classDeclaration = modifiers "class" identifier typeParameters?
                    primaryConstructor? (":" delegationSpecifiers)?
                    classBody?
 
+structDeclaration = modifiers "struct" identifier typeParameters?
+                    primaryConstructor? structBody?
+
 expression = assignment
 
-assignment = disjunction (assignmentOp disjunction)*
+assignment = elvis (assignmentOp elvis)*
+
+elvis = disjunction ("??" disjunction)*
 
 disjunction = conjunction ("||" conjunction)*
 
@@ -171,8 +177,8 @@ conjunction = equality ("&&" equality)*
 ## Acceptance Criteria
 
 - [ ] All expression types parse correctly
-- [ ] Operator precedence matches Kotlin
-- [ ] Class/interface/function declarations parse
+- [ ] Operator precedence matches Silk spec
+- [ ] Class/struct/interface/function declarations parse
 - [ ] Trailing lambda syntax works
 - [ ] String interpolation parses into template expression
 - [ ] Parse errors have meaningful messages
@@ -196,17 +202,27 @@ public void Parser_Precedence_MultiplicationBeforeAddition()
 [Fact]
 public void Parser_TrailingLambda_CallWithLambdaArg()
 {
-    var ast = Parse("list.map { it * 2 }");
-    // Should parse as: Call(MemberAccess(list, map), [Lambda])
+    var ast = Parse("list.Map { it * 2 }");
+    // Should parse as: Call(MemberAccess(list, Map), [Lambda])
 }
 
 [Fact]
-public void Parser_Class_WithPrimaryConstructor()
+public void Parser_Struct_WithPrimaryConstructor()
 {
-    var ast = Parse("class Person(val name: String, var age: Int)");
-    var cls = Assert.IsType<ClassDeclaration>(ast);
-    Assert.Equal("Person", cls.Name);
-    Assert.Equal(2, cls.PrimaryConstructor.Parameters.Count);
+    var ast = Parse("struct Point(let X: Int, let Y: Int)");
+    var str = Assert.IsType<StructDeclaration>(ast);
+    Assert.Equal("Point", str.Name);
+    Assert.Equal(2, str.PrimaryConstructor.Parameters.Count);
+}
+
+[Fact]
+public void Parser_Function_WithUnderscoreLabel()
+{
+    var ast = Parse("func Greet(_ name: String, with greeting: String) {}");
+    var func = Assert.IsType<FunctionDeclaration>(ast);
+    Assert.Equal("Greet", func.Name);
+    Assert.Equal("_", func.Parameters[0].Label);
+    Assert.Equal("with", func.Parameters[1].Label);
 }
 ```
 
@@ -223,3 +239,4 @@ public void Parser_Class_WithPrimaryConstructor()
 - Keep syntax nodes immutable
 - Store parent references for navigation (optional, can compute)
 - Error recovery: skip to next statement/declaration boundary
+- `self` is used instead of `this` in Silk
