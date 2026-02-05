@@ -15,8 +15,8 @@ public enum Precedence
     Comparison = 60,      // < > <= >= (left-associative)
     TypeCheck = 70,       // is !is (left-associative)
     Containment = 80,     // in !in (left-associative)
-    Range = 90,           // ... ..< (left-associative)
-    Additive = 100,       // + - (left-associative)
+    Additive = 90,        // + - (left-associative)
+    Range = 100,          // ... ..< (left-associative) - binds tighter than additive in Silk
     Multiplicative = 110, // * / % (left-associative)
     TypeCast = 120,       // as as? (left-associative)
     Prefix = 130,         // + - ! ++ -- (right-associative)

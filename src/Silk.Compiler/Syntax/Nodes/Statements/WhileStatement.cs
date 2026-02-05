@@ -5,27 +5,23 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
-/// Represents a while loop statement.
+/// Represents a while loop statement (while condition { ... }).
 /// </summary>
-public sealed class WhileStatement : Statement
+public sealed class WhileStatement : Expression
 {
-    public WhileStatement(Token? label, Token? atToken, Token whileKeyword, Token openParen, Expression condition, Token closeParen, Block body)
+    public WhileStatement(Token? label, Token? atToken, Token whileKeyword, Expression condition, Block body)
     {
         Label = label;
         AtToken = atToken;
         WhileKeyword = whileKeyword;
-        OpenParen = openParen;
         Condition = condition;
-        CloseParen = closeParen;
         Body = body;
     }
 
     public Token? Label { get; }
     public Token? AtToken { get; }
     public Token WhileKeyword { get; }
-    public Token OpenParen { get; }
     public Expression Condition { get; }
-    public Token CloseParen { get; }
     public Block Body { get; }
 
     public override TextSpan Span

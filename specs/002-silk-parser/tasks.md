@@ -161,24 +161,24 @@
 
 ### Implementation for User Story 1 (TDD Phase 3 - Make tests pass)
 
-- [ ] T093 [US1] Implement Pratt parser core loop (ParseExpression with minPrecedence) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T094 [US1] Implement precedence lookup table in src/Silk.Compiler/Syntax/Internal/PrecedenceTable.cs
-- [ ] T095 [US1] Implement ParsePrefixExpression (literals, identifiers, unary, grouping) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T096 [US1] Implement ParseInfixExpression (binary operators, member access, calls, index) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T097 [US1] Implement multi-character operator combination (==, !=, &&, ||, ++, --, etc.) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T098 [US1] Implement literal parsing (int, long, float, double, char, string, bool, null) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T099 [US1] Implement identifier expression parsing in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T100 [US1] Implement binary expression parsing with correct associativity in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T101 [US1] Implement unary expression parsing (prefix and postfix) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T102 [US1] Implement parenthesized expression parsing in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T103 [US1] Implement assignment expression parsing in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T104 [US1] Implement call expression parsing with arguments in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T105 [US1] Implement member access parsing (. and ?.) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T106 [US1] Implement index expression parsing in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T107 [US1] Implement range expression parsing (..., ..<) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T108 [US1] Implement type check expressions (is, !is, as, as?) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T109 [US1] Implement containment expressions (in, !in) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T110 [US1] Implement elvis operator (?:) parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T093 [US1] Implement Pratt parser core loop (ParseExpression with minPrecedence) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T094 [US1] Implement precedence lookup table in src/Silk.Compiler/Syntax/Internal/PrecedenceTable.cs
+- [X] T095 [US1] Implement ParsePrefixExpression (literals, identifiers, unary, grouping) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T096 [US1] Implement ParseInfixExpression (binary operators, member access, calls, index) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T097 [US1] Implement multi-character operator combination (==, !=, &&, ||, ++, --, etc.) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T098 [US1] Implement literal parsing (int, long, float, double, char, string, bool, null) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T099 [US1] Implement identifier expression parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T100 [US1] Implement binary expression parsing with correct associativity in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T101 [US1] Implement unary expression parsing (prefix and postfix) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T102 [US1] Implement parenthesized expression parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T103 [US1] Implement assignment expression parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T104 [US1] Implement call expression parsing with arguments in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T105 [US1] Implement member access parsing (. and ?.) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T106 [US1] Implement index expression parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T107 [US1] Implement range expression parsing (..., ..<) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T108 [US1] Implement type check expressions (is, !is, as, as?) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T109 [US1] Implement containment expressions (in, !in) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T110 [US1] Implement elvis operator (?:) parsing in src/Silk.Compiler/Syntax/Parser.cs
 
 **Checkpoint**: User Story 1 complete - all expression tests passing, precedence verified
 
@@ -192,26 +192,26 @@
 
 ### Tests for User Story 2 (TDD Phase 2 - Must FAIL initially)
 
-- [ ] T111 [P] [US2] Write simple function declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T112 [P] [US2] Write parameter label tests (_, label name:) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T113 [P] [US2] Write default parameter value tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T114 [P] [US2] Write generic function tests (type parameters) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T115 [P] [US2] Write function body tests (block and expression body) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T116 [P] [US2] Write type constraint tests (where clause) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T117 [P] [US2] Write function modifier tests (public, private, override, etc.) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T118 [P] [US2] Write function type parameter tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserTypeTests.cs
+- [X] T111 [P] [US2] Write simple function declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T112 [P] [US2] Write parameter label tests (_, label name:) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T113 [P] [US2] Write default parameter value tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T114 [P] [US2] Write generic function tests (type parameters) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T115 [P] [US2] Write function body tests (block and expression body) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T116 [P] [US2] Write type constraint tests (where clause) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T117 [P] [US2] Write function modifier tests (public, private, override, etc.) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T118 [P] [US2] Write function type parameter tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserTypeTests.cs
 
 ### Implementation for User Story 2 (TDD Phase 3 - Make tests pass)
 
-- [ ] T119 [US2] Implement type syntax parsing (simple, nullable, qualified) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T120 [US2] Implement function type syntax parsing in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T121 [US2] Implement ParseParameter with labels and default values in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T122 [US2] Implement ParseTypeParameter with variance modifiers in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T123 [US2] Implement ParseTypeConstraints (where clause) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T124 [US2] Implement ParseModifiers in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T125 [US2] Implement ParseFunctionDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T126 [US2] Implement ParseFunctionBody (block and expression) in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T127 [US2] Implement generic disambiguation (< as type args vs comparison) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T119 [US2] Implement type syntax parsing (simple, nullable, qualified) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T120 [US2] Implement function type syntax parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T121 [US2] Implement ParseParameter with labels and default values in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T122 [US2] Implement ParseTypeParameter with variance modifiers in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T123 [US2] Implement ParseTypeConstraints (where clause) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T124 [US2] Implement ParseModifiers in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T125 [US2] Implement ParseFunctionDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T126 [US2] Implement ParseFunctionBody (block and expression) in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T127 [US2] Implement generic disambiguation (< as type args vs comparison) in src/Silk.Compiler/Syntax/Parser.cs
 
 **Checkpoint**: User Story 2 complete - function declarations parse correctly
 
@@ -225,32 +225,32 @@
 
 ### Tests for User Story 3 (TDD Phase 2 - Must FAIL initially)
 
-- [ ] T128 [P] [US3] Write class declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T129 [P] [US3] Write struct declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T130 [P] [US3] Write primary constructor tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T131 [P] [US3] Write inheritance/delegation tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T132 [P] [US3] Write interface declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T133 [P] [US3] Write object declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T134 [P] [US3] Write extension declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T135 [P] [US3] Write enum declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T136 [P] [US3] Write property declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
-- [ ] T137 [P] [US3] Write local struct tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T128 [P] [US3] Write class declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T129 [P] [US3] Write struct declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T130 [P] [US3] Write primary constructor tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T131 [P] [US3] Write inheritance/delegation tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T132 [P] [US3] Write interface declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T133 [P] [US3] Write object declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T134 [P] [US3] Write extension declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T135 [P] [US3] Write enum declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T136 [P] [US3] Write property declaration tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
+- [X] T137 [P] [US3] Write local struct tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserDeclarationTests.cs
 
 ### Implementation for User Story 3 (TDD Phase 3 - Make tests pass)
 
-- [ ] T138 [US3] Implement ParsePrimaryConstructor in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T139 [US3] Implement ParseDelegationSpecifiers in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T140 [US3] Implement ParseClassDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T141 [US3] Implement ParseStructDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T142 [US3] Implement ParseInterfaceDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T143 [US3] Implement ParseObjectDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T144 [US3] Implement ParseExtensionDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T145 [US3] Implement ParseEnumDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T146 [US3] Implement ParsePropertyDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T147 [US3] Implement ParseSubscriptDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T148 [US3] Implement ParseInitializerDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T149 [US3] Implement ParseDeinitializerDeclaration in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T150 [US3] Implement class/struct body parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T138 [US3] Implement ParsePrimaryConstructor in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T139 [US3] Implement ParseDelegationSpecifiers in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T140 [US3] Implement ParseClassDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T141 [US3] Implement ParseStructDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T142 [US3] Implement ParseInterfaceDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T143 [US3] Implement ParseObjectDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T144 [US3] Implement ParseExtensionDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T145 [US3] Implement ParseEnumDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T146 [US3] Implement ParsePropertyDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T147 [US3] Implement ParseSubscriptDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T148 [US3] Implement ParseInitializerDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T149 [US3] Implement ParseDeinitializerDeclaration in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T150 [US3] Implement class/struct body parsing in src/Silk.Compiler/Syntax/Parser.cs
 
 **Checkpoint**: User Story 3 complete - all type declarations parse correctly
 
@@ -264,37 +264,37 @@
 
 ### Tests for User Story 4 (TDD Phase 2 - Must FAIL initially)
 
-- [ ] T151 [P] [US4] Write if expression tests (single, else, else if) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
-- [ ] T152 [P] [US4] Write when expression tests (with subject, without subject) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
-- [ ] T153 [P] [US4] Write when entry tests (conditions, else, multiple conditions) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
-- [ ] T154 [P] [US4] Write for loop tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserStatementTests.cs
-- [ ] T155 [P] [US4] Write while loop tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserStatementTests.cs
-- [ ] T156 [P] [US4] Write do-while loop tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserStatementTests.cs
-- [ ] T157 [P] [US4] Write labeled control flow tests (outer@, break@outer) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
-- [ ] T158 [P] [US4] Write jump expression tests (return, break, continue, throw) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
-- [ ] T159 [P] [US4] Write try/catch/finally expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
-- [ ] T160 [P] [US4] Write lambda expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
-- [ ] T161 [P] [US4] Write trailing lambda tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T151 [P] [US4] Write if expression tests (single, else, else if) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
+- [X] T152 [P] [US4] Write when expression tests (with subject, without subject) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
+- [X] T153 [P] [US4] Write when entry tests (conditions, else, multiple conditions) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
+- [X] T154 [P] [US4] Write for loop tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserStatementTests.cs
+- [X] T155 [P] [US4] Write while loop tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserStatementTests.cs
+- [X] T156 [P] [US4] Write do-while loop tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserStatementTests.cs
+- [X] T157 [P] [US4] Write labeled control flow tests (outer@, break@outer) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
+- [X] T158 [P] [US4] Write jump expression tests (return, break, continue, throw) in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
+- [X] T159 [P] [US4] Write try/catch/finally expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserControlFlowTests.cs
+- [X] T160 [P] [US4] Write lambda expression tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
+- [X] T161 [P] [US4] Write trailing lambda tests in tests/Silk.Compiler.Tests/Syntax/Parser/ParserExpressionTests.cs
 
 ### Implementation for User Story 4 (TDD Phase 3 - Make tests pass)
 
-- [ ] T162 [US4] Implement ParseIfExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T163 [US4] Implement ParseWhenExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T164 [US4] Implement ParseWhenEntry and ParseWhenCondition in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T165 [US4] Implement ParseForStatement in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T166 [US4] Implement ParseWhileStatement in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T167 [US4] Implement ParseDoWhileStatement in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T168 [US4] Implement label parsing for loops and jumps in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T169 [US4] Implement ParseReturnExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T170 [US4] Implement ParseBreakExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T171 [US4] Implement ParseContinueExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T172 [US4] Implement ParseThrowExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T173 [US4] Implement ParseTryExpression with catch/finally in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T174 [US4] Implement ParseLambdaExpression in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T175 [US4] Implement trailing lambda parsing in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T176 [US4] Implement block/lambda disambiguation in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T177 [US4] Implement ParseBlock in src/Silk.Compiler/Syntax/Parser.cs
-- [ ] T178 [US4] Implement ParseStatement in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T162 [US4] Implement ParseIfExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T163 [US4] Implement ParseWhenExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T164 [US4] Implement ParseWhenEntry and ParseWhenCondition in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T165 [US4] Implement ParseForStatement in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T166 [US4] Implement ParseWhileStatement in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T167 [US4] Implement ParseDoWhileStatement in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T168 [US4] Implement label parsing for loops and jumps in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T169 [US4] Implement ParseReturnExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T170 [US4] Implement ParseBreakExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T171 [US4] Implement ParseContinueExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T172 [US4] Implement ParseThrowExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T173 [US4] Implement ParseTryExpression with catch/finally in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T174 [US4] Implement ParseLambdaExpression in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T175 [US4] Implement trailing lambda parsing in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T176 [US4] Implement block/lambda disambiguation in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T177 [US4] Implement ParseBlock in src/Silk.Compiler/Syntax/Parser.cs
+- [X] T178 [US4] Implement ParseStatement in src/Silk.Compiler/Syntax/Parser.cs
 
 **Checkpoint**: User Story 4 complete - all control flow constructs parse correctly
 

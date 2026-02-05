@@ -1,0 +1,355 @@
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
+using Xunit;
+
+namespace Silk.Compiler.Tests.Syntax.Parser;
+
+/// <summary>
+/// Round-trip tests: parse source -> pretty print -> parse again -> verify equivalent AST.
+/// Tests T179-T181 for User Story 5.
+/// </summary>
+public class ParserRoundTripTests
+{
+    private static Expression ParseExpression(string source)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        return parser.ParseExpression();
+    }
+
+    private static CompilationUnit Parse(string source)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        return parser.Parse();
+    }
+
+    private static FunctionDeclaration ParseFunction(string source)
+    {
+        var unit = Parse(source);
+        Assert.Single(unit.Declarations);
+        return Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+    }
+
+    private static ClassDeclaration ParseClass(string source)
+    {
+        var unit = Parse(source);
+        Assert.Single(unit.Declarations);
+        return Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+    }
+
+    private static StructDeclaration ParseStruct(string source)
+    {
+        var unit = Parse(source);
+        Assert.Single(unit.Declarations);
+        return Assert.IsType<StructDeclaration>(unit.Declarations[0]);
+    }
+
+    private static void AssertRoundTrip(string source)
+    {
+        var original = ParseExpression(source);
+        var printed = Silk.Compiler.Syntax.PrettyPrinter.Print(original);
+        var reparsed = ParseExpression(printed);
+
+        // Both ASTs should have the same structure
+        AssertNodesEquivalent(original, reparsed);
+    }
+
+    private static void AssertFunctionRoundTrip(string source)
+    {
+        var original = ParseFunction(source);
+        var printed = Silk.Compiler.Syntax.PrettyPrinter.Print(original);
+        var reparsed = ParseFunction(printed);
+
+        AssertNodesEquivalent(original, reparsed);
+    }
+
+    private static void AssertNodesEquivalent(SyntaxNode left, SyntaxNode right)
+    {
+        Assert.Equal(left.GetType(), right.GetType());
+
+        var leftChildren = left.Children.ToList();
+        var rightChildren = right.Children.ToList();
+        Assert.Equal(leftChildren.Count, rightChildren.Count);
+
+        for (int i = 0; i < leftChildren.Count; i++)
+        {
+            AssertNodesEquivalent(leftChildren[i], rightChildren[i]);
+        }
+    }
+
+    // ========== T179: Expression Round-Trip Tests ==========
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("42")]
+    [InlineData("3.14")]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("null")]
+    [InlineData("\"hello\"")]
+    [InlineData("'c'")]
+    public void RoundTrip_Literals(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("foo")]
+    [InlineData("_bar")]
+    public void RoundTrip_Identifiers(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("1 + 2")]
+    [InlineData("a - b")]
+    [InlineData("x * y")]
+    [InlineData("a / b")]
+    [InlineData("n % 2")]
+    public void RoundTrip_BinaryArithmetic(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("a == b")]
+    [InlineData("x != y")]
+    [InlineData("a < b")]
+    [InlineData("a <= b")]
+    [InlineData("a > b")]
+    [InlineData("a >= b")]
+    public void RoundTrip_BinaryComparison(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("a && b")]
+    [InlineData("x || y")]
+    public void RoundTrip_BinaryLogical(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("-x")]
+    [InlineData("+x")]
+    [InlineData("!b")]
+    [InlineData("++i")]
+    [InlineData("--i")]
+    public void RoundTrip_UnaryPrefix(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("i++")]
+    [InlineData("i--")]
+    [InlineData("x!!")]
+    public void RoundTrip_UnaryPostfix(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("(x)")]
+    [InlineData("(a + b)")]
+    [InlineData("((x))")]
+    public void RoundTrip_Parenthesized(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("1 + 2 * 3")]
+    [InlineData("(1 + 2) * 3")]
+    [InlineData("a + b + c")]
+    [InlineData("a * b + c * d")]
+    public void RoundTrip_PrecedencePreserved(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("a = b")]
+    [InlineData("x += 1")]
+    [InlineData("y -= 2")]
+    [InlineData("z *= 3")]
+    [InlineData("w /= 4")]
+    [InlineData("n %= 5")]
+    public void RoundTrip_Assignment(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("a.b")]
+    [InlineData("a.b.c")]
+    [InlineData("obj?.prop")]
+    [InlineData("a?.b?.c")]
+    public void RoundTrip_MemberAccess(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("f()")]
+    [InlineData("f(a)")]
+    [InlineData("f(a, b)")]
+    [InlineData("f(a, b, c)")]
+    [InlineData("obj.method()")]
+    [InlineData("f(label: value)")]
+    public void RoundTrip_Call(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("a[0]")]
+    [InlineData("arr[i]")]
+    [InlineData("matrix[i][j]")]
+    public void RoundTrip_Index(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("1...10")]
+    [InlineData("0..<n")]
+    public void RoundTrip_Range(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("x is Int")]
+    [InlineData("x !is String")]
+    [InlineData("x as Int")]
+    [InlineData("x as? Int")]
+    public void RoundTrip_TypeCheck(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("x in list")]
+    [InlineData("x !in set")]
+    public void RoundTrip_Containment(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("a ?: b")]
+    public void RoundTrip_Elvis(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    // ========== T180: Declaration Round-Trip Tests ==========
+
+    [Fact]
+    public void RoundTrip_SimpleFunction()
+    {
+        AssertFunctionRoundTrip("func Foo() {}");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithReturnType()
+    {
+        AssertFunctionRoundTrip("func Foo(): Int { return 42 }");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithParameters()
+    {
+        AssertFunctionRoundTrip("func Add(a: Int, b: Int): Int = a + b");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithDefaultValue()
+    {
+        AssertFunctionRoundTrip("func Greet(name: String = \"World\"): String = name");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithTypeParameters()
+    {
+        AssertFunctionRoundTrip("func Identity<T>(x: T): T = x");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithConstraints()
+    {
+        AssertFunctionRoundTrip("func Max<T>(a: T, b: T): T where T: Comparable = if a > b { a } else { b }");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithModifiers()
+    {
+        AssertFunctionRoundTrip("public func Foo() {}");
+    }
+
+    [Fact]
+    public void RoundTrip_FunctionWithLabeledParameter()
+    {
+        AssertFunctionRoundTrip("func Greet(_ name: String) {}");
+    }
+
+    // ========== T181: Control Flow Round-Trip Tests ==========
+
+    [Theory]
+    [InlineData("if true { 1 }")]
+    [InlineData("if x > 0 { x } else { -x }")]
+    [InlineData("if a { 1 } else if b { 2 } else { 3 }")]
+    public void RoundTrip_IfExpression(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("when { else -> 0 }")]
+    [InlineData("when x { 1 -> \"one\"; else -> \"other\" }")]
+    public void RoundTrip_WhenExpression(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("try { x } catch { 0 }")]
+    [InlineData("try { x } catch (e: Exception) { 0 }")]
+    [InlineData("try { x } finally { cleanup() }")]
+    [InlineData("try { x } catch { 0 } finally { cleanup() }")]
+    public void RoundTrip_TryExpression(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("{ x -> x }")]
+    [InlineData("{ x, y -> x + y }")]
+    [InlineData("{ x: Int -> x * 2 }")]
+    public void RoundTrip_Lambda(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
+    [Theory]
+    [InlineData("return")]
+    [InlineData("return x")]
+    [InlineData("break")]
+    [InlineData("continue")]
+    [InlineData("throw e")]
+    public void RoundTrip_JumpExpressions(string source)
+    {
+        AssertRoundTrip(source);
+    }
+}

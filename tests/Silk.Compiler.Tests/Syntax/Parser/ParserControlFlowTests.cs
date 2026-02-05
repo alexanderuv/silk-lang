@@ -1,0 +1,449 @@
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Tests.Syntax.Parser;
+
+/// <summary>
+/// Tests for control flow expression and statement parsing.
+/// Tasks: T151-T159
+/// </summary>
+public class ParserControlFlowTests
+{
+    private static Expression ParseExpression(string source)
+    {
+        var sourceText = SourceText.From(source);
+        var lexer = new Silk.Compiler.Lexer.Lexer(sourceText);
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        return parser.ParseExpression();
+    }
+
+    #region T151: If Expression Tests
+
+    [Fact]
+    public void Parse_SimpleIfExpression()
+    {
+        var expr = ParseExpression("if a { b }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        Assert.IsType<IdentifierExpression>(ifExpr.Condition);
+        Assert.NotNull(ifExpr.ThenBranch);
+        Assert.Null(ifExpr.ElseKeyword);
+        Assert.Null(ifExpr.ElseBranch);
+    }
+
+    [Fact]
+    public void Parse_IfElseExpression()
+    {
+        var expr = ParseExpression("if a { b } else { c }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        Assert.IsType<IdentifierExpression>(ifExpr.Condition);
+        Assert.NotNull(ifExpr.ThenBranch);
+        Assert.NotNull(ifExpr.ElseKeyword);
+        Assert.NotNull(ifExpr.ElseBranch);
+    }
+
+    [Fact]
+    public void Parse_IfElseIfExpression()
+    {
+        var expr = ParseExpression("if a { b } else if c { d } else { e }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        Assert.NotNull(ifExpr.ThenBranch);
+        Assert.NotNull(ifExpr.ElseBranch);
+
+        // else branch should be another if expression
+        var elseIf = Assert.IsType<IfExpression>(ifExpr.ElseBranch);
+        Assert.IsType<IdentifierExpression>(elseIf.Condition);
+        Assert.NotNull(elseIf.ElseBranch);
+    }
+
+    [Fact]
+    public void Parse_IfWithComparisonCondition()
+    {
+        var expr = ParseExpression("if a > b { c }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        var condition = Assert.IsType<BinaryExpression>(ifExpr.Condition);
+        Assert.Equal(BinaryOperatorKind.GreaterThan, condition.Operator.Kind);
+    }
+
+    [Fact]
+    public void Parse_IfWithLogicalCondition()
+    {
+        var expr = ParseExpression("if a && b { c }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        var condition = Assert.IsType<BinaryExpression>(ifExpr.Condition);
+        Assert.Equal(BinaryOperatorKind.And, condition.Operator.Kind);
+    }
+
+    [Fact]
+    public void Parse_IfWithExpressionBody()
+    {
+        var expr = ParseExpression("if a { 1 + 2 }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        Assert.NotNull(ifExpr.ThenBranch);
+    }
+
+    [Fact]
+    public void Parse_NestedIfExpressions()
+    {
+        var expr = ParseExpression("if a { if b { c } }");
+
+        var outer = Assert.IsType<IfExpression>(expr);
+        Assert.NotNull(outer.ThenBranch);
+    }
+
+    #endregion
+
+    #region T152: When Expression Tests
+
+    [Fact]
+    public void Parse_WhenExpressionWithSubject()
+    {
+        var expr = ParseExpression("when x { 1 -> a; 2 -> b }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.NotNull(whenExpr.Subject);
+        Assert.Equal(2, whenExpr.Entries.Length);
+    }
+
+    [Fact]
+    public void Parse_WhenExpressionWithoutSubject()
+    {
+        var expr = ParseExpression("when { a > 0 -> x; a < 0 -> y }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Null(whenExpr.Subject);
+        Assert.Equal(2, whenExpr.Entries.Length);
+    }
+
+    [Fact]
+    public void Parse_WhenExpressionWithElse()
+    {
+        var expr = ParseExpression("when x { 1 -> a; else -> b }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Equal(2, whenExpr.Entries.Length);
+        Assert.True(whenExpr.Entries[^1].IsElse);
+    }
+
+    [Fact]
+    public void Parse_WhenExpressionWithBlockBody()
+    {
+        var expr = ParseExpression("when x { 1 -> { a }; 2 -> { b } }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Equal(2, whenExpr.Entries.Length);
+    }
+
+    [Fact]
+    public void Parse_WhenExpressionWithSemicolonSeparators()
+    {
+        // Semicolons separate branches, not commas
+        var expr = ParseExpression("when x { 1 -> a; 2 -> b; 3 -> c }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Equal(3, whenExpr.Entries.Length);
+    }
+
+    [Fact]
+    public void Parse_WhenExpressionArrowNotConfusedWithSubtraction()
+    {
+        // Verify that 1 -> a parses as condition 1 with body a,
+        // not as condition (1 - something)
+        var expr = ParseExpression("when { 1 -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Single(whenExpr.Entries);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<ExpressionWhenCondition>(entry.Conditions[0]);
+        // Key assertion: the condition is a literal 1, NOT a binary expression (1 - ...)
+        Assert.IsType<LiteralExpression>(condition.Expression);
+    }
+
+    [Fact]
+    public void Parse_WhenExpressionWithSubtractionInCondition()
+    {
+        // Ensure subtraction still works when not followed by >
+        var expr = ParseExpression("when { a - b == 0 -> x }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<ExpressionWhenCondition>(entry.Conditions[0]);
+        // The condition should be (a - b) == 0
+        var binary = Assert.IsType<BinaryExpression>(condition.Expression);
+        Assert.Equal(BinaryOperatorKind.Equals, binary.Operator.Kind);
+    }
+
+    #endregion
+
+    #region T153: When Entry Tests
+
+    [Fact]
+    public void Parse_WhenEntryWithSingleCondition()
+    {
+        var expr = ParseExpression("when x { 1 -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        Assert.Single(entry.Conditions);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithMultipleConditions()
+    {
+        var expr = ParseExpression("when x { 1, 2, 3 -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        Assert.Equal(3, entry.Conditions.Length);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithIsCondition()
+    {
+        var expr = ParseExpression("when x { is String -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<IsWhenCondition>(entry.Conditions[0]);
+        Assert.False(condition.IsNegated);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithInCondition()
+    {
+        var expr = ParseExpression("when x { in items -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<InWhenCondition>(entry.Conditions[0]);
+        Assert.False(condition.IsNegated);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithNegatedIsCondition()
+    {
+        var expr = ParseExpression("when x { !is String -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<IsWhenCondition>(entry.Conditions[0]);
+        Assert.True(condition.IsNegated);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithNegatedInCondition()
+    {
+        var expr = ParseExpression("when x { !in items -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<InWhenCondition>(entry.Conditions[0]);
+        Assert.True(condition.IsNegated);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithExpressionCondition()
+    {
+        var expr = ParseExpression("when { a > 0 -> x }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        var condition = Assert.IsType<ExpressionWhenCondition>(entry.Conditions[0]);
+        Assert.IsType<BinaryExpression>(condition.Expression);
+    }
+
+    [Fact]
+    public void Parse_WhenElseEntry()
+    {
+        var expr = ParseExpression("when x { else -> default }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var entry = whenExpr.Entries[0];
+        Assert.True(entry.IsElse);
+    }
+
+    #endregion
+
+    #region T157: Labeled Control Flow Tests
+
+    [Fact]
+    public void Parse_LabeledLoop()
+    {
+        var expr = ParseExpression("outer@ for i in items { }");
+
+        // The label should be associated with the for loop
+        var forStmt = Assert.IsType<ForStatement>(expr);
+        Assert.NotNull(forStmt.Label);
+        Assert.Equal("outer", forStmt.Label?.Value?.ToString());
+    }
+
+    [Fact]
+    public void Parse_BreakWithLabel()
+    {
+        var expr = ParseExpression("break@outer");
+
+        var breakExpr = Assert.IsType<BreakExpression>(expr);
+        Assert.NotNull(breakExpr.Label);
+        Assert.Equal("outer", breakExpr.Label?.Value?.ToString());
+    }
+
+    [Fact]
+    public void Parse_ContinueWithLabel()
+    {
+        var expr = ParseExpression("continue@outer");
+
+        var continueExpr = Assert.IsType<ContinueExpression>(expr);
+        Assert.NotNull(continueExpr.Label);
+        Assert.Equal("outer", continueExpr.Label?.Value?.ToString());
+    }
+
+    #endregion
+
+    #region T158: Jump Expression Tests
+
+    [Fact]
+    public void Parse_ReturnWithValue()
+    {
+        var expr = ParseExpression("return 42");
+
+        var returnExpr = Assert.IsType<ReturnExpression>(expr);
+        Assert.NotNull(returnExpr.Value);
+        var literal = Assert.IsType<LiteralExpression>(returnExpr.Value);
+        Assert.Equal(42, literal.Value);
+    }
+
+    [Fact]
+    public void Parse_ReturnWithoutValue()
+    {
+        var expr = ParseExpression("return");
+
+        var returnExpr = Assert.IsType<ReturnExpression>(expr);
+        Assert.Null(returnExpr.Value);
+    }
+
+    [Fact]
+    public void Parse_BreakWithoutLabel()
+    {
+        var expr = ParseExpression("break");
+
+        var breakExpr = Assert.IsType<BreakExpression>(expr);
+        Assert.Null(breakExpr.Label);
+    }
+
+    [Fact]
+    public void Parse_ContinueWithoutLabel()
+    {
+        var expr = ParseExpression("continue");
+
+        var continueExpr = Assert.IsType<ContinueExpression>(expr);
+        Assert.Null(continueExpr.Label);
+    }
+
+    [Fact]
+    public void Parse_ThrowExpression()
+    {
+        var expr = ParseExpression("throw error");
+
+        var throwExpr = Assert.IsType<ThrowExpression>(expr);
+        Assert.NotNull(throwExpr.Expression);
+        Assert.IsType<IdentifierExpression>(throwExpr.Expression);
+    }
+
+    [Fact]
+    public void Parse_ThrowWithNewExpression()
+    {
+        var expr = ParseExpression("throw Exception()");
+
+        var throwExpr = Assert.IsType<ThrowExpression>(expr);
+        Assert.NotNull(throwExpr.Expression);
+        Assert.IsType<CallExpression>(throwExpr.Expression);
+    }
+
+    #endregion
+
+    #region T159: Try/Catch/Finally Expression Tests
+
+    [Fact]
+    public void Parse_TryWithCatch()
+    {
+        var expr = ParseExpression("try { a } catch e: Exception { b }");
+
+        var tryExpr = Assert.IsType<TryExpression>(expr);
+        Assert.NotNull(tryExpr.Body);
+        Assert.Single(tryExpr.CatchClauses);
+        Assert.Null(tryExpr.FinallyClause);
+    }
+
+    [Fact]
+    public void Parse_TryWithMultipleCatches()
+    {
+        var expr = ParseExpression("try { a } catch e: IOException { b } catch e: Exception { c }");
+
+        var tryExpr = Assert.IsType<TryExpression>(expr);
+        Assert.NotNull(tryExpr.Body);
+        Assert.Equal(2, tryExpr.CatchClauses.Length);
+    }
+
+    [Fact]
+    public void Parse_TryWithFinally()
+    {
+        var expr = ParseExpression("try { a } finally { b }");
+
+        var tryExpr = Assert.IsType<TryExpression>(expr);
+        Assert.NotNull(tryExpr.Body);
+        Assert.Empty(tryExpr.CatchClauses);
+        Assert.NotNull(tryExpr.FinallyClause);
+    }
+
+    [Fact]
+    public void Parse_TryWithCatchAndFinally()
+    {
+        var expr = ParseExpression("try { a } catch e: Exception { b } finally { c }");
+
+        var tryExpr = Assert.IsType<TryExpression>(expr);
+        Assert.NotNull(tryExpr.Body);
+        Assert.Single(tryExpr.CatchClauses);
+        Assert.NotNull(tryExpr.FinallyClause);
+    }
+
+    [Fact]
+    public void Parse_CatchClauseWithParameter()
+    {
+        var expr = ParseExpression("try { a } catch e: Exception { b }");
+
+        var tryExpr = Assert.IsType<TryExpression>(expr);
+        var catchClause = tryExpr.CatchClauses[0];
+        Assert.NotNull(catchClause.Name);
+        Assert.NotNull(catchClause.ExceptionType);
+    }
+
+    [Fact]
+    public void Parse_CatchClauseWithoutParameter()
+    {
+        var expr = ParseExpression("try { a } catch { b }");
+
+        var tryExpr = Assert.IsType<TryExpression>(expr);
+        var catchClause = tryExpr.CatchClauses[0];
+        Assert.Null(catchClause.Name);
+        Assert.Null(catchClause.ExceptionType);
+    }
+
+    [Fact]
+    public void Parse_NestedTryExpressions()
+    {
+        var expr = ParseExpression("try { try { a } catch { b } } catch { c }");
+
+        var outer = Assert.IsType<TryExpression>(expr);
+        Assert.NotNull(outer.Body);
+    }
+
+    #endregion
+}

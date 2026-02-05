@@ -574,4 +574,116 @@ public class ParserExpressionTests
     }
 
     #endregion
+
+    #region T160: Lambda Expression Tests
+
+    [Fact]
+    public void Parse_SimpleLambdaWithArrow()
+    {
+        var expr = Parse("{ x -> x + 1 }");
+        var lambda = Assert.IsType<LambdaExpression>(expr);
+        Assert.Single(lambda.Parameters);
+        Assert.Equal("x", lambda.Parameters[0].Name.Value?.ToString());
+    }
+
+    [Fact]
+    public void Parse_LambdaWithMultipleParameters()
+    {
+        var expr = Parse("{ x, y -> x + y }");
+        var lambda = Assert.IsType<LambdaExpression>(expr);
+        Assert.Equal(2, lambda.Parameters.Length);
+    }
+
+    [Fact]
+    public void Parse_LambdaWithTypedParameters()
+    {
+        var expr = Parse("{ x: Int -> x + 1 }");
+        var lambda = Assert.IsType<LambdaExpression>(expr);
+        Assert.Single(lambda.Parameters);
+        Assert.NotNull(lambda.Parameters[0].Type);
+    }
+
+    [Fact]
+    public void Parse_LambdaWithMultipleTypedParameters()
+    {
+        var expr = Parse("{ x: Int, y: Int -> x + y }");
+        var lambda = Assert.IsType<LambdaExpression>(expr);
+        Assert.Equal(2, lambda.Parameters.Length);
+        Assert.NotNull(lambda.Parameters[0].Type);
+        Assert.NotNull(lambda.Parameters[1].Type);
+    }
+
+    [Fact]
+    public void Parse_LambdaWithBlockBody()
+    {
+        var expr = Parse("{ x -> let y = x * 2; y }");
+        var lambda = Assert.IsType<LambdaExpression>(expr);
+        Assert.NotNull(lambda.Body);
+    }
+
+    [Fact]
+    public void Parse_LambdaImplicitParameter()
+    {
+        // Lambda without explicit parameters uses implicit 'it'
+        var expr = Parse("{ it + 1 }");
+        var lambda = Assert.IsType<LambdaExpression>(expr);
+        Assert.Empty(lambda.Parameters); // No explicit parameters
+    }
+
+    [Fact]
+    public void Parse_NestedLambdas()
+    {
+        var expr = Parse("{ x -> { y -> x + y } }");
+        var outer = Assert.IsType<LambdaExpression>(expr);
+        Assert.NotNull(outer.Body);
+    }
+
+    #endregion
+
+    #region T161: Trailing Lambda Tests
+
+    [Fact]
+    public void Parse_CallWithTrailingLambda()
+    {
+        var expr = Parse("list.Map { x -> x * 2 }");
+        var call = Assert.IsType<CallExpression>(expr);
+        Assert.NotNull(call.TrailingLambda);
+    }
+
+    [Fact]
+    public void Parse_CallWithArgumentsAndTrailingLambda()
+    {
+        var expr = Parse("filter(predicate) { x -> x > 0 }");
+        var call = Assert.IsType<CallExpression>(expr);
+        Assert.NotEmpty(call.Arguments);
+        Assert.NotNull(call.TrailingLambda);
+    }
+
+    [Fact]
+    public void Parse_CallWithNoParensAndTrailingLambda()
+    {
+        // When function takes only lambda, use explicit call syntax
+        // In Silk, `run { ... }` should use `run() { ... }` or `run({ ... })`
+        var expr = Parse("run() { println(42) }");
+        var call = Assert.IsType<CallExpression>(expr);
+        Assert.NotNull(call.TrailingLambda);
+    }
+
+    [Fact]
+    public void Parse_ChainedCallsWithTrailingLambda()
+    {
+        var expr = Parse("list.Filter { x -> x > 0 }.Map { x -> x * 2 }");
+        var outerCall = Assert.IsType<CallExpression>(expr);
+        Assert.NotNull(outerCall.TrailingLambda);
+    }
+
+    [Fact]
+    public void Parse_TrailingLambdaWithMultipleStatements()
+    {
+        var expr = Parse("run() { a + b }");
+        var call = Assert.IsType<CallExpression>(expr);
+        Assert.NotNull(call.TrailingLambda);
+    }
+
+    #endregion
 }

@@ -6,46 +6,40 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
-/// Represents a for loop statement.
+/// Represents a for loop statement (for i in collection { ... }).
 /// </summary>
-public sealed class ForStatement : Statement
+public sealed class ForStatement : Expression
 {
     public ForStatement(
         Token? label,
         Token? atToken,
         Token forKeyword,
-        Token openParen,
         Token variableName,
         Token? colon,
         TypeSyntax? variableType,
         Token inKeyword,
         Expression iterable,
-        Token closeParen,
         Block body)
     {
         Label = label;
         AtToken = atToken;
         ForKeyword = forKeyword;
-        OpenParen = openParen;
-        VariableName = variableName;
+        Variable = variableName;
         Colon = colon;
         VariableType = variableType;
         InKeyword = inKeyword;
         Iterable = iterable;
-        CloseParen = closeParen;
         Body = body;
     }
 
     public Token? Label { get; }
     public Token? AtToken { get; }
     public Token ForKeyword { get; }
-    public Token OpenParen { get; }
-    public Token VariableName { get; }
+    public Token Variable { get; }
     public Token? Colon { get; }
     public TypeSyntax? VariableType { get; }
     public Token InKeyword { get; }
     public Expression Iterable { get; }
-    public Token CloseParen { get; }
     public Block Body { get; }
 
     public override TextSpan Span

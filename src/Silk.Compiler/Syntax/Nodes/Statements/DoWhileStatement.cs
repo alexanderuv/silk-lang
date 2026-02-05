@@ -5,20 +5,18 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
-/// Represents a do-while loop statement.
+/// Represents a do-while loop statement (do { ... } while condition).
 /// </summary>
-public sealed class DoWhileStatement : Statement
+public sealed class DoWhileStatement : Expression
 {
-    public DoWhileStatement(Token? label, Token? atToken, Token doKeyword, Block body, Token whileKeyword, Token openParen, Expression condition, Token closeParen)
+    public DoWhileStatement(Token? label, Token? atToken, Token doKeyword, Block body, Token whileKeyword, Expression condition)
     {
         Label = label;
         AtToken = atToken;
         DoKeyword = doKeyword;
         Body = body;
         WhileKeyword = whileKeyword;
-        OpenParen = openParen;
         Condition = condition;
-        CloseParen = closeParen;
     }
 
     public Token? Label { get; }
@@ -26,16 +24,14 @@ public sealed class DoWhileStatement : Statement
     public Token DoKeyword { get; }
     public Block Body { get; }
     public Token WhileKeyword { get; }
-    public Token OpenParen { get; }
     public Expression Condition { get; }
-    public Token CloseParen { get; }
 
     public override TextSpan Span
     {
         get
         {
             var start = Label?.Span.Start ?? DoKeyword.Span.Start;
-            return TextSpan.FromBounds(start, CloseParen.Span.End);
+            return TextSpan.FromBounds(start, Condition.Span.End);
         }
     }
 

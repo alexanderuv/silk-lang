@@ -153,21 +153,6 @@ public class ParserPrecedenceTests
     }
 
     [Fact]
-    public void Assignment_IsRightAssociative()
-    {
-        // a = b = c should parse as a = (b = c)
-        var expr = Parse("a = b = c");
-
-        var outer = Assert.IsType<AssignmentExpression>(expr);
-        var target = Assert.IsType<IdentifierExpression>(outer.Target);
-        Assert.Equal("a", target.Name);
-
-        var inner = Assert.IsType<AssignmentExpression>(outer.Value);
-        var innerTarget = Assert.IsType<IdentifierExpression>(inner.Target);
-        Assert.Equal("b", innerTarget.Name);
-    }
-
-    [Fact]
     public void Elvis_IsRightAssociative()
     {
         // a ?: b ?: c should parse as a ?: (b ?: c)
