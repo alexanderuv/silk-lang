@@ -1,55 +1,67 @@
 // Try-catch expressions sample
 
 // Simple try-catch
-let result = try {
-    riskyOperation()
-} catch {
-    defaultValue
+func TestSimpleTryCatch() {
+    let result = try {
+        riskyOperation()
+    } catch {
+        defaultValue
+    }
 }
 
 // Catch with exception binding
-let data = try {
-    parseData(input)
-} catch e: ParseException {
-    log("Parse error: ${e.message}")
-    null
+func TestCatchWithBinding() {
+    let data = try {
+        parseData(input)
+    } catch e: ParseException {
+        log("Parse error: ${e.message}")
+        null
+    }
 }
 
 // Multiple catch clauses
-let value = try {
-    loadFile(path)
-} catch e: FileNotFoundException {
-    createDefault()
-} catch e: IOException {
-    throw e
+func TestMultipleCatch() {
+    let value = try {
+        loadFile(path)
+    } catch e: FileNotFoundException {
+        createDefault()
+    } catch e: IOException {
+        throw e
+    }
 }
 
 // Try with finally
-try {
-    openResource()
-    useResource()
-} catch e: Exception {
-    handleError(e)
-} finally {
-    closeResource()
+func TestTryFinally() {
+    try {
+        openResource()
+        useResource()
+    } catch e: Exception {
+        handleError(e)
+    } finally {
+        closeResource()
+    }
 }
 
 // Try-finally (no catch)
-try {
-    acquireLock()
-    criticalSection()
-} finally {
-    releaseLock()
+func TestTryFinallyNoCatch() {
+    try {
+        acquireLock()
+        criticalSection()
+    } finally {
+        releaseLock()
+    }
 }
 
 // Nested try
-try {
+func TestNestedTry() {
     try {
-        innerOperation()
+        try {
+            innerOperation()
+        } catch {
+            log("Inner failed")
+        }
+        outerOperation()
     } catch {
-        log("Inner failed")
+        log("Outer failed")
     }
-    outerOperation()
-} catch {
-    log("Outer failed")
 }

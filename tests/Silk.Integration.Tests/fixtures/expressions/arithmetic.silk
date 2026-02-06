@@ -1,32 +1,42 @@
 // Arithmetic expressions sample
 
-// Basic arithmetic
-let a = 1 + 2
-let b = 10 - 5
-let c = 3 * 4
-let d = 15 / 3
-let e = 17 % 5
+// Basic arithmetic in a function
+func TestBasicArithmetic() {
+    let a = 1 + 2
+    let b = 10 - 5
+    let c = 3 * 4
+    let d = 15 / 3
+    let e = 17 % 5
+}
 
 // Compound expressions
-let complex = 1 + 2 * 3 - 4 / 2
-let grouped = (1 + 2) * (3 - 1)
+func TestCompoundExpressions() {
+    let complex = 1 + 2 * 3 - 4 / 2
+    let grouped = (1 + 2) * (3 - 1)
+}
 
 // Unary operators
-let neg = -42
-let pos = +42
-let incPre = ++x
-let decPre = --x
-let incPost = x++
-let decPost = x--
+func TestUnaryOperators(x: Int) {
+    let neg = -42
+    let pos = +42
+    let incPre = ++x
+    let decPre = --x
+    let incPost = x++
+    let decPost = x--
+}
 
 // Assignment operators
-var x = 10
-x += 5
-x -= 3
-x *= 2
-x /= 4
-x %= 3
+func TestAssignmentOperators() {
+    var x = 10
+    x += 5
+    x -= 3
+    x *= 2
+    x /= 4
+    x %= 3
+}
 
 // Range expressions
-let inclusive = 1...10
-let exclusive = 0..<10
+func TestRangeExpressions() {
+    let inclusive = 1...10
+    let exclusive = 0..<10
+}

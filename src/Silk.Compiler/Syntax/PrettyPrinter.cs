@@ -1104,19 +1104,31 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitTypeConstraintClause(TypeConstraintClause node)
     {
         Append("where ");
-        Append(node.TypeParameter.Value?.ToString() ?? "");
-        Append(": ");
         PrintSeparatedList(node.Constraints, ", ");
     }
 
     public override void VisitTypeConstraint(TypeConstraint node)
     {
+        Append(node.TypeParameter.Value?.ToString() ?? "");
+        Append(": ");
+
         if (node.IsClassConstraint)
+        {
             Append("class");
+        }
         else if (node.IsStructConstraint)
+        {
             Append("struct");
-        else if (node.Type != null)
-            node.Type.Accept(this);
+        }
+        else
+        {
+            for (int i = 0; i < node.TypeBounds.Length; i++)
+            {
+                if (i > 0)
+                    Append(" & ");
+                node.TypeBounds[i].Accept(this);
+            }
+        }
     }
 
     public override void VisitModifier(Modifier node)

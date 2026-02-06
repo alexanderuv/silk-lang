@@ -302,11 +302,11 @@ assignableExpression = IDENTIFIER
 
 loopStatement = forStatement | whileStatement | doWhileStatement ;
 
-forStatement = "for" "(" variableDeclaration "in" expression ")" controlBody ;
+forStatement = "for" variableDeclaration "in" expression controlBody ;
 
-whileStatement = "while" "(" expression ")" controlBody ;
+whileStatement = "while" expression controlBody ;
 
-doWhileStatement = "do" controlBody "while" "(" expression ")" ;
+doWhileStatement = "do" controlBody "while" expression ;
 
 controlBody = block | statement ;
 
@@ -467,13 +467,13 @@ superExpression = "super" [ "<" type ">" ] [ "@" IDENTIFIER ] ;
 ### If Expression
 
 ```ebnf
-ifExpression = "if" "(" expression ")" controlBody [ "else" controlBody ] ;
+ifExpression = "if" expression block [ "else" ( ifExpression | block ) ] ;
 ```
 
 ### When Expression
 
 ```ebnf
-whenExpression = "when" [ "(" expression ")" ] "{" { whenEntry } "}" ;
+whenExpression = "when" [ expression ] "{" { whenEntry } "}" ;
 
 whenEntry = whenCondition { "," whenCondition } "->" controlBody
           | "else" "->" controlBody ;
@@ -490,7 +490,7 @@ whenCondition = expression
 ```ebnf
 tryExpression = "try" block { catchBlock } [ finallyBlock ] ;
 
-catchBlock = "catch" "(" IDENTIFIER ":" type ")" block ;
+catchBlock = "catch" [ IDENTIFIER ":" type ] block ;
 
 finallyBlock = "finally" block ;
 ```

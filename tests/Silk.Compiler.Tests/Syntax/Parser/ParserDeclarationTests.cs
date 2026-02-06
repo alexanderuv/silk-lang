@@ -20,7 +20,9 @@ public class ParserDeclarationTests
     {
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        return parser.Parse();
+        var result = parser.Parse();
+        Assert.Empty(parser.Diagnostics);
+        return result;
     }
 
     private static FunctionDeclaration ParseFunction(string source)
@@ -273,22 +275,44 @@ public class ParserDeclarationTests
 
         Assert.Single(func.Constraints);
         var clause = func.Constraints[0];
-        Assert.Equal("T", clause.TypeParameter.Value);
         Assert.Single(clause.Constraints);
         var constraint = clause.Constraints[0];
+        Assert.Equal("T", constraint.TypeParameter.Value);
         Assert.True(constraint.IsTypeConstraint);
-        var type = Assert.IsType<SimpleTypeSyntax>(constraint.Type);
+        Assert.Single(constraint.TypeBounds);
+        var type = Assert.IsType<SimpleTypeSyntax>(constraint.TypeBounds[0]);
         Assert.Equal("Comparable", type.Name.Value);
     }
 
     [Fact]
-    public void Parse_Function_MultipleTypeConstraints()
+    public void Parse_Function_MultipleTypeBoundsWithAmpersand()
     {
-        var func = ParseFunction("func Process<T>(value: T) where T: Hashable, Comparable { }");
+        // Grammar: typeBound = type { "&" type }
+        var func = ParseFunction("func Process<T>(value: T) where T: Hashable & Comparable { }");
+
+        Assert.Single(func.Constraints);
+        var clause = func.Constraints[0];
+        Assert.Single(clause.Constraints);
+        var constraint = clause.Constraints[0];
+        Assert.Equal("T", constraint.TypeParameter.Value);
+        Assert.Equal(2, constraint.TypeBounds.Length);
+        Assert.Equal("Hashable", ((SimpleTypeSyntax)constraint.TypeBounds[0]).Name.Value);
+        Assert.Equal("Comparable", ((SimpleTypeSyntax)constraint.TypeBounds[1]).Name.Value);
+    }
+
+    [Fact]
+    public void Parse_Function_MultipleConstraintsInWhereClause()
+    {
+        // Grammar: typeConstraints = "where" typeConstraint { "," typeConstraint }
+        var func = ParseFunction("func Process<T, U>(a: T, b: U) where T: Hashable, U: Comparable { }");
 
         Assert.Single(func.Constraints);
         var clause = func.Constraints[0];
         Assert.Equal(2, clause.Constraints.Count);
+        Assert.Equal("T", clause.Constraints[0].TypeParameter.Value);
+        Assert.Equal("Hashable", ((SimpleTypeSyntax)clause.Constraints[0].TypeBounds[0]).Name.Value);
+        Assert.Equal("U", clause.Constraints[1].TypeParameter.Value);
+        Assert.Equal("Comparable", ((SimpleTypeSyntax)clause.Constraints[1].TypeBounds[0]).Name.Value);
     }
 
     [Fact]
@@ -300,6 +324,7 @@ public class ParserDeclarationTests
         var clause = func.Constraints[0];
         Assert.Single(clause.Constraints);
         var constraint = clause.Constraints[0];
+        Assert.Equal("T", constraint.TypeParameter.Value);
         Assert.True(constraint.IsClassConstraint);
     }
 
@@ -312,17 +337,48 @@ public class ParserDeclarationTests
         var clause = func.Constraints[0];
         Assert.Single(clause.Constraints);
         var constraint = clause.Constraints[0];
+        Assert.Equal("T", constraint.TypeParameter.Value);
         Assert.True(constraint.IsStructConstraint);
     }
 
     [Fact]
-    public void Parse_Function_MultipleWhereClausers()
+    public void Parse_Function_MultipleWhereClauses()
     {
         var func = ParseFunction("func Compare<T, U>(a: T, b: U) where T: Comparable where U: Comparable { }");
 
         Assert.Equal(2, func.Constraints.Length);
-        Assert.Equal("T", func.Constraints[0].TypeParameter.Value);
-        Assert.Equal("U", func.Constraints[1].TypeParameter.Value);
+        Assert.Equal("T", func.Constraints[0].Constraints[0].TypeParameter.Value);
+        Assert.Equal("U", func.Constraints[1].Constraints[0].TypeParameter.Value);
+    }
+
+    [Fact]
+    public void Parse_Function_ComplexConstraints()
+    {
+        // Multiple where clauses, multiple constraints per clause, multiple bounds with &
+        var func = ParseFunction("func Complex<T, U, V>(a: T, b: U, c: V) where T: Hashable & Comparable, U: class where V: struct { }");
+
+        Assert.Equal(2, func.Constraints.Length);
+
+        // First where clause: T: Hashable & Comparable, U: class
+        var clause1 = func.Constraints[0];
+        Assert.Equal(2, clause1.Constraints.Count);
+
+        var t = clause1.Constraints[0];
+        Assert.Equal("T", t.TypeParameter.Value);
+        Assert.Equal(2, t.TypeBounds.Length);
+        Assert.Equal("Hashable", ((SimpleTypeSyntax)t.TypeBounds[0]).Name.Value);
+        Assert.Equal("Comparable", ((SimpleTypeSyntax)t.TypeBounds[1]).Name.Value);
+
+        var u = clause1.Constraints[1];
+        Assert.Equal("U", u.TypeParameter.Value);
+        Assert.True(u.IsClassConstraint);
+
+        // Second where clause: V: struct
+        var clause2 = func.Constraints[1];
+        Assert.Single(clause2.Constraints);
+        var v = clause2.Constraints[0];
+        Assert.Equal("V", v.TypeParameter.Value);
+        Assert.True(v.IsStructConstraint);
     }
 
     #endregion
@@ -877,6 +933,84 @@ public class ParserDeclarationTests
 
         // Parser should reject this - assignments are not expressions
         Assert.NotEmpty(parser.Diagnostics);
+    }
+
+    #endregion
+
+    #region Loops.silk file tests
+
+    [Fact]
+    public void Parse_LoopsFile_TestForLoop()
+    {
+        ParseFunction(@"func TestForLoop() {
+    for i in 0..<10 {
+        print(i)
+    }
+}");
+    }
+
+    [Fact]
+    public void Parse_LoopsFile_TestForWithType()
+    {
+        ParseFunction(@"func TestForWithType(items: List<String>) {
+    for item: String in items {
+        process(item)
+    }
+}");
+    }
+
+    [Fact]
+    public void Parse_LoopsFile_TestWhileLoop()
+    {
+        ParseFunction(@"func TestWhileLoop(condition: Bool) {
+    while condition {
+        doWork()
+    }
+}");
+    }
+
+    [Fact]
+    public void Parse_LoopsFile_TestDoWhileLoop()
+    {
+        ParseFunction(@"func TestDoWhileLoop(success: Bool) {
+    do {
+        attemptOperation()
+    } while !success
+}");
+    }
+
+    [Fact]
+    public void Parse_LoopsFile_TestLabeledLoops()
+    {
+        ParseFunction(@"func TestLabeledLoops(shouldBreakAll: Bool, shouldSkipInner: Bool) {
+    outer@ for i in 0..<10 {
+        inner@ for j in 0..<10 {
+            if shouldBreakAll {
+                break@outer
+            }
+            if shouldSkipInner {
+                continue@inner
+            }
+            process(i, j)
+        }
+    }
+}");
+    }
+
+    [Fact]
+    public void Parse_LoopsFile_TestBreakAndContinue()
+    {
+        ParseFunction(@"func TestBreakAndContinue(items: List<Item>) {
+    for item in items {
+        if item == null {
+            continue
+        }
+        if item.isTerminal {
+            break
+        }
+        process(item)
+    }
+}");
     }
 
     #endregion

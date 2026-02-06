@@ -16,7 +16,10 @@ public class ParserStatementTests
         var sourceText = SourceText.From(source);
         var lexer = new Silk.Compiler.Lexer.Lexer(sourceText);
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        return parser.ParseExpression();
+        var result = parser.ParseExpression();
+        // Ensure no parse errors
+        Assert.Empty(parser.Diagnostics);
+        return result;
     }
 
     #region T154: For Loop Tests
@@ -79,6 +82,27 @@ public class ParserStatementTests
 
         var outer = Assert.IsType<ForStatement>(expr);
         Assert.NotNull(outer.Body);
+    }
+
+    [Fact]
+    public void Parse_ForWithTypedVariable()
+    {
+        var expr = ParseExpression("for item: String in items { }");
+
+        var forStmt = Assert.IsType<ForStatement>(expr);
+        Assert.Equal("item", forStmt.Variable.Value?.ToString());
+        Assert.NotNull(forStmt.VariableType);
+        Assert.Equal("String", ((Silk.Compiler.Syntax.Nodes.Types.SimpleTypeSyntax)forStmt.VariableType).Name.Value?.ToString());
+        Assert.NotNull(forStmt.Iterable);
+    }
+
+    [Fact]
+    public void Parse_ForWithGenericTypedVariable()
+    {
+        var expr = ParseExpression("for item: List<String> in items { }");
+
+        var forStmt = Assert.IsType<ForStatement>(expr);
+        Assert.NotNull(forStmt.VariableType);
     }
 
     #endregion

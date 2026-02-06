@@ -17,7 +17,9 @@ public class ParserControlFlowTests
         var sourceText = SourceText.From(source);
         var lexer = new Silk.Compiler.Lexer.Lexer(sourceText);
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        return parser.ParseExpression();
+        var result = parser.ParseExpression();
+        Assert.Empty(parser.Diagnostics);
+        return result;
     }
 
     #region T151: If Expression Tests
@@ -97,6 +99,51 @@ public class ParserControlFlowTests
 
         var outer = Assert.IsType<IfExpression>(expr);
         Assert.NotNull(outer.ThenBranch);
+    }
+
+    [Fact]
+    public void Parse_IfWithMemberAccessCondition()
+    {
+        var expr = ParseExpression("if item.isTerminal { break }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        var condition = Assert.IsType<MemberAccessExpression>(ifExpr.Condition);
+        Assert.Equal("item", ((IdentifierExpression)condition.Target).Name);
+        Assert.Equal("isTerminal", condition.Name);
+    }
+
+    [Fact]
+    public void Parse_IfWithCallCondition_BraceIsBody()
+    {
+        // The { after filter() should be the if body, not a trailing lambda
+        var expr = ParseExpression("if items.filter(predicate) { break }");
+
+        var ifExpr = Assert.IsType<IfExpression>(expr);
+        var condition = Assert.IsType<CallExpression>(ifExpr.Condition);
+        var target = Assert.IsType<MemberAccessExpression>(condition.Callee);
+        Assert.Equal("filter", target.Name);
+        Assert.Null(condition.TrailingLambda); // Should NOT have trailing lambda
+        Assert.NotNull(ifExpr.ThenBranch);
+    }
+
+    [Fact]
+    public void Parse_WhileWithMemberAccessCondition()
+    {
+        var expr = ParseExpression("while item.hasNext { break }");
+
+        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var condition = Assert.IsType<MemberAccessExpression>(whileStmt.Condition);
+        Assert.Equal("hasNext", condition.Name);
+    }
+
+    [Fact]
+    public void Parse_ForWithMemberAccessIterable()
+    {
+        var expr = ParseExpression("for x in items.filtered { break }");
+
+        var forStmt = Assert.IsType<ForStatement>(expr);
+        var iterable = Assert.IsType<MemberAccessExpression>(forStmt.Iterable);
+        Assert.Equal("filtered", iterable.Name);
     }
 
     #endregion

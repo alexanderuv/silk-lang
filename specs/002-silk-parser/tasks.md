@@ -367,9 +367,9 @@
 - [X] T209 [P] Create sample declarations .silk files in samples/declarations/
 - [X] T210 [P] Create sample control-flow .silk files in samples/control-flow/
 - [X] T211 [P] Create malformed .silk files for error recovery testing in samples/malformed/
-- [ ] T212 Run all sample files through parser and verify success
-- [ ] T213 Verify all success criteria from spec.md are met
-- [ ] T214 Verify test coverage exceeds 90% of AST node types
+- [X] T212 Run all sample files through parser and verify success
+- [X] T213 Verify all success criteria from spec.md are met
+- [X] T214 Verify test coverage exceeds 90% of AST node types
 
 ---
 

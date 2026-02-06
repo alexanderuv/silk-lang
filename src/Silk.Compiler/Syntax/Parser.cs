@@ -24,6 +24,12 @@ public sealed class Parser
     private bool _tokensInitialized;
 
     /// <summary>
+    /// When true, expression parsing stops at '{' and doesn't parse trailing lambdas.
+    /// Used when parsing conditions for if/while/for where '{' starts the body.
+    /// </summary>
+    private bool _stopAtBrace;
+
+    /// <summary>
     /// Creates a new parser for the given lexer.
     /// </summary>
     public Parser(Lexer.Lexer lexer)
@@ -457,47 +463,67 @@ public sealed class Parser
 
     private ImmutableArray<TypeConstraintClause> ParseTypeConstraints()
     {
-        var constraints = ImmutableArray.CreateBuilder<TypeConstraintClause>();
+        var clauses = ImmutableArray.CreateBuilder<TypeConstraintClause>();
 
         while (Check(TokenKind.WhereKeyword))
         {
-            constraints.Add(ParseTypeConstraintClause());
+            clauses.Add(ParseTypeConstraintClause());
         }
 
-        return constraints.ToImmutable();
+        return clauses.ToImmutable();
     }
 
+    /// <summary>
+    /// Parses: "where" typeConstraint { "," typeConstraint }
+    /// </summary>
     private TypeConstraintClause ParseTypeConstraintClause()
     {
         var whereKeyword = Advance(); // where
-        var typeParameter = Expect(TokenKind.Identifier, "Expected type parameter name");
-        var colon = Expect(TokenKind.Colon, "Expected ':' after type parameter");
 
-        var constraintList = ParseSeparatedList(
-            ParseSingleTypeConstraint,
+        var constraints = ParseSeparatedList(
+            ParseTypeConstraint,
             TokenKind.Comma,
             // Stop at: where (next clause), { (body), = (expression body), or end
             TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.Equals, TokenKind.EndOfFile);
 
-        return new TypeConstraintClause(whereKeyword, typeParameter, colon, constraintList);
+        return new TypeConstraintClause(whereKeyword, constraints);
     }
 
-    private TypeConstraint ParseSingleTypeConstraint()
+    /// <summary>
+    /// Parses: IDENTIFIER ":" typeBound
+    /// where typeBound = type { "&amp;" type } | "class" | "struct"
+    /// </summary>
+    private TypeConstraint ParseTypeConstraint()
     {
+        var typeParameter = Expect(TokenKind.Identifier, "Expected type parameter name");
+        var colon = Expect(TokenKind.Colon, "Expected ':' after type parameter");
+
+        // Check for class/struct constraints
         if (Check(TokenKind.ClassKeyword))
         {
             var classKeyword = Advance();
-            return new TypeConstraint(null, classKeyword, null);
+            return new TypeConstraint(typeParameter, colon, ImmutableArray<TypeSyntax>.Empty, ImmutableArray<Token>.Empty, classKeyword, null);
         }
 
         if (Check(TokenKind.StructKeyword))
         {
             var structKeyword = Advance();
-            return new TypeConstraint(null, null, structKeyword);
+            return new TypeConstraint(typeParameter, colon, ImmutableArray<TypeSyntax>.Empty, ImmutableArray<Token>.Empty, null, structKeyword);
         }
 
-        var type = ParseFullTypeSyntax();
-        return new TypeConstraint(type, null, null);
+        // Parse type bounds: type { "&" type }
+        var typeBounds = ImmutableArray.CreateBuilder<TypeSyntax>();
+        var ampersands = ImmutableArray.CreateBuilder<Token>();
+
+        typeBounds.Add(ParseFullTypeSyntax());
+
+        while (Check(TokenKind.Ampersand))
+        {
+            ampersands.Add(Advance()); // &
+            typeBounds.Add(ParseFullTypeSyntax());
+        }
+
+        return new TypeConstraint(typeParameter, colon, typeBounds.ToImmutable(), ampersands.ToImmutable(), null, null);
     }
 
     private BlockFunctionBody ParseBlockFunctionBody()
@@ -1323,12 +1349,34 @@ public sealed class Parser
     }
 
     /// <summary>
+    /// Parses an expression in a condition context (if/while/for).
+    /// Stops at '{' to avoid consuming the body as a trailing lambda.
+    /// </summary>
+    private Expression ParseConditionExpression()
+    {
+        var savedStopAtBrace = _stopAtBrace;
+        _stopAtBrace = true;
+        try
+        {
+            return ParseExpressionCore((int)Precedence.None);
+        }
+        finally
+        {
+            _stopAtBrace = savedStopAtBrace;
+        }
+    }
+
+    /// <summary>
     /// Gets the precedence of the current token as an infix operator.
     /// Returns 0 if not an infix operator.
     /// </summary>
     private int GetInfixPrecedence()
     {
         var kind = Current.Kind;
+
+        // When parsing conditions (if/while/for), stop at '{' which starts the body
+        if (_stopAtBrace && kind == TokenKind.OpenBrace)
+            return 0;
 
         // Check for multi-token operators first
         // NOTE: Assignment operators (=, +=, -=, etc.) are NOT expressions in Silk.
@@ -1884,7 +1932,8 @@ public sealed class Parser
         var result = new MemberAccessExpression(target, dotToken, null, memberName);
 
         // Check for trailing lambda: obj.method { ... }
-        if (Check(TokenKind.OpenBrace))
+        // Don't parse trailing lambda in condition context (if/while/for) - the brace is the body
+        if (!_stopAtBrace && Check(TokenKind.OpenBrace))
         {
             return ParseTrailingLambdaCall(result);
         }
@@ -1900,7 +1949,8 @@ public sealed class Parser
         var result = new MemberAccessExpression(target, dotToken, questionToken, memberName);
 
         // Check for trailing lambda: obj?.method { ... }
-        if (Check(TokenKind.OpenBrace))
+        // Don't parse trailing lambda in condition context (if/while/for) - the brace is the body
+        if (!_stopAtBrace && Check(TokenKind.OpenBrace))
         {
             return ParseTrailingLambdaCall(result);
         }
@@ -1915,8 +1965,9 @@ public sealed class Parser
         var closeParen = Expect(TokenKind.CloseParen);
 
         // Check for trailing lambda
+        // Don't parse trailing lambda in condition context (if/while/for) - the brace is the body
         LambdaExpression? trailingLambda = null;
-        if (Check(TokenKind.OpenBrace))
+        if (!_stopAtBrace && Check(TokenKind.OpenBrace))
         {
             trailingLambda = ParseLambdaOrBlockExpression() as LambdaExpression;
         }
@@ -2091,7 +2142,7 @@ public sealed class Parser
     private IfExpression ParseIfExpression()
     {
         var ifKeyword = Advance(); // if
-        var condition = ParseExpressionCore((int)Precedence.None);
+        var condition = ParseConditionExpression();
         var thenBranch = ParseBlock();
 
         Token? elseKeyword = null;
@@ -2122,7 +2173,7 @@ public sealed class Parser
         Expression? subject = null;
         if (!Check(TokenKind.OpenBrace))
         {
-            subject = ParseExpressionCore((int)Precedence.None);
+            subject = ParseConditionExpression();
         }
 
         var openBrace = Expect(TokenKind.OpenBrace);
@@ -2428,11 +2479,11 @@ public sealed class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            variableType = ParseTypeSyntax();
+            variableType = ParseFullTypeSyntax();
         }
 
         var inKeyword = Expect(TokenKind.InKeyword, "Expected 'in' after variable");
-        var iterable = ParseExpressionCore((int)Precedence.None);
+        var iterable = ParseConditionExpression();
         var body = ParseBlock();
 
         return new ForStatement(label, atToken, forKeyword, variableName, colon, variableType, inKeyword, iterable, body);
@@ -2441,7 +2492,7 @@ public sealed class Parser
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)
     {
         var whileKeyword = Advance(); // while
-        var condition = ParseExpressionCore((int)Precedence.None);
+        var condition = ParseConditionExpression();
         var body = ParseBlock();
 
         return new WhileStatement(label, atToken, whileKeyword, condition, body);

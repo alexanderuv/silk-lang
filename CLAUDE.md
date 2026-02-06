@@ -29,4 +29,9 @@ C# 12 / .NET 8.0+: Follow standard conventions
 - 001-silk-lexer: Added C# 12 / .NET 8.0+ + None (standard library only; System.Reflection.Metadata for IL in later milestones)
 
 <!-- MANUAL ADDITIONS START -->
+
+## Authoritative Grammar
+
+**`grammar/silk.ebnf` is THE AUTHORITATIVE GRAMMAR for the Silk language.** Any grammar fragments in markdown files (e.g., `docs/lang-spec/02-grammar.md`) are for easy reading only and may be out of date. Always refer to `grammar/silk.ebnf` as the ground truth when implementing parser features.
+
 <!-- MANUAL ADDITIONS END -->

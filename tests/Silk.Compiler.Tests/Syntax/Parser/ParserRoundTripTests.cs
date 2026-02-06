@@ -325,7 +325,7 @@ public class ParserRoundTripTests
 
     [Theory]
     [InlineData("try { x } catch { 0 }")]
-    [InlineData("try { x } catch (e: Exception) { 0 }")]
+    [InlineData("try { x } catch e: Exception { 0 }")]
     [InlineData("try { x } finally { cleanup() }")]
     [InlineData("try { x } catch { 0 } finally { cleanup() }")]
     public void RoundTrip_TryExpression(string source)
