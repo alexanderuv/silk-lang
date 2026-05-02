@@ -1,0 +1,22 @@
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Represents a bound block statement containing multiple statements.
+/// </summary>
+public sealed class BoundBlockStatement : BoundStatement
+{
+    public BoundBlockStatement(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
+    {
+        Syntax = syntax;
+        Statements = statements;
+    }
+
+    public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the statements in this block.
+    /// </summary>
+    public IReadOnlyList<BoundStatement> Statements { get; }
+}

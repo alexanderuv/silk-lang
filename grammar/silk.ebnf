@@ -324,7 +324,19 @@ functionBody
     ;
 
 block
-    = "{" { statement } "}"
+    = "{" [ statement { statementTerminator statement } [ statementTerminator ] ] "}"
+    ;
+
+(* Statements within a block (and at top level) are separated by an explicit ';'
+   OR by a NEWLINE. Swift-style asymmetric continuation: an expression continues
+   onto the next line if and only if the previous line ended with a token that
+   demands a right-hand side (binary infix operator, '.', etc.). NEWLINEs inside
+   '(' or '[' are suppressed so multi-line argument lists / array literals work.
+   The lexer preserves NEWLINEs as leading EndOfLine trivia on the following
+   token; the parser inspects that trivia to apply the rule. *)
+
+statementTerminator
+    = ";" | NEWLINE
     ;
 
 
@@ -812,7 +824,7 @@ lambdaParameter
     ;
 
 statements
-    = { statement }
+    = [ statement { statementTerminator statement } [ statementTerminator ] ]
     ;
 
 

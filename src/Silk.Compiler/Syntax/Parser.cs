@@ -30,6 +30,13 @@ public sealed class Parser
     private bool _stopAtBrace;
 
     /// <summary>
+    /// Number of currently open expression brackets ('(' or '['). When > 0, leading
+    /// newlines on the current token do NOT terminate the surrounding expression
+    /// (so multi-line argument lists / array literals work).
+    /// </summary>
+    private int _exprBracketDepth;
+
+    /// <summary>
     /// Creates a new parser for the given lexer.
     /// </summary>
     public Parser(Lexer.Lexer lexer)
@@ -92,6 +99,38 @@ public sealed class Parser
     }
 
     private bool Check(TokenKind kind) => Current.Kind == kind;
+
+    /// <summary>
+    /// True if there is a newline between the previous token and the current one.
+    /// The lexer puts EndOfLine into the TRAILING trivia of the preceding token
+    /// (it breaks at the first newline), and any extra newlines spill into the
+    /// LEADING trivia of the next token, so we must check both sides.
+    /// </summary>
+    private bool IsAtStartOfLine()
+    {
+        foreach (var trivia in Current.LeadingTrivia)
+        {
+            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                return true;
+        }
+        if (_position > 0)
+        {
+            foreach (var trivia in _tokens[_position - 1].TrailingTrivia)
+            {
+                if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True if the current token acts as a soft statement terminator: it begins a
+    /// new line and we are not inside an open '(' or '[' (which suppresses the rule
+    /// so multi-line argument lists / array literals work).
+    /// </summary>
+    private bool CurrentIsSoftTerminator() =>
+        _exprBracketDepth == 0 && IsAtStartOfLine();
 
     private bool CheckSequence(params TokenKind[] kinds)
     {
@@ -546,12 +585,25 @@ public sealed class Parser
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
+            var positionBefore = _position;
             var statement = ParseStatement();
             if (statement != null)
                 statements.Add(statement);
 
-            // Consume optional semicolon
+            // Statement terminator: explicit ';', a newline before the next token,
+            // or end of block. Two statements on one line without ';' is an error.
             if (Check(TokenKind.Semicolon))
+            {
+                Advance();
+            }
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+            {
+                ReportError("Consecutive statements on a line must be separated by ';' or a newline");
+            }
+
+            // Defensive: if ParseStatement made no progress, advance to avoid an
+            // infinite loop on malformed input.
+            if (_position == positionBefore && !IsAtEnd)
                 Advance();
         }
 
@@ -1378,6 +1430,17 @@ public sealed class Parser
         if (_stopAtBrace && kind == TokenKind.OpenBrace)
             return 0;
 
+        // Swift-style asymmetric line continuation: an operator at the START of a
+        // new line does NOT continue the previous expression. This means
+        //   a +    becomes one expression (operator at end of line),
+        //     b
+        // but
+        //   a      becomes two statements ('a', then '+b').
+        //   + b
+        // Suppressed inside '(' / '[' so multi-line argument lists work.
+        if (CurrentIsSoftTerminator())
+            return 0;
+
         // Check for multi-token operators first
         // NOTE: Assignment operators (=, +=, -=, etc.) are NOT expressions in Silk.
         // They are statements only. They return 0 here so they don't parse as infix operators.
@@ -1961,8 +2024,18 @@ public sealed class Parser
     private Expression ParseCallExpression(Expression callee)
     {
         var openParen = Advance(); // (
-        var arguments = ParseArgumentList(TokenKind.CloseParen);
-        var closeParen = Expect(TokenKind.CloseParen);
+        _exprBracketDepth++;
+        SeparatedList<Argument> arguments;
+        Token closeParen;
+        try
+        {
+            arguments = ParseArgumentList(TokenKind.CloseParen);
+            closeParen = Expect(TokenKind.CloseParen);
+        }
+        finally
+        {
+            _exprBracketDepth--;
+        }
 
         // Check for trailing lambda
         // Don't parse trailing lambda in condition context (if/while/for) - the brace is the body
@@ -1995,8 +2068,18 @@ public sealed class Parser
     private Expression ParseIndexExpression(Expression target)
     {
         var openBracket = Advance(); // [
-        var arguments = ParseArgumentList(TokenKind.CloseBracket);
-        var closeBracket = Expect(TokenKind.CloseBracket);
+        _exprBracketDepth++;
+        SeparatedList<Argument> arguments;
+        Token closeBracket;
+        try
+        {
+            arguments = ParseArgumentList(TokenKind.CloseBracket);
+            closeBracket = Expect(TokenKind.CloseBracket);
+        }
+        finally
+        {
+            _exprBracketDepth--;
+        }
         return new IndexExpression(target, null, openBracket, arguments, closeBracket);
     }
 
@@ -2004,8 +2087,18 @@ public sealed class Parser
     {
         var questionToken = Advance(); // ?
         var openBracket = Advance(); // [
-        var arguments = ParseArgumentList(TokenKind.CloseBracket);
-        var closeBracket = Expect(TokenKind.CloseBracket);
+        _exprBracketDepth++;
+        SeparatedList<Argument> arguments;
+        Token closeBracket;
+        try
+        {
+            arguments = ParseArgumentList(TokenKind.CloseBracket);
+            closeBracket = Expect(TokenKind.CloseBracket);
+        }
+        finally
+        {
+            _exprBracketDepth--;
+        }
         return new IndexExpression(target, questionToken, openBracket, arguments, closeBracket);
     }
 
@@ -2130,8 +2223,18 @@ public sealed class Parser
     private Expression ParseParenthesizedOrGroupedExpression()
     {
         var openParen = Advance();
-        var expression = ParseExpressionCore((int)Precedence.None);
-        var closeParen = Expect(TokenKind.CloseParen);
+        _exprBracketDepth++;
+        Expression expression;
+        Token closeParen;
+        try
+        {
+            expression = ParseExpressionCore((int)Precedence.None);
+            closeParen = Expect(TokenKind.CloseParen);
+        }
+        finally
+        {
+            _exprBracketDepth--;
+        }
         return new ParenthesizedExpression(openParen, expression, closeParen);
     }
 
