@@ -22,4 +22,10 @@
     <ProjectReference Include="..\..\src\Silk.Compiler\Silk.Compiler.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="fixtures\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

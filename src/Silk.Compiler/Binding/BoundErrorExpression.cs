@@ -1,0 +1,20 @@
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Represents an error expression used for error recovery during binding.
+/// </summary>
+public sealed class BoundErrorExpression : BoundExpression
+{
+    public BoundErrorExpression(SyntaxNode? syntax)
+    {
+        Syntax = syntax;
+    }
+
+    public override SyntaxNode? Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => TypeSymbol.Error;
+}

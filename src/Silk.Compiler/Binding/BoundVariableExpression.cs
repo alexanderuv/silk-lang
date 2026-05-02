@@ -1,0 +1,26 @@
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Represents a bound variable reference expression.
+/// </summary>
+public sealed class BoundVariableExpression : BoundExpression
+{
+    public BoundVariableExpression(SyntaxNode syntax, VariableSymbol variable)
+    {
+        Syntax = syntax;
+        Variable = variable;
+    }
+
+    public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the variable being referenced.
+    /// </summary>
+    public VariableSymbol Variable { get; }
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => Variable.Type;
+}

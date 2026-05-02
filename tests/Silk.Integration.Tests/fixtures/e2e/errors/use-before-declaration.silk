@@ -1,0 +1,4 @@
+func Main() {
+    Print(x)
+    let x = 42
+}

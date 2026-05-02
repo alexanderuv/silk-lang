@@ -1,0 +1,4 @@
+func Main() {
+    let msg = "Silk"
+    Print(msg)
+}

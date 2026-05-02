@@ -1,25 +1,25 @@
 <!--
   Sync Impact Report
   ==================
-  Version change: 1.0.0 → 1.1.0 (MINOR - TDD methodology expanded)
+  Version change: 1.1.0 → 1.2.0 (MINOR - Testing methodology expanded)
 
   Modified principles:
-  - V. Test-Driven Development → V. Test-Driven Development (Skeleton-First TDD)
-    - Expanded with explicit skeleton-first methodology
-    - Added three-phase TDD workflow: skeleton → failing tests → implementation
+  - V. Test-Driven Development (Skeleton-First TDD) → V. Test-Driven Development (Skeleton-First TDD)
+    - Added mandatory dual-layer testing requirement: unit tests AND integration tests
+    - Removed sample files as testing mechanism; replaced with executable test suites
+    - Clarified that unit tests verify isolated behavior, integration tests verify end-to-end
 
   Added sections:
-  - Detailed TDD workflow under Principle V
-  - Artifact guidance section specifying compiler-appropriate documentation
+  - "Dual-Layer Testing Requirement" subsection under Principle V
+  - Explicit prohibition of sample files as substitute for tests
 
   Removed sections: None
 
   Templates requiring updates:
-  - .specify/templates/plan-template.md: ✅ Updated - replaced cloud artifacts with compiler-appropriate ones
+  - .specify/templates/plan-template.md: ✅ No updates needed (generic template)
   - .specify/templates/spec-template.md: ✅ No updates needed (generic template)
-  - .specify/templates/tasks-template.md: ✅ No updates needed (generic template)
+  - .specify/templates/tasks-template.md: ✅ No updates needed (already supports test tasks)
   - .specify/templates/checklist-template.md: ✅ No updates needed (generic template)
-  - .specify/templates/agent-file-template.md: ✅ No updates needed (generic template)
 
   Follow-up TODOs: None
 -->
@@ -121,16 +121,46 @@ MUST follow a rigorous skeleton-first TDD methodology.
    - A feature is complete when all its tests pass
    - Refactoring permitted only when tests are green
 
-**Testing Requirements**:
-- Language features require specification tests demonstrating expected behavior
-- Compiler changes require regression tests for existing functionality
+**Dual-Layer Testing Requirement**:
+
+All language features MUST be tested at two distinct levels:
+
+1. **Unit Tests (Isolation)**: Test individual components in isolation
+   - Parser tests: Verify AST construction for specific syntax constructs
+   - Lexer tests: Verify token generation for specific input patterns
+   - Semantic tests: Verify type checking, resolution, and validation
+   - Codegen tests: Verify IL emission for isolated constructs
+   - Each test MUST exercise ONE specific behavior with minimal setup
+   - Use mocks/stubs to isolate the component under test
+
+2. **Integration Tests (End-to-End)**: Test features through the complete pipeline
+   - Parse → Analyze → Compile → Execute complete programs
+   - Verify that features work correctly when combined
+   - Use `.silk` test fixture files containing valid Silk programs
+   - Integration tests MUST verify runtime behavior, not just compilation
+
+**Sample Files Are NOT Tests**:
+
+Sample files (e.g., `samples/*.silk`) are for documentation and demonstration purposes
+only. They MUST NOT substitute for proper test coverage. The distinction:
+
+- **Sample files**: Show usage patterns, may not cover edge cases, not executed in CI
+- **Unit tests**: Verify isolated behavior, cover edge cases, executed in CI, MUST pass
+- **Integration tests**: Verify end-to-end behavior, executed in CI, MUST pass
+
+**Testing Requirements Summary**:
+- Language features MUST have unit tests demonstrating expected behavior in isolation
+- Language features MUST have integration tests verifying end-to-end correctness
+- Compiler changes MUST include regression tests for existing functionality
 - Error messages MUST be tested for clarity and accuracy
 - Interoperability with .NET MUST be verified through integration tests
 
 **Rationale**: A programming language affects all code written in it. Defects have
 multiplicative impact. Skeleton-first TDD ensures complete API design before
 implementation, prevents scope creep, and documents expected behavior as executable
-specifications. The compile-first approach catches interface mismatches early.
+specifications. Dual-layer testing catches both component-level bugs (unit tests) and
+integration issues (integration tests). Sample files provide documentation but cannot
+replace the rigor and CI enforcement of proper test suites.
 
 ## Language Scope
 
@@ -193,7 +223,7 @@ for compiler development:
 ### Contribution Guidelines
 
 - Features require a specification document before implementation
-- PRs MUST include tests demonstrating the change
+- PRs MUST include both unit tests AND integration tests demonstrating the change
 - Skeleton implementations MUST compile before tests are written
 - Tests MUST fail before implementation begins
 - Commit messages MUST follow conventional commits format
@@ -223,6 +253,7 @@ Constitution versions follow semantic versioning:
 - All PRs MUST be checked against constitution principles
 - Design documents MUST reference relevant principles
 - TDD workflow compliance MUST be verified (skeleton → failing tests → implementation)
+- Dual-layer testing compliance MUST be verified (unit tests AND integration tests)
 - Deviations require explicit justification and core team approval
 
-**Version**: 1.1.0 | **Ratified**: 2026-02-04 | **Last Amended**: 2026-02-05
+**Version**: 1.2.0 | **Ratified**: 2026-02-04 | **Last Amended**: 2026-02-07

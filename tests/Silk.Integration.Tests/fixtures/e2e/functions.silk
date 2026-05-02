@@ -1,0 +1,7 @@
+func Greet() {
+    Print("Hi")
+}
+
+func Main() {
+    Greet()
+}
