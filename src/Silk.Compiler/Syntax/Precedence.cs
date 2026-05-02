@@ -1,0 +1,47 @@
+namespace Silk.Compiler.Syntax;
+
+/// <summary>
+/// Operator precedence levels for expression parsing.
+/// Higher values bind tighter. Gaps allow future insertion without renumbering.
+/// </summary>
+/// <remarks>
+/// The integer values are part of the public contract. Renumbering an existing
+/// value is a breaking change; inserting a new value into one of the gaps is not.
+/// Precedence values reflect the Silk language specification (see
+/// <c>grammar/silk.ebnf</c>) — changes are language-version changes, not API changes.
+/// </remarks>
+public enum Precedence
+{
+    /// <summary>No precedence; used as the floor when starting expression parsing.</summary>
+    None = 0,
+    /// <summary>Assignment operators (<c>=</c>, <c>+=</c>, <c>-=</c>, <c>*=</c>, <c>/=</c>, <c>%=</c>); right-associative.</summary>
+    Assignment = 10,
+    /// <summary>Elvis / null-coalescing (<c>?:</c>); right-associative.</summary>
+    Elvis = 20,
+    /// <summary>Logical disjunction (<c>||</c>); left-associative.</summary>
+    Disjunction = 30,
+    /// <summary>Logical conjunction (<c>&amp;&amp;</c>); left-associative.</summary>
+    Conjunction = 40,
+    /// <summary>Equality (<c>==</c>, <c>!=</c>, <c>===</c>, <c>!==</c>); left-associative.</summary>
+    Equality = 50,
+    /// <summary>Comparison (<c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c>, <c>&gt;=</c>); left-associative.</summary>
+    Comparison = 60,
+    /// <summary>Type check (<c>is</c>, <c>!is</c>); left-associative.</summary>
+    TypeCheck = 70,
+    /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative.</summary>
+    Containment = 80,
+    /// <summary>Additive (<c>+</c>, <c>-</c>); left-associative.</summary>
+    Additive = 90,
+    /// <summary>Range (<c>...</c>, <c>..&lt;</c>); left-associative. Binds tighter than additive in Silk.</summary>
+    Range = 100,
+    /// <summary>Multiplicative (<c>*</c>, <c>/</c>, <c>%</c>); left-associative.</summary>
+    Multiplicative = 110,
+    /// <summary>Type cast (<c>as</c>, <c>as?</c>); left-associative.</summary>
+    TypeCast = 120,
+    /// <summary>Prefix unary (<c>+</c>, <c>-</c>, <c>!</c>, <c>++</c>, <c>--</c>); right-associative.</summary>
+    Prefix = 130,
+    /// <summary>Postfix unary (<c>++</c>, <c>--</c>, <c>!!</c>); left-associative.</summary>
+    Postfix = 140,
+    /// <summary>Call, index, and member access (<c>()</c>, <c>[]</c>, <c>.</c>, <c>?.</c>); left-associative.</summary>
+    Call = 150,
+}

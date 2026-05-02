@@ -1441,144 +1441,48 @@ public sealed class Parser
         if (CurrentIsSoftTerminator())
             return 0;
 
-        // Check for multi-token operators first
-        // NOTE: Assignment operators (=, +=, -=, etc.) are NOT expressions in Silk.
-        // They are statements only. They return 0 here so they don't parse as infix operators.
-        if (kind == TokenKind.Equals)
-        {
-            // Could be ==, ===, or plain = (plain = is not an expression)
-            if (CheckSequence(TokenKind.Equals, TokenKind.Equals, TokenKind.Equals))
-                return (int)Precedence.Equality; // ===
-            if (CheckSequence(TokenKind.Equals, TokenKind.Equals))
-                return (int)Precedence.Equality; // ==
-            return 0; // = is not an expression operator
-        }
+        // Non-binary infix dispatch — checked before the binary-operator table
+        // so that operator sequences sharing prefixes with binary operators
+        // (++, +=, !!, !is, ?.) are recognized correctly.
 
-        if (kind == TokenKind.Plus)
-        {
-            if (CheckSequence(TokenKind.Plus, TokenKind.Equals))
-                return 0; // += is not an expression operator
-            if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
-                return (int)Precedence.Postfix; // ++ (postfix)
-            return (int)Precedence.Additive; // +
-        }
+        // Assignment operators are statements, not expressions: return 0 so that
+        // expression parsing terminates and the statement-level dispatch picks them up.
+        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
+            return 0; // bare = (let == and === fall through to the matcher)
+        if (CheckSequence(TokenKind.Plus, TokenKind.Equals)) return 0;     // +=
+        if (CheckSequence(TokenKind.Minus, TokenKind.Equals)) return 0;    // -=
+        if (CheckSequence(TokenKind.Star, TokenKind.Equals)) return 0;     // *=
+        if (CheckSequence(TokenKind.Slash, TokenKind.Equals)) return 0;    // /=
+        if (CheckSequence(TokenKind.Percent, TokenKind.Equals)) return 0;  // %=
+        if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan)) return 0; // -> (arrow, not subtract)
 
-        if (kind == TokenKind.Minus)
-        {
-            if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
-                return 0; // -> is arrow, not subtraction
-            if (CheckSequence(TokenKind.Minus, TokenKind.Equals))
-                return 0; // -= is not an expression operator
-            if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
-                return (int)Precedence.Postfix; // -- (postfix)
-            return (int)Precedence.Additive; // -
-        }
+        // Postfix unary
+        if (CheckSequence(TokenKind.Plus, TokenKind.Plus)) return (int)Precedence.Postfix;     // ++
+        if (CheckSequence(TokenKind.Minus, TokenKind.Minus)) return (int)Precedence.Postfix;   // --
+        if (CheckSequence(TokenKind.Bang, TokenKind.Bang)) return (int)Precedence.Postfix;     // !!
 
-        if (kind == TokenKind.Star)
-        {
-            if (CheckSequence(TokenKind.Star, TokenKind.Equals))
-                return 0; // *= is not an expression operator
-            return (int)Precedence.Multiplicative; // *
-        }
+        // Negated type-check / containment
+        if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword)) return (int)Precedence.TypeCheck;  // !is
+        if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword)) return (int)Precedence.Containment; // !in
 
-        if (kind == TokenKind.Slash)
-        {
-            if (CheckSequence(TokenKind.Slash, TokenKind.Equals))
-                return 0; // /= is not an expression operator
-            return (int)Precedence.Multiplicative; // /
-        }
+        // Safe member access / index
+        if (CheckSequence(TokenKind.Question, TokenKind.Dot)) return (int)Precedence.Call;          // ?.
+        if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket)) return (int)Precedence.Call;  // ?[
 
-        if (kind == TokenKind.Percent)
-        {
-            if (CheckSequence(TokenKind.Percent, TokenKind.Equals))
-                return 0; // %= is not an expression operator
-            return (int)Precedence.Multiplicative; // %
-        }
+        // Member access (single dot, after the ranges above are checked via the matcher)
+        // Handled below after the matcher so range operators (which start with `.`) match first.
 
-        // Comparison operators
-        if (kind == TokenKind.LessThan)
-        {
-            if (CheckSequence(TokenKind.LessThan, TokenKind.Equals))
-                return (int)Precedence.Comparison; // <=
-            return (int)Precedence.Comparison; // <
-        }
+        // Binary operators (table-driven). Returns the longest matching prefix.
+        if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
+            return (int)info.Precedence;
 
-        if (kind == TokenKind.GreaterThan)
-        {
-            if (CheckSequence(TokenKind.GreaterThan, TokenKind.Equals))
-                return (int)Precedence.Comparison; // >=
-            return (int)Precedence.Comparison; // >
-        }
-
-        // Equality operators (!=, !==)
-        if (kind == TokenKind.Bang)
-        {
-            if (CheckSequence(TokenKind.Bang, TokenKind.Equals, TokenKind.Equals))
-                return (int)Precedence.Equality; // !==
-            if (CheckSequence(TokenKind.Bang, TokenKind.Equals))
-                return (int)Precedence.Equality; // !=
-            if (CheckSequence(TokenKind.Bang, TokenKind.Bang))
-                return (int)Precedence.Postfix; // !! (not-null assertion)
-            if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
-                return (int)Precedence.TypeCheck; // !is
-            if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
-                return (int)Precedence.Containment; // !in
-            return 0; // Just ! is not infix
-        }
-
-        // Logical operators
-        if (kind == TokenKind.Ampersand)
-        {
-            if (CheckSequence(TokenKind.Ampersand, TokenKind.Ampersand))
-                return (int)Precedence.Conjunction; // &&
-            return 0;
-        }
-
-        if (kind == TokenKind.Pipe)
-        {
-            if (CheckSequence(TokenKind.Pipe, TokenKind.Pipe))
-                return (int)Precedence.Disjunction; // ||
-            return 0;
-        }
-
-        // Elvis operator
-        if (kind == TokenKind.Question)
-        {
-            if (CheckSequence(TokenKind.Question, TokenKind.Colon))
-                return (int)Precedence.Elvis; // ?:
-            if (CheckSequence(TokenKind.Question, TokenKind.Dot))
-                return (int)Precedence.Call; // ?.
-            if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket))
-                return (int)Precedence.Call; // ?[
-            return 0;
-        }
-
-        // Range operators
-        if (kind == TokenKind.Dot)
-        {
-            if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
-                return (int)Precedence.Range; // ...
-            if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan))
-                return (int)Precedence.Range; // ..<
-            return (int)Precedence.Call; // .
-        }
-
-        // Type operators
-        if (kind == TokenKind.IsKeyword)
-            return (int)Precedence.TypeCheck;
-
-        if (kind == TokenKind.AsKeyword)
-            return (int)Precedence.TypeCast;
-
-        if (kind == TokenKind.InKeyword)
-            return (int)Precedence.Containment;
-
-        // Call and index
-        if (kind == TokenKind.OpenParen)
-            return (int)Precedence.Call;
-
-        if (kind == TokenKind.OpenBracket)
-            return (int)Precedence.Call;
+        // Single-token, non-binary infix forms
+        if (kind == TokenKind.Dot) return (int)Precedence.Call;       // .
+        if (kind == TokenKind.IsKeyword) return (int)Precedence.TypeCheck;
+        if (kind == TokenKind.AsKeyword) return (int)Precedence.TypeCast;
+        if (kind == TokenKind.InKeyword) return (int)Precedence.Containment;
+        if (kind == TokenKind.OpenParen) return (int)Precedence.Call;
+        if (kind == TokenKind.OpenBracket) return (int)Precedence.Call;
 
         // Note: We DON'T include OpenBrace here because trailing lambda
         // should only be parsed after explicit calls or member access.
@@ -1782,149 +1686,78 @@ public sealed class Parser
     {
         var kind = Current.Kind;
 
-        // Assignment operators
-        if (kind == TokenKind.Equals)
-        {
-            // Check for ===
-            if (CheckSequence(TokenKind.Equals, TokenKind.Equals, TokenKind.Equals))
-            {
-                return ParseBinaryExpression(left, BinaryOperatorKind.ReferenceEquals, 3, Precedence.Equality);
-            }
-            // Check for ==
-            if (CheckSequence(TokenKind.Equals, TokenKind.Equals))
-            {
-                return ParseBinaryExpression(left, BinaryOperatorKind.Equals, 2, Precedence.Equality);
-            }
-            // Simple assignment
+        // Non-binary infix dispatch — checked before the binary-operator table so that
+        // operator sequences sharing prefixes with binary operators are recognized
+        // correctly (e.g. ++ is postfix, not Add followed by unary +).
+
+        // Compound and simple assignments (statements, not binary expressions).
+        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
             return ParseAssignmentExpression(left, AssignmentOperatorKind.Assign, 1);
-        }
+        if (CheckSequence(TokenKind.Plus, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.AddAssign, 2);
+        if (CheckSequence(TokenKind.Minus, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.SubtractAssign, 2);
+        if (CheckSequence(TokenKind.Star, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.MultiplyAssign, 2);
+        if (CheckSequence(TokenKind.Slash, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.DivideAssign, 2);
+        if (CheckSequence(TokenKind.Percent, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.ModuloAssign, 2);
 
-        // Compound assignments
-        if (kind == TokenKind.Plus)
-        {
-            if (CheckSequence(TokenKind.Plus, TokenKind.Equals))
-                return ParseAssignmentExpression(left, AssignmentOperatorKind.AddAssign, 2);
-            if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
-                return ParsePostfixIncrement(left);
-            return ParseBinaryExpression(left, BinaryOperatorKind.Add, 1, Precedence.Additive);
-        }
+        // Postfix unary
+        if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
+            return ParsePostfixIncrement(left);
+        if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
+            return ParsePostfixDecrement(left);
+        if (CheckSequence(TokenKind.Bang, TokenKind.Bang))
+            return ParseNotNullAssertion(left);
 
-        if (kind == TokenKind.Minus)
-        {
-            if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
-                return left; // -> is arrow, not subtraction
-            if (CheckSequence(TokenKind.Minus, TokenKind.Equals))
-                return ParseAssignmentExpression(left, AssignmentOperatorKind.SubtractAssign, 2);
-            if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
-                return ParsePostfixDecrement(left);
-            return ParseBinaryExpression(left, BinaryOperatorKind.Subtract, 1, Precedence.Additive);
-        }
+        // Negated type-check / containment
+        if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
+            return ParseIsExpression(left, negated: true);
+        if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
+            return ParseInExpression(left, negated: true);
 
-        if (kind == TokenKind.Star)
-        {
-            if (CheckSequence(TokenKind.Star, TokenKind.Equals))
-                return ParseAssignmentExpression(left, AssignmentOperatorKind.MultiplyAssign, 2);
-            return ParseBinaryExpression(left, BinaryOperatorKind.Multiply, 1, Precedence.Multiplicative);
-        }
+        // Safe member access / index
+        if (CheckSequence(TokenKind.Question, TokenKind.Dot))
+            return ParseSafeMemberAccess(left);
+        if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket))
+            return ParseSafeIndexExpression(left);
 
-        if (kind == TokenKind.Slash)
-        {
-            if (CheckSequence(TokenKind.Slash, TokenKind.Equals))
-                return ParseAssignmentExpression(left, AssignmentOperatorKind.DivideAssign, 2);
-            return ParseBinaryExpression(left, BinaryOperatorKind.Divide, 1, Precedence.Multiplicative);
-        }
+        // Range operators (build RangeExpression, not BinaryExpression)
+        if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
+            return ParseRangeExpression(left, inclusive: true);
+        if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan))
+            return ParseRangeExpression(left, inclusive: false);
 
-        if (kind == TokenKind.Percent)
-        {
-            if (CheckSequence(TokenKind.Percent, TokenKind.Equals))
-                return ParseAssignmentExpression(left, AssignmentOperatorKind.ModuloAssign, 2);
-            return ParseBinaryExpression(left, BinaryOperatorKind.Modulo, 1, Precedence.Multiplicative);
-        }
-
-        // Comparison operators
-        if (kind == TokenKind.LessThan)
-        {
-            if (CheckSequence(TokenKind.LessThan, TokenKind.Equals))
-                return ParseBinaryExpression(left, BinaryOperatorKind.LessThanOrEqual, 2, Precedence.Comparison);
-            return ParseBinaryExpression(left, BinaryOperatorKind.LessThan, 1, Precedence.Comparison);
-        }
-
-        if (kind == TokenKind.GreaterThan)
-        {
-            if (CheckSequence(TokenKind.GreaterThan, TokenKind.Equals))
-                return ParseBinaryExpression(left, BinaryOperatorKind.GreaterThanOrEqual, 2, Precedence.Comparison);
-            return ParseBinaryExpression(left, BinaryOperatorKind.GreaterThan, 1, Precedence.Comparison);
-        }
-
-        // Equality operators
-        if (kind == TokenKind.Bang)
-        {
-            if (CheckSequence(TokenKind.Bang, TokenKind.Equals, TokenKind.Equals))
-                return ParseBinaryExpression(left, BinaryOperatorKind.ReferenceNotEquals, 3, Precedence.Equality);
-            if (CheckSequence(TokenKind.Bang, TokenKind.Equals))
-                return ParseBinaryExpression(left, BinaryOperatorKind.NotEquals, 2, Precedence.Equality);
-            if (CheckSequence(TokenKind.Bang, TokenKind.Bang))
-                return ParseNotNullAssertion(left);
-            if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
-                return ParseIsExpression(left, negated: true);
-            if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
-                return ParseInExpression(left, negated: true);
-        }
-
-        // Logical operators
-        if (kind == TokenKind.Ampersand && CheckSequence(TokenKind.Ampersand, TokenKind.Ampersand))
-        {
-            return ParseBinaryExpression(left, BinaryOperatorKind.And, 2, Precedence.Conjunction);
-        }
-
-        if (kind == TokenKind.Pipe && CheckSequence(TokenKind.Pipe, TokenKind.Pipe))
-        {
-            return ParseBinaryExpression(left, BinaryOperatorKind.Or, 2, Precedence.Disjunction);
-        }
-
-        // Elvis operator
-        if (kind == TokenKind.Question)
-        {
-            if (CheckSequence(TokenKind.Question, TokenKind.Colon))
-                return ParseBinaryExpression(left, BinaryOperatorKind.Elvis, 2, Precedence.Elvis, rightAssociative: true);
-            if (CheckSequence(TokenKind.Question, TokenKind.Dot))
-                return ParseSafeMemberAccess(left);
-            if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket))
-                return ParseSafeIndexExpression(left);
-        }
-
-        // Range operators
+        // Member access
         if (kind == TokenKind.Dot)
-        {
-            if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
-                return ParseRangeExpression(left, inclusive: true);
-            if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan))
-                return ParseRangeExpression(left, inclusive: false);
             return ParseMemberAccess(left);
-        }
 
-        // Type operators
+        // Type / containment ops
         if (kind == TokenKind.IsKeyword)
             return ParseIsExpression(left, negated: false);
-
         if (kind == TokenKind.AsKeyword)
             return ParseAsExpression(left);
-
         if (kind == TokenKind.InKeyword)
             return ParseInExpression(left, negated: false);
 
         // Call and index
         if (kind == TokenKind.OpenParen)
             return ParseCallExpression(left);
-
         if (kind == TokenKind.OpenBracket)
             return ParseIndexExpression(left);
+
+        // Binary operators (table-driven)
+        if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
+            return ParseBinaryExpression(left, info);
 
         return left;
     }
 
-    private Expression ParseBinaryExpression(Expression left, BinaryOperatorKind opKind, int tokenCount, Precedence precedence, bool rightAssociative = false)
+    private Expression ParseBinaryExpression(Expression left, BinaryOperatorInfo info)
     {
+        var tokenCount = info.TokenSequence.Length;
         var tokens = ImmutableArray.CreateBuilder<Token>(tokenCount);
         var spanStart = Current.Span.Start;
 
@@ -1932,11 +1765,13 @@ public sealed class Parser
             tokens.Add(Advance());
 
         var spanEnd = tokens[^1].Span.End;
-        var op = new BinaryOperator(opKind, TextSpan.FromBounds(spanStart, spanEnd), tokens.ToImmutable());
+        var op = new BinaryOperator(info.Kind, TextSpan.FromBounds(spanStart, spanEnd), tokens.ToImmutable());
 
-        // For right-associative operators, use precedence-1 to capture same-precedence operators on the right
-        // For left-associative operators, use precedence to stop at same-precedence operators
-        var nextPrecedence = rightAssociative ? (int)precedence - 1 : (int)precedence;
+        // For right-associative operators, use precedence-1 to capture same-precedence operators on the right;
+        // for left-associative, use precedence to stop at same-precedence operators.
+        var nextPrecedence = info.Associativity == Associativity.Right
+            ? (int)info.Precedence - 1
+            : (int)info.Precedence;
         var right = ParseExpressionCore(nextPrecedence);
 
         return new BinaryExpression(left, op, right);

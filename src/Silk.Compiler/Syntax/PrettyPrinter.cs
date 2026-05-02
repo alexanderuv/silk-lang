@@ -1,5 +1,4 @@
 using System.Text;
-using Silk.Compiler.Syntax.Internal;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
