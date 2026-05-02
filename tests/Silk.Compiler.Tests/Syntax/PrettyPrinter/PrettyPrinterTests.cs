@@ -42,7 +42,7 @@ public class PrettyPrinterTests
         return Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
     }
 
-    private static string Print(SyntaxNode node) => Silk.Compiler.Syntax.PrettyPrinter.Print(node);
+    private static string Print(SyntaxNode node) => Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(node);
 
     // ========== T182: Minimal Parentheses Tests ==========
 

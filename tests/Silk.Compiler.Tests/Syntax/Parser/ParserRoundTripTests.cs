@@ -53,7 +53,7 @@ public class ParserRoundTripTests
     private static void AssertRoundTrip(string source)
     {
         var original = ParseExpression(source);
-        var printed = Silk.Compiler.Syntax.PrettyPrinter.Print(original);
+        var printed = Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original);
         var reparsed = ParseExpression(printed);
 
         // Both ASTs should have the same structure
@@ -63,7 +63,7 @@ public class ParserRoundTripTests
     private static void AssertFunctionRoundTrip(string source)
     {
         var original = ParseFunction(source);
-        var printed = Silk.Compiler.Syntax.PrettyPrinter.Print(original);
+        var printed = Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original);
         var reparsed = ParseFunction(printed);
 
         AssertNodesEquivalent(original, reparsed);

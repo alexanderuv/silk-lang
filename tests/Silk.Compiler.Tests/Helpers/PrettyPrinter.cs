@@ -1,17 +1,18 @@
 using System.Text;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 
-namespace Silk.Compiler.Syntax;
+namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
 /// Pretty-prints AST nodes back to valid Silk source code.
 /// Produces minimal parentheses based on operator precedence.
 /// </summary>
-public sealed class PrettyPrinter : SyntaxNodeVisitor
+internal sealed class PrettyPrinter : SyntaxNodeVisitor
 {
     private readonly StringBuilder _output = new();
     private int _indentLevel;
@@ -111,18 +112,18 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
 
     public override void VisitBinaryExpression(BinaryExpression node)
     {
-        var parentPrecedence = GetBinaryPrecedence(node.Operator.Kind);
+        var info = BinaryOperatorTable.ByKind[node.Operator.Kind];
 
         // Print left operand
-        PrintWithParensIfNeeded(node.Left, parentPrecedence, isLeftChild: true, node.Operator.Kind);
+        PrintWithParensIfNeeded(node.Left, info.Precedence, isLeftChild: true, node.Operator.Kind);
 
         // Print operator
         Append(" ");
-        Append(GetBinaryOperatorText(node.Operator.Kind));
+        Append(info.Spelling);
         Append(" ");
 
         // Print right operand
-        PrintWithParensIfNeeded(node.Right, parentPrecedence, isLeftChild: false, node.Operator.Kind);
+        PrintWithParensIfNeeded(node.Right, info.Precedence, isLeftChild: false, node.Operator.Kind);
     }
 
     private void PrintWithParensIfNeeded(Expression expr, Precedence parentPrecedence, bool isLeftChild, BinaryOperatorKind parentOp)
@@ -131,7 +132,7 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
 
         if (expr is BinaryExpression binary)
         {
-            var childPrecedence = GetBinaryPrecedence(binary.Operator.Kind);
+            var childPrecedence = BinaryOperatorTable.ByKind[binary.Operator.Kind].Precedence;
 
             // Lower precedence needs parens
             if (childPrecedence < parentPrecedence)
@@ -141,8 +142,8 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
             // Same precedence: check associativity
             else if (childPrecedence == parentPrecedence)
             {
-                // Right-associative operators (assignment, elvis) don't need parens on right
-                var isRightAssociative = parentOp == BinaryOperatorKind.Elvis;
+                // Right-associative operators (e.g. elvis) don't need parens on right
+                var isRightAssociative = BinaryOperatorTable.ByKind[parentOp].Associativity == Associativity.Right;
                 if (!isLeftChild && !isRightAssociative)
                 {
                     // Left-associative, right child at same precedence needs parens
@@ -153,7 +154,7 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
         else if (expr is ParenthesizedExpression paren && paren.Expression is BinaryExpression innerBinary)
         {
             // The user explicitly wrote parens - check if they're semantically necessary
-            var childPrecedence = GetBinaryPrecedence(innerBinary.Operator.Kind);
+            var childPrecedence = BinaryOperatorTable.ByKind[innerBinary.Operator.Kind].Precedence;
             if (childPrecedence < parentPrecedence)
             {
                 // Keep the parens as they're semantically necessary
@@ -174,44 +175,6 @@ public sealed class PrettyPrinter : SyntaxNodeVisitor
             expr.Accept(this);
         }
     }
-
-    private static Precedence GetBinaryPrecedence(BinaryOperatorKind kind) => kind switch
-    {
-        BinaryOperatorKind.Or => Precedence.Disjunction,
-        BinaryOperatorKind.And => Precedence.Conjunction,
-        BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or
-        BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals => Precedence.Equality,
-        BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual or
-        BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual => Precedence.Comparison,
-        BinaryOperatorKind.Add or BinaryOperatorKind.Subtract => Precedence.Additive,
-        BinaryOperatorKind.Multiply or BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo => Precedence.Multiplicative,
-        BinaryOperatorKind.RangeInclusive or BinaryOperatorKind.RangeExclusive => Precedence.Range,
-        BinaryOperatorKind.Elvis => Precedence.Elvis,
-        _ => Precedence.None
-    };
-
-    private static string GetBinaryOperatorText(BinaryOperatorKind kind) => kind switch
-    {
-        BinaryOperatorKind.Add => "+",
-        BinaryOperatorKind.Subtract => "-",
-        BinaryOperatorKind.Multiply => "*",
-        BinaryOperatorKind.Divide => "/",
-        BinaryOperatorKind.Modulo => "%",
-        BinaryOperatorKind.LessThan => "<",
-        BinaryOperatorKind.LessThanOrEqual => "<=",
-        BinaryOperatorKind.GreaterThan => ">",
-        BinaryOperatorKind.GreaterThanOrEqual => ">=",
-        BinaryOperatorKind.Equals => "==",
-        BinaryOperatorKind.NotEquals => "!=",
-        BinaryOperatorKind.ReferenceEquals => "===",
-        BinaryOperatorKind.ReferenceNotEquals => "!==",
-        BinaryOperatorKind.And => "&&",
-        BinaryOperatorKind.Or => "||",
-        BinaryOperatorKind.RangeInclusive => "...",
-        BinaryOperatorKind.RangeExclusive => "..<",
-        BinaryOperatorKind.Elvis => "?:",
-        _ => "?"
-    };
 
     public override void VisitUnaryExpression(UnaryExpression node)
     {
