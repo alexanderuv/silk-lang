@@ -273,7 +273,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitRangeExpression(RangeExpression node)
     {
         node.Start.Accept(this);
-        Append(node.IsExclusive ? "..<" : "...");
+        Append(node.IsExclusive ? " ..< " : " ... ");
         node.End.Accept(this);
     }
 
