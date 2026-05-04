@@ -1,0 +1,656 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Internal;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax;
+
+public sealed partial class Parser
+{
+    /// <summary>
+    /// Parses an expression using the Pratt parsing algorithm.
+    /// </summary>
+    public Expression ParseExpression(int minPrecedence = 0)
+    {
+        EnsureTokensInitialized();
+        return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
+    }
+
+    /// <summary>
+    /// Core Pratt parser loop.
+    /// </summary>
+    private Expression ParseExpressionCore(int minPrecedence, in ExpressionContext ctx)
+    {
+        // 1. Parse prefix (literal, identifier, unary, grouping)
+        var left = ParsePrefixExpression(ctx);
+
+        // 2. Parse infix operators while they bind tighter
+        while (GetInfixPrecedence(ctx) > minPrecedence)
+        {
+            left = ParseInfixExpression(left, ctx);
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    /// Parses an expression in a condition context (if/while/for/when).
+    /// A top-level '{' is the construct's body, not a trailing lambda.
+    /// </summary>
+    private Expression ParseConditionExpression()
+    {
+        return ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.AsCondition());
+    }
+
+    /// <summary>
+    /// Gets the precedence of the current token as an infix operator.
+    /// Returns 0 if not an infix operator.
+    /// </summary>
+    private int GetInfixPrecedence(in ExpressionContext ctx)
+    {
+        var kind = Current.Kind;
+
+        // When parsing conditions (if/while/for), stop at top-level '{' which
+        // starts the body. Suppression is lifted inside brackets so a trailing
+        // lambda inside a call argument of a condition expression is allowed.
+        if (ctx.IsTrailingLambdaSuppressed && kind == TokenKind.OpenBrace)
+            return 0;
+
+        // Swift-style asymmetric line continuation: an operator at the START of a
+        // new line does NOT continue the previous expression. This means
+        //   a +    becomes one expression (operator at end of line),
+        //     b
+        // but
+        //   a      becomes two statements ('a', then '+b').
+        //   + b
+        // Suppressed inside '(' / '[' so multi-line argument lists work.
+        if (CurrentIsSoftTerminator(ctx))
+            return 0;
+
+        // Non-binary infix dispatch — checked before the binary-operator table
+        // so that operator sequences sharing prefixes with binary operators
+        // (++, +=, !!, !is, ?.) are recognized correctly.
+
+        // Assignment operators are statements, not expressions: return 0 so that
+        // expression parsing terminates and the statement-level dispatch picks them up.
+        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
+            return 0; // bare = (let == and === fall through to the matcher)
+        if (CheckSequence(TokenKind.Plus, TokenKind.Equals)) return 0;     // +=
+        if (CheckSequence(TokenKind.Minus, TokenKind.Equals)) return 0;    // -=
+        if (CheckSequence(TokenKind.Star, TokenKind.Equals)) return 0;     // *=
+        if (CheckSequence(TokenKind.Slash, TokenKind.Equals)) return 0;    // /=
+        if (CheckSequence(TokenKind.Percent, TokenKind.Equals)) return 0;  // %=
+        if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan)) return 0; // -> (arrow, not subtract)
+
+        // Postfix unary
+        if (CheckSequence(TokenKind.Plus, TokenKind.Plus)) return (int)Precedence.Postfix;     // ++
+        if (CheckSequence(TokenKind.Minus, TokenKind.Minus)) return (int)Precedence.Postfix;   // --
+        if (CheckSequence(TokenKind.Bang, TokenKind.Bang)) return (int)Precedence.Postfix;     // !!
+
+        // Negated type-check / containment
+        if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword)) return (int)Precedence.TypeCheck;  // !is
+        if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword)) return (int)Precedence.Containment; // !in
+
+        // Safe member access / index
+        if (CheckSequence(TokenKind.Question, TokenKind.Dot)) return (int)Precedence.Call;          // ?.
+        if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket)) return (int)Precedence.Call;  // ?[
+
+        // Member access (single dot, after the ranges above are checked via the matcher)
+        // Handled below after the matcher so range operators (which start with `.`) match first.
+
+        // Binary operators (table-driven). Returns the longest matching prefix.
+        if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
+            return (int)info.Precedence;
+
+        // Single-token, non-binary infix forms
+        if (kind == TokenKind.Dot) return (int)Precedence.Call;       // .
+        if (kind == TokenKind.IsKeyword) return (int)Precedence.TypeCheck;
+        if (kind == TokenKind.AsKeyword) return (int)Precedence.TypeCast;
+        if (kind == TokenKind.InKeyword) return (int)Precedence.Containment;
+        if (kind == TokenKind.OpenParen) return (int)Precedence.Call;
+        if (kind == TokenKind.OpenBracket) return (int)Precedence.Call;
+
+        // Note: We DON'T include OpenBrace here because trailing lambda
+        // should only be parsed after explicit calls or member access.
+        // Handling it here would make `if a { b }` parse incorrectly.
+
+        return 0;
+    }
+
+    private Expression ParsePrefixExpression(in ExpressionContext ctx)
+    {
+        var kind = Current.Kind;
+
+        // Unary prefix operators - parse operand at Prefix precedence
+        // This ensures call/member/index bind to the operand: -foo() => -(foo())
+        if (kind == TokenKind.Plus)
+        {
+            // Check for ++
+            if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
+            {
+                var token1 = Advance();
+                var token2 = Advance();
+                var operand = ParseExpressionCore((int)Precedence.Prefix, ctx);
+                return new UnaryExpression(
+                    UnaryOperatorKind.PrefixIncrement,
+                    operand,
+                    ImmutableArray.Create(token1, token2),
+                    isPostfix: false);
+            }
+            // Unary +
+            var plusToken = Advance();
+            var plusOperand = ParseExpressionCore((int)Precedence.Prefix, ctx);
+            return new UnaryExpression(
+                UnaryOperatorKind.Plus,
+                plusOperand,
+                ImmutableArray.Create(plusToken),
+                isPostfix: false);
+        }
+
+        if (kind == TokenKind.Minus)
+        {
+            // Check for --
+            if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
+            {
+                var token1 = Advance();
+                var token2 = Advance();
+                var operand = ParseExpressionCore((int)Precedence.Prefix, ctx);
+                return new UnaryExpression(
+                    UnaryOperatorKind.PrefixDecrement,
+                    operand,
+                    ImmutableArray.Create(token1, token2),
+                    isPostfix: false);
+            }
+            // Unary -
+            var minusToken = Advance();
+            var minusOperand = ParseExpressionCore((int)Precedence.Prefix, ctx);
+            return new UnaryExpression(
+                UnaryOperatorKind.Minus,
+                minusOperand,
+                ImmutableArray.Create(minusToken),
+                isPostfix: false);
+        }
+
+        if (kind == TokenKind.Bang)
+        {
+            // Logical NOT (prefix !)
+            var bangToken = Advance();
+            var bangOperand = ParseExpressionCore((int)Precedence.Prefix, ctx);
+            return new UnaryExpression(
+                UnaryOperatorKind.Not,
+                bangOperand,
+                ImmutableArray.Create(bangToken),
+                isPostfix: false);
+        }
+
+        // Primary expressions - these are the base cases
+        return ParsePrimaryExpression(ctx);
+    }
+
+    private Expression ParsePrimaryExpression(in ExpressionContext ctx)
+    {
+        var kind = Current.Kind;
+
+        // Check for labeled statement first: identifier @ for/while/do
+        if (kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At)
+        {
+            return ParseLabeledStatement();
+        }
+
+        return kind switch
+        {
+            // Literals
+            TokenKind.IntegerLiteral or TokenKind.LongLiteral or
+            TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
+            TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or
+            TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword
+                => ParseLiteralExpression(),
+
+            // String literals
+            TokenKind.StringStart => ParseStringExpression(),
+
+            // Control flow expressions
+            TokenKind.IfKeyword => ParseIfExpression(),
+            TokenKind.WhenKeyword => ParseWhenExpression(),
+            TokenKind.TryKeyword => ParseTryExpression(),
+
+            // Jump expressions
+            TokenKind.ReturnKeyword => ParseReturnExpression(),
+            TokenKind.BreakKeyword => ParseBreakExpression(),
+            TokenKind.ContinueKeyword => ParseContinueExpression(),
+            TokenKind.ThrowKeyword => ParseThrowExpression(),
+
+            // Loop expressions
+            TokenKind.ForKeyword => ParseForStatement(null, null),
+            TokenKind.WhileKeyword => ParseWhileStatement(null, null),
+            TokenKind.DoKeyword => ParseDoWhileStatement(null, null),
+
+            // Self/super expressions
+            TokenKind.SelfKeyword => ParseSelfExpression(),
+            TokenKind.SuperKeyword => ParseSuperExpression(),
+
+            // Object literal expression
+            TokenKind.ObjectKeyword => ParseObjectLiteralExpression(),
+
+            // Stackalloc expression
+            TokenKind.StackallocKeyword => ParseStackallocExpression(),
+
+            // Key path expression
+            TokenKind.Backslash => ParseKeyPathExpression(),
+
+            // Lambda/block expression
+            TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
+
+            // Identifier
+            TokenKind.Identifier => ParseIdentifierExpression(),
+
+            // Parenthesized expression
+            TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
+
+            _ => CreateErrorExpression($"Unexpected token {kind}")
+        };
+    }
+
+    private Expression ParseStringExpression()
+    {
+        var startToken = Advance(); // StringStart
+
+        // Check if it's an empty string
+        if (Check(TokenKind.StringEnd))
+        {
+            var endToken = Advance();
+            return new LiteralExpression(startToken, LiteralKind.String, "");
+        }
+
+        // Simple string: StringStart + StringContent + StringEnd
+        if (Check(TokenKind.StringContent) && Peek(1).Kind == TokenKind.StringEnd)
+        {
+            var contentToken = Advance();
+            var endToken = Advance();
+            return new LiteralExpression(contentToken, LiteralKind.String, contentToken.Value);
+        }
+
+        // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
+        var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
+
+        while (!Check(TokenKind.StringEnd) && !IsAtEnd)
+        {
+            switch (Current.Kind)
+            {
+                case TokenKind.StringContent:
+                    var textToken = Advance();
+                    parts.Add(new InterpolatedStringText(textToken));
+                    break;
+
+                case TokenKind.InterpolatedIdentifier:
+                    // Simple $identifier interpolation
+                    var identToken = Advance();
+                    var identExpr = new IdentifierExpression(identToken);
+                    parts.Add(new InterpolatedStringInterpolation(null, identExpr, null));
+                    break;
+
+                case TokenKind.InterpolationStart:
+                    // Complex ${expression} interpolation
+                    var interpStart = Advance();
+                    var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+                    var interpEnd = Check(TokenKind.InterpolationEnd) ? Advance() : (Token?)null;
+                    parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
+                    break;
+
+                default:
+                    // Skip unexpected tokens to avoid infinite loop
+                    Advance();
+                    break;
+            }
+        }
+
+        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Current;
+        return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
+    }
+
+    private Expression ParseInfixExpression(Expression left, in ExpressionContext ctx)
+    {
+        var kind = Current.Kind;
+
+        // Non-binary infix dispatch — checked before the binary-operator table so that
+        // operator sequences sharing prefixes with binary operators are recognized
+        // correctly (e.g. ++ is postfix, not Add followed by unary +).
+
+        // Compound and simple assignments (statements, not binary expressions).
+        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.Assign, 1, ctx);
+        if (CheckSequence(TokenKind.Plus, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.AddAssign, 2, ctx);
+        if (CheckSequence(TokenKind.Minus, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.SubtractAssign, 2, ctx);
+        if (CheckSequence(TokenKind.Star, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.MultiplyAssign, 2, ctx);
+        if (CheckSequence(TokenKind.Slash, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.DivideAssign, 2, ctx);
+        if (CheckSequence(TokenKind.Percent, TokenKind.Equals))
+            return ParseAssignmentExpression(left, AssignmentOperatorKind.ModuloAssign, 2, ctx);
+
+        // Postfix unary
+        if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
+            return ParsePostfixIncrement(left);
+        if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
+            return ParsePostfixDecrement(left);
+        if (CheckSequence(TokenKind.Bang, TokenKind.Bang))
+            return ParseNotNullAssertion(left);
+
+        // Negated type-check / containment
+        if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
+            return ParseIsExpression(left, negated: true);
+        if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
+            return ParseInExpression(left, negated: true, ctx);
+
+        // Safe member access / index
+        if (CheckSequence(TokenKind.Question, TokenKind.Dot))
+            return ParseSafeMemberAccess(left, ctx);
+        if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket))
+            return ParseSafeIndexExpression(left, ctx);
+
+        // Range operators (build RangeExpression, not BinaryExpression)
+        if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
+            return ParseRangeExpression(left, inclusive: true, ctx);
+        if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan))
+            return ParseRangeExpression(left, inclusive: false, ctx);
+
+        // Member access
+        if (kind == TokenKind.Dot)
+            return ParseMemberAccess(left, ctx);
+
+        // Type / containment ops
+        if (kind == TokenKind.IsKeyword)
+            return ParseIsExpression(left, negated: false);
+        if (kind == TokenKind.AsKeyword)
+            return ParseAsExpression(left);
+        if (kind == TokenKind.InKeyword)
+            return ParseInExpression(left, negated: false, ctx);
+
+        // Call and index
+        if (kind == TokenKind.OpenParen)
+            return ParseCallExpression(left, ctx);
+        if (kind == TokenKind.OpenBracket)
+            return ParseIndexExpression(left, ctx);
+
+        // Binary operators (table-driven)
+        if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
+            return ParseBinaryExpression(left, info, ctx);
+
+        return left;
+    }
+
+    private Expression ParseBinaryExpression(Expression left, BinaryOperatorInfo info, in ExpressionContext ctx)
+    {
+        var tokenCount = info.TokenSequence.Length;
+        var tokens = ImmutableArray.CreateBuilder<Token>(tokenCount);
+        var spanStart = Current.Span.Start;
+
+        for (var i = 0; i < tokenCount; i++)
+            tokens.Add(Advance());
+
+        var spanEnd = tokens[^1].Span.End;
+        var op = new BinaryOperator(info.Kind, TextSpan.FromBounds(spanStart, spanEnd), tokens.ToImmutable());
+
+        // For right-associative operators, use precedence-1 to capture same-precedence operators on the right;
+        // for left-associative, use precedence to stop at same-precedence operators.
+        var nextPrecedence = info.Associativity == Associativity.Right
+            ? (int)info.Precedence - 1
+            : (int)info.Precedence;
+        var right = ParseExpressionCore(nextPrecedence, ctx);
+
+        return new BinaryExpression(left, op, right);
+    }
+
+    private Expression ParseAssignmentExpression(Expression target, AssignmentOperatorKind kind, int tokenCount, in ExpressionContext ctx)
+    {
+        var tokens = ImmutableArray.CreateBuilder<Token>(tokenCount);
+
+        for (var i = 0; i < tokenCount; i++)
+            tokens.Add(Advance());
+
+        // Assignment is right-associative
+        var value = ParseExpressionCore((int)Precedence.Assignment, ctx);
+
+        return new AssignmentExpression(target, tokens.ToImmutable(), kind, value);
+    }
+
+    private Expression ParsePostfixIncrement(Expression operand)
+    {
+        var token1 = Advance();
+        var token2 = Advance();
+        return new UnaryExpression(
+            UnaryOperatorKind.PostfixIncrement,
+            operand,
+            ImmutableArray.Create(token1, token2),
+            isPostfix: true);
+    }
+
+    private Expression ParsePostfixDecrement(Expression operand)
+    {
+        var token1 = Advance();
+        var token2 = Advance();
+        return new UnaryExpression(
+            UnaryOperatorKind.PostfixDecrement,
+            operand,
+            ImmutableArray.Create(token1, token2),
+            isPostfix: true);
+    }
+
+    private Expression ParseNotNullAssertion(Expression operand)
+    {
+        var token1 = Advance();
+        var token2 = Advance();
+        return new UnaryExpression(
+            UnaryOperatorKind.NotNull,
+            operand,
+            ImmutableArray.Create(token1, token2),
+            isPostfix: true);
+    }
+
+    private Expression ParseMemberAccess(Expression target, in ExpressionContext ctx)
+    {
+        var dotToken = Advance(); // .
+        var memberName = ExpectName("Expected member name");
+        var result = new MemberAccessExpression(target, dotToken, null, memberName);
+
+        // Check for trailing lambda: obj.method { ... }
+        // Suppressed in top-level condition position (if/while/for/when), but lifted
+        // inside brackets where the enclosing '(' already disambiguates the body.
+        if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
+        {
+            return ParseTrailingLambdaCall(result);
+        }
+
+        return result;
+    }
+
+    private Expression ParseSafeMemberAccess(Expression target, in ExpressionContext ctx)
+    {
+        var questionToken = Advance(); // ?
+        var dotToken = Advance(); // .
+        var memberName = ExpectName("Expected member name");
+        var result = new MemberAccessExpression(target, dotToken, questionToken, memberName);
+
+        // Check for trailing lambda: obj?.method { ... }
+        // Suppressed in top-level condition position (if/while/for/when), but lifted
+        // inside brackets where the enclosing '(' already disambiguates the body.
+        if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
+        {
+            return ParseTrailingLambdaCall(result);
+        }
+
+        return result;
+    }
+
+    private Expression ParseCallExpression(Expression callee, in ExpressionContext ctx)
+    {
+        var openParen = Advance(); // (
+        var inner = ctx.EnteringBrackets();
+        var arguments = ParseArgumentList(TokenKind.CloseParen, inner);
+        var closeParen = Expect(TokenKind.CloseParen);
+
+        // Check for trailing lambda
+        // Suppressed in top-level condition position (if/while/for/when), but lifted
+        // inside brackets where the enclosing '(' already disambiguates the body.
+        LambdaExpression? trailingLambda = null;
+        if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
+        {
+            trailingLambda = ParseLambdaOrBlockExpression() as LambdaExpression;
+        }
+
+        return new CallExpression(callee, openParen, arguments, closeParen, trailingLambda);
+    }
+
+    private Expression ParseTrailingLambdaCall(Expression callee)
+    {
+        // Call with only trailing lambda (no parentheses): foo { ... }
+        var trailingLambda = ParseLambdaOrBlockExpression() as LambdaExpression;
+
+        // Create synthetic tokens for paren positions using the callee's span end
+        var syntheticToken = new Token(TokenKind.OpenParen, new TextSpan(callee.Span.End, 0), null,
+            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+
+        return new CallExpression(
+            callee,
+            syntheticToken, // synthetic open paren
+            new SeparatedList<Argument>(ImmutableArray<Argument>.Empty, ImmutableArray<Token>.Empty),
+            syntheticToken, // synthetic close paren
+            trailingLambda);
+    }
+
+    private Expression ParseIndexExpression(Expression target, in ExpressionContext ctx)
+    {
+        var openBracket = Advance(); // [
+        var inner = ctx.EnteringBrackets();
+        var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
+        var closeBracket = Expect(TokenKind.CloseBracket);
+        return new IndexExpression(target, null, openBracket, arguments, closeBracket);
+    }
+
+    private Expression ParseSafeIndexExpression(Expression target, in ExpressionContext ctx)
+    {
+        var questionToken = Advance(); // ?
+        var openBracket = Advance(); // [
+        var inner = ctx.EnteringBrackets();
+        var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
+        var closeBracket = Expect(TokenKind.CloseBracket);
+        return new IndexExpression(target, questionToken, openBracket, arguments, closeBracket);
+    }
+
+    private SeparatedList<Argument> ParseArgumentList(TokenKind endToken, in ExpressionContext ctx)
+    {
+        var items = ImmutableArray.CreateBuilder<Argument>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
+
+        if (Check(endToken))
+            return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable());
+
+        items.Add(ParseArgument(ctx));
+
+        while (Check(TokenKind.Comma))
+        {
+            separators.Add(Advance()); // ,
+            items.Add(ParseArgument(ctx));
+        }
+
+        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable());
+    }
+
+    private Argument ParseArgument(in ExpressionContext ctx)
+    {
+        // Check for named argument: identifier + colon
+        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Colon)
+        {
+            var label = Advance();
+            var colon = Advance();
+            var expression = ParseExpressionCore((int)Precedence.None, ctx);
+            return new Argument(label, colon, expression);
+        }
+
+        var expr = ParseExpressionCore((int)Precedence.None, ctx);
+        return new Argument(null, null, expr);
+    }
+
+    private Expression ParseRangeExpression(Expression start, bool inclusive, in ExpressionContext ctx)
+    {
+        var tokens = ImmutableArray.CreateBuilder<Token>(3);
+        tokens.Add(Advance()); // .
+        tokens.Add(Advance()); // .
+        tokens.Add(Advance()); // . or <
+
+        var end = ParseExpressionCore((int)Precedence.Range + 1, ctx);
+        return new RangeExpression(start, tokens.ToImmutable(), !inclusive, end);
+    }
+
+    private Expression ParseIsExpression(Expression expression, bool negated)
+    {
+        Token? bangToken = null;
+        if (negated)
+            bangToken = Advance(); // !
+
+        var isKeyword = Advance(); // is
+        var type = ParseTypeSyntax();
+        return new IsExpression(expression, bangToken, isKeyword, type);
+    }
+
+    private Expression ParseAsExpression(Expression expression)
+    {
+        var asKeyword = Advance(); // as
+        Token? questionToken = null;
+        if (Check(TokenKind.Question))
+            questionToken = Advance(); // ?
+
+        var type = ParseTypeSyntax();
+        return new AsExpression(expression, asKeyword, questionToken, type);
+    }
+
+    private Expression ParseInExpression(Expression element, bool negated, in ExpressionContext ctx)
+    {
+        Token? bangToken = null;
+        if (negated)
+            bangToken = Advance(); // !
+
+        var inKeyword = Advance(); // in
+        var container = ParseExpressionCore((int)Precedence.Containment + 1, ctx);
+        return new InExpression(element, bangToken, inKeyword, container);
+    }
+
+    private Expression ParseLiteralExpression()
+    {
+        var token = Advance();
+        var (kind, value) = token.Kind switch
+        {
+            TokenKind.IntegerLiteral => (LiteralKind.Integer, token.Value),
+            TokenKind.LongLiteral => (LiteralKind.Long, token.Value),
+            TokenKind.FloatLiteral => (LiteralKind.Float, token.Value),
+            TokenKind.DoubleLiteral => (LiteralKind.Double, token.Value),
+            TokenKind.CharacterLiteral => (LiteralKind.Character, token.Value),
+            TokenKind.StringLiteral => (LiteralKind.String, token.Value),
+            TokenKind.RawStringLiteral => (LiteralKind.RawString, token.Value),
+            TokenKind.TrueKeyword => (LiteralKind.True, (object?)true),
+            TokenKind.FalseKeyword => (LiteralKind.False, (object?)false),
+            TokenKind.NullKeyword => (LiteralKind.Null, null),
+            _ => (LiteralKind.Null, null)
+        };
+
+        return new LiteralExpression(token, kind, value);
+    }
+
+    private Expression ParseIdentifierExpression()
+    {
+        var token = Advance();
+        return new IdentifierExpression(token);
+    }
+
+    private Expression ParseParenthesizedOrGroupedExpression(in ExpressionContext ctx)
+    {
+        var openParen = Advance();
+        var inner = ctx.EnteringBrackets();
+        var expression = ParseExpressionCore((int)Precedence.None, inner);
+        var closeParen = Expect(TokenKind.CloseParen);
+        return new ParenthesizedExpression(openParen, expression, closeParen);
+    }
+}
