@@ -169,17 +169,4 @@ public class BinderIfAndLoopTests
             }
             """);
     }
-
-    [Theory]
-    [InlineData("when { true -> Print(1) }")]
-    public void LaterControlFlow_IsStillUnsupported(string statement)
-    {
-        var (program, _) = Bind($$"""
-            func Main() {
-                {{statement}}
-            }
-            """);
-        Assert.Contains(program.Diagnostics, d =>
-            d.Descriptor == BindingDiagnostics.UnsupportedConstruct || d.Descriptor == BindingDiagnostics.UnsupportedExpression);
-    }
 }

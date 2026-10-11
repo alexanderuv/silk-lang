@@ -228,4 +228,22 @@ public static class BindingDiagnostics
         title: "Duplicate loop label",
         messageFormat: "The label '{0}' is already used by an enclosing loop",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WhenExpressionMissingElse = new(
+        id: "SILK0042",
+        title: "'when' expression without 'else'",
+        messageFormat: "'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WhenElseNotLast = new(
+        id: "SILK0043",
+        title: "'else' is not the last 'when' entry",
+        messageFormat: "'else' must be the last entry of 'when'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WhenConditionNeedsSubject = new(
+        id: "SILK0044",
+        title: "'when' condition needs a subject",
+        messageFormat: "An '{0}' condition needs a 'when' subject to test",
+        severity: DiagnosticSeverity.Error);
 }

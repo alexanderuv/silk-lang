@@ -319,8 +319,6 @@ public sealed partial class Binder
         {
             case ExpressionStatement { Expression: AssignmentExpression assignment }:
                 return BindAssignmentStatement(assignment);
-            case ExpressionStatement { Expression: IfExpression ifExpression } ifStatement:
-                return new BoundExpressionStatement(ifStatement, BindIfStatement(ifExpression));
             case ExpressionStatement exprStmt:
                 return BindExpressionStatement(exprStmt);
             case PropertyDeclaration propDecl:
@@ -415,10 +413,18 @@ public sealed partial class Binder
     }
 
     private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax)
+        => new(syntax, BindStatementExpression(syntax.Expression));
+
+    /// <summary>
+    /// Binds an expression whose value is discarded. <c>if</c> and <c>when</c> are then
+    /// statements: their branches need no value and need not unify.
+    /// </summary>
+    private BoundExpression BindStatementExpression(Expression syntax) => syntax switch
     {
-        var expression = BindExpression(syntax.Expression);
-        return new BoundExpressionStatement(syntax, expression);
-    }
+        IfExpression ifExpression => BindIfStatement(ifExpression),
+        WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: false),
+        _ => BindExpression(syntax),
+    };
 
     private BoundExpression BindExpression(Expression syntax)
     {
@@ -433,6 +439,7 @@ public sealed partial class Binder
             BinaryExpression binary => BindBinaryExpression(binary),
             ReturnExpression returnExpression => BindReturnExpression(returnExpression),
             IfExpression ifExpression => BindIfExpression(ifExpression),
+            WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: true),
             BreakExpression breakExpression => BindBreakExpression(breakExpression),
             ContinueExpression continueExpression => BindContinueExpression(continueExpression),
             RangeExpression range => BindRangeValue(range),

@@ -386,6 +386,14 @@ when {
 
 > **Rule 5.10:** When used as an expression, `when` must be exhaustive (cover all cases or have `else`).
 
+> **Rule 5.10.1:** Entries are tested in order and the first match wins: later conditions are not evaluated. An entry with several conditions (`c1, c2 -> ...`) matches if any of them holds, testing them left to right.
+
+> **Rule 5.10.2:** `else` must be the last entry, so there is at most one.
+
+> **Rule 5.10.3:** Without a subject, each condition is a `Bool` expression, and `in`/`is` conditions are errors. Such a `when` can never be proven exhaustive, so as an expression it needs `else`, unless its bodies produce no value (`func Log(x: Int) = when { x > 0 -> Print(x) }`).
+
+> **Rule 5.10.4:** An entry's body is an expression or a block. As an expression, the bodies unify like the branches of an `if` expression (rule 5.9.2), including bodies of type `Nothing`.
+
 > **Rule 5.11:** For sealed classes, `when` is exhaustive when all subclasses are covered.
 
 ## 5.5 Jump Expressions
