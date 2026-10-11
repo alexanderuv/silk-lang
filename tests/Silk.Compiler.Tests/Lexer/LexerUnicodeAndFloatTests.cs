@@ -99,7 +99,7 @@ public class LexerUnicodeAndFloatTests
     [Fact]
     public void FloatLiteral_IsRoundedOnceToFloat()
     {
-        // Rounding to double first and then to float gives 1.00000012 instead.
+        // Rounding to double first and then to float would give 1.0 instead.
         var (tokens, _) = Tokenize("1.00000005960464477539062500001f");
 
         Assert.Equal(1.00000005960464477539062500001f, tokens[0].Value);
