@@ -15,6 +15,8 @@ public sealed partial class Binder
     /// error expression. Error-typed operands are passed through silently because
     /// their cause has already been reported.
     /// </summary>
+    /// <param name="expression">The bound value being used.</param>
+    /// <param name="targetType">The type the context expects.</param>
     /// <param name="reportTypeMismatch">
     /// Reports a mismatch between unrelated types; defaults to <see cref="BindingDiagnostics.TypeMismatch"/>.
     /// </param>
