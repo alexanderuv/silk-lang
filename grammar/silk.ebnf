@@ -911,6 +911,8 @@ STRING_LITERAL
 RAW_STRING_LITERAL
     = '"""' { rawStringCharacter | interpolation } '"""'
     ;
+(* Raw strings process no escape sequences. A "$" not followed by an identifier
+   or "{" is an ordinary character; write a literal "$" before one as ${"$"}. *)
 
 escapeSequence
     = "\" ( "t" | "n" | "r" | "\" | "'" | '"' | "$" | unicodeEscape )

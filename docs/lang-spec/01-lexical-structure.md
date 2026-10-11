@@ -185,7 +185,7 @@ binaryDigit = "0" | "1" ;
 123         // Int
 123L        // Long
 0xFF        // Int (hex)
-0xCAFE_BABE // Int with underscores
+0xCAFE_BABE // Long (does not fit in Int)
 0b1010      // Int (binary)
 1_000_000   // Int with underscores for readability
 ```
@@ -193,7 +193,9 @@ binaryDigit = "0" | "1" ;
 **Rules:**
 1. Without suffix, integer literals are `Int` if they fit, otherwise `Long`
 2. The `L` suffix forces `Long` type
-3. Underscores may appear between digits for readability
+3. Underscores may appear between digits for readability, but not at the end
+4. Hexadecimal and binary digits give the value's magnitude: `0xFFFFFFFF` is 4294967295, a `Long`
+5. A literal above `Long.MaxValue` is an error (there are no unsigned suffixes)
 
 ### Floating-Point Literals
 
@@ -240,6 +242,8 @@ unicodeEscape = "u" hexDigit hexDigit hexDigit hexDigit ;
 '\u0041'    // Unicode 'A'
 ```
 
+A Unicode escape `\u` is followed by exactly four hexadecimal digits giving a UTF-16 code unit; fewer digits are a compile-time error. Unicode escapes work in character and string literals.
+
 ### String Literals
 
 #### Regular Strings
@@ -282,6 +286,14 @@ let json = """
 """.TrimIndent()
 ```
 
+Raw strings process no escape sequences: a backslash is an ordinary character. They support string templates like regular strings do. A `$` that is not followed by an identifier or `{` is literal; to write a literal `$` before one, interpolate it as a string: `${"$"}`.
+
+```silk
+let name = "Silk"
+"""Hello, $name! Sum: ${1 + 2}"""     // Hello, Silk! Sum: 3
+"""Costs $5, written ${"$"}price"""    // Costs $5, written $price
+```
+
 ### String Interpolation
 
 String templates embed expressions within strings:
@@ -297,6 +309,7 @@ let name = "World"
 "Sum: ${1 + 2}"              // Expression
 "Length: ${name.Length}"     // Member access
 "Escaped: \$notVariable"     // Literal $
+"Nested: ${"inner $name"}"   // Templates can nest
 ```
 
 **Rules:**

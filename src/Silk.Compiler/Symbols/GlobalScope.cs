@@ -12,11 +12,12 @@ public sealed class GlobalScope : Scope
 
     private void RegisterBuiltIns()
     {
-        // Register built-in types
-        TryDeclare(TypeSymbol.Int);
-        TryDeclare(TypeSymbol.String);
-        TryDeclare(TypeSymbol.Bool);
-        TryDeclare(TypeSymbol.Unit);
+        foreach (var type in TypeSymbol.BuiltInTypes)
+        {
+            TryDeclare(type);
+            foreach (var alias in type.Aliases)
+                TryDeclare(alias, type);
+        }
 
         // Register built-in functions
         foreach (var function in BuiltInFunctions.GetAll())

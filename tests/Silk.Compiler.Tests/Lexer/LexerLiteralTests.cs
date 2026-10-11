@@ -115,13 +115,99 @@ public class LexerLiteralTests
     }
 
     [Fact]
-    public void LargeIntegerOverflowsToLong()
+    public void UnsuffixedIntegerAboveIntRange_IsIntegerLiteralWithLongValue()
     {
+        // The binder types it as Long (rule 5.1); the token records that it had no suffix.
         var tokens = Tokenize("3000000000");
 
         Assert.Equal(2, tokens.Count);
-        Assert.Equal(TokenKind.LongLiteral, tokens[0].Kind);
+        Assert.Equal(TokenKind.IntegerLiteral, tokens[0].Kind);
         Assert.Equal(3000000000L, tokens[0].Value);
+    }
+
+    [Theory]
+    [InlineData("1_000_000", 1000000)]
+    [InlineData("3_000_000_000L", 3000000000L)]
+    [InlineData("0xFF_FF", 65535)]
+    [InlineData("0b1010_1010", 170)]
+    [InlineData("1__0", 10)]
+    public void Underscores_SeparateDigits(string text, object expected)
+    {
+        var tokens = Tokenize(text);
+
+        Assert.Equal(2, tokens.Count);
+        Assert.Equal(expected, tokens[0].Value);
+    }
+
+    [Fact]
+    public void TrailingUnderscore_IsNotPartOfTheNumber()
+    {
+        var tokens = Tokenize("1_");
+
+        Assert.Equal(TokenKind.IntegerLiteral, tokens[0].Kind);
+        Assert.Equal(1, tokens[0].Value);
+        Assert.Equal(TokenKind.Identifier, tokens[1].Kind);
+    }
+
+    [Theory]
+    [InlineData("0xFFFFFFFF", 4294967295L)]
+    [InlineData("0x7FFFFFFF", 2147483647)]
+    [InlineData("0b11111111111111111111111111111111", 4294967295L)]
+    public void HexAndBinaryLiterals_DenoteTheirMagnitude(string text, object expected)
+    {
+        var tokens = Tokenize(text);
+
+        Assert.Equal(TokenKind.IntegerLiteral, tokens[0].Kind);
+        Assert.Equal(expected, tokens[0].Value);
+    }
+
+    [Theory]
+    [InlineData("5L", 5L)]
+    [InlineData("0xFFL", 255L)]
+    [InlineData("9223372036854775807L", long.MaxValue)]
+    public void LongSuffix_ProducesLongLiteral(string text, long expected)
+    {
+        var tokens = Tokenize(text);
+
+        Assert.Equal(TokenKind.LongLiteral, tokens[0].Kind);
+        Assert.Equal(expected, tokens[0].Value);
+    }
+
+    [Theory]
+    [InlineData("18446744073709551615", TokenKind.IntegerLiteral)]
+    [InlineData("9223372036854775808L", TokenKind.LongLiteral)]
+    public void IntegerAboveLongRange_IsLeftForTheBinderToReport(string text, TokenKind kind)
+    {
+        // Within 64 bits, the binder reports the range error so that it can also fold
+        // `-9223372036854775808` and so later binding errors are not hidden.
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(text));
+        var tokens = lexer.Tokenize().ToList();
+
+        Assert.Empty(lexer.Diagnostics);
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(ulong.Parse(text.TrimEnd('L')), tokens[0].Value);
+    }
+
+    [Theory]
+    [InlineData("99999999999999999999999")]
+    [InlineData("0x1_0000_0000_0000_0000")]
+    public void IntegerAbove64Bits_ReportsOutOfRange(string text)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(text));
+        lexer.Tokenize().ToList();
+
+        var diagnostic = Assert.Single(lexer.Diagnostics);
+        Assert.Equal($"Numeric literal '{text}' is out of range for type 'Long'", diagnostic.Message);
+        Assert.Equal(new TextSpan(0, text.Length), diagnostic.Span);
+    }
+
+    [Fact]
+    public void HexPrefixWithoutDigits_ReportsInvalidLiteral()
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("0x"));
+        lexer.Tokenize().ToList();
+
+        Assert.Equal("Invalid numeric literal '0x'", Assert.Single(lexer.Diagnostics).Message);
     }
 
     [Fact]

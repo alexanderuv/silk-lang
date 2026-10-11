@@ -11,12 +11,14 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Performs semantic analysis on the syntax tree to produce a bound tree.
 /// </summary>
-public sealed class Binder
+public sealed partial class Binder
 {
     private readonly DiagnosticBag _diagnostics = new();
     private readonly GlobalScope _globalScope;
     private Scope _scope;
     private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
+    private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
+    private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
     private FunctionSymbol? _currentFunction;
 
     public Binder()
@@ -52,13 +54,14 @@ public sealed class Binder
             }
         }
 
-        // Pass 2: Bind function bodies
+        // Pass 2: Bind function bodies, in declaration order. A body may already have
+        // been bound on demand to infer its return type for an earlier caller.
         var boundFunctions = new List<BoundFunction>();
         BoundFunction? mainFunction = null;
 
-        foreach (var (symbol, declaration) in _functionDeclarations)
+        foreach (var symbol in _functionDeclarations.Keys)
         {
-            var boundFunction = BindFunctionBody(symbol, declaration);
+            var boundFunction = GetOrBindFunction(symbol);
             boundFunctions.Add(boundFunction);
 
             if (symbol.Name == "Main")
@@ -70,6 +73,10 @@ public sealed class Binder
         if (mainFunction == null)
         {
             _diagnostics.Report(BindingDiagnostics.MissingMainFunction, new Text.TextSpan(0, 0));
+        }
+        else
+        {
+            CheckEntryPoint(mainFunction.Symbol);
         }
 
         return new BoundProgram(
@@ -83,14 +90,17 @@ public sealed class Binder
     {
         var name = declaration.Name.Value as string ?? "";
         var parameters = BindParameters(declaration.Parameters);
-        var returnType = BindReturnType(declaration.ReturnType);
 
-        var functionSymbol = new FunctionSymbol(
-            name: name,
-            parameters: parameters,
-            returnType: returnType,
-            isBuiltIn: false,
-            declaration: declaration);
+        // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
+        // without an annotation return Unit (rule 3.11).
+        var functionSymbol = declaration is { ReturnType: null, Body: ExpressionFunctionBody }
+            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration)
+            : new FunctionSymbol(
+                name: name,
+                parameters: parameters,
+                returnType: BindReturnType(declaration.ReturnType),
+                isBuiltIn: false,
+                declaration: declaration);
 
         if (!_globalScope.TryDeclare(functionSymbol))
         {
@@ -159,13 +169,49 @@ public sealed class Binder
         }
     }
 
+    /// <summary>
+    /// Validates the entry point: no parameters, and a <c>Unit</c> or <c>Int</c>
+    /// return type (an <c>Int</c> becomes the process exit code).
+    /// </summary>
+    private void CheckEntryPoint(FunctionSymbol main)
+    {
+        var declaration = main.Declaration!;
+
+        if (declaration.Parameters.Count > 0)
+            _diagnostics.Report(BindingDiagnostics.MainHasParameters, declaration.Parameters[0].Span);
+
+        var returnType = main.ReturnType;
+        if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Int && returnType != TypeSymbol.Error)
+        {
+            var span = declaration.ReturnType?.Span ?? declaration.Name.Span;
+            _diagnostics.Report(BindingDiagnostics.MainInvalidReturnType, span, returnType.Name);
+        }
+    }
+
+    /// <summary>
+    /// Returns the bound body of <paramref name="symbol"/>, binding it first if needed.
+    /// </summary>
+    private BoundFunction GetOrBindFunction(FunctionSymbol symbol)
+    {
+        if (!_boundFunctions.TryGetValue(symbol, out var boundFunction))
+        {
+            boundFunction = BindFunctionBody(symbol, _functionDeclarations[symbol]);
+            _boundFunctions[symbol] = boundFunction;
+        }
+
+        return boundFunction;
+    }
+
     private BoundFunction BindFunctionBody(FunctionSymbol symbol, FunctionDeclaration declaration)
     {
-        // Create a new scope for the function
+        // Bodies can be bound on demand from inside another body (to infer a return
+        // type), so save and restore the enclosing function's state.
         var functionScope = new FunctionScope(_globalScope);
         var previousScope = _scope;
+        var previousFunction = _currentFunction;
         _scope = functionScope;
         _currentFunction = symbol;
+        _functionsBeingBound.Add(symbol);
 
         // Add parameters to scope (duplicates were reported in BindParameters)
         foreach (var param in symbol.Parameters)
@@ -176,8 +222,9 @@ public sealed class Binder
         // Bind the body
         var boundBody = BindFunctionBodyStatements(symbol, declaration);
 
+        _functionsBeingBound.Remove(symbol);
         _scope = previousScope;
-        _currentFunction = null;
+        _currentFunction = previousFunction;
 
         return new BoundFunction(symbol, symbol.Parameters.ToList(), boundBody);
     }
@@ -188,21 +235,10 @@ public sealed class Binder
         {
             var expression = BindExpression(exprBody.Expression);
 
-            if (declaration.ReturnType == null)
-            {
-                // `func F() = expr` should infer its return type from expr (spec 3.11).
-                // Until inference exists the symbol is Unit-typed, so a valued body would
-                // produce unverifiable IL; require an explicit annotation instead.
-                if (expression.Type != TypeSymbol.Unit && expression.Type != TypeSymbol.Error)
-                {
-                    _diagnostics.Report(BindingDiagnostics.ReturnTypeAnnotationRequired,
-                        declaration.Name.Span, symbol.Name, expression.Type.Name);
-                }
-            }
+            if (symbol.IsReturnTypeInferred)
+                symbol.SetInferredReturnType(expression.Type);
             else
-            {
-                CheckConversion(expression, symbol.ReturnType);
-            }
+                expression = BindConversion(expression, symbol.ReturnType);
 
             var returnStatement = new BoundReturnStatement(exprBody, expression);
             return new BoundBlockStatement(exprBody, new[] { returnStatement });
@@ -243,6 +279,8 @@ public sealed class Binder
         {
             case ExpressionStatement { Expression: ReturnExpression returnExpr }:
                 return BindReturnStatement(returnExpr);
+            case ExpressionStatement { Expression: AssignmentExpression assignment }:
+                return BindAssignmentStatement(assignment);
             case ExpressionStatement exprStmt:
                 return BindExpressionStatement(exprStmt);
             case PropertyDeclaration propDecl:
@@ -267,8 +305,7 @@ public sealed class Binder
             return new BoundReturnStatement(syntax, null);
         }
 
-        var value = BindExpression(syntax.Value);
-        CheckConversion(value, function.ReturnType);
+        var value = BindConversion(BindExpression(syntax.Value), function.ReturnType);
         return new BoundReturnStatement(syntax, value);
     }
 
@@ -288,7 +325,7 @@ public sealed class Binder
 
             if (declaredType != null)
             {
-                CheckConversion(boundInitializer, declaredType);
+                boundInitializer = BindConversion(boundInitializer, declaredType);
                 type = declaredType;
             }
             else
@@ -328,8 +365,12 @@ public sealed class Binder
         return syntax switch
         {
             LiteralExpression literal => BindLiteralExpression(literal),
+            InterpolatedStringExpression template => BindStringTemplate(template),
             IdentifierExpression identifier => BindIdentifierExpression(identifier),
             CallExpression call => BindCallExpression(call),
+            ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression),
+            UnaryExpression unary => BindUnaryExpression(unary),
+            BinaryExpression binary => BindBinaryExpression(binary),
             _ => BindUnsupportedExpression(syntax)
         };
     }
@@ -348,17 +389,26 @@ public sealed class Binder
     {
         switch (syntax.Kind)
         {
-            case LiteralKind.Integer when syntax.Value is int intValue:
-                return new BoundLiteralExpression(syntax, intValue, TypeSymbol.Int);
+            case LiteralKind.Integer when syntax.Value is int or long:
+                return UnsuffixedIntegerLiteral(syntax, Convert.ToInt64(syntax.Value));
 
             case LiteralKind.Long when syntax.Value is long longValue:
-                // There is no Long type yet. The lexer produces Long literals both for
-                // an explicit `L` suffix and for unsuffixed integers that overflow Int32.
-                if (longValue is >= int.MinValue and <= int.MaxValue)
-                    _diagnostics.Report(BindingDiagnostics.LongLiteralNotSupported, syntax.Span, longValue);
-                else
-                    _diagnostics.Report(BindingDiagnostics.IntegerLiteralOutOfRange, syntax.Span, longValue);
+                return new BoundLiteralExpression(syntax, longValue, TypeSymbol.Long);
+
+            case LiteralKind.Integer or LiteralKind.Long when syntax.Value is ulong tooLarge:
+                // Integer literals are signed; only `-9223372036854775808` (folded in
+                // BindUnaryExpression) may have a magnitude above Long.MaxValue.
+                _diagnostics.Report(BindingDiagnostics.IntegerLiteralOutOfRange, syntax.Span, tooLarge, TypeSymbol.Long.Name);
                 return new BoundErrorExpression(syntax);
+
+            case LiteralKind.Float when syntax.Value is float floatValue:
+                return new BoundLiteralExpression(syntax, floatValue, TypeSymbol.Float);
+
+            case LiteralKind.Double when syntax.Value is double doubleValue:
+                return new BoundLiteralExpression(syntax, doubleValue, TypeSymbol.Double);
+
+            case LiteralKind.Character when syntax.Value is char charValue:
+                return new BoundLiteralExpression(syntax, charValue, TypeSymbol.Char);
 
             case LiteralKind.String or LiteralKind.RawString when syntax.Value is string stringValue:
                 return new BoundLiteralExpression(syntax, stringValue, TypeSymbol.String);
@@ -373,6 +423,238 @@ public sealed class Binder
                 ReportUnsupported(syntax.Span, $"Literal of kind '{syntax.Kind}'");
                 return new BoundErrorExpression(syntax);
         }
+    }
+
+    private BoundExpression BindUnaryExpression(UnaryExpression syntax)
+    {
+        if (syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement
+            or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement)
+        {
+            return BindIncrementExpression(syntax);
+        }
+
+        if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus or UnaryOperatorKind.Not))
+        {
+            ReportUnsupported(syntax.Span, $"The '{OperatorTable.Spelling(syntax.Kind)}' operator");
+            return new BoundErrorExpression(syntax);
+        }
+
+        // Long.MinValue's magnitude does not fit in a Long, so it can only be written negated.
+        if (syntax.Kind == UnaryOperatorKind.Minus &&
+            syntax.Operand is LiteralExpression { Value: ulong magnitude } minLiteral &&
+            magnitude == 1UL << 63)
+        {
+            return minLiteral.Kind == LiteralKind.Integer
+                ? UnsuffixedIntegerLiteral(syntax, long.MinValue)
+                : new BoundLiteralExpression(syntax, long.MinValue, TypeSymbol.Long);
+        }
+
+        var operand = BindExpression(syntax.Operand);
+        if (operand.Type == TypeSymbol.Error || !CheckHasValue(operand))
+            return new BoundErrorExpression(syntax);
+
+        // A negated numeric literal is itself a literal, so `-2147483648` is an Int
+        // and `let b: Int8 = -128` fits.
+        if (syntax.Kind == UnaryOperatorKind.Minus && operand is BoundLiteralExpression literal)
+        {
+            switch (literal.Value)
+            {
+                case int or long when Convert.ToInt64(literal.Value) != long.MinValue:
+                    var negated = -Convert.ToInt64(literal.Value);
+                    return literal.AdaptsToTargetType
+                        ? UnsuffixedIntegerLiteral(syntax, negated)
+                        : new BoundLiteralExpression(syntax, negated, TypeSymbol.Long);
+                case float value:
+                    return new BoundLiteralExpression(syntax, -value, TypeSymbol.Float);
+                case double value:
+                    return new BoundLiteralExpression(syntax, -value, TypeSymbol.Double);
+            }
+        }
+
+        var promoted = syntax.Kind == UnaryOperatorKind.Not ? operand : PromoteUnaryOperand(operand);
+        var op = OperatorTable.LookupUnary(syntax.Kind, promoted.Type);
+        if (op == null)
+        {
+            _diagnostics.Report(BindingDiagnostics.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
+                OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
+            return new BoundErrorExpression(syntax);
+        }
+
+        return new BoundUnaryExpression(syntax, op, promoted);
+    }
+
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax)
+    {
+        var left = BindExpression(syntax.Left);
+        var right = BindExpression(syntax.Right);
+        var kind = syntax.Operator.Kind;
+        return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="kind"/> for bound operands through the operator table.
+    /// Undefined combinations are reported at <paramref name="operatorSpan"/> using
+    /// <paramref name="spelling"/> (which differs for compound assignments, e.g. <c>+=</c>).
+    /// </summary>
+    private BoundExpression BindBinaryOperator(
+        SyntaxNode syntax,
+        BinaryOperatorKind kind,
+        Text.TextSpan operatorSpan,
+        string spelling,
+        BoundExpression left,
+        BoundExpression right)
+    {
+        // Error operands were already reported; Unit operands are reported here.
+        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(syntax);
+        if (!CheckHasValue(left) | !CheckHasValue(right))
+            return new BoundErrorExpression(syntax);
+
+        var (convertedLeft, convertedRight) = ConvertOperands(left, right);
+        var op = OperatorTable.LookupBinary(kind, convertedLeft.Type, convertedRight.Type);
+        if (op == null)
+        {
+            // When the operator exists for each operand's own (promoted) type, the
+            // problem is the mix of types rather than the operator.
+            var leftType = convertedLeft.Type;
+            var rightType = convertedRight.Type;
+            if (leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
+                IsDefinedFor(kind, leftType) && IsDefinedFor(kind, rightType))
+            {
+                _diagnostics.Report(BindingDiagnostics.OperandsRequireExplicitConversion, operatorSpan,
+                    spelling, left.Type.Name, right.Type.Name, Conversions.WhyNoCommonType(leftType, rightType));
+            }
+            else
+            {
+                _diagnostics.Report(BindingDiagnostics.UndefinedBinaryOperator, operatorSpan,
+                    spelling, left.Type.Name, right.Type.Name);
+            }
+
+            return new BoundErrorExpression(syntax);
+        }
+
+        return new BoundBinaryExpression(syntax, convertedLeft, op, convertedRight);
+    }
+
+    /// <summary>
+    /// Gets whether binary operator <paramref name="kind"/> is defined for two operands
+    /// of <paramref name="type"/>, after narrow integers are promoted to <c>Int</c>.
+    /// </summary>
+    private static bool IsDefinedFor(BinaryOperatorKind kind, TypeSymbol type)
+    {
+        var operandType = type.IsNarrowInteger ? TypeSymbol.Int : type;
+        return OperatorTable.LookupBinary(kind, operandType, operandType) != null;
+    }
+
+    private BoundStatement BindAssignmentStatement(AssignmentExpression syntax)
+    {
+        var variable = BindAssignmentTarget(syntax.Target);
+        var value = BindExpression(syntax.Value);
+
+        if (syntax.Kind != AssignmentOperatorKind.Assign && variable != null)
+        {
+            // `x op= e` means `x = x op e`.
+            var operatorSpan = SpanOf(syntax.OperatorTokens);
+            var spelling = BinaryOperatorTable.ByKind[CompoundOperator(syntax.Kind)].Spelling + "=";
+            value = BindBinaryOperator(syntax, CompoundOperator(syntax.Kind), operatorSpan, spelling,
+                new BoundVariableExpression(syntax.Target, variable), value);
+        }
+
+        if (variable == null)
+            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+
+        value = BindConversion(value, variable.Type);
+        return new BoundAssignmentStatement(syntax, variable, value);
+    }
+
+    /// <summary>
+    /// The span covering a multi-token operator such as <c>+=</c> or <c>++</c>.
+    /// </summary>
+    private static Text.TextSpan SpanOf(System.Collections.Immutable.ImmutableArray<Lexer.Token> tokens)
+        => Text.TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
+
+    private static BinaryOperatorKind CompoundOperator(AssignmentOperatorKind kind) => kind switch
+    {
+        AssignmentOperatorKind.AddAssign => BinaryOperatorKind.Add,
+        AssignmentOperatorKind.SubtractAssign => BinaryOperatorKind.Subtract,
+        AssignmentOperatorKind.MultiplyAssign => BinaryOperatorKind.Multiply,
+        AssignmentOperatorKind.DivideAssign => BinaryOperatorKind.Divide,
+        AssignmentOperatorKind.ModuloAssign => BinaryOperatorKind.Modulo,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    /// <summary>
+    /// Resolves the target of an assignment or increment, which must be a
+    /// <c>var</c> local. Returns <see langword="null"/> after reporting otherwise.
+    /// </summary>
+    private VariableSymbol? BindAssignmentTarget(Expression target)
+    {
+        if (target is not IdentifierExpression identifier)
+        {
+            _diagnostics.Report(BindingDiagnostics.InvalidAssignmentTarget, target.Span);
+            return null;
+        }
+
+        switch (_scope.TryLookup(identifier.Name, out var symbol) ? symbol : null)
+        {
+            case VariableSymbol { IsMutable: true } variable:
+                return variable;
+            case VariableSymbol variable:
+                _diagnostics.Report(BindingDiagnostics.CannotAssignToLet, target.Span, variable.Name);
+                return null;
+            case ParameterSymbol parameter:
+                _diagnostics.Report(BindingDiagnostics.CannotAssignToParameter, target.Span, parameter.Name);
+                return null;
+            case null:
+                _diagnostics.Report(BindingDiagnostics.UndefinedIdentifier, target.Span, identifier.Name);
+                return null;
+            default:
+                _diagnostics.Report(BindingDiagnostics.InvalidAssignmentTarget, target.Span);
+                return null;
+        }
+    }
+
+    private BoundExpression BindIncrementExpression(UnaryExpression syntax)
+    {
+        var variable = BindAssignmentTarget(syntax.Operand);
+        if (variable == null || variable.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(syntax);
+
+        var op = OperatorTable.LookupUnary(syntax.Kind, variable.Type);
+        if (op == null)
+        {
+            _diagnostics.Report(BindingDiagnostics.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
+                OperatorTable.Spelling(syntax.Kind), variable.Type.Name);
+            return new BoundErrorExpression(syntax);
+        }
+
+        return new BoundIncrementExpression(syntax, variable, op);
+    }
+
+    private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax)
+    {
+        var parts = new List<BoundExpression>();
+        var hasErrors = false;
+
+        foreach (var part in syntax.Parts)
+        {
+            switch (part)
+            {
+                case InterpolatedStringText text:
+                    parts.Add(new BoundLiteralExpression(text, text.Text, TypeSymbol.String));
+                    break;
+
+                case InterpolatedStringInterpolation interpolation:
+                    var value = BindExpression(interpolation.Expression);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
+                    parts.Add(value);
+                    break;
+            }
+        }
+
+        return hasErrors
+            ? new BoundErrorExpression(syntax)
+            : new BoundStringTemplateExpression(syntax, parts);
     }
 
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax)
@@ -419,6 +701,19 @@ public sealed class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        if (function.IsReturnTypeInferred && !_boundFunctions.ContainsKey(function))
+        {
+            // The caller needs the callee's inferred return type now. A function whose
+            // body is still being bound depends on itself and cannot be inferred.
+            if (_functionsBeingBound.Contains(function))
+            {
+                _diagnostics.Report(BindingDiagnostics.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
+                return new BoundErrorExpression(syntax);
+            }
+
+            GetOrBindFunction(function);
+        }
+
         // Bind arguments
         var boundArguments = new List<BoundExpression>();
         foreach (var arg in syntax.Arguments)
@@ -437,9 +732,16 @@ public sealed class Binder
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
         {
-            argumentsOk &= function == BuiltInFunctions.Print
-                ? CheckPrintArgument(boundArguments[i])
-                : CheckArgument(function, i, boundArguments[i]);
+            if (function == BuiltInFunctions.Print)
+            {
+                // Print takes a value of any type and prints its text form.
+                argumentsOk &= CheckHasValue(boundArguments[i]);
+            }
+            else
+            {
+                boundArguments[i] = BindArgumentConversion(function, i, boundArguments[i]);
+                argumentsOk &= boundArguments[i] is not BoundErrorExpression;
+            }
         }
 
         if (!argumentsOk)
@@ -448,32 +750,12 @@ public sealed class Binder
         return new BoundCallExpression(syntax, function, boundArguments);
     }
 
-    private bool CheckPrintArgument(BoundExpression argument)
+    private BoundExpression BindArgumentConversion(FunctionSymbol function, int index, BoundExpression argument)
     {
-        if (!CheckHasValue(argument))
-            return false;
-
-        if (argument.Type == TypeSymbol.Error || BuiltInFunctions.PrintArgumentTypes.Contains(argument.Type))
-            return true;
-
-        _diagnostics.Report(BindingDiagnostics.ArgumentTypeNotAccepted, argument.Syntax!.Span,
-            BuiltInFunctions.Print.Name, argument.Type.Name,
-            string.Join(", ", BuiltInFunctions.PrintArgumentTypes.Select(t => t.Name)));
-        return false;
-    }
-
-    private bool CheckArgument(FunctionSymbol function, int index, BoundExpression argument)
-    {
-        if (!CheckHasValue(argument))
-            return false;
-
         var parameterType = function.Parameters[index].Type;
-        if (argument.Type == TypeSymbol.Error || parameterType == TypeSymbol.Error || argument.Type == parameterType)
-            return true;
-
-        _diagnostics.Report(BindingDiagnostics.ArgumentTypeMismatch, argument.Syntax!.Span,
-            index + 1, function.Name, argument.Type.Name, parameterType.Name);
-        return false;
+        return BindConversion(argument, parameterType, () =>
+            _diagnostics.Report(BindingDiagnostics.ArgumentTypeMismatch, argument.Syntax!.Span,
+                index + 1, function.Name, argument.Type.Name, parameterType.Name));
     }
 
     /// <summary>
@@ -486,25 +768,6 @@ public sealed class Binder
 
         _diagnostics.Report(BindingDiagnostics.ExpressionHasNoValue, expression.Syntax!.Span);
         return false;
-    }
-
-    /// <summary>
-    /// Reports when <paramref name="expression"/> cannot be used where a value of
-    /// <paramref name="targetType"/> is expected. Error-typed operands are skipped
-    /// because their cause has already been reported.
-    /// </summary>
-    private void CheckConversion(BoundExpression expression, TypeSymbol targetType)
-    {
-        if (expression.Type == TypeSymbol.Error || targetType == TypeSymbol.Error || expression.Type == targetType)
-            return;
-
-        if (expression.Type == TypeSymbol.Unit)
-        {
-            CheckHasValue(expression);
-            return;
-        }
-
-        _diagnostics.Report(BindingDiagnostics.TypeMismatch, expression.Syntax!.Span, expression.Type.Name, targetType.Name);
     }
 
     private void ReportUnsupported(Text.TextSpan span, string what)

@@ -64,27 +64,37 @@ public class BinderDiagnosticTests
         Assert.Same(TypeSymbol.String, arg.Type);
     }
 
-    // ---- Bug 2: Print accepts exactly Int, String and Bool ----
+    // ---- Bug 2: Print accepts a value of any type ----
 
     [Fact]
-    public void Print_AcceptsIntStringAndBool()
+    public void Print_AcceptsAValueOfEveryBuiltInType()
     {
         AssertNoDiagnostics("""
             func Main() {
+                let b: Byte = 1
+                let u: UInt64 = 2
                 Print(1)
+                Print(2L)
+                Print(b)
+                Print(u)
+                Print(1.5)
+                Print(1.5f)
+                Print('c')
                 Print("s")
                 Print(true)
-                Print(false)
             }
             """);
     }
 
     [Fact]
-    public void BuiltInPrint_DeclaresAcceptedArgumentTypes()
+    public void UnsupportedExpression_ReportsItsKind()
     {
-        Assert.Equal(
-            new[] { TypeSymbol.Int, TypeSymbol.String, TypeSymbol.Bool },
-            BuiltInFunctions.PrintArgumentTypes);
+        var d = AssertSingleError("""
+            func Main() {
+                let x = { 1 }
+            }
+            """, BindingDiagnostics.UnsupportedExpression, 2, 13);
+        Assert.Equal("Expressions of kind 'LambdaExpression' are not yet supported by the compiler", d.Message);
     }
 
     [Fact]
@@ -217,18 +227,6 @@ public class BinderDiagnosticTests
             func G(s: String): String = s
             func Main() = Print(F())
             """);
-    }
-
-    [Fact]
-    public void ExpressionBody_WithoutAnnotation_NonUnitValue_RequiresAnnotation()
-    {
-        var d = AssertSingleError("""
-            func F() = 5
-            func Main() {
-                F()
-            }
-            """, BindingDiagnostics.ReturnTypeAnnotationRequired, 1, 6);
-        Assert.Contains("'F'", d.Message);
     }
 
     // ---- Bug 4: call checking ----
@@ -392,27 +390,6 @@ public class BinderDiagnosticTests
     // ---- Bug 8: integer literal range ----
 
     [Fact]
-    public void IntegerLiteral_OutOfInt32Range_ReportsError()
-    {
-        var d = AssertSingleError("""
-            func Main() {
-                Print(3000000000)
-            }
-            """, BindingDiagnostics.IntegerLiteralOutOfRange, 2, 11);
-        Assert.Contains("3000000000", d.Message);
-    }
-
-    [Fact]
-    public void LongSuffixedLiteral_ReportsNotSupported()
-    {
-        AssertSingleError("""
-            func Main() {
-                Print(5L)
-            }
-            """, BindingDiagnostics.LongLiteralNotSupported, 2, 11);
-    }
-
-    [Fact]
     public void IntegerLiteral_Int32MaxValue_IsValid()
     {
         AssertNoDiagnostics("""
@@ -420,16 +397,6 @@ public class BinderDiagnosticTests
                 Print(2147483647)
             }
             """);
-    }
-
-    [Fact]
-    public void DoubleLiteral_ReportsUnsupported()
-    {
-        AssertSingleError("""
-            func Main() {
-                Print(1.5)
-            }
-            """, BindingDiagnostics.UnsupportedConstruct, 2, 11);
     }
 
     // ---- Bug 9: declared local types ----

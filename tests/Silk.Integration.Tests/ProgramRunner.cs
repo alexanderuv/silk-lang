@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using Silk.Compiler;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Text;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Compiles inline Silk source through the full pipeline and executes the result.
+/// </summary>
+internal static class ProgramRunner
+{
+    /// <summary>
+    /// The result of running a compiled program.
+    /// </summary>
+    public sealed record RunResult(int ExitCode, string Output, string Error);
+
+    /// <summary>
+    /// Compiles <paramref name="source"/>, asserting there are no errors, runs it with
+    /// <c>dotnet</c>, and returns its exit code and output (with <c>\n</c> line endings).
+    /// </summary>
+    public static RunResult Run(string source, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
+        try
+        {
+            var diagnostics = new Compilation(SourceText.From(source), "program").Compile(outputPath);
+            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = $"\"{outputPath}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+                startInfo.Environment[name] = value;
+
+            using var process = Process.Start(startInfo)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            Assert.True(process.WaitForExit(30_000), "Program did not exit within 30 seconds");
+
+            return new RunResult(process.ExitCode, output.Result.Replace("\r\n", "\n"), error.Result);
+        }
+        finally
+        {
+            File.Delete(outputPath);
+            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
+        }
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="source"/> compiles, exits with code 0 without
+    /// writing to stderr, and prints exactly <paramref name="expectedOutput"/>.
+    /// </summary>
+    public static void AssertRuns(string source, string expectedOutput)
+    {
+        var result = Run(source);
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expectedOutput, result.Output);
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/>, asserting it fails without producing an
+    /// assembly, and returns the diagnostics together with the source text for
+    /// line/column checks.
+    /// </summary>
+    public static (DiagnosticBag Diagnostics, SourceText Source) CompileWithErrors(string source)
+    {
+        var text = SourceText.From(source);
+        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
+        try
+        {
+            var diagnostics = new Compilation(text, "program").Compile(outputPath);
+            Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
+            Assert.False(File.Exists(outputPath), "No assembly should be emitted when there are errors");
+            return (diagnostics, text);
+        }
+        finally
+        {
+            File.Delete(outputPath);
+            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
+        }
+    }
+}

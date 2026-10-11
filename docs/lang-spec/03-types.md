@@ -146,11 +146,42 @@ let int64: Int64 = 9223372036854775807L
 let uint8: UInt8 = 255
 let uint16: UInt16 = 65535
 let uint32: UInt32 = 4294967295
-let uint64: UInt64 = 18446744073709551615
+let uint64: UInt64 = UInt64.MaxValue   // above Long.MaxValue: not writable as a literal
 
 // Hex and binary literals (using aliases)
 let hex: Int = 0xFF
 let binary: Int = 0b1010
+```
+
+An integer literal without a suffix is `Int` if its value fits and `Long` otherwise; the `L` suffix makes it `Long` (rule 5.1). There are no unsigned suffixes, and a literal above `Long.MaxValue` is a compile-time error. Unary `-` applied to a literal is folded into it, so `-2147483648` is an `Int` and `-9223372036854775808` is `Long.MinValue`.
+
+> **Rule 3.1.1:** An integer literal without a suffix adopts the integer type its context expects (a declared local type, a parameter type, a return type, or the other operand of an operator) when its value fits that type. If it does not fit a declared type, it is a compile-time error.
+
+```silk
+let b: Byte = 255        // OK: 255 fits in UInt8
+let s: Int16 = -5        // OK
+let u: UInt32 = 42       // OK
+let n: Int8 = 128        // Error: out of range for Int8
+let l: Int = 5L          // Error: 5L is a Long
+```
+
+> **Rule 3.1.2:** Arithmetic on 8- and 16-bit integers (`Int8`, `UInt8`, `Int16`, `UInt16`) is performed in `Int` and produces an `Int`, as in Kotlin and C#. Nothing is truncated silently.
+
+```silk
+let b: Byte = 200
+let c = b + b            // c is an Int holding 400
+```
+
+> **Rule 3.1.3:** Signed and unsigned integers never mix, whatever their width: `Int + UInt32`, `Byte + Int` and `Int8 + UInt8` are compile-time errors, and one operand must be converted explicitly. An unsuffixed integer literal is a constant rather than a signed value, so `b + 1` and `b * 1000` are fine for a `Byte` `b`.
+
+> **Rule 3.1.4:** Integer arithmetic wraps around on overflow for every width (rule 5.5.1). Division, remainder and comparison of unsigned integers use unsigned semantics.
+
+> **Rule 3.1.5:** `++` and `--` on a narrow integer keep its type and wrap around, while `x += 1` is an error because its result is an `Int` (Kotlin's rule):
+
+```silk
+var b: Byte = 255
+b++                      // b is 0
+b += 1                   // Error: Int does not convert implicitly to UInt8
 ```
 
 #### Floating-Point Types
@@ -175,6 +206,8 @@ let letter: Char = 'A'
 let newline: Char = '\n'
 let unicode: Char = '\u0041'
 ```
+
+`Char` is a UTF-16 code unit. It supports comparison (by code unit) and equality, but it is not a numeric type: arithmetic such as `'a' + 1` is a compile-time error.
 
 ### String Type
 
@@ -206,24 +239,48 @@ let multiline: String = """
 
 ### Numeric Promotion
 
-When numeric types are mixed in operations, the narrower type is promoted:
+A numeric value converts implicitly to another numeric type only when the conversion is exact, so every value of the source type is represented in the target:
 
 ```
-Int8 → Int16 → Int32 → Int64 → Float → Double
-                  ↑
-                Char
+Signed:     Int8 → Int16 → Int32 → Int64
+                            ↑
+                          Char
+Unsigned:   UInt8 → UInt16 → UInt32 → UInt64
 
-UInt8 → UInt16 → UInt32 → UInt64 → Float → Double
+To floating point:
+  Int8, Int16, UInt8, UInt16 → Float → Double
+  Int32, UInt32              →         Double
 ```
+
+These are the only implicit numeric conversions (along with their transitive combinations). Everything else needs an explicit conversion and is a compile-time error when written implicitly:
+
+- any narrowing, such as `Int64 → Int32` or `Double → Float`;
+- `Int64`/`UInt64` → `Float`/`Double`, and `Int32`/`UInt32` → `Float`, which can round;
+- any signed ↔ unsigned conversion, even a widening one such as `UInt8 → Int16` (rule 3.1.3);
+- any conversion between `Char` and a numeric type other than `Char → Int32`/`Int64`.
+
+> **Rule 3.8:** Numeric conversion is implicit only when no precision is lost, as listed above. It applies to local initializers with a declared type, assignments and compound assignments, call arguments, return values, and binary operands.
+
+For a binary operator, the operands are converted as follows:
+
+1. An unsuffixed integer literal adopts the other operand's numeric type when its value is represented exactly in it.
+2. Signed and unsigned integers never mix (rule 3.1.3).
+3. Two 8- or 16-bit integers are both promoted to `Int` (rule 3.1.2). An `Int` literal that did not fit the other operand's narrow type counts as narrow here.
+4. Otherwise, if one operand's type converts implicitly to the other's, it is converted, and the operator applies to the wider type.
+
+If the types still differ, the expression is an error.
 
 ```silk
 let i: Int = 10
+let l: Long = i            // Int → Long
 let d: Double = 3.14
-let result: Double = i + d  // Int promoted to Double
+let result: Double = i + d // Int converted to Double
+let sum = i + l            // Long
+let f = 0.5f * 2           // Float: the literal 2 adopts Float
+
+let bad = l + d            // Error: Long and Double have no exact common type
+let lossy: Float = i       // Error: Int → Float can round
 ```
-
-> **Rule 3.8:** Numeric promotion is implicit only when no precision is lost.
-
 ## 3.4 Nullable Types
 
 Any type `T` can be made nullable by appending `?`:
@@ -316,6 +373,15 @@ Single-expression functions can infer their return type:
 func Double(x: Int) = x * 2  // Return type inferred as Int
 
 func Greet(name: String) = "Hello, $name"  // Inferred as String
+
+func Log(message: String) = Print(message)  // Inferred as Unit
+```
+
+Callers see the inferred type wherever they appear in the file. A body that depends on its own return type, such as a recursive call, cannot be inferred:
+
+```silk
+func Countdown(n: Int) = Countdown(n - 1)        // Error: add a return type annotation
+func Countdown(n: Int): Int = Countdown(n - 1)   // OK
 ```
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
@@ -392,6 +458,26 @@ Throws `ClassCastException` if the cast fails:
 let str: String = value as String  // May throw
 ```
 
+## 3.8 Conversion to String
+
+Every value has exactly one text form. It is used everywhere a value becomes text: `Print`, string templates (`"$x"`, `"${expr}"`), and `String + value` concatenation, so all three always agree.
+
+| Type | Text form | Example |
+|------|-----------|---------|
+| `String` | The string itself | `Hi` |
+| `Bool` | The keyword `true` or `false` | `true` |
+| Integer types | Decimal digits, with a leading `-` when negative | `-42` |
+| `Float`, `Double` | The shortest text that reads back as the same value, with `.` as the decimal point; `NaN`, `Infinity`, `-Infinity` | `3.75`, `6`, `1E+20` |
+| `Char` | The character itself | `A` |
+
+```silk
+let ok = true
+Print(ok)            // true
+Print("ok=$ok")      // ok=true
+```
+
+> **Rule 3.12:** A value's text form does not depend on the machine's locale or culture settings.
+
 ## 3.9 Type Compatibility Rules Summary
 
 | From | To | Allowed |
@@ -403,4 +489,7 @@ let str: String = value as String  // May throw
 | `Nothing` | Any type | Yes |
 | `Int` | `Long` | Yes (promotion) |
 | `Int` | `Double` | Yes (promotion) |
+| `Int` | `Float` | No (may round) |
+| `Long` | `Double` | No (may round) |
+| `Int` | `UInt32` | No (signed and unsigned never mix) |
 | `Long` | `Int` | No (narrowing requires explicit cast) |

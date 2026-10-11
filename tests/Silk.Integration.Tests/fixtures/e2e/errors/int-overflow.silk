@@ -1,3 +1,3 @@
 func Main() {
-    Print(3000000000)
+    let b: Int8 = 128
 }
