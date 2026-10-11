@@ -214,6 +214,8 @@ Both operands of an arithmetic operator must have the same numeric type, after t
 
 > **Rule 5.5.3:** `%` is the remainder of truncating division, so its result has the sign of the left operand: `-5 % 3` is `-2`.
 
+> **Rule 5.5.3.1:** `Float` and `Double` arithmetic follows IEEE 754: dividing by zero produces an infinity or `NaN` rather than throwing, and every comparison with `NaN` is `false` except `!=`. A floating-point literal without a suffix is a `Double`, and narrowing it to `Float` is an error (write `3.14f`).
+
 ```silk
 Print(7 / 2)      // 3
 Print(-7 / 2)     // -3

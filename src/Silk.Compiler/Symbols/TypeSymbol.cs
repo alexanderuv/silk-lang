@@ -55,6 +55,22 @@ public sealed class TypeSymbol : Symbol
     public static readonly TypeSymbol UInt64 = Integer("UInt64", typeof(ulong), PrimitiveTypeCode.UInt64, NumericKind.UnsignedInteger, 64);
 
     /// <summary>
+    /// The 32-bit IEEE 754 floating-point type (<c>System.Single</c>).
+    /// </summary>
+    public static readonly TypeSymbol Float = new("Float", typeof(float), PrimitiveTypeCode.Single, ToStringConversion.InvariantCulture, NumericKind.FloatingPoint, bitWidth: 32);
+
+    /// <summary>
+    /// The 64-bit IEEE 754 floating-point type (<c>System.Double</c>).
+    /// </summary>
+    public static readonly TypeSymbol Double = new("Double", typeof(double), PrimitiveTypeCode.Double, ToStringConversion.InvariantCulture, NumericKind.FloatingPoint, bitWidth: 64);
+
+    /// <summary>
+    /// The UTF-16 code unit type (<c>System.Char</c>). It is not numeric: it supports
+    /// comparison and equality, but not arithmetic.
+    /// </summary>
+    public static readonly TypeSymbol Char = NonNumeric("Char", typeof(char), PrimitiveTypeCode.Char, ToStringConversion.InvariantCulture);
+
+    /// <summary>
     /// The string type.
     /// </summary>
     public static readonly TypeSymbol String = NonNumeric("String", typeof(string), PrimitiveTypeCode.String, ToStringConversion.Identity);
@@ -103,7 +119,7 @@ public sealed class TypeSymbol : Symbol
     /// </summary>
     public static IReadOnlyList<TypeSymbol> BuiltInTypes { get; } = new[]
     {
-        Int8, Int16, Int, Long, UInt8, UInt16, UInt32, UInt64, String, Bool, Unit,
+        Int8, Int16, Int, Long, UInt8, UInt16, UInt32, UInt64, Float, Double, Char, String, Bool, Unit,
     };
 
     /// <summary>

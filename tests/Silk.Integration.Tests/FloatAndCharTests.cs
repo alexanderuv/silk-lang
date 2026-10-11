@@ -1,0 +1,115 @@
+using static Silk.Integration.Tests.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+public class FloatAndCharTests
+{
+    [Theory]
+    [InlineData("1.5 + 2.25", "3.75")]
+    [InlineData("3.0f * 2.0f", "6")]
+    [InlineData("1.5e3", "1500")]
+    [InlineData("-0.5", "-0.5")]
+    [InlineData("0.1 + 0.2", "0.30000000000000004")]
+    [InlineData("1.0f / 3.0f", "0.33333334")]
+    [InlineData("7.5 % 2.0", "1.5")]
+    [InlineData("-(2.5)", "-2.5")]
+    [InlineData("10.0 / 4.0", "2.5")]
+    [InlineData("1.5 < 2.5", "true")]
+    [InlineData("2.5 <= 2.5", "true")]
+    [InlineData("1.5f == 1.5f", "true")]
+    [InlineData("1.0 / 0.0", "Infinity")]
+    public void FloatingPointExpression_PrintsShortestRoundTripText(string expression, string expected)
+    {
+        AssertRuns($$"""
+            func Main() {
+                Print({{expression}})
+            }
+            """, expected + "\n");
+    }
+
+    [Fact]
+    public void FloatingPointText_DoesNotDependOnCulture()
+    {
+        var result = Run("""
+            func Main() {
+                let d = 1.5 + 2.25
+                Print(d)
+                Print("d=$d")
+                Print("d=" + d)
+                Print(-1234.5f)
+            }
+            """, new Dictionary<string, string> { ["LC_ALL"] = "de_DE.UTF-8", ["LANG"] = "de_DE.UTF-8" });
+
+        Assert.Empty(result.Error);
+        Assert.Equal("3.75\nd=3.75\nd=3.75\n-1234.5\n", result.Output);
+    }
+
+    [Fact]
+    public void NaN_ComparesFalseAndIsUnequalToItself()
+    {
+        AssertRuns("""
+            func Main() {
+                let zero = 0.0
+                let nan = zero / zero
+                Print(nan)
+                Print(nan < 1.0)
+                Print(nan <= 1.0)
+                Print(nan >= 1.0)
+                Print(nan == nan)
+                Print(nan != nan)
+            }
+            """, "NaN\nfalse\nfalse\nfalse\nfalse\ntrue\n");
+    }
+
+    [Fact]
+    public void FloatingPointMutation_Runs()
+    {
+        AssertRuns("""
+            func Main() {
+                var d = 1.5
+                d++
+                d *= 2.0
+                d -= 0.5
+                Print(d)
+                var f = 0.5f
+                f--
+                Print(f)
+            }
+            """, "4.5\n-0.5\n");
+    }
+
+    [Fact]
+    public void FloatingPointParametersAndReturns_Run()
+    {
+        AssertRuns("""
+            func Half(x: Double): Double = x / 2.0
+            func Third(x: Float): Float {
+                return x / 3.0f
+            }
+            func Main() {
+                Print(Half(5.0))
+                Print(Third(1.5f))
+            }
+            """, "2.5\n0.5\n");
+    }
+
+    [Fact]
+    public void Chars_PrintAsThemselvesAndCompare()
+    {
+        var bs = "\\";
+        AssertRuns($$"""
+            func Main() {
+                Print('A')
+                Print('{{bs}}u0041')
+                Print("Hi")
+                Print('a' < 'b')
+                Print('b' <= 'a')
+                Print('x' == 'x')
+                let c = 'Z'
+                Print("c=$c")
+                Print("c=" + c)
+                Print("{{bs}}u0048{{bs}}u0069")
+            }
+            """, "A\nA\nHi\ntrue\nfalse\ntrue\nc=Z\nc=Z\nHi\n");
+    }
+}

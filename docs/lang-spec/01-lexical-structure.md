@@ -242,6 +242,8 @@ unicodeEscape = "u" hexDigit hexDigit hexDigit hexDigit ;
 '\u0041'    // Unicode 'A'
 ```
 
+A Unicode escape `\u` is followed by exactly four hexadecimal digits giving a UTF-16 code unit; fewer digits are a compile-time error. Unicode escapes work in character and string literals.
+
 ### String Literals
 
 #### Regular Strings

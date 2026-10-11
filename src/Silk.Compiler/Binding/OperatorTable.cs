@@ -66,7 +66,11 @@ public static class OperatorTable
             Add(BinaryOperatorKind.Multiply, BoundBinaryOperatorKind.Multiplication, type, type, type);
             Add(BinaryOperatorKind.Divide, BoundBinaryOperatorKind.Division, type, type, type);
             Add(BinaryOperatorKind.Modulo, BoundBinaryOperatorKind.Remainder, type, type, type);
+        }
 
+        // Char is ordered by its UTF-16 code unit but has no arithmetic.
+        foreach (var type in ArithmeticTypes.Append(TypeSymbol.Char))
+        {
             Add(BinaryOperatorKind.LessThan, BoundBinaryOperatorKind.LessThan, type, type, TypeSymbol.Bool);
             Add(BinaryOperatorKind.LessThanOrEqual, BoundBinaryOperatorKind.LessThanOrEqual, type, type, TypeSymbol.Bool);
             Add(BinaryOperatorKind.GreaterThan, BoundBinaryOperatorKind.GreaterThan, type, type, TypeSymbol.Bool);
@@ -76,7 +80,7 @@ public static class OperatorTable
         // Equality is defined between two values of the same type; `1 == "1"` is an
         // error rather than false. Referential `===`/`!==` only apply to reference
         // types, so primitives have no entries for them.
-        foreach (var type in ArithmeticTypes.Append(TypeSymbol.Bool))
+        foreach (var type in ArithmeticTypes.Append(TypeSymbol.Char).Append(TypeSymbol.Bool))
         {
             Add(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, type, TypeSymbol.Bool);
             Add(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, type, TypeSymbol.Bool);

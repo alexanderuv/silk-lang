@@ -389,16 +389,6 @@ public class BinderDiagnosticTests
             """);
     }
 
-    [Fact]
-    public void DoubleLiteral_ReportsUnsupported()
-    {
-        AssertSingleError("""
-            func Main() {
-                Print(1.5)
-            }
-            """, BindingDiagnostics.UnsupportedConstruct, 2, 11);
-    }
-
     // ---- Bug 9: declared local types ----
 
     [Fact]

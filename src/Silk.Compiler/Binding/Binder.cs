@@ -395,6 +395,15 @@ public sealed partial class Binder
             case LiteralKind.Long when syntax.Value is long longValue:
                 return new BoundLiteralExpression(syntax, longValue, TypeSymbol.Long);
 
+            case LiteralKind.Float when syntax.Value is float floatValue:
+                return new BoundLiteralExpression(syntax, floatValue, TypeSymbol.Float);
+
+            case LiteralKind.Double when syntax.Value is double doubleValue:
+                return new BoundLiteralExpression(syntax, doubleValue, TypeSymbol.Double);
+
+            case LiteralKind.Character when syntax.Value is char charValue:
+                return new BoundLiteralExpression(syntax, charValue, TypeSymbol.Char);
+
             case LiteralKind.String or LiteralKind.RawString when syntax.Value is string stringValue:
                 return new BoundLiteralExpression(syntax, stringValue, TypeSymbol.String);
 
@@ -428,15 +437,22 @@ public sealed partial class Binder
         if (operand.Type == TypeSymbol.Error || !CheckHasValue(operand))
             return new BoundErrorExpression(syntax);
 
-        // A negated integer literal is itself a literal, so `-2147483648` is an Int
+        // A negated numeric literal is itself a literal, so `-2147483648` is an Int
         // and `let b: Int8 = -128` fits.
-        if (syntax.Kind == UnaryOperatorKind.Minus &&
-            operand is BoundLiteralExpression { Value: int or long } literal)
+        if (syntax.Kind == UnaryOperatorKind.Minus && operand is BoundLiteralExpression literal)
         {
-            var negated = -Convert.ToInt64(literal.Value);
-            return literal.AdaptsToTargetType
-                ? UnsuffixedIntegerLiteral(syntax, negated)
-                : new BoundLiteralExpression(syntax, negated, TypeSymbol.Long);
+            switch (literal.Value)
+            {
+                case int or long:
+                    var negated = -Convert.ToInt64(literal.Value);
+                    return literal.AdaptsToTargetType
+                        ? UnsuffixedIntegerLiteral(syntax, negated)
+                        : new BoundLiteralExpression(syntax, negated, TypeSymbol.Long);
+                case float value:
+                    return new BoundLiteralExpression(syntax, -value, TypeSymbol.Float);
+                case double value:
+                    return new BoundLiteralExpression(syntax, -value, TypeSymbol.Double);
+            }
         }
 
         var promoted = syntax.Kind == UnaryOperatorKind.Not ? operand : PromoteUnaryOperand(operand);

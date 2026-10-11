@@ -682,6 +682,15 @@ public sealed class Emitter
             case bool value:
                 _il.LoadConstantI4(value ? 1 : 0);
                 break;
+            case char value:
+                _il.LoadConstantI4(value);
+                break;
+            case float value:
+                _il.LoadConstantR4(value);
+                break;
+            case double value:
+                _il.LoadConstantR8(value);
+                break;
             case string value:
                 _il.LoadString(_metadata.GetOrAddUserString(value));
                 break;

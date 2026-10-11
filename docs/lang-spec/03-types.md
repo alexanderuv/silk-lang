@@ -207,6 +207,8 @@ let newline: Char = '\n'
 let unicode: Char = '\u0041'
 ```
 
+`Char` is a UTF-16 code unit. It supports comparison (by code unit) and equality, but it is not a numeric type: arithmetic such as `'a' + 1` is a compile-time error.
+
 ### String Type
 
 `String` maps to `System.String` and is immutable:
@@ -441,6 +443,8 @@ Every value has exactly one text form. It is used everywhere a value becomes tex
 | `String` | The string itself | `Hi` |
 | `Bool` | The keyword `true` or `false` | `true` |
 | Integer types | Decimal digits, with a leading `-` when negative | `-42` |
+| `Float`, `Double` | The shortest text that reads back as the same value, with `.` as the decimal point; `NaN`, `Infinity`, `-Infinity` | `3.75`, `6`, `1E+20` |
+| `Char` | The character itself | `A` |
 
 ```silk
 let ok = true

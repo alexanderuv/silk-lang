@@ -721,7 +721,7 @@ public sealed class Lexer
         ulong value = 0;
         foreach (var c in digits)
         {
-            var digit = (ulong)(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
+            var digit = (ulong)HexValue(c);
             if (value > (ulong.MaxValue - digit) / (ulong)radix)
                 return null;
             value = value * (ulong)radix + digit;
@@ -805,6 +805,7 @@ public sealed class Lexer
             case 'b': escaped = '\b'; break;
             case 'f': escaped = '\f'; break;
             case '$': escaped = '$'; break; // Allow escaped $
+            case 'u': return ScanUnicodeEscape();
             default:
                 ReportInvalidEscapeSequence(Current);
                 _position++;
@@ -813,6 +814,32 @@ public sealed class Lexer
 
         _position++;
         return escaped;
+    }
+
+    /// <summary>
+    /// Scans the <c>XXXX</c> of a <c>\uXXXX</c> escape (the backslash has been consumed
+    /// and <see cref="Current"/> is the <c>u</c>): exactly four hexadecimal digits.
+    /// </summary>
+    private char? ScanUnicodeEscape()
+    {
+        var start = _position - 1; // The backslash
+        _position++; // Skip u
+
+        var digits = 0;
+        var value = 0;
+        while (digits < 4 && IsHexDigit(Current))
+        {
+            value = value * 16 + HexValue(Current);
+            _position++;
+            digits++;
+        }
+
+        if (digits == 4)
+            return (char)value;
+
+        var span = new TextSpan(start, _position - start);
+        _diagnostics.Report(InvalidUnicodeEscapeDescriptor, span, _source.Text.Substring(start, span.Length));
+        return null;
     }
 
     private TokenKind ScanOperatorOrPunctuation()
@@ -859,6 +886,11 @@ public sealed class Lexer
 
     private static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
+    /// <summary>
+    /// The value of a hexadecimal (or binary or decimal) digit character.
+    /// </summary>
+    private static int HexValue(char c) => c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
+
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
@@ -880,6 +912,9 @@ public sealed class Lexer
 
     private static readonly DiagnosticDescriptor InvalidCharacterLiteralDescriptor = new(
         "SILK0006", "Invalid character literal", "Invalid character literal", DiagnosticSeverity.Error);
+
+    private static readonly DiagnosticDescriptor InvalidUnicodeEscapeDescriptor = new(
+        "SILK0008", "Invalid Unicode escape", "Invalid Unicode escape sequence '{0}'; expected exactly four hexadecimal digits", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor InvalidNumericLiteralDescriptor = new(
         "SILK0007", "Invalid numeric literal", "Invalid numeric literal '{0}'", DiagnosticSeverity.Error);
