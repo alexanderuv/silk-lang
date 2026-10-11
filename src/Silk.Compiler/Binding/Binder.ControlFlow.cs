@@ -1,3 +1,4 @@
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -160,6 +161,111 @@ public sealed partial class Binder
         var condition = BindCondition(syntax.Condition);
         var body = BindBlock(syntax.Body);
         return new BoundWhileStatement(syntax, condition, body);
+    }
+
+    /// <summary>
+    /// Binds a <c>for</c> loop. Only ranges can be iterated so far.
+    /// </summary>
+    private BoundStatement BindForStatement(ForStatement syntax)
+    {
+        if (syntax.Destructuring != null)
+        {
+            ReportUnsupported(syntax.Destructuring.Span, "Destructuring in a 'for' loop");
+            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+        }
+
+        var name = syntax.Variable.Value as string ?? "";
+        if (syntax.BindingKeyword is { Kind: TokenKind.VarKeyword } varKeyword)
+            _diagnostics.Report(BindingDiagnostics.LoopVariableIsImmutable, varKeyword.Span, name);
+
+        var iterable = syntax.Iterable;
+        while (iterable is ParenthesizedExpression parenthesized)
+            iterable = parenthesized.Expression;
+
+        if (iterable is not RangeExpression range)
+        {
+            ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
+            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+        }
+
+        var annotatedType = syntax.VariableType == null ? null : BindType(syntax.VariableType);
+        var (lower, upper, elementType) = BindRangeBounds(range, annotatedType, syntax.VariableType?.Span);
+
+        // The loop variable is scoped to the loop, outside the body's own scope, so
+        // the body may shadow it.
+        var variable = new VariableSymbol(name, elementType, isMutable: false, isLoopVariable: true);
+        var body = InNewScope(() =>
+        {
+            _scope.TryDeclare(variable);
+            return BindBlock(syntax.Body);
+        });
+
+        return new BoundForRangeStatement(syntax, variable, lower, upper, range.IsInclusive, body);
+    }
+
+    /// <summary>
+    /// Binds the bounds of a range and finds its element type: <paramref name="annotatedType"/>
+    /// if given, otherwise the type of a bound the other converts to implicitly (an
+    /// unsuffixed literal adapts to the other bound). The element type must be an integer.
+    /// </summary>
+    private (BoundExpression Lower, BoundExpression Upper, TypeSymbol ElementType) BindRangeBounds(
+        RangeExpression range, TypeSymbol? annotatedType, Text.TextSpan? annotationSpan)
+    {
+        var lower = BindExpression(range.Start);
+        var upper = BindExpression(range.End);
+
+        if (annotatedType != null)
+        {
+            if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
+            {
+                _diagnostics.Report(BindingDiagnostics.RangeBoundsMustBeIntegers, annotationSpan!.Value, annotatedType.Name);
+                return (lower, upper, TypeSymbol.Error);
+            }
+
+            return (BindConversion(lower, annotatedType), BindConversion(upper, annotatedType), annotatedType);
+        }
+
+        // One bad bound is enough to report.
+        if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
+            return (lower, upper, TypeSymbol.Error);
+
+        var elementType = CanConvert(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper))
+            ? lower.Type
+            : CanConvert(lower, upper.Type) ? upper.Type : null;
+
+        if (elementType == null)
+        {
+            _diagnostics.Report(BindingDiagnostics.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
+            return (lower, upper, TypeSymbol.Error);
+        }
+
+        return (BindConversion(lower, elementType), BindConversion(upper, elementType), elementType);
+    }
+
+    /// <summary>
+    /// Reports a range bound that is not an integer. Error-typed bounds were already reported.
+    /// </summary>
+    private bool CheckRangeBound(BoundExpression bound)
+    {
+        if (bound.Type == TypeSymbol.Error)
+            return false;
+        if (!CheckHasValue(bound))
+            return false;
+        if (bound.Type.IsInteger)
+            return true;
+
+        _diagnostics.Report(BindingDiagnostics.RangeBoundsMustBeIntegers, bound.Syntax!.Span, bound.Type.Name);
+        return false;
+    }
+
+    /// <summary>
+    /// Ranges are not values yet: they only appear as the iterable of a <c>for</c>
+    /// loop and in the <c>in</c> conditions of <c>when</c>.
+    /// </summary>
+    private BoundExpression BindRangeValue(RangeExpression syntax)
+    {
+        ReportUnsupported(syntax.Span, "A range used as a value");
+        return new BoundErrorExpression(syntax);
     }
 
     private BoundDoWhileStatement BindDoWhileStatement(DoWhileStatement syntax)

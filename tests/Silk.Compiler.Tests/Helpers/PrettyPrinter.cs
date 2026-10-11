@@ -588,7 +588,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
             Append("@ ");
         }
         Append("for ");
-        Append(node.Variable.Value?.ToString() ?? "");
+        if (node.BindingKeyword.HasValue)
+            Append(node.BindingKeyword.Value.Kind == Silk.Compiler.Lexer.TokenKind.VarKeyword ? "var " : "let ");
+        if (node.Destructuring != null)
+            Append("(" + string.Join(", ", node.Destructuring.Names.Select(n => n.Value?.ToString())) + ")");
+        else
+            Append(node.Variable.Value?.ToString() ?? "");
         if (node.VariableType != null)
         {
             Append(": ");

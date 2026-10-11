@@ -1,0 +1,244 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// <c>for</c> loops over integer ranges.
+/// </summary>
+public class BinderForTests
+{
+    private static BoundForRangeStatement BindFor(string loop, string declarations = "")
+        => Assert.IsType<BoundForRangeStatement>(BindMainBody($"{declarations}\n{loop}")[^1]);
+
+    [Fact]
+    public void InclusiveRange_BindsBoundsAndAnImmutableLoopVariable()
+    {
+        var loop = BindFor("for i in 1...5 { Print(i) }");
+
+        Assert.True(loop.IsInclusive);
+        Assert.Equal("i", loop.Variable.Name);
+        Assert.Equal(TypeSymbol.Int, loop.Variable.Type);
+        Assert.False(loop.Variable.IsMutable);
+        Assert.True(loop.Variable.IsLoopVariable);
+        Assert.Equal(TypeSymbol.Int, loop.Lower.Type);
+        Assert.Equal(TypeSymbol.Int, loop.Upper.Type);
+    }
+
+    [Fact]
+    public void ExclusiveRange_IsNotInclusive()
+    {
+        Assert.False(BindFor("for i in 0..<3 { }").IsInclusive);
+    }
+
+    [Fact]
+    public void ParenthesizedRange_IsAccepted()
+    {
+        Assert.True(BindFor("for i in (1...3) { }").IsInclusive);
+    }
+
+    [Fact]
+    public void ForLet_IsTheSameAsThePlainForm()
+    {
+        Assert.False(BindFor("for let i in 1...3 { }").Variable.IsMutable);
+    }
+
+    [Fact]
+    public void ElementType_WidensAcrossTheBounds()
+    {
+        var loop = BindFor("for i in a...b { }", "let a = 1\nlet b = 10L");
+        Assert.Equal(TypeSymbol.Long, loop.Variable.Type);
+        Assert.IsType<BoundConversionExpression>(loop.Lower);
+    }
+
+    [Fact]
+    public void LiteralBound_AdaptsToTheOtherBound()
+    {
+        var loop = BindFor("for i in 0...n { }", "let n: UInt8 = 9");
+        Assert.Equal(TypeSymbol.UInt8, loop.Variable.Type);
+    }
+
+    [Fact]
+    public void Annotation_SetsTheElementType()
+    {
+        var loop = BindFor("for i: Long in 1...3 { }");
+        Assert.Equal(TypeSymbol.Long, loop.Variable.Type);
+        Assert.Equal(TypeSymbol.Long, loop.Lower.Type);
+    }
+
+    [Fact]
+    public void ForVar_IsAnError()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                for var i in 1...3 { }
+            }
+            """, BindingDiagnostics.LoopVariableIsImmutable, 2, 9);
+        Assert.Equal("Loop variables are immutable; declare 'i' with 'let' or no keyword instead of 'var'", d.Message);
+    }
+
+    [Fact]
+    public void AssigningTheLoopVariable_IsAnError()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                for i in 1...3 {
+                    i = 5
+                }
+            }
+            """, BindingDiagnostics.CannotAssignToLoopVariable, 3, 9);
+        Assert.Equal("Cannot assign to loop variable 'i'; loop variables are immutable", d.Message);
+    }
+
+    [Fact]
+    public void IncrementingTheLoopVariable_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                for i in 1...3 {
+                    i++
+                }
+            }
+            """, BindingDiagnostics.CannotAssignToLoopVariable, 3, 9);
+    }
+
+    [Fact]
+    public void LoopVariable_IsNotVisibleAfterTheLoop()
+    {
+        AssertSingleError("""
+            func Main() {
+                for i in 1...3 { }
+                Print(i)
+            }
+            """, BindingDiagnostics.UndefinedIdentifier, 3, 11);
+    }
+
+    [Fact]
+    public void LoopVariable_IsNotVisibleInItsBounds()
+    {
+        AssertSingleError("""
+            func Main() {
+                for i in 1...i { }
+            }
+            """, BindingDiagnostics.UndefinedIdentifier, 2, 18);
+    }
+
+    [Fact]
+    public void BodyMayShadowTheLoopVariable()
+    {
+        AssertNoDiagnostics("""
+            func Main() {
+                for i in 1...3 {
+                    let i = "inner"
+                    Print(i)
+                }
+            }
+            """);
+    }
+
+    [Theory]
+    [InlineData("for x in 1.0...2.0 { }", "Double", 2, 14)]
+    [InlineData("for x in 'a'...'z' { }", "Char", 2, 14)]
+    [InlineData("for x in 1...\"s\" { }", "String", 2, 18)]
+    public void NonIntegerBounds_AreAnError(string loop, string type, int line, int column)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                {{loop}}
+            }
+            """, BindingDiagnostics.RangeBoundsMustBeIntegers, line, column);
+        Assert.Equal($"The bounds of a range must be integers, not '{type}'", d.Message);
+    }
+
+    [Fact]
+    public void NonIntegerAnnotation_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                for x: Double in 1...2 { }
+            }
+            """, BindingDiagnostics.RangeBoundsMustBeIntegers, 2, 12);
+    }
+
+    [Fact]
+    public void SignedAndUnsignedBounds_AreIncompatible()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let a = 1
+                let b: UInt32 = 5
+                for x in a...b { }
+            }
+            """, BindingDiagnostics.IncompatibleRangeBounds, 4, 14);
+        Assert.Equal("The bounds of a range have incompatible types 'Int' and 'UInt32'", d.Message);
+    }
+
+    [Fact]
+    public void RangeInValuePosition_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let r = 1...5
+            }
+            """, BindingDiagnostics.UnsupportedConstruct, 2, 13);
+        Assert.Equal("A range used as a value is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void DestructuringFor_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                for (a, b) in 1...5 { }
+            }
+            """, BindingDiagnostics.UnsupportedConstruct, 2, 9);
+        Assert.Equal("Destructuring in a 'for' loop is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void NonRangeIterable_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let s = "abc"
+                for c in s { }
+            }
+            """, BindingDiagnostics.UnsupportedConstruct, 3, 14);
+        Assert.Equal("A 'for' loop over anything but a range is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void AssignmentOnlyInsideForBody_IsNotDefinite()
+    {
+        AssertSingleError("""
+            func Main() {
+                var x: Int
+                for i in 1...3 { x = i }
+                Print(x)
+            }
+            """, BindingDiagnostics.UnassignedVariable, 4, 11);
+    }
+
+    [Fact]
+    public void DeferredLetAssignedInForBody_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x: Int
+                for i in 1...3 { x = i }
+            }
+            """, BindingDiagnostics.LetAlreadyAssigned, 3, 22);
+    }
+
+    [Fact]
+    public void ForLoop_CanCompleteSoANonUnitFunctionStillNeedsAReturn()
+    {
+        AssertSingleError("""
+            func F(): Int {
+                for i in 1...3 { return i }
+            }
+            func Main() { }
+            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+    }
+}

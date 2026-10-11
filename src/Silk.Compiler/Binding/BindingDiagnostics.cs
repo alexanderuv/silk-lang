@@ -186,4 +186,28 @@ public static class BindingDiagnostics
         title: "Incompatible branch types",
         messageFormat: "The branches of '{0}' have incompatible types '{1}' and '{2}'",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor LoopVariableIsImmutable = new(
+        id: "SILK0035",
+        title: "Loop variable declared with 'var'",
+        messageFormat: "Loop variables are immutable; declare '{0}' with 'let' or no keyword instead of 'var'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor CannotAssignToLoopVariable = new(
+        id: "SILK0036",
+        title: "Cannot assign to a loop variable",
+        messageFormat: "Cannot assign to loop variable '{0}'; loop variables are immutable",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor RangeBoundsMustBeIntegers = new(
+        id: "SILK0037",
+        title: "Range bounds must be integers",
+        messageFormat: "The bounds of a range must be integers, not '{0}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor IncompatibleRangeBounds = new(
+        id: "SILK0038",
+        title: "Incompatible range bounds",
+        messageFormat: "The bounds of a range have incompatible types '{0}' and '{1}'",
+        severity: DiagnosticSeverity.Error);
 }

@@ -62,6 +62,7 @@ public abstract class SyntaxNodeVisitor<T>
     // Statements
     public virtual T VisitExpressionStatement(ExpressionStatement node) => DefaultVisit(node);
     public virtual T VisitForStatement(ForStatement node) => DefaultVisit(node);
+    public virtual T VisitDestructuringPattern(DestructuringPattern node) => DefaultVisit(node);
     public virtual T VisitWhileStatement(WhileStatement node) => DefaultVisit(node);
     public virtual T VisitDoWhileStatement(DoWhileStatement node) => DefaultVisit(node);
     public virtual T VisitBlock(Block node) => DefaultVisit(node);

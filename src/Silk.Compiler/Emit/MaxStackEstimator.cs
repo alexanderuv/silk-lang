@@ -29,6 +29,8 @@ internal static class MaxStackEstimator
         BoundBlockStatement s => Estimate(s.Statements),
         BoundWhileStatement s => Math.Max(Depth(s.Condition), Estimate(s.Body)),
         BoundDoWhileStatement s => Math.Max(Estimate(s.Body), Depth(s.Condition)),
+        // The variable and the end are compared, or the variable and 1 added.
+        BoundForRangeStatement s => Math.Max(Math.Max(Depth(s.Lower), Depth(s.Upper)), Math.Max(2, Estimate(s.Body))),
         _ => throw new InvalidOperationException($"Unknown bound statement '{statement.GetType().Name}'."),
     };
 

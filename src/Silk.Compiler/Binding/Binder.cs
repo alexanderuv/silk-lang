@@ -323,6 +323,8 @@ public sealed partial class Binder
                 return BindWhileStatement(whileStatement);
             case DoWhileStatement doWhileStatement:
                 return BindDoWhileStatement(doWhileStatement);
+            case ForStatement forStatement:
+                return BindForStatement(forStatement);
             default:
                 ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
                 return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
@@ -418,6 +420,7 @@ public sealed partial class Binder
             BinaryExpression binary => BindBinaryExpression(binary),
             ReturnExpression returnExpression => BindReturnExpression(returnExpression),
             IfExpression ifExpression => BindIfExpression(ifExpression),
+            RangeExpression range => BindRangeValue(range),
             _ => BindUnsupportedExpression(syntax)
         };
     }
@@ -648,6 +651,9 @@ public sealed partial class Binder
         {
             case VariableSymbol { IsMutable: true } variable:
                 return variable;
+            case VariableSymbol { IsLoopVariable: true } variable:
+                _diagnostics.Report(BindingDiagnostics.CannotAssignToLoopVariable, target.Span, variable.Name);
+                return null;
             case VariableSymbol { HasInitializer: false } variable when allowDeferredLet:
                 return variable;
             case VariableSymbol variable:

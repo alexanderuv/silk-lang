@@ -103,6 +103,9 @@ internal sealed class FlowAnalysis
             case BoundDoWhileStatement s:
                 VisitDoWhile(s);
                 break;
+            case BoundForRangeStatement s:
+                VisitFor(s);
+                break;
             default:
                 throw new InvalidOperationException($"Unknown bound statement '{statement.GetType().Name}'.");
         }
@@ -143,6 +146,27 @@ internal sealed class FlowAnalysis
 
         if (IsConstant(loop.Condition, true))
             _state = State.Unreachable();
+    }
+
+    private void VisitFor(BoundForRangeStatement loop)
+    {
+        VisitExpression(loop.Lower);
+        VisitExpression(loop.Upper);
+
+        var head = FindLoopHead(state =>
+        {
+            _state = state;
+            _state.Declare(loop.Variable, assigned: true);
+            VisitStatement(loop.Body);
+            return _state;
+        });
+
+        _state = head.Clone();
+        _state.Declare(loop.Variable, assigned: true);
+        VisitStatement(loop.Body);
+
+        // The range may be empty, so the body may not run at all.
+        _state = head;
     }
 
     /// <summary>

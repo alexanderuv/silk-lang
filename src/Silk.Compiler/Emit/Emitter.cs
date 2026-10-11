@@ -352,6 +352,15 @@ public sealed class Emitter
     }
 
     /// <summary>
+    /// Allocates a local slot for a value the compiler keeps, such as a range's end.
+    /// </summary>
+    private int AllocateTemporary(TypeSymbol type)
+    {
+        _locals.Add(type);
+        return _locals.Count - 1;
+    }
+
+    /// <summary>
     /// Gives <paramref name="variable"/> the next IL slot (<see cref="VariableSymbol.LocalIndex"/>).
     /// Every declaration gets its own slot, so locals of sibling blocks never share one.
     /// </summary>
@@ -398,6 +407,9 @@ public sealed class Emitter
                 break;
             case BoundDoWhileStatement loop:
                 EmitDoWhile(loop);
+                break;
+            case BoundForRangeStatement loop:
+                EmitForRange(loop);
                 break;
             default:
                 throw new InvalidOperationException(
@@ -456,6 +468,71 @@ public sealed class Emitter
         EmitBlockStatement(loop.Body);
         _il.Branch(ILOpCode.Br, condition);
         MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits a <c>for</c> loop over a range as a counting loop that never overflows:
+    /// the end is tested before stepping, so the variable never passes it.
+    /// <code>
+    ///     i = lower; end = upper
+    ///     if i &gt; end goto exit           (i &gt;= end for ..&lt;)
+    /// top:
+    ///     body
+    ///     if i == end goto exit           (..&lt;: i = i + 1; if i &lt; end goto top)
+    ///     i = i + 1
+    ///     goto top
+    /// exit:
+    /// </code>
+    /// </summary>
+    private void EmitForRange(BoundForRangeStatement loop)
+    {
+        var type = loop.Variable.Type;
+        var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
+        var top = _il.DefineLabel();
+        var exit = _il.DefineLabel();
+
+        EmitExpression(loop.Lower);
+        DeclareLocal(loop.Variable);
+        _il.StoreLocal(loop.Variable.LocalIndex);
+        EmitExpression(loop.Upper);
+        var end = AllocateTemporary(type);
+        _il.StoreLocal(end);
+
+        _il.LoadLocal(loop.Variable.LocalIndex);
+        _il.LoadLocal(end);
+        _il.Branch(loop.IsInclusive
+            ? (unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt)
+            : (unsigned ? ILOpCode.Bge_un : ILOpCode.Bge), exit);
+
+        MarkLabel(top);
+        EmitBlockStatement(loop.Body);
+
+        if (loop.IsInclusive)
+        {
+            _il.LoadLocal(loop.Variable.LocalIndex);
+            _il.LoadLocal(end);
+            _il.Branch(ILOpCode.Beq, exit);
+            EmitStepLoopVariable(loop.Variable);
+            _il.Branch(ILOpCode.Br, top);
+        }
+        else
+        {
+            EmitStepLoopVariable(loop.Variable);
+            _il.LoadLocal(loop.Variable.LocalIndex);
+            _il.LoadLocal(end);
+            _il.Branch(unsigned ? ILOpCode.Blt_un : ILOpCode.Blt, top);
+        }
+
+        MarkLabel(exit);
+    }
+
+    private void EmitStepLoopVariable(VariableSymbol variable)
+    {
+        _il.LoadLocal(variable.LocalIndex);
+        EmitOne(variable.Type);
+        _il.OpCode(ILOpCode.Add);
+        EmitWrapToType(variable.Type);
+        _il.StoreLocal(variable.LocalIndex);
     }
 
     /// <summary>
