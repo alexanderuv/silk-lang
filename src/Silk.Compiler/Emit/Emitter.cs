@@ -25,13 +25,13 @@ public sealed class Emitter
     private AssemblyReferenceHandle _systemRuntimeRef;
     private AssemblyReferenceHandle _systemConsoleRef;
     private TypeReferenceHandle _consoleTypeRef;
-    private MemberReferenceHandle _consoleWriteLineStringRef;
-    private MemberReferenceHandle _consoleWriteLineInt32Ref;
-    private MemberReferenceHandle _consoleWriteLineBooleanRef;
     private TypeReferenceHandle _objectTypeRef;
 
     // Method handles for user-defined functions
     private readonly Dictionary<FunctionSymbol, MethodDefinitionHandle> _methodHandles = new();
+
+    // MemberRef rows for external methods, created on first use
+    private readonly Dictionary<(TypeReferenceHandle Parent, string Name, string Key), MemberReferenceHandle> _memberReferences = new();
 
     public Emitter(BoundProgram program, string moduleName)
     {
@@ -58,7 +58,6 @@ public sealed class Emitter
         // Define external references
         DefineAssemblyReferences();
         DefineTypeReferences();
-        DefineMemberReferences();
 
         // Define the assembly and module
         var assemblyHandle = _metadata.AddAssembly(
@@ -166,46 +165,33 @@ public sealed class Emitter
             name: _metadata.GetOrAddString("Console"));
     }
 
-    private void DefineMemberReferences()
+    /// <summary>
+    /// Returns a cached reference to a method on an external type, adding the
+    /// MemberRef row on first use. <paramref name="key"/> distinguishes overloads.
+    /// </summary>
+    private MemberReferenceHandle GetMethodReference(
+        TypeReferenceHandle parent,
+        string name,
+        Action<ReturnTypeEncoder> returnType,
+        Action<ParametersEncoder> parameters,
+        int parameterCount,
+        string key)
     {
-        // Console.WriteLine(string)
-        var writeLineStringSig = new BlobBuilder();
-        new BlobEncoder(writeLineStringSig)
+        var cacheKey = (parent, name, key);
+        if (_memberReferences.TryGetValue(cacheKey, out var handle))
+            return handle;
+
+        var signature = new BlobBuilder();
+        new BlobEncoder(signature)
             .MethodSignature()
-            .Parameters(1,
-                returnType => returnType.Void(),
-                parameters => parameters.AddParameter().Type().String());
+            .Parameters(parameterCount, returnType, parameters);
 
-        _consoleWriteLineStringRef = _metadata.AddMemberReference(
-            parent: _consoleTypeRef,
-            name: _metadata.GetOrAddString("WriteLine"),
-            signature: _metadata.GetOrAddBlob(writeLineStringSig));
-
-        // Console.WriteLine(int)
-        var writeLineInt32Sig = new BlobBuilder();
-        new BlobEncoder(writeLineInt32Sig)
-            .MethodSignature()
-            .Parameters(1,
-                returnType => returnType.Void(),
-                parameters => parameters.AddParameter().Type().Int32());
-
-        _consoleWriteLineInt32Ref = _metadata.AddMemberReference(
-            parent: _consoleTypeRef,
-            name: _metadata.GetOrAddString("WriteLine"),
-            signature: _metadata.GetOrAddBlob(writeLineInt32Sig));
-
-        // Console.WriteLine(bool)
-        var writeLineBooleanSig = new BlobBuilder();
-        new BlobEncoder(writeLineBooleanSig)
-            .MethodSignature()
-            .Parameters(1,
-                returnType => returnType.Void(),
-                parameters => parameters.AddParameter().Type().Boolean());
-
-        _consoleWriteLineBooleanRef = _metadata.AddMemberReference(
-            parent: _consoleTypeRef,
-            name: _metadata.GetOrAddString("WriteLine"),
-            signature: _metadata.GetOrAddBlob(writeLineBooleanSig));
+        handle = _metadata.AddMemberReference(
+            parent: parent,
+            name: _metadata.GetOrAddString(name),
+            signature: _metadata.GetOrAddBlob(signature));
+        _memberReferences[cacheKey] = handle;
+        return handle;
     }
 
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
@@ -215,33 +201,11 @@ public sealed class Emitter
         new BlobEncoder(signatureBuilder)
             .MethodSignature()
             .Parameters(function.Parameters.Count,
-                returnType =>
-                {
-                    if (function.Symbol.ReturnType == TypeSymbol.Unit)
-                        returnType.Void();
-                    else if (function.Symbol.ReturnType == TypeSymbol.Int)
-                        returnType.Type().Int32();
-                    else if (function.Symbol.ReturnType == TypeSymbol.String)
-                        returnType.Type().String();
-                    else if (function.Symbol.ReturnType == TypeSymbol.Bool)
-                        returnType.Type().Boolean();
-                    else
-                        returnType.Void();
-                },
+                returnType => TypeMapper.EncodeReturn(returnType, function.Symbol.ReturnType),
                 parameters =>
                 {
                     foreach (var param in function.Parameters)
-                    {
-                        var paramBuilder = parameters.AddParameter();
-                        if (param.Type == TypeSymbol.Int)
-                            paramBuilder.Type().Int32();
-                        else if (param.Type == TypeSymbol.String)
-                            paramBuilder.Type().String();
-                        else if (param.Type == TypeSymbol.Bool)
-                            paramBuilder.Type().Boolean();
-                        else
-                            paramBuilder.Type().Object();
-                    }
+                        TypeMapper.Encode(parameters.AddParameter().Type(), param.Type);
                 });
 
         // Collect local variables
@@ -269,18 +233,7 @@ public sealed class Emitter
 
             // Sort by local index to emit in correct order
             foreach (var kv in locals.OrderBy(kvp => kvp.Value))
-            {
-                var local = kv.Key;
-                var varEncoder = localsEncoder.AddVariable();
-                if (local.Type == TypeSymbol.Int)
-                    varEncoder.Type().Int32();
-                else if (local.Type == TypeSymbol.String)
-                    varEncoder.Type().String();
-                else if (local.Type == TypeSymbol.Bool)
-                    varEncoder.Type().Boolean();
-                else
-                    varEncoder.Type().Object();
-            }
+                TypeMapper.Encode(localsEncoder.AddVariable().Type(), kv.Key.Type);
 
             localsSignature = _metadata.AddStandaloneSignature(_metadata.GetOrAddBlob(localsSigBuilder));
         }
@@ -436,16 +389,12 @@ public sealed class Emitter
                 throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
 
             // The binder guarantees exactly one argument of a type in
-            // BuiltInFunctions.PrintArgumentTypes; pick the matching overload.
+            // BuiltInFunctions.PrintArgumentTypes; call the WriteLine overload for it.
             var argType = call.Arguments[0].Type;
-            if (argType == TypeSymbol.Int)
-                encoder.Call(_consoleWriteLineInt32Ref);
-            else if (argType == TypeSymbol.String)
-                encoder.Call(_consoleWriteLineStringRef);
-            else if (argType == TypeSymbol.Bool)
-                encoder.Call(_consoleWriteLineBooleanRef);
-            else
-                throw new InvalidOperationException($"Print has no overload for type '{argType.Name}'.");
+            encoder.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
+                returnType => returnType.Void(),
+                parameters => TypeMapper.Encode(parameters.AddParameter().Type(), argType),
+                parameterCount: 1, key: argType.Name));
         }
         else
         {
