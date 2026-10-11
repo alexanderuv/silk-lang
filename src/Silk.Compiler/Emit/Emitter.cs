@@ -428,12 +428,13 @@ public sealed class Emitter
     /// <summary>
     /// Converts the value of numeric type <paramref name="from"/> on top of the stack to
     /// numeric type <paramref name="to"/>. The binder only inserts exact conversions:
-    /// widenings, and promotions of 8- and 16-bit integers to <c>Int</c> (which need no
-    /// code, as they are already int32 on the stack).
+    /// widenings, and promotions of 8- and 16-bit integers (and <c>Char</c>) to <c>Int</c>,
+    /// which need no code because those values are already int32 on the stack.
     /// </summary>
     private void EmitNumericConversion(TypeSymbol from, TypeSymbol to)
     {
-        var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger;
+        // Char is an unsigned 16-bit code unit.
+        var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger || from == TypeSymbol.Char;
 
         if (to.NumericKind == NumericKind.FloatingPoint)
         {

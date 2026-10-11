@@ -239,24 +239,41 @@ let multiline: String = """
 
 ### Numeric Promotion
 
-When numeric types are mixed in operations, the narrower type is promoted:
+A numeric value converts implicitly to another numeric type only when the conversion is exact, so every value of the source type is represented in the target:
 
 ```
-Int8 → Int16 → Int32 → Int64 → Float → Double
-                  ↑
-                Char
+Signed:     Int8 → Int16 → Int32 → Int64
+                            ↑
+                          Char
+Unsigned:   UInt8 → UInt16 → UInt32 → UInt64
 
-UInt8 → UInt16 → UInt32 → UInt64 → Float → Double
+To floating point:
+  Int8, Int16, UInt8, UInt16 → Float → Double
+  Int32, UInt32              →         Double
 ```
+
+These are the only implicit numeric conversions (along with their transitive combinations). Everything else needs an explicit conversion and is a compile-time error when written implicitly:
+
+- any narrowing, such as `Int64 → Int32` or `Double → Float`;
+- `Int64`/`UInt64` → `Float`/`Double`, and `Int32`/`UInt32` → `Float`, which can round;
+- any signed ↔ unsigned conversion, even a widening one such as `UInt8 → Int16` (rule 3.1.3);
+- any conversion between `Char` and a numeric type other than `Char → Int32`/`Int64`.
+
+> **Rule 3.8:** Numeric conversion is implicit only when no precision is lost, as listed above. It applies to local initializers with a declared type, assignments and compound assignments, call arguments, return values, and binary operands.
+
+For a binary operator with operands of different numeric types, 8- and 16-bit integers are first promoted to `Int` (rule 3.1.2). Then, if one operand's type converts implicitly to the other's, it is converted and the operator applies to the wider type. Otherwise the expression is an error. An integer literal without a suffix also adopts the other operand's type when its value is represented exactly.
 
 ```silk
 let i: Int = 10
+let l: Long = i            // Int → Long
 let d: Double = 3.14
-let result: Double = i + d  // Int promoted to Double
+let result: Double = i + d // Int converted to Double
+let sum = i + l            // Long
+let f = 0.5f * 2           // Float: the literal 2 adopts Float
+
+let bad = l + d            // Error: Long and Double have no exact common type
+let lossy: Float = i       // Error: Int → Float can round
 ```
-
-> **Rule 3.8:** Numeric promotion is implicit only when no precision is lost.
-
 ## 3.4 Nullable Types
 
 Any type `T` can be made nullable by appending `?`:
@@ -465,4 +482,7 @@ Print("ok=$ok")      // ok=true
 | `Nothing` | Any type | Yes |
 | `Int` | `Long` | Yes (promotion) |
 | `Int` | `Double` | Yes (promotion) |
+| `Int` | `Float` | No (may round) |
+| `Long` | `Double` | No (may round) |
+| `Int` | `UInt32` | No (signed and unsigned never mix) |
 | `Long` | `Int` | No (narrowing requires explicit cast) |

@@ -498,10 +498,15 @@ public sealed partial class Binder
         var op = OperatorTable.LookupBinary(kind, convertedLeft.Type, convertedRight.Type);
         if (op == null)
         {
-            if (Conversions.IsSignedUnsignedMix(convertedLeft.Type, convertedRight.Type))
+            // When the operator exists for each operand's own (promoted) type, the
+            // problem is the mix of types rather than the operator.
+            var leftType = convertedLeft.Type;
+            var rightType = convertedRight.Type;
+            if (leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
+                IsDefinedFor(kind, leftType) && IsDefinedFor(kind, rightType))
             {
                 _diagnostics.Report(BindingDiagnostics.OperandsRequireExplicitConversion, operatorSpan,
-                    spelling, left.Type.Name, right.Type.Name, "signed and unsigned integers do not mix");
+                    spelling, left.Type.Name, right.Type.Name, Conversions.WhyNoCommonType(leftType, rightType));
             }
             else
             {
@@ -513,6 +518,16 @@ public sealed partial class Binder
         }
 
         return new BoundBinaryExpression(syntax, convertedLeft, op, convertedRight);
+    }
+
+    /// <summary>
+    /// Gets whether binary operator <paramref name="kind"/> is defined for two operands
+    /// of <paramref name="type"/>, after narrow integers are promoted to <c>Int</c>.
+    /// </summary>
+    private static bool IsDefinedFor(BinaryOperatorKind kind, TypeSymbol type)
+    {
+        var operandType = type.IsNarrowInteger ? TypeSymbol.Int : type;
+        return OperatorTable.LookupBinary(kind, operandType, operandType) != null;
     }
 
     private BoundStatement BindAssignmentStatement(AssignmentExpression syntax)

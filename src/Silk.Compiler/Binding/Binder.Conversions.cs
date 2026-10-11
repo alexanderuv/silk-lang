@@ -27,14 +27,20 @@ public sealed partial class Binder
         if (!CheckHasValue(expression))
             return new BoundErrorExpression(expression.Syntax);
 
-        if (expression is BoundLiteralExpression { AdaptsToTargetType: true } literal && targetType.IsInteger)
+        if (expression is BoundLiteralExpression { AdaptsToTargetType: true } literal)
         {
             var value = Convert.ToInt64(literal.Value);
-            if (targetType.CanRepresent(value))
-                return AdaptLiteral(literal, targetType);
+            if (targetType.IsInteger)
+            {
+                if (targetType.CanRepresent(value))
+                    return AdaptLiteral(literal, targetType);
 
-            _diagnostics.Report(BindingDiagnostics.IntegerLiteralOutOfRange, literal.Syntax!.Span, value, targetType.Name);
-            return new BoundErrorExpression(literal.Syntax);
+                _diagnostics.Report(BindingDiagnostics.IntegerLiteralOutOfRange, literal.Syntax!.Span, value, targetType.Name);
+                return new BoundErrorExpression(literal.Syntax);
+            }
+
+            if (targetType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, targetType))
+                return AdaptLiteral(literal, targetType);
         }
 
         if (Conversions.IsImplicit(type, targetType))
@@ -77,9 +83,13 @@ public sealed partial class Binder
     }
 
     /// <summary>
-    /// Applies the operand conversions of a binary operator: an unsuffixed integer
-    /// literal adopts the other operand's integer type when it fits, and 8- and
-    /// 16-bit integers are promoted to <c>Int</c>.
+    /// Applies the operand conversions of a binary operator, in order:
+    /// <list type="number">
+    /// <item>an unsuffixed integer literal adopts the other operand's numeric type when it fits exactly;</item>
+    /// <item>8- and 16-bit integers are promoted to <c>Int</c> (see <see cref="PromoteNarrowOperand"/>);</item>
+    /// <item>if one operand's type converts implicitly to the other's, it is widened to it.</item>
+    /// </list>
+    /// When no step makes the types equal, the operator lookup fails and the caller reports it.
     /// </summary>
     private static (BoundExpression Left, BoundExpression Right) ConvertOperands(BoundExpression left, BoundExpression right)
     {
@@ -93,15 +103,28 @@ public sealed partial class Binder
             (left, right) = (promotedLeft, promotedRight);
         }
 
+        if (left.Type.IsNumeric && right.Type.IsNumeric && left.Type != right.Type)
+        {
+            if (Conversions.IsImplicit(left.Type, right.Type))
+                left = new BoundConversionExpression(left, right.Type);
+            else if (Conversions.IsImplicit(right.Type, left.Type))
+                right = new BoundConversionExpression(right, left.Type);
+        }
+
         return (left, right);
     }
 
     private static BoundExpression AdaptLiteralOperand(BoundExpression operand, TypeSymbol otherType)
     {
-        if (operand is not BoundLiteralExpression { AdaptsToTargetType: true } literal || !otherType.IsInteger || literal.Type == otherType)
+        if (operand is not BoundLiteralExpression { AdaptsToTargetType: true } literal || literal.Type == otherType)
             return operand;
 
-        return otherType.CanRepresent(Convert.ToInt64(literal.Value)) ? AdaptLiteral(literal, otherType) : operand;
+        var value = Convert.ToInt64(literal.Value);
+        var fits = otherType.IsInteger
+            ? otherType.CanRepresent(value)
+            : otherType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, otherType);
+
+        return fits ? AdaptLiteral(literal, otherType) : operand;
     }
 
     /// <summary>
