@@ -15,6 +15,9 @@ public abstract class BoundNodeVisitor
             case BoundVariableExpression n:
                 VisitBoundVariableExpression(n);
                 break;
+            case BoundParameterExpression n:
+                VisitBoundParameterExpression(n);
+                break;
             case BoundCallExpression n:
                 VisitBoundCallExpression(n);
                 break;
@@ -43,6 +46,7 @@ public abstract class BoundNodeVisitor
 
     protected virtual void VisitBoundLiteralExpression(BoundLiteralExpression node) { }
     protected virtual void VisitBoundVariableExpression(BoundVariableExpression node) { }
+    protected virtual void VisitBoundParameterExpression(BoundParameterExpression node) { }
     protected virtual void VisitBoundCallExpression(BoundCallExpression node) { }
     protected virtual void VisitBoundAssignmentExpression(BoundAssignmentExpression node) { }
     protected virtual void VisitBoundErrorExpression(BoundErrorExpression node) { }
@@ -63,6 +67,7 @@ public abstract class BoundNodeVisitor<T>
         {
             BoundLiteralExpression n => VisitBoundLiteralExpression(n),
             BoundVariableExpression n => VisitBoundVariableExpression(n),
+            BoundParameterExpression n => VisitBoundParameterExpression(n),
             BoundCallExpression n => VisitBoundCallExpression(n),
             BoundAssignmentExpression n => VisitBoundAssignmentExpression(n),
             BoundErrorExpression n => VisitBoundErrorExpression(n),
@@ -76,6 +81,7 @@ public abstract class BoundNodeVisitor<T>
 
     protected abstract T VisitBoundLiteralExpression(BoundLiteralExpression node);
     protected abstract T VisitBoundVariableExpression(BoundVariableExpression node);
+    protected abstract T VisitBoundParameterExpression(BoundParameterExpression node);
     protected abstract T VisitBoundCallExpression(BoundCallExpression node);
     protected abstract T VisitBoundAssignmentExpression(BoundAssignmentExpression node);
     protected abstract T VisitBoundErrorExpression(BoundErrorExpression node);

@@ -1,0 +1,20 @@
+func Identity(x: Int): Int {
+    return x
+}
+
+func Greeting(name: String): String = name
+
+func IsOn(): Bool = true
+
+func Fifth(a: Int, b: Int, c: Int, d: Int, e: Int): Int {
+    return e
+}
+
+func Main() {
+    Print(Identity(7))
+    Print(Greeting("hello"))
+    Print(IsOn())
+    Print(Fifth(1, 2, 3, 4, 5))
+    let r: Int = Identity(9)
+    Print(r)
+}

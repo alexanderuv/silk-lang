@@ -75,6 +75,23 @@ public class ParserExpressionTests
     }
 
     [Fact]
+    public void Parse_StringLiteral_SpanIncludesQuotes()
+    {
+        var expr = Parse("  \"hello\"");
+        var literal = Assert.IsType<LiteralExpression>(expr);
+        Assert.Equal(new TextSpan(2, 7), literal.Span);
+    }
+
+    [Fact]
+    public void Parse_EmptyStringLiteral_SpanIncludesBothQuotes()
+    {
+        var expr = Parse("\"\"");
+        var literal = Assert.IsType<LiteralExpression>(expr);
+        Assert.Equal("", literal.Value);
+        Assert.Equal(new TextSpan(0, 2), literal.Span);
+    }
+
+    [Fact]
     public void Parse_TrueLiteral()
     {
         var expr = Parse("true");

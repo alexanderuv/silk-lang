@@ -1,0 +1,11 @@
+func Main() {
+    let a = "a"
+    let b = "b"
+    let c = "c"
+    let d = "d"
+    let e = "e"
+    var f = 6
+    Print(e)
+    Print(f)
+    Print(a)
+}

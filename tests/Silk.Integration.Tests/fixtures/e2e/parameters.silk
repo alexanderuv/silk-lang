@@ -1,0 +1,15 @@
+func Echo(s: String) {
+    Print(s)
+}
+
+func Describe(label: String, count: Int, flag: Bool) {
+    Print(label)
+    Print(count)
+    Print(flag)
+}
+
+func Main() {
+    Echo("echo")
+    let n = 42
+    Describe("answer", n, true)
+}

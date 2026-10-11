@@ -1,0 +1,6 @@
+func Main() {
+    Print(true)
+    Print(false)
+    let b = true
+    Print(b)
+}

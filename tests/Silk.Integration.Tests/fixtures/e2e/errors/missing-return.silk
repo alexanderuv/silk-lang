@@ -1,0 +1,7 @@
+func F(): Int {
+    Print("x")
+}
+
+func Main() {
+    F()
+}

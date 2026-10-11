@@ -27,6 +27,7 @@ public sealed class Emitter
     private TypeReferenceHandle _consoleTypeRef;
     private MemberReferenceHandle _consoleWriteLineStringRef;
     private MemberReferenceHandle _consoleWriteLineInt32Ref;
+    private MemberReferenceHandle _consoleWriteLineBooleanRef;
     private TypeReferenceHandle _objectTypeRef;
 
     // Method handles for user-defined functions
@@ -192,6 +193,19 @@ public sealed class Emitter
             parent: _consoleTypeRef,
             name: _metadata.GetOrAddString("WriteLine"),
             signature: _metadata.GetOrAddBlob(writeLineInt32Sig));
+
+        // Console.WriteLine(bool)
+        var writeLineBooleanSig = new BlobBuilder();
+        new BlobEncoder(writeLineBooleanSig)
+            .MethodSignature()
+            .Parameters(1,
+                returnType => returnType.Void(),
+                parameters => parameters.AddParameter().Type().Boolean());
+
+        _consoleWriteLineBooleanRef = _metadata.AddMemberReference(
+            parent: _consoleTypeRef,
+            name: _metadata.GetOrAddString("WriteLine"),
+            signature: _metadata.GetOrAddBlob(writeLineBooleanSig));
     }
 
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
@@ -239,8 +253,12 @@ public sealed class Emitter
 
         EmitBlockStatement(function.Body, encoder, locals);
 
-        // Ensure ret is at the end
-        encoder.OpCode(ILOpCode.Ret);
+        // Unit functions may fall off the end; the binder guarantees that
+        // non-Unit functions end in an explicit return.
+        if (function.Body.Statements.Count == 0 || function.Body.Statements[^1] is not BoundReturnStatement)
+        {
+            encoder.OpCode(ILOpCode.Ret);
+        }
 
         // Build locals signature
         StandaloneSignatureHandle localsSignature = default;
@@ -274,6 +292,18 @@ public sealed class Emitter
             localVariablesSignature: localsSignature,
             attributes: MethodBodyAttributes.InitLocals);
 
+        // Add Param rows so parameter names are visible to other .NET languages.
+        // A method's parameter list starts at the next Param row; rows for each
+        // method are contiguous because methods are emitted in definition order.
+        var firstParameter = MetadataTokens.ParameterHandle(_metadata.GetRowCount(TableIndex.Param) + 1);
+        foreach (var param in function.Parameters)
+        {
+            _metadata.AddParameter(
+                attributes: ParameterAttributes.None,
+                name: _metadata.GetOrAddString(param.Name),
+                sequenceNumber: param.Ordinal + 1);
+        }
+
         // Add method definition
         var methodHandle = _metadata.AddMethodDefinition(
             attributes: MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
@@ -281,7 +311,7 @@ public sealed class Emitter
             name: _metadata.GetOrAddString(function.Symbol.Name),
             signature: _metadata.GetOrAddBlob(signatureBuilder),
             bodyOffset: bodyOffset,
-            parameterList: default);
+            parameterList: firstParameter);
 
         return methodHandle;
     }
@@ -333,7 +363,7 @@ public sealed class Emitter
                 if (varDecl.Initializer != null)
                 {
                     EmitExpression(varDecl.Initializer, encoder, locals);
-                    EmitStoreLocal(encoder, varDecl.Variable.LocalIndex);
+                    encoder.StoreLocal(varDecl.Variable.LocalIndex);
                 }
                 break;
             case BoundReturnStatement ret:
@@ -354,14 +384,20 @@ public sealed class Emitter
                 EmitLiteral(literal, encoder);
                 break;
             case BoundVariableExpression variable:
-                EmitLoadLocal(encoder, variable.Variable.LocalIndex);
+                encoder.LoadLocal(variable.Variable.LocalIndex);
+                break;
+            case BoundParameterExpression parameter:
+                // Functions are static, so argument 0 is the first parameter.
+                encoder.LoadArgument(parameter.Parameter.Ordinal);
                 break;
             case BoundCallExpression call:
                 EmitCall(call, encoder, locals);
                 break;
-            case BoundErrorExpression:
-                // Don't emit anything for error expressions
-                break;
+            default:
+                // Includes BoundErrorExpression: the pipeline must not reach the
+                // emitter when binding reported errors.
+                throw new InvalidOperationException(
+                    $"Cannot emit bound expression of kind '{expression.GetType().Name}'.");
         }
     }
 
@@ -396,80 +432,28 @@ public sealed class Emitter
         if (call.Function.IsBuiltIn)
         {
             // Handle built-in functions
-            if (call.Function == BuiltInFunctions.Print)
-            {
-                // Determine which overload to use based on argument type
-                if (call.Arguments.Count > 0)
-                {
-                    var argType = call.Arguments[0].Type;
-                    if (argType == TypeSymbol.Int)
-                    {
-                        encoder.Call(_consoleWriteLineInt32Ref);
-                    }
-                    else
-                    {
-                        encoder.Call(_consoleWriteLineStringRef);
-                    }
-                }
-                else
-                {
-                    encoder.Call(_consoleWriteLineStringRef);
-                }
-            }
+            if (call.Function != BuiltInFunctions.Print)
+                throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
+
+            // The binder guarantees exactly one argument of a type in
+            // BuiltInFunctions.PrintArgumentTypes; pick the matching overload.
+            var argType = call.Arguments[0].Type;
+            if (argType == TypeSymbol.Int)
+                encoder.Call(_consoleWriteLineInt32Ref);
+            else if (argType == TypeSymbol.String)
+                encoder.Call(_consoleWriteLineStringRef);
+            else if (argType == TypeSymbol.Bool)
+                encoder.Call(_consoleWriteLineBooleanRef);
+            else
+                throw new InvalidOperationException($"Print has no overload for type '{argType.Name}'.");
         }
         else
         {
             // Call user-defined function
-            if (_methodHandles.TryGetValue(call.Function, out var methodHandle))
-            {
-                encoder.Call(methodHandle);
-            }
-        }
-    }
+            if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
+                throw new InvalidOperationException($"No method definition for function '{call.Function.Name}'.");
 
-    private void EmitLoadLocal(InstructionEncoder encoder, int index)
-    {
-        switch (index)
-        {
-            case 0: encoder.OpCode(ILOpCode.Ldloc_0); break;
-            case 1: encoder.OpCode(ILOpCode.Ldloc_1); break;
-            case 2: encoder.OpCode(ILOpCode.Ldloc_2); break;
-            case 3: encoder.OpCode(ILOpCode.Ldloc_3); break;
-            default:
-                if (index <= 255)
-                {
-                    encoder.OpCode(ILOpCode.Ldloc_s);
-                    encoder.Token(index);
-                }
-                else
-                {
-                    encoder.OpCode(ILOpCode.Ldloc);
-                    encoder.Token(index);
-                }
-                break;
-        }
-    }
-
-    private void EmitStoreLocal(InstructionEncoder encoder, int index)
-    {
-        switch (index)
-        {
-            case 0: encoder.OpCode(ILOpCode.Stloc_0); break;
-            case 1: encoder.OpCode(ILOpCode.Stloc_1); break;
-            case 2: encoder.OpCode(ILOpCode.Stloc_2); break;
-            case 3: encoder.OpCode(ILOpCode.Stloc_3); break;
-            default:
-                if (index <= 255)
-                {
-                    encoder.OpCode(ILOpCode.Stloc_s);
-                    encoder.Token(index);
-                }
-                else
-                {
-                    encoder.OpCode(ILOpCode.Stloc);
-                    encoder.Token(index);
-                }
-                break;
+            encoder.Call(methodHandle);
         }
     }
 

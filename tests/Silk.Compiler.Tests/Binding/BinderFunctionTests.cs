@@ -116,8 +116,9 @@ func Main() {
 
         var stmt = Assert.IsType<BoundExpressionStatement>(greet.Body.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(stmt.Expression);
-        var arg = Assert.IsType<BoundVariableExpression>(call.Arguments[0]);
+        var arg = Assert.IsType<BoundParameterExpression>(call.Arguments[0]);
 
-        Assert.Equal("name", arg.Variable.Name);
+        Assert.Equal("name", arg.Parameter.Name);
+        Assert.Same(greet.Symbol.Parameters[0], arg.Parameter);
     }
 }

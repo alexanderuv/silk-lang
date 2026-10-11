@@ -252,6 +252,18 @@ public sealed partial class Parser
         };
     }
 
+    /// <summary>
+    /// Builds a single token for a non-interpolated string literal whose span covers
+    /// both quotes, so diagnostics on the literal point at its opening quote.
+    /// </summary>
+    private static Token MergeStringTokens(Token startToken, Token endToken, object? value)
+        => new(
+            TokenKind.StringContent,
+            TextSpan.FromBounds(startToken.Span.Start, endToken.Span.End),
+            value,
+            startToken.LeadingTrivia,
+            endToken.TrailingTrivia);
+
     private Expression ParseStringExpression()
     {
         var startToken = Advance(); // StringStart
@@ -260,7 +272,7 @@ public sealed partial class Parser
         if (Check(TokenKind.StringEnd))
         {
             var endToken = Advance();
-            return new LiteralExpression(startToken, LiteralKind.String, "");
+            return new LiteralExpression(MergeStringTokens(startToken, endToken, ""), LiteralKind.String, "");
         }
 
         // Simple string: StringStart + StringContent + StringEnd
@@ -268,7 +280,8 @@ public sealed partial class Parser
         {
             var contentToken = Advance();
             var endToken = Advance();
-            return new LiteralExpression(contentToken, LiteralKind.String, contentToken.Value);
+            return new LiteralExpression(
+                MergeStringTokens(startToken, endToken, contentToken.Value), LiteralKind.String, contentToken.Value);
         }
 
         // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
