@@ -32,6 +32,12 @@ public enum BoundBinaryOperatorKind
     /// <summary>Structural string inequality (<c>String.op_Inequality</c>).</summary>
     StringNotEqual,
 
+    /// <summary>
+    /// <c>String + value</c>: the right operand, of any type, is converted with its
+    /// value-to-string conversion and appended.
+    /// </summary>
+    StringConcatenation,
+
     /// <summary>Short-circuiting <c>&amp;&amp;</c>: the right operand is evaluated only if the left is true.</summary>
     LogicalAnd,
 

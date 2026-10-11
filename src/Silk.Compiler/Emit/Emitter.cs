@@ -13,6 +13,11 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 public sealed class Emitter
 {
+    /// <summary>
+    /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
+    /// </summary>
+    private const int MaxConcatArguments = 4;
+
     private readonly BoundProgram _program;
     private readonly string _moduleName;
     private readonly DiagnosticBag _diagnostics = new();
@@ -365,6 +370,9 @@ public sealed class Emitter
             case BoundIncrementExpression increment:
                 EmitIncrement(increment, valueUsed: true);
                 break;
+            case BoundStringTemplateExpression template:
+                EmitStringTemplate(template);
+                break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
                 // emitter when binding reported errors.
@@ -513,6 +521,11 @@ public sealed class Emitter
                 _il.OpCode(ILOpCode.Ceq);
                 EmitLogicalNegation();
                 break;
+            case BoundBinaryOperatorKind.StringConcatenation:
+                EmitValueToString(binary.Operator.RightType);
+                _il.Call(GetStringConcat(2));
+                break;
+
             case BoundBinaryOperatorKind.StringEqual:
                 _il.Call(GetStringComparison("op_Equality"));
                 break;
@@ -551,6 +564,61 @@ public sealed class Emitter
     {
         _il.LoadConstantI4(0);
         _il.OpCode(ILOpCode.Ceq);
+    }
+
+    /// <summary>
+    /// Emits a template as the concatenation of its parts' text.
+    /// </summary>
+    private void EmitStringTemplate(BoundStringTemplateExpression template)
+    {
+        var parts = template.Parts;
+
+        if (parts.Count <= MaxConcatArguments)
+        {
+            foreach (var part in parts)
+            {
+                EmitExpression(part);
+                EmitValueToString(part.Type);
+            }
+
+            if (parts.Count == 0)
+                _il.LoadString(_metadata.GetOrAddUserString(""));
+            else if (parts.Count > 1)
+                _il.Call(GetStringConcat(parts.Count));
+            return;
+        }
+
+        // String.Concat(String[]) for longer templates.
+        var stringType = GetTypeReference(_systemRuntimeRef, "System", "String");
+        _il.LoadConstantI4(parts.Count);
+        _il.OpCode(ILOpCode.Newarr);
+        _il.Token(stringType);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            _il.OpCode(ILOpCode.Dup);
+            _il.LoadConstantI4(i);
+            EmitExpression(parts[i]);
+            EmitValueToString(parts[i].Type);
+            _il.OpCode(ILOpCode.Stelem_ref);
+        }
+
+        _il.Call(GetMethodReference(stringType, "Concat",
+            returnType => returnType.Type().String(),
+            parameters => parameters.AddParameter().Type().SZArray().String(),
+            parameterCount: 1, key: "String[]"));
+    }
+
+    private MemberReferenceHandle GetStringConcat(int count)
+    {
+        var stringType = GetTypeReference(_systemRuntimeRef, "System", "String");
+        return GetMethodReference(stringType, "Concat",
+            returnType => returnType.Type().String(),
+            parameters =>
+            {
+                for (var i = 0; i < count; i++)
+                    parameters.AddParameter().Type().String();
+            },
+            parameterCount: count, key: string.Join(",", Enumerable.Repeat("String", count)));
     }
 
     private MemberReferenceHandle GetStringComparison(string name)

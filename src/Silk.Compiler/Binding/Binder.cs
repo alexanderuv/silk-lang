@@ -366,6 +366,7 @@ public sealed class Binder
         return syntax switch
         {
             LiteralExpression literal => BindLiteralExpression(literal),
+            InterpolatedStringExpression template => BindStringTemplate(template),
             IdentifierExpression identifier => BindIdentifierExpression(identifier),
             CallExpression call => BindCallExpression(call),
             ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression),
@@ -561,6 +562,32 @@ public sealed class Binder
         }
 
         return new BoundIncrementExpression(syntax, variable, op);
+    }
+
+    private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax)
+    {
+        var parts = new List<BoundExpression>();
+        var hasErrors = false;
+
+        foreach (var part in syntax.Parts)
+        {
+            switch (part)
+            {
+                case InterpolatedStringText text:
+                    parts.Add(new BoundLiteralExpression(text, text.Text, TypeSymbol.String));
+                    break;
+
+                case InterpolatedStringInterpolation interpolation:
+                    var value = BindExpression(interpolation.Expression);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
+                    parts.Add(value);
+                    break;
+            }
+        }
+
+        return hasErrors
+            ? new BoundErrorExpression(syntax)
+            : new BoundStringTemplateExpression(syntax, parts);
     }
 
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax)

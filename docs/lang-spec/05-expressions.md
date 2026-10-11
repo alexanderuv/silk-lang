@@ -59,6 +59,21 @@ let name = "Alice"
 
 > **Rule 5.4:** `${expression}` evaluates the expression and converts to string.
 
+Each value is converted with its type's text form ([3.8](03-types.md#38-conversion-to-string)), so `"${true}"` is `true`. Templates work in raw strings too, and may nest: `"${"inner $x"}"`. Interpolating an expression of type `Unit` is a compile-time error.
+
+### String Concatenation
+
+`+` with a `String` on the left accepts a value of any type on the right and appends its text form, as in Kotlin:
+
+```silk
+"n=" + 5          // "n=5"
+"ok=" + true      // "ok=true"
+"a" + 1 + 2       // "a12" (left to right)
+5 + "x"           // Error: no operator '+' for Int and String
+```
+
+> **Rule 5.4.1:** `String + value` is concatenation for a value of any type. A non-`String` left operand with a `String` right operand is not concatenation and is a compile-time error.
+
 ### Null Literal
 
 ```silk

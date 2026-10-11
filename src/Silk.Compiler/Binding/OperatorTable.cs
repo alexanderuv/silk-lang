@@ -85,6 +85,11 @@ public static class OperatorTable
         Add(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool);
         Add(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool);
 
+        // `String + value` accepts a value of any type on the right, as in Kotlin;
+        // `value + String` is not concatenation.
+        foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.HasValue))
+            Add(BinaryOperatorKind.Add, BoundBinaryOperatorKind.StringConcatenation, TypeSymbol.String, type, TypeSymbol.String);
+
         Add(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
         Add(BinaryOperatorKind.Or, BoundBinaryOperatorKind.LogicalOr, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
 

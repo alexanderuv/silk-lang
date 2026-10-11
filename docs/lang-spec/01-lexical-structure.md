@@ -282,6 +282,14 @@ let json = """
 """.TrimIndent()
 ```
 
+Raw strings process no escape sequences: a backslash is an ordinary character. They support string templates like regular strings do. A `$` that is not followed by an identifier or `{` is literal; to write a literal `$` before one, interpolate it as a string: `${"$"}`.
+
+```silk
+let name = "Silk"
+"""Hello, $name! Sum: ${1 + 2}"""     // Hello, Silk! Sum: 3
+"""Costs $5, written ${"$"}price"""    // Costs $5, written $price
+```
+
 ### String Interpolation
 
 String templates embed expressions within strings:
@@ -297,6 +305,7 @@ let name = "World"
 "Sum: ${1 + 2}"              // Expression
 "Length: ${name.Length}"     // Member access
 "Escaped: \$notVariable"     // Literal $
+"Nested: ${"inner $name"}"   // Templates can nest
 ```
 
 **Rules:**

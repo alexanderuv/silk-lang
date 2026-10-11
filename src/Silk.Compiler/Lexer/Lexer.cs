@@ -14,7 +14,7 @@ public sealed class Lexer
     private int _position;
 
     // Interpolation state
-    private enum LexerMode { Normal, InInterpolatedString, InExpression }
+    private enum LexerMode { Normal, InInterpolatedString, InInterpolatedRawString, InExpression }
     private readonly Stack<LexerMode> _modeStack = new();
     private readonly Stack<int> _braceDepthStack = new();
     private readonly Queue<Token> _pendingTokens = new();
@@ -142,9 +142,9 @@ public sealed class Lexer
         {
             kind = TokenKind.EndOfFile;
         }
-        else if (CurrentMode == LexerMode.InInterpolatedString)
+        else if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
         {
-            return ScanInterpolatedStringContent();
+            return ScanInterpolatedStringContent(raw: CurrentMode == LexerMode.InInterpolatedRawString);
         }
         else if (CurrentMode == LexerMode.InExpression)
         {
@@ -182,34 +182,79 @@ public sealed class Lexer
         return new Token(kind, tokenSpan, value, leadingTrivia, trailingTrivia);
     }
 
-    private Token ScanStringOrInterpolatedString()
+    private Token ScanStringOrInterpolatedString(ImmutableArray<SyntaxTrivia> leadingTrivia = default)
     {
-        var start = _position;
-        _position++; // Skip opening "
+        if (leadingTrivia.IsDefault)
+            leadingTrivia = ImmutableArray<SyntaxTrivia>.Empty;
 
-        // Check for raw string """
-        if (Current == '"' && Peek() == '"')
+        var start = _position;
+
+        // Raw string """...""": a single token unless it contains a template, in which
+        // case it uses the same multi-token format as a regular string.
+        if (Peek() == '"' && Peek(2) == '"')
         {
+            if (RawStringHasInterpolation(start + 3))
+            {
+                _position += 3;
+                _modeStack.Push(LexerMode.InInterpolatedRawString);
+                return new Token(TokenKind.StringStart, new TextSpan(start, 3), null, leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
+            }
+
+            _position++; // Skip the first "
             var (kind, value) = ScanRawString(start);
             var span = new TextSpan(start, _position - start);
             var trailingTrivia = ScanTrivia(leading: false);
-            return new Token(kind, span, value, ImmutableArray<SyntaxTrivia>.Empty, trailingTrivia);
+            return new Token(kind, span, value, leadingTrivia, trailingTrivia);
         }
 
         // All strings use uniform multi-token format: StringStart, StringContent*, StringEnd
+        _position++; // Skip opening "
         _modeStack.Push(LexerMode.InInterpolatedString);
         var startSpan = new TextSpan(start, 1);
-        return new Token(TokenKind.StringStart, startSpan, null, ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+        return new Token(TokenKind.StringStart, startSpan, null, leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
     }
 
-    private Token ScanInterpolatedStringContent()
+    /// <summary>
+    /// Whether the raw string whose content starts at <paramref name="contentStart"/>
+    /// contains a template (<c>$identifier</c> or <c>${</c>) before its closing <c>"""</c>.
+    /// A template always starts before any <c>"""</c> nested inside it, so stopping at
+    /// the first <c>"""</c> is exact.
+    /// </summary>
+    private bool RawStringHasInterpolation(int contentStart)
+    {
+        for (var i = contentStart; i < _source.Length; i++)
+        {
+            var c = _source[i];
+            if (c == '"' && i + 2 < _source.Length && _source[i + 1] == '"' && _source[i + 2] == '"')
+                return false;
+
+            if (c == '$' && i + 1 < _source.Length && (IsIdentifierStart(_source[i + 1]) || _source[i + 1] == '{'))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the current position is at the closing delimiter of the string being
+    /// scanned: <c>"</c>, or <c>"""</c> for a raw string.
+    /// </summary>
+    private bool AtStringEnd(bool raw)
+        => Current == '"' && (!raw || (Peek() == '"' && Peek(2) == '"'));
+
+    /// <summary>
+    /// Scans the content of a string template up to the next interpolation or the
+    /// closing delimiter. Raw strings may span lines and process no escapes.
+    /// </summary>
+    private Token ScanInterpolatedStringContent(bool raw)
     {
         var start = _position;
         var sb = new System.Text.StringBuilder();
+        var delimiterLength = raw ? 3 : 1;
 
-        while (!IsAtEnd && Current != '"' && Current != '\n')
+        while (!IsAtEnd && !AtStringEnd(raw) && (raw || Current != '\n'))
         {
-            if (Current == '\\')
+            if (Current == '\\' && !raw)
             {
                 var escaped = ScanEscapeSequence();
                 if (escaped.HasValue)
@@ -305,13 +350,13 @@ public sealed class Lexer
                 ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
 
             // Queue the StringEnd token
-            if (Current == '"')
+            if (AtStringEnd(raw))
             {
                 var endStart = _position;
-                _position++;
+                _position += delimiterLength;
                 _modeStack.Pop(); // Back to normal mode
                 var trailingTrivia = ScanTrivia(leading: false);
-                _pendingTokens.Enqueue(new Token(TokenKind.StringEnd, new TextSpan(endStart, 1), null,
+                _pendingTokens.Enqueue(new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null,
                     ImmutableArray<SyntaxTrivia>.Empty, trailingTrivia));
             }
             else
@@ -325,13 +370,13 @@ public sealed class Lexer
         else
         {
             // No content, just StringEnd
-            if (Current == '"')
+            if (AtStringEnd(raw))
             {
                 var endStart = _position;
-                _position++;
+                _position += delimiterLength;
                 _modeStack.Pop(); // Back to normal mode
                 var trailingTrivia = ScanTrivia(leading: false);
-                return new Token(TokenKind.StringEnd, new TextSpan(endStart, 1), null,
+                return new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null,
                     ImmutableArray<SyntaxTrivia>.Empty, trailingTrivia);
             }
             else
@@ -403,12 +448,8 @@ public sealed class Lexer
         }
         else if (Current == '"')
         {
-            // Nested string within interpolation - also uses multi-token format
-            var nestedStart = _position;
-            _position++; // Skip opening "
-            _modeStack.Push(LexerMode.InInterpolatedString);
-            return new Token(TokenKind.StringStart, new TextSpan(nestedStart, 1), null,
-                leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
+            // Nested string (regular or raw) within an interpolation
+            return ScanStringOrInterpolatedString(leadingTrivia);
         }
         else if (Current == '\'')
         {
