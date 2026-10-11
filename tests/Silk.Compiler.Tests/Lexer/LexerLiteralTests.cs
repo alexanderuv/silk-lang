@@ -174,12 +174,24 @@ public class LexerLiteralTests
     }
 
     [Theory]
-    [InlineData("18446744073709551615")]
-    [InlineData("9223372036854775808")]
-    [InlineData("9223372036854775808L")]
+    [InlineData("18446744073709551615", TokenKind.IntegerLiteral)]
+    [InlineData("9223372036854775808L", TokenKind.LongLiteral)]
+    public void IntegerAboveLongRange_IsLeftForTheBinderToReport(string text, TokenKind kind)
+    {
+        // Within 64 bits, the binder reports the range error so that it can also fold
+        // `-9223372036854775808` and so later binding errors are not hidden.
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(text));
+        var tokens = lexer.Tokenize().ToList();
+
+        Assert.Empty(lexer.Diagnostics);
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(ulong.Parse(text.TrimEnd('L')), tokens[0].Value);
+    }
+
+    [Theory]
     [InlineData("99999999999999999999999")]
     [InlineData("0x1_0000_0000_0000_0000")]
-    public void IntegerAboveLongRange_ReportsOutOfRange(string text)
+    public void IntegerAbove64Bits_ReportsOutOfRange(string text)
     {
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(text));
         lexer.Tokenize().ToList();

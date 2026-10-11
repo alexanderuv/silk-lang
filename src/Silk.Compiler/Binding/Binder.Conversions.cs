@@ -88,8 +88,9 @@ public sealed partial class Binder
     /// Applies the operand conversions of a binary operator, in order:
     /// <list type="number">
     /// <item>an unsuffixed integer literal adopts the other operand's numeric type when it fits exactly;</item>
-    /// <item>8- and 16-bit integers are promoted to <c>Int</c> (see <see cref="PromoteNarrowOperand"/>);</item>
-    /// <item>if one operand's type converts implicitly to the other's, it is widened to it.</item>
+    /// <item>signed and unsigned integer operands are left as they are: they never mix;</item>
+    /// <item>two 8- or 16-bit integer operands (or one and an <c>Int</c> literal) are both promoted to <c>Int</c>, as in Kotlin and C#;</item>
+    /// <item>otherwise, if one operand's type converts implicitly to the other's, it is widened to it.</item>
     /// </list>
     /// When no step makes the types equal, the operator lookup fails and the caller reports it.
     /// </summary>
@@ -98,12 +99,17 @@ public sealed partial class Binder
         left = AdaptLiteralOperand(left, right.Type);
         right = AdaptLiteralOperand(right, left.Type);
 
-        if (left.Type.IsInteger && right.Type.IsInteger)
-        {
-            var promotedLeft = PromoteNarrowOperand(left, right.Type);
-            var promotedRight = PromoteNarrowOperand(right, left.Type);
-            (left, right) = (promotedLeft, promotedRight);
-        }
+        // A literal that does not fit a narrow operand's type still takes part in
+        // narrow arithmetic: `b * 1000` is an Int whatever b's signedness.
+        var leftIsNarrow = left.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(left, right);
+        var rightIsNarrow = right.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(right, left);
+        var literalJoinsNarrow = leftIsNarrow != left.Type.IsNarrowInteger || rightIsNarrow != right.Type.IsNarrowInteger;
+
+        if (Conversions.IsSignedUnsignedMix(left.Type, right.Type) && !literalJoinsNarrow)
+            return (left, right);
+
+        if (leftIsNarrow && rightIsNarrow)
+            return (PromoteToInt(left), PromoteToInt(right));
 
         if (left.Type.IsNumeric && right.Type.IsNumeric && left.Type != right.Type)
         {
@@ -115,6 +121,17 @@ public sealed partial class Binder
 
         return (left, right);
     }
+
+    /// <summary>
+    /// Whether <paramref name="operand"/> is an unsuffixed <c>Int</c> literal next to an
+    /// 8- or 16-bit integer, which it did not fit. It is a constant rather than a signed
+    /// value, so it joins the narrow arithmetic instead of counting as a signed operand.
+    /// </summary>
+    private static bool IsIntLiteralNextToNarrow(BoundExpression operand, BoundExpression other)
+        => operand is BoundLiteralExpression { AdaptsToTargetType: true } && operand.Type == TypeSymbol.Int && other.Type.IsNarrowInteger;
+
+    private static BoundExpression PromoteToInt(BoundExpression operand)
+        => operand.Type == TypeSymbol.Int ? operand : new BoundConversionExpression(operand, TypeSymbol.Int);
 
     private static BoundExpression AdaptLiteralOperand(BoundExpression operand, TypeSymbol otherType)
     {
@@ -130,24 +147,8 @@ public sealed partial class Binder
     }
 
     /// <summary>
-    /// Promotes an 8- or 16-bit integer operand to <c>Int</c>, as in Kotlin and C#,
-    /// so narrow arithmetic yields <c>Int</c>. Next to a 32- or 64-bit unsigned
-    /// operand it is left alone instead, since <c>Int</c> would not mix with it.
-    /// </summary>
-    private static BoundExpression PromoteNarrowOperand(BoundExpression operand, TypeSymbol otherType)
-    {
-        if (!operand.Type.IsNarrowInteger)
-            return operand;
-
-        if (otherType.NumericKind == NumericKind.UnsignedInteger && !otherType.IsNarrowInteger)
-            return operand;
-
-        return new BoundConversionExpression(operand, TypeSymbol.Int);
-    }
-
-    /// <summary>
     /// Promotes the operand of a unary arithmetic operator: 8- and 16-bit integers become <c>Int</c>.
     /// </summary>
     private static BoundExpression PromoteUnaryOperand(BoundExpression operand)
-        => operand.Type.IsNarrowInteger ? new BoundConversionExpression(operand, TypeSymbol.Int) : operand;
+        => operand.Type.IsNarrowInteger ? PromoteToInt(operand) : operand;
 }

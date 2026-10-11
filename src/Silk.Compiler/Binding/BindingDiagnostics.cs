@@ -49,12 +49,6 @@ public static class BindingDiagnostics
         messageFormat: "Argument {0} of '{1}': cannot convert type '{2}' to '{3}'",
         severity: DiagnosticSeverity.Error);
 
-    public static readonly DiagnosticDescriptor ArgumentTypeNotAccepted = new(
-        id: "SILK0008",
-        title: "Argument type not accepted",
-        messageFormat: "'{0}' does not accept an argument of type '{1}' (expected one of: {2})",
-        severity: DiagnosticSeverity.Error);
-
     public static readonly DiagnosticDescriptor TypeMismatch = new(
         id: "SILK0009",
         title: "Type mismatch",
@@ -65,12 +59,6 @@ public static class BindingDiagnostics
         id: "SILK0010",
         title: "Missing return value",
         messageFormat: "Function '{0}' must return a value of type '{1}'",
-        severity: DiagnosticSeverity.Error);
-
-    public static readonly DiagnosticDescriptor ReturnTypeAnnotationRequired = new(
-        id: "SILK0011",
-        title: "Return type annotation required",
-        messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor IntegerLiteralOutOfRange = new(
@@ -155,5 +143,11 @@ public static class BindingDiagnostics
         id: "SILK0027",
         title: "Operands require an explicit conversion",
         messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}' because {3}; convert one operand explicitly",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ReturnTypeCannotBeInferred = new(
+        id: "SILK0028",
+        title: "Return type cannot be inferred",
+        messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
         severity: DiagnosticSeverity.Error);
 }

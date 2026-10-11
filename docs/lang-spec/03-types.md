@@ -153,7 +153,7 @@ let hex: Int = 0xFF
 let binary: Int = 0b1010
 ```
 
-An integer literal without a suffix is `Int` if its value fits and `Long` otherwise; the `L` suffix makes it `Long` (rule 5.1). There are no unsigned suffixes, and a literal above `Long.MaxValue` is a compile-time error. A `-` directly before a literal is part of the literal, so `-2147483648` is an `Int`.
+An integer literal without a suffix is `Int` if its value fits and `Long` otherwise; the `L` suffix makes it `Long` (rule 5.1). There are no unsigned suffixes, and a literal above `Long.MaxValue` is a compile-time error. Unary `-` applied to a literal is folded into it, so `-2147483648` is an `Int` and `-9223372036854775808` is `Long.MinValue`.
 
 > **Rule 3.1.1:** An integer literal without a suffix adopts the integer type its context expects (a declared local type, a parameter type, a return type, or the other operand of an operator) when its value fits that type. If it does not fit a declared type, it is a compile-time error.
 
@@ -172,7 +172,7 @@ let b: Byte = 200
 let c = b + b            // c is an Int holding 400
 ```
 
-> **Rule 3.1.3:** Signed and unsigned integers never mix: `Int + UInt32` is a compile-time error, and one operand must be converted explicitly.
+> **Rule 3.1.3:** Signed and unsigned integers never mix, whatever their width: `Int + UInt32`, `Byte + Int` and `Int8 + UInt8` are compile-time errors, and one operand must be converted explicitly. An unsuffixed integer literal is a constant rather than a signed value, so `b + 1` and `b * 1000` are fine for a `Byte` `b`.
 
 > **Rule 3.1.4:** Integer arithmetic wraps around on overflow for every width (rule 5.5.1). Division, remainder and comparison of unsigned integers use unsigned semantics.
 
@@ -261,7 +261,14 @@ These are the only implicit numeric conversions (along with their transitive com
 
 > **Rule 3.8:** Numeric conversion is implicit only when no precision is lost, as listed above. It applies to local initializers with a declared type, assignments and compound assignments, call arguments, return values, and binary operands.
 
-For a binary operator with operands of different numeric types, 8- and 16-bit integers are first promoted to `Int` (rule 3.1.2). Then, if one operand's type converts implicitly to the other's, it is converted and the operator applies to the wider type. Otherwise the expression is an error. An integer literal without a suffix also adopts the other operand's type when its value is represented exactly.
+For a binary operator, the operands are converted as follows:
+
+1. An unsuffixed integer literal adopts the other operand's numeric type when its value is represented exactly in it.
+2. Signed and unsigned integers never mix (rule 3.1.3).
+3. Two 8- or 16-bit integers are both promoted to `Int` (rule 3.1.2). An `Int` literal that did not fit the other operand's narrow type counts as narrow here.
+4. Otherwise, if one operand's type converts implicitly to the other's, it is converted, and the operator applies to the wider type.
+
+If the types still differ, the expression is an error.
 
 ```silk
 let i: Int = 10

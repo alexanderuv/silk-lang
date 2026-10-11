@@ -620,6 +620,13 @@ public sealed class Lexer
         var text = _source.Text.Substring(start, _position - start);
         var digits = _source.Text.Substring(start, digitsEnd - start).Replace("_", "");
 
+        if (isFloat && isLong)
+        {
+            // `L` applies only to integer literals.
+            ReportInvalidNumericLiteral(new TextSpan(start, _position - start), text);
+            return (TokenKind.DoubleLiteral, 0d);
+        }
+
         if (isFloat || isExplicitFloat)
             return ScanFloatValue(start, text, digits, isExplicitFloat);
 
@@ -629,20 +636,35 @@ public sealed class Lexer
     private (TokenKind Kind, object? Value) ScanFloatValue(int start, string text, string digits, bool isFloat)
     {
         var span = new TextSpan(start, _position - start);
-        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+
+        // Parse straight to the literal's own type: going through double first would
+        // round twice. Parsing never fails on overflow; it rounds to infinity instead.
+        if (isFloat)
         {
-            ReportInvalidNumericLiteral(span, text);
-            return (TokenKind.Invalid, null);
+            if (!float.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var floatValue))
+                return InvalidFloatingPointLiteral(span, text, TokenKind.FloatLiteral, 0f);
+            if (float.IsInfinity(floatValue))
+                return FloatingPointLiteralOutOfRange(span, text, "Float", TokenKind.FloatLiteral, 0f);
+            return (TokenKind.FloatLiteral, floatValue);
         }
 
-        // Parsing never fails on overflow; it rounds to infinity instead.
-        if (isFloat ? float.IsInfinity((float)value) : double.IsInfinity(value))
-        {
-            ReportNumericOverflow(span, text, isFloat ? "Float" : "Double");
-            return isFloat ? (TokenKind.FloatLiteral, (object)0f) : (TokenKind.DoubleLiteral, (object)0d);
-        }
+        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var doubleValue))
+            return InvalidFloatingPointLiteral(span, text, TokenKind.DoubleLiteral, 0d);
+        if (double.IsInfinity(doubleValue))
+            return FloatingPointLiteralOutOfRange(span, text, "Double", TokenKind.DoubleLiteral, 0d);
+        return (TokenKind.DoubleLiteral, doubleValue);
+    }
 
-        return isFloat ? (TokenKind.FloatLiteral, (object)(float)value) : (TokenKind.DoubleLiteral, (object)value);
+    private (TokenKind Kind, object? Value) InvalidFloatingPointLiteral(TextSpan span, string text, TokenKind kind, object placeholder)
+    {
+        ReportInvalidNumericLiteral(span, text);
+        return (kind, placeholder);
+    }
+
+    private (TokenKind Kind, object? Value) FloatingPointLiteralOutOfRange(TextSpan span, string text, string typeName, TokenKind kind, object placeholder)
+    {
+        ReportNumericOverflow(span, text, typeName);
+        return (kind, placeholder);
     }
 
     /// <summary>
@@ -672,16 +694,23 @@ public sealed class Lexer
 
     /// <summary>
     /// Builds the token for an integer literal with the given magnitude
-    /// (<see langword="null"/> if it does not even fit in 64 bits).
+    /// (<see langword="null"/> if it does not even fit in 64 bits). A magnitude above
+    /// <see cref="long.MaxValue"/> is kept as a <see cref="ulong"/> for the binder,
+    /// which reports it unless it is negated into <see cref="long.MinValue"/>.
     /// </summary>
     private (TokenKind Kind, object? Value) IntegerLiteral(int start, string text, ulong? magnitude, bool isLong)
     {
-        if (magnitude is not { } value || value > long.MaxValue)
+        var kind = isLong ? TokenKind.LongLiteral : TokenKind.IntegerLiteral;
+
+        if (magnitude is not { } value)
         {
             // Integer literals are signed: there are no unsigned suffixes.
             ReportNumericOverflow(new TextSpan(start, _position - start), text, "Long");
-            return isLong ? (TokenKind.LongLiteral, (object)0L) : (TokenKind.IntegerLiteral, (object)0);
+            return (kind, isLong ? (object)0L : (object)0);
         }
+
+        if (value > long.MaxValue)
+            return (kind, value);
 
         if (isLong)
             return (TokenKind.LongLiteral, (long)value);
@@ -752,17 +781,26 @@ public sealed class Lexer
         return (TokenKind.Invalid, sb.ToString());
     }
 
+    /// <summary>
+    /// Scans a character literal. A malformed one reports a single error, skips to
+    /// its closing quote on the same line, and still yields a character token so
+    /// that the parser does not report follow-on errors.
+    /// </summary>
     private (TokenKind Kind, object? Value) ScanCharacter()
     {
         var start = _position;
         _position++; // Skip opening '
 
-        char value;
-
+        char? value;
         if (Current == '\\')
         {
-            var escaped = ScanEscapeSequence();
-            value = escaped ?? '\0';
+            // A malformed escape has already been reported.
+            value = ScanEscapeSequence();
+            if (value is null)
+            {
+                SkipToClosingQuote();
+                return (TokenKind.CharacterLiteral, '\0');
+            }
         }
         else if (Current != '\'' && Current != '\n' && !IsAtEnd)
         {
@@ -771,18 +809,31 @@ public sealed class Lexer
         }
         else
         {
-            ReportInvalidCharacterLiteral(new TextSpan(start, _position - start));
-            return (TokenKind.Invalid, null);
+            value = null;
         }
 
-        if (Current == '\'')
+        if (value is { } character && Current == '\'')
         {
             _position++; // Skip closing '
-            return (TokenKind.CharacterLiteral, value);
+            return (TokenKind.CharacterLiteral, character);
         }
 
+        SkipToClosingQuote();
         ReportInvalidCharacterLiteral(new TextSpan(start, _position - start));
-        return (TokenKind.Invalid, value);
+        return (TokenKind.CharacterLiteral, '\0');
+    }
+
+    /// <summary>
+    /// Advances past the closing <c>'</c> of a malformed character literal, stopping
+    /// at the end of the line if there is none.
+    /// </summary>
+    private void SkipToClosingQuote()
+    {
+        while (!IsAtEnd && Current != '\'' && Current != '\n')
+            _position++;
+
+        if (Current == '\'')
+            _position++;
     }
 
     private char? ScanEscapeSequence()

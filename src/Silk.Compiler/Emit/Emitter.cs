@@ -33,6 +33,7 @@ public sealed class Emitter
     private AssemblyReferenceHandle _systemRuntimeRef;
     private AssemblyReferenceHandle _systemConsoleRef;
     private TypeReferenceHandle _consoleTypeRef;
+    private TypeReferenceHandle _stringTypeRef;
     private TypeReferenceHandle _objectTypeRef;
 
     // Method handles for user-defined functions
@@ -40,7 +41,7 @@ public sealed class Emitter
 
     // TypeRef and MemberRef rows for external types and methods, created on first use
     private readonly Dictionary<(AssemblyReferenceHandle Assembly, string Namespace, string Name), TypeReferenceHandle> _typeReferences = new();
-    private readonly Dictionary<(TypeReferenceHandle Parent, string Name, string Key), MemberReferenceHandle> _memberReferences = new();
+    private readonly Dictionary<(TypeReferenceHandle Parent, string Name, BlobHandle Signature), MemberReferenceHandle> _memberReferences = new();
 
     public Emitter(BoundProgram program, string moduleName)
     {
@@ -107,7 +108,7 @@ public sealed class Emitter
         foreach (var function in _program.Functions)
         {
             var handle = EmitMethod(function);
-            if (function.Symbol.Name == "Main")
+            if (function == _program.MainFunction)
             {
                 entryPointHandle = handle;
             }
@@ -163,6 +164,7 @@ public sealed class Emitter
     {
         _objectTypeRef = GetTypeReference(_systemRuntimeRef, "System", "Object");
         _consoleTypeRef = GetTypeReference(_systemConsoleRef, "System", "Console");
+        _stringTypeRef = GetTypeReference(_systemRuntimeRef, "System", "String");
     }
 
     /// <summary>
@@ -184,30 +186,29 @@ public sealed class Emitter
 
     /// <summary>
     /// Returns a cached reference to a static method on an external type, adding the
-    /// MemberRef row on first use. <paramref name="key"/> distinguishes overloads.
+    /// MemberRef row on first use. Overloads are told apart by their signature blob,
+    /// which the metadata builder deduplicates.
     /// </summary>
     private MemberReferenceHandle GetMethodReference(
         TypeReferenceHandle parent,
         string name,
         Action<ReturnTypeEncoder> returnType,
         Action<ParametersEncoder> parameters,
-        int parameterCount,
-        string key)
+        int parameterCount)
     {
-        var cacheKey = (parent, name, key);
-        if (_memberReferences.TryGetValue(cacheKey, out var handle))
-            return handle;
-
         var signature = new BlobBuilder();
         new BlobEncoder(signature)
             .MethodSignature()
             .Parameters(parameterCount, returnType, parameters);
+        var signatureHandle = _metadata.GetOrAddBlob(signature);
 
-        handle = _metadata.AddMemberReference(
-            parent: parent,
-            name: _metadata.GetOrAddString(name),
-            signature: _metadata.GetOrAddBlob(signature));
-        _memberReferences[cacheKey] = handle;
+        var cacheKey = (parent, name, signatureHandle);
+        if (!_memberReferences.TryGetValue(cacheKey, out var handle))
+        {
+            handle = _metadata.AddMemberReference(parent, _metadata.GetOrAddString(name), signatureHandle);
+            _memberReferences[cacheKey] = handle;
+        }
+
         return handle;
     }
 
@@ -617,10 +618,9 @@ public sealed class Emitter
         }
 
         // String.Concat(String[]) for longer templates.
-        var stringType = GetTypeReference(_systemRuntimeRef, "System", "String");
         _il.LoadConstantI4(parts.Count);
         _il.OpCode(ILOpCode.Newarr);
-        _il.Token(stringType);
+        _il.Token(_stringTypeRef);
         for (var i = 0; i < parts.Count; i++)
         {
             _il.OpCode(ILOpCode.Dup);
@@ -630,36 +630,34 @@ public sealed class Emitter
             _il.OpCode(ILOpCode.Stelem_ref);
         }
 
-        _il.Call(GetMethodReference(stringType, "Concat",
+        _il.Call(GetMethodReference(_stringTypeRef, "Concat",
             returnType => returnType.Type().String(),
             parameters => parameters.AddParameter().Type().SZArray().String(),
-            parameterCount: 1, key: "String[]"));
+            parameterCount: 1));
     }
 
     private MemberReferenceHandle GetStringConcat(int count)
     {
-        var stringType = GetTypeReference(_systemRuntimeRef, "System", "String");
-        return GetMethodReference(stringType, "Concat",
+        return GetMethodReference(_stringTypeRef, "Concat",
             returnType => returnType.Type().String(),
             parameters =>
             {
                 for (var i = 0; i < count; i++)
                     parameters.AddParameter().Type().String();
             },
-            parameterCount: count, key: string.Join(",", Enumerable.Repeat("String", count)));
+            parameterCount: count);
     }
 
     private MemberReferenceHandle GetStringComparison(string name)
     {
-        var stringType = GetTypeReference(_systemRuntimeRef, "System", "String");
-        return GetMethodReference(stringType, name,
+        return GetMethodReference(_stringTypeRef, name,
             returnType => returnType.Type().Boolean(),
             parameters =>
             {
                 parameters.AddParameter().Type().String();
                 parameters.AddParameter().Type().String();
             },
-            parameterCount: 2, key: "String,String");
+            parameterCount: 2);
     }
 
     private void EmitLiteral(BoundLiteralExpression literal)
@@ -713,7 +711,7 @@ public sealed class Emitter
             _il.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
                 returnType => returnType.Void(),
                 parameters => parameters.AddParameter().Type().String(),
-                parameterCount: 1, key: "String"));
+                parameterCount: 1));
             return;
         }
 
@@ -763,7 +761,7 @@ public sealed class Emitter
                 _il.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
                     returnType => returnType.Type().Type(cultureInfo, isValueType: false),
                     parameters => { },
-                    parameterCount: 0, key: ""));
+                    parameterCount: 0));
                 _il.Call(GetMethodReference(convert, "ToString",
                     returnType => returnType.Type().String(),
                     parameters =>
@@ -771,7 +769,7 @@ public sealed class Emitter
                         TypeMapper.Encode(parameters.AddParameter().Type(), type);
                         parameters.AddParameter().Type().Type(formatProvider, isValueType: false);
                     },
-                    parameterCount: 2, key: type.Name + ",IFormatProvider"));
+                    parameterCount: 2));
                 break;
             }
 

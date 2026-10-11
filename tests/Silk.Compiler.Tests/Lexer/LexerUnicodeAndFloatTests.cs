@@ -85,4 +85,34 @@ public class LexerUnicodeAndFloatTests
 
         Assert.Equal($"Numeric literal '{text}' is out of range for type '{type}'", Assert.Single(lexer.Diagnostics).Message);
     }
+
+    [Theory]
+    [InlineData("1.5L")]
+    [InlineData("1e3L")]
+    public void LongSuffixOnFloatingPointLiteral_IsInvalid(string text)
+    {
+        var (_, lexer) = Tokenize(text);
+
+        Assert.Equal($"Invalid numeric literal '{text}'", Assert.Single(lexer.Diagnostics).Message);
+    }
+
+    [Fact]
+    public void FloatLiteral_IsRoundedOnceToFloat()
+    {
+        // Rounding to double first and then to float gives 1.00000012 instead.
+        var (tokens, _) = Tokenize("1.00000005960464477539062500001f");
+
+        Assert.Equal(1.00000005960464477539062500001f, tokens[0].Value);
+    }
+
+    [Theory]
+    [InlineData(@"'\uZZ12'", @"Invalid Unicode escape sequence '\u'; expected exactly four hexadecimal digits")]
+    [InlineData("'ab'", "Invalid character literal")]
+    public void MalformedCharacterLiteral_ReportsOneErrorAndRecovers(string text, string message)
+    {
+        var (tokens, lexer) = Tokenize(text + " x");
+
+        Assert.Equal(message, Assert.Single(lexer.Diagnostics).Message);
+        Assert.Equal(new[] { TokenKind.CharacterLiteral, TokenKind.Identifier, TokenKind.EndOfFile }, tokens.Select(t => t.Kind));
+    }
 }

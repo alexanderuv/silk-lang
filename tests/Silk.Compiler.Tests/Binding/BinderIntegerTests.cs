@@ -181,6 +181,9 @@ public class BinderIntegerTests
     [InlineData("Long", "UInt64")]
     [InlineData("Int8", "UInt32")]
     [InlineData("UInt32", "Long")]
+    [InlineData("UInt8", "Int")]
+    [InlineData("Int8", "UInt8")]
+    [InlineData("UInt16", "Long")]
     public void SignedAndUnsignedOperands_ReportExplicitConversionRequired(string left, string right)
     {
         var d = AssertSingleError($$"""
@@ -252,5 +255,41 @@ public class BinderIntegerTests
         Assert.Equal(
             "Cannot implicitly convert type 'Int' to 'UInt32' because signed and unsigned integers do not mix; an explicit conversion is required",
             d.Message);
+    }
+
+    [Theory]
+    [InlineData("let x = 9223372036854775808", "9223372036854775808", 13)]
+    [InlineData("let x: UInt64 = 18446744073709551615", "18446744073709551615", 21)]
+    [InlineData("let x = 9223372036854775808L", "9223372036854775808", 13)]
+    public void LiteralAboveLongMaximum_ReportsOutOfRangeForLong(string declaration, string literal, int column)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                {{declaration}}
+            }
+            """, BindingDiagnostics.IntegerLiteralOutOfRange, 2, column);
+        Assert.Equal($"Integer literal '{literal}' is out of range for type 'Long'", d.Message);
+    }
+
+    [Fact]
+    public void LiteralAboveLongMaximum_DoesNotHideOtherErrors()
+    {
+        var (program, _) = Bind("""
+            func Main() {
+                let a = 18446744073709551615
+                let b: Int8 = 128
+            }
+            """);
+
+        Assert.Equal(2, program.Diagnostics.Count);
+    }
+
+    [Fact]
+    public void NegatedLongMinimum_IsALongLiteral()
+    {
+        var literal = Assert.IsType<BoundLiteralExpression>(BindLastInitializer("let x = -9223372036854775808"));
+
+        Assert.Same(TypeSymbol.Long, literal.Type);
+        Assert.Equal(long.MinValue, literal.Value);
     }
 }

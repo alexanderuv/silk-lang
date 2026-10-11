@@ -32,7 +32,7 @@ public class IntegerTypeTests
     [InlineData("Int16", "-32768", "32767", "32767", "32766")]
     [InlineData("Int", "-2147483648", "2147483647", "2147483647", "2147483646")]
     [InlineData("Int32", "-2147483648", "2147483647", "2147483647", "2147483646")]
-    [InlineData("Long", "-9223372036854775807 - 1", "9223372036854775807", "9223372036854775807", "9223372036854775806")]
+    [InlineData("Long", "-9223372036854775808", "9223372036854775807", "9223372036854775807", "9223372036854775806")]
     [InlineData("UInt8", "0", "255", "255", "254")]
     [InlineData("Byte", "0", "255", "255", "254")]
     [InlineData("UInt16", "0", "65535", "65535", "65534")]
@@ -40,7 +40,7 @@ public class IntegerTypeTests
     [InlineData("UInt64", "0", "half * 2 + 1", "18446744073709551615", "18446744073709551614")]
     public void IntegerType_BoundaryValues(string type, string minExpression, string maxExpression, string max, string maxMinusOne)
     {
-        var expectedMin = type == "Long" ? "-9223372036854775808" : minExpression;
+        var expectedMin = minExpression;
 
         AssertRuns($$"""
             func Main() {
@@ -72,8 +72,10 @@ public class IntegerTypeTests
                 let c = b + b
                 let i: Int = c
                 Print(i)
+                Print(b * 1000)
+                Print(b - 300)
             }
-            """, "400\n");
+            """, "400\n200000\n-100\n");
     }
 
     [Fact]
@@ -147,13 +149,14 @@ public class IntegerTypeTests
     }
 
     [Fact]
-    public void MixedNarrowTypes_CompareInInt()
+    public void NarrowTypes_CompareInInt()
     {
         AssertRuns("""
             func Main() {
                 let a: Int8 = -1
+                let c: Int16 = 300
                 let b: Byte = 255
-                Print(a < b)
+                Print(a < c)
                 Print(b == 255)
                 let s: UInt16 = 1
                 let u: UInt32 = 1
@@ -173,7 +176,7 @@ public class IntegerTypeTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Numeric literal '18446744073709551615' is out of range for type 'Long'", diagnostic.Message);
+        Assert.Equal("Integer literal '18446744073709551615' is out of range for type 'Long'", diagnostic.Message);
         Assert.Equal((2, 13), source.GetLineAndColumn(diagnostic.Span.Start));
     }
 }

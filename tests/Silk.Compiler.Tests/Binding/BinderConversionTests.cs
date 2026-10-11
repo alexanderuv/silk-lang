@@ -102,8 +102,10 @@ public class BinderConversionTests
     [InlineData("UInt8", "UInt32", "UInt32")]
     [InlineData("UInt16", "UInt64", "UInt64")]
     [InlineData("Int8", "Float", "Float")]
-    [InlineData("UInt8", "Long", "Long")]
-    [InlineData("Int16", "UInt8", "Int")]
+    [InlineData("Int8", "Long", "Long")]
+    [InlineData("Int16", "Int", "Int")]
+    [InlineData("Int16", "Int8", "Int")]
+    [InlineData("UInt16", "UInt8", "Int")]
     [InlineData("UInt32", "UInt64", "UInt64")]
     public void MixedOperands_ConvertToTheTypeTheOtherWidensTo(string left, string right, string result)
     {

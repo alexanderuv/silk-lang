@@ -89,7 +89,7 @@ public class BinderFunctionDeclarationTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.ReturnTypeAnnotationRequired, 1, 12);
+            """, BindingDiagnostics.ReturnTypeCannotBeInferred, 1, 12);
         Assert.Equal(
             "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
             d.Message);

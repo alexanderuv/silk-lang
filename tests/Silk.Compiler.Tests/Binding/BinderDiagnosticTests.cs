@@ -64,27 +64,37 @@ public class BinderDiagnosticTests
         Assert.Same(TypeSymbol.String, arg.Type);
     }
 
-    // ---- Bug 2: Print accepts exactly Int, String and Bool ----
+    // ---- Bug 2: Print accepts a value of any type ----
 
     [Fact]
-    public void Print_AcceptsIntStringAndBool()
+    public void Print_AcceptsAValueOfEveryBuiltInType()
     {
         AssertNoDiagnostics("""
             func Main() {
+                let b: Byte = 1
+                let u: UInt64 = 2
                 Print(1)
+                Print(2L)
+                Print(b)
+                Print(u)
+                Print(1.5)
+                Print(1.5f)
+                Print('c')
                 Print("s")
                 Print(true)
-                Print(false)
             }
             """);
     }
 
     [Fact]
-    public void BuiltInPrint_DeclaresAcceptedArgumentTypes()
+    public void UnsupportedExpression_ReportsItsKind()
     {
-        Assert.Equal(
-            TypeSymbol.BuiltInTypes.Where(t => t != TypeSymbol.Unit),
-            BuiltInFunctions.PrintArgumentTypes);
+        var d = AssertSingleError("""
+            func Main() {
+                let x = { 1 }
+            }
+            """, BindingDiagnostics.UnsupportedExpression, 2, 13);
+        Assert.Equal("Expressions of kind 'LambdaExpression' are not yet supported by the compiler", d.Message);
     }
 
     [Fact]
