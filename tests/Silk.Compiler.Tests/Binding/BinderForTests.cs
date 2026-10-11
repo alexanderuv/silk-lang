@@ -39,12 +39,6 @@ public class BinderForTests
     }
 
     [Fact]
-    public void ForLet_IsTheSameAsThePlainForm()
-    {
-        Assert.False(BindFor("for let i in 1...3 { }").Variable.IsMutable);
-    }
-
-    [Fact]
     public void ElementType_WidensAcrossTheBounds()
     {
         var loop = BindFor("for i in a...b { }", "let a = 1\nlet b = 10L");
@@ -67,15 +61,17 @@ public class BinderForTests
         Assert.Equal(TypeSymbol.Long, loop.Lower.Type);
     }
 
-    [Fact]
-    public void ForVar_IsAnError()
+    [Theory]
+    [InlineData("let")]
+    [InlineData("var")]
+    public void KeywordOnTheLoopVariable_IsAnError(string keyword)
     {
-        var d = AssertSingleError("""
+        var d = AssertSingleError($$"""
             func Main() {
-                for var i in 1...3 { }
+                for {{keyword}} i in 1...3 { }
             }
-            """, BindingDiagnostics.LoopVariableIsImmutable, 2, 9);
-        Assert.Equal("Loop variables are immutable; declare 'i' with 'let' or no keyword instead of 'var'", d.Message);
+            """, BindingDiagnostics.LoopVariableKeyword, 2, 9);
+        Assert.Equal($"'{keyword}' is not allowed on a loop variable; loop variables are always immutable", d.Message);
     }
 
     [Fact]

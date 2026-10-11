@@ -187,10 +187,10 @@ public static class BindingDiagnostics
         messageFormat: "The branches of '{0}' have incompatible types '{1}' and '{2}'",
         severity: DiagnosticSeverity.Error);
 
-    public static readonly DiagnosticDescriptor LoopVariableIsImmutable = new(
+    public static readonly DiagnosticDescriptor LoopVariableKeyword = new(
         id: "SILK0035",
-        title: "Loop variable declared with 'var'",
-        messageFormat: "Loop variables are immutable; declare '{0}' with 'let' or no keyword instead of 'var'",
+        title: "Keyword on a loop variable",
+        messageFormat: "'{0}' is not allowed on a loop variable; loop variables are always immutable",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor CannotAssignToLoopVariable = new(

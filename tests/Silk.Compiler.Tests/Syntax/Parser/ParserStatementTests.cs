@@ -106,7 +106,7 @@ public class ParserStatementTests
     }
 
     [Fact]
-    public void Parse_ForLet()
+    public void Parse_ForLet_IsParsedSoTheBinderCanReportIt()
     {
         var forStmt = Assert.IsType<ForStatement>(ParseExpression("for let i in 1...3 { }"));
         Assert.Equal(Silk.Compiler.Lexer.TokenKind.LetKeyword, forStmt.BindingKeyword!.Value.Kind);
@@ -131,7 +131,7 @@ public class ParserStatementTests
     [Fact]
     public void Parse_ForWithTypeAnnotation()
     {
-        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for let i: Long in 1...3 { }"));
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for i: Long in 1...3 { }"));
         Assert.NotNull(forStmt.VariableType);
         Assert.Equal("i", forStmt.Variable.Value?.ToString());
     }

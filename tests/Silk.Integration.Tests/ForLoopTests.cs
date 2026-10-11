@@ -194,12 +194,27 @@ public class ForLoopTests
     {
         AssertRuns("""
             func Main() {
-                for let i in 1...2 {
+                for i in 1...2 {
                     let doubled = i * 2
                     Print(doubled)
                 }
             }
             """, "2\n4\n");
+    }
+
+    [Theory]
+    [InlineData("let")]
+    [InlineData("var")]
+    public void KeywordOnTheLoopVariable_ProducesNoAssembly(string keyword)
+    {
+        var (diagnostics, text) = CompileWithErrors($$"""
+            func Main() {
+                for {{keyword}} i in 1...3 { }
+            }
+            """);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(BindingDiagnostics.LoopVariableKeyword.Id, diagnostic.Descriptor.Id);
+        Assert.Equal((2, 9), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 
     [Fact]

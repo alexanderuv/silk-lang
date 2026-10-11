@@ -550,11 +550,10 @@ expressionStatement
     = expression
     ;
 
-(* The loop variable of a for loop. Loop variables are immutable: "let" may be
-   written to say so, but "var" is rejected (the parser accepts it so the error
-   can say why). *)
+(* The loop variable of a for loop. Loop variables are always immutable, so they
+   take no "let" or "var" (the parser accepts either so the error can say why). *)
 variableDeclaration
-    = [ "let" ] IDENTIFIER [ ":" type ]
+    = IDENTIFIER [ ":" type ]
     | "(" IDENTIFIER { "," IDENTIFIER } ")"
     ;
 

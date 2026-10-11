@@ -262,8 +262,8 @@ public sealed partial class Binder
         }
 
         var name = syntax.Variable.Value as string ?? "";
-        if (syntax.BindingKeyword is { Kind: TokenKind.VarKeyword } varKeyword)
-            _diagnostics.Report(BindingDiagnostics.LoopVariableIsImmutable, varKeyword.Span, name);
+        if (syntax.BindingKeyword is { } keyword)
+            _diagnostics.Report(BindingDiagnostics.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
 
         if (WithoutParentheses(syntax.Iterable) is not RangeExpression range)
         {

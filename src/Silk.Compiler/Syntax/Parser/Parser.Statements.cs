@@ -208,7 +208,7 @@ public sealed partial class Parser
                 null, null, patternIn, patternIterable, patternBody);
         }
 
-        // for [let | var] name [: Type] in ...
+        // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
         Token? bindingKeyword = Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword) ? Advance() : null;
         var variableName = Expect(TokenKind.Identifier, "Expected variable name");
 

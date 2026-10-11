@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
 /// Represents a for loop statement (<c>for i in collection { ... }</c>,
-/// <c>for let i: Long in 1...n { ... }</c> or <c>for (key, value) in pairs { ... }</c>).
+/// <c>for i: Long in 1...n { ... }</c> or <c>for (key, value) in pairs { ... }</c>).
 /// </summary>
 public sealed class ForStatement : Expression
 {
@@ -42,8 +42,8 @@ public sealed class ForStatement : Expression
     public Token ForKeyword { get; }
 
     /// <summary>
-    /// Gets the <c>let</c> or <c>var</c> before the loop variable, if written. Loop
-    /// variables are immutable, so the binder rejects <c>var</c>.
+    /// Gets the <c>let</c> or <c>var</c> written before the loop variable, if any. Loop
+    /// variables take neither; the parser keeps it so the binder can say why.
     /// </summary>
     public Token? BindingKeyword { get; }
 
