@@ -171,7 +171,6 @@ public class BinderIfAndLoopTests
     }
 
     [Theory]
-    [InlineData("let v = if true { 1 } else { 2 }")]
     [InlineData("when { true -> Print(1) }")]
     [InlineData("for i in 1...3 { }")]
     [InlineData("while true { break }")]

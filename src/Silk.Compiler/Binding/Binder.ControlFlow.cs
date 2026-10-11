@@ -40,6 +40,116 @@ public sealed partial class Binder
     }
 
     /// <summary>
+    /// Binds an <c>if</c> whose value is used. Its type is the unification of its
+    /// branches (<see cref="UnifyBranches"/>). Without <c>else</c> it has no value, which
+    /// is only allowed when the then branch has none either.
+    /// </summary>
+    private BoundExpression BindIfExpression(IfExpression syntax)
+    {
+        var condition = BindCondition(syntax.Condition);
+        var then = BindValueBranch(syntax.ThenBranch);
+
+        if (syntax.ElseBranch == null)
+        {
+            if (then.Type.HasValue)
+            {
+                _diagnostics.Report(BindingDiagnostics.IfExpressionMissingElse, syntax.IfKeyword.Span);
+                return new BoundErrorExpression(syntax);
+            }
+
+            return new BoundIfExpression(syntax, condition, then, null, TypeSymbol.Unit);
+        }
+
+        var @else = BindValueBranch(syntax.ElseBranch);
+        var (type, branches) = UnifyBranches(syntax.IfKeyword.Span, "if", new[] { then, @else });
+        return type == TypeSymbol.Error
+            ? new BoundErrorExpression(syntax)
+            : new BoundIfExpression(syntax, condition, branches[0], branches[1], type);
+    }
+
+    /// <summary>
+    /// Binds a branch whose value is used: a block, whose value is its trailing
+    /// expression, or the nested <c>if</c> of an <c>else if</c>.
+    /// </summary>
+    private BoundExpression BindValueBranch(SyntaxNode syntax) => syntax switch
+    {
+        Block block => InNewScope(() => BindValueBlock(block)),
+        Expression expression => BindExpression(expression),
+        _ => throw new InvalidOperationException($"Unexpected branch '{syntax.GetType().Name}'."),
+    };
+
+    /// <summary>
+    /// Binds a block in the current scope. If it ends in an expression (not an
+    /// assignment or a loop) that expression is the block's value; otherwise the
+    /// block has no value.
+    /// </summary>
+    private BoundBlockExpression BindValueBlock(Block block)
+    {
+        var syntaxStatements = block.Statements;
+        var hasValue = syntaxStatements.Length > 0 && syntaxStatements[^1] is ExpressionStatement
+        {
+            Expression: not (AssignmentExpression or WhileStatement or DoWhileStatement or ForStatement)
+        };
+
+        var count = hasValue ? syntaxStatements.Length - 1 : syntaxStatements.Length;
+        var statements = syntaxStatements.Take(count).Select(BindStatement).ToList();
+        var value = hasValue ? BindExpression(((ExpressionStatement)syntaxStatements[^1]).Expression) : null;
+        return new BoundBlockExpression(block, statements, value);
+    }
+
+    /// <summary>
+    /// Finds the type of a conditional expression from the types of its branches and
+    /// converts each branch to it. Branches of type <c>Nothing</c> (such as a
+    /// <c>return</c>) fit any type. The type is the branch type every other value
+    /// converts to implicitly (unsuffixed literals adapt), so only the exact
+    /// widenings apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, but <c>Int</c> and
+    /// <c>String</c> are an error. Branches without a value give <c>Unit</c>, and
+    /// mixing them with values is an error.
+    /// </summary>
+    /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
+    /// <param name="construct">The construct's keyword, for diagnostics.</param>
+    private (TypeSymbol Type, IReadOnlyList<BoundExpression> Branches) UnifyBranches(
+        Text.TextSpan keywordSpan, string construct, IReadOnlyList<BoundExpression> branches)
+    {
+        if (branches.Any(b => b.Type == TypeSymbol.Error))
+            return (TypeSymbol.Error, branches);
+
+        var values = branches.Where(b => b.Type.HasValue).ToList();
+        var units = branches.Where(b => b.Type == TypeSymbol.Unit).ToList();
+
+        if (values.Count == 0)
+            return (units.Count > 0 ? TypeSymbol.Unit : TypeSymbol.Nothing, branches);
+
+        if (units.Count > 0)
+        {
+            foreach (var unit in units)
+            {
+                var span = unit is BoundBlockExpression { Value: { } value } ? value.Syntax!.Span : unit.Syntax!.Span;
+                _diagnostics.Report(BindingDiagnostics.ExpressionHasNoValue, span, TypeSymbol.Unit.Name);
+            }
+
+            return (TypeSymbol.Error, branches);
+        }
+
+        // Prefer the type of a branch that isn't an adaptable literal.
+        var candidates = values.OrderBy(v => IsAdaptableLiteral(v) ? 1 : 0).Select(v => v.Type).Distinct();
+        var type = candidates.FirstOrDefault(t => values.All(v => CanConvert(v, t)));
+        if (type == null)
+        {
+            var first = values[0].Type;
+            var other = values.First(v => !CanConvert(v, first)).Type;
+            _diagnostics.Report(BindingDiagnostics.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
+            return (TypeSymbol.Error, branches);
+        }
+
+        return (type, branches.Select(b => BindConversion(b, type)).ToList());
+    }
+
+    private static bool IsAdaptableLiteral(BoundExpression expression)
+        => expression is BoundLiteralExpression { AdaptsToTargetType: true }
+            || expression is BoundBlockExpression { Value: { } value } && IsAdaptableLiteral(value);
+
+    /// <summary>
     /// Binds a branch whose value is not used, in its own scope.
     /// </summary>
     private BoundBlockExpression BindStatementBranch(Block block)

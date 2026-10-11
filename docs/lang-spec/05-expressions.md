@@ -341,9 +341,13 @@ let description = if x < 0 {
 }
 ```
 
-> **Rule 5.8:** When `if` is used as an expression, both branches are required.
+> **Rule 5.8:** When `if` is used as an expression, both branches are required. An `if` without `else` is allowed where a value is not needed (such as the body of a `Unit` function, `func Log(x: Int) = if x > 0 { Print(x) }`), and is an error if its then branch produces a value.
 
 > **Rule 5.9:** The type of an `if` expression is the common supertype of both branches.
+
+> **Rule 5.9.1:** A branch's value is the value of the last expression in its block. A block that ends in a declaration, an assignment or a loop has no value (`Unit`), and using it next to a branch that has one is an error.
+
+> **Rule 5.9.2:** Under *explicit over implicit*, the common type is the type of one branch that every other branch converts to implicitly ([3.3](03-types.md#33-type-compatibility)): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch's type, and `Int` and `String` are an error (there is no `Any` fallback yet). A branch of type `Nothing`, such as `else { return -1 }`, fits any type. When the expected type is known (`let b: UInt8 = if c { 1 } else { 2 }`), each branch converts to it directly.
 
 ### When Expression
 

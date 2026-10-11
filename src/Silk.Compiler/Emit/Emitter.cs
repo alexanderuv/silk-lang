@@ -425,7 +425,9 @@ public sealed class Emitter
             return;
         }
 
-        _il.Branch(ILOpCode.Br, end);
+        // A then branch that never completes needs no jump over the else branch.
+        if (ifExpression.Then.Type != TypeSymbol.Nothing)
+            _il.Branch(ILOpCode.Br, end);
         MarkLabel(elseLabel);
         EmitExpression(ifExpression.Else);
         MarkLabel(end);

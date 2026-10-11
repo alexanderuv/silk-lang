@@ -174,4 +174,16 @@ public static class BindingDiagnostics
         title: "Unreachable code",
         messageFormat: "Unreachable code",
         severity: DiagnosticSeverity.Warning);
+
+    public static readonly DiagnosticDescriptor IfExpressionMissingElse = new(
+        id: "SILK0033",
+        title: "'if' expression without 'else'",
+        messageFormat: "'if' must have an 'else' branch when its value is used",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor IncompatibleBranchTypes = new(
+        id: "SILK0034",
+        title: "Incompatible branch types",
+        messageFormat: "The branches of '{0}' have incompatible types '{1}' and '{2}'",
+        severity: DiagnosticSeverity.Error);
 }

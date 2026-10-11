@@ -48,6 +48,28 @@ public class EmitterControlFlowTests
     }
 
     [Fact]
+    public void IfExpression_LeavesEitherBranchValueOnTheStack()
+    {
+        Assert.Equal(
+            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1" },
+            ILReader.MainBody("let c = true\nlet v = if c { 1 } else { 2 }").Skip(2));
+    }
+
+    [Fact]
+    public void IfExpression_ThenBranchThatReturns_HasNoJumpOverTheElseBranch()
+    {
+        var il = ILReader.Instructions("""
+            func F(c: Bool): Int {
+                return 100 + if c { return -1 } else { 1 }
+            }
+            func Main() { }
+            """, "F");
+        Assert.Equal(
+            new[] { "ldc.i4.s 100", "ldarg.0", "brfalse label", "pop", "ldc.i4.m1", "ret", "ldc.i4.1", "add", "ret" },
+            il);
+    }
+
+    [Fact]
     public void ReturnNestedInAnArgument_PopsTheValuesBelowIt()
     {
         var il = ILReader.Instructions("""

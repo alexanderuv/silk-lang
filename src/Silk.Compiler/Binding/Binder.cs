@@ -417,6 +417,7 @@ public sealed partial class Binder
             UnaryExpression unary => BindUnaryExpression(unary),
             BinaryExpression binary => BindBinaryExpression(binary),
             ReturnExpression returnExpression => BindReturnExpression(returnExpression),
+            IfExpression ifExpression => BindIfExpression(ifExpression),
             _ => BindUnsupportedExpression(syntax)
         };
     }
