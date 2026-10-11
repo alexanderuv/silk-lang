@@ -290,21 +290,31 @@ public sealed partial class Binder
             return (BindConversion(lower, annotatedType), BindConversion(upper, annotatedType), annotatedType);
         }
 
+        var elementType = RangeElementType(range, lower, upper);
+        return elementType == TypeSymbol.Error
+            ? (lower, upper, TypeSymbol.Error)
+            : (BindConversion(lower, elementType), BindConversion(upper, elementType), elementType);
+    }
+
+    /// <summary>
+    /// Finds the element type of a range from its bound bounds: the type of a bound
+    /// the other converts to implicitly, preferring a bound that is not an unsuffixed
+    /// literal. Reports non-integer and incompatible bounds, and returns the error
+    /// type for them.
+    /// </summary>
+    private TypeSymbol RangeElementType(RangeExpression range, BoundExpression lower, BoundExpression upper)
+    {
         // One bad bound is enough to report.
         if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
-            return (lower, upper, TypeSymbol.Error);
+            return TypeSymbol.Error;
 
-        var elementType = CanConvert(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper))
-            ? lower.Type
-            : CanConvert(lower, upper.Type) ? upper.Type : null;
+        if (CanConvert(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper)))
+            return lower.Type;
+        if (CanConvert(lower, upper.Type))
+            return upper.Type;
 
-        if (elementType == null)
-        {
-            _diagnostics.Report(BindingDiagnostics.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
-            return (lower, upper, TypeSymbol.Error);
-        }
-
-        return (BindConversion(lower, elementType), BindConversion(upper, elementType), elementType);
+        _diagnostics.Report(BindingDiagnostics.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
+        return TypeSymbol.Error;
     }
 
     /// <summary>

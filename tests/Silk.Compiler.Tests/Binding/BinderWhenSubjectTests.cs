@@ -1,0 +1,306 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// <c>when</c> with a subject: value and range conditions, and <c>Bool</c> exhaustiveness.
+/// </summary>
+public class BinderWhenSubjectTests
+{
+    [Fact]
+    public void Subject_IsStoredOnceAndComparedForEquality()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+            let n = 2
+            let v = when n {
+                1 -> "one"
+                else -> "other"
+            }
+            """));
+        var subject = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        var chain = Assert.IsType<BoundIfExpression>(block.Value);
+        var test = Assert.IsType<BoundBinaryExpression>(chain.Condition);
+
+        Assert.Equal(BoundBinaryOperatorKind.Equal, test.Operator.Kind);
+        Assert.Same(subject.Variable, Assert.IsType<BoundVariableExpression>(test.Left).Variable);
+        Assert.Equal(TypeSymbol.String, block.Type);
+    }
+
+    [Fact]
+    public void SeveralValues_AreJoinedWithOr()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+            let n = 2
+            let v = when n {
+                1, 2, 3 -> "few"
+                else -> "other"
+            }
+            """));
+        var chain = Assert.IsType<BoundIfExpression>(block.Value);
+        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, Assert.IsType<BoundBinaryExpression>(chain.Condition).Operator.Kind);
+    }
+
+    [Fact]
+    public void StringSubject_UsesStringEquality()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+            let s = "b"
+            let v = when s {
+                "a" -> 1
+                else -> 2
+            }
+            """));
+        var chain = Assert.IsType<BoundIfExpression>(block.Value);
+        Assert.Equal(BoundBinaryOperatorKind.StringEqual, Assert.IsType<BoundBinaryExpression>(chain.Condition).Operator.Kind);
+    }
+
+    [Fact]
+    public void ValueOfAWiderType_WidensTheSubject()
+    {
+        AssertNoDiagnostics("""
+            func Main() {
+                let n = 2
+                when n {
+                    3000000000L -> Print("big")
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public void RangeCondition_BindsARangeTest()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+            let n = 2
+            let v = when n {
+                in 1..<5 -> "small"
+                !in 0...100 -> "out"
+                else -> "other"
+            }
+            """));
+        var first = Assert.IsType<BoundIfExpression>(block.Value);
+        var inTest = Assert.IsType<BoundRangeTestExpression>(first.Condition);
+        Assert.False(inTest.IsInclusive);
+        Assert.False(inTest.IsNegated);
+
+        var second = Assert.IsType<BoundIfExpression>(first.Else);
+        var notInTest = Assert.IsType<BoundRangeTestExpression>(second.Condition);
+        Assert.True(notInTest.IsInclusive);
+        Assert.True(notInTest.IsNegated);
+    }
+
+    [Fact]
+    public void RangeLiterals_AdaptToANarrowSubject()
+    {
+        AssertNoDiagnostics("""
+            func Main() {
+                let b: UInt8 = 7
+                when b {
+                    in 0...9 -> Print("digit")
+                }
+            }
+            """);
+    }
+
+    [Fact]
+    public void IncomparableValue_IsAnError()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let n = 2
+                when n {
+                    "two" -> Print(2)
+                }
+            }
+            """, BindingDiagnostics.UndefinedBinaryOperator, 4, 9);
+        Assert.Equal("Operator '==' cannot be applied to operands of type 'Int' and 'String'", d.Message);
+    }
+
+    [Fact]
+    public void NonIntegerRange_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                let n = 2
+                when n {
+                    in 1.0...2.0 -> Print(2)
+                }
+            }
+            """, BindingDiagnostics.RangeBoundsMustBeIntegers, 4, 12);
+    }
+
+    [Fact]
+    public void RangeOfAnotherTypeThanTheSubject_IsAnError()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let s = "x"
+                when s {
+                    in 1...3 -> Print(2)
+                }
+            }
+            """, BindingDiagnostics.SubjectNotInRangeType, 4, 9);
+        Assert.Equal("A subject of type 'String' cannot be tested against a range of 'Int'", d.Message);
+    }
+
+    [Fact]
+    public void InOverANonRange_IsNotYetSupported()
+    {
+        AssertSingleError("""
+            func Main() {
+                let n = 2
+                let m = 3
+                when n {
+                    in m -> Print(2)
+                }
+            }
+            """, BindingDiagnostics.UnsupportedConstruct, 5, 12);
+    }
+
+    [Theory]
+    [InlineData("is Int", 4, 9)]
+    [InlineData("!is Int", 4, 9)]
+    public void TypeConditions_AreNotYetSupported(string condition, int line, int column)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                let n = 2
+                when n {
+                    {{condition}} -> Print(2)
+                }
+            }
+            """, BindingDiagnostics.UnsupportedConstruct, line, column);
+        Assert.Equal("A type test ('is' or '!is') in 'when' is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void NonExhaustiveExpressionWithoutElse_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                let n = 2
+                let v = when n {
+                    1 -> "one"
+                }
+            }
+            """, BindingDiagnostics.WhenExpressionMissingElse, 3, 13);
+    }
+
+    // ---- Bool exhaustiveness ----
+
+    [Fact]
+    public void BoolSubjectCoveringTrueAndFalse_NeedsNoElse()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+            let flag = true
+            let v = when flag { true -> "yes"; false -> "no" }
+            """));
+        Assert.Equal(TypeSymbol.String, block.Type);
+        // The last entry becomes the else branch: its test can't fail.
+        var chain = Assert.IsType<BoundIfExpression>(block.Value);
+        Assert.IsType<BoundLiteralExpression>(chain.Else);
+    }
+
+    [Fact]
+    public void BoolSubjectCoveringOnlyTrue_NeedsElse()
+    {
+        AssertSingleError("""
+            func Main() {
+                let flag = true
+                let v = when flag { true -> "yes" }
+            }
+            """, BindingDiagnostics.WhenExpressionMissingElse, 3, 13);
+    }
+
+    [Fact]
+    public void BoolSubjectWithBothValuesInOneEntry_IsExhaustive()
+    {
+        AssertNoDiagnostics("""
+            func Main() {
+                let flag = true
+                let v = when flag { true, false -> 1 }
+            }
+            """);
+    }
+
+    [Fact]
+    public void ExhaustiveBoolWhenStatement_SatisfiesTheReturnType()
+    {
+        AssertNoDiagnostics("""
+            func F(flag: Bool): Int {
+                when flag {
+                    true -> return 1
+                    false -> return 0
+                }
+            }
+            func Main() { }
+            """);
+    }
+
+    [Fact]
+    public void ExhaustiveBoolWhenStatement_AssignsDefinitely()
+    {
+        AssertNoDiagnostics("""
+            func F(flag: Bool) {
+                let label: String
+                when flag {
+                    true -> { label = "on" }
+                    false -> { label = "off" }
+                }
+                Print(label)
+            }
+            func Main() { }
+            """);
+    }
+
+    [Fact]
+    public void NonExhaustiveWhenStatement_DoesNotAssignDefinitely()
+    {
+        AssertSingleError("""
+            func F(n: Int) {
+                let label: String
+                when n {
+                    1 -> { label = "one" }
+                    2 -> { label = "two" }
+                }
+                Print(label)
+            }
+            func Main() { }
+            """, BindingDiagnostics.UnassignedVariable, 7, 11);
+    }
+
+    [Fact]
+    public void DuplicateBoolValue_IsAWarning()
+    {
+        var (program, text) = Bind("""
+            func Main() {
+                let flag = true
+                when flag {
+                    true -> Print(1)
+                    true -> Print(2)
+                    else -> Print(3)
+                }
+            }
+            """);
+        var d = Assert.Single(program.Diagnostics);
+        Assert.Equal(BindingDiagnostics.DuplicateWhenValue, d.Descriptor);
+        Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
+        Assert.Equal("'true' is already covered by an earlier 'when' entry", d.Message);
+        Assert.Equal((5, 9), text.GetLineAndColumn(d.Span.Start));
+    }
+
+    [Fact]
+    public void SubjectOfTypeUnit_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                when Print(1) {
+                    else -> Print(2)
+                }
+            }
+            """, BindingDiagnostics.ExpressionHasNoValue, 2, 10);
+    }
+}

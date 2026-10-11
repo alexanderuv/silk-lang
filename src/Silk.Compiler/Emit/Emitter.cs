@@ -555,6 +555,43 @@ public sealed class Emitter
         MarkLabel(exit);
     }
 
+    /// <summary>
+    /// Emits <c>value in lower...upper</c> (or <c>..&lt;</c>, or <c>!in</c>). The value and
+    /// the bounds are each evaluated once, into temporaries, and then compared.
+    /// </summary>
+    private void EmitRangeTest(BoundRangeTestExpression test)
+    {
+        var type = test.Value.Type;
+        var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
+        var outside = _il.DefineLabel();
+        var end = _il.DefineLabel();
+
+        var value = AllocateTemporary(type);
+        var lower = AllocateTemporary(type);
+        var upper = AllocateTemporary(type);
+        EmitExpression(test.Value);
+        _il.StoreLocal(value);
+        EmitExpression(test.Lower);
+        _il.StoreLocal(lower);
+        EmitExpression(test.Upper);
+        _il.StoreLocal(upper);
+
+        _il.LoadLocal(value);
+        _il.LoadLocal(lower);
+        _il.Branch(unsigned ? ILOpCode.Blt_un : ILOpCode.Blt, outside);
+        _il.LoadLocal(value);
+        _il.LoadLocal(upper);
+        _il.Branch(test.IsInclusive
+            ? (unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt)
+            : (unsigned ? ILOpCode.Bge_un : ILOpCode.Bge), outside);
+
+        _il.LoadConstantI4(test.IsNegated ? 0 : 1);
+        _il.Branch(ILOpCode.Br, end);
+        MarkLabel(outside);
+        _il.LoadConstantI4(test.IsNegated ? 1 : 0);
+        MarkLabel(end);
+    }
+
     private void EmitStepLoopVariable(VariableSymbol variable)
     {
         _il.LoadLocal(variable.LocalIndex);
@@ -622,6 +659,9 @@ public sealed class Emitter
                 break;
             case BoundReturnExpression ret:
                 EmitReturn(ret);
+                break;
+            case BoundRangeTestExpression test:
+                EmitRangeTest(test);
                 break;
             case BoundBreakExpression jump:
                 EmitJump(jump.Target, isBreak: true);

@@ -246,4 +246,16 @@ public static class BindingDiagnostics
         title: "'when' condition needs a subject",
         messageFormat: "An '{0}' condition needs a 'when' subject to test",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor SubjectNotInRangeType = new(
+        id: "SILK0045",
+        title: "Subject cannot be tested against the range",
+        messageFormat: "A subject of type '{0}' cannot be tested against a range of '{1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor DuplicateWhenValue = new(
+        id: "SILK0046",
+        title: "Duplicate 'when' value",
+        messageFormat: "'{0}' is already covered by an earlier 'when' entry",
+        severity: DiagnosticSeverity.Warning);
 }

@@ -57,6 +57,8 @@ internal static class MaxStackEstimator
         // The values below are popped before the returned value is pushed.
         BoundReturnExpression e => e.Value is null ? 0 : Depth(e.Value),
         BoundBreakExpression or BoundContinueExpression => 0,
+        // Each operand is stored before two of them are compared.
+        BoundRangeTestExpression e => Math.Max(Math.Max(Depth(e.Value), 2), Math.Max(Depth(e.Lower), Depth(e.Upper))),
         _ => throw new InvalidOperationException($"Unknown bound expression '{expression.GetType().Name}'."),
     };
 }

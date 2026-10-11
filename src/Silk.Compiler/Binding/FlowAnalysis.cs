@@ -268,6 +268,11 @@ internal sealed class FlowAnalysis
                 foreach (var part in e.Parts)
                     VisitExpression(part);
                 break;
+            case BoundRangeTestExpression e:
+                VisitExpression(e.Value);
+                VisitExpression(e.Lower);
+                VisitExpression(e.Upper);
+                break;
             case BoundIfExpression e:
                 VisitIf(e);
                 break;

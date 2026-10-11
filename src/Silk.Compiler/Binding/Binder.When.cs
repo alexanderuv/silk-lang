@@ -29,19 +29,25 @@ public sealed partial class Binder
                 _diagnostics.Report(BindingDiagnostics.WhenElseNotLast, entries[i].ElseKeyword!.Value.Span);
         }
 
+        // The subject is evaluated once, into a local that the conditions test.
+        BoundVariableDeclaration? subjectDeclaration = null;
+        BoundExpression? subject = null;
         if (syntax.Subject != null)
         {
-            ReportUnsupported(syntax.Subject.Span, "'when' with a subject");
-            return new BoundErrorExpression(syntax);
+            var value = BindExpression(syntax.Subject);
+            var variable = new VariableSymbol("<subject>", CheckHasValue(value) ? value.Type : TypeSymbol.Error);
+            subjectDeclaration = new BoundVariableDeclaration(syntax.Subject, variable, value);
+            subject = new BoundVariableExpression(syntax.Subject, variable);
         }
 
         var tests = new List<(WhenEntry Entry, BoundExpression Condition)>();
         var bodies = new List<BoundExpression>();
         BoundExpression? elseBody = null;
+        var coveredBools = new HashSet<bool>();
 
         foreach (var entry in entries)
         {
-            var condition = entry.IsElse ? null : BindWhenConditions(entry);
+            var condition = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools);
             var body = isUsedAsValue ? BindValueBranch(entry.Body) : BindStatementBody(entry.Body);
             if (condition == null)
             {
@@ -53,10 +59,23 @@ public sealed partial class Binder
             bodies.Add(body);
         }
 
-        if (!isUsedAsValue)
-            return BuildIfChain(syntax, tests, bodies, elseBody, TypeSymbol.Unit);
+        // A Bool subject tested against both true and false is covered whatever its
+        // value, so if every earlier test fails the last entry must match: it can
+        // be the else branch. Then the chain ends in an else, for expression typing
+        // and for flow analysis alike.
+        if (elseBody == null && tests.Count > 0 && coveredBools.Count == 2)
+        {
+            elseBody = bodies[^1];
+            tests.RemoveAt(tests.Count - 1);
+            bodies.RemoveAt(bodies.Count - 1);
+        }
 
-        if (elseBody == null)
+        BoundExpression chain;
+        if (!isUsedAsValue)
+        {
+            chain = BuildIfChain(syntax, tests, bodies, elseBody, TypeSymbol.Unit);
+        }
+        else if (elseBody == null)
         {
             if (bodies.Any(b => b.Type.HasValue))
             {
@@ -64,13 +83,20 @@ public sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             }
 
-            return BuildIfChain(syntax, tests, bodies, null, TypeSymbol.Unit);
+            chain = BuildIfChain(syntax, tests, bodies, null, TypeSymbol.Unit);
+        }
+        else
+        {
+            var (type, unified) = UnifyBranches(syntax.WhenKeyword.Span, "when", bodies.Append(elseBody).ToList());
+            if (type == TypeSymbol.Error)
+                return new BoundErrorExpression(syntax);
+
+            chain = BuildIfChain(syntax, tests, unified.Take(bodies.Count).ToList(), unified[^1], type);
         }
 
-        var (type, unified) = UnifyBranches(syntax.WhenKeyword.Span, "when", bodies.Append(elseBody).ToList());
-        return type == TypeSymbol.Error
-            ? new BoundErrorExpression(syntax)
-            : BuildIfChain(syntax, tests, unified.Take(bodies.Count).ToList(), unified[^1], type);
+        return subjectDeclaration == null
+            ? chain
+            : new BoundBlockExpression(syntax, new[] { subjectDeclaration }, chain);
     }
 
     /// <summary>
@@ -88,18 +114,23 @@ public sealed partial class Binder
     /// Binds the conditions of an entry, joined with <c>||</c> so that they are tested
     /// in order and only until one holds.
     /// </summary>
-    private BoundExpression BindWhenConditions(WhenEntry entry)
+    /// <param name="subject">The subject's local, or <see langword="null"/> for a subjectless <c>when</c>.</param>
+    /// <param name="coveredBools">The <c>Bool</c> values earlier conditions compared the subject with.</param>
+    private BoundExpression BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools)
     {
         BoundExpression? combined = null;
         foreach (var condition in entry.Conditions)
         {
-            var bound = BindWhenCondition(condition);
+            var bound = subject == null ? BindWhenCondition(condition) : BindSubjectCondition(condition, subject, coveredBools);
             combined = combined == null ? bound : Or(entry, combined, bound);
         }
 
         return combined!;
     }
 
+    /// <summary>
+    /// Binds a condition of a subjectless <c>when</c>, which must be a <c>Bool</c>.
+    /// </summary>
     private BoundExpression BindWhenCondition(WhenCondition condition)
     {
         switch (condition)
@@ -115,6 +146,79 @@ public sealed partial class Binder
             default:
                 throw new InvalidOperationException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
         }
+    }
+
+    /// <summary>
+    /// Binds a condition that tests the subject: a value it must equal by the rules
+    /// of <c>==</c>, or a range it must (<c>in</c>) or must not (<c>!in</c>) lie in.
+    /// </summary>
+    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundExpression subject, HashSet<bool> coveredBools)
+    {
+        switch (condition)
+        {
+            case ExpressionWhenCondition e:
+                var value = BindExpression(e.Expression);
+                if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value: bool literal } && !coveredBools.Add(literal))
+                    _diagnostics.Report(BindingDiagnostics.DuplicateWhenValue, e.Span, literal ? "true" : "false");
+
+                return BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
+
+            case InWhenCondition e:
+                var iterable = e.Range;
+                while (iterable is ParenthesizedExpression parenthesized)
+                    iterable = parenthesized.Expression;
+
+                if (iterable is RangeExpression range)
+                    return BindRangeTest(e, subject, range);
+
+                ReportUnsupported(e.Range.Span, "An 'in' condition over anything but a range");
+                return new BoundErrorExpression(e);
+
+            case IsWhenCondition e:
+                ReportUnsupported(e.Span, "A type test ('is' or '!is') in 'when'");
+                return new BoundErrorExpression(e);
+
+            default:
+                throw new InvalidOperationException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
+        }
+    }
+
+    /// <summary>
+    /// Binds <c>in range</c> or <c>!in range</c> on the subject. The bounds and the
+    /// subject are compared in the subject's type if the bounds convert to it (literals
+    /// adapt), otherwise in the range's element type if the subject converts to it.
+    /// </summary>
+    private BoundExpression BindRangeTest(InWhenCondition condition, BoundExpression subject, RangeExpression range)
+    {
+        var lower = BindExpression(range.Start);
+        var upper = BindExpression(range.End);
+        if (subject.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(condition);
+
+        var subjectType = subject.Type;
+        TypeSymbol type;
+        if (subjectType.IsInteger && lower.Type.IsInteger && upper.Type.IsInteger && CanConvert(lower, subjectType) && CanConvert(upper, subjectType))
+        {
+            type = subjectType;
+        }
+        else
+        {
+            var elementType = RangeElementType(range, lower, upper);
+            if (elementType == TypeSymbol.Error)
+                return new BoundErrorExpression(condition);
+
+            if (!subjectType.IsInteger || !Conversions.IsImplicit(subjectType, elementType))
+            {
+                _diagnostics.Report(BindingDiagnostics.SubjectNotInRangeType, condition.Span, subjectType.Name, elementType.Name);
+                return new BoundErrorExpression(condition);
+            }
+
+            type = elementType;
+        }
+
+        return new BoundRangeTestExpression(condition,
+            BindConversion(subject, type), BindConversion(lower, type), BindConversion(upper, type),
+            range.IsInclusive, condition.IsNegated);
     }
 
     private static BoundExpression Or(SyntaxNode syntax, BoundExpression left, BoundExpression right)
