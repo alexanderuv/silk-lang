@@ -1,0 +1,179 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Assignment, compound assignment and increment/decrement of <c>var</c> locals.
+/// </summary>
+public class BinderAssignmentTests
+{
+    [Fact]
+    public void SimpleAssignment_BindsToAssignmentStatement()
+    {
+        var statements = BindMainBody("var x = 1\nx = 5");
+
+        var assignment = Assert.IsType<BoundAssignmentStatement>(statements[1]);
+        Assert.Equal("x", assignment.Variable.Name);
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(assignment.Value).Value);
+    }
+
+    [Theory]
+    [InlineData("+=", BoundBinaryOperatorKind.Addition)]
+    [InlineData("-=", BoundBinaryOperatorKind.Subtraction)]
+    [InlineData("*=", BoundBinaryOperatorKind.Multiplication)]
+    [InlineData("/=", BoundBinaryOperatorKind.Division)]
+    [InlineData("%=", BoundBinaryOperatorKind.Remainder)]
+    public void CompoundAssignment_BindsAsVariableOpValue(string op, BoundBinaryOperatorKind expected)
+    {
+        var statements = BindMainBody($"var x = 1\nx {op} 2");
+
+        var assignment = Assert.IsType<BoundAssignmentStatement>(statements[1]);
+        var binary = Assert.IsType<BoundBinaryExpression>(assignment.Value);
+        Assert.Equal(expected, binary.Operator.Kind);
+        Assert.Same(assignment.Variable, Assert.IsType<BoundVariableExpression>(binary.Left).Variable);
+    }
+
+    [Theory]
+    [InlineData("++i", BoundUnaryOperatorKind.Increment, true)]
+    [InlineData("i++", BoundUnaryOperatorKind.Increment, false)]
+    [InlineData("--i", BoundUnaryOperatorKind.Decrement, true)]
+    [InlineData("i--", BoundUnaryOperatorKind.Decrement, false)]
+    public void IncrementAndDecrement_BindToIncrementExpression(string expression, BoundUnaryOperatorKind kind, bool isPrefix)
+    {
+        var increment = Assert.IsType<BoundIncrementExpression>(BindLastInitializer($"var i = 0\nlet a = {expression}"));
+
+        Assert.Equal(kind, increment.Operator.Kind);
+        Assert.Equal(isPrefix, increment.IsPrefix);
+        Assert.Same(TypeSymbol.Int, increment.Type);
+    }
+
+    [Fact]
+    public void IncrementAsStatement_Binds()
+    {
+        var statements = BindMainBody("var i = 0\ni++");
+
+        var statement = Assert.IsType<BoundExpressionStatement>(statements[1]);
+        Assert.IsType<BoundIncrementExpression>(statement.Expression);
+    }
+
+    [Fact]
+    public void AssigningToLetLocal_ReportsDiagnostic()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let x = 1
+                x = 2
+            }
+            """, BindingDiagnostics.CannotAssignToLet, 3, 5);
+        Assert.Equal("Cannot assign to 'x' because it is declared with 'let'; declare it with 'var' to allow changes", d.Message);
+    }
+
+    [Fact]
+    public void CompoundAssigningToLetLocal_ReportsDiagnostic()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x = 1
+                x += 2
+            }
+            """, BindingDiagnostics.CannotAssignToLet, 3, 5);
+    }
+
+    [Fact]
+    public void AssigningToParameter_ReportsDiagnostic()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int) {
+                a = 2
+            }
+            func Main() {
+                F(1)
+            }
+            """, BindingDiagnostics.CannotAssignToParameter, 2, 5);
+        Assert.Equal("Cannot assign to parameter 'a'; parameters are read-only", d.Message);
+    }
+
+    [Fact]
+    public void AssigningWrongTypeToVar_ReportsTypeMismatchAtValue()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                var x = 1
+                x = "s"
+            }
+            """, BindingDiagnostics.TypeMismatch, 3, 9);
+        Assert.Equal("Cannot convert type 'String' to 'Int'", d.Message);
+    }
+
+    [Fact]
+    public void CompoundAssignmentWithUndefinedOperator_ReportsUndefinedOperator()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                var b = true
+                b += 1
+            }
+            """, BindingDiagnostics.UndefinedBinaryOperator, 3, 7);
+        Assert.Equal("Operator '+=' cannot be applied to operands of type 'Bool' and 'Int'", d.Message);
+    }
+
+    [Fact]
+    public void IncrementingBool_ReportsUndefinedUnaryOperator()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                var b = true
+                b++
+            }
+            """, BindingDiagnostics.UndefinedUnaryOperator, 3, 6);
+        Assert.Equal("Operator '++' cannot be applied to an operand of type 'Bool'", d.Message);
+    }
+
+    [Fact]
+    public void IncrementingLetLocal_ReportsDiagnostic()
+    {
+        AssertSingleError("""
+            func Main() {
+                let i = 0
+                ++i
+            }
+            """, BindingDiagnostics.CannotAssignToLet, 3, 7);
+    }
+
+    [Fact]
+    public void IncrementingParameter_ReportsDiagnostic()
+    {
+        AssertSingleError("""
+            func F(a: Int) {
+                a--
+            }
+            func Main() {
+                F(1)
+            }
+            """, BindingDiagnostics.CannotAssignToParameter, 2, 5);
+    }
+
+    [Fact]
+    public void AssigningToNonVariable_ReportsInvalidTarget()
+    {
+        var d = AssertSingleError("""
+            func Five(): Int = 5
+            func Main() {
+                Five() = 2
+            }
+            """, BindingDiagnostics.InvalidAssignmentTarget, 3, 5);
+        Assert.Equal("Only a 'var' local variable can be assigned, incremented or decremented", d.Message);
+    }
+
+    [Fact]
+    public void IncrementingLiteral_ReportsInvalidTarget()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x = 5++
+            }
+            """, BindingDiagnostics.InvalidAssignmentTarget, 2, 13);
+    }
+}

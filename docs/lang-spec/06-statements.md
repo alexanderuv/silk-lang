@@ -98,6 +98,12 @@ x %= 3      // x = x % 3
 
 > **Rule 6.9:** Compound assignment prefers `+=` operator over `+` + assignment if both exist.
 
+> **Rule 6.9.1:** An assignment is a statement, not an expression: it produces no value and cannot appear inside another expression.
+
+> **Rule 6.9.2:** The target of an assignment must be assignable: a `var` local (or, in later chapters, a mutable property or element). Assigning to a `let` local or to a function parameter is a compile-time error. The assigned value must convert implicitly to the target's type.
+
+> **Rule 6.9.3:** For `x op= e`, the result of `x op e` must convert implicitly to the type of `x`.
+
 ### Increment and Decrement
 
 ```silk
@@ -106,6 +112,16 @@ x++         // Post-increment
 x--         // Post-decrement
 --x         // Pre-decrement
 ```
+
+`++` and `--` apply to numeric `var` locals and can be used as statements or inside expressions. The prefix forms yield the new value and the postfix forms the old one:
+
+```silk
+var i = 0
+let a = i++   // a = 0, i = 1
+let b = ++i   // b = 2, i = 2
+```
+
+> **Rule 6.9.4:** `++` and `--` keep the variable's type and wrap around on overflow, even for 8- and 16-bit integers. This differs from `x += 1`, whose result type follows the arithmetic rules ([5.3](05-expressions.md#53-operators)).
 
 ## 6.4 Control Flow Statements
 

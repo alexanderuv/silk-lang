@@ -16,7 +16,7 @@ This chapter specifies all expression forms in Silk. Expressions produce values 
 1_000_000       // Int with separators
 ```
 
-> **Rule 5.1:** Integer literals without suffix are `Int` if the value fits, otherwise `Long`.
+> **Rule 5.1:** Integer literals without suffix are `Int` if the value fits, otherwise `Long`. A literal above `Long.MaxValue` is a compile-time error; there are no unsigned literal suffixes. Hexadecimal and binary literals denote their magnitude, so `0xFFFFFFFF` is the `Long` 4294967295. Where the context expects another integer type, an unsuffixed literal adopts it if the value fits ([rule 3.1.1](03-types.md#integer-types)).
 
 > **Rule 5.2:** Floating-point literals without suffix are `Double`.
 
@@ -58,6 +58,21 @@ let name = "Alice"
 > **Rule 5.3:** `$identifier` evaluates the identifier and converts to string.
 
 > **Rule 5.4:** `${expression}` evaluates the expression and converts to string.
+
+Each value is converted with its type's text form ([3.8](03-types.md#38-conversion-to-string)), so `"${true}"` is `true`. Templates work in raw strings too, and may nest: `"${"inner $x"}"`. Interpolating an expression of type `Unit` is a compile-time error.
+
+### String Concatenation
+
+`+` with a `String` on the left accepts a value of any type on the right and appends its text form, as in Kotlin:
+
+```silk
+"n=" + 5          // "n=5"
+"ok=" + true      // "ok=true"
+"a" + 1 + 2       // "a12" (left to right)
+5 + "x"           // Error: no operator '+' for Int and String
+```
+
+> **Rule 5.4.1:** `String + value` is concatenation for a value of any type. A non-`String` left operand with a `String` right operand is not concatenation and is a compile-time error.
 
 ### Null Literal
 
@@ -189,6 +204,24 @@ let str = value as? String      // Returns null if not String
 | `a + b` | Addition | `operator func +(other: T): R` |
 | `a - b` | Subtraction | `operator func -(other: T): R` |
 
+#### Arithmetic Semantics
+
+Both operands of an arithmetic operator must have the same numeric type, after the conversions in [3.3](03-types.md#33-type-compatibility). An operator applied to operand types it is not defined for is a compile-time error.
+
+> **Rule 5.5.1:** Integer arithmetic is unchecked: a result that does not fit its type wraps around (two's complement), as in Kotlin and C#. `2147483647 + 1` is `-2147483648`.
+
+> **Rule 5.5.2:** Integer division truncates toward zero, and dividing by zero throws `System.DivideByZeroException` at run time.
+
+> **Rule 5.5.3:** `%` is the remainder of truncating division, so its result has the sign of the left operand: `-5 % 3` is `-2`.
+
+> **Rule 5.5.3.1:** `Float` and `Double` arithmetic follows IEEE 754: dividing by zero produces an infinity or `NaN` rather than throwing, and every comparison with `NaN` is `false` except `!=`. A floating-point literal without a suffix is a `Double`, and narrowing it to `Float` is an error (write `3.14f`).
+
+```silk
+Print(7 / 2)      // 3
+Print(-7 / 2)     // -3
+Print(-5 % 3)     // -2
+```
+
 ### Range Operators (Precedence 9)
 
 | Operator | Name | Description |
@@ -242,6 +275,12 @@ let b = [1, 2, 3]
 a == b     // true (same contents)
 a === b    // false (different instances)
 ```
+
+> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)). Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
+
+> **Rule 5.5.5:** `String` equality compares contents, not references.
+
+> **Rule 5.5.6:** `===` and `!==` apply only to reference types other than `String`; using them on primitive values is a compile-time error.
 
 ### Logical Conjunction (Precedence 4)
 

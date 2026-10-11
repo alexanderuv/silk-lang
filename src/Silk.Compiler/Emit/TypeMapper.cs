@@ -1,43 +1,48 @@
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Maps Silk types to .NET types.
+/// Maps Silk types to .NET types and metadata signatures by reading the
+/// primitive type model on <see cref="TypeSymbol"/>.
 /// </summary>
+/// <remarks>
+/// Error-typed symbols must never reach emission (binding errors stop the
+/// pipeline first), so every mapping throws for them.
+/// </remarks>
 public static class TypeMapper
 {
     /// <summary>
     /// Gets the .NET type corresponding to a Silk type.
     /// </summary>
     public static Type GetClrType(TypeSymbol type)
-    {
-        if (type == TypeSymbol.Int)
-            return typeof(int);
-        if (type == TypeSymbol.String)
-            return typeof(string);
-        if (type == TypeSymbol.Bool)
-            return typeof(bool);
-        if (type == TypeSymbol.Unit)
-            return typeof(void);
-
-        throw new ArgumentException($"Unknown type: {type.Name}");
-    }
+        => type.ClrType ?? throw new ArgumentException($"Unknown type: {type.Name}", nameof(type));
 
     /// <summary>
     /// Gets the type name string used in metadata for a Silk type.
     /// </summary>
     public static string GetTypeName(TypeSymbol type)
-    {
-        if (type == TypeSymbol.Int)
-            return "System.Int32";
-        if (type == TypeSymbol.String)
-            return "System.String";
-        if (type == TypeSymbol.Bool)
-            return "System.Boolean";
-        if (type == TypeSymbol.Unit)
-            return "System.Void";
+        => GetClrType(type).FullName!;
 
-        throw new ArgumentException($"Unknown type: {type.Name}");
+    /// <summary>
+    /// Encodes <paramref name="type"/> as a signature type (a parameter, local or field type).
+    /// </summary>
+    public static void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
+    {
+        var code = type.SignatureCode
+            ?? throw new ArgumentException($"Type '{type.Name}' cannot appear in a signature", nameof(type));
+        encoder.PrimitiveType(code);
+    }
+
+    /// <summary>
+    /// Encodes <paramref name="type"/> as a method return type (<c>Unit</c> becomes <c>void</c>).
+    /// </summary>
+    public static void EncodeReturn(ReturnTypeEncoder encoder, TypeSymbol type)
+    {
+        if (type == TypeSymbol.Unit)
+            encoder.Void();
+        else
+            Encode(encoder.Type(), type);
     }
 }

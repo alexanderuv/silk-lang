@@ -159,4 +159,87 @@ public class LexerInterpolationTests
         Assert.Equal("$not interpolation", tokens[1].Value);
         Assert.Equal(TokenKind.StringEnd, tokens[2].Kind);
     }
+
+    // ---- Raw strings ----
+
+    [Fact]
+    public void RawStringWithIdentifierInterpolation_ProducesInterpolationTokens()
+    {
+        var tokens = Tokenize("\"\"\"Hi $name!\"\"\"");
+
+        Assert.Equal(
+            new[] { TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolatedIdentifier,
+                    TokenKind.StringContent, TokenKind.StringEnd, TokenKind.EndOfFile },
+            tokens.Select(t => t.Kind));
+        Assert.Equal("Hi ", tokens[1].Value);
+        Assert.Equal("name", tokens[2].Value);
+        Assert.Equal("!", tokens[3].Value);
+    }
+
+    [Fact]
+    public void RawStringDelimiters_SpanThreeQuotes()
+    {
+        var tokens = Tokenize("\"\"\"$x\"\"\"");
+
+        Assert.Equal(new TextSpan(0, 3), tokens[0].Span);
+        Assert.Equal(new TextSpan(5, 3), tokens[2].Span);
+    }
+
+    [Fact]
+    public void RawStringWithExpressionInterpolation_ProducesInterpolationTokens()
+    {
+        var tokens = Tokenize("\"\"\"sum=${1 + 2}\"\"\"");
+
+        Assert.Equal(
+            new[] { TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolationStart,
+                    TokenKind.IntegerLiteral, TokenKind.Plus, TokenKind.IntegerLiteral,
+                    TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile },
+            tokens.Select(t => t.Kind));
+    }
+
+    [Fact]
+    public void InterpolatedRawString_KeepsNewlinesQuotesAndBackslashesVerbatim()
+    {
+        var tokens = Tokenize("\"\"\"a\\n\"q\"\n$x\"\"\"");
+
+        Assert.Equal(TokenKind.StringStart, tokens[0].Kind);
+        Assert.Equal("a\\n\"q\"\n", tokens[1].Value);
+        Assert.Equal(TokenKind.InterpolatedIdentifier, tokens[2].Kind);
+        Assert.Equal(TokenKind.StringEnd, tokens[3].Kind);
+    }
+
+    [Theory]
+    [InlineData("\"\"\"price: $5\"\"\"", "price: $5")]
+    [InlineData("\"\"\"just text\"\"\"", "just text")]
+    [InlineData("\"\"\"a $ b\"\"\"", "a $ b")]
+    public void RawStringWithoutInterpolation_StaysASingleRawLiteral(string text, string expected)
+    {
+        var tokens = Tokenize(text);
+
+        Assert.Equal(TokenKind.RawStringLiteral, tokens[0].Kind);
+        Assert.Equal(expected, tokens[0].Value);
+        Assert.Equal(TokenKind.EndOfFile, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void RawStringInsideInterpolation_IsLexedAsRawString()
+    {
+        var tokens = Tokenize("\"${\"\"\"a\"b\"\"\"}\"");
+
+        Assert.Equal(
+            new[] { TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.RawStringLiteral,
+                    TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile },
+            tokens.Select(t => t.Kind));
+        Assert.Equal("a\"b", tokens[2].Value);
+    }
+
+    [Fact]
+    public void UnterminatedInterpolatedRawString_ReportsUnterminatedString()
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("\"\"\"a $x b"));
+        var tokens = lexer.Tokenize().ToList();
+
+        Assert.Equal(TokenKind.EndOfFile, tokens[^1].Kind);
+        Assert.Contains(lexer.Diagnostics, d => d.Message == "Unterminated string literal");
+    }
 }

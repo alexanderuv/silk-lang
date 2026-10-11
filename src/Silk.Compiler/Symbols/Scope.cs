@@ -44,12 +44,19 @@ public abstract class Scope
     /// Attempts to declare a symbol in this scope.
     /// Returns false if a symbol with the same name already exists.
     /// </summary>
-    public bool TryDeclare(Symbol symbol)
+    public bool TryDeclare(Symbol symbol) => TryDeclare(symbol.Name, symbol);
+
+    /// <summary>
+    /// Attempts to declare a symbol in this scope under <paramref name="name"/>,
+    /// which may differ from the symbol's own name (e.g. a type alias).
+    /// Returns false if a symbol with the same name already exists.
+    /// </summary>
+    protected bool TryDeclare(string name, Symbol symbol)
     {
-        if (_symbols.ContainsKey(symbol.Name))
+        if (_symbols.ContainsKey(name))
             return false;
 
-        _symbols[symbol.Name] = symbol;
+        _symbols[name] = symbol;
         return true;
     }
 

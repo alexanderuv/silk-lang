@@ -1,0 +1,151 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Function declaration rules: return-type inference for expression bodies
+/// (spec 3.6) and entry-point validation.
+/// </summary>
+public class BinderFunctionDeclarationTests
+{
+    private static TypeSymbol ReturnTypeOf(BoundProgram program, string name)
+        => program.Functions.Single(f => f.Symbol.Name == name).Symbol.ReturnType;
+
+    // ---- Return-type inference ----
+
+    [Theory]
+    [InlineData("5", "Int")]
+    [InlineData("\"s\"", "String")]
+    [InlineData("true", "Bool")]
+    [InlineData("Print(\"x\")", "Unit")]
+    public void ExpressionBody_WithoutAnnotation_InfersTheBodyType(string body, string expectedType)
+    {
+        var program = AssertNoDiagnostics($$"""
+            func F() = {{body}}
+            func Main() {
+                F()
+            }
+            """);
+
+        Assert.Equal(expectedType, ReturnTypeOf(program, "F").Name);
+    }
+
+    [Fact]
+    public void InferredReturnType_IsVisibleToCallersBoundBeforeTheCallee()
+    {
+        var program = AssertNoDiagnostics("""
+            func Main() {
+                let x: Int = Later()
+                Print(x)
+            }
+            func Later() = 1
+            """);
+
+        Assert.Same(TypeSymbol.Int, ReturnTypeOf(program, "Later"));
+    }
+
+    [Fact]
+    public void InferredReturnType_ChainsThroughOtherInferredFunctions()
+    {
+        var program = AssertNoDiagnostics("""
+            func A() = B()
+            func B() = "b"
+            func Main() = Print(A())
+            """);
+
+        Assert.Same(TypeSymbol.String, ReturnTypeOf(program, "A"));
+    }
+
+    [Fact]
+    public void InferredReturnType_IsCheckedAtCallSites()
+    {
+        AssertSingleError("""
+            func Name() = "n"
+            func Main() {
+                let x: Int = Name()
+            }
+            """, BindingDiagnostics.TypeMismatch, 3, 18);
+    }
+
+    [Fact]
+    public void ExpressionBody_AnnotationDisagreeingWithBody_ReportsTypeMismatch()
+    {
+        var d = AssertSingleError("""
+            func F(): Bool = "s"
+            func Main() {
+                F()
+            }
+            """, BindingDiagnostics.TypeMismatch, 1, 18);
+        Assert.Equal("Cannot convert type 'String' to 'Bool'", d.Message);
+    }
+
+    [Fact]
+    public void RecursiveExpressionBody_WithoutAnnotation_RequiresAnnotation()
+    {
+        var d = AssertSingleError("""
+            func F() = F()
+            func Main() {
+                F()
+            }
+            """, BindingDiagnostics.ReturnTypeCannotBeInferred, 1, 12);
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
+    public void RecursiveExpressionBody_WithAnnotation_IsValid()
+    {
+        AssertNoDiagnostics("""
+            func F(): Int = F()
+            func Main() {
+                F()
+            }
+            """);
+    }
+
+    // ---- Main validation ----
+
+    [Fact]
+    public void Main_WithParameters_ReportsDiagnostic()
+    {
+        var d = AssertSingleError("""
+            func Main(x: Int) {
+            }
+            """, BindingDiagnostics.MainHasParameters, 1, 11);
+        Assert.Equal("The entry point 'Main' must not declare parameters", d.Message);
+    }
+
+    [Fact]
+    public void Main_ReturningString_ReportsDiagnosticAtReturnType()
+    {
+        var d = AssertSingleError("""
+            func Main(): String {
+                return "x"
+            }
+            """, BindingDiagnostics.MainInvalidReturnType, 1, 14);
+        Assert.Equal("The entry point 'Main' must return 'Unit' or 'Int', not 'String'", d.Message);
+    }
+
+    [Fact]
+    public void Main_WithInferredStringReturn_ReportsDiagnosticAtName()
+    {
+        AssertSingleError("""
+            func Main() = "x"
+            """, BindingDiagnostics.MainInvalidReturnType, 1, 6);
+    }
+
+    [Fact]
+    public void Main_ReturningInt_IsValid()
+    {
+        var program = AssertNoDiagnostics("""
+            func Main(): Int {
+                return 0
+            }
+            """);
+
+        Assert.Same(TypeSymbol.Int, program.MainFunction!.Symbol.ReturnType);
+    }
+}

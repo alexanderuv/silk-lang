@@ -49,12 +49,6 @@ public static class BindingDiagnostics
         messageFormat: "Argument {0} of '{1}': cannot convert type '{2}' to '{3}'",
         severity: DiagnosticSeverity.Error);
 
-    public static readonly DiagnosticDescriptor ArgumentTypeNotAccepted = new(
-        id: "SILK0008",
-        title: "Argument type not accepted",
-        messageFormat: "'{0}' does not accept an argument of type '{1}' (expected one of: {2})",
-        severity: DiagnosticSeverity.Error);
-
     public static readonly DiagnosticDescriptor TypeMismatch = new(
         id: "SILK0009",
         title: "Type mismatch",
@@ -67,22 +61,10 @@ public static class BindingDiagnostics
         messageFormat: "Function '{0}' must return a value of type '{1}'",
         severity: DiagnosticSeverity.Error);
 
-    public static readonly DiagnosticDescriptor ReturnTypeAnnotationRequired = new(
-        id: "SILK0011",
-        title: "Return type annotation required",
-        messageFormat: "Function '{0}' returns a value of type '{1}' but declares no return type; return type inference is not yet supported, so add ': {1}'",
-        severity: DiagnosticSeverity.Error);
-
     public static readonly DiagnosticDescriptor IntegerLiteralOutOfRange = new(
         id: "SILK0012",
         title: "Integer literal out of range",
-        messageFormat: "Integer literal '{0}' is out of range for type 'Int'",
-        severity: DiagnosticSeverity.Error);
-
-    public static readonly DiagnosticDescriptor LongLiteralNotSupported = new(
-        id: "SILK0013",
-        title: "Long literal not supported",
-        messageFormat: "Long literal '{0}L' is not yet supported (there is no 'Long' type)",
+        messageFormat: "Integer literal '{0}' is out of range for type '{1}'",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor UndefinedType = new(
@@ -107,5 +89,65 @@ public static class BindingDiagnostics
         id: "SILK0017",
         title: "Missing variable type",
         messageFormat: "Variable '{0}' must have a type annotation or an initializer",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor MainHasParameters = new(
+        id: "SILK0018",
+        title: "Main has parameters",
+        messageFormat: "The entry point 'Main' must not declare parameters",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor MainInvalidReturnType = new(
+        id: "SILK0019",
+        title: "Main has an invalid return type",
+        messageFormat: "The entry point 'Main' must return 'Unit' or 'Int', not '{0}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UndefinedBinaryOperator = new(
+        id: "SILK0020",
+        title: "Undefined binary operator",
+        messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UndefinedUnaryOperator = new(
+        id: "SILK0021",
+        title: "Undefined unary operator",
+        messageFormat: "Operator '{0}' cannot be applied to an operand of type '{1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor CannotAssignToLet = new(
+        id: "SILK0022",
+        title: "Cannot assign to a 'let' local",
+        messageFormat: "Cannot assign to '{0}' because it is declared with 'let'; declare it with 'var' to allow changes",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor CannotAssignToParameter = new(
+        id: "SILK0023",
+        title: "Cannot assign to a parameter",
+        messageFormat: "Cannot assign to parameter '{0}'; parameters are read-only",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor InvalidAssignmentTarget = new(
+        id: "SILK0024",
+        title: "Invalid assignment target",
+        messageFormat: "Only a 'var' local variable can be assigned, incremented or decremented",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ExplicitConversionRequired = new(
+        id: "SILK0026",
+        title: "Explicit conversion required",
+        messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; an explicit conversion is required",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor OperandsRequireExplicitConversion = new(
+        id: "SILK0027",
+        title: "Operands require an explicit conversion",
+        messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}' because {3}; convert one operand explicitly",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ReturnTypeCannotBeInferred = new(
+        id: "SILK0028",
+        title: "Return type cannot be inferred",
+        messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
         severity: DiagnosticSeverity.Error);
 }

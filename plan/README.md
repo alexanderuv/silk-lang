@@ -46,14 +46,15 @@ The parser and `grammar/silk.ebnf` disagree in five places. Each is assigned to 
 ## Current State (2026-10-10)
 
 - **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
-- **Binder and emitter:** the minimal subset only:
-  - Top-level functions with parameters, plus `let`/`var` locals.
-  - `Int`/`String`/`Bool` literals.
-  - Calls checked for argument count and types, and return paths checked.
-  - `Print`.
-- **Diagnostics:** report real `line:col` positions. Anything outside the subset is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 838, all passing.
-- **Next:** V1. Operators and the remaining primitive types are the immediate gap; `Print(1 + 2)` does not compile yet.
+- **Binder and emitter:** V1 (core primitives, operators and functions) is complete:
+  - Top-level functions with parameters, `let`/`var` locals, return-type inference for expression bodies, and a validated `Main` (`Unit` or `Int` exit code).
+  - All primitive types: `Int8`…`UInt64` (with `Int`/`Long`/`Byte`), `Float`, `Double`, `Bool`, `Char`, `String`, `Unit`.
+  - Unary, arithmetic, comparison, equality and short-circuit logical operators through one type-driven operator table; exact-only implicit widening.
+  - Assignment, compound assignment and `++`/`--` on `var` locals.
+  - String templates (including raw strings), `String + value` concatenation, and one culture-invariant value-to-string conversion shared with `Print`.
+- **Diagnostics:** report real `line:col` positions. Anything outside V1 is rejected with a "not yet supported" error instead of producing a broken assembly.
+- **Tests:** 1319, all passing.
+- **Next:** V2 (control flow). Bitwise operators were deferred out of V1.
 
 ## Architecture
 
