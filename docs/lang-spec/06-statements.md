@@ -293,6 +293,14 @@ outer@ for i in 1...10 {
 
 > **Rule 6.20:** `break@label` and `continue@label` target the labeled loop.
 
+> **Rule 6.20.1:** A jump must be inside a loop body, and a label must name an enclosing loop; anything else is an error. A loop may not reuse the label of a loop that encloses it (sibling loops may share one). A loop's condition and a `for` loop's bounds are outside its body, so a jump there targets an enclosing loop.
+
+> **Rule 6.20.2:** `continue` goes to the loop's next test: the condition of `while` and `do-while` (so a `do-while` may still stop), or the end test of a `for`, whose variable then advances as usual.
+
+> **Rule 6.20.3:** `break` and `continue` have type `Nothing`, so they may be a branch of an `if` or `when` expression: `let half = if i % 2 == 0 { i / 2 } else { continue }`. Code after them is unreachable, and a `while true` loop that contains a `break` for it can complete.
+
+> **Rule 6.20.4:** `return@label` is parsed, but is not yet supported: it only has a meaning inside lambdas.
+
 ## 6.5 Exception Handling
 
 ### Try-Catch-Finally

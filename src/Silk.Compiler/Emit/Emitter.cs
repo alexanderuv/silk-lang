@@ -38,6 +38,10 @@ public sealed class Emitter
     // may target the end of the method.
     private int _lastLabelOffset = -1;
 
+    // Where break and continue go for each loop being emitted, and the stack depth
+    // at the loop, which a jump from inside an expression must restore.
+    private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
+
     // References to external types and methods
     private AssemblyReferenceHandle _systemRuntimeRef;
     private AssemblyReferenceHandle _systemConsoleRef;
@@ -241,6 +245,7 @@ public sealed class Emitter
         _locals.Clear();
         _stackDepth = 0;
         _lastLabelOffset = -1;
+        _loops.Clear();
 
         EmitBlockStatement(function.Body);
         EmitEpilogue(function);
@@ -361,6 +366,29 @@ public sealed class Emitter
     }
 
     /// <summary>
+    /// Emits <c>break</c> or <c>continue</c>, dropping the values that expressions
+    /// inside the loop left on the stack.
+    /// </summary>
+    private void EmitJump(LoopTarget target, bool isBreak)
+    {
+        var loop = _loops[target];
+        for (var i = loop.StackDepth; i < _stackDepth; i++)
+            _il.OpCode(ILOpCode.Pop);
+
+        _il.Branch(ILOpCode.Br, isBreak ? loop.Break : loop.Continue);
+    }
+
+    /// <summary>
+    /// Defines the exit and continue labels of a loop for the jumps in its body.
+    /// </summary>
+    private (LabelHandle Break, LabelHandle Continue) DefineLoopLabels(LoopTarget target)
+    {
+        var labels = (Break: _il.DefineLabel(), Continue: _il.DefineLabel());
+        _loops[target] = (labels.Break, labels.Continue, _stackDepth);
+        return labels;
+    }
+
+    /// <summary>
     /// Gives <paramref name="variable"/> the next IL slot (<see cref="VariableSymbol.LocalIndex"/>).
     /// Every declaration gets its own slot, so locals of sibling blocks never share one.
     /// </summary>
@@ -459,8 +487,7 @@ public sealed class Emitter
     /// </summary>
     private void EmitWhile(BoundWhileStatement loop)
     {
-        var condition = _il.DefineLabel();
-        var end = _il.DefineLabel();
+        var (end, condition) = DefineLoopLabels(loop.Target);
 
         MarkLabel(condition);
         EmitExpression(loop.Condition);
@@ -489,7 +516,7 @@ public sealed class Emitter
         var type = loop.Variable.Type;
         var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
         var top = _il.DefineLabel();
-        var exit = _il.DefineLabel();
+        var (exit, step) = DefineLoopLabels(loop.Target);
 
         EmitExpression(loop.Lower);
         DeclareLocal(loop.Variable);
@@ -507,6 +534,8 @@ public sealed class Emitter
         MarkLabel(top);
         EmitBlockStatement(loop.Body);
 
+        // `continue` goes to the end test (inclusive) or the step (exclusive).
+        MarkLabel(step);
         if (loop.IsInclusive)
         {
             _il.LoadLocal(loop.Variable.LocalIndex);
@@ -542,11 +571,14 @@ public sealed class Emitter
     private void EmitDoWhile(BoundDoWhileStatement loop)
     {
         var top = _il.DefineLabel();
+        var (end, condition) = DefineLoopLabels(loop.Target);
 
         MarkLabel(top);
         EmitBlockStatement(loop.Body);
+        MarkLabel(condition);
         EmitExpression(loop.Condition);
         _il.Branch(ILOpCode.Brtrue, top);
+        MarkLabel(end);
     }
 
     private void EmitExpression(BoundExpression expression)
@@ -590,6 +622,12 @@ public sealed class Emitter
                 break;
             case BoundReturnExpression ret:
                 EmitReturn(ret);
+                break;
+            case BoundBreakExpression jump:
+                EmitJump(jump.Target, isBreak: true);
+                break;
+            case BoundContinueExpression jump:
+                EmitJump(jump.Target, isBreak: false);
                 break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the

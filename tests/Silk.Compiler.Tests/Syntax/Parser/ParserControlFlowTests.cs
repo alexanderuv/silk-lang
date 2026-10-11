@@ -412,6 +412,30 @@ public class ParserControlFlowTests
     }
 
     [Fact]
+    public void Parse_ReturnWithLabel()
+    {
+        var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer"));
+        Assert.Equal("outer", returnExpr.Label!.Value.Value);
+        Assert.Null(returnExpr.Value);
+    }
+
+    [Fact]
+    public void Parse_ReturnWithLabelAndValue()
+    {
+        var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer 42"));
+        Assert.Equal("outer", returnExpr.Label!.Value.Value);
+        Assert.Equal(42, Assert.IsType<LiteralExpression>(returnExpr.Value).Value);
+        Assert.Equal(0, returnExpr.Span.Start);
+        Assert.Equal("return@outer 42".Length, returnExpr.Span.End);
+    }
+
+    [Fact]
+    public void Parse_ReturnWithoutLabel_HasNoLabel()
+    {
+        Assert.Null(Assert.IsType<ReturnExpression>(ParseExpression("return 1")).Label);
+    }
+
+    [Fact]
     public void Parse_ReturnFollowedByNewline_HasNoValue()
     {
         var unit = ParseUnit("""

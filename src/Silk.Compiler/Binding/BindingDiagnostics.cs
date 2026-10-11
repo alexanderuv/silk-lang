@@ -210,4 +210,22 @@ public static class BindingDiagnostics
         title: "Incompatible range bounds",
         messageFormat: "The bounds of a range have incompatible types '{0}' and '{1}'",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor JumpOutsideLoop = new(
+        id: "SILK0039",
+        title: "Jump outside a loop",
+        messageFormat: "'{0}' can only be used inside a loop",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnknownLoopLabel = new(
+        id: "SILK0040",
+        title: "Unknown loop label",
+        messageFormat: "There is no enclosing loop labeled '{0}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor DuplicateLoopLabel = new(
+        id: "SILK0041",
+        title: "Duplicate loop label",
+        messageFormat: "The label '{0}' is already used by an enclosing loop",
+        severity: DiagnosticSeverity.Error);
 }

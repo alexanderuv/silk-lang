@@ -158,9 +158,73 @@ public sealed partial class Binder
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax)
     {
+        var target = DeclareLoop(syntax.Label);
         var condition = BindCondition(syntax.Condition);
-        var body = BindBlock(syntax.Body);
-        return new BoundWhileStatement(syntax, condition, body);
+        var body = InLoop(target, () => BindBlock(syntax.Body));
+        return new BoundWhileStatement(syntax, target, condition, body);
+    }
+
+    /// <summary>
+    /// Creates the jump target of a loop, reporting a label already used by an
+    /// enclosing loop.
+    /// </summary>
+    private LoopTarget DeclareLoop(Token? label)
+    {
+        var name = label?.Value as string;
+        if (name != null && _loops.Any(loop => loop.Name == name))
+            _diagnostics.Report(BindingDiagnostics.DuplicateLoopLabel, label!.Value.Span, name);
+
+        return new LoopTarget(name);
+    }
+
+    /// <summary>
+    /// Binds a loop body with <paramref name="target"/> as the innermost loop.
+    /// </summary>
+    private T InLoop<T>(LoopTarget target, Func<T> bind)
+    {
+        _loops.Add(target);
+        try
+        {
+            return bind();
+        }
+        finally
+        {
+            _loops.RemoveAt(_loops.Count - 1);
+        }
+    }
+
+    private BoundExpression BindBreakExpression(BreakExpression syntax)
+    {
+        var target = ResolveJump(syntax, "break", syntax.Label);
+        return target == null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
+    }
+
+    private BoundExpression BindContinueExpression(ContinueExpression syntax)
+    {
+        var target = ResolveJump(syntax, "continue", syntax.Label);
+        return target == null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
+    }
+
+    /// <summary>
+    /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
+    /// loop with the jump's label (rules 6.17–6.20).
+    /// </summary>
+    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label)
+    {
+        if (_loops.Count == 0)
+        {
+            _diagnostics.Report(BindingDiagnostics.JumpOutsideLoop, syntax.Span, keyword);
+            return null;
+        }
+
+        if (label == null)
+            return _loops[^1];
+
+        var name = label.Value.Value as string;
+        var target = _loops.LastOrDefault(loop => loop.Name == name);
+        if (target == null)
+            _diagnostics.Report(BindingDiagnostics.UnknownLoopLabel, label.Value.Span, name ?? "");
+        return target;
     }
 
     /// <summary>
@@ -193,14 +257,15 @@ public sealed partial class Binder
 
         // The loop variable is scoped to the loop, outside the body's own scope, so
         // the body may shadow it.
+        var target = DeclareLoop(syntax.Label);
         var variable = new VariableSymbol(name, elementType, isMutable: false, isLoopVariable: true);
         var body = InNewScope(() =>
         {
             _scope.TryDeclare(variable);
-            return BindBlock(syntax.Body);
+            return InLoop(target, () => BindBlock(syntax.Body));
         });
 
-        return new BoundForRangeStatement(syntax, variable, lower, upper, range.IsInclusive, body);
+        return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);
     }
 
     /// <summary>
@@ -271,8 +336,9 @@ public sealed partial class Binder
     private BoundDoWhileStatement BindDoWhileStatement(DoWhileStatement syntax)
     {
         // The body's scope closes before the condition, as for every other block.
-        var body = BindBlock(syntax.Body);
+        var target = DeclareLoop(syntax.Label);
+        var body = InLoop(target, () => BindBlock(syntax.Body));
         var condition = BindCondition(syntax.Condition);
-        return new BoundDoWhileStatement(syntax, body, condition);
+        return new BoundDoWhileStatement(syntax, target, body, condition);
     }
 }

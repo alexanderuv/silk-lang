@@ -7,14 +7,20 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 public sealed class BoundWhileStatement : BoundStatement
 {
-    public BoundWhileStatement(SyntaxNode syntax, BoundExpression condition, BoundBlockStatement body)
+    public BoundWhileStatement(SyntaxNode syntax, LoopTarget target, BoundExpression condition, BoundBlockStatement body)
     {
         Syntax = syntax;
+        Target = target;
         Condition = condition;
         Body = body;
     }
 
     public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
+    /// </summary>
+    public LoopTarget Target { get; }
 
     /// <summary>
     /// Gets the condition, of type <c>Bool</c>.

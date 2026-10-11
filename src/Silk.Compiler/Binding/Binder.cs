@@ -21,6 +21,9 @@ public sealed partial class Binder
     private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
     private FunctionSymbol? _currentFunction;
 
+    // The loops enclosing the code being bound, innermost last.
+    private List<LoopTarget> _loops = new();
+
     public Binder()
     {
         _globalScope = new GlobalScope();
@@ -216,8 +219,10 @@ public sealed partial class Binder
         var functionScope = new FunctionScope(_globalScope);
         var previousScope = _scope;
         var previousFunction = _currentFunction;
+        var previousLoops = _loops;
         _scope = functionScope;
         _currentFunction = symbol;
+        _loops = new List<LoopTarget>();
         _functionsBeingBound.Add(symbol);
 
         // Add parameters to scope (duplicates were reported in BindParameters)
@@ -232,6 +237,7 @@ public sealed partial class Binder
         _functionsBeingBound.Remove(symbol);
         _scope = previousScope;
         _currentFunction = previousFunction;
+        _loops = previousLoops;
 
         return new BoundFunction(symbol, symbol.Parameters.ToList(), boundBody);
     }
@@ -335,6 +341,13 @@ public sealed partial class Binder
     {
         var function = _currentFunction!;
 
+        // Returning to a label only means something once there are lambdas.
+        if (syntax.Label != null)
+        {
+            ReportUnsupported(syntax.Span, "A labeled return ('return@label')");
+            return new BoundErrorExpression(syntax);
+        }
+
         // The return type of `func F() = ...` comes from its body, so a return in
         // that body has no type to convert its value to.
         if (function.IsReturnTypeInferred)
@@ -420,6 +433,8 @@ public sealed partial class Binder
             BinaryExpression binary => BindBinaryExpression(binary),
             ReturnExpression returnExpression => BindReturnExpression(returnExpression),
             IfExpression ifExpression => BindIfExpression(ifExpression),
+            BreakExpression breakExpression => BindBreakExpression(breakExpression),
+            ContinueExpression continueExpression => BindContinueExpression(continueExpression),
             RangeExpression range => BindRangeValue(range),
             _ => BindUnsupportedExpression(syntax)
         };

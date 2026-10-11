@@ -56,6 +56,7 @@ internal static class MaxStackEstimator
         BoundBlockExpression e => Math.Max(Estimate(e.Statements), e.Value is null ? 0 : Depth(e.Value)),
         // The values below are popped before the returned value is pushed.
         BoundReturnExpression e => e.Value is null ? 0 : Depth(e.Value),
+        BoundBreakExpression or BoundContinueExpression => 0,
         _ => throw new InvalidOperationException($"Unknown bound expression '{expression.GetType().Name}'."),
     };
 }

@@ -444,6 +444,11 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitReturnExpression(ReturnExpression node)
     {
         Append("return");
+        if (node.Label.HasValue)
+        {
+            Append("@");
+            Append(node.Label.Value.Value?.ToString() ?? "");
+        }
         if (node.Value != null)
         {
             Append(" ");

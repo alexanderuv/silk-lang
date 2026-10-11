@@ -172,8 +172,6 @@ public class BinderIfAndLoopTests
 
     [Theory]
     [InlineData("when { true -> Print(1) }")]
-    [InlineData("while true { break }")]
-    [InlineData("while true { continue }")]
     public void LaterControlFlow_IsStillUnsupported(string statement)
     {
         var (program, _) = Bind($$"""

@@ -13,6 +13,8 @@ namespace Silk.Compiler.Binding;
 /// <item>assigning a <c>let</c> that may already have been assigned (rule 6.2);</item>
 /// <item>unreachable statements, as a warning (rule 6.28).</item>
 /// </list>
+/// A loop can be left through its condition or a <c>break</c>, and its head is
+/// reached from its entry, the end of its body, or a <c>continue</c>.
 /// and tells the binder whether the end of the body is reachable, which decides
 /// whether a non-<c>Unit</c> function is missing a return.
 /// </summary>
@@ -29,6 +31,10 @@ internal sealed class FlowAnalysis
 
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
+
+    // The states at the jumps to each loop's exit and to its continue point.
+    private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
+    private readonly Dictionary<LoopTarget, List<State>> _continues = new();
 
     private FlowAnalysis(DiagnosticBag diagnostics)
     {
@@ -117,17 +123,17 @@ internal sealed class FlowAnalysis
         {
             _state = state;
             VisitExpression(loop.Condition);
-            VisitStatement(loop.Body);
-            return _state;
+            return VisitLoopBody(loop.Target, loop.Body);
         });
 
         _state = head;
+        _breaks[loop.Target] = new List<State>();
         VisitExpression(loop.Condition);
-        var conditionFalse = _state.Clone();
-        VisitStatement(loop.Body);
 
-        // `while true` only ends through a jump out of it.
-        _state = IsConstant(loop.Condition, true) ? State.Unreachable() : conditionFalse;
+        // `while true` only ends through a break.
+        var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state.Clone();
+        VisitLoopBody(loop.Target, loop.Body);
+        _state = JoinBreaks(loop.Target, conditionFalse);
     }
 
     private void VisitDoWhile(BoundDoWhileStatement loop)
@@ -135,17 +141,18 @@ internal sealed class FlowAnalysis
         var head = FindLoopHead(state =>
         {
             _state = state;
-            VisitStatement(loop.Body);
+            _state = VisitLoopBody(loop.Target, loop.Body);
             VisitExpression(loop.Condition);
             return IsConstant(loop.Condition, false) ? State.Unreachable() : _state;
         });
 
         _state = head;
-        VisitStatement(loop.Body);
+        _breaks[loop.Target] = new List<State>();
+        _state = VisitLoopBody(loop.Target, loop.Body);
         VisitExpression(loop.Condition);
 
-        if (IsConstant(loop.Condition, true))
-            _state = State.Unreachable();
+        var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state;
+        _state = JoinBreaks(loop.Target, conditionFalse);
     }
 
     private void VisitFor(BoundForRangeStatement loop)
@@ -157,16 +164,49 @@ internal sealed class FlowAnalysis
         {
             _state = state;
             _state.Declare(loop.Variable, assigned: true);
-            VisitStatement(loop.Body);
-            return _state;
+            return VisitLoopBody(loop.Target, loop.Body);
         });
 
         _state = head.Clone();
+        _breaks[loop.Target] = new List<State>();
         _state.Declare(loop.Variable, assigned: true);
-        VisitStatement(loop.Body);
+        VisitLoopBody(loop.Target, loop.Body);
 
         // The range may be empty, so the body may not run at all.
-        _state = head;
+        _state = JoinBreaks(loop.Target, head);
+    }
+
+    /// <summary>
+    /// Visits a loop body and returns the state at the loop's continue point, where
+    /// the end of the body and every <c>continue</c> meet.
+    /// </summary>
+    private State VisitLoopBody(LoopTarget target, BoundStatement body)
+    {
+        _continues[target] = new List<State>();
+        VisitStatement(body);
+        return _continues[target].Aggregate(_state, State.Join);
+    }
+
+    /// <summary>
+    /// The state after a loop: where the normal exit and every <c>break</c> meet.
+    /// </summary>
+    private State JoinBreaks(LoopTarget target, State normalExit)
+        => _breaks[target].Aggregate(normalExit, State.Join);
+
+    /// <summary>
+    /// Records the state at a jump to <paramref name="target"/>; code after the jump
+    /// is unreachable.
+    /// </summary>
+    private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
+    {
+        if (_state.IsReachable)
+        {
+            if (!jumps.TryGetValue(target, out var states))
+                jumps[target] = states = new List<State>();
+            states.Add(_state);
+        }
+
+        _state = State.Unreachable();
     }
 
     /// <summary>
@@ -238,6 +278,12 @@ internal sealed class FlowAnalysis
                 if (e.Value != null)
                     VisitExpression(e.Value);
                 _state = State.Unreachable();
+                break;
+            case BoundBreakExpression e:
+                Jump(_breaks, e.Target);
+                break;
+            case BoundContinueExpression e:
+                Jump(_continues, e.Target);
                 break;
             default:
                 throw new InvalidOperationException($"Unknown bound expression '{expression.GetType().Name}'.");

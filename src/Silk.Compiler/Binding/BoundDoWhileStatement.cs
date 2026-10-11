@@ -8,14 +8,20 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 public sealed class BoundDoWhileStatement : BoundStatement
 {
-    public BoundDoWhileStatement(SyntaxNode syntax, BoundBlockStatement body, BoundExpression condition)
+    public BoundDoWhileStatement(SyntaxNode syntax, LoopTarget target, BoundBlockStatement body, BoundExpression condition)
     {
         Syntax = syntax;
+        Target = target;
         Body = body;
         Condition = condition;
     }
 
     public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
+    /// </summary>
+    public LoopTarget Target { get; }
 
     /// <summary>
     /// Gets the loop body.

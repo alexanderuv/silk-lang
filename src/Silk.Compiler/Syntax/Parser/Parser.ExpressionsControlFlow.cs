@@ -190,6 +190,14 @@ public sealed partial class Parser
     {
         var returnKeyword = Advance(); // return
 
+        Token? atToken = null;
+        Token? label = null;
+        if (Check(TokenKind.At))
+        {
+            atToken = Advance();
+            label = Expect(TokenKind.Identifier, "Expected label name after '@'");
+        }
+
         // The value is optional. A newline ends a bare `return`, like any other
         // statement, as do the tokens that close or separate the enclosing construct.
         Expression? value = null;
@@ -201,7 +209,7 @@ public sealed partial class Parser
             value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new ReturnExpression(returnKeyword, value);
+        return new ReturnExpression(returnKeyword, atToken, label, value);
     }
 
     private BreakExpression ParseBreakExpression()

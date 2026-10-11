@@ -12,6 +12,7 @@ public sealed class BoundForRangeStatement : BoundStatement
 {
     public BoundForRangeStatement(
         SyntaxNode syntax,
+        LoopTarget target,
         VariableSymbol variable,
         BoundExpression lower,
         BoundExpression upper,
@@ -19,6 +20,7 @@ public sealed class BoundForRangeStatement : BoundStatement
         BoundBlockStatement body)
     {
         Syntax = syntax;
+        Target = target;
         Variable = variable;
         Lower = lower;
         Upper = upper;
@@ -27,6 +29,11 @@ public sealed class BoundForRangeStatement : BoundStatement
     }
 
     public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
+    /// </summary>
+    public LoopTarget Target { get; }
 
     /// <summary>
     /// Gets the immutable loop variable, of the range's element type.
