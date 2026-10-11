@@ -70,7 +70,7 @@ public static class BindingDiagnostics
     public static readonly DiagnosticDescriptor ReturnTypeAnnotationRequired = new(
         id: "SILK0011",
         title: "Return type annotation required",
-        messageFormat: "Function '{0}' returns a value of type '{1}' but declares no return type; return type inference is not yet supported, so add ': {1}'",
+        messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor IntegerLiteralOutOfRange = new(
@@ -107,5 +107,17 @@ public static class BindingDiagnostics
         id: "SILK0017",
         title: "Missing variable type",
         messageFormat: "Variable '{0}' must have a type annotation or an initializer",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor MainHasParameters = new(
+        id: "SILK0018",
+        title: "Main has parameters",
+        messageFormat: "The entry point 'Main' must not declare parameters",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor MainInvalidReturnType = new(
+        id: "SILK0019",
+        title: "Main has an invalid return type",
+        messageFormat: "The entry point 'Main' must return 'Unit' or 'Int', not '{0}'",
         severity: DiagnosticSeverity.Error);
 }

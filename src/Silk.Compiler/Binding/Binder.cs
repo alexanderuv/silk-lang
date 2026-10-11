@@ -17,6 +17,8 @@ public sealed class Binder
     private readonly GlobalScope _globalScope;
     private Scope _scope;
     private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
+    private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
+    private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
     private FunctionSymbol? _currentFunction;
 
     public Binder()
@@ -52,13 +54,14 @@ public sealed class Binder
             }
         }
 
-        // Pass 2: Bind function bodies
+        // Pass 2: Bind function bodies, in declaration order. A body may already have
+        // been bound on demand to infer its return type for an earlier caller.
         var boundFunctions = new List<BoundFunction>();
         BoundFunction? mainFunction = null;
 
-        foreach (var (symbol, declaration) in _functionDeclarations)
+        foreach (var symbol in _functionDeclarations.Keys)
         {
-            var boundFunction = BindFunctionBody(symbol, declaration);
+            var boundFunction = GetOrBindFunction(symbol);
             boundFunctions.Add(boundFunction);
 
             if (symbol.Name == "Main")
@@ -70,6 +73,10 @@ public sealed class Binder
         if (mainFunction == null)
         {
             _diagnostics.Report(BindingDiagnostics.MissingMainFunction, new Text.TextSpan(0, 0));
+        }
+        else
+        {
+            CheckEntryPoint(mainFunction.Symbol);
         }
 
         return new BoundProgram(
@@ -83,14 +90,17 @@ public sealed class Binder
     {
         var name = declaration.Name.Value as string ?? "";
         var parameters = BindParameters(declaration.Parameters);
-        var returnType = BindReturnType(declaration.ReturnType);
 
-        var functionSymbol = new FunctionSymbol(
-            name: name,
-            parameters: parameters,
-            returnType: returnType,
-            isBuiltIn: false,
-            declaration: declaration);
+        // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
+        // without an annotation return Unit (rule 3.11).
+        var functionSymbol = declaration is { ReturnType: null, Body: ExpressionFunctionBody }
+            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration)
+            : new FunctionSymbol(
+                name: name,
+                parameters: parameters,
+                returnType: BindReturnType(declaration.ReturnType),
+                isBuiltIn: false,
+                declaration: declaration);
 
         if (!_globalScope.TryDeclare(functionSymbol))
         {
@@ -159,13 +169,49 @@ public sealed class Binder
         }
     }
 
+    /// <summary>
+    /// Validates the entry point: no parameters, and a <c>Unit</c> or <c>Int</c>
+    /// return type (an <c>Int</c> becomes the process exit code).
+    /// </summary>
+    private void CheckEntryPoint(FunctionSymbol main)
+    {
+        var declaration = main.Declaration!;
+
+        if (declaration.Parameters.Count > 0)
+            _diagnostics.Report(BindingDiagnostics.MainHasParameters, declaration.Parameters[0].Span);
+
+        var returnType = main.ReturnType;
+        if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Int && returnType != TypeSymbol.Error)
+        {
+            var span = declaration.ReturnType?.Span ?? declaration.Name.Span;
+            _diagnostics.Report(BindingDiagnostics.MainInvalidReturnType, span, returnType.Name);
+        }
+    }
+
+    /// <summary>
+    /// Returns the bound body of <paramref name="symbol"/>, binding it first if needed.
+    /// </summary>
+    private BoundFunction GetOrBindFunction(FunctionSymbol symbol)
+    {
+        if (!_boundFunctions.TryGetValue(symbol, out var boundFunction))
+        {
+            boundFunction = BindFunctionBody(symbol, _functionDeclarations[symbol]);
+            _boundFunctions[symbol] = boundFunction;
+        }
+
+        return boundFunction;
+    }
+
     private BoundFunction BindFunctionBody(FunctionSymbol symbol, FunctionDeclaration declaration)
     {
-        // Create a new scope for the function
+        // Bodies can be bound on demand from inside another body (to infer a return
+        // type), so save and restore the enclosing function's state.
         var functionScope = new FunctionScope(_globalScope);
         var previousScope = _scope;
+        var previousFunction = _currentFunction;
         _scope = functionScope;
         _currentFunction = symbol;
+        _functionsBeingBound.Add(symbol);
 
         // Add parameters to scope (duplicates were reported in BindParameters)
         foreach (var param in symbol.Parameters)
@@ -176,8 +222,9 @@ public sealed class Binder
         // Bind the body
         var boundBody = BindFunctionBodyStatements(symbol, declaration);
 
+        _functionsBeingBound.Remove(symbol);
         _scope = previousScope;
-        _currentFunction = null;
+        _currentFunction = previousFunction;
 
         return new BoundFunction(symbol, symbol.Parameters.ToList(), boundBody);
     }
@@ -188,21 +235,10 @@ public sealed class Binder
         {
             var expression = BindExpression(exprBody.Expression);
 
-            if (declaration.ReturnType == null)
-            {
-                // `func F() = expr` should infer its return type from expr (spec 3.11).
-                // Until inference exists the symbol is Unit-typed, so a valued body would
-                // produce unverifiable IL; require an explicit annotation instead.
-                if (expression.Type != TypeSymbol.Unit && expression.Type != TypeSymbol.Error)
-                {
-                    _diagnostics.Report(BindingDiagnostics.ReturnTypeAnnotationRequired,
-                        declaration.Name.Span, symbol.Name, expression.Type.Name);
-                }
-            }
+            if (symbol.IsReturnTypeInferred)
+                symbol.SetInferredReturnType(expression.Type);
             else
-            {
                 CheckConversion(expression, symbol.ReturnType);
-            }
 
             var returnStatement = new BoundReturnStatement(exprBody, expression);
             return new BoundBlockStatement(exprBody, new[] { returnStatement });
@@ -417,6 +453,19 @@ public sealed class Binder
         {
             _diagnostics.Report(BindingDiagnostics.UndefinedFunction, identifier.Span, functionName);
             return new BoundErrorExpression(syntax);
+        }
+
+        if (function.IsReturnTypeInferred && !_boundFunctions.ContainsKey(function))
+        {
+            // The caller needs the callee's inferred return type now. A function whose
+            // body is still being bound depends on itself and cannot be inferred.
+            if (_functionsBeingBound.Contains(function))
+            {
+                _diagnostics.Report(BindingDiagnostics.ReturnTypeAnnotationRequired, syntax.Span, function.Name);
+                return new BoundErrorExpression(syntax);
+            }
+
+            GetOrBindFunction(function);
         }
 
         // Bind arguments

@@ -316,6 +316,15 @@ Single-expression functions can infer their return type:
 func Double(x: Int) = x * 2  // Return type inferred as Int
 
 func Greet(name: String) = "Hello, $name"  // Inferred as String
+
+func Log(message: String) = Print(message)  // Inferred as Unit
+```
+
+Callers see the inferred type wherever they appear in the file. A body that depends on its own return type, such as a recursive call, cannot be inferred:
+
+```silk
+func Countdown(n: Int) = Countdown(n - 1)        // Error: add a return type annotation
+func Countdown(n: Int): Int = Countdown(n - 1)   // OK
 ```
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.

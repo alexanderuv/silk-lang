@@ -219,18 +219,6 @@ public class BinderDiagnosticTests
             """);
     }
 
-    [Fact]
-    public void ExpressionBody_WithoutAnnotation_NonUnitValue_RequiresAnnotation()
-    {
-        var d = AssertSingleError("""
-            func F() = 5
-            func Main() {
-                F()
-            }
-            """, BindingDiagnostics.ReturnTypeAnnotationRequired, 1, 6);
-        Assert.Contains("'F'", d.Message);
-    }
-
     // ---- Bug 4: call checking ----
 
     [Fact]

@@ -344,7 +344,24 @@ func Log(message: String) {
 }
 ```
 
-> **Rule 4.15:** Functions without an explicit return type return `Unit` by default.
+> **Rule 4.15:** Block-bodied functions without an explicit return type return `Unit`. Single-expression functions without one infer it from the expression (see [3.6](03-types.md#36-type-inference)).
+
+### Entry Point
+
+A program starts at its top-level `Main` function:
+
+```silk
+func Main() {
+    Print("Hello")
+}
+
+// Returning Int sets the process exit code
+func Main(): Int {
+    return 0
+}
+```
+
+> **Rule 4.15.1:** `Main` takes no parameters and returns `Unit` or `Int`. An `Int` return value becomes the process exit code.
 
 ### Parameter Labels
 
