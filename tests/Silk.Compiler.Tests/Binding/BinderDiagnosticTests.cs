@@ -312,12 +312,10 @@ public class BinderDiagnosticTests
     {
         var (program, _) = Bind("""
             func Main() {
-                while true {
-                    Print(1)
-                }
+                func Inner() { }
             }
             """);
-        Assert.True(program.Diagnostics.HasErrors);
+        Assert.Contains(program.Diagnostics, d => d.Descriptor == BindingDiagnostics.UnsupportedConstruct);
     }
 
     // ---- Bug 6: duplicates ----

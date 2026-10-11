@@ -244,8 +244,10 @@ public sealed partial class Binder
             return new BoundBlockStatement(exprBody, new[] { returnStatement });
         }
 
+        // The body's top-level block shares the function scope with the parameters,
+        // so a local cannot shadow a parameter.
         var body = declaration.Body is BlockFunctionBody blockBody
-            ? BindBlock(blockBody.Block)
+            ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block))
             : new BoundBlockStatement(null, Array.Empty<BoundStatement>());
 
         // With no control flow in the language subset yet, a non-Unit function
@@ -260,31 +262,58 @@ public sealed partial class Binder
         return body;
     }
 
+    /// <summary>
+    /// Binds a nested block (a branch or loop body) in a new scope, so its locals
+    /// are not visible after it and may shadow outer ones (rules 6.24–6.26).
+    /// </summary>
     private BoundBlockStatement BindBlock(Block block)
+        => new(block, InNewScope(() => BindStatements(block)));
+
+    /// <summary>
+    /// Binds the statements of <paramref name="block"/> in the current scope.
+    /// </summary>
+    private List<BoundStatement> BindStatements(Block block)
+        => block.Statements.Select(BindStatement).ToList();
+
+    /// <summary>
+    /// Runs <paramref name="bind"/> with a new block scope nested in the current one.
+    /// </summary>
+    private T InNewScope<T>(Func<T> bind)
     {
-        var statements = new List<BoundStatement>();
-
-        foreach (var statement in block.Statements)
+        var previous = _scope;
+        _scope = new BlockScope(previous);
+        try
         {
-            var boundStatement = BindStatement(statement);
-            statements.Add(boundStatement);
+            return bind();
         }
-
-        return new BoundBlockStatement(block, statements);
+        finally
+        {
+            _scope = previous;
+        }
     }
 
     private BoundStatement BindStatement(SyntaxNode syntax)
     {
+        // A labeled loop is parsed as an expression statement.
+        if (syntax is ExpressionStatement { Expression: WhileStatement or DoWhileStatement or ForStatement } wrapper)
+            syntax = wrapper.Expression;
+
         switch (syntax)
         {
             case ExpressionStatement { Expression: ReturnExpression returnExpr }:
                 return BindReturnStatement(returnExpr);
             case ExpressionStatement { Expression: AssignmentExpression assignment }:
                 return BindAssignmentStatement(assignment);
+            case ExpressionStatement { Expression: IfExpression ifExpression } ifStatement:
+                return new BoundExpressionStatement(ifStatement, BindIfStatement(ifExpression));
             case ExpressionStatement exprStmt:
                 return BindExpressionStatement(exprStmt);
             case PropertyDeclaration propDecl:
                 return BindVariableDeclaration(propDecl);
+            case WhileStatement whileStatement:
+                return BindWhileStatement(whileStatement);
+            case DoWhileStatement doWhileStatement:
+                return BindDoWhileStatement(doWhileStatement);
             default:
                 ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
                 return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
@@ -782,4 +811,12 @@ public sealed partial class Binder
 public sealed class FunctionScope : Scope
 {
     public FunctionScope(Scope parent) : base(parent) { }
+}
+
+/// <summary>
+/// Scope for the locals of a nested block: a branch or a loop body.
+/// </summary>
+public sealed class BlockScope : Scope
+{
+    public BlockScope(Scope parent) : base(parent) { }
 }

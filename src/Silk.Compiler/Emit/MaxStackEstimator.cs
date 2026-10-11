@@ -16,7 +16,10 @@ internal static class MaxStackEstimator
     private const int HelperSlots = 2;
 
     public static int Estimate(BoundBlockStatement body)
-        => body.Statements.Select(Estimate).DefaultIfEmpty(0).Max() + HelperSlots;
+        => Estimate(body.Statements) + HelperSlots;
+
+    private static int Estimate(IReadOnlyList<BoundStatement> statements)
+        => statements.Select(Estimate).DefaultIfEmpty(0).Max();
 
     private static int Estimate(BoundStatement statement) => statement switch
     {
@@ -24,7 +27,9 @@ internal static class MaxStackEstimator
         BoundVariableDeclaration s => s.Initializer is null ? 0 : Depth(s.Initializer),
         BoundReturnStatement s => s.Expression is null ? 0 : Depth(s.Expression),
         BoundAssignmentStatement s => Depth(s.Value),
-        BoundBlockStatement s => s.Statements.Select(Estimate).DefaultIfEmpty(0).Max(),
+        BoundBlockStatement s => Estimate(s.Statements),
+        BoundWhileStatement s => Math.Max(Depth(s.Condition), Estimate(s.Body)),
+        BoundDoWhileStatement s => Math.Max(Estimate(s.Body), Depth(s.Condition)),
         _ => throw new InvalidOperationException($"Unknown bound statement '{statement.GetType().Name}'."),
     };
 
@@ -45,6 +50,9 @@ internal static class MaxStackEstimator
         BoundBinaryExpression e => Math.Max(Depth(e.Left), 1 + Depth(e.Right)) + HelperSlots,
         // Each argument is evaluated with the previous ones already on the stack.
         BoundCallExpression e => e.Arguments.Select((a, i) => i + Depth(a)).DefaultIfEmpty(0).Max() + HelperSlots,
+        // Each branch starts from the depth the condition left behind (none).
+        BoundIfExpression e => Math.Max(Depth(e.Condition), Math.Max(Depth(e.Then), e.Else is null ? 0 : Depth(e.Else))),
+        BoundBlockExpression e => Math.Max(Estimate(e.Statements), e.Value is null ? 0 : Depth(e.Value)),
         _ => throw new InvalidOperationException($"Unknown bound expression '{expression.GetType().Name}'."),
     };
 }

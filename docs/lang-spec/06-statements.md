@@ -151,6 +151,8 @@ if a {
 
 > **Rule 6.10:** If used as a statement, the `else` branch is optional.
 
+> **Rule 6.10.1:** The condition of `if`, `while`, `do-while` and a subjectless `when` entry must be of type `Bool`. Nothing converts to `Bool` implicitly, so `if count { }` is an error; write `if count != 0 { }`.
+
 ### When Statement
 
 ```silk
@@ -206,6 +208,8 @@ do {
 ```
 
 > **Rule 6.14:** The body executes at least once.
+
+> **Rule 6.14.1:** The body is a block like any other, so the condition cannot see variables declared inside it. Declare the variable before the loop to test it in the condition.
 
 ### For Loop
 

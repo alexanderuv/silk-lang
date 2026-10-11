@@ -1,0 +1,66 @@
+namespace Silk.Compiler.Tests.Emit;
+
+/// <summary>
+/// Conditionals and loops lower to IL branches.
+/// </summary>
+public class EmitterControlFlowTests
+{
+    [Fact]
+    public void IfWithoutElse_BranchesOverTheThenBlock()
+    {
+        Assert.Equal(
+            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "print" },
+            Strip(ILReader.MainBody("let c = true\nif c { Print(1) }").Skip(2)));
+    }
+
+    [Fact]
+    public void IfElse_JumpsOverTheElseBlockAfterTheThenBlock()
+    {
+        Assert.Equal(
+            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label", "ldc.i4.2", "print" },
+            Strip(ILReader.MainBody("let c = true\nif c { Print(1) } else { Print(2) }").Skip(2)));
+    }
+
+    [Fact]
+    public void While_TestsTheConditionBeforeEachIteration()
+    {
+        Assert.Equal(
+            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label" },
+            Strip(ILReader.MainBody("let c = false\nwhile c { Print(1) }").Skip(2)));
+    }
+
+    [Fact]
+    public void DoWhile_RunsTheBodyBeforeTheFirstTest()
+    {
+        Assert.Equal(
+            new[] { "ldc.i4.1", "print", "ldloc.0", "brtrue label" },
+            Strip(ILReader.MainBody("let c = false\ndo { Print(1) } while c").Skip(2)));
+    }
+
+    [Fact]
+    public void LocalsInSiblingBlocks_GetTheirOwnSlots()
+    {
+        var il = ILReader.MainBody("""
+            if true { let a = 1 } else { let b = "s" }
+            """);
+        Assert.Contains("stloc.0", il);
+        Assert.Contains("stloc.1", il);
+    }
+
+    /// <summary>
+    /// Collapses the instructions of <c>Print(Int)</c> (to-string conversion and
+    /// <c>Console.WriteLine</c>) into a single <c>print</c>.
+    /// </summary>
+    private static List<string> Strip(IEnumerable<string> instructions)
+    {
+        var result = new List<string>();
+        foreach (var instruction in instructions)
+        {
+            if (instruction == "call CultureInfo::get_InvariantCulture" || instruction == "call Convert::ToString")
+                continue;
+            result.Add(instruction == "call Console::WriteLine" ? "print" : instruction);
+        }
+
+        return result;
+    }
+}

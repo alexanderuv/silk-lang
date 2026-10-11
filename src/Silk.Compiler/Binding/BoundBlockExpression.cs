@@ -1,0 +1,36 @@
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// A block used as a branch of <c>if</c> or <c>when</c>: its statements run in
+/// order, and its value is that of its trailing expression. A block without a
+/// trailing value (a statement branch, or one that ends in a declaration or
+/// assignment) has type <c>Unit</c>.
+/// </summary>
+public sealed class BoundBlockExpression : BoundExpression
+{
+    public BoundBlockExpression(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements, BoundExpression? value)
+    {
+        Syntax = syntax;
+        Statements = statements;
+        Value = value;
+    }
+
+    public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the statements that run before the value is computed.
+    /// </summary>
+    public IReadOnlyList<BoundStatement> Statements { get; }
+
+    /// <summary>
+    /// Gets the trailing expression whose value is the block's value, or
+    /// <see langword="null"/> if the block has no value.
+    /// </summary>
+    public BoundExpression? Value { get; }
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => Value?.Type ?? TypeSymbol.Unit;
+}

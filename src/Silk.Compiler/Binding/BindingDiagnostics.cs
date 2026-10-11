@@ -150,4 +150,10 @@ public static class BindingDiagnostics
         title: "Return type cannot be inferred",
         messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ConditionMustBeBool = new(
+        id: "SILK0029",
+        title: "Condition must be Bool",
+        messageFormat: "A condition must be of type 'Bool', not '{0}'",
+        severity: DiagnosticSeverity.Error);
 }

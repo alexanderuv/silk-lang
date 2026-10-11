@@ -26,8 +26,9 @@ public sealed class Emitter
     private BlobBuilder _ilBuilder = null!;
     private MethodBodyStreamEncoder _methodBodyStream;
 
-    // IL for the method currently being emitted
+    // IL for the method currently being emitted, and the types of its locals by slot
     private InstructionEncoder _il;
+    private readonly List<TypeSymbol> _locals = new();
 
     // References to external types and methods
     private AssemblyReferenceHandle _systemRuntimeRef;
@@ -226,10 +227,10 @@ public sealed class Emitter
                         TypeMapper.Encode(parameters.AddParameter().Type(), param.Type);
                 });
 
-        var locals = CollectLocals(function);
-
-        // Emit IL. The control-flow builder resolves branch labels.
+        // Emit IL. The control-flow builder resolves branch labels. Locals get
+        // their slots as their declarations are emitted.
         _il = new InstructionEncoder(new BlobBuilder(), new ControlFlowBuilder());
+        _locals.Clear();
 
         EmitBlockStatement(function.Body);
 
@@ -242,13 +243,13 @@ public sealed class Emitter
 
         // Build locals signature, ordered by local index
         StandaloneSignatureHandle localsSignature = default;
-        if (locals.Count > 0)
+        if (_locals.Count > 0)
         {
             var localsSigBuilder = new BlobBuilder();
-            var localsEncoder = new BlobEncoder(localsSigBuilder).LocalVariableSignature(locals.Count);
+            var localsEncoder = new BlobEncoder(localsSigBuilder).LocalVariableSignature(_locals.Count);
 
-            foreach (var local in locals)
-                TypeMapper.Encode(localsEncoder.AddVariable().Type(), local.Type);
+            foreach (var type in _locals)
+                TypeMapper.Encode(localsEncoder.AddVariable().Type(), type);
 
             localsSignature = _metadata.AddStandaloneSignature(_metadata.GetOrAddBlob(localsSigBuilder));
         }
@@ -285,22 +286,13 @@ public sealed class Emitter
     }
 
     /// <summary>
-    /// Assigns each local of <paramref name="function"/> its IL slot
-    /// (<see cref="VariableSymbol.LocalIndex"/>) and returns them in slot order.
+    /// Gives <paramref name="variable"/> the next IL slot (<see cref="VariableSymbol.LocalIndex"/>).
+    /// Every declaration gets its own slot, so locals of sibling blocks never share one.
     /// </summary>
-    private static List<VariableSymbol> CollectLocals(BoundFunction function)
+    private void DeclareLocal(VariableSymbol variable)
     {
-        var locals = new List<VariableSymbol>();
-        foreach (var statement in function.Body.Statements)
-        {
-            if (statement is BoundVariableDeclaration varDecl)
-            {
-                varDecl.Variable.LocalIndex = locals.Count;
-                locals.Add(varDecl.Variable);
-            }
-        }
-
-        return locals;
+        variable.LocalIndex = _locals.Count;
+        _locals.Add(variable.Type);
     }
 
     private void EmitBlockStatement(BoundBlockStatement block)
@@ -328,6 +320,7 @@ public sealed class Emitter
                 _il.StoreLocal(assignment.Variable.LocalIndex);
                 break;
             case BoundVariableDeclaration varDecl:
+                DeclareLocal(varDecl.Variable);
                 if (varDecl.Initializer != null)
                 {
                     EmitExpression(varDecl.Initializer);
@@ -339,10 +332,81 @@ public sealed class Emitter
                     EmitExpression(ret.Expression);
                 _il.OpCode(ILOpCode.Ret);
                 break;
+            case BoundWhileStatement loop:
+                EmitWhile(loop);
+                break;
+            case BoundDoWhileStatement loop:
+                EmitDoWhile(loop);
+                break;
             default:
                 throw new InvalidOperationException(
                     $"Cannot emit bound statement of kind '{statement.GetType().Name}'.");
         }
+    }
+
+    /// <summary>
+    /// Emits <c>if</c>: the condition branches to the else branch (or past the then
+    /// branch) when false. As an expression, both branches leave their value on the
+    /// stack at the join point.
+    /// </summary>
+    private void EmitIf(BoundIfExpression ifExpression)
+    {
+        var elseLabel = _il.DefineLabel();
+        var end = _il.DefineLabel();
+
+        EmitExpression(ifExpression.Condition);
+        _il.Branch(ILOpCode.Brfalse, elseLabel);
+        EmitExpression(ifExpression.Then);
+
+        if (ifExpression.Else == null)
+        {
+            _il.MarkLabel(elseLabel);
+            return;
+        }
+
+        _il.Branch(ILOpCode.Br, end);
+        _il.MarkLabel(elseLabel);
+        EmitExpression(ifExpression.Else);
+        _il.MarkLabel(end);
+    }
+
+    private void EmitBlockExpression(BoundBlockExpression block)
+    {
+        foreach (var statement in block.Statements)
+            EmitStatement(statement);
+
+        if (block.Value != null)
+            EmitExpression(block.Value);
+    }
+
+    /// <summary>
+    /// Emits <c>while</c>, testing the condition before each iteration.
+    /// </summary>
+    private void EmitWhile(BoundWhileStatement loop)
+    {
+        var condition = _il.DefineLabel();
+        var end = _il.DefineLabel();
+
+        _il.MarkLabel(condition);
+        EmitExpression(loop.Condition);
+        _il.Branch(ILOpCode.Brfalse, end);
+        EmitBlockStatement(loop.Body);
+        _il.Branch(ILOpCode.Br, condition);
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits <c>do-while</c>: the body runs first and the condition, tested after
+    /// it, branches back to the top.
+    /// </summary>
+    private void EmitDoWhile(BoundDoWhileStatement loop)
+    {
+        var top = _il.DefineLabel();
+
+        _il.MarkLabel(top);
+        EmitBlockStatement(loop.Body);
+        EmitExpression(loop.Condition);
+        _il.Branch(ILOpCode.Brtrue, top);
     }
 
     private void EmitExpression(BoundExpression expression)
@@ -377,6 +441,12 @@ public sealed class Emitter
             case BoundConversionExpression conversion:
                 EmitExpression(conversion.Operand);
                 EmitNumericConversion(conversion.Operand.Type, conversion.Type);
+                break;
+            case BoundIfExpression ifExpression:
+                EmitIf(ifExpression);
+                break;
+            case BoundBlockExpression block:
+                EmitBlockExpression(block);
                 break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
