@@ -51,9 +51,12 @@ public sealed partial class Parser
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             entries.Add(ParseWhenEntry());
-            // Consume optional semicolon between entries
+
+            // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
                 Advance();
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+                ReportError("Consecutive 'when' entries on a line must be separated by ';' or a newline");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);

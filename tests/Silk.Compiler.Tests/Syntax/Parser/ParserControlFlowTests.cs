@@ -443,6 +443,16 @@ public class ParserControlFlowTests
         Assert.IsType<InWhenCondition>(when.Entries[2].Conditions[0]);
     }
 
+    [Theory]
+    [InlineData("when { a -> 1 b -> 2 }")]
+    [InlineData("when { a -> x = 1 b -> x = 2 }")]
+    public void Parse_TwoWhenEntriesOnOneLineWithoutSemicolon_IsAnError(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.ParseExpression();
+        Assert.Contains(parser.Diagnostics, d => d.Message == "Consecutive 'when' entries on a line must be separated by ';' or a newline");
+    }
+
     [Fact]
     public void Parse_ReturnWithLabel()
     {
