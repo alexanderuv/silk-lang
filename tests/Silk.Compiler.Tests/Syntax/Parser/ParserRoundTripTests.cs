@@ -53,7 +53,7 @@ public class ParserRoundTripTests
     private static void AssertRoundTrip(string source)
     {
         var original = ParseExpression(source);
-        var printed = Silk.Compiler.Syntax.PrettyPrinter.Print(original);
+        var printed = Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original);
         var reparsed = ParseExpression(printed);
 
         // Both ASTs should have the same structure
@@ -63,7 +63,7 @@ public class ParserRoundTripTests
     private static void AssertFunctionRoundTrip(string source)
     {
         var original = ParseFunction(source);
-        var printed = Silk.Compiler.Syntax.PrettyPrinter.Print(original);
+        var printed = Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original);
         var reparsed = ParseFunction(printed);
 
         AssertNodesEquivalent(original, reparsed);
@@ -351,5 +351,48 @@ public class ParserRoundTripTests
     public void RoundTrip_JumpExpressions(string source)
     {
         AssertRoundTrip(source);
+    }
+
+    // ========== Property test: every BinaryOperatorTable entry round-trips ==========
+
+    public static IEnumerable<object[]> AllBinaryOperatorEntries =>
+        BinaryOperatorTable.ByKind.Keys.Select(kind => new object[] { kind });
+
+    /// <summary>
+    /// Parametrized property test that iterates every entry in
+    /// <see cref="BinaryOperatorTable.ByKind"/>. Drift between the parser's and
+    /// printer's understanding of any operator becomes a CI failure rather than a
+    /// runtime surprise — and adding a new operator to the table automatically
+    /// adds round-trip coverage with no per-operator hand-coded test case.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllBinaryOperatorEntries))]
+    public void RoundTrip_OperatorTableEntry(BinaryOperatorKind kind)
+    {
+        var info = BinaryOperatorTable.ByKind[kind];
+        var source = $"a {info.Spelling} b";
+
+        var parsed = ParseExpression(source);
+        AssertParsedKindMatches(parsed, kind);
+
+        var printed = Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(parsed);
+        Assert.Equal(source, printed);
+    }
+
+    private static void AssertParsedKindMatches(Expression parsed, BinaryOperatorKind expectedKind)
+    {
+        // Range operators are listed in BinaryOperatorTable for precedence/spelling
+        // purposes but the parser constructs them as RangeExpression rather than
+        // BinaryExpression. The kind-equivalence is encoded in IsExclusive.
+        if (expectedKind is BinaryOperatorKind.RangeInclusive or BinaryOperatorKind.RangeExclusive)
+        {
+            var range = Assert.IsType<RangeExpression>(parsed);
+            Assert.Equal(expectedKind == BinaryOperatorKind.RangeExclusive, range.IsExclusive);
+        }
+        else
+        {
+            var binary = Assert.IsType<BinaryExpression>(parsed);
+            Assert.Equal(expectedKind, binary.Operator.Kind);
+        }
     }
 }

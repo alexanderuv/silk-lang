@@ -1,4 +1,5 @@
 using Silk.Compiler;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
 
 namespace Silk.Cli;
@@ -92,9 +93,7 @@ public class Program
             foreach (var diagnostic in diagnostics)
             {
                 // Format: file:line:column: severity: message
-                var line = 1;
-                var column = 1;
-                Console.Error.WriteLine($"{sourcePath}:{line}:{column}: {diagnostic.Severity.ToString().ToLower()}: {diagnostic.Message}");
+                Console.Error.WriteLine(DiagnosticFormatter.Format(diagnostic, sourceText, sourcePath));
             }
         }
 

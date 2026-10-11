@@ -43,3 +43,6 @@ logs/
 *.snupkg
 packages/
 !packages/repositories.config
+
+# local planning
+plan/tmp

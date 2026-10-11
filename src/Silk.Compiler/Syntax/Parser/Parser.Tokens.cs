@@ -1,0 +1,149 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax;
+
+public sealed partial class Parser
+{
+    private Token Current => Peek(0);
+    private bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
+
+    private Token Peek(int offset)
+    {
+        var index = _position + offset;
+        if (index < 0 || _tokens.Count == 0)
+            return new Token(TokenKind.EndOfFile, new TextSpan(0, 0), null, ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+        if (index >= _tokens.Count)
+            return _tokens[^1]; // Return EOF
+        return _tokens[index];
+    }
+
+    private Token Advance()
+    {
+        var token = Current;
+        if (!IsAtEnd)
+            _position++;
+        return token;
+    }
+
+    private bool Check(TokenKind kind) => Current.Kind == kind;
+
+    /// <summary>
+    /// True if there is a newline between the previous token and the current one.
+    /// The lexer puts EndOfLine into the TRAILING trivia of the preceding token
+    /// (it breaks at the first newline), and any extra newlines spill into the
+    /// LEADING trivia of the next token, so we must check both sides.
+    /// </summary>
+    private bool IsAtStartOfLine()
+    {
+        foreach (var trivia in Current.LeadingTrivia)
+        {
+            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                return true;
+        }
+        if (_position > 0)
+        {
+            foreach (var trivia in _tokens[_position - 1].TrailingTrivia)
+            {
+                if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True if the current token acts as a soft statement terminator: it begins a
+    /// new line and the surrounding expression context does not suppress the rule
+    /// (e.g. inside <c>(</c> or <c>[</c> so multi-line argument lists / array
+    /// literals work).
+    /// </summary>
+    private bool CurrentIsSoftTerminator(in ExpressionContext ctx) =>
+        !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
+
+    private bool CheckSequence(params TokenKind[] kinds)
+    {
+        for (var i = 0; i < kinds.Length; i++)
+        {
+            if (Peek(i).Kind != kinds[i])
+                return false;
+        }
+        return true;
+    }
+
+    private bool Match(TokenKind kind)
+    {
+        if (Check(kind))
+        {
+            Advance();
+            return true;
+        }
+        return false;
+    }
+
+    private Token Expect(TokenKind kind, string? message = null)
+    {
+        if (Check(kind))
+            return Advance();
+
+        ReportError(message ?? $"Expected {kind}, got {Current.Kind}");
+        return Current;
+    }
+
+    /// <summary>
+    /// Checks if the current token can be used as a name (identifier or contextual keyword).
+    /// Keywords are valid as member names after '.'.
+    /// </summary>
+    private bool IsNameToken()
+    {
+        var kind = Current.Kind;
+        // Identifier
+        if (kind == TokenKind.Identifier)
+            return true;
+        // Hard keywords (AbstractKeyword to WhileKeyword)
+        if (kind >= TokenKind.AbstractKeyword && kind <= TokenKind.WhileKeyword)
+            return true;
+        // Soft keywords (ByKeyword to VarargKeyword)
+        if (kind >= TokenKind.ByKeyword && kind <= TokenKind.VarargKeyword)
+            return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Expects a name token (identifier or keyword) for use as a member name.
+    /// </summary>
+    private Token ExpectName(string message)
+    {
+        if (IsNameToken())
+            return Advance();
+
+        ReportError(message);
+        return Current;
+    }
+
+    private SeparatedList<T> ParseSeparatedList<T>(
+        Func<T> parseItem,
+        TokenKind separator,
+        params TokenKind[] endTokens)
+        where T : SyntaxNode
+    {
+        var items = ImmutableArray.CreateBuilder<T>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
+
+        if (endTokens.Any(t => Check(t)))
+            return new SeparatedList<T>(items.ToImmutable(), separators.ToImmutable());
+
+        items.Add(parseItem());
+
+        while (Check(separator))
+        {
+            separators.Add(Advance());
+            if (endTokens.Any(t => Check(t)))
+                break;
+            items.Add(parseItem());
+        }
+
+        return new SeparatedList<T>(items.ToImmutable(), separators.ToImmutable());
+    }
+}

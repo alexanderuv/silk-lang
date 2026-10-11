@@ -36,4 +36,76 @@ public static class BindingDiagnostics
         title: "Unsupported expression",
         messageFormat: "Expressions of kind '{0}' are not yet supported by the compiler",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WrongArgumentCount = new(
+        id: "SILK0006",
+        title: "Wrong number of arguments",
+        messageFormat: "Function '{0}' expects {1} argument(s) but was given {2}",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ArgumentTypeMismatch = new(
+        id: "SILK0007",
+        title: "Argument type mismatch",
+        messageFormat: "Argument {0} of '{1}': cannot convert type '{2}' to '{3}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ArgumentTypeNotAccepted = new(
+        id: "SILK0008",
+        title: "Argument type not accepted",
+        messageFormat: "'{0}' does not accept an argument of type '{1}' (expected one of: {2})",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor TypeMismatch = new(
+        id: "SILK0009",
+        title: "Type mismatch",
+        messageFormat: "Cannot convert type '{0}' to '{1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor MissingReturnValue = new(
+        id: "SILK0010",
+        title: "Missing return value",
+        messageFormat: "Function '{0}' must return a value of type '{1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ReturnTypeAnnotationRequired = new(
+        id: "SILK0011",
+        title: "Return type annotation required",
+        messageFormat: "Function '{0}' returns a value of type '{1}' but declares no return type; return type inference is not yet supported, so add ': {1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor IntegerLiteralOutOfRange = new(
+        id: "SILK0012",
+        title: "Integer literal out of range",
+        messageFormat: "Integer literal '{0}' is out of range for type 'Int'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor LongLiteralNotSupported = new(
+        id: "SILK0013",
+        title: "Long literal not supported",
+        messageFormat: "Long literal '{0}L' is not yet supported (there is no 'Long' type)",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UndefinedType = new(
+        id: "SILK0014",
+        title: "Undefined type",
+        messageFormat: "The type '{0}' could not be found",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnsupportedConstruct = new(
+        id: "SILK0015",
+        title: "Unsupported construct",
+        messageFormat: "{0} is not yet supported by the compiler",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ExpressionHasNoValue = new(
+        id: "SILK0016",
+        title: "Expression has no value",
+        messageFormat: "An expression of type 'Unit' does not produce a value",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor MissingVariableType = new(
+        id: "SILK0017",
+        title: "Missing variable type",
+        messageFormat: "Variable '{0}' must have a type annotation or an initializer",
+        severity: DiagnosticSeverity.Error);
 }

@@ -1,0 +1,151 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax;
+
+public sealed partial class Parser
+{
+    private TypeSyntax ParseFullTypeSyntax()
+    {
+        var type = ParsePrimaryTypeSyntax();
+
+        // Handle qualified types (A.B.C)
+        while (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.Identifier)
+        {
+            var dot = Advance();
+            var rightName = Advance();
+            var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
+            var right = new SimpleTypeSyntax(rightName, typeArgs);
+            type = new QualifiedTypeSyntax(type, dot, right);
+        }
+
+        // Handle nullable types (T?)
+        if (Check(TokenKind.Question))
+        {
+            var questionToken = Advance();
+            type = new NullableTypeSyntax(type, questionToken);
+        }
+
+        return type;
+    }
+
+    private TypeSyntax ParsePrimaryTypeSyntax()
+    {
+        // Function type: (params) -> return OR receiver.(params) -> return
+        if (Check(TokenKind.OpenParen))
+        {
+            return ParseFunctionTypeSyntax(null);
+        }
+
+        // Simple type with optional type arguments
+        if (Check(TokenKind.Identifier))
+        {
+            var name = Advance();
+            var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
+            var simpleType = new SimpleTypeSyntax(name, typeArgs);
+
+            // Check for function type with receiver: Type.() -> Return
+            if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.OpenParen)
+            {
+                return ParseFunctionTypeSyntax(simpleType);
+            }
+
+            return simpleType;
+        }
+
+        ReportError($"Expected type, got {Current.Kind}");
+        return new ErrorTypeSyntax(Current.Span, $"Expected type, got {Current.Kind}", ImmutableArray<Token>.Empty);
+    }
+
+    private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType)
+    {
+        // Skip dot if receiver type
+        Token? receiverDot = null;
+        if (receiverType != null && Check(TokenKind.Dot))
+            receiverDot = Advance();
+
+        var openParen = Advance(); // (
+        var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
+
+        if (!Check(TokenKind.CloseParen))
+        {
+            paramTypes.Add(ParseFullTypeSyntax());
+            while (Check(TokenKind.Comma))
+            {
+                separators.Add(Advance());
+                paramTypes.Add(ParseFullTypeSyntax());
+            }
+        }
+
+        var closeParen = Expect(TokenKind.CloseParen);
+
+        // Expect ->
+        if (!CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        {
+            // It's a parenthesized type, not a function type
+            if (paramTypes.Count == 1 && receiverType == null)
+            {
+                return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
+            }
+            ReportError("Expected '->' for function type");
+            // Return error type
+            return new ErrorTypeSyntax(
+                TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
+                "Expected '->' for function type",
+                ImmutableArray<Token>.Empty);
+        }
+
+        var arrowMinus = Advance(); // -
+        Advance(); // >
+        // Use the minus token as the arrow representative (the span covers just '-' but that's acceptable)
+
+        var returnType = ParseFullTypeSyntax();
+        var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable());
+        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrowMinus, returnType);
+    }
+
+    private TypeArgumentList ParseTypeArgumentList()
+    {
+        var lessThan = Advance(); // <
+        var args = ParseSeparatedList(
+            ParseFullTypeSyntax,
+            TokenKind.Comma,
+            TokenKind.GreaterThan);
+        var greaterThan = Expect(TokenKind.GreaterThan);
+
+        return new TypeArgumentList(lessThan, args, greaterThan);
+    }
+
+    private TypeSyntax ParseTypeSyntax()
+    {
+        // Simple type parsing for now
+        if (Check(TokenKind.Identifier))
+        {
+            var name = Advance();
+            return new SimpleTypeSyntax(name, null);
+        }
+
+        ReportError($"Expected type, got {Current.Kind}");
+        return new ErrorTypeSyntax(Current.Span, $"Expected type, got {Current.Kind}", ImmutableArray<Token>.Empty);
+    }
+
+    private SeparatedList<TypeSyntax> ParseSeparatedTypeList()
+    {
+        var types = ImmutableArray.CreateBuilder<TypeSyntax>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
+
+        types.Add(ParseTypeSyntax());
+
+        while (Check(TokenKind.Comma))
+        {
+            separators.Add(Advance()); // ,
+            types.Add(ParseTypeSyntax());
+        }
+
+        return new SeparatedList<TypeSyntax>(types.ToImmutable(), separators.ToImmutable());
+    }
+}

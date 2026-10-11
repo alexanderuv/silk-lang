@@ -15,6 +15,14 @@ public static class BuiltInFunctions
         isBuiltIn: true);
 
     /// <summary>
+    /// The argument types accepted by <see cref="Print"/>. Print is overloaded
+    /// over these types (it maps to the matching Console.WriteLine overload);
+    /// its single declared parameter type is not used for checking.
+    /// </summary>
+    public static IReadOnlyList<TypeSymbol> PrintArgumentTypes { get; } =
+        new[] { TypeSymbol.Int, TypeSymbol.String, TypeSymbol.Bool };
+
+    /// <summary>
     /// Gets all built-in functions.
     /// </summary>
     public static IEnumerable<FunctionSymbol> GetAll()

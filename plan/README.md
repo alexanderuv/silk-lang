@@ -1,114 +1,74 @@
-# Silk Compiler Implementation Plan
+# Silk Roadmap
 
-This directory contains the comprehensive roadmap for building the Silk compiler, a Kotlin-like language for .NET.
+Silk is built in **verticals**. A vertical is one language capability taken through every compiler phase: lexer → parser → binder → emitter → a program that runs. It is done when an end-to-end test compiles and **executes** a Silk program that uses the feature and checks its output.
 
-## Overview
+Each vertical is a GitHub issue labelled [`vertical`](https://github.com/alexanderuv/silk-lang/issues?q=label%3Avertical). The issue holds the scope, a done-when program, known parser/grammar gaps, and links to the old milestone design notes. Dependencies are tracked as GitHub "blocked by" links. Track progress there; this file only indexes the verticals.
 
-- **Total Duration**: 40 weeks (20 milestones)
-- **Milestone Length**: 2 weeks each
-- **Target**: .NET 8.0+ with full ecosystem integration
+## Verticals
 
-## Milestones
+| # | Vertical | Issue | Depends on |
+|---|----------|-------|------------|
+| V1 | Core: primitives, operators, and functions | [#2](https://github.com/alexanderuv/silk-lang/issues/2) | none |
+| V2 | Control flow | [#3](https://github.com/alexanderuv/silk-lang/issues/3) | V1 |
+| V3 | Functions: labels, defaults, varargs, overloading | [#4](https://github.com/alexanderuv/silk-lang/issues/4) | V2 |
+| V4 | Consuming .NET: imports, BCL types, and members | [#5](https://github.com/alexanderuv/silk-lang/issues/5) | V3 |
+| V5 | Structs | [#6](https://github.com/alexanderuv/silk-lang/issues/6) | V4 |
+| V6 | Classes and properties | [#7](https://github.com/alexanderuv/silk-lang/issues/7) | V5 |
+| V7 | Inheritance and interfaces | [#8](https://github.com/alexanderuv/silk-lang/issues/8) | V6 |
+| V8 | Null safety | [#9](https://github.com/alexanderuv/silk-lang/issues/9) | V7 |
+| V9 | Error handling | [#10](https://github.com/alexanderuv/silk-lang/issues/10) | V4, V7 |
+| V10 | Generics | [#11](https://github.com/alexanderuv/silk-lang/issues/11) | V7 |
+| V11 | Lambdas and higher-order functions | [#12](https://github.com/alexanderuv/silk-lang/issues/12) | V10 |
+| V12 | Sealed types, enums, and objects | [#13](https://github.com/alexanderuv/silk-lang/issues/13) | V10 |
+| V13 | Extensions | [#14](https://github.com/alexanderuv/silk-lang/issues/14) | V10 |
+| V14 | Standard library | [#15](https://github.com/alexanderuv/silk-lang/issues/15) | V11, V13 |
+| V15 | Operators, subscripts, and destructuring | [#16](https://github.com/alexanderuv/silk-lang/issues/16) | V6 |
+| V16 | Delegation | [#17](https://github.com/alexanderuv/silk-lang/issues/17) | V11 |
+| V17 | Exposing Silk to .NET: public API, attributes, async | [#18](https://github.com/alexanderuv/silk-lang/issues/18) | V7, V11 |
+| V18 | Low-level value semantics: ref, local struct, stackalloc | [#19](https://github.com/alexanderuv/silk-lang/issues/19) | V5 |
+| V19 | Multi-file projects and build integration | [#20](https://github.com/alexanderuv/silk-lang/issues/20) | V4 |
+| V20 | Editor support (LSP) | [#21](https://github.com/alexanderuv/silk-lang/issues/21) | V19 |
 
-| # | Name | Weeks | Focus |
-|---|------|-------|-------|
-| **Phase 1: Foundation** |
-| [M1](milestones/m01-lexer.md) | Lexer | 1-2 | Tokenization, project setup |
-| [M2](milestones/m02-parser.md) | Parser | 3-4 | AST, expressions, declarations |
-| [M3](milestones/m03-minimal-e2e.md) | Minimal E2E | 5-6 | First working compiler |
-| **Phase 2: Type System** |
-| [M4](milestones/m04-type-system.md) | Type System | 7-8 | Primitives, type checking |
-| [M5](milestones/m05-classes.md) | Classes | 9-10 | OOP basics |
-| **Phase 3: Control Flow** |
-| [M6](milestones/m06-control-flow.md) | Control Flow | 11-12 | if/when/for/while |
-| **Phase 4: Functions** |
-| [M7](milestones/m07-functions.md) | Functions | 13-14 | Overloading, defaults, varargs |
-| **Phase 5: OOP Completion** |
-| [M8](milestones/m08-inheritance.md) | Inheritance | 15-16 | Inheritance, interfaces |
-| [M9](milestones/m09-null-safety.md) | Null Safety | 17-18 | Nullable types, smart casts |
-| [M10](milestones/m10-special-classes.md) | Special Classes | 19-20 | Data, sealed, objects |
-| **Phase 6: Extensions & Generics** |
-| [M11](milestones/m11-extensions.md) | Extensions | 21-22 | Extension functions/properties |
-| [M12](milestones/m12-generics.md) | Generics | 23-24 | Generic types, variance |
-| **Phase 7: Functional** |
-| [M13](milestones/m13-lambdas.md) | Lambdas | 25-26 | Lambdas, closures, HOFs |
-| [M14](milestones/m14-advanced-features.md) | Advanced | 27-28 | Inline, operators, destructuring |
-| **Phase 8: Delegation** |
-| [M15](milestones/m15-delegation.md) | Delegation | 29-30 | Interface/property delegation |
-| **Phase 9: Interop** |
-| [M16](milestones/m16-dotnet-interop.md) | .NET Interop | 31-32 | Full .NET integration |
-| **Phase 10: Library** |
-| [M17](milestones/m17-stdlib.md) | Stdlib | 33-34 | Standard library |
-| **Phase 11: Tooling** |
-| [M18](milestones/m18-diagnostics.md) | Diagnostics | 35-36 | Error messages, warnings |
-| [M19](milestones/m19-lsp.md) | LSP | 37-38 | IDE support, VS Code |
-| **Phase 12: Build** |
-| [M20](milestones/m20-build-system.md) | Build System | 39-40 | MSBuild, dotnet CLI |
+V15, V18 and V19 depend on less than their position suggests; pull them forward whenever they become useful.
 
-## Quick Links
+### Grammar decisions
 
-- [Full Roadmap](compiler-roadmap.md) - Detailed overview with architecture
-- [Constitution](../.specify/memory/constitution.md) - Language principles
+The parser and `grammar/silk.ebnf` disagree in five places. Each is assigned to the first vertical that needs it, and must be settled there:
 
-## Key Decisions
+| Decision | Vertical |
+|----------|----------|
+| Range precedence | V2 |
+| `?:` precedence | V8 |
+| Enum syntax | V12 |
+| Subscript return-type syntax | V15 |
+| `stackalloc` syntax | V18 |
 
-| Aspect | Choice | Rationale |
-|--------|--------|-----------|
-| Host Language | C# 12 | .NET ecosystem, performance |
-| IL Emission | System.Reflection.Metadata | Modern, no external deps |
-| Testing | xUnit | Standard .NET |
-| LSP | OmniSharp.Extensions | Mature library |
+## Current State (2026-10-10)
 
-## Getting Started
+- **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
+- **Binder and emitter:** the minimal subset only:
+  - Top-level functions with parameters, plus `let`/`var` locals.
+  - `Int`/`String`/`Bool` literals.
+  - Calls checked for argument count and types, and return paths checked.
+  - `Print`.
+- **Diagnostics:** report real `line:col` positions. Anything outside the subset is rejected with a "not yet supported" error instead of producing a broken assembly.
+- **Tests:** 838, all passing.
+- **Next:** V1. Operators and the remaining primitive types are the immediate gap; `Print(1 + 2)` does not compile yet.
 
-After M3, you'll have a working (minimal) compiler:
-
-```bash
-silkc hello.silk    # Compile
-dotnet hello.dll    # Run
-```
-
-After M20, full tooling:
-
-```bash
-dotnet new silk-console -n MyApp
-cd MyApp
-dotnet build
-dotnet run
-```
-
-## Dependencies
+## Architecture
 
 ```
-M1 → M2 → M3 (Foundation)
-           ↓
-     M4 → M5 (Types + Classes)
-           ↓
-          M6 (Control Flow)
-           ↓
-          M7 (Functions)
-           ↓
-     M8 → M9 → M10 (OOP)
-           ↓
-    M11 → M12 (Extensions + Generics)
-           ↓
-    M13 → M14 (Functional)
-           ↓
-         M15 (Delegation)
-           ↓
-         M16 (.NET Interop)
-           ↓
-         M17 (Stdlib)
-           ↓
-    M18 ──┬── M19 (Diagnostics + LSP)
-           └── M20 (Build System)
+.silk source
+  → Lexer      (src/Silk.Compiler/Lexer)       tokens, string interpolation, soft terminators
+  → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
+  → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
+  → Lowering   (planned)                       desugar when/for/extensions/closures
+  → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → .dll + runtimeconfig
 ```
 
-## Success Metrics
-
-| Metric | Target |
+| Aspect | Choice |
 |--------|--------|
-| Compilation Speed | 10,000 lines/sec |
-| Test Coverage | >90% |
-| Error Message Quality | 100% actionable |
-| IDE Response Time | <500ms |
+| Host language | C# 12 on .NET 10 |
+| IL emission | `System.Reflection.Metadata` (no external dependencies) |
+| Tests | xUnit: per-phase unit tests plus end-to-end tests that execute the output |
+| Language target | .NET 8+; .NET Standard 2.1 for libraries |
