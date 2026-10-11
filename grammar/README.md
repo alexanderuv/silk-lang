@@ -31,4 +31,4 @@ When modifying the language:
 
 1. Update `silk.ebnf` first
 2. Update the corresponding documentation chapters
-3. Update `docs/lang-spec/appendix-c-grammar-full.md` to stay in sync
+3. Update the grammar excerpt in `docs/lang-spec/02-grammar.md` to stay in sync

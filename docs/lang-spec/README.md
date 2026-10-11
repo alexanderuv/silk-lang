@@ -45,5 +45,6 @@ This specification describes Silk 1.0.
 
 ## Related Documents
 
-- [Project Constitution](../../.specify/memory/constitution.md) - Core principles and governance
-- [Implementation Roadmap](../../plan/) - Milestone-based development plan
+- [Authoritative Grammar](../../grammar/silk.ebnf) - The EBNF grammar the parser implements
+- [.NET Runtime Semantics](../dotnet-runtime-semantics.md) - How Silk constructs map onto the CLR
+- [Implementation Roadmap](../../plan/) - Current implementation state and vertical roadmap
