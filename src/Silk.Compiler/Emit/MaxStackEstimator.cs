@@ -23,6 +23,7 @@ internal static class MaxStackEstimator
         BoundExpressionStatement s => Depth(s.Expression),
         BoundVariableDeclaration s => s.Initializer is null ? 0 : Depth(s.Initializer),
         BoundReturnStatement s => s.Expression is null ? 0 : Depth(s.Expression),
+        BoundAssignmentStatement s => Depth(s.Value),
         BoundBlockStatement s => s.Statements.Select(Estimate).DefaultIfEmpty(0).Max(),
         _ => throw new InvalidOperationException($"Unknown bound statement '{statement.GetType().Name}'."),
     };
@@ -35,6 +36,8 @@ internal static class MaxStackEstimator
     {
         BoundLiteralExpression or BoundVariableExpression or BoundParameterExpression => 1,
         BoundUnaryExpression e => Depth(e.Operand) + HelperSlots,
+        // Loaded value, an optional duplicate, and the constant 1.
+        BoundIncrementExpression => 3,
         // The left value stays on the stack while the right operand is evaluated.
         BoundBinaryExpression e => Math.Max(Depth(e.Left), 1 + Depth(e.Right)) + HelperSlots,
         // Each argument is evaluated with the previous ones already on the stack.

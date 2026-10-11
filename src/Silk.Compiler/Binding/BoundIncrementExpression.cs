@@ -1,0 +1,40 @@
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// <c>++x</c>, <c>x++</c>, <c>--x</c> or <c>x--</c> on a <c>var</c> local. The
+/// variable keeps its type, wrapping around on overflow. As an expression, the
+/// prefix forms yield the new value and the postfix forms the old one.
+/// </summary>
+public sealed class BoundIncrementExpression : BoundExpression
+{
+    public BoundIncrementExpression(SyntaxNode syntax, VariableSymbol variable, BoundUnaryOperator op)
+    {
+        Syntax = syntax;
+        Variable = variable;
+        Operator = op;
+    }
+
+    public override SyntaxNode? Syntax { get; }
+
+    /// <summary>
+    /// Gets the variable being incremented or decremented.
+    /// </summary>
+    public VariableSymbol Variable { get; }
+
+    /// <summary>
+    /// Gets the resolved increment or decrement operator.
+    /// </summary>
+    public BoundUnaryOperator Operator { get; }
+
+    /// <summary>
+    /// Gets whether the expression yields the new value (prefix) rather than the old one.
+    /// </summary>
+    public bool IsPrefix => Operator.SyntaxKind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PrefixDecrement;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => Variable.Type;
+}

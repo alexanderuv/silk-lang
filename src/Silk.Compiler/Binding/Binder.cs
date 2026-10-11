@@ -279,6 +279,8 @@ public sealed class Binder
         {
             case ExpressionStatement { Expression: ReturnExpression returnExpr }:
                 return BindReturnStatement(returnExpr);
+            case ExpressionStatement { Expression: AssignmentExpression assignment }:
+                return BindAssignmentStatement(assignment);
             case ExpressionStatement exprStmt:
                 return BindExpressionStatement(exprStmt);
             case PropertyDeclaration propDecl:
@@ -416,6 +418,12 @@ public sealed class Binder
 
     private BoundExpression BindUnaryExpression(UnaryExpression syntax)
     {
+        if (syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement
+            or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement)
+        {
+            return BindIncrementExpression(syntax);
+        }
+
         if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus or UnaryOperatorKind.Not))
         {
             ReportUnsupported(syntax.Span, $"The '{OperatorTable.Spelling(syntax.Kind)}' operator");
@@ -441,23 +449,118 @@ public sealed class Binder
     {
         var left = BindExpression(syntax.Left);
         var right = BindExpression(syntax.Right);
+        var kind = syntax.Operator.Kind;
+        return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
+    }
 
+    /// <summary>
+    /// Resolves <paramref name="kind"/> for bound operands through the operator table.
+    /// Undefined combinations are reported at <paramref name="operatorSpan"/> using
+    /// <paramref name="spelling"/> (which differs for compound assignments, e.g. <c>+=</c>).
+    /// </summary>
+    private BoundExpression BindBinaryOperator(
+        SyntaxNode syntax,
+        BinaryOperatorKind kind,
+        Text.TextSpan operatorSpan,
+        string spelling,
+        BoundExpression left,
+        BoundExpression right)
+    {
         // Error operands were already reported; Unit operands are reported here.
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
         if (!CheckHasValue(left) | !CheckHasValue(right))
             return new BoundErrorExpression(syntax);
 
-        var kind = syntax.Operator.Kind;
         var op = OperatorTable.LookupBinary(kind, left.Type, right.Type);
         if (op == null)
         {
-            _diagnostics.Report(BindingDiagnostics.UndefinedBinaryOperator, syntax.Operator.Span,
-                BinaryOperatorTable.ByKind[kind].Spelling, left.Type.Name, right.Type.Name);
+            _diagnostics.Report(BindingDiagnostics.UndefinedBinaryOperator, operatorSpan,
+                spelling, left.Type.Name, right.Type.Name);
             return new BoundErrorExpression(syntax);
         }
 
         return new BoundBinaryExpression(syntax, left, op, right);
+    }
+
+    private BoundStatement BindAssignmentStatement(AssignmentExpression syntax)
+    {
+        var variable = BindAssignmentTarget(syntax.Target);
+        var value = BindExpression(syntax.Value);
+
+        if (syntax.Kind != AssignmentOperatorKind.Assign && variable != null)
+        {
+            // `x op= e` means `x = x op e`.
+            var operatorSpan = Text.TextSpan.FromBounds(syntax.OperatorTokens[0].Span.Start, syntax.OperatorTokens[^1].Span.End);
+            var spelling = BinaryOperatorTable.ByKind[CompoundOperator(syntax.Kind)].Spelling + "=";
+            value = BindBinaryOperator(syntax, CompoundOperator(syntax.Kind), operatorSpan, spelling,
+                new BoundVariableExpression(syntax.Target, variable), value);
+        }
+
+        if (variable == null)
+            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+
+        CheckConversion(value, variable.Type);
+        return new BoundAssignmentStatement(syntax, variable, value);
+    }
+
+    private static BinaryOperatorKind CompoundOperator(AssignmentOperatorKind kind) => kind switch
+    {
+        AssignmentOperatorKind.AddAssign => BinaryOperatorKind.Add,
+        AssignmentOperatorKind.SubtractAssign => BinaryOperatorKind.Subtract,
+        AssignmentOperatorKind.MultiplyAssign => BinaryOperatorKind.Multiply,
+        AssignmentOperatorKind.DivideAssign => BinaryOperatorKind.Divide,
+        AssignmentOperatorKind.ModuloAssign => BinaryOperatorKind.Modulo,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    /// <summary>
+    /// Resolves the target of an assignment or increment, which must be a
+    /// <c>var</c> local. Returns <see langword="null"/> after reporting otherwise.
+    /// </summary>
+    private VariableSymbol? BindAssignmentTarget(Expression target)
+    {
+        if (target is not IdentifierExpression identifier)
+        {
+            _diagnostics.Report(BindingDiagnostics.InvalidAssignmentTarget, target.Span);
+            return null;
+        }
+
+        switch (_scope.TryLookup(identifier.Name, out var symbol) ? symbol : null)
+        {
+            case VariableSymbol { IsMutable: true } variable:
+                return variable;
+            case VariableSymbol variable:
+                _diagnostics.Report(BindingDiagnostics.CannotAssignToLet, target.Span, variable.Name);
+                return null;
+            case ParameterSymbol parameter:
+                _diagnostics.Report(BindingDiagnostics.CannotAssignToParameter, target.Span, parameter.Name);
+                return null;
+            case null:
+                _diagnostics.Report(BindingDiagnostics.UndefinedIdentifier, target.Span, identifier.Name);
+                return null;
+            default:
+                _diagnostics.Report(BindingDiagnostics.InvalidAssignmentTarget, target.Span);
+                return null;
+        }
+    }
+
+    private BoundExpression BindIncrementExpression(UnaryExpression syntax)
+    {
+        var variable = BindAssignmentTarget(syntax.Operand);
+        if (variable == null || variable.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(syntax);
+
+        var op = OperatorTable.LookupUnary(syntax.Kind, variable.Type);
+        if (op == null)
+        {
+            var operatorSpan = Text.TextSpan.FromBounds(syntax.OperatorTokens[0].Span.Start, syntax.OperatorTokens[^1].Span.End);
+            _diagnostics.Report(BindingDiagnostics.UndefinedUnaryOperator, operatorSpan,
+                OperatorTable.Spelling(syntax.Kind), variable.Type.Name);
+            return new BoundErrorExpression(syntax);
+        }
+
+        return new BoundIncrementExpression(syntax, variable, op);
     }
 
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax)

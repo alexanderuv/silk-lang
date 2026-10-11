@@ -109,6 +109,16 @@ public static class OperatorTable
 
         Add(UnaryOperatorKind.Not, BoundUnaryOperatorKind.LogicalNegation, TypeSymbol.Bool, TypeSymbol.Bool);
 
+        // ++ and -- keep the variable's type, including narrow integers, and wrap
+        // around: whether an increment overflows can't be known at compile time.
+        foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.IsNumeric))
+        {
+            Add(UnaryOperatorKind.PrefixIncrement, BoundUnaryOperatorKind.Increment, type, type);
+            Add(UnaryOperatorKind.PostfixIncrement, BoundUnaryOperatorKind.Increment, type, type);
+            Add(UnaryOperatorKind.PrefixDecrement, BoundUnaryOperatorKind.Decrement, type, type);
+            Add(UnaryOperatorKind.PostfixDecrement, BoundUnaryOperatorKind.Decrement, type, type);
+        }
+
         return table;
     }
 }

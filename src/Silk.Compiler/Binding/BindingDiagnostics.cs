@@ -132,4 +132,22 @@ public static class BindingDiagnostics
         title: "Undefined unary operator",
         messageFormat: "Operator '{0}' cannot be applied to an operand of type '{1}'",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor CannotAssignToLet = new(
+        id: "SILK0022",
+        title: "Cannot assign to a 'let' local",
+        messageFormat: "Cannot assign to '{0}' because it is declared with 'let'; declare it with 'var' to allow changes",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor CannotAssignToParameter = new(
+        id: "SILK0023",
+        title: "Cannot assign to a parameter",
+        messageFormat: "Cannot assign to parameter '{0}'; parameters are read-only",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor InvalidAssignmentTarget = new(
+        id: "SILK0024",
+        title: "Invalid assignment target",
+        messageFormat: "Only a 'var' local variable can be assigned, incremented or decremented",
+        severity: DiagnosticSeverity.Error);
 }

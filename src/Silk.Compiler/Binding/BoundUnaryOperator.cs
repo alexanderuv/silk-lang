@@ -16,6 +16,12 @@ public enum BoundUnaryOperatorKind
 
     /// <summary>Logical <c>!</c>.</summary>
     LogicalNegation,
+
+    /// <summary><c>++</c> on a variable (see <see cref="BoundIncrementExpression"/>).</summary>
+    Increment,
+
+    /// <summary><c>--</c> on a variable (see <see cref="BoundIncrementExpression"/>).</summary>
+    Decrement,
 }
 
 /// <summary>

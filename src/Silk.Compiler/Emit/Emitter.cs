@@ -309,10 +309,17 @@ public sealed class Emitter
     {
         switch (statement)
         {
+            case BoundExpressionStatement { Expression: BoundIncrementExpression increment }:
+                EmitIncrement(increment, valueUsed: false);
+                break;
             case BoundExpressionStatement exprStmt:
                 EmitExpression(exprStmt.Expression);
                 if (exprStmt.Expression.Type != TypeSymbol.Unit)
                     _il.OpCode(ILOpCode.Pop);
+                break;
+            case BoundAssignmentStatement assignment:
+                EmitExpression(assignment.Value);
+                _il.StoreLocal(assignment.Variable.LocalIndex);
                 break;
             case BoundVariableDeclaration varDecl:
                 if (varDecl.Initializer != null)
@@ -355,6 +362,9 @@ public sealed class Emitter
             case BoundBinaryExpression binary:
                 EmitBinary(binary);
                 break;
+            case BoundIncrementExpression increment:
+                EmitIncrement(increment, valueUsed: true);
+                break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
                 // emitter when binding reported errors.
@@ -380,6 +390,68 @@ public sealed class Emitter
             default:
                 throw new InvalidOperationException($"Unknown unary operator '{unary.Operator.Kind}'.");
         }
+    }
+
+    /// <summary>
+    /// Emits <c>++</c>/<c>--</c> on a local. When the value is used, the old value
+    /// (postfix) or the new value (prefix) is left on the stack.
+    /// </summary>
+    private void EmitIncrement(BoundIncrementExpression increment, bool valueUsed)
+    {
+        var type = increment.Variable.Type;
+
+        _il.LoadLocal(increment.Variable.LocalIndex);
+        if (valueUsed && !increment.IsPrefix)
+            _il.OpCode(ILOpCode.Dup);
+
+        EmitOne(type);
+        _il.OpCode(increment.Operator.Kind == BoundUnaryOperatorKind.Increment ? ILOpCode.Add : ILOpCode.Sub);
+        EmitWrapToType(type);
+
+        if (valueUsed && increment.IsPrefix)
+            _il.OpCode(ILOpCode.Dup);
+        _il.StoreLocal(increment.Variable.LocalIndex);
+    }
+
+    /// <summary>
+    /// Pushes the value 1 in the stack representation of numeric type <paramref name="type"/>.
+    /// </summary>
+    private void EmitOne(TypeSymbol type)
+    {
+        switch (type.NumericKind, type.BitWidth)
+        {
+            case (NumericKind.FloatingPoint, 32):
+                _il.LoadConstantR4(1);
+                break;
+            case (NumericKind.FloatingPoint, _):
+                _il.LoadConstantR8(1);
+                break;
+            case (_, 64):
+                _il.LoadConstantI8(1);
+                break;
+            default:
+                _il.LoadConstantI4(1);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Truncates the 32-bit result of arithmetic on an 8- or 16-bit integer back
+    /// to that type, so the value wraps around like the type itself.
+    /// </summary>
+    private void EmitWrapToType(TypeSymbol type)
+    {
+        if (!type.IsNarrowInteger)
+            return;
+
+        var signed = type.NumericKind == NumericKind.SignedInteger;
+        _il.OpCode((type.BitWidth, signed) switch
+        {
+            (8, true) => ILOpCode.Conv_i1,
+            (8, false) => ILOpCode.Conv_u1,
+            (16, true) => ILOpCode.Conv_i2,
+            _ => ILOpCode.Conv_u2,
+        });
     }
 
     private void EmitBinary(BoundBinaryExpression binary)
