@@ -250,7 +250,7 @@ public sealed class Emitter
         // Encode method body
         var bodyOffset = _methodBodyStream.AddMethodBody(
             _il,
-            maxStack: 8,
+            maxStack: MaxStackEstimator.Estimate(function.Body),
             localVariablesSignature: localsSignature,
             attributes: MethodBodyAttributes.InitLocals);
 
@@ -349,12 +349,52 @@ public sealed class Emitter
             case BoundCallExpression call:
                 EmitCall(call);
                 break;
+            case BoundUnaryExpression unary:
+                EmitUnary(unary);
+                break;
+            case BoundBinaryExpression binary:
+                EmitBinary(binary);
+                break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
                 // emitter when binding reported errors.
                 throw new InvalidOperationException(
                     $"Cannot emit bound expression of kind '{expression.GetType().Name}'.");
         }
+    }
+
+    private void EmitUnary(BoundUnaryExpression unary)
+    {
+        EmitExpression(unary.Operand);
+
+        switch (unary.Operator.Kind)
+        {
+            case BoundUnaryOperatorKind.Identity:
+                break;
+            case BoundUnaryOperatorKind.Negation:
+                _il.OpCode(ILOpCode.Neg);
+                break;
+            default:
+                throw new InvalidOperationException($"Unknown unary operator '{unary.Operator.Kind}'.");
+        }
+    }
+
+    private void EmitBinary(BoundBinaryExpression binary)
+    {
+        EmitExpression(binary.Left);
+        EmitExpression(binary.Right);
+
+        // Arithmetic is unchecked: integer overflow wraps around.
+        var opCode = binary.Operator.Kind switch
+        {
+            BoundBinaryOperatorKind.Addition => ILOpCode.Add,
+            BoundBinaryOperatorKind.Subtraction => ILOpCode.Sub,
+            BoundBinaryOperatorKind.Multiplication => ILOpCode.Mul,
+            BoundBinaryOperatorKind.Division => ILOpCode.Div,
+            BoundBinaryOperatorKind.Remainder => ILOpCode.Rem,
+            _ => throw new InvalidOperationException($"Unknown binary operator '{binary.Operator.Kind}'."),
+        };
+        _il.OpCode(opCode);
     }
 
     private void EmitLiteral(BoundLiteralExpression literal)

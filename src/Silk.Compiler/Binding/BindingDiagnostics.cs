@@ -120,4 +120,16 @@ public static class BindingDiagnostics
         title: "Main has an invalid return type",
         messageFormat: "The entry point 'Main' must return 'Unit' or 'Int', not '{0}'",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UndefinedBinaryOperator = new(
+        id: "SILK0020",
+        title: "Undefined binary operator",
+        messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UndefinedUnaryOperator = new(
+        id: "SILK0021",
+        title: "Undefined unary operator",
+        messageFormat: "Operator '{0}' cannot be applied to an operand of type '{1}'",
+        severity: DiagnosticSeverity.Error);
 }

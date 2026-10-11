@@ -17,35 +17,39 @@ public sealed class TypeSymbol : Symbol
     /// <summary>
     /// The 32-bit integer type.
     /// </summary>
-    public static readonly TypeSymbol Int = new("Int", typeof(int), PrimitiveTypeCode.Int32, ToStringConversion.InvariantCulture);
+    public static readonly TypeSymbol Int = new("Int", typeof(int), PrimitiveTypeCode.Int32, ToStringConversion.InvariantCulture, NumericKind.SignedInteger, bitWidth: 32);
 
     /// <summary>
     /// The string type.
     /// </summary>
-    public static readonly TypeSymbol String = new("String", typeof(string), PrimitiveTypeCode.String, ToStringConversion.Identity);
+    public static readonly TypeSymbol String = new("String", typeof(string), PrimitiveTypeCode.String, ToStringConversion.Identity, NumericKind.None, bitWidth: 0);
 
     /// <summary>
     /// The boolean type.
     /// </summary>
-    public static readonly TypeSymbol Bool = new("Bool", typeof(bool), PrimitiveTypeCode.Boolean, ToStringConversion.BoolKeyword);
+    public static readonly TypeSymbol Bool = new("Bool", typeof(bool), PrimitiveTypeCode.Boolean, ToStringConversion.BoolKeyword, NumericKind.None, bitWidth: 0);
 
     /// <summary>
     /// The unit type (void).
     /// </summary>
-    public static readonly TypeSymbol Unit = new("Unit", typeof(void), signatureCode: null, ToStringConversion.None);
+    public static readonly TypeSymbol Unit = new("Unit", typeof(void), signatureCode: null, ToStringConversion.None, NumericKind.None, bitWidth: 0);
 
     /// <summary>
     /// The error type used for error recovery during binding.
     /// </summary>
-    public static readonly TypeSymbol Error = new("?", clrType: null, signatureCode: null, ToStringConversion.None);
+    public static readonly TypeSymbol Error = new("?", clrType: null, signatureCode: null, ToStringConversion.None, NumericKind.None, bitWidth: 0);
 
     private TypeSymbol(
         string name,
         Type? clrType,
         PrimitiveTypeCode? signatureCode,
         ToStringConversion toStringConversion,
+        NumericKind numericKind,
+        int bitWidth,
         params string[] aliases)
     {
+        NumericKind = numericKind;
+        BitWidth = bitWidth;
         Name = name;
         ClrType = clrType;
         SignatureCode = signatureCode;
@@ -82,6 +86,32 @@ public sealed class TypeSymbol : Symbol
     /// Gets how a value of this type converts to a <c>String</c>.
     /// </summary>
     public ToStringConversion ToStringConversion { get; }
+
+    /// <summary>
+    /// Gets whether this is a signed integer, unsigned integer or floating-point type.
+    /// </summary>
+    public NumericKind NumericKind { get; }
+
+    /// <summary>
+    /// Gets the size of a numeric type in bits (0 for non-numeric types).
+    /// </summary>
+    public int BitWidth { get; }
+
+    /// <summary>
+    /// Gets whether this is a numeric type.
+    /// </summary>
+    public bool IsNumeric => NumericKind != NumericKind.None;
+
+    /// <summary>
+    /// Gets whether this is a signed or unsigned integer type.
+    /// </summary>
+    public bool IsInteger => NumericKind is NumericKind.SignedInteger or NumericKind.UnsignedInteger;
+
+    /// <summary>
+    /// Gets whether this is an 8- or 16-bit integer type. Arithmetic promotes
+    /// these to <c>Int</c>, as in Kotlin and C#.
+    /// </summary>
+    public bool IsNarrowInteger => IsInteger && BitWidth < 32;
 
     /// <summary>
     /// Gets whether expressions of this type produce a value (every type except

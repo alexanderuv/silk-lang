@@ -189,6 +189,22 @@ let str = value as? String      // Returns null if not String
 | `a + b` | Addition | `operator func +(other: T): R` |
 | `a - b` | Subtraction | `operator func -(other: T): R` |
 
+#### Arithmetic Semantics
+
+Both operands of an arithmetic operator must have the same numeric type, after the conversions in [3.3](03-types.md#33-type-compatibility). An operator applied to operand types it is not defined for is a compile-time error.
+
+> **Rule 5.5.1:** Integer arithmetic is unchecked: a result that does not fit its type wraps around (two's complement), as in Kotlin and C#. `2147483647 + 1` is `-2147483648`.
+
+> **Rule 5.5.2:** Integer division truncates toward zero, and dividing by zero throws `System.DivideByZeroException` at run time.
+
+> **Rule 5.5.3:** `%` is the remainder of truncating division, so its result has the sign of the left operand: `-5 % 3` is `-2`.
+
+```silk
+Print(7 / 2)      // 3
+Print(-7 / 2)     // -3
+Print(-5 % 3)     // -2
+```
+
 ### Range Operators (Precedence 9)
 
 | Operator | Name | Description |

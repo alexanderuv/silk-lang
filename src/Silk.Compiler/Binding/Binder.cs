@@ -366,6 +366,9 @@ public sealed class Binder
             LiteralExpression literal => BindLiteralExpression(literal),
             IdentifierExpression identifier => BindIdentifierExpression(identifier),
             CallExpression call => BindCallExpression(call),
+            ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression),
+            UnaryExpression unary => BindUnaryExpression(unary),
+            BinaryExpression binary => BindBinaryExpression(binary),
             _ => BindUnsupportedExpression(syntax)
         };
     }
@@ -409,6 +412,52 @@ public sealed class Binder
                 ReportUnsupported(syntax.Span, $"Literal of kind '{syntax.Kind}'");
                 return new BoundErrorExpression(syntax);
         }
+    }
+
+    private BoundExpression BindUnaryExpression(UnaryExpression syntax)
+    {
+        if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus))
+        {
+            ReportUnsupported(syntax.Span, $"The '{OperatorTable.Spelling(syntax.Kind)}' operator");
+            return new BoundErrorExpression(syntax);
+        }
+
+        var operand = BindExpression(syntax.Operand);
+        if (operand.Type == TypeSymbol.Error || !CheckHasValue(operand))
+            return new BoundErrorExpression(syntax);
+
+        var op = OperatorTable.LookupUnary(syntax.Kind, operand.Type);
+        if (op == null)
+        {
+            _diagnostics.Report(BindingDiagnostics.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
+                OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
+            return new BoundErrorExpression(syntax);
+        }
+
+        return new BoundUnaryExpression(syntax, op, operand);
+    }
+
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax)
+    {
+        var left = BindExpression(syntax.Left);
+        var right = BindExpression(syntax.Right);
+
+        // Error operands were already reported; Unit operands are reported here.
+        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(syntax);
+        if (!CheckHasValue(left) | !CheckHasValue(right))
+            return new BoundErrorExpression(syntax);
+
+        var kind = syntax.Operator.Kind;
+        var op = OperatorTable.LookupBinary(kind, left.Type, right.Type);
+        if (op == null)
+        {
+            _diagnostics.Report(BindingDiagnostics.UndefinedBinaryOperator, syntax.Operator.Span,
+                BinaryOperatorTable.ByKind[kind].Spelling, left.Type.Name, right.Type.Name);
+            return new BoundErrorExpression(syntax);
+        }
+
+        return new BoundBinaryExpression(syntax, left, op, right);
     }
 
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax)
