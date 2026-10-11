@@ -19,7 +19,7 @@ public sealed partial class Binder
     /// <param name="syntax">The <c>when</c>.</param>
     /// <param name="isUsedAsValue">
     /// Whether the value is used: then the bodies must unify, and <c>else</c> is required
-    /// unless the bodies have no value.
+    /// unless the entries cover every value of a <c>Bool</c> subject.
     /// </param>
     private BoundExpression BindWhen(WhenExpression syntax, bool isUsedAsValue)
     {
@@ -49,7 +49,7 @@ public sealed partial class Binder
         foreach (var entry in entries)
         {
             var condition = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools);
-            var body = isUsedAsValue ? BindValueBranch(entry.Body) : BindStatementBody(entry.Body);
+            var body = isUsedAsValue ? BindValueBranch(entry.Body) : BindStatementBranch(entry.Body);
             if (condition == null)
             {
                 elseBody = body;
@@ -78,13 +78,9 @@ public sealed partial class Binder
         }
         else if (elseBody == null)
         {
-            if (bodies.Any(b => b.Type.HasValue))
-            {
-                _diagnostics.Report(BindingDiagnostics.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
-                return new BoundErrorExpression(syntax);
-            }
-
-            chain = BuildIfChain(syntax, tests, bodies, null, TypeSymbol.Unit);
+            // Only an exhaustive Bool subject can do without else (rule 5.10).
+            _diagnostics.Report(BindingDiagnostics.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
+            return new BoundErrorExpression(syntax);
         }
         else
         {
@@ -99,17 +95,6 @@ public sealed partial class Binder
             ? chain
             : new BoundBlockExpression(syntax, new[] { subjectDeclaration }, chain);
     }
-
-    /// <summary>
-    /// Binds a body whose value is not used: a block, or an expression statement.
-    /// </summary>
-    private BoundBlockExpression BindStatementBody(SyntaxNode body) => body switch
-    {
-        Block block => BindStatementBranch(block),
-        Expression expression => new BoundBlockExpression(expression,
-            new[] { new BoundExpressionStatement(expression, BindStatementExpression(expression)) }, value: null),
-        _ => throw new InvalidOperationException($"Unexpected 'when' body '{body.GetType().Name}'."),
-    };
 
     /// <summary>
     /// Binds the conditions of an entry, joined with <c>||</c> so that they are tested
@@ -166,11 +151,7 @@ public sealed partial class Binder
                 return BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
 
             case InWhenCondition e:
-                var iterable = e.Range;
-                while (iterable is ParenthesizedExpression parenthesized)
-                    iterable = parenthesized.Expression;
-
-                if (iterable is RangeExpression range)
+                if (WithoutParentheses(e.Range) is RangeExpression range)
                     return BindRangeTest(e, subject, range);
 
                 ReportUnsupported(e.Range.Span, "An 'in' condition over anything but a range");

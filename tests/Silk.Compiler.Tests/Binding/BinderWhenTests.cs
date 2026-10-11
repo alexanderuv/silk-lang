@@ -140,6 +140,17 @@ public class BinderWhenTests
     }
 
     [Fact]
+    public void WhenExpressionWithoutElse_IsAnErrorEvenWithUnitBodies()
+    {
+        AssertSingleError("""
+            func Log(x: Int) = when {
+                x > 0 -> Print(x)
+            }
+            func Main() { }
+            """, BindingDiagnostics.WhenExpressionMissingElse, 1, 20);
+    }
+
+    [Fact]
     public void IncompatibleBodies_AreAnError()
     {
         var d = AssertSingleError("""

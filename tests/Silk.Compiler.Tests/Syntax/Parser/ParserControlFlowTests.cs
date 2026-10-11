@@ -412,6 +412,38 @@ public class ParserControlFlowTests
     }
 
     [Fact]
+    public void Parse_WhenBody_IsAFullExpression()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> b > c && d; else -> x ?: y }"));
+        Assert.IsType<BinaryExpression>(when.Entries[0].Body);
+        Assert.IsType<BinaryExpression>(when.Entries[1].Body);
+    }
+
+    [Fact]
+    public void Parse_WhenBody_MayBeAnAssignment()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> x = 1; else -> x += 2 }"));
+        Assert.IsType<AssignmentExpression>(Assert.IsType<ExpressionStatement>(when.Entries[0].Body).Expression);
+        Assert.IsType<AssignmentExpression>(Assert.IsType<ExpressionStatement>(when.Entries[1].Body).Expression);
+    }
+
+    [Fact]
+    public void Parse_WhenBody_StopsAtAnInConditionOnTheNextLine()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("""
+            when x {
+                1 -> a + b
+                in 2...3 -> c
+                !in 4...5 -> d
+            }
+            """));
+        Assert.Equal(3, when.Entries.Length);
+        Assert.IsType<BinaryExpression>(when.Entries[0].Body);
+        Assert.IsType<InWhenCondition>(when.Entries[1].Conditions[0]);
+        Assert.IsType<InWhenCondition>(when.Entries[2].Conditions[0]);
+    }
+
+    [Fact]
     public void Parse_ReturnWithLabel()
     {
         var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer"));

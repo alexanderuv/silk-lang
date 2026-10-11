@@ -13,16 +13,15 @@ namespace Silk.Compiler.Binding;
 /// <item>assigning a <c>let</c> that may already have been assigned (rule 6.2);</item>
 /// <item>unreachable statements, as a warning (rule 6.28).</item>
 /// </list>
-/// A loop can be left through its condition or a <c>break</c>, and its head is
-/// reached from its entry, the end of its body, or a <c>continue</c>.
-/// and tells the binder whether the end of the body is reachable, which decides
+/// It also tells the binder whether the end of the body is reachable, which decides
 /// whether a non-<c>Unit</c> function is missing a return.
 /// </summary>
 /// <remarks>
 /// The analysis walks the structured bound tree with an abstract <see cref="State"/>.
-/// Branches split the state and join it again afterwards; a loop is walked
-/// repeatedly, without reporting, until the state at its head stops changing, and
-/// then once more to report.
+/// Branches split the state and join it again afterwards. A loop can be left through
+/// its condition or a <c>break</c>, and its head is reached from its entry, the end of
+/// its body, or a <c>continue</c>; it is walked repeatedly, without reporting, until
+/// the state at its head stops changing, and then once more to report.
 /// </remarks>
 internal sealed class FlowAnalysis
 {

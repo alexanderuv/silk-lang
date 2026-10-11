@@ -527,9 +527,7 @@ public sealed class Emitter
 
         _il.LoadLocal(loop.Variable.LocalIndex);
         _il.LoadLocal(end);
-        _il.Branch(loop.IsInclusive
-            ? (unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt)
-            : (unsigned ? ILOpCode.Bge_un : ILOpCode.Bge), exit);
+        BranchIfPastEnd(loop.IsInclusive, unsigned, exit);
 
         MarkLabel(top);
         EmitBlockStatement(loop.Body);
@@ -581,9 +579,7 @@ public sealed class Emitter
         _il.Branch(unsigned ? ILOpCode.Blt_un : ILOpCode.Blt, outside);
         _il.LoadLocal(value);
         _il.LoadLocal(upper);
-        _il.Branch(test.IsInclusive
-            ? (unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt)
-            : (unsigned ? ILOpCode.Bge_un : ILOpCode.Bge), outside);
+        BranchIfPastEnd(test.IsInclusive, unsigned, outside);
 
         _il.LoadConstantI4(test.IsNegated ? 0 : 1);
         _il.Branch(ILOpCode.Br, end);
@@ -591,6 +587,16 @@ public sealed class Emitter
         _il.LoadConstantI4(test.IsNegated ? 1 : 0);
         MarkLabel(end);
     }
+
+    /// <summary>
+    /// Compares a value with a range's end, both on the stack, and branches to
+    /// <paramref name="target"/> if the value is past the range: greater than an
+    /// inclusive end, or at least an exclusive one.
+    /// </summary>
+    private void BranchIfPastEnd(bool isInclusive, bool unsigned, LabelHandle target)
+        => _il.Branch(isInclusive
+            ? (unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt)
+            : (unsigned ? ILOpCode.Bge_un : ILOpCode.Bge), target);
 
     private void EmitStepLoopVariable(VariableSymbol variable)
     {

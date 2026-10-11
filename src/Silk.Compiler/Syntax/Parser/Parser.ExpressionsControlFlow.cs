@@ -134,13 +134,21 @@ public sealed partial class Parser
         return new ExpressionWhenCondition(expression);
     }
 
+    /// <summary>
+    /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
+    /// An expression body is returned as the expression itself. The body ends at the
+    /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
+    /// next line is not taken for a containment test.
+    /// </summary>
     private SyntaxNode ParseWhenBody()
     {
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
-        // Parse at precedence above Containment (80) to avoid consuming 'in' that starts the next when entry.
-        // This means 'x in list' as a when body must be wrapped in braces: { x in list }
-        return ParseExpressionCore((int)Precedence.Containment + 1, ExpressionContext.Default);
+
+        var statement = ParseStatement()!;
+        return statement is ExpressionStatement { Expression: not AssignmentExpression } expressionStatement
+            ? expressionStatement.Expression
+            : statement;
     }
 
     private TryExpression ParseTryExpression()

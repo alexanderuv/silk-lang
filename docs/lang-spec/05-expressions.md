@@ -390,7 +390,7 @@ when {
 
 > **Rule 5.10.2:** `else` must be the last entry, so there is at most one.
 
-> **Rule 5.10.3:** Without a subject, each condition is a `Bool` expression, and `in`/`is` conditions are errors. Such a `when` can never be proven exhaustive, so as an expression it needs `else`, unless its bodies produce no value (`func Log(x: Int) = when { x > 0 -> Print(x) }`).
+> **Rule 5.10.3:** Without a subject, each condition is a `Bool` expression, and `in`/`is` conditions are errors. Such a `when` can never be proven exhaustive, so as an expression it always needs `else`. (Write a `Unit` function that may do nothing with a block body and a `when` statement.)
 
 > **Rule 5.10.4:** An entry's body is an expression or a block. As an expression, the bodies unify like the branches of an `if` expression (rule 5.9.2), including bodies of type `Nothing`.
 

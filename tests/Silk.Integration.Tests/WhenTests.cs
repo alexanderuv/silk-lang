@@ -310,6 +310,40 @@ public class WhenTests
     }
 
     [Fact]
+    public void BodiesMayBeComparisonsAndAssignments()
+    {
+        AssertRuns("""
+            func Main() {
+                var hits = 0
+                for i in 1...4 {
+                    let big = when { i == 2 -> i > 1; else -> i >= 3 && i != 4 }
+                    when big {
+                        true -> hits += 10
+                        false -> hits = hits + 1
+                    }
+                }
+                Print(hits)
+            }
+            """, "22\n");
+    }
+
+    [Fact]
+    public void AssignmentBody_InAnExhaustiveWhen_AssignsDefinitely()
+    {
+        AssertRuns("""
+            func Main() {
+                let flag = false
+                let label: String
+                when flag {
+                    true -> label = "on"
+                    false -> label = "off"
+                }
+                Print(label)
+            }
+            """, "off\n");
+    }
+
+    [Fact]
     public void LongValue_WidensAnIntSubject()
     {
         AssertRuns("""

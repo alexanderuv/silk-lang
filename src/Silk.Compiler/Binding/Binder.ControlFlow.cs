@@ -29,7 +29,7 @@ public sealed partial class Binder
     private BoundIfExpression BindIfStatement(IfExpression syntax)
     {
         var condition = BindCondition(syntax.Condition);
-        var then = BindStatementBranch((Block)syntax.ThenBranch);
+        var then = BindStatementBranch(syntax.ThenBranch);
         BoundExpression? @else = syntax.ElseBranch switch
         {
             IfExpression elseIf => BindIfStatement(elseIf),
@@ -70,13 +70,14 @@ public sealed partial class Binder
 
     /// <summary>
     /// Binds a branch whose value is used: a block, whose value is its trailing
-    /// expression, or the nested <c>if</c> of an <c>else if</c>.
+    /// expression, an expression (the nested <c>if</c> of an <c>else if</c>, or a
+    /// <c>when</c> body), or a statement such as an assignment, which has no value.
     /// </summary>
     private BoundExpression BindValueBranch(SyntaxNode syntax) => syntax switch
     {
         Block block => InNewScope(() => BindValueBlock(block)),
-        Expression expression => BindExpression(expression),
-        _ => throw new InvalidOperationException($"Unexpected branch '{syntax.GetType().Name}'."),
+        Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => BindExpression(expression),
+        _ => BindStatementBranch(syntax),
     };
 
     /// <summary>
@@ -152,10 +153,16 @@ public sealed partial class Binder
             || expression is BoundBlockExpression { Value: { } value } && IsAdaptableLiteral(value);
 
     /// <summary>
-    /// Binds a branch whose value is not used, in its own scope.
+    /// Binds a branch whose value is not used, in its own scope: a block, or a
+    /// single statement or expression.
     /// </summary>
-    private BoundBlockExpression BindStatementBranch(Block block)
-        => new(block, InNewScope(() => BindStatements(block)), value: null);
+    private BoundBlockExpression BindStatementBranch(SyntaxNode syntax) => syntax switch
+    {
+        Block block => new(block, InNewScope(() => BindStatements(block)), value: null),
+        Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => new(expression,
+            InNewScope(() => new[] { new BoundExpressionStatement(expression, BindStatementExpression(expression)) }), value: null),
+        _ => new(syntax, InNewScope(() => new[] { BindStatement(syntax) }), value: null),
+    };
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax)
     {
@@ -171,11 +178,26 @@ public sealed partial class Binder
     /// </summary>
     private LoopTarget DeclareLoop(Token? label)
     {
-        var name = label?.Value as string;
-        if (name != null && _loops.Any(loop => loop.Name == name))
-            _diagnostics.Report(BindingDiagnostics.DuplicateLoopLabel, label!.Value.Span, name);
+        if (label is not { } labelToken)
+            return new LoopTarget(null);
+
+        var name = LabelName(labelToken);
+        if (_loops.Any(loop => loop.Name == name))
+            _diagnostics.Report(BindingDiagnostics.DuplicateLoopLabel, labelToken.Span, name);
 
         return new LoopTarget(name);
+    }
+
+    private static string LabelName(Token label) => label.Value as string ?? "";
+
+    /// <summary>
+    /// Gets <paramref name="expression"/> without the parentheses around it.
+    /// </summary>
+    private static Expression WithoutParentheses(Expression expression)
+    {
+        while (expression is ParenthesizedExpression parenthesized)
+            expression = parenthesized.Expression;
+        return expression;
     }
 
     /// <summary>
@@ -218,13 +240,13 @@ public sealed partial class Binder
             return null;
         }
 
-        if (label == null)
+        if (label is not { } labelToken)
             return _loops[^1];
 
-        var name = label.Value.Value as string;
+        var name = LabelName(labelToken);
         var target = _loops.LastOrDefault(loop => loop.Name == name);
         if (target == null)
-            _diagnostics.Report(BindingDiagnostics.UnknownLoopLabel, label.Value.Span, name ?? "");
+            _diagnostics.Report(BindingDiagnostics.UnknownLoopLabel, labelToken.Span, name);
         return target;
     }
 
@@ -243,11 +265,7 @@ public sealed partial class Binder
         if (syntax.BindingKeyword is { Kind: TokenKind.VarKeyword } varKeyword)
             _diagnostics.Report(BindingDiagnostics.LoopVariableIsImmutable, varKeyword.Span, name);
 
-        var iterable = syntax.Iterable;
-        while (iterable is ParenthesizedExpression parenthesized)
-            iterable = parenthesized.Expression;
-
-        if (iterable is not RangeExpression range)
+        if (WithoutParentheses(syntax.Iterable) is not RangeExpression range)
         {
             ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));

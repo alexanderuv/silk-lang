@@ -94,6 +94,85 @@ public class EmitterControlFlowTests
         Assert.Equal(new[] { "ldc.i4.1", "ret", "ldc.i4.1", "brtrue label", "ldnull", "throw" }, il);
     }
 
+    [Fact]
+    public void InclusiveFor_TestsTheEndBeforeStepping()
+    {
+        // Locals: 0 = i, 1 = the end. Body: Print(i).
+        Assert.Equal(new[]
+        {
+            "ldc.i4.1", "stloc.0", "ldc.i4.3", "stloc.1",
+            "ldloc.0", "ldloc.1", "bgt label",
+            "ldloc.0", "print",
+            "ldloc.0", "ldloc.1", "beq label",
+            "ldloc.0", "ldc.i4.1", "add", "stloc.0", "br label",
+        }, Strip(ILReader.MainBody("for i in 1...3 { Print(i) }")));
+    }
+
+    [Fact]
+    public void ExclusiveFor_StepsBeforeTestingTheEnd()
+    {
+        Assert.Equal(new[]
+        {
+            "ldc.i4.1", "stloc.0", "ldc.i4.3", "stloc.1",
+            "ldloc.0", "ldloc.1", "bge label",
+            "ldloc.0", "print",
+            "ldloc.0", "ldc.i4.1", "add", "stloc.0",
+            "ldloc.0", "ldloc.1", "blt label",
+        }, Strip(ILReader.MainBody("for i in 1..<3 { Print(i) }")));
+    }
+
+    [Fact]
+    public void UnsignedFor_UsesUnsignedComparisons()
+    {
+        var il = ILReader.MainBody("let lo: UInt32 = 1\nlet hi: UInt32 = 3\nfor i in lo..<hi { }");
+        Assert.Contains("bge.un label", il);
+        Assert.Contains("blt.un label", il);
+        Assert.DoesNotContain("blt label", il);
+    }
+
+    [Fact]
+    public void NarrowFor_WrapsTheStepToTheVariablesType()
+    {
+        var il = ILReader.MainBody("let lo: Int8 = 1\nlet hi: Int8 = 3\nfor i in lo...hi { }");
+        Assert.Contains("conv.i1", il);
+    }
+
+    [Fact]
+    public void BreakAndContinue_BranchWithoutPoppingAtStatementLevel()
+    {
+        var il = ILReader.MainBody("while true {\nif false { continue }\nbreak\n}");
+        Assert.DoesNotContain("pop", il);
+        Assert.Contains("br label", il);
+    }
+
+    [Fact]
+    public void BreakInsideAnOperand_PopsOnlyWhatTheLoopBodyPushed()
+    {
+        // total + (if c { 1 } else { break }): the left operand is popped before leaving.
+        var il = ILReader.MainBody("var total = 0\nlet c = false\nwhile true { total = total + (if c { 1 } else { break }) }");
+        var pop = il.ToList().IndexOf("pop");
+        Assert.True(pop > 0, "expected a pop before the break");
+        Assert.Equal("br label", il[pop + 1]);
+        Assert.Single(il, i => i == "pop");
+    }
+
+    [Theory]
+    [InlineData("in 1...5", "bgt label", "ldc.i4.1", "ldc.i4.0")]
+    [InlineData("in 1..<5", "bge label", "ldc.i4.1", "ldc.i4.0")]
+    [InlineData("!in 1...5", "bgt label", "ldc.i4.0", "ldc.i4.1")]
+    public void RangeTest_ComparesWithBothBoundsOnce(string condition, string endTest, string inside, string outside)
+    {
+        // Locals: 0 = n, 1 = b, 2 = the subject, 3..5 = value, lower and upper.
+        var il = ILReader.MainBody($"let n = 3\nlet b = when n {{ {condition} -> true; else -> false }}");
+        var start = il.ToList().IndexOf("stloc.s 5") + 1;
+        Assert.Equal(new[]
+        {
+            "ldloc.3", "ldloc.s 4", "blt label",
+            "ldloc.3", "ldloc.s 5", endTest,
+            inside, "br label", outside,
+        }, il.Skip(start).Take(9));
+    }
+
     /// <summary>
     /// Collapses the instructions of <c>Print(Int)</c> (to-string conversion and
     /// <c>Console.WriteLine</c>) into a single <c>print</c>.
