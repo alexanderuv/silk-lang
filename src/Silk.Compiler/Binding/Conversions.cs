@@ -14,6 +14,7 @@ public static class Conversions
     /// <paramref name="to"/> (identity included). The non-identity conversions are
     /// exactly the widenings that represent every value of <paramref name="from"/>:
     /// <list type="bullet">
+    /// <item><c>Nothing</c>, which has no values, to every type;</item>
     /// <item>an integer to a wider integer of the same signedness;</item>
     /// <item>an 8- or 16-bit integer to <c>Float</c> or <c>Double</c>, and a 32-bit integer to <c>Double</c>;</item>
     /// <item><c>Float</c> to <c>Double</c>;</item>
@@ -23,7 +24,7 @@ public static class Conversions
     /// </summary>
     public static bool IsImplicit(TypeSymbol from, TypeSymbol to)
     {
-        if (from == to)
+        if (from == to || from == TypeSymbol.Nothing)
             return true;
 
         if (from == TypeSymbol.Char)

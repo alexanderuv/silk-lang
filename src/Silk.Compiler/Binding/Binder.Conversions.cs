@@ -26,6 +26,10 @@ public sealed partial class Binder
         if (type == TypeSymbol.Error || targetType == TypeSymbol.Error || type == targetType)
             return expression;
 
+        // An expression that never completes stands in for a value of any type.
+        if (type == TypeSymbol.Nothing)
+            return expression;
+
         if (!CheckHasValue(expression))
             return new BoundErrorExpression(expression.Syntax);
 

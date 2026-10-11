@@ -47,6 +47,31 @@ public class EmitterControlFlowTests
         Assert.Contains("stloc.1", il);
     }
 
+    [Fact]
+    public void ReturnNestedInAnArgument_PopsTheValuesBelowIt()
+    {
+        var il = ILReader.Instructions("""
+            func Sum(a: Int, b: Int): Int = a + b
+            func F(): Int {
+                return Sum(1, return 2)
+            }
+            func Main() { }
+            """, "F");
+        Assert.Equal(new[] { "ldc.i4.1", "pop", "ldc.i4.2", "ret", "call Sum", "ret" }, il);
+    }
+
+    [Fact]
+    public void NonUnitFunctionEndingInALoop_EndsWithAnInstructionThatNeverRuns()
+    {
+        var il = ILReader.Instructions("""
+            func F(): Int {
+                do { return 1 } while true
+            }
+            func Main() { }
+            """, "F");
+        Assert.Equal(new[] { "ldc.i4.1", "ret", "ldc.i4.1", "brtrue label", "ldnull", "throw" }, il);
+    }
+
     /// <summary>
     /// Collapses the instructions of <c>Print(Int)</c> (to-string conversion and
     /// <c>Console.WriteLine</c>) into a single <c>print</c>.

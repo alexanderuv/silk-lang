@@ -186,13 +186,16 @@ public sealed partial class Parser
         return new CatchClause(catchKeyword, name, colon, exceptionType, body);
     }
 
-    private ReturnExpression ParseReturnExpression()
+    private ReturnExpression ParseReturnExpression(in ExpressionContext ctx)
     {
         var returnKeyword = Advance(); // return
 
-        // Check if there's a value (not followed by }, ;, or end of expression context)
+        // The value is optional. A newline ends a bare `return`, like any other
+        // statement, as do the tokens that close or separate the enclosing construct.
         Expression? value = null;
-        if (!Check(TokenKind.CloseBrace) && !Check(TokenKind.Semicolon) && !IsAtEnd &&
+        if (!IsAtEnd && !CurrentIsSoftTerminator(ctx) &&
+            !Check(TokenKind.CloseBrace) && !Check(TokenKind.Semicolon) &&
+            !Check(TokenKind.CloseParen) && !Check(TokenKind.CloseBracket) && !Check(TokenKind.Comma) &&
             !Check(TokenKind.ElseKeyword) && !Check(TokenKind.CatchKeyword) && !Check(TokenKind.FinallyKeyword))
         {
             value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);

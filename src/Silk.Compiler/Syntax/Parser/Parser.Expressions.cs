@@ -216,7 +216,7 @@ public sealed partial class Parser
             TokenKind.TryKeyword => ParseTryExpression(),
 
             // Jump expressions
-            TokenKind.ReturnKeyword => ParseReturnExpression(),
+            TokenKind.ReturnKeyword => ParseReturnExpression(ctx),
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
             TokenKind.ThrowKeyword => ParseThrowExpression(),

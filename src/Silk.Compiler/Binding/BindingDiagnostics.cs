@@ -82,7 +82,7 @@ public static class BindingDiagnostics
     public static readonly DiagnosticDescriptor ExpressionHasNoValue = new(
         id: "SILK0016",
         title: "Expression has no value",
-        messageFormat: "An expression of type 'Unit' does not produce a value",
+        messageFormat: "An expression of type '{0}' does not produce a value",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor MissingVariableType = new(
@@ -156,4 +156,22 @@ public static class BindingDiagnostics
         title: "Condition must be Bool",
         messageFormat: "A condition must be of type 'Bool', not '{0}'",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnassignedVariable = new(
+        id: "SILK0030",
+        title: "Use of unassigned variable",
+        messageFormat: "Variable '{0}' must be assigned before it is used",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor LetAlreadyAssigned = new(
+        id: "SILK0031",
+        title: "'let' may already be assigned",
+        messageFormat: "Cannot assign to '{0}' because it is declared with 'let' and may already have been assigned",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnreachableCode = new(
+        id: "SILK0032",
+        title: "Unreachable code",
+        messageFormat: "Unreachable code",
+        severity: DiagnosticSeverity.Warning);
 }

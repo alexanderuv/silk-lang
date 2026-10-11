@@ -22,6 +22,26 @@ public class ParserControlFlowTests
         return result;
     }
 
+    private static Silk.Compiler.Syntax.Nodes.Other.CompilationUnit ParseUnit(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
+        Assert.Empty(parser.Diagnostics);
+        return unit;
+    }
+
+    /// <summary>
+    /// The statements of the first function's block body.
+    /// </summary>
+    private static System.Collections.Immutable.ImmutableArray<SyntaxNode> MainStatements(Silk.Compiler.Syntax.Nodes.Other.CompilationUnit unit)
+    {
+        var function = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(function.Body).Block.Statements;
+    }
+
+    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
+        => node.Children.SelectMany(child => Descendants(child).Prepend(child));
+
     #region T151: If Expression Tests
 
     [Fact]
@@ -388,6 +408,30 @@ public class ParserControlFlowTests
         var expr = ParseExpression("return");
 
         var returnExpr = Assert.IsType<ReturnExpression>(expr);
+        Assert.Null(returnExpr.Value);
+    }
+
+    [Fact]
+    public void Parse_ReturnFollowedByNewline_HasNoValue()
+    {
+        var unit = ParseUnit("""
+            func Main() {
+                return
+                Print(1)
+            }
+            """);
+        var statements = MainStatements(unit);
+        Assert.Equal(2, statements.Length);
+        Assert.Null(Assert.IsType<ReturnExpression>(Assert.IsType<ExpressionStatement>(statements[0]).Expression).Value);
+    }
+
+    [Theory]
+    [InlineData("F(return)")]
+    [InlineData("F(return, 1)")]
+    [InlineData("a[return]")]
+    public void Parse_ReturnBeforeClosingOrSeparatingToken_HasNoValue(string source)
+    {
+        var returnExpr = Descendants(ParseExpression(source)).OfType<ReturnExpression>().Single();
         Assert.Null(returnExpr.Value);
     }
 

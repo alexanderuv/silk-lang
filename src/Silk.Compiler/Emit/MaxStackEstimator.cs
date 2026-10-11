@@ -25,7 +25,6 @@ internal static class MaxStackEstimator
     {
         BoundExpressionStatement s => Depth(s.Expression),
         BoundVariableDeclaration s => s.Initializer is null ? 0 : Depth(s.Initializer),
-        BoundReturnStatement s => s.Expression is null ? 0 : Depth(s.Expression),
         BoundAssignmentStatement s => Depth(s.Value),
         BoundBlockStatement s => Estimate(s.Statements),
         BoundWhileStatement s => Math.Max(Depth(s.Condition), Estimate(s.Body)),
@@ -53,6 +52,8 @@ internal static class MaxStackEstimator
         // Each branch starts from the depth the condition left behind (none).
         BoundIfExpression e => Math.Max(Depth(e.Condition), Math.Max(Depth(e.Then), e.Else is null ? 0 : Depth(e.Else))),
         BoundBlockExpression e => Math.Max(Estimate(e.Statements), e.Value is null ? 0 : Depth(e.Value)),
+        // The values below are popped before the returned value is pushed.
+        BoundReturnExpression e => e.Value is null ? 0 : Depth(e.Value),
         _ => throw new InvalidOperationException($"Unknown bound expression '{expression.GetType().Name}'."),
     };
 }

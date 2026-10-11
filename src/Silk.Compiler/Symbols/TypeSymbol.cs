@@ -86,6 +86,13 @@ public sealed class TypeSymbol : Symbol
     public static readonly TypeSymbol Unit = NonNumeric("Unit", typeof(void), signatureCode: null, ToStringConversion.None);
 
     /// <summary>
+    /// The bottom type: it has no values, and converts to every type. Expressions
+    /// that never complete normally, such as <c>return</c>, have this type (rule 3.4).
+    /// It cannot yet be written in a type annotation.
+    /// </summary>
+    public static readonly TypeSymbol Nothing = NonNumeric("Nothing", clrType: null, signatureCode: null, ToStringConversion.None);
+
+    /// <summary>
     /// The error type used for error recovery during binding.
     /// </summary>
     public static readonly TypeSymbol Error = NonNumeric("?", clrType: null, signatureCode: null, ToStringConversion.None);
@@ -185,7 +192,7 @@ public sealed class TypeSymbol : Symbol
 
     /// <summary>
     /// Gets whether expressions of this type produce a value (every type except
-    /// <c>Unit</c> and the error type).
+    /// <c>Unit</c>, <c>Nothing</c> and the error type).
     /// </summary>
     public bool HasValue => SignatureCode is not null;
 }

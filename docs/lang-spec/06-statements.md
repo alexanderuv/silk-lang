@@ -29,6 +29,8 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.3:** `let` bindings must be initialized before first use.
 
+> **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. Compound assignment and `++`/`--` are always errors on a `let`.
+
 > **Rule 6.4:** For classes, `let` prevents reassignment but allows calling `mutating` methods (mutability is controlled by the type's methods).
 
 ### Var Declarations (Mutable Binding)
@@ -44,6 +46,8 @@ var result: Int          // Uninitialized
 > **Rule 6.6:** `var` bindings allow calling `mutating` methods on structs/classes.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
+
+> **Rule 6.7.1 (definite assignment):** A local may be read only where it is assigned on every path that reaches the read. An assignment on both branches of an `if`/`else` counts; one only in a loop body that might run zero times does not, nor does one in the right operand of `&&` or `||`. A path that ends in `return`, `break` or `continue` does not reach later code, so it need not assign.
 
 ### Destructuring Declarations
 
@@ -363,6 +367,17 @@ func Example() {
     Print(x)   // Prints 2
 }
 ```
+
+### Unreachable Code
+
+```silk
+func Main() {
+    return
+    Print("never")   // warning: Unreachable code
+}
+```
+
+> **Rule 6.28:** A statement that no path can reach, because every path before it ends in `return`, `break`, `continue` or a loop that never exits, is reported as a warning, not an error. Only the first unreachable statement of a block is reported.
 
 ## 6.7 Statement Termination
 

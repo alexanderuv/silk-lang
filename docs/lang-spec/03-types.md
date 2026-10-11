@@ -231,6 +231,8 @@ let multiline: String = """
 
 > **Rule 3.4:** `Nothing` is a subtype of all types.
 
+> **Rule 3.4.1:** `Nothing` has no values, so an expression of type `Nothing` never completes normally. It converts implicitly to every type, which lets `return`, `break` and `continue` stand in for a value (`let n = if ok { 1 } else { return }`). It is an error to use one where a value is needed but no type is known: as the operand of an operator, a template part, the argument of `Print`, or the initializer of an unannotated local. The compiler does not yet accept `Nothing` in a type annotation.
+
 > **Rule 3.5:** All non-nullable types are subtypes of `Any`.
 
 > **Rule 3.6:** `T` is a subtype of `T?` (non-nullable to nullable widening).
@@ -385,6 +387,10 @@ func Countdown(n: Int): Int = Countdown(n - 1)   // OK
 ```
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
+
+> **Rule 3.11.1:** A function whose return type is not `Unit` must not be able to reach the end of its body: every path ends in a `return` or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.
+
+> **Rule 3.11.2:** An expression-bodied function without a return type annotation infers its type from its body, so that body cannot contain `return`.
 
 ```silk
 // Unit return is implicit:

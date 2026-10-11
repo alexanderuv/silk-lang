@@ -30,6 +30,14 @@ public sealed class Emitter
     private InstructionEncoder _il;
     private readonly List<TypeSymbol> _locals = new();
 
+    // The number of values enclosing expressions have left on the evaluation stack
+    // below the expression being emitted. A jump out of the expression pops them.
+    private int _stackDepth;
+
+    // The IL offset of the most recently marked label, to tell whether a branch
+    // may target the end of the method.
+    private int _lastLabelOffset = -1;
+
     // References to external types and methods
     private AssemblyReferenceHandle _systemRuntimeRef;
     private AssemblyReferenceHandle _systemConsoleRef;
@@ -231,15 +239,11 @@ public sealed class Emitter
         // their slots as their declarations are emitted.
         _il = new InstructionEncoder(new BlobBuilder(), new ControlFlowBuilder());
         _locals.Clear();
+        _stackDepth = 0;
+        _lastLabelOffset = -1;
 
         EmitBlockStatement(function.Body);
-
-        // Unit functions may fall off the end; the binder guarantees that
-        // non-Unit functions end in an explicit return.
-        if (function.Body.Statements.Count == 0 || function.Body.Statements[^1] is not BoundReturnStatement)
-        {
-            _il.OpCode(ILOpCode.Ret);
-        }
+        EmitEpilogue(function);
 
         // Build locals signature, ordered by local index
         StandaloneSignatureHandle localsSignature = default;
@@ -286,6 +290,68 @@ public sealed class Emitter
     }
 
     /// <summary>
+    /// Ends the method body unless its last instruction is a <c>ret</c> that no branch
+    /// skips. A <c>Unit</c> function may fall off its end, so it gets a final <c>ret</c>.
+    /// Flow analysis guarantees that no other function can, but the CLR still requires
+    /// every branch and every conditional fall-through (say, past a final
+    /// <c>do { } while true</c>) to land on an instruction, so it gets one that never runs.
+    /// </summary>
+    private void EmitEpilogue(BoundFunction function)
+    {
+        var statements = function.Body.Statements;
+        var endsInReturn = statements.Count > 0 && statements[^1] is BoundExpressionStatement { Expression: BoundReturnExpression };
+        if (endsInReturn && _lastLabelOffset != _il.Offset)
+            return;
+
+        if (function.Symbol.ReturnType == TypeSymbol.Unit)
+        {
+            _il.OpCode(ILOpCode.Ret);
+        }
+        else
+        {
+            _il.OpCode(ILOpCode.Ldnull);
+            _il.OpCode(ILOpCode.Throw);
+        }
+    }
+
+    private void MarkLabel(LabelHandle label)
+    {
+        _il.MarkLabel(label);
+        _lastLabelOffset = _il.Offset;
+    }
+
+    /// <summary>
+    /// Emits <paramref name="expression"/> while <paramref name="valuesBelow"/> values of
+    /// the enclosing expression wait on the stack beneath it.
+    /// </summary>
+    private void EmitExpressionAbove(int valuesBelow, BoundExpression expression)
+    {
+        _stackDepth += valuesBelow;
+        EmitExpression(expression);
+        _stackDepth -= valuesBelow;
+    }
+
+    /// <summary>
+    /// Emits <c>return</c>. The values enclosing expressions left on the stack are
+    /// dropped first, since <c>ret</c> requires a stack holding only the return value.
+    /// </summary>
+    private void EmitReturn(BoundReturnExpression ret)
+    {
+        for (var i = 0; i < _stackDepth; i++)
+            _il.OpCode(ILOpCode.Pop);
+
+        if (ret.Value != null)
+        {
+            var depth = _stackDepth;
+            _stackDepth = 0;
+            EmitExpression(ret.Value);
+            _stackDepth = depth;
+        }
+
+        _il.OpCode(ILOpCode.Ret);
+    }
+
+    /// <summary>
     /// Gives <paramref name="variable"/> the next IL slot (<see cref="VariableSymbol.LocalIndex"/>).
     /// Every declaration gets its own slot, so locals of sibling blocks never share one.
     /// </summary>
@@ -312,7 +378,7 @@ public sealed class Emitter
                 break;
             case BoundExpressionStatement exprStmt:
                 EmitExpression(exprStmt.Expression);
-                if (exprStmt.Expression.Type != TypeSymbol.Unit)
+                if (exprStmt.Expression.Type.HasValue)
                     _il.OpCode(ILOpCode.Pop);
                 break;
             case BoundAssignmentStatement assignment:
@@ -326,11 +392,6 @@ public sealed class Emitter
                     EmitExpression(varDecl.Initializer);
                     _il.StoreLocal(varDecl.Variable.LocalIndex);
                 }
-                break;
-            case BoundReturnStatement ret:
-                if (ret.Expression != null)
-                    EmitExpression(ret.Expression);
-                _il.OpCode(ILOpCode.Ret);
                 break;
             case BoundWhileStatement loop:
                 EmitWhile(loop);
@@ -360,14 +421,14 @@ public sealed class Emitter
 
         if (ifExpression.Else == null)
         {
-            _il.MarkLabel(elseLabel);
+            MarkLabel(elseLabel);
             return;
         }
 
         _il.Branch(ILOpCode.Br, end);
-        _il.MarkLabel(elseLabel);
+        MarkLabel(elseLabel);
         EmitExpression(ifExpression.Else);
-        _il.MarkLabel(end);
+        MarkLabel(end);
     }
 
     private void EmitBlockExpression(BoundBlockExpression block)
@@ -387,12 +448,12 @@ public sealed class Emitter
         var condition = _il.DefineLabel();
         var end = _il.DefineLabel();
 
-        _il.MarkLabel(condition);
+        MarkLabel(condition);
         EmitExpression(loop.Condition);
         _il.Branch(ILOpCode.Brfalse, end);
         EmitBlockStatement(loop.Body);
         _il.Branch(ILOpCode.Br, condition);
-        _il.MarkLabel(end);
+        MarkLabel(end);
     }
 
     /// <summary>
@@ -403,7 +464,7 @@ public sealed class Emitter
     {
         var top = _il.DefineLabel();
 
-        _il.MarkLabel(top);
+        MarkLabel(top);
         EmitBlockStatement(loop.Body);
         EmitExpression(loop.Condition);
         _il.Branch(ILOpCode.Brtrue, top);
@@ -447,6 +508,9 @@ public sealed class Emitter
                 break;
             case BoundBlockExpression block:
                 EmitBlockExpression(block);
+                break;
+            case BoundReturnExpression ret:
+                EmitReturn(ret);
                 break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
@@ -571,7 +635,7 @@ public sealed class Emitter
         }
 
         EmitExpression(binary.Left);
-        EmitExpression(binary.Right);
+        EmitExpressionAbove(1, binary.Right);
 
         // Unsigned operands use the .un forms. For floating-point operands, <= and >=
         // are emitted as "not (unordered or >)" so that comparisons with NaN are false.
@@ -651,9 +715,9 @@ public sealed class Emitter
         _il.Branch(isAnd ? ILOpCode.Brfalse : ILOpCode.Brtrue, decided);
         EmitExpression(binary.Right);
         _il.Branch(ILOpCode.Br, end);
-        _il.MarkLabel(decided);
+        MarkLabel(decided);
         _il.LoadConstantI4(isAnd ? 0 : 1);
-        _il.MarkLabel(end);
+        MarkLabel(end);
     }
 
     /// <summary>
@@ -674,10 +738,10 @@ public sealed class Emitter
 
         if (parts.Count <= MaxConcatArguments)
         {
-            foreach (var part in parts)
+            for (var i = 0; i < parts.Count; i++)
             {
-                EmitExpression(part);
-                EmitValueToString(part.Type);
+                EmitExpressionAbove(i, parts[i]);
+                EmitValueToString(parts[i].Type);
             }
 
             if (parts.Count == 0)
@@ -695,7 +759,8 @@ public sealed class Emitter
         {
             _il.OpCode(ILOpCode.Dup);
             _il.LoadConstantI4(i);
-            EmitExpression(parts[i]);
+            // Below the part: the array, its duplicate and the index.
+            EmitExpressionAbove(3, parts[i]);
             EmitValueToString(parts[i].Type);
             _il.OpCode(ILOpCode.Stelem_ref);
         }
@@ -788,8 +853,8 @@ public sealed class Emitter
         if (call.Function.IsBuiltIn)
             throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
 
-        foreach (var arg in call.Arguments)
-            EmitExpression(arg);
+        for (var i = 0; i < call.Arguments.Count; i++)
+            EmitExpressionAbove(i, call.Arguments[i]);
 
         if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
             throw new InvalidOperationException($"No method definition for function '{call.Function.Name}'.");
@@ -816,9 +881,9 @@ public sealed class Emitter
                 _il.Branch(ILOpCode.Brtrue, isTrue);
                 _il.LoadString(_metadata.GetOrAddUserString("false"));
                 _il.Branch(ILOpCode.Br, end);
-                _il.MarkLabel(isTrue);
+                MarkLabel(isTrue);
                 _il.LoadString(_metadata.GetOrAddUserString("true"));
-                _il.MarkLabel(end);
+                MarkLabel(end);
                 break;
             }
 
