@@ -21,6 +21,9 @@ public sealed class Emitter
     private BlobBuilder _ilBuilder = null!;
     private MethodBodyStreamEncoder _methodBodyStream;
 
+    // IL for the method currently being emitted
+    private InstructionEncoder _il;
+
     // References to external types and methods
     private AssemblyReferenceHandle _systemRuntimeRef;
     private AssemblyReferenceHandle _systemConsoleRef;
@@ -30,7 +33,8 @@ public sealed class Emitter
     // Method handles for user-defined functions
     private readonly Dictionary<FunctionSymbol, MethodDefinitionHandle> _methodHandles = new();
 
-    // MemberRef rows for external methods, created on first use
+    // TypeRef and MemberRef rows for external types and methods, created on first use
+    private readonly Dictionary<(AssemblyReferenceHandle Assembly, string Namespace, string Name), TypeReferenceHandle> _typeReferences = new();
     private readonly Dictionary<(TypeReferenceHandle Parent, string Name, string Key), MemberReferenceHandle> _memberReferences = new();
 
     public Emitter(BoundProgram program, string moduleName)
@@ -152,21 +156,29 @@ public sealed class Emitter
 
     private void DefineTypeReferences()
     {
-        // System.Object from System.Runtime
-        _objectTypeRef = _metadata.AddTypeReference(
-            resolutionScope: _systemRuntimeRef,
-            @namespace: _metadata.GetOrAddString("System"),
-            name: _metadata.GetOrAddString("Object"));
-
-        // System.Console from System.Console
-        _consoleTypeRef = _metadata.AddTypeReference(
-            resolutionScope: _systemConsoleRef,
-            @namespace: _metadata.GetOrAddString("System"),
-            name: _metadata.GetOrAddString("Console"));
+        _objectTypeRef = GetTypeReference(_systemRuntimeRef, "System", "Object");
+        _consoleTypeRef = GetTypeReference(_systemConsoleRef, "System", "Console");
     }
 
     /// <summary>
-    /// Returns a cached reference to a method on an external type, adding the
+    /// Returns a cached reference to an external type, adding the TypeRef row on first use.
+    /// </summary>
+    private TypeReferenceHandle GetTypeReference(AssemblyReferenceHandle assembly, string @namespace, string name)
+    {
+        var cacheKey = (assembly, @namespace, name);
+        if (_typeReferences.TryGetValue(cacheKey, out var handle))
+            return handle;
+
+        handle = _metadata.AddTypeReference(
+            resolutionScope: assembly,
+            @namespace: _metadata.GetOrAddString(@namespace),
+            name: _metadata.GetOrAddString(name));
+        _typeReferences[cacheKey] = handle;
+        return handle;
+    }
+
+    /// <summary>
+    /// Returns a cached reference to a static method on an external type, adding the
     /// MemberRef row on first use. <paramref name="key"/> distinguishes overloads.
     /// </summary>
     private MemberReferenceHandle GetMethodReference(
@@ -208,39 +220,36 @@ public sealed class Emitter
                         TypeMapper.Encode(parameters.AddParameter().Type(), param.Type);
                 });
 
-        // Collect local variables
         var locals = CollectLocals(function);
 
-        // Emit IL
-        var ilBytes = new BlobBuilder();
-        var encoder = new InstructionEncoder(ilBytes);
+        // Emit IL. The control-flow builder resolves branch labels.
+        _il = new InstructionEncoder(new BlobBuilder(), new ControlFlowBuilder());
 
-        EmitBlockStatement(function.Body, encoder, locals);
+        EmitBlockStatement(function.Body);
 
         // Unit functions may fall off the end; the binder guarantees that
         // non-Unit functions end in an explicit return.
         if (function.Body.Statements.Count == 0 || function.Body.Statements[^1] is not BoundReturnStatement)
         {
-            encoder.OpCode(ILOpCode.Ret);
+            _il.OpCode(ILOpCode.Ret);
         }
 
-        // Build locals signature
+        // Build locals signature, ordered by local index
         StandaloneSignatureHandle localsSignature = default;
         if (locals.Count > 0)
         {
             var localsSigBuilder = new BlobBuilder();
             var localsEncoder = new BlobEncoder(localsSigBuilder).LocalVariableSignature(locals.Count);
 
-            // Sort by local index to emit in correct order
-            foreach (var kv in locals.OrderBy(kvp => kvp.Value))
-                TypeMapper.Encode(localsEncoder.AddVariable().Type(), kv.Key.Type);
+            foreach (var local in locals)
+                TypeMapper.Encode(localsEncoder.AddVariable().Type(), local.Type);
 
             localsSignature = _metadata.AddStandaloneSignature(_metadata.GetOrAddBlob(localsSigBuilder));
         }
 
         // Encode method body
         var bodyOffset = _methodBodyStream.AddMethodBody(
-            encoder,
+            _il,
             maxStack: 8,
             localVariablesSignature: localsSignature,
             attributes: MethodBodyAttributes.InitLocals);
@@ -269,82 +278,76 @@ public sealed class Emitter
         return methodHandle;
     }
 
-    private Dictionary<VariableSymbol, int> CollectLocals(BoundFunction function)
+    /// <summary>
+    /// Assigns each local of <paramref name="function"/> its IL slot
+    /// (<see cref="VariableSymbol.LocalIndex"/>) and returns them in slot order.
+    /// </summary>
+    private static List<VariableSymbol> CollectLocals(BoundFunction function)
     {
-        var locals = new Dictionary<VariableSymbol, int>();
-        CollectLocalsFromBlock(function.Body, locals);
-        return locals;
-    }
-
-    private void CollectLocalsFromBlock(BoundBlockStatement block, Dictionary<VariableSymbol, int> locals)
-    {
-        foreach (var statement in block.Statements)
+        var locals = new List<VariableSymbol>();
+        foreach (var statement in function.Body.Statements)
         {
             if (statement is BoundVariableDeclaration varDecl)
             {
-                if (!locals.ContainsKey(varDecl.Variable))
-                {
-                    var index = locals.Count;
-                    locals[varDecl.Variable] = index;
-                    varDecl.Variable.LocalIndex = index;
-                }
+                varDecl.Variable.LocalIndex = locals.Count;
+                locals.Add(varDecl.Variable);
             }
         }
+
+        return locals;
     }
 
-    private void EmitBlockStatement(BoundBlockStatement block, InstructionEncoder encoder, Dictionary<VariableSymbol, int> locals)
+    private void EmitBlockStatement(BoundBlockStatement block)
     {
         foreach (var statement in block.Statements)
         {
-            EmitStatement(statement, encoder, locals);
+            EmitStatement(statement);
         }
     }
 
-    private void EmitStatement(BoundStatement statement, InstructionEncoder encoder, Dictionary<VariableSymbol, int> locals)
+    private void EmitStatement(BoundStatement statement)
     {
         switch (statement)
         {
             case BoundExpressionStatement exprStmt:
-                EmitExpression(exprStmt.Expression, encoder, locals);
-                // Pop result if not void
+                EmitExpression(exprStmt.Expression);
                 if (exprStmt.Expression.Type != TypeSymbol.Unit)
-                {
-                    encoder.OpCode(ILOpCode.Pop);
-                }
+                    _il.OpCode(ILOpCode.Pop);
                 break;
             case BoundVariableDeclaration varDecl:
                 if (varDecl.Initializer != null)
                 {
-                    EmitExpression(varDecl.Initializer, encoder, locals);
-                    encoder.StoreLocal(varDecl.Variable.LocalIndex);
+                    EmitExpression(varDecl.Initializer);
+                    _il.StoreLocal(varDecl.Variable.LocalIndex);
                 }
                 break;
             case BoundReturnStatement ret:
                 if (ret.Expression != null)
-                {
-                    EmitExpression(ret.Expression, encoder, locals);
-                }
-                encoder.OpCode(ILOpCode.Ret);
+                    EmitExpression(ret.Expression);
+                _il.OpCode(ILOpCode.Ret);
                 break;
+            default:
+                throw new InvalidOperationException(
+                    $"Cannot emit bound statement of kind '{statement.GetType().Name}'.");
         }
     }
 
-    private void EmitExpression(BoundExpression expression, InstructionEncoder encoder, Dictionary<VariableSymbol, int> locals)
+    private void EmitExpression(BoundExpression expression)
     {
         switch (expression)
         {
             case BoundLiteralExpression literal:
-                EmitLiteral(literal, encoder);
+                EmitLiteral(literal);
                 break;
             case BoundVariableExpression variable:
-                encoder.LoadLocal(variable.Variable.LocalIndex);
+                _il.LoadLocal(variable.Variable.LocalIndex);
                 break;
             case BoundParameterExpression parameter:
                 // Functions are static, so argument 0 is the first parameter.
-                encoder.LoadArgument(parameter.Parameter.Ordinal);
+                _il.LoadArgument(parameter.Parameter.Ordinal);
                 break;
             case BoundCallExpression call:
-                EmitCall(call, encoder, locals);
+                EmitCall(call);
                 break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
@@ -354,55 +357,101 @@ public sealed class Emitter
         }
     }
 
-    private void EmitLiteral(BoundLiteralExpression literal, InstructionEncoder encoder)
+    private void EmitLiteral(BoundLiteralExpression literal)
     {
-        if (literal.Type == TypeSymbol.Int)
+        switch (literal.Value)
         {
-            var value = Convert.ToInt32(literal.Value);
-            encoder.LoadConstantI4(value);
-        }
-        else if (literal.Type == TypeSymbol.String)
-        {
-            var value = literal.Value as string ?? "";
-            var userStringHandle = _metadata.GetOrAddUserString(value);
-            encoder.LoadString(userStringHandle);
-        }
-        else if (literal.Type == TypeSymbol.Bool)
-        {
-            var value = (bool)literal.Value;
-            encoder.LoadConstantI4(value ? 1 : 0);
+            case int value:
+                _il.LoadConstantI4(value);
+                break;
+            case bool value:
+                _il.LoadConstantI4(value ? 1 : 0);
+                break;
+            case string value:
+                _il.LoadString(_metadata.GetOrAddUserString(value));
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"Cannot emit a literal of type '{literal.Type.Name}'.");
         }
     }
 
-    private void EmitCall(BoundCallExpression call, InstructionEncoder encoder, Dictionary<VariableSymbol, int> locals)
+    private void EmitCall(BoundCallExpression call)
     {
-        // Emit arguments
-        foreach (var arg in call.Arguments)
+        if (call.Function == BuiltInFunctions.Print)
         {
-            EmitExpression(arg, encoder, locals);
+            // Print(value) is Console.WriteLine(String) of the value's text, so it
+            // agrees with every other value-to-string conversion.
+            var argument = call.Arguments[0];
+            EmitExpression(argument);
+            EmitValueToString(argument.Type);
+            _il.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
+                returnType => returnType.Void(),
+                parameters => parameters.AddParameter().Type().String(),
+                parameterCount: 1, key: "String"));
+            return;
         }
 
         if (call.Function.IsBuiltIn)
-        {
-            // Handle built-in functions
-            if (call.Function != BuiltInFunctions.Print)
-                throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
+            throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
 
-            // The binder guarantees exactly one argument of a type in
-            // BuiltInFunctions.PrintArgumentTypes; call the WriteLine overload for it.
-            var argType = call.Arguments[0].Type;
-            encoder.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
-                returnType => returnType.Void(),
-                parameters => TypeMapper.Encode(parameters.AddParameter().Type(), argType),
-                parameterCount: 1, key: argType.Name));
-        }
-        else
-        {
-            // Call user-defined function
-            if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
-                throw new InvalidOperationException($"No method definition for function '{call.Function.Name}'.");
+        foreach (var arg in call.Arguments)
+            EmitExpression(arg);
 
-            encoder.Call(methodHandle);
+        if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
+            throw new InvalidOperationException($"No method definition for function '{call.Function.Name}'.");
+
+        _il.Call(methodHandle);
+    }
+
+    /// <summary>
+    /// Converts the value of type <paramref name="type"/> on top of the stack to a
+    /// <c>String</c>, as defined by the type's <see cref="TypeSymbol.ToStringConversion"/>.
+    /// This is the only place values become text.
+    /// </summary>
+    private void EmitValueToString(TypeSymbol type)
+    {
+        switch (type.ToStringConversion)
+        {
+            case ToStringConversion.Identity:
+                break;
+
+            case ToStringConversion.BoolKeyword:
+            {
+                var isTrue = _il.DefineLabel();
+                var end = _il.DefineLabel();
+                _il.Branch(ILOpCode.Brtrue, isTrue);
+                _il.LoadString(_metadata.GetOrAddUserString("false"));
+                _il.Branch(ILOpCode.Br, end);
+                _il.MarkLabel(isTrue);
+                _il.LoadString(_metadata.GetOrAddUserString("true"));
+                _il.MarkLabel(end);
+                break;
+            }
+
+            case ToStringConversion.InvariantCulture:
+            {
+                var cultureInfo = GetTypeReference(_systemRuntimeRef, "System.Globalization", "CultureInfo");
+                var formatProvider = GetTypeReference(_systemRuntimeRef, "System", "IFormatProvider");
+                var convert = GetTypeReference(_systemRuntimeRef, "System", "Convert");
+
+                _il.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
+                    returnType => returnType.Type().Type(cultureInfo, isValueType: false),
+                    parameters => { },
+                    parameterCount: 0, key: ""));
+                _il.Call(GetMethodReference(convert, "ToString",
+                    returnType => returnType.Type().String(),
+                    parameters =>
+                    {
+                        TypeMapper.Encode(parameters.AddParameter().Type(), type);
+                        parameters.AddParameter().Type().Type(formatProvider, isValueType: false);
+                    },
+                    parameterCount: 2, key: type.Name + ",IFormatProvider"));
+                break;
+            }
+
+            default:
+                throw new InvalidOperationException($"Type '{type.Name}' has no conversion to String.");
         }
     }
 

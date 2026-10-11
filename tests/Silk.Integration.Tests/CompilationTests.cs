@@ -217,13 +217,13 @@ public class CompilationTests
     [Fact]
     public void Parameters_AreReadableAtRuntime()
     {
-        AssertFixtureRuns("parameters.silk", "echo\nanswer\n42\nTrue\n");
+        AssertFixtureRuns("parameters.silk", "echo\nanswer\n42\ntrue\n");
     }
 
     [Fact]
     public void Parameters_HaveNamesInMetadata()
     {
-        AssertFixtureRuns("parameters.silk", "echo\nanswer\n42\nTrue\n", dllPath =>
+        AssertFixtureRuns("parameters.silk", "echo\nanswer\n42\ntrue\n", dllPath =>
         {
             using var stream = File.OpenRead(dllPath);
             using var pe = new PEReader(stream);
@@ -249,13 +249,13 @@ public class CompilationTests
     [Fact]
     public void PrintBool_CompilesAndRuns()
     {
-        AssertFixtureRuns("print-bool.silk", "True\nFalse\nTrue\n");
+        AssertFixtureRuns("print-bool.silk", "true\nfalse\ntrue\n");
     }
 
     [Fact]
     public void Returns_CompileAndRun()
     {
-        AssertFixtureRuns("returns.silk", "7\nhello\nTrue\n5\n9\n");
+        AssertFixtureRuns("returns.silk", "7\nhello\ntrue\n5\n9\n");
     }
 
     [Fact]

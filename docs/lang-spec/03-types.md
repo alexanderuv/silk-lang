@@ -392,6 +392,24 @@ Throws `ClassCastException` if the cast fails:
 let str: String = value as String  // May throw
 ```
 
+## 3.8 Conversion to String
+
+Every value has exactly one text form. It is used everywhere a value becomes text: `Print`, string templates (`"$x"`, `"${expr}"`), and `String + value` concatenation, so all three always agree.
+
+| Type | Text form | Example |
+|------|-----------|---------|
+| `String` | The string itself | `Hi` |
+| `Bool` | The keyword `true` or `false` | `true` |
+| `Int` | Decimal digits, with a leading `-` when negative | `-42` |
+
+```silk
+let ok = true
+Print(ok)            // true
+Print("ok=$ok")      // ok=true
+```
+
+> **Rule 3.12:** A value's text form does not depend on the machine's locale or culture settings.
+
 ## 3.9 Type Compatibility Rules Summary
 
 | From | To | Allowed |

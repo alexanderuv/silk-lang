@@ -17,33 +17,39 @@ public sealed class TypeSymbol : Symbol
     /// <summary>
     /// The 32-bit integer type.
     /// </summary>
-    public static readonly TypeSymbol Int = new("Int", typeof(int), PrimitiveTypeCode.Int32);
+    public static readonly TypeSymbol Int = new("Int", typeof(int), PrimitiveTypeCode.Int32, ToStringConversion.InvariantCulture);
 
     /// <summary>
     /// The string type.
     /// </summary>
-    public static readonly TypeSymbol String = new("String", typeof(string), PrimitiveTypeCode.String);
+    public static readonly TypeSymbol String = new("String", typeof(string), PrimitiveTypeCode.String, ToStringConversion.Identity);
 
     /// <summary>
     /// The boolean type.
     /// </summary>
-    public static readonly TypeSymbol Bool = new("Bool", typeof(bool), PrimitiveTypeCode.Boolean);
+    public static readonly TypeSymbol Bool = new("Bool", typeof(bool), PrimitiveTypeCode.Boolean, ToStringConversion.BoolKeyword);
 
     /// <summary>
     /// The unit type (void).
     /// </summary>
-    public static readonly TypeSymbol Unit = new("Unit", typeof(void), signatureCode: null);
+    public static readonly TypeSymbol Unit = new("Unit", typeof(void), signatureCode: null, ToStringConversion.None);
 
     /// <summary>
     /// The error type used for error recovery during binding.
     /// </summary>
-    public static readonly TypeSymbol Error = new("?", clrType: null, signatureCode: null);
+    public static readonly TypeSymbol Error = new("?", clrType: null, signatureCode: null, ToStringConversion.None);
 
-    private TypeSymbol(string name, Type? clrType, PrimitiveTypeCode? signatureCode, params string[] aliases)
+    private TypeSymbol(
+        string name,
+        Type? clrType,
+        PrimitiveTypeCode? signatureCode,
+        ToStringConversion toStringConversion,
+        params string[] aliases)
     {
         Name = name;
         ClrType = clrType;
         SignatureCode = signatureCode;
+        ToStringConversion = toStringConversion;
         Aliases = aliases;
     }
 
@@ -71,6 +77,11 @@ public sealed class TypeSymbol : Symbol
     /// <see langword="null"/> for types that have no value (<c>Unit</c>) or are erroneous.
     /// </summary>
     public PrimitiveTypeCode? SignatureCode { get; }
+
+    /// <summary>
+    /// Gets how a value of this type converts to a <c>String</c>.
+    /// </summary>
+    public ToStringConversion ToStringConversion { get; }
 
     /// <summary>
     /// Gets whether expressions of this type produce a value (every type except
