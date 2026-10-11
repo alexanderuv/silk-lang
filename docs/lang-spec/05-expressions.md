@@ -259,6 +259,12 @@ a == b     // true (same contents)
 a === b    // false (different instances)
 ```
 
+> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)). Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
+
+> **Rule 5.5.5:** `String` equality compares contents, not references.
+
+> **Rule 5.5.6:** `===` and `!==` apply only to reference types other than `String`; using them on primitive values is a compile-time error.
+
 ### Logical Conjunction (Precedence 4)
 
 | Operator | Name | Description |

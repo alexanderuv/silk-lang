@@ -14,6 +14,29 @@ public enum BoundBinaryOperatorKind
     Multiplication,
     Division,
     Remainder,
+
+    LessThan,
+    LessThanOrEqual,
+    GreaterThan,
+    GreaterThanOrEqual,
+
+    /// <summary>Equality of primitive values (<c>ceq</c>).</summary>
+    Equal,
+
+    /// <summary>Inequality of primitive values.</summary>
+    NotEqual,
+
+    /// <summary>Structural string equality (<c>String.op_Equality</c>), not reference equality.</summary>
+    StringEqual,
+
+    /// <summary>Structural string inequality (<c>String.op_Inequality</c>).</summary>
+    StringNotEqual,
+
+    /// <summary>Short-circuiting <c>&amp;&amp;</c>: the right operand is evaluated only if the left is true.</summary>
+    LogicalAnd,
+
+    /// <summary>Short-circuiting <c>||</c>: the right operand is evaluated only if the left is false.</summary>
+    LogicalOr,
 }
 
 /// <summary>

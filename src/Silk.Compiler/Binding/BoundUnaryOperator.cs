@@ -13,6 +13,9 @@ public enum BoundUnaryOperatorKind
 
     /// <summary>Unary <c>-</c>.</summary>
     Negation,
+
+    /// <summary>Logical <c>!</c>.</summary>
+    LogicalNegation,
 }
 
 /// <summary>

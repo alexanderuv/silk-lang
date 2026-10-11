@@ -66,7 +66,27 @@ public static class OperatorTable
             Add(BinaryOperatorKind.Multiply, BoundBinaryOperatorKind.Multiplication, type, type, type);
             Add(BinaryOperatorKind.Divide, BoundBinaryOperatorKind.Division, type, type, type);
             Add(BinaryOperatorKind.Modulo, BoundBinaryOperatorKind.Remainder, type, type, type);
+
+            Add(BinaryOperatorKind.LessThan, BoundBinaryOperatorKind.LessThan, type, type, TypeSymbol.Bool);
+            Add(BinaryOperatorKind.LessThanOrEqual, BoundBinaryOperatorKind.LessThanOrEqual, type, type, TypeSymbol.Bool);
+            Add(BinaryOperatorKind.GreaterThan, BoundBinaryOperatorKind.GreaterThan, type, type, TypeSymbol.Bool);
+            Add(BinaryOperatorKind.GreaterThanOrEqual, BoundBinaryOperatorKind.GreaterThanOrEqual, type, type, TypeSymbol.Bool);
         }
+
+        // Equality is defined between two values of the same type; `1 == "1"` is an
+        // error rather than false. Referential `===`/`!==` only apply to reference
+        // types, so primitives have no entries for them.
+        foreach (var type in ArithmeticTypes.Append(TypeSymbol.Bool))
+        {
+            Add(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, type, TypeSymbol.Bool);
+            Add(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, type, TypeSymbol.Bool);
+        }
+
+        Add(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool);
+        Add(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool);
+
+        Add(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
+        Add(BinaryOperatorKind.Or, BoundBinaryOperatorKind.LogicalOr, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
 
         return table;
     }
@@ -86,6 +106,8 @@ public static class OperatorTable
             if (type.NumericKind != NumericKind.UnsignedInteger)
                 Add(UnaryOperatorKind.Minus, BoundUnaryOperatorKind.Negation, type, type);
         }
+
+        Add(UnaryOperatorKind.Not, BoundUnaryOperatorKind.LogicalNegation, TypeSymbol.Bool, TypeSymbol.Bool);
 
         return table;
     }

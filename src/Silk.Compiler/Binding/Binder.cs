@@ -416,7 +416,7 @@ public sealed class Binder
 
     private BoundExpression BindUnaryExpression(UnaryExpression syntax)
     {
-        if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus))
+        if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus or UnaryOperatorKind.Not))
         {
             ReportUnsupported(syntax.Span, $"The '{OperatorTable.Spelling(syntax.Kind)}' operator");
             return new BoundErrorExpression(syntax);

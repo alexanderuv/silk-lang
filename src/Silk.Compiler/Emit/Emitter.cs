@@ -374,6 +374,9 @@ public sealed class Emitter
             case BoundUnaryOperatorKind.Negation:
                 _il.OpCode(ILOpCode.Neg);
                 break;
+            case BoundUnaryOperatorKind.LogicalNegation:
+                EmitLogicalNegation();
+                break;
             default:
                 throw new InvalidOperationException($"Unknown unary operator '{unary.Operator.Kind}'.");
         }
@@ -381,20 +384,114 @@ public sealed class Emitter
 
     private void EmitBinary(BoundBinaryExpression binary)
     {
+        var kind = binary.Operator.Kind;
+        if (kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
+        {
+            EmitShortCircuit(binary);
+            return;
+        }
+
         EmitExpression(binary.Left);
         EmitExpression(binary.Right);
 
-        // Arithmetic is unchecked: integer overflow wraps around.
-        var opCode = binary.Operator.Kind switch
+        // Unsigned operands use the .un forms. For floating-point operands, <= and >=
+        // are emitted as "not (unordered or >)" so that comparisons with NaN are false.
+        var operandType = binary.Operator.LeftType;
+        var unsigned = operandType.NumericKind == NumericKind.UnsignedInteger;
+        var unordered = unsigned || operandType.NumericKind == NumericKind.FloatingPoint;
+
+        switch (kind)
         {
-            BoundBinaryOperatorKind.Addition => ILOpCode.Add,
-            BoundBinaryOperatorKind.Subtraction => ILOpCode.Sub,
-            BoundBinaryOperatorKind.Multiplication => ILOpCode.Mul,
-            BoundBinaryOperatorKind.Division => ILOpCode.Div,
-            BoundBinaryOperatorKind.Remainder => ILOpCode.Rem,
-            _ => throw new InvalidOperationException($"Unknown binary operator '{binary.Operator.Kind}'."),
-        };
-        _il.OpCode(opCode);
+            // Arithmetic is unchecked: integer overflow wraps around.
+            case BoundBinaryOperatorKind.Addition:
+                _il.OpCode(ILOpCode.Add);
+                break;
+            case BoundBinaryOperatorKind.Subtraction:
+                _il.OpCode(ILOpCode.Sub);
+                break;
+            case BoundBinaryOperatorKind.Multiplication:
+                _il.OpCode(ILOpCode.Mul);
+                break;
+            case BoundBinaryOperatorKind.Division:
+                _il.OpCode(unsigned ? ILOpCode.Div_un : ILOpCode.Div);
+                break;
+            case BoundBinaryOperatorKind.Remainder:
+                _il.OpCode(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem);
+                break;
+
+            case BoundBinaryOperatorKind.LessThan:
+                _il.OpCode(unsigned ? ILOpCode.Clt_un : ILOpCode.Clt);
+                break;
+            case BoundBinaryOperatorKind.GreaterThan:
+                _il.OpCode(unsigned ? ILOpCode.Cgt_un : ILOpCode.Cgt);
+                break;
+            case BoundBinaryOperatorKind.LessThanOrEqual:
+                _il.OpCode(unordered ? ILOpCode.Cgt_un : ILOpCode.Cgt);
+                EmitLogicalNegation();
+                break;
+            case BoundBinaryOperatorKind.GreaterThanOrEqual:
+                _il.OpCode(unordered ? ILOpCode.Clt_un : ILOpCode.Clt);
+                EmitLogicalNegation();
+                break;
+
+            case BoundBinaryOperatorKind.Equal:
+                _il.OpCode(ILOpCode.Ceq);
+                break;
+            case BoundBinaryOperatorKind.NotEqual:
+                _il.OpCode(ILOpCode.Ceq);
+                EmitLogicalNegation();
+                break;
+            case BoundBinaryOperatorKind.StringEqual:
+                _il.Call(GetStringComparison("op_Equality"));
+                break;
+            case BoundBinaryOperatorKind.StringNotEqual:
+                _il.Call(GetStringComparison("op_Inequality"));
+                break;
+
+            default:
+                throw new InvalidOperationException($"Unknown binary operator '{kind}'.");
+        }
+    }
+
+    /// <summary>
+    /// Emits <c>&amp;&amp;</c> or <c>||</c>: when the left operand alone decides the
+    /// result, the right operand is skipped and that result is pushed instead.
+    /// </summary>
+    private void EmitShortCircuit(BoundBinaryExpression binary)
+    {
+        var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
+        var decided = _il.DefineLabel();
+        var end = _il.DefineLabel();
+
+        EmitExpression(binary.Left);
+        _il.Branch(isAnd ? ILOpCode.Brfalse : ILOpCode.Brtrue, decided);
+        EmitExpression(binary.Right);
+        _il.Branch(ILOpCode.Br, end);
+        _il.MarkLabel(decided);
+        _il.LoadConstantI4(isAnd ? 0 : 1);
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Negates the Bool on top of the stack.
+    /// </summary>
+    private void EmitLogicalNegation()
+    {
+        _il.LoadConstantI4(0);
+        _il.OpCode(ILOpCode.Ceq);
+    }
+
+    private MemberReferenceHandle GetStringComparison(string name)
+    {
+        var stringType = GetTypeReference(_systemRuntimeRef, "System", "String");
+        return GetMethodReference(stringType, name,
+            returnType => returnType.Type().Boolean(),
+            parameters =>
+            {
+                parameters.AddParameter().Type().String();
+                parameters.AddParameter().Type().String();
+            },
+            parameterCount: 2, key: "String,String");
     }
 
     private void EmitLiteral(BoundLiteralExpression literal)
