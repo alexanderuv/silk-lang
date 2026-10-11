@@ -109,6 +109,7 @@ public sealed partial class Binder
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
+    /// <param name="branches">The bound branches, in order.</param>
     private (TypeSymbol Type, IReadOnlyList<BoundExpression> Branches) UnifyBranches(
         Text.TextSpan keywordSpan, string construct, IReadOnlyList<BoundExpression> branches)
     {

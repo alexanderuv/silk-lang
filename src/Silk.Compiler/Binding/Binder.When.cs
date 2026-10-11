@@ -16,6 +16,7 @@ public sealed partial class Binder
     /// Binds a <c>when</c> as an <c>if</c> chain. <c>when { c1, c2 -> a; c3 -> b; else -> e }</c>
     /// becomes <c>if c1 || c2 { a } else if c3 { b } else { e }</c>.
     /// </summary>
+    /// <param name="syntax">The <c>when</c>.</param>
     /// <param name="isUsedAsValue">
     /// Whether the value is used: then the bodies must unify, and <c>else</c> is required
     /// unless the bodies have no value.
@@ -114,6 +115,7 @@ public sealed partial class Binder
     /// Binds the conditions of an entry, joined with <c>||</c> so that they are tested
     /// in order and only until one holds.
     /// </summary>
+    /// <param name="entry">The entry whose conditions to bind.</param>
     /// <param name="subject">The subject's local, or <see langword="null"/> for a subjectless <c>when</c>.</param>
     /// <param name="coveredBools">The <c>Bool</c> values earlier conditions compared the subject with.</param>
     private BoundExpression BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools)
