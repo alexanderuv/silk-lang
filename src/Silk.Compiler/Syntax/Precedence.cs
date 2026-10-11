@@ -30,10 +30,13 @@ public enum Precedence
     TypeCheck = 70,
     /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative.</summary>
     Containment = 80,
+    /// <summary>
+    /// Range (<c>...</c>, <c>..&lt;</c>); left-associative. Binds looser than additive,
+    /// as in Kotlin and Swift, so <c>0...n-1</c> is <c>0...(n-1)</c>.
+    /// </summary>
+    Range = 85,
     /// <summary>Additive (<c>+</c>, <c>-</c>); left-associative.</summary>
     Additive = 90,
-    /// <summary>Range (<c>...</c>, <c>..&lt;</c>); left-associative. Binds tighter than additive in Silk.</summary>
-    Range = 100,
     /// <summary>Multiplicative (<c>*</c>, <c>/</c>, <c>%</c>); left-associative.</summary>
     Multiplicative = 110,
     /// <summary>Type cast (<c>as</c>, <c>as?</c>); left-associative.</summary>

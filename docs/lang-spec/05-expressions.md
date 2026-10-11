@@ -232,7 +232,10 @@ Print(-5 % 3)     // -2
 ```silk
 1...5     // 1, 2, 3, 4, 5
 1..<5     // 1, 2, 3, 4
+0...n-1   // 0...(n-1): ranges bind looser than + and -
 ```
+
+> **Rule 5.5.7:** Range operators bind looser than additive and multiplicative operators and tighter than `in`, comparison and `?:`, as in Kotlin and Swift. They are left-associative.
 
 ### Infix Operators (Precedence 7-8)
 

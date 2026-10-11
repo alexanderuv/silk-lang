@@ -210,16 +210,76 @@ public class ParserPrecedenceTests
     }
 
     [Fact]
-    public void Range_BindsTighter_Than_Additive()
+    public void Additive_BindsTighter_Than_Range()
     {
-        // a + b...c should parse as a + (b...c)
-        var expr = Parse("a + b...c");
+        // a...b+1 parses as a...(b+1)
+        var range = Assert.IsType<RangeExpression>(Parse("a...b+1"));
+        Assert.True(range.IsInclusive);
+        Assert.IsType<IdentifierExpression>(range.Start);
+        var end = Assert.IsType<BinaryExpression>(range.End);
+        Assert.Equal(BinaryOperatorKind.Add, end.Operator.Kind);
+    }
 
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Add, binary.Operator.Kind);
+    [Fact]
+    public void Additive_OnBothSides_NestsInsideExclusiveRange()
+    {
+        // a+1..<b-1 parses as (a+1)..<(b-1)
+        var range = Assert.IsType<RangeExpression>(Parse("a+1..<b-1"));
+        Assert.True(range.IsExclusive);
+        Assert.Equal(BinaryOperatorKind.Add, Assert.IsType<BinaryExpression>(range.Start).Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.Subtract, Assert.IsType<BinaryExpression>(range.End).Operator.Kind);
+    }
 
-        var right = Assert.IsType<RangeExpression>(binary.Right);
-        Assert.True(right.IsInclusive);
+    [Fact]
+    public void Multiplicative_NestsInsideRange()
+    {
+        // 0...n*2 parses as 0...(n*2)
+        var range = Assert.IsType<RangeExpression>(Parse("0...n*2"));
+        Assert.IsType<LiteralExpression>(range.Start);
+        Assert.Equal(BinaryOperatorKind.Multiply, Assert.IsType<BinaryExpression>(range.End).Operator.Kind);
+    }
+
+    [Fact]
+    public void Range_ZeroToNMinusOne_EndIsTheSubtraction()
+    {
+        var range = Assert.IsType<RangeExpression>(Parse("0...n-1"));
+        Assert.Equal(BinaryOperatorKind.Subtract, Assert.IsType<BinaryExpression>(range.End).Operator.Kind);
+    }
+
+    [Fact]
+    public void Range_IsLeftAssociative()
+    {
+        // a...b...c parses as (a...b)...c
+        var outer = Assert.IsType<RangeExpression>(Parse("a...b...c"));
+        Assert.IsType<RangeExpression>(outer.Start);
+        Assert.IsType<IdentifierExpression>(outer.End);
+    }
+
+    [Fact]
+    public void Range_BindsTighter_Than_Comparison()
+    {
+        // a < b...c parses as a < (b...c)
+        var comparison = Assert.IsType<BinaryExpression>(Parse("a < b...c"));
+        Assert.Equal(BinaryOperatorKind.LessThan, comparison.Operator.Kind);
+        Assert.IsType<RangeExpression>(comparison.Right);
+    }
+
+    [Fact]
+    public void Range_BindsTighter_Than_Elvis()
+    {
+        // a ?: b...c parses as a ?: (b...c)
+        var elvis = Assert.IsType<BinaryExpression>(Parse("a ?: b...c"));
+        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
+        Assert.IsType<RangeExpression>(elvis.Right);
+    }
+
+    [Fact]
+    public void Range_BindsTighter_Than_Containment()
+    {
+        // x in a...b+1 parses as x in (a...(b+1))
+        var inExpr = Assert.IsType<InExpression>(Parse("x in a...b+1"));
+        var range = Assert.IsType<RangeExpression>(inExpr.Container);
+        Assert.IsType<BinaryExpression>(range.End);
     }
 
     [Fact]

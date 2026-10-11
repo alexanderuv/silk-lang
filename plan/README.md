@@ -33,11 +33,11 @@ V15, V18 and V19 depend on less than their position suggests; pull them forward 
 
 ### Grammar decisions
 
-The parser and `grammar/silk.ebnf` disagree in five places. Each is assigned to the first vertical that needs it, and must be settled there:
+The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to the first vertical that needs it, and must be settled there:
 
 | Decision | Vertical |
 |----------|----------|
-| Range precedence | V2 |
+| Range precedence | V2 (settled: ranges bind looser than `+`/`-`, as the grammar says) |
 | `?:` precedence | V8 |
 | Enum syntax | V12 |
 | Subscript return-type syntax | V15 |
