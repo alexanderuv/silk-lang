@@ -55,7 +55,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `if`/`else` and `when` (with or without a subject; values, `in`/`!in` ranges, `Bool` exhaustiveness) as statements and as expressions, with branch-type unification; `while`, `do-while`, overflow-safe `for` over integer ranges, and labeled `break`/`continue`. Each block is a scope.
   - Flow analysis: reachability (missing returns, unreachable-code warnings), definite assignment, and single assignment of `let`.
 - **Diagnostics:** report real `line:col` positions. Anything outside V1–V2 is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 1606, all passing.
+- **Tests:** 1623, all passing.
 - **Next:** V3 (functions: labels, defaults, varargs, overloading). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
