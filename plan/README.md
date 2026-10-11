@@ -53,7 +53,7 @@ The parser and `grammar/silk.ebnf` disagree in five places. Each is assigned to 
   - Assignment, compound assignment and `++`/`--` on `var` locals.
   - String templates (including raw strings), `String + value` concatenation, and one culture-invariant value-to-string conversion shared with `Print`.
 - **Diagnostics:** report real `line:col` positions. Anything outside V1 is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 1305, all passing.
+- **Tests:** 1319, all passing.
 - **Next:** V2 (control flow). Bitwise operators were deferred out of V1.
 
 ## Architecture
