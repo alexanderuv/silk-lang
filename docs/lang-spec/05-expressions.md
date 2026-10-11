@@ -16,7 +16,7 @@ This chapter specifies all expression forms in Silk. Expressions produce values 
 1_000_000       // Int with separators
 ```
 
-> **Rule 5.1:** Integer literals without suffix are `Int` if the value fits, otherwise `Long`.
+> **Rule 5.1:** Integer literals without suffix are `Int` if the value fits, otherwise `Long`. A literal above `Long.MaxValue` is a compile-time error; there are no unsigned literal suffixes. Hexadecimal and binary literals denote their magnitude, so `0xFFFFFFFF` is the `Long` 4294967295. Where the context expects another integer type, an unsuffixed literal adopts it if the value fits ([rule 3.1.1](03-types.md#integer-types)).
 
 > **Rule 5.2:** Floating-point literals without suffix are `Double`.
 

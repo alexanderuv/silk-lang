@@ -4,15 +4,16 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Represents a bound literal expression (string or integer).
+/// Represents a bound literal expression. <see cref="Value"/> has the CLR type of <see cref="Type"/>.
 /// </summary>
 public sealed class BoundLiteralExpression : BoundExpression
 {
-    public BoundLiteralExpression(SyntaxNode syntax, object value, TypeSymbol type)
+    public BoundLiteralExpression(SyntaxNode syntax, object value, TypeSymbol type, bool adaptsToTargetType = false)
     {
         Syntax = syntax;
         Value = value;
         Type = type;
+        AdaptsToTargetType = adaptsToTargetType;
     }
 
     public override SyntaxNode? Syntax { get; }
@@ -24,4 +25,11 @@ public sealed class BoundLiteralExpression : BoundExpression
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; }
+
+    /// <summary>
+    /// Gets whether this is an integer literal without a suffix (possibly negated),
+    /// whose type adapts to the integer type expected by its context when the value
+    /// fits, e.g. <c>let b: Byte = 255</c>.
+    /// </summary>
+    public bool AdaptsToTargetType { get; }
 }

@@ -76,13 +76,7 @@ public static class BindingDiagnostics
     public static readonly DiagnosticDescriptor IntegerLiteralOutOfRange = new(
         id: "SILK0012",
         title: "Integer literal out of range",
-        messageFormat: "Integer literal '{0}' is out of range for type 'Int'",
-        severity: DiagnosticSeverity.Error);
-
-    public static readonly DiagnosticDescriptor LongLiteralNotSupported = new(
-        id: "SILK0013",
-        title: "Long literal not supported",
-        messageFormat: "Long literal '{0}L' is not yet supported (there is no 'Long' type)",
+        messageFormat: "Integer literal '{0}' is out of range for type '{1}'",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor UndefinedType = new(
@@ -149,5 +143,17 @@ public static class BindingDiagnostics
         id: "SILK0024",
         title: "Invalid assignment target",
         messageFormat: "Only a 'var' local variable can be assigned, incremented or decremented",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ExplicitConversionRequired = new(
+        id: "SILK0026",
+        title: "Explicit conversion required",
+        messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; an explicit conversion is required",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor OperandsRequireExplicitConversion = new(
+        id: "SILK0027",
+        title: "Operands require an explicit conversion",
+        messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}' because {3}; convert one operand explicitly",
         severity: DiagnosticSeverity.Error);
 }

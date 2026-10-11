@@ -146,11 +146,42 @@ let int64: Int64 = 9223372036854775807L
 let uint8: UInt8 = 255
 let uint16: UInt16 = 65535
 let uint32: UInt32 = 4294967295
-let uint64: UInt64 = 18446744073709551615
+let uint64: UInt64 = UInt64.MaxValue   // above Long.MaxValue: not writable as a literal
 
 // Hex and binary literals (using aliases)
 let hex: Int = 0xFF
 let binary: Int = 0b1010
+```
+
+An integer literal without a suffix is `Int` if its value fits and `Long` otherwise; the `L` suffix makes it `Long` (rule 5.1). There are no unsigned suffixes, and a literal above `Long.MaxValue` is a compile-time error. A `-` directly before a literal is part of the literal, so `-2147483648` is an `Int`.
+
+> **Rule 3.1.1:** An integer literal without a suffix adopts the integer type its context expects (a declared local type, a parameter type, a return type, or the other operand of an operator) when its value fits that type. If it does not fit a declared type, it is a compile-time error.
+
+```silk
+let b: Byte = 255        // OK: 255 fits in UInt8
+let s: Int16 = -5        // OK
+let u: UInt32 = 42       // OK
+let n: Int8 = 128        // Error: out of range for Int8
+let l: Int = 5L          // Error: 5L is a Long
+```
+
+> **Rule 3.1.2:** Arithmetic on 8- and 16-bit integers (`Int8`, `UInt8`, `Int16`, `UInt16`) is performed in `Int` and produces an `Int`, as in Kotlin and C#. Nothing is truncated silently.
+
+```silk
+let b: Byte = 200
+let c = b + b            // c is an Int holding 400
+```
+
+> **Rule 3.1.3:** Signed and unsigned integers never mix: `Int + UInt32` is a compile-time error, and one operand must be converted explicitly.
+
+> **Rule 3.1.4:** Integer arithmetic wraps around on overflow for every width (rule 5.5.1). Division, remainder and comparison of unsigned integers use unsigned semantics.
+
+> **Rule 3.1.5:** `++` and `--` on a narrow integer keep its type and wrap around, while `x += 1` is an error because its result is an `Int` (Kotlin's rule):
+
+```silk
+var b: Byte = 255
+b++                      // b is 0
+b += 1                   // Error: Int does not convert implicitly to UInt8
 ```
 
 #### Floating-Point Types
@@ -409,7 +440,7 @@ Every value has exactly one text form. It is used everywhere a value becomes tex
 |------|-----------|---------|
 | `String` | The string itself | `Hi` |
 | `Bool` | The keyword `true` or `false` | `true` |
-| `Int` | Decimal digits, with a leading `-` when negative | `-42` |
+| Integer types | Decimal digits, with a leading `-` when negative | `-42` |
 
 ```silk
 let ok = true

@@ -284,7 +284,7 @@ public class CompilationTests
 
     [Fact]
     public void IntOverflow_FailsToCompile()
-        => AssertFixtureFails("int-overflow.silk", BindingDiagnostics.IntegerLiteralOutOfRange, 2, 11);
+        => AssertFixtureFails("int-overflow.silk", BindingDiagnostics.IntegerLiteralOutOfRange, 2, 19);
 
     [Fact]
     public void LocalTypeMismatch_FailsToCompile()

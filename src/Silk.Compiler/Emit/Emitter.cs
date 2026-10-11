@@ -373,6 +373,10 @@ public sealed class Emitter
             case BoundStringTemplateExpression template:
                 EmitStringTemplate(template);
                 break;
+            case BoundConversionExpression conversion:
+                EmitExpression(conversion.Operand);
+                EmitNumericConversion(conversion.Operand.Type, conversion.Type);
+                break;
             default:
                 // Includes BoundErrorExpression: the pipeline must not reach the
                 // emitter when binding reported errors.
@@ -419,6 +423,29 @@ public sealed class Emitter
         if (valueUsed && increment.IsPrefix)
             _il.OpCode(ILOpCode.Dup);
         _il.StoreLocal(increment.Variable.LocalIndex);
+    }
+
+    /// <summary>
+    /// Converts the value of numeric type <paramref name="from"/> on top of the stack to
+    /// numeric type <paramref name="to"/>. The binder only inserts exact conversions:
+    /// widenings, and promotions of 8- and 16-bit integers to <c>Int</c> (which need no
+    /// code, as they are already int32 on the stack).
+    /// </summary>
+    private void EmitNumericConversion(TypeSymbol from, TypeSymbol to)
+    {
+        var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger;
+
+        if (to.NumericKind == NumericKind.FloatingPoint)
+        {
+            // conv.r.un reads the integer as unsigned before converting.
+            if (fromUnsigned && from.BitWidth >= 32)
+                _il.OpCode(ILOpCode.Conv_r_un);
+            _il.OpCode(to.BitWidth == 32 ? ILOpCode.Conv_r4 : ILOpCode.Conv_r8);
+        }
+        else if (to.BitWidth == 64 && from.BitWidth < 64)
+        {
+            _il.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
+        }
     }
 
     /// <summary>
@@ -638,8 +665,19 @@ public sealed class Emitter
     {
         switch (literal.Value)
         {
-            case int value:
-                _il.LoadConstantI4(value);
+            // Integers up to 32 bits are pushed as int32, wider ones as int64; unsigned
+            // values keep their bit pattern.
+            case sbyte or byte or short or ushort or int:
+                _il.LoadConstantI4(Convert.ToInt32(literal.Value));
+                break;
+            case uint value:
+                _il.LoadConstantI4(unchecked((int)value));
+                break;
+            case long value:
+                _il.LoadConstantI8(value);
+                break;
+            case ulong value:
+                _il.LoadConstantI8(unchecked((long)value));
                 break;
             case bool value:
                 _il.LoadConstantI4(value ? 1 : 0);

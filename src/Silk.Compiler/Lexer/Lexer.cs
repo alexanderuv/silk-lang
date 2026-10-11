@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
 
@@ -570,35 +571,33 @@ public sealed class Lexer
         return (TokenKind.Identifier, text);
     }
 
+    /// <summary>
+    /// Scans a numeric literal. An unsuffixed integer literal produces an
+    /// <see cref="TokenKind.IntegerLiteral"/> whose value is an <see cref="int"/> when
+    /// it fits and a <see cref="long"/> otherwise (the binder types it, rule 5.1); an
+    /// <c>L</c> suffix produces a <see cref="TokenKind.LongLiteral"/>.
+    /// </summary>
     private (TokenKind Kind, object? Value) ScanNumber()
     {
         var start = _position;
 
-        // Check for hex or binary
         if (Current == '0' && (Peek() == 'x' || Peek() == 'X'))
-        {
-            return ScanHexNumber();
-        }
+            return ScanRadixInteger(start, radix: 16, IsHexDigit);
 
         if (Current == '0' && (Peek() == 'b' || Peek() == 'B'))
-        {
-            return ScanBinaryNumber();
-        }
+            return ScanRadixInteger(start, radix: 2, c => c is '0' or '1');
 
         // Decimal integer or floating point
-        while (char.IsDigit(Current))
-            _position++;
+        ScanDigits(char.IsDigit);
 
         var isFloat = false;
-        var isLong = false;
 
         // Check for decimal point
         if (Current == '.' && char.IsDigit(Peek()))
         {
             isFloat = true;
             _position++; // Skip .
-            while (char.IsDigit(Current))
-                _position++;
+            ScanDigits(char.IsDigit);
         }
 
         // Check for exponent
@@ -608,124 +607,127 @@ public sealed class Lexer
             _position++;
             if (Current == '+' || Current == '-')
                 _position++;
-            while (char.IsDigit(Current))
-                _position++;
+            ScanDigits(char.IsDigit);
         }
 
         // Check for suffix
-        var isExplicitFloat = false;
-        if (Current == 'f' || Current == 'F')
-        {
-            isExplicitFloat = true;
-            isFloat = true;
+        var isExplicitFloat = Current == 'f' || Current == 'F';
+        var isLong = !isExplicitFloat && (Current == 'L' || Current == 'l');
+        var digitsEnd = _position;
+        if (isExplicitFloat || isLong)
             _position++;
-        }
-        else if (Current == 'L' || Current == 'l')
-        {
-            isLong = true;
-            _position++;
-        }
 
         var text = _source.Text.Substring(start, _position - start);
+        var digits = _source.Text.Substring(start, digitsEnd - start).Replace("_", "");
 
-        if (isFloat)
+        if (isFloat || isExplicitFloat)
+            return ScanFloatValue(start, text, digits, isExplicitFloat);
+
+        return IntegerLiteral(start, text, ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var magnitude) ? magnitude : null, isLong);
+    }
+
+    private (TokenKind Kind, object? Value) ScanFloatValue(int start, string text, string digits, bool isFloat)
+    {
+        var span = new TextSpan(start, _position - start);
+        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
         {
-            var numText = isExplicitFloat ? text[..^1] : text;
-            if (isExplicitFloat)
-            {
-                if (float.TryParse(numText, out var floatValue))
-                    return (TokenKind.FloatLiteral, floatValue);
-            }
-            else
-            {
-                if (double.TryParse(numText, out var doubleValue))
-                    return (TokenKind.DoubleLiteral, doubleValue);
-            }
-            ReportNumericOverflow(new TextSpan(start, _position - start), text);
+            ReportInvalidNumericLiteral(span, text);
             return (TokenKind.Invalid, null);
         }
 
-        if (isLong)
+        // Parsing never fails on overflow; it rounds to infinity instead.
+        if (isFloat ? float.IsInfinity((float)value) : double.IsInfinity(value))
         {
-            if (long.TryParse(text[..^1], out var longValue))
-                return (TokenKind.LongLiteral, longValue);
-            ReportNumericOverflow(new TextSpan(start, _position - start), text);
+            ReportNumericOverflow(span, text, isFloat ? "Float" : "Double");
+            return isFloat ? (TokenKind.FloatLiteral, (object)0f) : (TokenKind.DoubleLiteral, (object)0d);
+        }
+
+        return isFloat ? (TokenKind.FloatLiteral, (object)(float)value) : (TokenKind.DoubleLiteral, (object)value);
+    }
+
+    /// <summary>
+    /// Scans a hexadecimal or binary integer literal after its <c>0x</c>/<c>0b</c> prefix.
+    /// The digits denote the value's magnitude, so <c>0xFFFFFFFF</c> is 4294967295.
+    /// </summary>
+    private (TokenKind Kind, object? Value) ScanRadixInteger(int start, int radix, Func<char, bool> isDigit)
+    {
+        _position += 2; // Skip 0x / 0b
+        var digitsStart = _position;
+        ScanDigits(isDigit);
+        var digits = _source.Text.Substring(digitsStart, _position - digitsStart).Replace("_", "");
+
+        var isLong = Current == 'L' || Current == 'l';
+        if (isLong)
+            _position++;
+
+        var text = _source.Text.Substring(start, _position - start);
+        if (digits.Length == 0)
+        {
+            ReportInvalidNumericLiteral(new TextSpan(start, _position - start), text);
             return (TokenKind.Invalid, null);
         }
 
-        if (int.TryParse(text, out var intValue))
-            return (TokenKind.IntegerLiteral, intValue);
-
-        // Try long if int overflows
-        if (long.TryParse(text, out var autoLongValue))
-            return (TokenKind.LongLiteral, autoLongValue);
-
-        ReportNumericOverflow(new TextSpan(start, _position - start), text);
-        return (TokenKind.Invalid, null);
+        return IntegerLiteral(start, text, ParseMagnitude(digits, radix), isLong);
     }
 
-    private (TokenKind Kind, object? Value) ScanHexNumber()
+    /// <summary>
+    /// Builds the token for an integer literal with the given magnitude
+    /// (<see langword="null"/> if it does not even fit in 64 bits).
+    /// </summary>
+    private (TokenKind Kind, object? Value) IntegerLiteral(int start, string text, ulong? magnitude, bool isLong)
     {
-        var start = _position;
-        _position += 2; // Skip 0x
-
-        while (IsHexDigit(Current))
-            _position++;
-
-        var isLong = false;
-        if (Current == 'L' || Current == 'l')
+        if (magnitude is not { } value || value > long.MaxValue)
         {
-            isLong = true;
-            _position++;
+            // Integer literals are signed: there are no unsigned suffixes.
+            ReportNumericOverflow(new TextSpan(start, _position - start), text, "Long");
+            return isLong ? (TokenKind.LongLiteral, (object)0L) : (TokenKind.IntegerLiteral, (object)0);
         }
-
-        var text = _source.Text.Substring(start + 2, _position - start - 2 - (isLong ? 1 : 0));
 
         if (isLong)
-        {
-            if (TryParseHex(text, out var longValue))
-                return (TokenKind.LongLiteral, longValue);
-        }
-        else
-        {
-            if (TryParseHexInt(text, out var intValue))
-                return (TokenKind.IntegerLiteral, intValue);
-        }
+            return (TokenKind.LongLiteral, (long)value);
 
-        ReportNumericOverflow(new TextSpan(start, _position - start), _source.Text.Substring(start, _position - start));
-        return (TokenKind.Invalid, null);
+        // Box explicitly: a conditional would unify both values to long.
+        object boxed = value <= int.MaxValue ? (object)(int)value : (object)(long)value;
+        return (TokenKind.IntegerLiteral, boxed);
     }
 
-    private (TokenKind Kind, object? Value) ScanBinaryNumber()
+    /// <summary>
+    /// Advances over digits, allowing <c>_</c> separators between them (but not
+    /// trailing, so <c>1_</c> stops before the underscore).
+    /// </summary>
+    private void ScanDigits(Func<char, bool> isDigit)
     {
-        var start = _position;
-        _position += 2; // Skip 0b
-
-        while (Current == '0' || Current == '1')
-            _position++;
-
-        var isLong = false;
-        if (Current == 'L' || Current == 'l')
+        while (true)
         {
-            isLong = true;
-            _position++;
+            if (isDigit(Current))
+            {
+                _position++;
+                continue;
+            }
+
+            var lookahead = 0;
+            while (Peek(lookahead) == '_')
+                lookahead++;
+
+            if (lookahead == 0 || !isDigit(Peek(lookahead)))
+                return;
+
+            _position += lookahead;
+        }
+    }
+
+    private static ulong? ParseMagnitude(string digits, int radix)
+    {
+        ulong value = 0;
+        foreach (var c in digits)
+        {
+            var digit = (ulong)(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
+            if (value > (ulong.MaxValue - digit) / (ulong)radix)
+                return null;
+            value = value * (ulong)radix + digit;
         }
 
-        var text = _source.Text.Substring(start + 2, _position - start - 2 - (isLong ? 1 : 0));
-
-        if (isLong)
-        {
-            if (TryParseBinary(text, out var longValue))
-                return (TokenKind.LongLiteral, longValue);
-        }
-        else
-        {
-            if (TryParseBinaryInt(text, out var intValue))
-                return (TokenKind.IntegerLiteral, intValue);
-        }
-
-        ReportNumericOverflow(new TextSpan(start, _position - start), _source.Text.Substring(start, _position - start));
-        return (TokenKind.Invalid, null);
+        return value;
     }
 
     private (TokenKind Kind, object? Value) ScanRawString(int start)
@@ -860,62 +862,6 @@ public sealed class Lexer
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
-    private static bool TryParseHex(string text, out long value)
-    {
-        try
-        {
-            value = Convert.ToInt64(text, 16);
-            return true;
-        }
-        catch
-        {
-            value = 0;
-            return false;
-        }
-    }
-
-    private static bool TryParseHexInt(string text, out int value)
-    {
-        try
-        {
-            value = Convert.ToInt32(text, 16);
-            return true;
-        }
-        catch
-        {
-            value = 0;
-            return false;
-        }
-    }
-
-    private static bool TryParseBinary(string text, out long value)
-    {
-        try
-        {
-            value = Convert.ToInt64(text, 2);
-            return true;
-        }
-        catch
-        {
-            value = 0;
-            return false;
-        }
-    }
-
-    private static bool TryParseBinaryInt(string text, out int value)
-    {
-        try
-        {
-            value = Convert.ToInt32(text, 2);
-            return true;
-        }
-        catch
-        {
-            value = 0;
-            return false;
-        }
-    }
-
     // Diagnostic reporting helpers
     private static readonly DiagnosticDescriptor InvalidCharacterDescriptor = new(
         "SILK0001", "Invalid character", "Invalid character '{0}'", DiagnosticSeverity.Error);
@@ -927,13 +873,16 @@ public sealed class Lexer
         "SILK0003", "Unterminated comment", "Unterminated block comment", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor NumericOverflowDescriptor = new(
-        "SILK0004", "Numeric overflow", "Numeric literal '{0}' is too large", DiagnosticSeverity.Error);
+        "SILK0004", "Numeric literal out of range", "Numeric literal '{0}' is out of range for type '{1}'", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor InvalidEscapeSequenceDescriptor = new(
         "SILK0005", "Invalid escape", "Invalid escape sequence '\\{0}'", DiagnosticSeverity.Error);
 
     private static readonly DiagnosticDescriptor InvalidCharacterLiteralDescriptor = new(
         "SILK0006", "Invalid character literal", "Invalid character literal", DiagnosticSeverity.Error);
+
+    private static readonly DiagnosticDescriptor InvalidNumericLiteralDescriptor = new(
+        "SILK0007", "Invalid numeric literal", "Invalid numeric literal '{0}'", DiagnosticSeverity.Error);
 
     private void ReportInvalidCharacter()
     {
@@ -950,9 +899,14 @@ public sealed class Lexer
         _diagnostics.Report(UnterminatedBlockCommentDescriptor, span);
     }
 
-    private void ReportNumericOverflow(TextSpan span, string text)
+    private void ReportNumericOverflow(TextSpan span, string text, string typeName)
     {
-        _diagnostics.Report(NumericOverflowDescriptor, span, text);
+        _diagnostics.Report(NumericOverflowDescriptor, span, text, typeName);
+    }
+
+    private void ReportInvalidNumericLiteral(TextSpan span, string text)
+    {
+        _diagnostics.Report(InvalidNumericLiteralDescriptor, span, text);
     }
 
     private void ReportInvalidEscapeSequence(char c)

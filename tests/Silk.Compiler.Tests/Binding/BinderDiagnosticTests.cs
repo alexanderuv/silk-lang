@@ -83,7 +83,7 @@ public class BinderDiagnosticTests
     public void BuiltInPrint_DeclaresAcceptedArgumentTypes()
     {
         Assert.Equal(
-            new[] { TypeSymbol.Int, TypeSymbol.String, TypeSymbol.Bool },
+            TypeSymbol.BuiltInTypes.Where(t => t != TypeSymbol.Unit),
             BuiltInFunctions.PrintArgumentTypes);
     }
 
@@ -378,27 +378,6 @@ public class BinderDiagnosticTests
     }
 
     // ---- Bug 8: integer literal range ----
-
-    [Fact]
-    public void IntegerLiteral_OutOfInt32Range_ReportsError()
-    {
-        var d = AssertSingleError("""
-            func Main() {
-                Print(3000000000)
-            }
-            """, BindingDiagnostics.IntegerLiteralOutOfRange, 2, 11);
-        Assert.Contains("3000000000", d.Message);
-    }
-
-    [Fact]
-    public void LongSuffixedLiteral_ReportsNotSupported()
-    {
-        AssertSingleError("""
-            func Main() {
-                Print(5L)
-            }
-            """, BindingDiagnostics.LongLiteralNotSupported, 2, 11);
-    }
 
     [Fact]
     public void IntegerLiteral_Int32MaxValue_IsValid()

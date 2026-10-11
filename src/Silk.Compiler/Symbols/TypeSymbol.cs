@@ -15,29 +15,64 @@ namespace Silk.Compiler.Symbols;
 public sealed class TypeSymbol : Symbol
 {
     /// <summary>
-    /// The 32-bit integer type.
+    /// The 8-bit signed integer type (<c>System.SByte</c>).
     /// </summary>
-    public static readonly TypeSymbol Int = new("Int", typeof(int), PrimitiveTypeCode.Int32, ToStringConversion.InvariantCulture, NumericKind.SignedInteger, bitWidth: 32);
+    public static readonly TypeSymbol Int8 = Integer("Int8", typeof(sbyte), PrimitiveTypeCode.SByte, NumericKind.SignedInteger, 8);
+
+    /// <summary>
+    /// The 16-bit signed integer type (<c>System.Int16</c>).
+    /// </summary>
+    public static readonly TypeSymbol Int16 = Integer("Int16", typeof(short), PrimitiveTypeCode.Int16, NumericKind.SignedInteger, 16);
+
+    /// <summary>
+    /// The 32-bit signed integer type <c>Int32</c>, known by its alias <c>Int</c>.
+    /// </summary>
+    public static readonly TypeSymbol Int = Integer("Int", typeof(int), PrimitiveTypeCode.Int32, NumericKind.SignedInteger, 32, "Int32");
+
+    /// <summary>
+    /// The 64-bit signed integer type <c>Int64</c>, known by its alias <c>Long</c>.
+    /// </summary>
+    public static readonly TypeSymbol Long = Integer("Long", typeof(long), PrimitiveTypeCode.Int64, NumericKind.SignedInteger, 64, "Int64");
+
+    /// <summary>
+    /// The 8-bit unsigned integer type (<c>System.Byte</c>), also named <c>Byte</c>.
+    /// </summary>
+    public static readonly TypeSymbol UInt8 = Integer("UInt8", typeof(byte), PrimitiveTypeCode.Byte, NumericKind.UnsignedInteger, 8, "Byte");
+
+    /// <summary>
+    /// The 16-bit unsigned integer type (<c>System.UInt16</c>).
+    /// </summary>
+    public static readonly TypeSymbol UInt16 = Integer("UInt16", typeof(ushort), PrimitiveTypeCode.UInt16, NumericKind.UnsignedInteger, 16);
+
+    /// <summary>
+    /// The 32-bit unsigned integer type (<c>System.UInt32</c>).
+    /// </summary>
+    public static readonly TypeSymbol UInt32 = Integer("UInt32", typeof(uint), PrimitiveTypeCode.UInt32, NumericKind.UnsignedInteger, 32);
+
+    /// <summary>
+    /// The 64-bit unsigned integer type (<c>System.UInt64</c>).
+    /// </summary>
+    public static readonly TypeSymbol UInt64 = Integer("UInt64", typeof(ulong), PrimitiveTypeCode.UInt64, NumericKind.UnsignedInteger, 64);
 
     /// <summary>
     /// The string type.
     /// </summary>
-    public static readonly TypeSymbol String = new("String", typeof(string), PrimitiveTypeCode.String, ToStringConversion.Identity, NumericKind.None, bitWidth: 0);
+    public static readonly TypeSymbol String = NonNumeric("String", typeof(string), PrimitiveTypeCode.String, ToStringConversion.Identity);
 
     /// <summary>
     /// The boolean type.
     /// </summary>
-    public static readonly TypeSymbol Bool = new("Bool", typeof(bool), PrimitiveTypeCode.Boolean, ToStringConversion.BoolKeyword, NumericKind.None, bitWidth: 0);
+    public static readonly TypeSymbol Bool = NonNumeric("Bool", typeof(bool), PrimitiveTypeCode.Boolean, ToStringConversion.BoolKeyword);
 
     /// <summary>
     /// The unit type (void).
     /// </summary>
-    public static readonly TypeSymbol Unit = new("Unit", typeof(void), signatureCode: null, ToStringConversion.None, NumericKind.None, bitWidth: 0);
+    public static readonly TypeSymbol Unit = NonNumeric("Unit", typeof(void), signatureCode: null, ToStringConversion.None);
 
     /// <summary>
     /// The error type used for error recovery during binding.
     /// </summary>
-    public static readonly TypeSymbol Error = new("?", clrType: null, signatureCode: null, ToStringConversion.None, NumericKind.None, bitWidth: 0);
+    public static readonly TypeSymbol Error = NonNumeric("?", clrType: null, signatureCode: null, ToStringConversion.None);
 
     private TypeSymbol(
         string name,
@@ -57,10 +92,29 @@ public sealed class TypeSymbol : Symbol
         Aliases = aliases;
     }
 
+    private static TypeSymbol Integer(string name, Type clrType, PrimitiveTypeCode code, NumericKind kind, int bitWidth, params string[] aliases)
+        => new(name, clrType, code, ToStringConversion.InvariantCulture, kind, bitWidth, aliases);
+
+    private static TypeSymbol NonNumeric(string name, Type? clrType, PrimitiveTypeCode? signatureCode, ToStringConversion toStringConversion)
+        => new(name, clrType, signatureCode, toStringConversion, NumericKind.None, bitWidth: 0);
+
     /// <summary>
     /// Gets the built-in types that are registered in the global scope.
     /// </summary>
-    public static IReadOnlyList<TypeSymbol> BuiltInTypes { get; } = new[] { Int, String, Bool, Unit };
+    public static IReadOnlyList<TypeSymbol> BuiltInTypes { get; } = new[]
+    {
+        Int8, Int16, Int, Long, UInt8, UInt16, UInt32, UInt64, String, Bool, Unit,
+    };
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is representable in this integer type.
+    /// </summary>
+    public bool CanRepresent(long value) => NumericKind switch
+    {
+        NumericKind.SignedInteger => value >= -(1L << (BitWidth - 1)) && (BitWidth == 64 || value < 1L << (BitWidth - 1)),
+        NumericKind.UnsignedInteger => value >= 0 && (BitWidth == 64 || value < 1L << BitWidth),
+        _ => false,
+    };
 
     /// <inheritdoc/>
     public override string Name { get; }

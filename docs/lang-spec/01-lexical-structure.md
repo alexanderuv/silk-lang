@@ -185,7 +185,7 @@ binaryDigit = "0" | "1" ;
 123         // Int
 123L        // Long
 0xFF        // Int (hex)
-0xCAFE_BABE // Int with underscores
+0xCAFE_BABE // Long (does not fit in Int)
 0b1010      // Int (binary)
 1_000_000   // Int with underscores for readability
 ```
@@ -193,7 +193,9 @@ binaryDigit = "0" | "1" ;
 **Rules:**
 1. Without suffix, integer literals are `Int` if they fit, otherwise `Long`
 2. The `L` suffix forces `Long` type
-3. Underscores may appear between digits for readability
+3. Underscores may appear between digits for readability, but not at the end
+4. Hexadecimal and binary digits give the value's magnitude: `0xFFFFFFFF` is 4294967295, a `Long`
+5. A literal above `Long.MaxValue` is an error (there are no unsigned suffixes)
 
 ### Floating-Point Literals
 

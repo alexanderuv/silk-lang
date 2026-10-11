@@ -38,6 +38,7 @@ internal static class MaxStackEstimator
         BoundUnaryExpression e => Depth(e.Operand) + HelperSlots,
         // Loaded value, an optional duplicate, and the constant 1.
         BoundIncrementExpression => 3,
+        BoundConversionExpression e => Depth(e.Operand),
         // At most: the array, its duplicate and an index, below the part being converted.
         BoundStringTemplateExpression e => e.Parts.Select(Depth).DefaultIfEmpty(0).Max() + 3 + HelperSlots,
         // The left value stays on the stack while the right operand is evaluated.
