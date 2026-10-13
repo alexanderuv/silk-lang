@@ -232,7 +232,10 @@ Print(-5 % 3)     // -2
 ```silk
 1...5     // 1, 2, 3, 4, 5
 1..<5     // 1, 2, 3, 4
+0...n-1   // 0...(n-1): ranges bind looser than + and -
 ```
+
+> **Rule 5.5.7:** Range operators bind looser than additive and multiplicative operators and tighter than `in`, comparison and `?:`, as in Kotlin and Swift. They are left-associative.
 
 ### Infix Operators (Precedence 7-8)
 
@@ -338,9 +341,13 @@ let description = if x < 0 {
 }
 ```
 
-> **Rule 5.8:** When `if` is used as an expression, both branches are required.
+> **Rule 5.8:** When `if` is used as an expression, both branches are required. An `if` without `else` is allowed where a value is not needed (such as the body of a `Unit` function, `func Log(x: Int) = if x > 0 { Print(x) }`), and is an error if its then branch produces a value.
 
 > **Rule 5.9:** The type of an `if` expression is the common supertype of both branches.
+
+> **Rule 5.9.1:** A branch's value is the value of the last expression in its block. A block that ends in a declaration, an assignment or a loop has no value (`Unit`), and using it next to a branch that has one is an error.
+
+> **Rule 5.9.2:** Under *explicit over implicit*, the common type is the type of one branch that every other branch converts to implicitly ([3.3](03-types.md#33-type-compatibility)): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch's type, and `Int` and `String` are an error (there is no `Any` fallback yet). A branch of type `Nothing`, such as `else { return -1 }`, fits any type. When the expected type is known (`let b: UInt8 = if c { 1 } else { 2 }`), each branch converts to it directly.
 
 ### When Expression
 
@@ -378,6 +385,18 @@ when {
 | `else` | Default case |
 
 > **Rule 5.10:** When used as an expression, `when` must be exhaustive (cover all cases or have `else`).
+
+> **Rule 5.10.1:** Entries are tested in order and the first match wins: later conditions are not evaluated. An entry with several conditions (`c1, c2 -> ...`) matches if any of them holds, testing them left to right.
+
+> **Rule 5.10.2:** `else` must be the last entry, so there is at most one.
+
+> **Rule 5.10.3:** Without a subject, each condition is a `Bool` expression, and `in`/`is` conditions are errors. Such a `when` can never be proven exhaustive, so as an expression it always needs `else`. (Write a `Unit` function that may do nothing with a block body and a `when` statement.)
+
+> **Rule 5.10.4:** An entry's body is a block or a single statement, such as an expression or an assignment, and ends at the end of its line; entries on one line are separated by `;`. A body that is not an expression (an assignment, a declaration, a loop) has no value. As an expression, the bodies unify like the branches of an `if` expression (rule 5.9.2), including bodies of type `Nothing`.
+
+> **Rule 5.10.5:** With a subject (`when x { ... }`), the subject is evaluated exactly once, before any condition. A value condition matches when the subject equals it by the rules of `==` (rule 5.5.4): `String` subjects compare contents, exact widenings apply (an `Int` subject matches `5L`), and a value whose type can't be compared with the subject is an error. `in range` and `!in range` test whether the subject lies in an integer range written in place (`in 4..<10`); the bounds are compared in the subject's type when they convert to it, with literals adapting, and otherwise in the range's type if the subject widens to it. `is` and `!is` are not yet supported.
+
+> **Rule 5.10.6:** A `when` on a `Bool` subject whose value conditions include both `true` and `false` is exhaustive without `else`, both as an expression and for flow analysis: it satisfies a non-`Unit` return and assigns a variable that every entry assigns. A subject of any other type needs `else` to be exhaustive. Comparing a `Bool` subject with `true` or `false` a second time is a warning, since that entry can never match.
 
 > **Rule 5.11:** For sealed classes, `when` is exhaustive when all subclasses are covered.
 

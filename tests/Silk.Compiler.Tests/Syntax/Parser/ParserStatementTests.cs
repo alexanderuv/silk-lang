@@ -105,6 +105,53 @@ public class ParserStatementTests
         Assert.NotNull(forStmt.VariableType);
     }
 
+    [Fact]
+    public void Parse_ForLet_IsParsedSoTheBinderCanReportIt()
+    {
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for let i in 1...3 { }"));
+        Assert.Equal(Silk.Compiler.Lexer.TokenKind.LetKeyword, forStmt.BindingKeyword!.Value.Kind);
+        Assert.Equal("i", forStmt.Variable.Value?.ToString());
+        Assert.Null(forStmt.Destructuring);
+    }
+
+    [Fact]
+    public void Parse_ForVar_IsParsedSoTheBinderCanReportIt()
+    {
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for var i in 1...3 { }"));
+        Assert.Equal(Silk.Compiler.Lexer.TokenKind.VarKeyword, forStmt.BindingKeyword!.Value.Kind);
+    }
+
+    [Fact]
+    public void Parse_ForWithoutKeyword_HasNoBindingKeyword()
+    {
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for i in 1...3 { }"));
+        Assert.Null(forStmt.BindingKeyword);
+    }
+
+    [Fact]
+    public void Parse_ForWithTypeAnnotation()
+    {
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for i: Long in 1...3 { }"));
+        Assert.NotNull(forStmt.VariableType);
+        Assert.Equal("i", forStmt.Variable.Value?.ToString());
+    }
+
+    [Fact]
+    public void Parse_ForWithDestructuring()
+    {
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for (key, value) in pairs { }"));
+        var pattern = Assert.IsType<DestructuringPattern>(forStmt.Destructuring);
+        Assert.Equal(new[] { "key", "value" }, pattern.Names.Select(n => n.Value?.ToString()));
+        Assert.Null(forStmt.VariableType);
+    }
+
+    [Fact]
+    public void Parse_ForWithSingleNameDestructuring()
+    {
+        var forStmt = Assert.IsType<ForStatement>(ParseExpression("for (x) in items { }"));
+        Assert.Single(forStmt.Destructuring!.Names);
+    }
+
     #endregion
 
     #region T155: While Loop Tests

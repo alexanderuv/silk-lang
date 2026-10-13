@@ -1,0 +1,180 @@
+using Silk.Compiler.Binding;
+using static Silk.Integration.Tests.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// <c>if</c> as an expression, compiled and executed.
+/// </summary>
+public class IfExpressionTests
+{
+    [Fact]
+    public void TicketExample_Runs()
+    {
+        AssertRuns("""
+            func Abs(x: Int): Int = if x >= 0 { x } else { -x }
+
+            func Describe(x: Int): String {
+                return if x == 0 { "zero" } else if x > 0 { "positive" } else { "negative" }
+            }
+
+            func Main() {
+                Print(Abs(-5))
+                Print(Describe(3))
+                let label = if Abs(-2) > 1 { "big" } else { "small" }
+                Print(label)
+            }
+            """, "5\npositive\nbig\n");
+    }
+
+    [Fact]
+    public void InferredExpressionBody_UsesTheIfType()
+    {
+        AssertRuns("""
+            func Max(a: Int, b: Int) = if a > b { a } else { b }
+            func Main() {
+                Print(Max(4, 9))
+                Print(Max(9, 4))
+            }
+            """, "9\n9\n");
+    }
+
+    [Fact]
+    public void IfAsCallArgument_Runs()
+    {
+        AssertRuns("""
+            func Main() {
+                let n = 4
+                Print(if n % 2 == 0 { "even" } else { "odd" })
+            }
+            """, "even\n");
+    }
+
+    [Fact]
+    public void NestedElseIfChain_PicksTheRightValue()
+    {
+        AssertRuns("""
+            func Grade(score: Int): String = if score >= 90 {
+                "A"
+            } else if score >= 80 {
+                "B"
+            } else if score >= 70 {
+                "C"
+            } else {
+                "F"
+            }
+            func Main() {
+                Print(Grade(95))
+                Print(Grade(85))
+                Print(Grade(72))
+                Print(Grade(10))
+            }
+            """, "A\nB\nC\nF\n");
+    }
+
+    [Fact]
+    public void BranchesWidenToTheCommonType()
+    {
+        AssertRuns("""
+            func Main() {
+                let small = 7
+                let big = 3000000000L
+                let a = if small > 5 { small } else { big }
+                let b = if small > 9 { small } else { big }
+                Print(a + 1L)
+                Print(b)
+            }
+            """, "8\n3000000000\n");
+    }
+
+    [Fact]
+    public void BranchThatReturns_LeavesTheFunction()
+    {
+        AssertRuns("""
+            func Half(x: Int): Int {
+                let even = if x % 2 == 0 { x } else { return -1 }
+                return even / 2
+            }
+            func Main() {
+                Print(Half(10))
+                Print(Half(7))
+            }
+            """, "5\n-1\n");
+    }
+
+    [Fact]
+    public void BranchThatReturns_InsideAnOperand_DropsTheLeftOperand()
+    {
+        AssertRuns("""
+            func F(c: Bool): Int {
+                return 100 + if c { 1 } else { return -1 }
+            }
+            func Main() {
+                Print(F(true))
+                Print(F(false))
+            }
+            """, "101\n-1\n");
+    }
+
+    [Fact]
+    public void BlockBranch_RunsItsStatementsBeforeProducingItsValue()
+    {
+        AssertRuns("""
+            func Main() {
+                let c = true
+                let v = if c {
+                    Print("computing")
+                    let x = 20
+                    x * 2 + 2
+                } else {
+                    0
+                }
+                Print(v)
+            }
+            """, "computing\n42\n");
+    }
+
+    [Fact]
+    public void LoopInsideABranch_BelowAPendingOperand_Runs()
+    {
+        AssertRuns("""
+            func Main() {
+                let c = true
+                Print(1000 + if c {
+                    var i = 0
+                    var sum = 0
+                    while i < 4 {
+                        sum += i
+                        i++
+                    }
+                    sum
+                } else { 0 })
+            }
+            """, "1006\n");
+    }
+
+    [Fact]
+    public void LiteralBranches_AdaptToANarrowTarget()
+    {
+        AssertRuns("""
+            func Main() {
+                let c = false
+                let b: UInt8 = if c { 1 } else { 250 }
+                Print(b)
+            }
+            """, "250\n");
+    }
+
+    [Fact]
+    public void IfWithoutElseUsedAsValue_ProducesNoAssembly()
+    {
+        var (diagnostics, text) = CompileWithErrors("""
+            func Main() {
+                let v = if true { 1 }
+            }
+            """);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(BindingDiagnostics.IfExpressionMissingElse.Id, diagnostic.Descriptor.Id);
+        Assert.Equal((2, 13), text.GetLineAndColumn(diagnostic.Span.Start));
+    }
+}

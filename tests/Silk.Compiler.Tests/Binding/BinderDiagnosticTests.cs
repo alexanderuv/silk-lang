@@ -155,8 +155,9 @@ public class BinderDiagnosticTests
 
         Assert.Empty(program.Diagnostics);
         var f = program.Functions.Single(fn => fn.Symbol.Name == "F");
-        var ret = Assert.IsType<BoundReturnStatement>(f.Body.Statements[^1]);
-        Assert.IsType<BoundParameterExpression>(ret.Expression);
+        var statement = Assert.IsType<BoundExpressionStatement>(f.Body.Statements[^1]);
+        var ret = Assert.IsType<BoundReturnExpression>(statement.Expression);
+        Assert.IsType<BoundParameterExpression>(ret.Value);
     }
 
     [Fact]
@@ -312,12 +313,10 @@ public class BinderDiagnosticTests
     {
         var (program, _) = Bind("""
             func Main() {
-                while true {
-                    Print(1)
-                }
+                func Inner() { }
             }
             """);
-        Assert.True(program.Diagnostics.HasErrors);
+        Assert.Contains(program.Diagnostics, d => d.Descriptor == BindingDiagnostics.UnsupportedConstruct);
     }
 
     // ---- Bug 6: duplicates ----

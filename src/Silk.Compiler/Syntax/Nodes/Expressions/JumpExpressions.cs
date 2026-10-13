@@ -4,24 +4,34 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
 
 /// <summary>
-/// Represents a return expression.
+/// Represents a return expression (<c>return</c>, <c>return value</c>,
+/// <c>return@label</c> or <c>return@label value</c>).
 /// </summary>
 public sealed class ReturnExpression : Expression
 {
-    public ReturnExpression(Token returnKeyword, Expression? value)
+    public ReturnExpression(Token returnKeyword, Token? atToken, Token? label, Expression? value)
     {
         ReturnKeyword = returnKeyword;
+        AtToken = atToken;
+        Label = label;
         Value = value;
     }
 
     public Token ReturnKeyword { get; }
+    public Token? AtToken { get; }
+
+    /// <summary>
+    /// Gets the label of the lambda or function to return from, if any.
+    /// </summary>
+    public Token? Label { get; }
+
     public Expression? Value { get; }
 
     public override TextSpan Span
     {
         get
         {
-            var end = Value?.Span.End ?? ReturnKeyword.Span.End;
+            var end = Value?.Span.End ?? Label?.Span.End ?? AtToken?.Span.End ?? ReturnKeyword.Span.End;
             return TextSpan.FromBounds(ReturnKeyword.Span.Start, end);
         }
     }

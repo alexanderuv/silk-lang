@@ -312,7 +312,7 @@ controlBody = block | statement ;
 
 expressionStatement = expression ;
 
-variableDeclaration = [ "let" | "var" ] IDENTIFIER [ ":" type ]
+variableDeclaration = IDENTIFIER [ ":" type ]
                     | "(" IDENTIFIER { "," IDENTIFIER } ")" ;
 ```
 

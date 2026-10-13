@@ -29,6 +29,8 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.3:** `let` bindings must be initialized before first use.
 
+> **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. Compound assignment and `++`/`--` are always errors on a `let`.
+
 > **Rule 6.4:** For classes, `let` prevents reassignment but allows calling `mutating` methods (mutability is controlled by the type's methods).
 
 ### Var Declarations (Mutable Binding)
@@ -44,6 +46,8 @@ var result: Int          // Uninitialized
 > **Rule 6.6:** `var` bindings allow calling `mutating` methods on structs/classes.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
+
+> **Rule 6.7.1 (definite assignment):** A local may be read only where it is assigned on every path that reaches the read. An assignment on both branches of an `if`/`else` counts; one only in a loop body that might run zero times does not, nor does one in the right operand of `&&` or `||`. A path that ends in `return`, `break` or `continue` does not reach later code, so it need not assign.
 
 ### Destructuring Declarations
 
@@ -151,6 +155,8 @@ if a {
 
 > **Rule 6.10:** If used as a statement, the `else` branch is optional.
 
+> **Rule 6.10.1:** The condition of `if`, `while`, `do-while` and a subjectless `when` entry must be of type `Bool`. Nothing converts to `Bool` implicitly, so `if count { }` is an error; write `if count != 0 { }`.
+
 ### When Statement
 
 ```silk
@@ -207,6 +213,8 @@ do {
 
 > **Rule 6.14:** The body executes at least once.
 
+> **Rule 6.14.1:** The body is a block like any other, so the condition cannot see variables declared inside it. Declare the variable before the loop to test it in the condition.
+
 ### For Loop
 
 For loops iterate over anything that provides an iterator:
@@ -234,7 +242,17 @@ for (index, value) in list.WithIndex() {
 ```silk
 for i in 1...5 { }            // 1, 2, 3, 4, 5 (inclusive)
 for i in 1..<5 { }            // 1, 2, 3, 4 (exclusive end)
+for i in 0...n-1 { }          // bounds are full expressions
+for i: Long in 1...3 { }      // explicit element type
 ```
+
+> **Rule 6.16.1:** The loop variable is immutable and scoped to the loop: it is not visible after the loop or in the range's bounds, and assigning it is an error. It takes no keyword: `for let x in` and `for var x in` are errors. The body may declare a variable that shadows it.
+
+> **Rule 6.16.2:** A range's bounds must be integers. The element type is the loop variable's annotated type, if any; otherwise it is the type of the bound the other converts to implicitly, with an unsuffixed literal adapting to the other bound (`0...n` with `n: UInt8` iterates `UInt8`). Bounds whose types don't convert into one another, such as `Int` and `UInt32`, are an error.
+
+> **Rule 6.16.3:** Both bounds are evaluated exactly once, lower first, before the first iteration. The loop visits the values in increasing order and never overflows: `for i in (Int.MaxValue - 2)...Int.MaxValue` runs three times. A range whose start is past its end (`5...1`, `3..<3`) is empty.
+
+> **Rule 6.16.4:** Until the standard library provides a `Range` type, ranges are not values: they may appear only as the iterable of `for` and in `in`/`!in` conditions of `when`. Iterating anything other than a range (rule 6.15) and destructuring a loop element (`for (a, b) in`) are not yet supported.
 
 ### Break Statement
 
@@ -274,6 +292,14 @@ outer@ for i in 1...10 {
 > **Rule 6.19:** Labels are identifiers followed by `@`.
 
 > **Rule 6.20:** `break@label` and `continue@label` target the labeled loop.
+
+> **Rule 6.20.1:** A jump must be inside a loop body, and a label must name an enclosing loop; anything else is an error. A loop may not reuse the label of a loop that encloses it (sibling loops may share one). A loop's condition and a `for` loop's bounds are outside its body, so a jump there targets an enclosing loop.
+
+> **Rule 6.20.2:** `continue` goes to the loop's next test: the condition of `while` and `do-while` (so a `do-while` may still stop), or the end test of a `for`, whose variable then advances as usual.
+
+> **Rule 6.20.3:** `break` and `continue` have type `Nothing`, so they may be a branch of an `if` or `when` expression: `let half = if i % 2 == 0 { i / 2 } else { continue }`. Code after them is unreachable, and a `while true` loop that contains a `break` for it can complete.
+
+> **Rule 6.20.4:** `return@label` is parsed, but is not yet supported: it only has a meaning inside lambdas.
 
 ## 6.5 Exception Handling
 
@@ -359,6 +385,17 @@ func Example() {
     Print(x)   // Prints 2
 }
 ```
+
+### Unreachable Code
+
+```silk
+func Main() {
+    return
+    Print("never")   // warning: Unreachable code
+}
+```
+
+> **Rule 6.28:** A statement that no path can reach, because every path before it ends in `return`, `break`, `continue` or a loop that never exits, is reported as a warning, not an error. Only the first unreachable statement of a block is reported.
 
 ## 6.7 Statement Termination
 

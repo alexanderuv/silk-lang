@@ -22,6 +22,26 @@ public class ParserControlFlowTests
         return result;
     }
 
+    private static Silk.Compiler.Syntax.Nodes.Other.CompilationUnit ParseUnit(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
+        Assert.Empty(parser.Diagnostics);
+        return unit;
+    }
+
+    /// <summary>
+    /// The statements of the first function's block body.
+    /// </summary>
+    private static System.Collections.Immutable.ImmutableArray<SyntaxNode> MainStatements(Silk.Compiler.Syntax.Nodes.Other.CompilationUnit unit)
+    {
+        var function = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
+        return Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(function.Body).Block.Statements;
+    }
+
+    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
+        => node.Children.SelectMany(child => Descendants(child).Prepend(child));
+
     #region T151: If Expression Tests
 
     [Fact]
@@ -388,6 +408,96 @@ public class ParserControlFlowTests
         var expr = ParseExpression("return");
 
         var returnExpr = Assert.IsType<ReturnExpression>(expr);
+        Assert.Null(returnExpr.Value);
+    }
+
+    [Fact]
+    public void Parse_WhenBody_IsAFullExpression()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> b > c && d; else -> x ?: y }"));
+        Assert.IsType<BinaryExpression>(when.Entries[0].Body);
+        Assert.IsType<BinaryExpression>(when.Entries[1].Body);
+    }
+
+    [Fact]
+    public void Parse_WhenBody_MayBeAnAssignment()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> x = 1; else -> x += 2 }"));
+        Assert.IsType<AssignmentExpression>(Assert.IsType<ExpressionStatement>(when.Entries[0].Body).Expression);
+        Assert.IsType<AssignmentExpression>(Assert.IsType<ExpressionStatement>(when.Entries[1].Body).Expression);
+    }
+
+    [Fact]
+    public void Parse_WhenBody_StopsAtAnInConditionOnTheNextLine()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("""
+            when x {
+                1 -> a + b
+                in 2...3 -> c
+                !in 4...5 -> d
+            }
+            """));
+        Assert.Equal(3, when.Entries.Length);
+        Assert.IsType<BinaryExpression>(when.Entries[0].Body);
+        Assert.IsType<InWhenCondition>(when.Entries[1].Conditions[0]);
+        Assert.IsType<InWhenCondition>(when.Entries[2].Conditions[0]);
+    }
+
+    [Theory]
+    [InlineData("when { a -> 1 b -> 2 }")]
+    [InlineData("when { a -> x = 1 b -> x = 2 }")]
+    public void Parse_TwoWhenEntriesOnOneLineWithoutSemicolon_IsAnError(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.ParseExpression();
+        Assert.Contains(parser.Diagnostics, d => d.Message == "Consecutive 'when' entries on a line must be separated by ';' or a newline");
+    }
+
+    [Fact]
+    public void Parse_ReturnWithLabel()
+    {
+        var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer"));
+        Assert.Equal("outer", returnExpr.Label!.Value.Value);
+        Assert.Null(returnExpr.Value);
+    }
+
+    [Fact]
+    public void Parse_ReturnWithLabelAndValue()
+    {
+        var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer 42"));
+        Assert.Equal("outer", returnExpr.Label!.Value.Value);
+        Assert.Equal(42, Assert.IsType<LiteralExpression>(returnExpr.Value).Value);
+        Assert.Equal(0, returnExpr.Span.Start);
+        Assert.Equal("return@outer 42".Length, returnExpr.Span.End);
+    }
+
+    [Fact]
+    public void Parse_ReturnWithoutLabel_HasNoLabel()
+    {
+        Assert.Null(Assert.IsType<ReturnExpression>(ParseExpression("return 1")).Label);
+    }
+
+    [Fact]
+    public void Parse_ReturnFollowedByNewline_HasNoValue()
+    {
+        var unit = ParseUnit("""
+            func Main() {
+                return
+                Print(1)
+            }
+            """);
+        var statements = MainStatements(unit);
+        Assert.Equal(2, statements.Length);
+        Assert.Null(Assert.IsType<ReturnExpression>(Assert.IsType<ExpressionStatement>(statements[0]).Expression).Value);
+    }
+
+    [Theory]
+    [InlineData("F(return)")]
+    [InlineData("F(return, 1)")]
+    [InlineData("a[return]")]
+    public void Parse_ReturnBeforeClosingOrSeparatingToken_HasNoValue(string source)
+    {
+        var returnExpr = Descendants(ParseExpression(source)).OfType<ReturnExpression>().Single();
         Assert.Null(returnExpr.Value);
     }
 

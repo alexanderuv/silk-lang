@@ -444,6 +444,11 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitReturnExpression(ReturnExpression node)
     {
         Append("return");
+        if (node.Label.HasValue)
+        {
+            Append("@");
+            Append(node.Label.Value.Value?.ToString() ?? "");
+        }
         if (node.Value != null)
         {
             Append(" ");
@@ -588,7 +593,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
             Append("@ ");
         }
         Append("for ");
-        Append(node.Variable.Value?.ToString() ?? "");
+        if (node.BindingKeyword.HasValue)
+            Append(node.BindingKeyword.Value.Kind == Silk.Compiler.Lexer.TokenKind.VarKeyword ? "var " : "let ");
+        if (node.Destructuring != null)
+            Append("(" + string.Join(", ", node.Destructuring.Names.Select(n => n.Value?.ToString())) + ")");
+        else
+            Append(node.Variable.Value?.ToString() ?? "");
         if (node.VariableType != null)
         {
             Append(": ");

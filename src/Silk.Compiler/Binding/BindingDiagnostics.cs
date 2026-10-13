@@ -82,7 +82,7 @@ public static class BindingDiagnostics
     public static readonly DiagnosticDescriptor ExpressionHasNoValue = new(
         id: "SILK0016",
         title: "Expression has no value",
-        messageFormat: "An expression of type 'Unit' does not produce a value",
+        messageFormat: "An expression of type '{0}' does not produce a value",
         severity: DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor MissingVariableType = new(
@@ -150,4 +150,112 @@ public static class BindingDiagnostics
         title: "Return type cannot be inferred",
         messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
         severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor ConditionMustBeBool = new(
+        id: "SILK0029",
+        title: "Condition must be Bool",
+        messageFormat: "A condition must be of type 'Bool', not '{0}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnassignedVariable = new(
+        id: "SILK0030",
+        title: "Use of unassigned variable",
+        messageFormat: "Variable '{0}' must be assigned before it is used",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor LetAlreadyAssigned = new(
+        id: "SILK0031",
+        title: "'let' may already be assigned",
+        messageFormat: "Cannot assign to '{0}' because it is declared with 'let' and may already have been assigned",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnreachableCode = new(
+        id: "SILK0032",
+        title: "Unreachable code",
+        messageFormat: "Unreachable code",
+        severity: DiagnosticSeverity.Warning);
+
+    public static readonly DiagnosticDescriptor IfExpressionMissingElse = new(
+        id: "SILK0033",
+        title: "'if' expression without 'else'",
+        messageFormat: "'if' must have an 'else' branch when its value is used",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor IncompatibleBranchTypes = new(
+        id: "SILK0034",
+        title: "Incompatible branch types",
+        messageFormat: "The branches of '{0}' have incompatible types '{1}' and '{2}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor LoopVariableKeyword = new(
+        id: "SILK0035",
+        title: "Keyword on a loop variable",
+        messageFormat: "'{0}' is not allowed on a loop variable; loop variables are always immutable",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor CannotAssignToLoopVariable = new(
+        id: "SILK0036",
+        title: "Cannot assign to a loop variable",
+        messageFormat: "Cannot assign to loop variable '{0}'; loop variables are immutable",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor RangeBoundsMustBeIntegers = new(
+        id: "SILK0037",
+        title: "Range bounds must be integers",
+        messageFormat: "The bounds of a range must be integers, not '{0}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor IncompatibleRangeBounds = new(
+        id: "SILK0038",
+        title: "Incompatible range bounds",
+        messageFormat: "The bounds of a range have incompatible types '{0}' and '{1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor JumpOutsideLoop = new(
+        id: "SILK0039",
+        title: "Jump outside a loop",
+        messageFormat: "'{0}' can only be used inside a loop",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor UnknownLoopLabel = new(
+        id: "SILK0040",
+        title: "Unknown loop label",
+        messageFormat: "There is no enclosing loop labeled '{0}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor DuplicateLoopLabel = new(
+        id: "SILK0041",
+        title: "Duplicate loop label",
+        messageFormat: "The label '{0}' is already used by an enclosing loop",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WhenExpressionMissingElse = new(
+        id: "SILK0042",
+        title: "'when' expression without 'else'",
+        messageFormat: "'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WhenElseNotLast = new(
+        id: "SILK0043",
+        title: "'else' is not the last 'when' entry",
+        messageFormat: "'else' must be the last entry of 'when'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor WhenConditionNeedsSubject = new(
+        id: "SILK0044",
+        title: "'when' condition needs a subject",
+        messageFormat: "An '{0}' condition needs a 'when' subject to test",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor SubjectNotInRangeType = new(
+        id: "SILK0045",
+        title: "Subject cannot be tested against the range",
+        messageFormat: "A subject of type '{0}' cannot be tested against a range of '{1}'",
+        severity: DiagnosticSeverity.Error);
+
+    public static readonly DiagnosticDescriptor DuplicateWhenValue = new(
+        id: "SILK0046",
+        title: "Duplicate 'when' value",
+        messageFormat: "'{0}' is already covered by an earlier 'when' entry",
+        severity: DiagnosticSeverity.Warning);
 }

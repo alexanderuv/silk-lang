@@ -196,6 +196,20 @@ public sealed partial class Parser
     private ForStatement ParseForStatement(Token? label, Token? atToken)
     {
         var forKeyword = Advance(); // for
+
+        // for (a, b) in ...
+        if (Check(TokenKind.OpenParen))
+        {
+            var pattern = ParseDestructuringPattern();
+            var patternIn = Expect(TokenKind.InKeyword, "Expected 'in' after variable");
+            var patternIterable = ParseConditionExpression();
+            var patternBody = ParseBlock();
+            return new ForStatement(label, atToken, forKeyword, null, pattern.Names[0], pattern,
+                null, null, patternIn, patternIterable, patternBody);
+        }
+
+        // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
+        Token? bindingKeyword = Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword) ? Advance() : null;
         var variableName = Expect(TokenKind.Identifier, "Expected variable name");
 
         Token? colon = null;
@@ -210,7 +224,23 @@ public sealed partial class Parser
         var iterable = ParseConditionExpression();
         var body = ParseBlock();
 
-        return new ForStatement(label, atToken, forKeyword, variableName, colon, variableType, inKeyword, iterable, body);
+        return new ForStatement(label, atToken, forKeyword, bindingKeyword, variableName, null,
+            colon, variableType, inKeyword, iterable, body);
+    }
+
+    private DestructuringPattern ParseDestructuringPattern()
+    {
+        var openParen = Advance(); // (
+        var names = ImmutableArray.CreateBuilder<Token>();
+        names.Add(Expect(TokenKind.Identifier, "Expected variable name"));
+        while (Check(TokenKind.Comma))
+        {
+            Advance(); // ,
+            names.Add(Expect(TokenKind.Identifier, "Expected variable name"));
+        }
+
+        var closeParen = Expect(TokenKind.CloseParen, "Expected ')' after destructured names");
+        return new DestructuringPattern(openParen, names.ToImmutable(), closeParen);
     }
 
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)

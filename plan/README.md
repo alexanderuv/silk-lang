@@ -33,28 +33,30 @@ V15, V18 and V19 depend on less than their position suggests; pull them forward 
 
 ### Grammar decisions
 
-The parser and `grammar/silk.ebnf` disagree in five places. Each is assigned to the first vertical that needs it, and must be settled there:
+The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to the first vertical that needs it, and must be settled there:
 
 | Decision | Vertical |
 |----------|----------|
-| Range precedence | V2 |
+| Range precedence | V2 (settled: ranges bind looser than `+`/`-`, as the grammar says) |
 | `?:` precedence | V8 |
 | Enum syntax | V12 |
 | Subscript return-type syntax | V15 |
 | `stackalloc` syntax | V18 |
 
-## Current State (2026-10-10)
+## Current State (2026-10-11)
 
 - **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
-- **Binder and emitter:** V1 (core primitives, operators and functions) is complete:
+- **Binder and emitter:** V1 (core primitives, operators and functions) and V2 (control flow) are complete:
   - Top-level functions with parameters, `let`/`var` locals, return-type inference for expression bodies, and a validated `Main` (`Unit` or `Int` exit code).
-  - All primitive types: `Int8`…`UInt64` (with `Int`/`Long`/`Byte`), `Float`, `Double`, `Bool`, `Char`, `String`, `Unit`.
+  - All primitive types: `Int8`…`UInt64` (with `Int`/`Long`/`Byte`), `Float`, `Double`, `Bool`, `Char`, `String`, `Unit`, and the bottom type `Nothing` (not yet writable in annotations).
   - Unary, arithmetic, comparison, equality and short-circuit logical operators through one type-driven operator table; exact-only implicit widening.
-  - Assignment, compound assignment and `++`/`--` on `var` locals.
+  - Assignment, compound assignment and `++`/`--` on `var` locals; a `let` without an initializer may be assigned once per path.
   - String templates (including raw strings), `String + value` concatenation, and one culture-invariant value-to-string conversion shared with `Print`.
-- **Diagnostics:** report real `line:col` positions. Anything outside V1 is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 1319, all passing.
-- **Next:** V2 (control flow). Bitwise operators were deferred out of V1.
+  - `if`/`else` and `when` (with or without a subject; values, `in`/`!in` ranges, `Bool` exhaustiveness) as statements and as expressions, with branch-type unification; `while`, `do-while`, overflow-safe `for` over integer ranges, and labeled `break`/`continue`. Each block is a scope.
+  - Flow analysis: reachability (missing returns, unreachable-code warnings), definite assignment, and single assignment of `let`.
+- **Diagnostics:** report real `line:col` positions. Anything outside V1–V2 is rejected with a "not yet supported" error instead of producing a broken assembly.
+- **Tests:** 1623, all passing.
+- **Next:** V3 (functions: labels, defaults, varargs, overloading). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

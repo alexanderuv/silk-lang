@@ -51,9 +51,12 @@ public sealed partial class Parser
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             entries.Add(ParseWhenEntry());
-            // Consume optional semicolon between entries
+
+            // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
                 Advance();
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+                ReportError("Consecutive 'when' entries on a line must be separated by ';' or a newline");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
@@ -134,13 +137,21 @@ public sealed partial class Parser
         return new ExpressionWhenCondition(expression);
     }
 
+    /// <summary>
+    /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
+    /// An expression body is returned as the expression itself. The body ends at the
+    /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
+    /// next line is not taken for a containment test.
+    /// </summary>
     private SyntaxNode ParseWhenBody()
     {
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
-        // Parse at precedence above Containment (80) to avoid consuming 'in' that starts the next when entry.
-        // This means 'x in list' as a when body must be wrapped in braces: { x in list }
-        return ParseExpressionCore((int)Precedence.Containment + 1, ExpressionContext.Default);
+
+        var statement = ParseStatement()!;
+        return statement is ExpressionStatement { Expression: not AssignmentExpression } expressionStatement
+            ? expressionStatement.Expression
+            : statement;
     }
 
     private TryExpression ParseTryExpression()
@@ -186,19 +197,30 @@ public sealed partial class Parser
         return new CatchClause(catchKeyword, name, colon, exceptionType, body);
     }
 
-    private ReturnExpression ParseReturnExpression()
+    private ReturnExpression ParseReturnExpression(in ExpressionContext ctx)
     {
         var returnKeyword = Advance(); // return
 
-        // Check if there's a value (not followed by }, ;, or end of expression context)
+        Token? atToken = null;
+        Token? label = null;
+        if (Check(TokenKind.At))
+        {
+            atToken = Advance();
+            label = Expect(TokenKind.Identifier, "Expected label name after '@'");
+        }
+
+        // The value is optional. A newline ends a bare `return`, like any other
+        // statement, as do the tokens that close or separate the enclosing construct.
         Expression? value = null;
-        if (!Check(TokenKind.CloseBrace) && !Check(TokenKind.Semicolon) && !IsAtEnd &&
+        if (!IsAtEnd && !CurrentIsSoftTerminator(ctx) &&
+            !Check(TokenKind.CloseBrace) && !Check(TokenKind.Semicolon) &&
+            !Check(TokenKind.CloseParen) && !Check(TokenKind.CloseBracket) && !Check(TokenKind.Comma) &&
             !Check(TokenKind.ElseKeyword) && !Check(TokenKind.CatchKeyword) && !Check(TokenKind.FinallyKeyword))
         {
             value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new ReturnExpression(returnKeyword, value);
+        return new ReturnExpression(returnKeyword, atToken, label, value);
     }
 
     private BreakExpression ParseBreakExpression()

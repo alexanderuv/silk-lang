@@ -6,7 +6,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
-/// Represents a for loop statement (for i in collection { ... }).
+/// Represents a for loop statement (<c>for i in collection { ... }</c>,
+/// <c>for i: Long in 1...n { ... }</c> or <c>for (key, value) in pairs { ... }</c>).
 /// </summary>
 public sealed class ForStatement : Expression
 {
@@ -14,7 +15,9 @@ public sealed class ForStatement : Expression
         Token? label,
         Token? atToken,
         Token forKeyword,
+        Token? bindingKeyword,
         Token variableName,
+        DestructuringPattern? destructuring,
         Token? colon,
         TypeSyntax? variableType,
         Token inKeyword,
@@ -24,7 +27,9 @@ public sealed class ForStatement : Expression
         Label = label;
         AtToken = atToken;
         ForKeyword = forKeyword;
+        BindingKeyword = bindingKeyword;
         Variable = variableName;
+        Destructuring = destructuring;
         Colon = colon;
         VariableType = variableType;
         InKeyword = inKeyword;
@@ -35,7 +40,25 @@ public sealed class ForStatement : Expression
     public Token? Label { get; }
     public Token? AtToken { get; }
     public Token ForKeyword { get; }
+
+    /// <summary>
+    /// Gets the <c>let</c> or <c>var</c> written before the loop variable, if any. Loop
+    /// variables take neither; the parser keeps it so the binder can say why.
+    /// </summary>
+    public Token? BindingKeyword { get; }
+
+    /// <summary>
+    /// Gets the loop variable's name. For a destructuring loop it is the first name
+    /// of <see cref="Destructuring"/>.
+    /// </summary>
     public Token Variable { get; }
+
+    /// <summary>
+    /// Gets the names the element is destructured into, or <see langword="null"/>
+    /// for a single loop variable.
+    /// </summary>
+    public DestructuringPattern? Destructuring { get; }
+
     public Token? Colon { get; }
     public TypeSyntax? VariableType { get; }
     public Token InKeyword { get; }
@@ -55,6 +78,8 @@ public sealed class ForStatement : Expression
     {
         get
         {
+            if (Destructuring != null)
+                yield return Destructuring;
             if (VariableType != null)
                 yield return VariableType;
             yield return Iterable;

@@ -21,6 +21,9 @@ public sealed partial class Binder
     private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
     private FunctionSymbol? _currentFunction;
 
+    // The loops enclosing the code being bound, innermost last.
+    private List<LoopTarget> _loops = new();
+
     public Binder()
     {
         _globalScope = new GlobalScope();
@@ -160,6 +163,13 @@ public sealed partial class Binder
                 if (_globalScope.TryLookup(name, out var symbol) && symbol is TypeSymbol type)
                     return type;
 
+                // A function returning Nothing needs IL that can never fall through a call.
+                if (name == TypeSymbol.Nothing.Name)
+                {
+                    ReportUnsupported(simple.Span, "The 'Nothing' type in a type annotation");
+                    return TypeSymbol.Error;
+                }
+
                 _diagnostics.Report(BindingDiagnostics.UndefinedType, simple.Span, name);
                 return TypeSymbol.Error;
 
@@ -209,8 +219,10 @@ public sealed partial class Binder
         var functionScope = new FunctionScope(_globalScope);
         var previousScope = _scope;
         var previousFunction = _currentFunction;
+        var previousLoops = _loops;
         _scope = functionScope;
         _currentFunction = symbol;
+        _loops = new List<LoopTarget>();
         _functionsBeingBound.Add(symbol);
 
         // Add parameters to scope (duplicates were reported in BindParameters)
@@ -225,12 +237,14 @@ public sealed partial class Binder
         _functionsBeingBound.Remove(symbol);
         _scope = previousScope;
         _currentFunction = previousFunction;
+        _loops = previousLoops;
 
         return new BoundFunction(symbol, symbol.Parameters.ToList(), boundBody);
     }
 
     private BoundBlockStatement BindFunctionBodyStatements(FunctionSymbol symbol, FunctionDeclaration declaration)
     {
+        BoundBlockStatement body;
         if (declaration.Body is ExpressionFunctionBody exprBody)
         {
             var expression = BindExpression(exprBody.Expression);
@@ -240,60 +254,105 @@ public sealed partial class Binder
             else
                 expression = BindConversion(expression, symbol.ReturnType);
 
-            var returnStatement = new BoundReturnStatement(exprBody, expression);
-            return new BoundBlockStatement(exprBody, new[] { returnStatement });
+            // `func F() = expr` is `func F() { return expr }`, or `{ expr }` when the
+            // body has no value to return.
+            BoundStatement statement = expression.Type == TypeSymbol.Unit || expression.Type == TypeSymbol.Nothing
+                ? new BoundExpressionStatement(exprBody, expression)
+                : new BoundExpressionStatement(exprBody, new BoundReturnExpression(exprBody, expression));
+            body = new BoundBlockStatement(exprBody, new[] { statement });
         }
-
-        var body = declaration.Body is BlockFunctionBody blockBody
-            ? BindBlock(blockBody.Block)
-            : new BoundBlockStatement(null, Array.Empty<BoundStatement>());
-
-        // With no control flow in the language subset yet, a non-Unit function
-        // can only avoid falling off its end if its last statement is a return.
-        var returnType = symbol.ReturnType;
-        if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error &&
-            (body.Statements.Count == 0 || body.Statements[^1] is not BoundReturnStatement))
+        else
         {
-            _diagnostics.Report(BindingDiagnostics.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
+            // The body's top-level block shares the function scope with the parameters,
+            // so a local cannot shadow a parameter.
+            body = declaration.Body is BlockFunctionBody blockBody
+                ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block))
+                : new BoundBlockStatement(null, Array.Empty<BoundStatement>());
         }
+
+        // A non-Unit function must not be able to fall off its end.
+        var endIsReachable = FlowAnalysis.Analyze(body, _diagnostics);
+        var returnType = symbol.ReturnType;
+        if (endIsReachable && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            _diagnostics.Report(BindingDiagnostics.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
 
         return body;
     }
 
+    /// <summary>
+    /// Binds a nested block (a branch or loop body) in a new scope, so its locals
+    /// are not visible after it and may shadow outer ones (rules 6.24–6.26).
+    /// </summary>
     private BoundBlockStatement BindBlock(Block block)
+        => new(block, InNewScope(() => BindStatements(block)));
+
+    /// <summary>
+    /// Binds the statements of <paramref name="block"/> in the current scope.
+    /// </summary>
+    private List<BoundStatement> BindStatements(Block block)
+        => block.Statements.Select(BindStatement).ToList();
+
+    /// <summary>
+    /// Runs <paramref name="bind"/> with a new block scope nested in the current one.
+    /// </summary>
+    private T InNewScope<T>(Func<T> bind)
     {
-        var statements = new List<BoundStatement>();
-
-        foreach (var statement in block.Statements)
+        var previous = _scope;
+        _scope = new BlockScope(previous);
+        try
         {
-            var boundStatement = BindStatement(statement);
-            statements.Add(boundStatement);
+            return bind();
         }
-
-        return new BoundBlockStatement(block, statements);
+        finally
+        {
+            _scope = previous;
+        }
     }
 
     private BoundStatement BindStatement(SyntaxNode syntax)
     {
+        // A labeled loop is parsed as an expression statement.
+        if (syntax is ExpressionStatement { Expression: WhileStatement or DoWhileStatement or ForStatement } wrapper)
+            syntax = wrapper.Expression;
+
         switch (syntax)
         {
-            case ExpressionStatement { Expression: ReturnExpression returnExpr }:
-                return BindReturnStatement(returnExpr);
             case ExpressionStatement { Expression: AssignmentExpression assignment }:
                 return BindAssignmentStatement(assignment);
             case ExpressionStatement exprStmt:
                 return BindExpressionStatement(exprStmt);
             case PropertyDeclaration propDecl:
                 return BindVariableDeclaration(propDecl);
+            case WhileStatement whileStatement:
+                return BindWhileStatement(whileStatement);
+            case DoWhileStatement doWhileStatement:
+                return BindDoWhileStatement(doWhileStatement);
+            case ForStatement forStatement:
+                return BindForStatement(forStatement);
             default:
                 ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
                 return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
     }
 
-    private BoundReturnStatement BindReturnStatement(ReturnExpression syntax)
+    private BoundExpression BindReturnExpression(ReturnExpression syntax)
     {
         var function = _currentFunction!;
+
+        // Returning to a label only means something once there are lambdas.
+        if (syntax.Label != null)
+        {
+            ReportUnsupported(syntax.Span, "A labeled return ('return@label')");
+            return new BoundErrorExpression(syntax);
+        }
+
+        // The return type of `func F() = ...` comes from its body, so a return in
+        // that body has no type to convert its value to.
+        if (function.IsReturnTypeInferred)
+        {
+            _diagnostics.Report(BindingDiagnostics.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
+            return new BoundErrorExpression(syntax);
+        }
 
         if (syntax.Value == null)
         {
@@ -302,11 +361,11 @@ public sealed partial class Binder
                 _diagnostics.Report(BindingDiagnostics.MissingReturnValue, syntax.Span, function.Name, function.ReturnType.Name);
             }
 
-            return new BoundReturnStatement(syntax, null);
+            return new BoundReturnExpression(syntax, null);
         }
 
         var value = BindConversion(BindExpression(syntax.Value), function.ReturnType);
-        return new BoundReturnStatement(syntax, value);
+        return new BoundReturnExpression(syntax, value);
     }
 
     private BoundVariableDeclaration BindVariableDeclaration(PropertyDeclaration syntax)
@@ -330,8 +389,7 @@ public sealed partial class Binder
             }
             else
             {
-                CheckHasValue(boundInitializer);
-                type = boundInitializer.Type == TypeSymbol.Unit ? TypeSymbol.Error : boundInitializer.Type;
+                type = CheckHasValue(boundInitializer) ? boundInitializer.Type : TypeSymbol.Error;
             }
         }
         else if (declaredType != null)
@@ -344,7 +402,7 @@ public sealed partial class Binder
             type = TypeSymbol.Error;
         }
 
-        var variable = new VariableSymbol(name, type, isMutable);
+        var variable = new VariableSymbol(name, type, isMutable, hasInitializer: syntax.Initializer != null);
 
         if (!_scope.TryDeclare(variable))
         {
@@ -355,10 +413,18 @@ public sealed partial class Binder
     }
 
     private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax)
+        => new(syntax, BindStatementExpression(syntax.Expression));
+
+    /// <summary>
+    /// Binds an expression whose value is discarded. <c>if</c> and <c>when</c> are then
+    /// statements: their branches need no value and need not unify.
+    /// </summary>
+    private BoundExpression BindStatementExpression(Expression syntax) => syntax switch
     {
-        var expression = BindExpression(syntax.Expression);
-        return new BoundExpressionStatement(syntax, expression);
-    }
+        IfExpression ifExpression => BindIfStatement(ifExpression),
+        WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: false),
+        _ => BindExpression(syntax),
+    };
 
     private BoundExpression BindExpression(Expression syntax)
     {
@@ -371,6 +437,12 @@ public sealed partial class Binder
             ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression),
             UnaryExpression unary => BindUnaryExpression(unary),
             BinaryExpression binary => BindBinaryExpression(binary),
+            ReturnExpression returnExpression => BindReturnExpression(returnExpression),
+            IfExpression ifExpression => BindIfExpression(ifExpression),
+            WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: true),
+            BreakExpression breakExpression => BindBreakExpression(breakExpression),
+            ContinueExpression continueExpression => BindContinueExpression(continueExpression),
+            RangeExpression range => BindRangeValue(range),
             _ => BindUnsupportedExpression(syntax)
         };
     }
@@ -548,7 +620,7 @@ public sealed partial class Binder
 
     private BoundStatement BindAssignmentStatement(AssignmentExpression syntax)
     {
-        var variable = BindAssignmentTarget(syntax.Target);
+        var variable = BindAssignmentTarget(syntax.Target, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
         var value = BindExpression(syntax.Value);
 
         if (syntax.Kind != AssignmentOperatorKind.Assign && variable != null)
@@ -585,9 +657,11 @@ public sealed partial class Binder
 
     /// <summary>
     /// Resolves the target of an assignment or increment, which must be a
-    /// <c>var</c> local. Returns <see langword="null"/> after reporting otherwise.
+    /// <c>var</c> local, or, for a plain assignment (<paramref name="allowDeferredLet"/>),
+    /// a <c>let</c> declared without an initializer; flow analysis checks that such a
+    /// <c>let</c> is assigned only once. Returns <see langword="null"/> after reporting otherwise.
     /// </summary>
-    private VariableSymbol? BindAssignmentTarget(Expression target)
+    private VariableSymbol? BindAssignmentTarget(Expression target, bool allowDeferredLet = false)
     {
         if (target is not IdentifierExpression identifier)
         {
@@ -598,6 +672,11 @@ public sealed partial class Binder
         switch (_scope.TryLookup(identifier.Name, out var symbol) ? symbol : null)
         {
             case VariableSymbol { IsMutable: true } variable:
+                return variable;
+            case VariableSymbol { IsLoopVariable: true } variable:
+                _diagnostics.Report(BindingDiagnostics.CannotAssignToLoopVariable, target.Span, variable.Name);
+                return null;
+            case VariableSymbol { HasInitializer: false } variable when allowDeferredLet:
                 return variable;
             case VariableSymbol variable:
                 _diagnostics.Report(BindingDiagnostics.CannotAssignToLet, target.Span, variable.Name);
@@ -759,14 +838,16 @@ public sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports when a Unit-typed expression is used where a value is required.
+    /// Reports when an expression of type <c>Unit</c> or <c>Nothing</c> is used where a
+    /// value is required. (A <c>Nothing</c> expression can still stand in for a value of
+    /// a known type; see <see cref="BindConversion"/>.)
     /// </summary>
     private bool CheckHasValue(BoundExpression expression)
     {
-        if (expression.Type != TypeSymbol.Unit)
+        if (expression.Type != TypeSymbol.Unit && expression.Type != TypeSymbol.Nothing)
             return true;
 
-        _diagnostics.Report(BindingDiagnostics.ExpressionHasNoValue, expression.Syntax!.Span);
+        _diagnostics.Report(BindingDiagnostics.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
         return false;
     }
 
@@ -782,4 +863,12 @@ public sealed partial class Binder
 public sealed class FunctionScope : Scope
 {
     public FunctionScope(Scope parent) : base(parent) { }
+}
+
+/// <summary>
+/// Scope for the locals of a nested block: a branch or a loop body.
+/// </summary>
+public sealed class BlockScope : Scope
+{
+    public BlockScope(Scope parent) : base(parent) { }
 }
