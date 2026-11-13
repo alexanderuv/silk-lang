@@ -46,3 +46,6 @@ packages/
 
 # local planning
 plan/tmp
+
+# Personal Claude Code settings
+.claude/settings.local.json
