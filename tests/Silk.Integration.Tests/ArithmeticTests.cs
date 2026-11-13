@@ -62,6 +62,25 @@ public class ArithmeticTests
         Assert.Contains("DivideByZeroException", result.Error);
     }
 
+    [Theory]
+    [InlineData("let m = -2147483648", "/")]
+    [InlineData("let m = -2147483648", "%")]
+    [InlineData("let m = -9223372036854775808", "/")]
+    [InlineData("let m = -9223372036854775808", "%")]
+    public void MinValueByMinusOne_ThrowsOverflowException(string declaration, string op)
+    {
+        var result = Run($$"""
+            func Main() {
+                {{declaration}}
+                let d = -1
+                Print(m {{op}} d)
+            }
+            """);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("OverflowException", result.Error);
+    }
+
     [Fact]
     public void DeeplyNestedExpression_Runs()
     {

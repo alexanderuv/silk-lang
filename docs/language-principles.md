@@ -1,0 +1,14 @@
+# Language Principles
+
+Every design decision must align with these. The language specification expands on them in `docs/lang-spec/00-introduction.md`.
+
+1. **Readability first**: syntax favors human readability over brevity or cleverness. Code should be self-explanatory, operators and keywords behave consistently and predictably, and the language design keeps nesting shallow.
+2. **.NET interoperability**: Silk compiles to valid IL. Every .NET type is usable from Silk without wrappers, Silk types are consumable from C#/F#, and standard tooling (NuGet, MSBuild, `dotnet`) works.
+3. **Scoped Kotlin parity**: the core Kotlin constructs, adapted to .NET, are in scope: classes/structs/interfaces/objects, sealed types, properties, primary constructors and `init`, extensions, null safety, smart casts, `when`, lambdas, string templates, default and labeled arguments, destructuring, operator overloading, and delegation (`by`). Out of scope: DSL builders and receiver DSLs, coroutines and `suspend`, Flow and Channels (.NET has Task/async and LINQ).
+4. **Explicit over implicit**: infer types only where they are obvious, allow no implicit conversions that lose data or precision, keep side effects and mutation visible at call sites, and default visibility to the most restrictive sensible option.
+
+## Scope
+
+Silk targets general application development, ASP.NET backends, desktop apps (WPF/MAUI/Avalonia), libraries, and tooling, on .NET 8+ LTS with .NET Standard 2.1 library compatibility.
+
+**Non-goals:** DSL-heavy modeling.

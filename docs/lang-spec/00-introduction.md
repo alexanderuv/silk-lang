@@ -106,10 +106,7 @@ Silk is a first-class .NET language:
 
 ## Non-Goals
 
-- Systems programming (use Rust or C++)
-- Real-time applications requiring deterministic GC
-- DSL-heavy domain modeling (use F# or dedicated DSL tooling)
-- Async-first architectures beyond .NET's Task model
+- DSL-heavy domain modeling
 
 ## Notation Conventions
 

@@ -203,36 +203,47 @@ p.Age = 31;            // Property setter
 
 ### Reading .NET Nullability Annotations
 
-| .NET Annotation | Silk Type |
-|-----------------|-----------|
-| `[NotNull]` | `T` (non-nullable) |
-| `[MaybeNull]` | `T?` (nullable) |
-| No annotation | `T!` (platform type) |
+C# records nullable reference types as `[NullableContext]` and `[Nullable]` metadata on otherwise unchanged signatures. Silk reads that metadata:
+
+| .NET declaration | Silk type |
+|------------------|-----------|
+| `string?` in nullable-enabled code | `String?` |
+| `string` in nullable-enabled code | `String` |
+| `string` in nullable-oblivious code (no annotations) | `String!` (platform type) |
+| `int?` (`System.Nullable<int>`) | `Int?` |
 
 ```silk
-// .NET method with nullable annotations
-// C#: string? GetNickname()
+// C# (nullable enabled): string? GetNickname()
 let nickname: String? = person.GetNickname()
 
-// C#: string GetName() [NotNull]
+// C# (nullable enabled): string GetName()
 let name: String = person.GetName()
 
-// C#: string GetValue() (no annotation)
-let value = person.GetValue()  // Platform type T!
+// C# (nullable oblivious): string GetValue()
+let value = person.GetValue()  // Platform type String!
 ```
+
+> **Rule 10.1:** A .NET reference type's nullability comes from its `[Nullable]`/`[NullableContext]` metadata. Oblivious or missing metadata produces a platform type.
+
+The flow-analysis attributes `[MaybeNull]`, `[NotNull]`, `[AllowNull]` and `[NotNullWhen]` refine a member's contract but are not part of its type. How Silk uses them is not yet specified.
 
 ### Emitting Nullability
 
-Silk emits .NET nullable annotations:
+Silk emits the same nullable metadata as C#, so C# callers see Silk's nullability:
 
 ```silk
-func Process(name: String, nickname: String?): String?
+func Process(name: String, nickname: String?, count: Int?): String?
 ```
 
-Generated with:
-- `name` parameter: non-nullable
-- `nickname` parameter: `[MaybeNull]`
-- Return type: `[MaybeNull]`
+```csharp
+// As seen from C#
+string? Process(string name, string? nickname, int? count)
+```
+
+- `String` and `String?` both compile to `string`. The difference is recorded in `[Nullable]` metadata.
+- `Int?` compiles to the separate type `System.Nullable<int>`, as in C#.
+
+See [.NET Runtime Semantics §10.4](../dotnet-runtime-semantics.md#104-nullability-metadata) for the encoding.
 
 ## 10.7 Async/Await
 

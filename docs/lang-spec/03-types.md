@@ -174,7 +174,7 @@ let c = b + b            // c is an Int holding 400
 
 > **Rule 3.1.3:** Signed and unsigned integers never mix, whatever their width: `Int + UInt32`, `Byte + Int` and `Int8 + UInt8` are compile-time errors, and one operand must be converted explicitly. An unsuffixed integer literal is a constant rather than a signed value, so `b + 1` and `b * 1000` are fine for a `Byte` `b`.
 
-> **Rule 3.1.4:** Integer arithmetic wraps around on overflow for every width (rule 5.5.1). Division, remainder and comparison of unsigned integers use unsigned semantics.
+> **Rule 3.1.4:** Integer addition, subtraction and multiplication wrap around on overflow for every width (rule 5.5.1); division of the minimum value by `-1` throws (rule 5.5.2). Division, remainder and comparison of unsigned integers use unsigned semantics.
 
 > **Rule 3.1.5:** `++` and `--` on a narrow integer keep its type and wrap around, while `x += 1` is an error because its result is an `Int` (Kotlin's rule):
 

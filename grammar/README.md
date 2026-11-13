@@ -22,7 +22,7 @@ The grammar incorporates design decisions from `docs/dotnet-runtime-semantics.md
 | Package directive | `package` | `namespace` |
 | Stack-only types | N/A | `local struct` |
 | Mutating methods | N/A | `mutating` modifier |
-| Parameter passing | N/A | `ref`, `inout` modifiers |
+| Parameter passing | N/A | `ref` and `mutating` type modifiers (`x: ref Int`) |
 | Stack allocation | N/A | `stackalloc` expression |
 
 ## Updating the Grammar
