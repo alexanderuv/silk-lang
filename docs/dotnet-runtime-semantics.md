@@ -1,1127 +1,893 @@
-# .NET Runtime Semantics and Silk Design Decisions
+# .NET Runtime Semantics for Silk Implementors
 
-This document explains how .NET and the CLR work at a fundamental level, and documents Silk's design decisions for leveraging IL and runtime features optimally.
+This document explains the CLR behavior that shapes how Silk compiles, and records the design decisions that follow from it. It is written for people working on the binder and emitter.
+
+**Precedence.** `grammar/silk.ebnf` decides syntax and `docs/lang-spec/` decides semantics. This document explains the runtime and proposes designs, and it does not override either one. Each design in [section 11](#11-silk-design-decisions) carries a status:
+
+| Status | Meaning |
+|--------|---------|
+| **Specified** | The language spec says this; implement it. |
+| **Proposed** | Only this document says this. Settle it in the owning vertical, and update the spec, before implementing. |
+| **Conflict** | This document, the spec, or a vertical's done-when program disagree. Resolve the conflict before implementing. |
+
+Runtime facts in sections 1–10 hold for .NET 8 and later unless a section says otherwise. Silk targets .NET 8+ for applications and .NET Standard 2.1 for libraries (see [section 9](#9-runtime-features-and-target-frameworks) for what that rules out).
 
 ## Table of Contents
 
 1. [Execution Model](#1-execution-model)
-2. [Type System: Value vs Reference Types](#2-type-system-value-vs-reference-types)
-3. [Memory Layout: Stack vs Heap](#3-memory-layout-stack-vs-heap)
-4. [Parameter Passing Semantics](#4-parameter-passing-semantics)
-5. [Structs vs Classes in .NET](#5-structs-vs-classes-in-net)
-6. [Boxing and Unboxing](#6-boxing-and-unboxing)
-7. [Memory, Spans, and Stack Allocation](#7-memory-spans-and-stack-allocation)
-8. [Generic Math and Static Abstracts](#8-generic-math-and-static-abstracts)
-9. [C# Version History (Semantic Changes)](#9-c-version-history-semantic-changes)
-10. [Silk Design Decisions](#10-silk-design-decisions)
-    - 10.1 No Records - Structs Have Record Semantics
-    - 10.2 Two Struct Types: Regular and Stack-Only
-    - 10.3 Binding-Based Mutability
-    - 10.4 The `mutating` Keyword
-    - 10.5 Struct Field Mutability
-    - 10.6 Automatic Pass-by-Reference for Large Structs
-    - 10.7 Indexers Return References
-    - 10.8 Stack Allocation Syntax
-    - 10.9 Generic Numeric Constraints
-    - 10.10 Classes for Heap Allocation
-    - 10.11 .NET Interop and Mutability
-    - 10.12 Silk Standard Library (BCL Replacements)
-    - 10.13 Summary Table
-11. [Appendix A: IL Patterns for Silk Compiler](#appendix-a-il-patterns-for-silk-compiler)
+2. [Value Types and Reference Types](#2-value-types-and-reference-types)
+3. [Where Values Live](#3-where-values-live)
+4. [Parameter Passing](#4-parameter-passing)
+5. [Structs in Practice](#5-structs-in-practice)
+6. [Boxing](#6-boxing)
+7. [Spans and Stack Allocation](#7-spans-and-stack-allocation)
+8. [Generic Math and Static Abstract Members](#8-generic-math-and-static-abstract-members)
+9. [Runtime Features and Target Frameworks](#9-runtime-features-and-target-frameworks)
+10. [Emitter Rules and Pitfalls](#10-emitter-rules-and-pitfalls)
+11. [Silk Design Decisions](#11-silk-design-decisions)
+12. [Open Questions](#12-open-questions)
+13. [Appendix A: IL Patterns](#appendix-a-il-patterns)
 
 ---
 
 ## 1. Execution Model
 
-### Compilation Pipeline
-
 ```
-Silk Source → Silk Compiler → IL (Intermediate Language) → JIT/AOT → Native Code
+Silk source → Silk compiler → IL + metadata (.dll) → JIT / AOT → native code
 ```
 
-**IL (Intermediate Language)** is a stack-based bytecode. The .NET runtime (CLR - Common Language Runtime) executes it via:
+**IL** is a stack-based, strongly typed bytecode. The runtime turns it into native code in one of these ways:
 
-- **JIT (Just-In-Time)**: Compiles IL to native code at runtime, method by method
-- **AOT (Ahead-of-Time)**: Pre-compiles to native (used by NativeAOT, iOS, Android)
+- **JIT**: compiles each method on first call. Tiered compilation starts with a quick unoptimized version and recompiles hot methods with full optimization.
+- **ReadyToRun**: precompiled native code shipped alongside the IL. The JIT can still replace it.
+- **NativeAOT**: whole-program ahead-of-time compilation with no JIT at runtime. It forbids runtime code generation and limits reflection. iOS requires AOT.
 
 ### What the CLR Provides
 
-| Feature | Description |
-|---------|-------------|
-| Garbage Collection | Automatic memory management with generational GC |
-| Type Safety | Runtime verification of type operations |
-| Exception Handling | Structured exception handling (SEH-based) |
-| Thread Management | Thread pool, synchronization primitives |
-| JIT Optimizations | Inlining, devirtualization, bounds check elimination |
-| Metadata | Full reflection and introspection capabilities |
+| Feature | Notes for Silk |
+|---------|----------------|
+| Garbage collection | Generational, with a separate Large Object Heap for objects of 85,000 bytes or more |
+| Type safety | Enforced by checked operations at runtime: `castclass`, `unbox`, array bounds checks, and covariant array stores. **CoreCLR does not verify IL.** Invalid IL either fails at JIT time with `InvalidProgramException` or misbehaves silently, so the compiler must emit correct IL. Running `ILVerify` (`Microsoft.ILVerification`) in tests catches mistakes early. |
+| Exception handling | Two-pass: the first pass finds a handler and runs `filter` blocks, and the second pass unwinds through `finally`/`fault` blocks. Filters therefore run before inner `finally` blocks. |
+| Generics | Reified: type arguments exist at runtime. Code for value-type instantiations is specialized per type, while reference-type instantiations share one body. |
+| Metadata | Every type, member, and signature is described in tables that reflection and other compilers read. Anything Silk wants another compiler to see, such as nullability, `readonly`-ness, or Silk-only modifiers, must be written into metadata. |
 
-### IL Characteristics
+### IL Essentials
 
-- Stack-based (not register-based)
-- Strongly typed at the bytecode level
-- Supports generics natively (no type erasure like Java)
-- Method calls: `call`, `callvirt`, `calli` (function pointers)
-- Value type support: `ldobj`, `stobj`, `initobj`, `cpobj`
+- **Calls**: `call` (static dispatch), `callvirt` (virtual dispatch, plus a null check on the receiver), `calli` (function pointer), and `newobj` (allocate and construct). C# emits `callvirt` even for non-virtual instance methods on classes so that a call on `null` throws at the call site; Silk should do the same.
+- **Value types**: `ldloca`/`ldarga`/`ldflda`/`ldelema` take addresses, and `ldobj`/`stobj`/`initobj`/`cpobj` move values through them. `box`, `unbox` (returns a pointer into the box), and `unbox.any` (copies the value out) convert to and from objects.
+- **Generic receivers**: calling an interface or `object` method on a value of type `T` uses the `constrained. !!T` prefix, so value types are called directly instead of being boxed.
 
 ---
 
-## 2. Type System: Value vs Reference Types
+## 2. Value Types and Reference Types
 
-### Value Types (stored inline, copied by value)
-
-- Primitives: `int`, `float`, `bool`, `char`, etc.
-- `struct`
-- `enum`
-- Tuples (`ValueTuple<...>`)
-
-### Reference Types (stored on heap, variables hold pointers)
-
-- `class`
-- `interface`
-- `delegate`
-- `string` (immutable reference type)
-- Arrays
-
-### Key Behavioral Differences
+| Value types (copied by value) | Reference types (variables hold a reference) |
+|-------------------------------|----------------------------------------------|
+| Primitives (`int`, `double`, `bool`, `char`, …) | `class` |
+| `struct`, including `Nullable<T>` and `ValueTuple<…>` | `interface` (a reference to some object) |
+| `enum` | `delegate` |
+| | `string` (immutable), arrays |
 
 ```csharp
-// Value type - independent copies
 struct Point { public int X, Y; }
 Point a = new Point { X = 1, Y = 2 };
-Point b = a;      // COPY of all data
+Point b = a;      // copies every field
 b.X = 10;         // a.X is still 1
 
-// Reference type - shared reference
 class PointClass { public int X, Y; }
-PointClass a = new PointClass { X = 1, Y = 2 };
-PointClass b = a; // Same object
-b.X = 10;         // a.X is now 10
+PointClass c = new PointClass { X = 1, Y = 2 };
+PointClass d = c; // both variables refer to the same object
+d.X = 10;         // c.X is now 10
+```
+
+### Rules Value Types Cannot Escape
+
+- **No class inheritance.** A value type derives only from `System.ValueType`, or `System.Enum` for enums. It can implement interfaces, but it cannot extend a class, abstract or sealed. A Silk `struct` therefore cannot be a case of a `sealed class` hierarchy.
+- **A zero default always exists.** The runtime creates all-zero instances without running any constructor: in array elements, uninitialized fields, `default(T)`, and `initobj`. A struct field of non-nullable reference type, such as `String`, is `null` in those instances. Silk's null-safety guarantees for struct fields stop at this point (see [section 12](#12-open-questions)).
+- **Default equality is slow or wrong.** `ValueType.Equals` compares bytes when the struct has no references and no padding, and otherwise uses reflection over the fields, which boxes. `ValueType.GetHashCode` can hash poorly. Generated struct members must override both.
+
+---
+
+## 3. Where Values Live
+
+"Value types live on the stack" is a simplification. A value is stored wherever its **container** is:
+
+| Storage | Location |
+|---------|----------|
+| Local variable or parameter | Stack frame or register, unless hoisted (see below) |
+| Field of a class, array element, boxed value | Inside the heap object |
+| Field of a struct | Wherever the containing struct is |
+| `stackalloc` buffer | Stack frame |
+
+**Hoisting.** A local or parameter moves to the heap when it is:
+
+- **captured by a lambda or local function**: it becomes a field of a compiler-generated closure class (C# calls it a "display class"). Every closure and the enclosing method share that one field, so writes are visible to all of them.
+- **live across an `await` or `yield`**: it becomes a field of the state machine.
+
+This is why `ref` parameters, `in` parameters, and ref-struct locals cannot be captured: the closure would outlive the frame they point into.
+
+```
+STACK (frame of Method)        HEAP
+┌──────────────────┐          ┌──────────────────────────┐
+│ int local = 5    │          │ Container { X: 10 }      │
+├──────────────────┤          ├──────────────────────────┤
+│ Point p {X, Y}   │          │ int[10] { 0, 0, …, 0 }   │
+├──────────────────┤          └──────────────────────────┘
+│ int[] arr  ──────┼─────────────►  (array above)
+└──────────────────┘
 ```
 
 ---
 
-## 3. Memory Layout: Stack vs Heap
+## 4. Parameter Passing
 
-### Stack Allocation
+| C# form | IL signature | Semantics |
+|---------|--------------|-----------|
+| `T x` | `T` | Copy (for a reference type, a copy of the reference) |
+| `ref T x` | `T&` | Alias of the caller's variable. It must be definitely assigned before the call. |
+| `out T x` | `[out] T&` | Alias. The callee must assign it before returning. |
+| `in T x` | `[in] T&` + `[IsReadOnly]` on the parameter | Read-only alias. On virtual and interface methods, the parameter type also carries `modreq(InAttribute)`. |
+| `ref readonly T x` (C# 12) | like `in` | Like `in`, but the caller must pass a variable |
+| `ref readonly T F()` | `T&` return + `[IsReadOnly]` | Returns a read-only alias |
 
-- Local value type variables
-- Method parameters (value types passed by value)
-- Return addresses and call frames
-- **Fast**: Just move stack pointer
-- **Automatic cleanup**: When method returns, stack frame is popped
+**A by-reference parameter is always passed as a pointer.** The JIT never turns an `in` parameter back into a by-value register parameter. It can only avoid the indirection by inlining the callee.
 
-### Heap Allocation
+**Aliasing is observable.** An `in` parameter is not a snapshot of the argument. If the callee does something that writes to the caller's variable while it runs (a field of a shared object, a captured local), it sees the new value through `in`, and it would not have seen it through a by-value copy. That is why C# makes `in` opt-in.
 
-- All reference type instances
-- Value types when boxed
-- Value types as fields inside reference types
-- **Managed by GC**: Generational, concurrent collection
+**Passing a non-variable by `in`.** C# copies an rvalue argument into a hidden temporary and passes the temporary's address. In IL, the caller has to provide that temporary itself (`stloc` then `ldloca`).
 
-### Important Nuance: "Value types go on stack" is OVERSIMPLIFIED
+### Struct Size and the Calling Convention
 
-```csharp
-class Container {
-    public int X;  // X lives on HEAP (inside Container instance)
-}
+Whether passing a struct by value is cheap depends on the platform ABI, not on a single byte threshold:
 
-void Method() {
-    int local = 5;                    // Stack
-    int[] arr = new int[10];          // Array on heap, ints inside on heap
-    Span<int> span = stackalloc int[10]; // Explicitly stack-allocated
-}
+| ABI | Struct passed in registers when | Otherwise |
+|-----|---------------------------------|-----------|
+| Windows x64 | Size is exactly 1, 2, 4, or 8 bytes | The caller copies it to a temporary and passes a pointer |
+| System V x64 (Linux, Intel macOS) | Size is at most 16 bytes and it classifies into at most 2 registers | Copied onto the stack |
+| Arm64 | Size is at most 16 bytes, or it is a homogeneous aggregate of at most 4 floating-point values | The caller copies it and passes a pointer |
 
-struct Outer {
-    public int Inner;  // If Outer is on stack, Inner is on stack
-                       // If Outer is on heap (boxed or in class), Inner is on heap
-}
-```
-
-### Memory Layout Visualization
-
-```
-STACK                          HEAP
-┌─────────────────┐           ┌─────────────────────────────┐
-│ return address  │           │  ┌─────────────────────┐    │
-├─────────────────┤           │  │ Container instance  │    │
-│ int local = 5   │           │  │  X: 10              │    │
-├─────────────────┤           │  └─────────────────────┘    │
-│ Point p (X,Y)   │           │                             │
-├─────────────────┤           │  ┌─────────────────────┐    │
-│ ref to array ───┼───────────┼─►│ int[10] array       │    │
-└─────────────────┘           │  │ [0,1,2,3,4,5,6,7,8,9]    │
-                              │  └─────────────────────┘    │
-                              └─────────────────────────────┘
-```
+Large by-value structs therefore cost a copy whichever way they are passed. The JIT can also promote struct fields into registers inside a method, and that matters more than the calling convention for small structs.
 
 ---
 
-## 4. Parameter Passing Semantics
-
-### By Value (default in C#)
-
-```csharp
-void Foo(int x) { x = 10; }           // Caller's value unchanged
-void Bar(MyClass c) { c = new(); }    // Caller's reference unchanged
-                                       // BUT: c.Field = 5 DOES affect caller's object
-```
-
-### By Reference: `ref`
-
-```csharp
-void Foo(ref int x) { x = 10; }  // Caller's variable modified
-```
-
-- Must be initialized before call
-- Two-way: reads and writes affect caller
-- IL: passes pointer to variable
-
-### Out: `out`
-
-```csharp
-void Foo(out int x) { x = 10; }  // Must assign before return
-```
-
-- Doesn't need initialization before call
-- One-way out: method must assign before returning
-- IL: same as `ref` but with different definite assignment rules
-
-### In: `in` (C# 7.2+)
-
-```csharp
-void Foo(in LargeStruct s) { /* read-only access */ }
-```
-
-- Passed by reference for performance
-- Compiler enforces no mutation
-- Avoids copy for large structs
-- IL: passes pointer, compiler prevents writes
-
-### ref readonly Returns (C# 7.2+)
-
-```csharp
-ref readonly int GetValue() => ref _field;
-```
-
-Returns a reference instead of copying. The caller gets a read-only view.
-
-### Performance Implications
-
-| Struct Size | Pass by Value | Pass by `in` |
-|-------------|---------------|--------------|
-| ≤16 bytes   | Often faster (register) | Slight overhead (indirection) |
-| >16 bytes   | Copy cost     | Faster (pointer only) |
-
-The JIT can optimize small `in` parameters to pass in registers anyway.
-
----
-
-## 5. Structs vs Classes in .NET
-
-### Comparison Table
+## 5. Structs in Practice
 
 | Aspect | `struct` | `class` |
 |--------|----------|---------|
-| Allocation | Inline (stack or embedded) | Heap |
-| Assignment | Copies all data | Copies reference (8 bytes) |
+| Storage | Inline in its container | Heap object (16 bytes of header and method-table pointer on 64-bit) |
+| Assignment | Copies all fields | Copies one pointer-sized reference |
 | Default value | All bits zero | `null` |
-| Inheritance | No (can implement interfaces) | Yes |
-| Can be null | No (unless `Nullable<T>`) | Yes |
-| Identity | No (value equality natural) | Yes (reference equality default) |
-| GC pressure | None (unless boxed) | Yes |
+| Inheritance | None (interfaces only) | Single class inheritance |
+| Identity | None | Reference identity |
+| GC cost | None unless boxed or inside a heap object | Allocation and collection |
 
-### Struct Gotchas
+### Mutating a Copy
+
+In C#, an indexer or property returns a struct **by value**, which is a temporary. C# rejects assigning to a field of that temporary, but it accepts calling a mutating method on it:
 
 ```csharp
-// Mutable structs are dangerous
-struct Point { public int X; }
-
+struct Point { public int X; public void Bump() => X++; }
 List<Point> list = new() { new Point { X = 1 } };
-list[0].X = 2;  // ERROR: list[0] returns a COPY, modification is lost
 
-// This is why indexers return copies - modification would be misleading
+list[0].X = 2;    // compile error CS1612: not a variable
+list[0].Bump();   // compiles, then mutates a temporary copy. The change is lost silently.
+
+var p = list[0];  // the correct pattern: copy out, modify, write back
+p.X = 2;
+list[0] = p;
 ```
 
-### readonly struct (C# 7.2+)
+Arrays are different: `array[i]` is a variable (`ldelema`), so `array[0].X = 2` modifies the element in place.
+
+### Readonly Structs and Readonly Members
+
+- `readonly struct` requires every field to be `initonly`. IL: `[IsReadOnly]` on the type.
+- A `readonly` instance member (C# 8) promises not to modify `this`. IL: `[IsReadOnly]` on the method or accessor. On a non-readonly struct, C# still treats every member without this attribute as possibly mutating.
+
+### Defensive Copies
+
+The CLR does not enforce read-only access through managed pointers. When C# calls a member that might mutate on a **read-only location** (an `in` parameter, a `readonly` field outside a constructor, or a `ref readonly` local), it copies the value first and calls the member on the copy:
 
 ```csharp
-readonly struct ImmutablePoint {
-    public readonly int X;
-    public readonly int Y;
-    public ImmutablePoint(int x, int y) => (X, Y) = (x, y);
+struct Counter { public int N; public void Inc() => N++; }
+
+void Process(in Counter c) {
+    c.Inc();   // C# emits: var tmp = c; tmp.Inc();  (hidden copy, change lost)
 }
 ```
 
-- Compiler enforces immutability
-- Enables optimizations (no defensive copies)
-- IL: Adds `IsReadOnlyAttribute` to the type
+No copy is made when the struct is `readonly` or the member is `readonly`. A Silk compiler must make the same decision when it emits calls on read-only locations, and it must mark non-mutating struct members `[IsReadOnly]` so that C# callers avoid the copy too (see [11.4](#114-the-mutating-keyword)).
 
-### Defensive Copies Problem
+### Ref Structs (byref-like types)
 
-```csharp
-struct Mutable {
-    public int X;
-    public void Increment() => X++;
-}
-
-void Process(in Mutable m) {
-    m.Increment();  // Would mutate caller's data!
-}
-```
-
-Without `readonly struct`, the compiler inserts a **defensive copy**:
-
-```csharp
-void Process(in Mutable m) {
-    Mutable copy = m;  // Hidden copy!
-    copy.Increment();  // Mutates the copy
-}
-```
-
-With `readonly struct`, no defensive copy is needed.
-
-### ref struct (C# 7.2+)
-
-```csharp
-ref struct StackOnlyType {
-    public Span<int> Data;
-}
-```
-
-**Restrictions:**
+A `ref struct` may contain managed pointers (`ref` fields, `Span<T>`). The GC only allows managed pointers on the stack, so a ref struct can never end up on the heap:
 
 | Operation | Allowed? |
 |-----------|----------|
-| Box to object | No |
-| Field in class | No |
-| Field in non-ref struct | No |
-| Implement interfaces | Yes (C# 13+) |
-| Use in async methods | No |
-| Use in iterators | No |
-| Captured in lambda/closure | No |
-| Generic type argument | Limited (C# 13+) |
+| Box, or convert to `object` or to an interface type | No |
+| Field of a class or of a non-ref struct; static field | No |
+| Array element type | No |
+| Generic type argument | Only for type parameters declared `allows ref struct` (C# 13 / .NET 9) |
+| Implement interfaces | Yes (C# 13), but usable only through generics, never as the interface type |
+| Captured by a lambda | No |
+| Local in an `async` method or iterator | C# 13: yes, as long as it is not live across `await`/`yield`. Before C# 13: no. |
 
-**Purpose**: Types that hold interior pointers (like `Span<T>`) that would become invalid if moved to the heap.
+IL marking, as found on `System.Span<T>`:
+
+- `[IsByRefLike]`, the attribute the runtime enforces.
+- `[Obsolete("Types with embedded references are not supported in this version of your compiler.", true)]`, so that compilers that do not understand ref structs refuse to use the type.
+- `[CompilerFeatureRequired("RefStructs")]`, which newer compilers check instead.
+
+When reading metadata, a compiler that understands `IsByRefLike` must ignore that `Obsolete`. When emitting a ref struct, emit all three attributes.
 
 ---
 
-## 6. Boxing and Unboxing
-
-### What Happens
+## 6. Boxing
 
 ```csharp
 int x = 5;
-object boxed = x;    // Boxing: heap allocation, copy value into box
-int y = (int)boxed;  // Unboxing: copy value back to stack
+object boxed = x;    // box: allocate a heap object, copy the value into it
+int y = (int)boxed;  // unbox.any: type-check, then copy the value out
 ```
 
-### Memory Layout
+On 64-bit a box is 16 bytes of overhead (object header + method-table pointer) plus the value, rounded up, with a 24-byte minimum. A boxed `int` is 24 bytes.
 
-```
-Stack              Heap
-┌─────┐           ┌─────────────────┐
-│  5  │  ──box──► │ Object header   │
-└─────┘           │ Type pointer    │
-                  │ Value: 5        │
-                  └─────────────────┘
-```
+**Implicit boxing to look out for when emitting code:**
 
-### Performance Cost
-
-- Heap allocation (~24 bytes overhead + value size)
-- Memory copy
-- GC pressure
-- Cache unfriendly
-
-### Avoiding Boxing
+| Situation | Avoid it by |
+|-----------|-------------|
+| Value type passed where `object`/`Any` is expected | Using a generic method instead |
+| Value type converted to an interface type | Using a generic constraint with a `constrained.` call |
+| `Equals(object)` on a struct | Implementing `IEquatable<T>` (`EqualityComparer<T>.Default` and the generic collections use it) |
+| `ToString`/`GetHashCode`/`Equals` on a struct that does not override them | Generating the overrides |
+| `foreach` over a struct enumerator through `IEnumerable<T>` | Binding `GetEnumerator()` on the static type (section 10.6) |
 
 ```csharp
-// BAD: Boxing occurs
-void Bad(object x) { }
-Bad(5);  // int boxed to object
-
-// GOOD: Generics avoid boxing
-void Good<T>(T x) { }
-Good(5);  // No boxing, specialized for int
-
-// BAD: Interface on value type boxes
 interface IValue { int Get(); }
 struct MyStruct : IValue { public int Get() => 42; }
-IValue v = new MyStruct();  // BOXED
 
-// GOOD: Generic constraint avoids boxing
-void Process<T>(T value) where T : IValue {
-    value.Get();  // No boxing, constrained call
-}
+IValue v = new MyStruct();            // boxed
+void Process<T>(T value) where T : IValue
+    => value.Get();                   // IL: ldarga value; constrained. !!T; callvirt IValue::Get. No box.
 ```
 
 ---
 
-## 7. Memory, Spans, and Stack Allocation
+## 7. Spans and Stack Allocation
 
 ### stackalloc
 
-Allocates contiguous memory on the stack:
-
 ```csharp
-Span<int> nums = stackalloc int[100];  // 400 bytes on stack
-nums[0] = 42;
-// Memory automatically freed when method returns
+Span<int> nums = stackalloc int[100];   // 400 bytes in the current frame
 ```
 
-**Not limited to arrays conceptually:**
+- **IL**: `localloc`. The memory is zeroed only if the method has the `localsinit` flag (`MethodBodyAttributes.InitLocals`, which the Silk emitter sets today). C#'s `[SkipLocalsInit]` turns the flag off.
+- **The element type must be unmanaged**, meaning it contains no object references at any depth. `stackalloc` cannot allocate a struct that holds a `String`.
+- **The memory is freed only when the method returns.** A `stackalloc` inside a loop grows the frame on every iteration.
+- **Stack overflow kills the process** and cannot be caught. Keep stack buffers small (well under 1 KB is the usual guidance) and fall back to `ArrayPool<T>` above a threshold.
+- A single struct does not need `stackalloc`: a struct local already lives in the frame. `stackalloc T[1]` exists only for code that needs a `Span<T>` over a single value.
+
+### Span<T> and Memory<T>
+
+`Span<T>` is a ref struct holding a `ref T` and a length. It can view any contiguous memory:
 
 ```csharp
-// Single struct on stack
-Span<BigStruct> single = stackalloc BigStruct[1];
-ref BigStruct s = ref single[0];
+Span<int> a = new int[10];                 // array on the heap
+Span<int> b = stackalloc int[10];          // the stack
+Span<int> c = new Span<int>(ptr, len);     // native memory (unsafe pointer)
+ReadOnlySpan<char> d = "hello".AsSpan();   // a string's characters, no copy
 ```
-
-### Span<T> - The Universal Memory View
-
-`Span<T>` is a `ref struct` that provides a safe view into contiguous memory:
-
-```csharp
-// Can point to:
-int[] array = new int[10];
-Span<int> span1 = array;                    // Heap array
-
-Span<int> span2 = stackalloc int[10];       // Stack
-
-Span<int> span3 = new Span<int>(ptr, len);  // Unmanaged memory
-
-string s = "hello";
-ReadOnlySpan<char> span4 = s.AsSpan();      // String interior (no copy!)
-```
-
-### Span vs Array vs Memory
 
 | Aspect | `T[]` | `Span<T>` | `Memory<T>` |
 |--------|-------|-----------|-------------|
-| Owns data | Yes | No (view) | No (view) |
-| Allocation | Heap | None | None |
-| Can slice | Copy | Zero-copy | Zero-copy |
-| Can escape stack | Yes | No (ref struct) | Yes |
-| async/await | Yes | No | Yes |
-| Points to | Heap array | Anything | Heap only |
+| Owns its data | Yes | No (view) | No (view) |
+| Slicing | Range syntax copies; `AsSpan` gives a view | Zero-copy | Zero-copy |
+| Can be stored on the heap | Yes | No (ref struct) | Yes |
+| Usable across `await` | Yes | No | Yes |
+| Can view | Itself | Arrays, strings, the stack, native memory | Arrays, strings, or native memory through a `MemoryManager<T>` |
 
-### Why Both Span and Memory?
-
-`Span<T>` is a `ref struct` - it cannot be stored on the heap or used in async methods:
+`Memory<T>` exists for the cases Span cannot handle: fields of classes and values that must survive an `await`. The usual pattern is to store a `Memory<T>` and take `.Span` for synchronous processing:
 
 ```csharp
-class MyClass {
-    Memory<byte> _buffer;  // OK
-    // Span<byte> _buffer; // ERROR: ref struct cannot be field in class
+class Parser {
+    Memory<byte> _buffer;
 
-    async Task ProcessAsync() {
-        // Span<byte> span;       // ERROR: cannot use in async
-        Memory<byte> mem = _buffer;  // OK
-        await ProcessAsync(mem);
-
-        // Convert to Span for sync processing
-        Span<byte> span = mem.Span;
-        ProcessSync(span);
+    async Task ParseAsync(Stream s) {
+        int n = await s.ReadAsync(_buffer);   // Memory<T> may cross await
+        Process(_buffer.Span[..n]);           // Span<T> only in synchronous code
     }
+
+    void Process(ReadOnlySpan<byte> data) { /* … */ }
 }
-```
-
-### Memory Layout
-
-```
-Array<T>             Span<T>              Memory<T>
-┌─────────────┐      ┌─────────────┐      ┌─────────────┐
-│ Object hdr  │      │ Pointer ────┼──┐   │ Object ref ─┼──┐
-│ Length      │      │ Length      │  │   │ Start index │  │
-│ Data[0]     │◄─────┼─────────────┼──┘   │ Length      │  │
-│ Data[1]     │                          └─────────────┘  │
-│ ...         │◄──────────────────────────────────────────┘
-└─────────────┘
 ```
 
 ---
 
-## 8. Generic Math and Static Abstracts
+## 8. Generic Math and Static Abstract Members
 
-### The Problem (Pre-C# 11)
-
-```csharp
-T Add<T>(T a, T b) => a + b;  // ERROR: T doesn't have + operator
-```
-
-### The Solution: Static Abstract Interface Members
-
-```csharp
-public interface IAdditionOperators<TSelf, TOther, TResult> {
-    static abstract TResult operator +(TSelf left, TOther right);
-}
-
-public interface INumber<TSelf> :
-    IAdditionOperators<TSelf, TSelf, TSelf>,
-    ISubtractionOperators<TSelf, TSelf, TSelf>,
-    IMultiplyOperators<TSelf, TSelf, TSelf>,
-    // ... more
-    where TSelf : INumber<TSelf>
-{
-    static abstract TSelf Zero { get; }
-    static abstract TSelf One { get; }
-}
-```
-
-### Usage
+Since C# 11 / .NET 7, interfaces can declare `static abstract` members, including operators. The BCL uses this for generic math:
 
 ```csharp
 T Sum<T>(IEnumerable<T> values) where T : INumber<T> {
-    T result = T.Zero;  // Static abstract property
+    T result = T.Zero;            // IL: constrained. !!T call !0 INumberBase`1<!!T>::get_Zero()
     foreach (var v in values)
-        result += v;    // Operator from interface
+        result += v;              // IL: constrained. !!T call op_Addition
     return result;
 }
-
-// Works with any numeric type:
-Sum(new[] { 1, 2, 3 });           // int
-Sum(new[] { 1.5, 2.5, 3.5 });     // double
-Sum(new[] { 1m, 2m, 3m });        // decimal
 ```
 
-### Key Interfaces in .NET
+The interfaces are self-referencing ("curiously recurring"): `INumber<T>` requires `T : INumber<T>`. Calls to static abstract members always go through the `constrained. !!T call` form.
 
-| Interface | Purpose |
-|-----------|---------|
-| `INumber<T>` | General numeric operations |
-| `IFloatingPoint<T>` | Float-specific (NaN, Infinity) |
-| `IInteger<T>` | Integer-specific (DivRem) |
-| `IBinaryInteger<T>` | Bit operations |
-| `ISignedNumber<T>` | Has negative values |
-| `IUnsignedNumber<T>` | No negative values |
-| `IParsable<T>` | T.Parse(string) |
+| Interface | Provides |
+|-----------|----------|
+| `INumberBase<T>` | `Zero`, `One`, basic arithmetic, parsing and formatting |
+| `INumber<T>` | Comparison, `Clamp`, `Max`, `Min`, `Sign` |
+| `IBinaryInteger<T>` | Integer division with remainder (`DivRem`), shifts, bit counting |
+| `IFloatingPoint<T>` | Rounding, truncation. Implemented by `decimal`, so it has no NaN or Infinity. |
+| `IFloatingPointIeee754<T>` | `NaN`, `Infinity`, `Epsilon` (`float`, `double`, `Half` only) |
+| `ISignedNumber<T>` | `NegativeOne` |
+| `IUnsignedNumber<T>` | Marker for unsigned types |
+| `IParsable<T>` | `T.Parse(string, IFormatProvider?)` |
 
----
-
-## 9. C# Version History (Semantic Changes)
-
-Only features that change runtime behavior or enable new IL patterns. Syntax sugar omitted.
-
-### C# 2.0 / .NET 2.0 (2005)
-
-| Feature | Impact |
-|---------|--------|
-| **Generics** | True runtime generics (not type erasure). Specialized per type. |
-| **Nullable<T>** | Value types can be null (`int?`) |
-| **Iterators** | `yield return` - compiler generates state machine |
-| **Anonymous methods** | `delegate(int x) { return x * 2; }` |
-
-### C# 3.0 / .NET 3.5 (2007)
-
-| Feature | Impact |
-|---------|--------|
-| **LINQ** | Query expressions → method chains |
-| **Expression trees** | `Expression<Func<T>>` captures AST, not compiled code |
-| **Lambda expressions** | `x => x * 2` |
-| **Extension methods** | Add methods to existing types |
-| **Anonymous types** | `new { X = 1, Y = 2 }` |
-
-### C# 4.0 / .NET 4.0 (2010)
-
-| Feature | Impact |
-|---------|--------|
-| **dynamic** | Runtime binding, bypasses static typing |
-| **Variance** | `IEnumerable<Derived>` → `IEnumerable<Base>` |
-| **Optional/named params** | `void Foo(int x = 5)`, `Foo(y: 10)` |
-
-### C# 5.0 / .NET 4.5 (2012)
-
-| Feature | Impact |
-|---------|--------|
-| **async/await** | Compiler transforms to state machine |
-| **Caller info** | `[CallerMemberName]`, `[CallerFilePath]` |
-
-### C# 6.0 / .NET 4.6 (2015)
-
-| Feature | Impact |
-|---------|--------|
-| **Exception filters** | `catch (Exception e) when (condition)` |
-
-### C# 7.0-7.3 (2017-2018)
-
-| Feature | Impact |
-|---------|--------|
-| **ref returns/locals** | Return references to variables |
-| **ref struct** | Stack-only types |
-| **Span<T>** | Zero-allocation slicing |
-| **in parameters** | Read-only ref passing |
-| **readonly struct** | Guaranteed immutable, no defensive copies |
-| **Tuples** | `(int X, int Y)` with value semantics |
-| **Pattern matching** | `if (obj is int x)` with binding |
-| **Local functions** | Functions inside functions |
-| **stackalloc in expressions** | `Span<int> s = stackalloc int[10]` |
-
-### C# 8.0 / .NET Core 3.0 (2019)
-
-| Feature | Impact |
-|---------|--------|
-| **Nullable reference types** | Compiler tracks null flow |
-| **Default interface methods** | Interfaces can have implementations |
-| **Async streams** | `IAsyncEnumerable<T>`, `await foreach` |
-| **Indices/ranges** | `arr[^1]`, `arr[1..3]` |
-| **Unmanaged constraint** | `where T : unmanaged` |
-
-### C# 9.0 / .NET 5.0 (2020)
-
-| Feature | Impact |
-|---------|--------|
-| **Records** | Value equality, immutable by convention |
-| **Init-only setters** | `init` - set only during initialization |
-| **Covariant returns** | Override can return more derived type |
-| **Native ints** | `nint`, `nuint` - platform-sized integers |
-| **Function pointers** | `delegate*<int, int, int>` |
-| **Module initializers** | `[ModuleInitializer]` |
-
-### C# 10.0 / .NET 6.0 (2021)
-
-| Feature | Impact |
-|---------|--------|
-| **record struct** | Value-type records |
-| **Interpolated string handlers** | Custom `$""` handling |
-| **CallerArgumentExpression** | Capture expression as string |
-
-### C# 11.0 / .NET 7.0 (2022)
-
-| Feature | Impact |
-|---------|--------|
-| **Generic math** | Static abstract interface members |
-| **Required members** | `required` keyword |
-| **File-local types** | `file class` |
-| **ref fields in ref structs** | `ref struct` can have `ref` fields |
-| **scoped** | Explicit lifetime annotation |
-| **UTF-8 literals** | `"hello"u8` → `ReadOnlySpan<byte>` |
-| **List patterns** | `[first, .., last]` |
-
-### C# 12.0 / .NET 8.0 (2023)
-
-| Feature | Impact |
-|---------|--------|
-| **Primary constructors** | `class Point(int x, int y)` |
-| **Collection expressions** | `[1, 2, 3]` for any collection |
-| **Inline arrays** | Fixed-size buffers in structs |
-| **Alias any type** | `using Point = (int X, int Y)` |
-
-### C# 13.0 / .NET 9.0 (2024)
-
-| Feature | Impact |
-|---------|--------|
-| **params collections** | `params` works with any collection |
-| **Lock type** | `System.Threading.Lock` |
-| **ref struct interfaces** | `ref struct` can implement interfaces |
-| **allows ref struct** | Generic constraint permitting ref structs |
+**Runtime requirement: .NET 7+.** None of these interfaces exist in .NET Standard 2.1.
 
 ---
 
-## 10. Silk Design Decisions
+## 9. Runtime Features and Target Frameworks
 
-Based on the above analysis, here are Silk's design decisions for type system and memory management.
+Most C# features are compiler-only, and Silk can implement its equivalents on any runtime. The features below need runtime or BCL support, so they limit what a Silk program can use on each target.
 
-### 10.1 No Records - Structs Have Record Semantics
+| Feature | Introduced | Requires | Available on .NET Standard 2.1? | Relevant to Silk |
+|---------|-----------|----------|:-------------------------------:|------------------|
+| `Span<T>`, `Memory<T>`, `IsByRefLike`, `IsReadOnly` | C# 7.2 / .NET Core 2.1 | BCL and runtime | Yes | `local struct`, `stackalloc`, `readonly` |
+| `unmanaged` constraint | C# 7.3 | Compiler (`modreq(UnmanagedType)`) | Yes | `stackalloc` of a generic `T` |
+| Default interface methods | C# 8 / .NET Core 3.0 | Runtime | Yes | Interface default implementations (spec 4.4) |
+| `IAsyncEnumerable<T>`, `Index`, `Range` | C# 8 / .NET Core 3.0 | BCL | Yes | Async streams, `^1` indexes |
+| Covariant return types | C# 9 / .NET 5 | Runtime | No | Overrides that narrow the return type |
+| Static abstract interface members (generic math) | C# 11 / .NET 7 | Runtime | No | `Numeric` constraints (11.9) |
+| `ref` fields in ref structs, `scoped` | C# 11 / .NET 7 | Runtime | No | `local struct` with a pointer-like field (11.2) |
+| `[InlineArray]` | C# 12 / .NET 8 | Runtime | No | Fixed-size buffers |
+| `allows ref struct`, ref structs implementing interfaces | C# 13 / .NET 9 | Runtime | No | Generics over `local struct` |
+| Extension members (`extension` blocks) | C# 14 / .NET 10 | Compiler only | Yes (as classic extension methods) | Silk extensions (spec 4.7) |
 
-**Decision**: Silk will not have a separate `record` keyword. All structs automatically have:
+**Interop note on C# 14 extension blocks.** C# 14 still emits extension *methods* declared in `extension` blocks as classic `[Extension]` static methods, so every .NET language can call them. Silk extension functions should compile to the same shape so that C#, F#, and VB can consume them.
 
-- Value-based `equals()` and `hashCode()`
-- Generated `toString()`
-- Copy/`with` expression support
-- Destructuring support
+**Nullable reference types (C# 8)** are metadata only. They are described in section 10.4 because Silk must both read and write them.
 
-This is similar to Kotlin's `data class` but as a value type.
+---
+
+## 10. Emitter Rules and Pitfalls
+
+### 10.1 Evaluation Stack and Exception Regions
+
+- At every branch merge point, the evaluation stack must have the same depth and compatible types on every incoming path. `if` and `when` expressions merge their branch values there.
+- `ret` requires a stack that holds only the return value, and a loop's exit and continue labels expect the depth the loop started at. A `return`, `break` or `continue` nested in an expression (`100 + if c { 1 } else { return -1 }`) therefore first pops the operands that enclosing expressions have pushed. The emitter tracks that depth while it emits operands.
+- Every branch target and every conditional fall-through must land on an instruction, even in code that never runs. A non-`Unit` method whose end is unreachable (it ends in an `if` whose branches all return, or in `do { } while true`) still ends with `ldnull; throw`, so nothing can fall off the end of the method.
+- **The stack must be empty when entering a `try` block**, and only `leave` (not `br` or `ret`) can exit a protected region. Silk's `try` is an expression, so its value must be stored in a local inside each block and loaded after the `leave` target (see [Appendix A](#try-expression)).
+- A `return` inside `try` becomes: store the value in a local, `leave` to a label outside the region, then load the local and `ret`.
+
+### 10.2 Integer and Floating-Point Arithmetic
+
+| Operation | IL | Behavior to know |
+|-----------|----|------------------|
+| `+ - *` | `add`, `sub`, `mul` | Wrap on overflow, which matches spec rule 5.5.1. (`add.ovf` and the other `.ovf` opcodes are the checked forms.) |
+| `/ %` on integers | `div`, `rem` (`div.un`, `rem.un` for unsigned) | Throw `DivideByZeroException` when dividing by zero. **`MinValue / -1` and `MinValue % -1` throw `OverflowException`** for `Int32` and `Int64`, which is what spec rule 5.5.2 requires. |
+| Narrow types (`Int8`…`UInt16`) | The evaluation stack only holds `int32`, `int64`, `native int`, and floating-point values | Results must be truncated explicitly with `conv.i1`, `conv.u1`, `conv.i2`, or `conv.u2` before they are stored as a narrow type (rules 3.1.2, 3.1.5). |
+| Shifts | `shl`, `shr`, `shr.un` | ECMA-335 leaves the result unspecified when the count is at least the operand width. C# masks the count first (`& 31` or `& 63`), and Silk should do the same. |
+| `<`, `>`, `<=`, `>=` on floats | `clt`/`cgt` and their `.un` forms | Emit `a >= b` as `clt.un` followed by a negation, not as `clt` followed by a negation. The `.un` form treats NaN as "unordered", so the result is `false` when either operand is NaN. The Silk emitter already does this. |
+| Float → integer | `conv.i4` etc. | NaN and out-of-range values were platform-dependent until .NET 9. Since .NET 9 they saturate (NaN → 0) on every platform. On .NET 8 x64, they typically produce `MinValue`. |
+
+### 10.3 Calls on Value Types
+
+- An instance method call on a struct needs the struct's **address** as `this`: `ldloca` for locals, `ldarga` for parameters, `ldflda` for fields, and `ldelema` for array elements. Calling through `ldloc` plus a temporary works, but any mutation then lands on the temporary.
+- IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately, using the same rules as C#'s defensive copies (section 5).
+- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case), so Silk must reject it or write the value back (see [11.7](#117-indexers-return-references)).
+
+### 10.4 Nullability Metadata
+
+C#'s nullable reference types are metadata on otherwise unchanged signatures:
+
+- `[NullableContext(n)]` on a type or method sets the default for everything inside it. `[Nullable(n)]` or `[Nullable(byte[])]` on a parameter, return, field, or property overrides it, one byte per reference type or type parameter in a depth-first walk of the type (value types take no byte of their own). The values are 0 = oblivious, 1 = not nullable, and 2 = nullable.
+- These attributes are public in recent BCLs, including .NET 10's `System.Runtime`. When targeting a framework without them, the compiler emits its own internal copies into the assembly, as C# does.
+- **`String?` and `Int?` are different at runtime.** `String?` is a `string` plus an annotation, while `Int?` is the separate type `Nullable<int>`. For an unconstrained type parameter `T`, `T?` cannot mean both. C# 9 resolved this by making unconstrained `T?` an annotation only ("may be `default`") and not `Nullable<T>`.
+- `[MaybeNull]`, `[NotNull]`, `[AllowNull]`, and `[NotNullWhen]` are flow-analysis attributes that refine the base annotation. They are not how C# encodes `string?`.
+- Oblivious (0) or unannotated code produces Silk's platform types (`T!`).
+
+The full encoding is described in Roslyn's `docs/features/nullable-metadata.md`. Spec 10.6 gives the Silk-side mapping.
+
+### 10.5 `Unit`, `Nothing`, and Singletons
+
+- **`Unit`** maps to `void` in return position (spec 10.3). `void` cannot be a generic argument, field type, or local type, so any position where `Unit` is a *value* (`List<Unit>`, `Func<Unit>`, a generic `T` instantiated with `Unit`) needs a real CLR type. This is an open question for V10/V11.
+- **`Nothing`** has no CLR type. A function returning `Nothing` can be emitted as `void`. At a call site in expression position, follow the call with `ldnull; throw` (dead code) so that the IL has no fall-through path and the branch-merge stack rule is satisfied.
+- **`object` declarations** (singletons, initialized lazily on first access per rule 4.12): emit a sealed class with a private constructor and a `static initonly` instance field set in `.cctor`. **Do not mark it `beforefieldinit`.** That flag lets the runtime run the type initializer earlier than first access.
+
+### 10.6 Lowering `for`
+
+| Iterated expression | Lowering |
+|---------------------|----------|
+| Range `a...b` / `a..<b` | Counter loop. **Watch the upper bound** (rule 6.16.3). `i <= b; i++` never terminates when `b == Int.MaxValue`, because `i` wraps. Test for `i == b` before incrementing instead. |
+| Array | Index loop with `ldlen`/`ldelem` and no enumerator. The JIT removes the bounds checks for the canonical `i < a.Length` loop shape. |
+| Anything else | The `GetEnumerator()`/`MoveNext()`/`Current` pattern, bound on the static type the way C# `foreach` is (not only through `IEnumerable<T>`), so struct enumerators such as `List<T>.Enumerator` are not boxed. Keep the enumerator in a local, call through its address, and `Dispose()` it in a `finally` if it implements `IDisposable`. |
+
+### 10.7 Indexers
+
+C# and VB recognize an indexer only when the declaring type has `[DefaultMember("Item")]` and an `Item` property with parameters. A Silk `subscript` must emit both, or C# callers see a plain `get_Item` method.
+
+### 10.8 Exceptions and Assembly-Level Attributes
+
+- The CLR allows throwing objects that do not derive from `Exception`. Emit `[assembly: RuntimeCompatibility(WrapNonExceptionThrows = true)]`, as C# does, so that `catch e: Exception` also catches them, wrapped in `RuntimeWrappedException`.
+- IL supports `filter` and `fault` handlers. A Silk catch condition (`catch e: X` with a guard) maps to `filter`, and filters run before inner `finally` blocks (section 1).
+
+---
+
+## 11. Silk Design Decisions
+
+Silk code below uses the grammar's syntax and the spec's PascalCase member naming. Where the grammar has not settled a syntax yet, the example says so.
+
+### 11.1 Structs Carry Record Semantics
+
+**Status: Specified** (spec 4.2). V5 implements equality, hashing, and `ToString`. The copy syntax is not yet specified, and destructuring belongs to V15.
+
+Silk has no `record` keyword. Every struct gets generated value equality, `GetHashCode`, `ToString`, a copy operation, and destructuring. This resembles Kotlin's `data class`, except that a Silk struct is a value type.
 
 ```silk
-struct Point(x: Int, y: Int)
+struct Point(let X: Int, let Y: Int)
 
 let p1 = Point(1, 2)
 let p2 = Point(1, 2)
-p1 == p2  // true (value equality)
-
-let p3 = p1.copy(x = 10)  // Point(10, 2)
-let(x, y) = p1           // Destructuring
+p1 == p2              // true
+let (x, y) = p1       // destructuring (V15)
 ```
 
-**Rationale**: C#'s distinction between `record` (heap) and `record struct` (stack) exists because of the fundamental value/reference split. Silk can simplify by making structs the primary data carrier with full value semantics.
+Only primary-constructor parameters marked `let` or `var` become fields (spec 4.2). In `struct Point(x: Int)` without `let`/`var`, `x` is a constructor parameter only.
 
-### 10.2 Two Struct Types: Regular and Stack-Only
+**Emit** (see [Appendix A](#struct-with-generated-members)): `IEquatable<T>`, `Equals(T)`, `Equals(object)`, `GetHashCode`, `op_Equality`, `op_Inequality`, `ToString`, and `Deconstruct` (C# deconstruction looks for `Deconstruct`).
 
-**Decision**: Silk supports two struct kinds:
+**Consequences:**
 
-| Declaration | Behavior | Use Case |
-|-------------|----------|----------|
-| `struct` | Can live anywhere | General data types |
-| `local struct` | Stack-only | Span-like types with interior pointers |
+- C# has both `record` (a reference type) and `record struct` (a value type). Silk has only the value-type form. A type that needs reference semantics, inheritance, or recursion is a `class`, and a class gets no generated equality.
+- A struct cannot inherit from a class (section 2), so a struct cannot be a case of a sealed class (spec rule 4.13.1).
+- Because a zero default always exists (section 2), a struct with a non-nullable `String` field can still be observed holding `null`.
+
+### 11.2 `local struct` (Stack-Only Structs)
+
+**Status: Specified** (spec 4.2 and grammar), implemented in V18.
 
 ```silk
-// Regular struct - can be used anywhere
-struct Point(x: Int, y: Int)
-
-// Stack-only struct - cannot escape to heap
-local struct Slice<T>(ptr: Ptr<T>, len: Int)
+struct Point(let X: Int, let Y: Int)   // can live anywhere
+local struct Tokenizer(let Input: ReadOnlySpan<Char>, var Position: Int)   // holds a span, so it must be stack-only
 ```
 
-**Rationale**: The `ref struct` restriction is fundamental to memory safety for types containing interior pointers. This cannot be unified with regular structs.
+`local struct` compiles to a C# `ref struct` ([section 5](#ref-structs-byref-like-types), [Appendix A](#local-struct)). Silk's restrictions mirror the CLR's:
 
-**local struct Restrictions in Silk:**
+- It cannot be boxed or converted to `Any` or to an interface type.
+- It cannot be a field of a class or of a regular struct, a static field, or an array element.
+- It cannot be captured by a closure or kept live across `await`.
+- It cannot be a generic argument unless the type parameter permits ref structs (.NET 9).
+- It can implement interfaces, but it is usable only through generics.
 
-- Cannot be boxed to `Any`
-- Cannot be a field in a class
-- Cannot be a field in a regular struct
-- Cannot be captured in closures
-- Cannot be used across `await` boundaries
-- Can implement interfaces (following C# 13)
+**Not yet specified:** spec 4.2's example `local struct Slice<T>(ptr: Ptr<T>, len: Int)` uses a `Ptr<T>` type that no chapter defines. A pointer-like field compiles to a `ref` field, which needs .NET 7+ and is unavailable on .NET Standard 2.1. Define `Ptr<T>` (or drop it) in V18.
 
-### 10.3 Binding-Based Mutability
+### 11.3 Binding-Based Mutability
 
-**Decision**: Mutability is a property of the **binding**, not the type. The `let` vs `var` distinction controls whether mutating operations are allowed.
+**Status: Specified for structs. Conflict for classes and .NET types.** Decide this before V4 binds instance calls on .NET objects.
 
-```silk
-let list = List<Int>()     // Immutable binding - cannot call mutating methods
-var list2 = List<Int>()    // Mutable binding - can call mutating methods
-
-// Same type, different capabilities based on binding
-list.add(1)                // ERROR: cannot call mutating method on 'let' binding
-list2.add(1)               // OK: 'var' binding allows mutation
-
-list = otherList           // ERROR: cannot reassign 'let' binding
-list2 = otherList          // OK: can reassign 'var' binding
-```
-
-**Rationale**:
-1. Cleaner than having separate mutable/immutable types (e.g., `List` vs `MutableList`)
-2. Same type can be used in both contexts
-3. Caller controls mutability, not the type definition
-4. Similar to Rust's `&T` vs `&mut T` model
-
-### 10.4 The `mutating` Keyword
-
-**Decision**: Methods that modify state must be marked with `mutating`. These can only be called on `var` bindings.
+`let` and `var` control both reassignment and whether `mutating` members can be called:
 
 ```silk
-// For structs
-struct Counter(var count: Int) {
-    mutating func increment() {  // Modifies self
-        count += 1
-    }
-
-    func get(): Int = count      // Read-only, no 'mutating'
+struct Counter(var Count: Int) {
+    mutating func Increment() { Count += 1 }
 }
 
-// For classes
-class List<T> {
-    private var items: Array<T>
-
-    mutating func add(item: T) { ... }      // Modifies internal state
-    mutating func remove(item: T) { ... }   // Modifies internal state
-    mutating func clear() { ... }           // Modifies internal state
-
-    func get(index: Int): T { ... }         // Read-only
-    func contains(item: T): Bool { ... }    // Read-only
-    func size(): Int { ... }                // Read-only
-}
-
-// Usage
-let counter = Counter(0)
-counter.get()           // OK: non-mutating method
-counter.increment()     // ERROR: cannot call mutating method on 'let' binding
-
-var counter2 = Counter(0)
-counter2.increment()    // OK: 'var' binding allows mutating calls
+let a = Counter(0)
+a.Increment()        // error: mutating call on a 'let' binding
+var b = Counter(0)
+b.Increment()        // OK
 ```
 
-**Compiler Enforcement**:
-1. `mutating` methods can only be called on `var` bindings
-2. `mutating` methods can call other `mutating` methods
-3. Non-mutating methods cannot call `mutating` methods on `self`
-4. Compiler verifies `mutating` annotation matches actual behavior
+**For structs this is sound.** A struct value belongs to exactly one variable, so restricting the variable restricts the value. Swift uses the same model.
 
-**IL Generation**: The `mutating` keyword is compile-time only. No runtime enforcement exists in IL.
-
-### 10.5 Struct Field Mutability
-
-**Decision**: Struct fields use `let` (immutable) or `var` (mutable). Methods that modify fields must be marked `mutating`.
+**For classes it only restricts one reference.** Any other reference to the same object can still mutate it:
 
 ```silk
-// Struct with immutable fields
-struct Point(let x: Int, let y: Int)
+let frozen = Inventory()
+var other = frozen
+other.Add(item)      // allowed: 'other' is var, and 'frozen' sees the change
+```
 
+Rust makes the equivalent rule sound by forbidding this aliasing. Silk has no such rule, so on classes `let` cannot mean "immutable". Swift's `let` on a class reference only prevents reassignment.
+
+**The sources disagree:**
+
+| Source | Says |
+|--------|------|
+| This document (11.4, 11.11), spec 4.5 (`mutating` in an `object`), spec 8.6 (`mutating` parameters) | `mutating` applies to class methods, and calling one on a `let` binding is an error |
+| Spec 10.2/10.4, V4's done-when program | `let list = List<String>(); list.Add("hello")` and `let sb = StringBuilder(); sb.Append(…)` compile without errors |
+| V6's done-when program | `let p = Person(…); p.Age = 18`: assigning a `var` property through a `let` class binding is allowed |
+
+Choosing between "Swift model: `mutating` is for value types only" and "binding mutability on classes as an alias-level lint" changes how V4, V6, and V14 bind calls. Record the decision in the spec and in an ADR.
+
+### 11.4 The `mutating` Keyword
+
+**Status: Specified for structs** (spec 4.2, rule 4.4). For classes it depends on 11.3.
+
+Inside a struct, a `mutating` method may assign to fields and call other `mutating` methods on `self`. A non-mutating method may do neither. The compiler can check this completely for Silk-defined structs. For classes it cannot, because a method can mutate through other objects and through .NET calls whose effects are unknown.
+
+**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it:
+
+- **Struct members:** emit every non-`mutating` method and getter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading the assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
+- **Class members** (only if 11.3 keeps `mutating` on classes): no CLR or C# concept exists, so this needs a Silk-specific attribute in a runtime assembly (for example `Silk.Runtime.MutatingAttribute`).
+
+### 11.5 Struct Field Mutability
+
+**Status: Specified** (spec 4.2).
+
+```silk
+struct Point(let X: Int, let Y: Int)
 var p = Point(1, 2)
-p.x = 3  // ERROR: field 'x' is immutable (let)
+p.X = 3              // error: 'X' is a 'let' field
 
-// Struct with mutable fields
-struct Counter(var count: Int) {
-    mutating func increment() {
-        count += 1
-    }
-
-    func get(): Int = count  // Non-mutating, can be called on 'let' binding
-}
-
+struct Counter(var Count: Int)
 let c1 = Counter(0)
-c1.increment()  // ERROR: cannot call mutating method on 'let' binding
-c1.get()        // OK: non-mutating method
-
+c1.Count = 5         // error: 'c1' is a 'let' binding
 var c2 = Counter(0)
-c2.increment()  // OK: 'var' binding allows mutating calls
-c2.count = 5    // OK: 'var' binding + 'var' field
+c2.Count = 5         // OK: 'var' binding and 'var' field
 ```
 
-**Key Points**:
-1. Field mutability (`let`/`var`) controls whether the field can be assigned
-2. Binding mutability (`let`/`var`) controls whether mutating methods can be called
-3. Both must align for mutation to succeed
+Assigning a field of a struct requires both a `var` field and a `var` path to it. Every step of the access path must be assignable.
 
-**IL Generation**:
-- `let` fields → `initonly` in IL
-- Structs with only `let` fields → `IsReadOnlyAttribute` added (enables JIT optimizations)
+**IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a call or a getter there is no address, which is the CS1612 case from section 5.
 
-### 10.6 Automatic Pass-by-Reference for Large Structs
+### 11.6 Automatic Pass-by-Reference for Large Structs
 
-**Decision**: The compiler automatically passes large structs by `in` (ref readonly):
+**Status: Proposed. Not recommended as originally written.** No vertical owns it, and nothing should implement it before the spec adopts a revised form.
+
+The original proposal was to pass every struct larger than 16 bytes as an `in` parameter automatically. Section 4 shows why that is not transparent:
+
+1. **The semantics change.** An `in` parameter aliases the caller's location, so the callee can observe writes made during the call. A by-value parameter cannot.
+2. **The public signature changes.** C# callers see `in LargeData`. Adding a field that pushes the struct past the threshold changes the signature of every method that takes it, which is a binary breaking change for every dependent assembly.
+3. **No fixed threshold exists.** The size depends on the pointer width (references are 4 or 8 bytes), on generic instantiation, and on the layout of structs from other assemblies, which can change. The cheap by-value size also depends on the ABI (section 4).
+4. **`in` parameters have restrictions** that ordinary parameters lack. They cannot be captured by lambdas or used in `async` methods or iterators.
+5. **Defensive copies.** Calling a member without `[IsReadOnly]` on an `in` parameter copies the struct anyway (section 5).
+
+If performance work later needs this, restrict it to non-public methods whose parameter is never captured and whose struct type is `readonly`, or make it an explicit opt-in.
+
+**Mutating a caller's struct** uses an explicit `ref` parameter. The modifier goes after the colon (grammar `typeModifier`), and the grammar has no `inout`:
 
 ```silk
-struct LargeData(
-    a: Long, b: Long, c: Long, d: Long,
-    e: Long, f: Long, g: Long, h: Long
-)
-
-func process(data: LargeData) {  // Compiler passes by 'in' automatically
-    // Read-only access
+func Increment(counter: ref Counter) {
+    counter.Count += 1
 }
 ```
 
-**Threshold**: Structs larger than 16 bytes (2 machine words on x64) are passed by reference.
+The call-site syntax is open: spec 4.7 writes `Increment(ref: x)`, and V18's done-when program writes `Bump(&n)`. V18 decides.
 
-**Rationale**:
-- Eliminates copy overhead for large structs
-- Transparent to the programmer
-- JIT already optimizes small `in` parameters to use registers
-- Immutable-by-default makes this safe
+### 11.7 Indexers Return References
 
-**For mutable structs**: Must use explicit `ref` or `inout`:
+**Status: Proposed. Conflicts with spec 10.3 and 11.3.** Settle it in V15 together with the subscript syntax.
 
-```silk
-struct Counter(var count: Int)
+The original proposal was for collection subscripts to return `ref T`, so that `points[0].X = 10` modifies the element in place.
 
-func increment(ref counter: Counter) {
-    counter.count += 1
-}
+**The original rationale was wrong.** C# does not silently ignore `list[0].X = 5`. It rejects it (CS1612). What C# silently loses is a *mutating method call* on the copy (section 5).
+
+**Constraints:**
+
+- **Only arrays, `Span<T>`, and Silk-defined collections can return references.** The indexers of `List<T>`, `IList<T>`, and `Dictionary<K,V>` return values. Spec 10.3 maps Silk's `List<T>` to `IList<T>`, so its subscript cannot return `ref T`.
+- A reference into a `List<T>`'s backing array goes stale when the list grows, and later writes go to the abandoned array.
+- C# forbids a `set` accessor on a ref-returning indexer. Writes go through the returned reference instead.
+- The grammar has no syntax for a `ref` return type (`subscript(i: Int) -> T` only).
+- `let arr = [1, 2, 3]; arr[0] = 5` (the original example) writes through a `let` binding, which contradicts 11.3 if setting an element counts as mutation.
+
+**Alternative that works with every .NET indexer: write-back** (Swift's approach). Lower `a[i].X = v` to:
+
+```
+tmp = a[i]; tmp.X = v; a[i] = tmp
 ```
 
-### 10.7 Indexers Return References
+This works whenever the subscript has both `get` and `set`. Use it when the subscript does not return a reference, and report an error when it has no setter.
 
-**Decision**: Collection indexers return references by default, enabling direct mutation:
+### 11.8 Stack Allocation Syntax
+
+**Status: Specified in the grammar, but the syntax is still open** (plan: "`stackalloc` syntax" is decided in V18; the parser currently accepts `stackalloc T[n]`).
 
 ```silk
-let arr = [1, 2, 3]
-arr[0] = 5  // Modifies in-place, no copy
-
-struct Point(var x: Int, var y: Int)
-let points = [Point(0, 0), Point(1, 1)]
-points[0].x = 10  // Works! Modifies the actual struct
+let buffer = stackalloc [100] Int      // grammar form; a Span<Int>
 ```
 
-**IL Generation**: Indexers generate `ref T` returns, similar to `Span<T>`.
+- The result is a `Span<T>`, and `T` must be unmanaged (section 7).
+- Writing `buffer[0] = n` through a `let` binding writes through the span without changing the span itself. Whether that counts as mutating under 11.3 must be decided. V18's done-when program does exactly this.
+- The grammar's single-value form `stackalloc LargeStruct(…)` has no clear purpose (a struct local is already on the stack) and no defined result type. Define it or drop it in V18.
+- Escape analysis to put class instances on the stack automatically is a JIT concern. .NET 9 and later do this in limited cases, so the Silk compiler should not attempt it.
 
-**Rationale**: The C# behavior where `list[0].X = 5` silently does nothing (modifies a copy) is a common source of bugs. Returning references makes mutation explicit and correct.
+### 11.9 Generic Numeric Constraints
 
-**Safety**: For immutable collections, indexers return `ref readonly`.
-
-### 10.8 Stack Allocation Syntax
-
-**Decision**: Explicit stack allocation for arrays and single values:
-
-```silk
-// Stack-allocated array
-let buffer = stackalloc[100] Int
-
-// Stack-allocated single struct (when heap allocation would otherwise occur)
-let big = stackalloc LargeStruct(...)
-```
-
-**Future Consideration**: Escape analysis could automatically stack-allocate values that don't escape the current scope, similar to Go.
-
-### 10.9 Generic Numeric Constraints
-
-**Decision**: Silk provides built-in numeric constraints leveraging .NET's generic math:
+**Status: Proposed** (the grammar comment lists the names, and spec chapter 8 does not define them). V10 decides.
 
 ```silk
-func sum<T: Numeric>(values: List<T>): T {
-    var result = T.zero
-    for (v in values) {
+func Sum<T : Numeric>(values: List<T>): T {
+    var result = T.Zero
+    for v in values {
         result += v
     }
     return result
 }
 ```
 
-**Constraint Hierarchy**:
-
-| Constraint | Maps To |
-|------------|---------|
+| Silk constraint | Maps to |
+|-----------------|---------|
 | `Numeric` | `INumber<T>` |
 | `Integer` | `IBinaryInteger<T>` |
-| `FloatingPoint` | `IFloatingPoint<T>` |
+| `FloatingPoint` | `IFloatingPoint<T>` (includes `decimal`, no NaN) |
 | `Signed` | `ISignedNumber<T>` |
 | `Unsigned` | `IUnsignedNumber<T>` |
 
-### 10.10 Classes for Heap Allocation
+- `T : Numeric` is shorthand for the self-referencing `T : INumber<T>`.
+- `T.Zero` and `+` compile to `constrained. !!T call` (section 8).
+- **This requires .NET 7+.** A Silk library targeting .NET Standard 2.1 cannot use these constraints, and the compiler must report an error when it does.
+- Spec 8.4's examples (`T : Number`, `value.ToDouble()`, `Comparable<T>`) are Kotlin names, not .NET types, and should be updated to match whichever names V10 adopts.
 
-**Decision**: Use `class` when heap allocation and reference semantics are needed:
+### 11.10 Classes for Heap Allocation
+
+**Status: Specified** (spec 4.3, 4.10).
 
 ```silk
-// Heap-allocated, reference semantics
-class Node<T>(
-    let value: T,
-    var next: Node<T>?  // Nullable, recursive - must be heap
-)
+class Node<T>(let Value: T, var Next: Node<T>?)   // recursive, so it must be a reference type
 
-// Tree structures, shared state, polymorphism
-class abstract Shape {
-    abstract func area(): Double
+abstract class Shape {
+    abstract func Area(): Double
 }
 
-class Circle(let radius: Double) : Shape() {
-    override func area() = Math.PI * radius * radius
-}
-```
-
-**When to Use Class vs Struct**:
-
-| Use `struct` | Use `class` |
-|--------------|-------------|
-| Small, fixed-size data | Large or variable-size data |
-| Value semantics desired | Reference semantics needed |
-| No inheritance needed | Polymorphism required |
-| Performance-critical paths | Recursive data structures |
-| Embedding in arrays | Shared mutable state |
-
-### 10.11 .NET Interop and Mutability
-
-**Problem**: The Silk compiler cannot know which methods on external .NET types are mutating.
-
-```silk
-import System.Collections.Generic.List as DotNetList
-
-let list = DotNetList<Int>()
-list.Add(1)  // Should this be allowed? Silk doesn't know Add() mutates
-```
-
-**Decision**: Three-tier approach for .NET interop:
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│ Tier 1: Silk-defined types                                      │
-│ → Full mutability enforcement via 'mutating' keyword            │
-│ → Compiler has complete knowledge                               │
-├─────────────────────────────────────────────────────────────────┤
-│ Tier 2: Annotated .NET types                                    │
-│ → Annotation files declare which methods are mutating           │
-│ → Silk ships annotations for common BCL types                   │
-│ → Users can provide additional annotation files                 │
-├─────────────────────────────────────────────────────────────────┤
-│ Tier 3: Unknown external types                                  │
-│ → 'let' only prevents reassignment of the binding               │
-│ → All methods allowed (cannot verify mutability)                │
-│ → Compiler emits warning: "mutability cannot be verified"       │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-**Annotation File Format**:
-
-```silk
-// silk-annotations/System.Collections.Generic.List.silk
-@extern class List<T> {
-    mutating func Add(item: T)
-    mutating func Remove(item: T): Bool
-    mutating func Clear()
-    mutating func Insert(index: Int, item: T)
-
-    func Contains(item: T): Bool
-    func IndexOf(item: T): Int
-    func get Count(): Int
-
-    mutating operator set(index: Int, value: T)
-    operator get(index: Int): T
+class Circle(let Radius: Double) : Shape() {
+    override func Area(): Double = Math.PI * Radius * Radius
 }
 ```
 
-**Usage with Annotations**:
+| Prefer `struct` | Prefer `class` |
+|-----------------|----------------|
+| Small values (roughly 16 bytes or less, see section 4) | Larger aggregates that would be expensive to copy |
+| Value semantics: copies are independent | Identity or shared mutable state |
+| No inheritance | Inheritance, sealed hierarchies |
+| Stored in arrays or other values in bulk | Recursive structures |
+| Rarely converted to `Any` or an interface (each conversion boxes) | Frequently used through interfaces or `Any` |
 
-```silk
-import System.Collections.Generic.List
+### 11.11 .NET Interop and Mutability
 
-let list = List<Int>()
-list.Add(1)       // ERROR: Add is annotated as mutating
-list.Contains(1)  // OK: Contains is annotated as non-mutating
-list.Count        // OK: property getter is non-mutating
+**Status: Proposed. Conflicts with spec chapter 10 and V4** (see 11.3).
 
-var list2 = List<Int>()
-list2.Add(1)      // OK: 'var' binding allows mutating
-```
+The problem: the compiler cannot tell which methods of a .NET class mutate the object. The original proposal had three tiers:
 
-### 10.12 Silk Standard Library (BCL Replacements)
+1. Silk-defined types: enforced through `mutating`.
+2. .NET types described by annotation files that list their mutating members.
+3. Other .NET types: `let` prevents only reassignment, and every call warns "mutability cannot be verified".
 
-**Decision**: Silk provides its own standard library types that wrap or replace .NET BCL types when:
+Before adopting any of this:
 
-1. Annotations are insufficient (complex mutability patterns)
-2. A more idiomatic API is desired
-3. Additional safety guarantees are needed
+- **Tier 3 warns on almost every line of interop code.** V4's done-when program would produce a warning for each `StringBuilder.Append`, and spec chapter 10's examples would be either errors or warnings.
+- **Metadata tells you about structs, not classes.** For .NET structs, `[IsReadOnly]` on the type or member reliably marks non-mutating members (section 5). For classes there is nothing. `[Pure]` exists but is applied sparsely.
+- **The annotation-file syntax the original draft used** (`@extern class`, `func get Count()`, `operator set`) is not in the grammar. It would need its own design.
 
-**Core Collection Types**:
+If 11.3 adopts the Swift model, this whole section reduces to: .NET structs follow `[IsReadOnly]`, and .NET classes are unrestricted.
 
-| Silk Type | Backing Implementation | Notes |
-|-----------|------------------------|-------|
-| `List<T>` | Custom / wraps `List<T>` | Full mutability tracking |
-| `Array<T>` | `T[]` | Fixed-size, bounds checked |
-| `Map<K,V>` | Wraps `Dictionary<K,V>` | Full mutability tracking |
-| `Set<T>` | Wraps `HashSet<T>` | Full mutability tracking |
-| `Sequence<T>` | `IEnumerable<T>` | Lazy, immutable |
-| `Slice<T>` | `Span<T>` | Stack-only view |
-| `String` | `System.String` | Immutable (same as .NET) |
+### 11.12 Silk Standard Library
 
-**Example: Silk List Implementation**:
+**Status: Proposed. Conflicts with spec 10.3** (V14 decides).
 
-```silk
-class List<T> {
-    private var inner: System.Collections.Generic.List<T>
+The original proposal was for Silk's `List<T>`, `Map<K,V>`, and `Set<T>` to be wrapper classes that track mutability. Spec 10.3 instead maps them to `IList<T>`, `IDictionary<K,V>`, and `ISet<T>`, and V14 builds the standard library in C# for consumption through interop.
 
-    mutating func add(item: T) {
-        inner.Add(item)
-    }
+The trade-off: wrapper classes must implement the .NET collection interfaces, or every call into a .NET API needs a conversion. That runs against principle 2 ("every .NET type is usable from Silk without wrappers"). Interface mappings, in turn, cannot return element references (11.7) and cannot carry `mutating` metadata (11.4).
 
-    mutating func remove(item: T): Bool {
-        return inner.Remove(item)
-    }
+Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a Kotlin-style `iterator()` method.
 
-    mutating func clear() {
-        inner.Clear()
-    }
+### 11.13 Summary
 
-    func contains(item: T): Bool {
-        return inner.Contains(item)
-    }
-
-    func size(): Int {
-        return inner.Count
-    }
-
-    operator get(index: Int): T {
-        return inner[index]
-    }
-
-    mutating operator set(index: Int, value: T) {
-        inner[index] = value
-    }
-
-    // Iterator support
-    func iterator(): Iterator<T> { ... }
-}
-```
-
-**Direct .NET Access**:
-
-When users need direct access to .NET types:
-
-```silk
-import System.Collections.Generic.List as DotNetList  // Explicit import
-
-// Or via fully qualified name
-let list = System.Collections.Generic.List<Int>()
-// Warning: mutability cannot be verified for external type
-```
-
-### 10.13 Summary Table
-
-| Feature | C# Default | Silk Decision |
-|---------|------------|---------------|
-| Mutability model | Type-based | Binding-based (`let`/`var`) |
-| Mutating methods | Implicit | Explicit `mutating` keyword |
-| Struct equality | Reference-like | Value equality (auto-generated) |
-| Large struct passing | By value | Auto `in` for >16 bytes |
-| Indexer returns | Copy | Reference |
-| Records | Separate concept | No records, structs have semantics |
-| ref struct | Opt-in | Opt-in (`local struct`) |
-| Stack allocation | Explicit `stackalloc` | Explicit with cleaner syntax |
-| Generic numerics | Explicit constraints | Built-in `Numeric` etc. |
-| .NET interop | Full access | Annotations + warnings for unknown types |
-| Standard library | Use BCL directly | Silk wrappers with full mutability tracking |
+| Topic | C# | Silk | Status |
+|-------|----|------|--------|
+| Record semantics | `record` / `record struct` | Every struct (11.1) | Specified |
+| Stack-only types | `ref struct` | `local struct` (11.2) | Specified |
+| Mutability of structs | Type-based (`readonly`) | Binding-based (`let`/`var`) + `mutating` (11.3, 11.4) | Specified |
+| Mutability of classes | None | `mutating` on classes? (11.3) | Conflict |
+| Large struct passing | By value, `in` opt-in | Automatic `in` (11.6) | Proposed, not recommended |
+| Subscript returns | Value (ref opt-in) | `ref T` (11.7) | Proposed, conflicts |
+| Stack allocation | `stackalloc T[n]` | `stackalloc [n] T` (11.8) | Syntax open (V18) |
+| Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Proposed |
+| .NET mutability | — | Annotation tiers (11.11) | Proposed, conflicts |
+| Collections | BCL types | Wrappers vs interface mappings (11.12) | Conflict |
 
 ---
 
-## Appendix A: IL Patterns for Silk Compiler
+## 12. Open Questions
 
-### Immutable Struct
+| Question | Owner |
+|----------|-------|
+| Does `mutating` apply to class methods? What do `let` bindings of classes and .NET objects allow? (11.3, 11.11) | Before V4 |
+| What CLR type represents `Unit` as a value, such as a generic argument (10.5)? | V10/V11 |
+| How does `T?` behave for an unconstrained `T`, given that `String?` and `Int?` have different representations (10.4)? | V8/V10 |
+| Struct fields of non-nullable reference type are `null` in the zero default (section 2). Accept this, warn about it, or restrict it? | V5/V8 |
+| Copy syntax for structs (11.1). | V5/V15 |
+| Ref-returning subscripts versus write-back (11.7), and the subscript return syntax. | V15 |
+| `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form; writes to a `let`-bound span (11.6, 11.2, 11.8). | V18 |
+| Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
+| Standard library collections: wrappers or interface mappings (11.12)? | V14 |
+
+---
+
+## Appendix A: IL Patterns
+
+The listings are abbreviated ILAsm. `[rt]` stands for `[System.Runtime]`, and attribute arguments are shown as comments.
+
+### Struct with Generated Members
 
 ```silk
-struct Point(x: Int, y: Int)
+struct Point(let X: Int, let Y: Int)
 ```
 
-Generates:
+```il
+.class public sequential ansi sealed beforefieldinit Point
+       extends [rt]System.ValueType
+       implements class [rt]System.IEquatable`1<valuetype Point>
+{
+  .custom instance void [rt]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()  // only 'let' fields
+
+  .field public initonly int32 X
+  .field public initonly int32 Y
+
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32 X, int32 Y)
+  .method public hidebysig newslot virtual final instance bool Equals(valuetype Point other)
+  .method public hidebysig virtual instance bool Equals(object obj)
+  .method public hidebysig virtual instance int32 GetHashCode()
+  .method public hidebysig virtual instance string ToString()
+  .method public hidebysig specialname static bool op_Equality(valuetype Point l, valuetype Point r)
+  .method public hidebysig specialname static bool op_Inequality(valuetype Point l, valuetype Point r)
+  .method public hidebysig instance void Deconstruct([out] int32& X, [out] int32& Y)
+}
+```
+
+### Non-mutating Member of a Mutable Struct
+
+```silk
+struct Counter(var Count: Int) {
+    mutating func Increment() { Count += 1 }
+    func Get(): Int = Count
+}
+```
 
 ```il
-.class public sequential sealed Point
-    extends [System.Runtime]System.ValueType
+// Increment: plain instance method ('this' is a writable managed pointer)
+.method public hidebysig instance void Increment()
+
+// Get: C# 'readonly' member, so C# callers skip defensive copies
+.method public hidebysig instance int32 Get()
 {
-    .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()
-
-    .field public initonly int32 x
-    .field public initonly int32 y
-
-    // Constructor, Equals, GetHashCode, ToString...
+  .custom instance void [rt]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()
+  ...
 }
 ```
 
 ### local struct
 
 ```silk
-local struct Slice<T>(ptr: Ptr<T>, len: Int)
+local struct Tokenizer(let Input: ReadOnlySpan<Char>, var Position: Int)
 ```
 
-Generates:
-
 ```il
-.class public sequential sealed Slice`1<T>
-    extends [System.Runtime]System.ValueType
+.class public sequential ansi sealed beforefieldinit Tokenizer
+       extends [rt]System.ValueType
 {
-    .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsByRefLikeAttribute::.ctor()
-    .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()
+  .custom instance void [rt]System.Runtime.CompilerServices.IsByRefLikeAttribute::.ctor()
+  .custom instance void [rt]System.ObsoleteAttribute::.ctor(string, bool)
+      // ("Types with embedded references are not supported in this version of your compiler.", true)
+  .custom instance void [rt]System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute::.ctor(string)
+      // ("RefStructs")
 
-    .field public initonly !T& ptr  // ref field (C# 11+)
-    .field public initonly int32 len
+  .field public initonly valuetype [rt]System.ReadOnlySpan`1<char> Input
+  .field public int32 Position
 }
 ```
 
-### Auto in-parameter
+### ref Parameter
 
 ```silk
-func process(data: LargeData)
+func Bump(x: ref Int) { x += 1 }
+// caller: var n = 1; Bump(<call-site syntax TBD in V18> n)
 ```
-
-Generates:
 
 ```il
-.method public static void process(
-    [in] valuetype LargeData& data
-) {
-    .param [1]
-    .custom instance void [System.Runtime]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()
-    // ...
+.method public hidebysig static void Bump(int32& x)
+{
+  ldarg.0
+  ldarg.0
+  ldind.i4
+  ldc.i4.1
+  add
+  stind.i4
+  ret
 }
+
+// call site
+ldloca.s n
+call void Program::Bump(int32&)
 ```
 
-### Ref-returning Indexer
+If `in` parameters are ever emitted (11.6), the signature is `[in] valuetype T&` with `[IsReadOnly]` on the parameter, plus `modreq([rt]System.Runtime.InteropServices.InAttribute)` on the parameter type when the method is virtual or abstract.
+
+### Subscript
 
 ```silk
-// In Array<T> or similar
-operator get(index: Int): ref T
+class Grid(let Cols: Int) {
+    subscript(row: Int, col: Int) -> Int {
+        get() = …
+        set(value) { … }
+    }
+}
 ```
 
-Generates:
+```il
+.class public auto ansi sealed beforefieldinit Grid extends [rt]System.Object
+{
+  .custom instance void [rt]System.Reflection.DefaultMemberAttribute::.ctor(string)  // ("Item")
+
+  .method public hidebysig specialname instance int32 get_Item(int32 row, int32 col)
+  .method public hidebysig specialname instance void set_Item(int32 row, int32 col, int32 'value')
+  .property instance int32 Item(int32, int32)
+  {
+    .get instance int32 Grid::get_Item(int32, int32)
+    .set instance void Grid::set_Item(int32, int32, int32)
+  }
+}
+```
+
+### object Declaration
+
+```silk
+object Registry {
+    func Count(): Int = 0
+}
+```
 
 ```il
-.method public instance !T& get_Item(int32 index) {
-    // Return reference to element
+.class public auto ansi sealed Registry extends [rt]System.Object   // no beforefieldinit
+{
+  .field public static initonly class Registry Instance
+
+  .method private hidebysig specialname rtspecialname instance void .ctor()
+  .method private hidebysig specialname rtspecialname static void .cctor()
+  {
+    newobj instance void Registry::.ctor()
+    stsfld class Registry Registry::Instance
+    ret
+  }
 }
+
+// Registry.Count()
+ldsfld class Registry Registry::Instance
+callvirt instance int32 Registry::Count()
+```
+
+### try Expression
+
+```silk
+let n = try { Int.Parse(s) } catch e: FormatException { 0 }
+```
+
+```il
+.locals init (int32 V_result, int32 n)
+
+.try
+{
+  ldarg.0
+  call int32 [rt]System.Int32::Parse(string)
+  stloc V_result          // the stack must be empty at 'leave'
+  leave.s END
+}
+catch [rt]System.FormatException
+{
+  pop                     // or stloc e
+  ldc.i4.0
+  stloc V_result
+  leave.s END
+}
+END:
+ldloc V_result
+stloc n
 ```
