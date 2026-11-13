@@ -9,6 +9,7 @@ src/Silk.Compiler/      Lexer, Parser (Syntax/), Binder (Binding/, Symbols/), Em
 src/Silk.Cli/           `silk <file.silk> [-o out.dll]` command-line driver
 tests/Silk.Compiler.Tests/      Unit tests per compiler phase
 tests/Silk.Integration.Tests/   End-to-end tests over fixtures/*.silk
+docs/language-principles.md  Design principles, scope and non-goals
 docs/lang-spec/         Language specification (what the language is)
 docs/dotnet-runtime-semantics.md  How Silk constructs map onto the CLR
 grammar/silk.ebnf       Authoritative grammar
@@ -30,20 +31,7 @@ dotnet run --project src/Silk.Cli -- hello.silk -o out/hello.dll && dotnet out/h
 
 ## Language Principles
 
-Every design decision must align with these (expanded in `docs/lang-spec/00-introduction.md`):
-
-1. **Readability first**: syntax favors human readability over brevity or cleverness. Code should be self-explanatory, operators and keywords behave consistently and predictably, and the language design keeps nesting shallow.
-2. **.NET interoperability**: Silk compiles to valid IL. Every .NET type is usable from Silk without wrappers, Silk types are consumable from C#/F#, and standard tooling (NuGet, MSBuild, `dotnet`) works.
-3. **Scoped Kotlin parity**: the core Kotlin constructs, adapted to .NET, are in scope: classes/structs/interfaces/objects, sealed types, properties, primary constructors and `init`, extensions, null safety, smart casts, `when`, lambdas, string templates, default and labeled arguments, destructuring, operator overloading, and delegation (`by`). Out of scope: DSL builders and receiver DSLs, coroutines and `suspend`, Flow and Channels (.NET has Task/async and LINQ).
-4. **Explicit over implicit**: infer types only where they are obvious, allow no implicit conversions that lose data or precision, keep side effects and mutation visible at call sites, and default visibility to the most restrictive sensible option.
-
-**Scope.** Silk targets general application development, ASP.NET backends, desktop apps (WPF/MAUI/Avalonia), libraries, and tooling, on .NET 8+ LTS with .NET Standard 2.1 library compatibility. **Non-goals:** systems programming, real-time or deterministic-GC work, DSL-heavy modeling, and async models beyond .NET's Task.
-
-## Development Workflow: Skeleton-First TDD
-
-1. **Skeleton**: define the API surface (types and method signatures) with stubs that throw `NotImplementedException`. The code must compile.
-2. **Failing tests**: write tests against the skeleton covering happy paths, edge cases, and error conditions. They must all fail.
-3. **Implement**: one component at a time, re-running tests after each change. A feature is done when its tests pass; refactor only on green.
+Every design decision must align with readability first, .NET interoperability, scoped Kotlin parity, and explicit over implicit, within the language's scope and non-goals. See `docs/language-principles.md`.
 
 ## Testing
 
@@ -70,6 +58,10 @@ Also:
 See `plan/README.md`. Work is organized as vertical slices (lexer → parser → binder → emitter → running program), one GitHub issue per vertical labelled `vertical`. A vertical is done only when an end-to-end test executes a program that uses it. Each vertical owns the grammar decisions and parser gaps listed in its issue.
 
 ## Agent skills
+
+### Pull requests and merging
+
+Merge only when review has no observations left and CI is green; big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
 
 ### Issue tracker
 
