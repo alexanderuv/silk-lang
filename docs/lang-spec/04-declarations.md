@@ -289,8 +289,8 @@ Sealed classes restrict inheritance to known subclasses:
 
 ```silk
 sealed class Result<out T> {
-    struct Success<T>(let Value: T) : Result<T>()
-    struct Error(let Message: String) : Result<Nothing>()
+    class Success<T>(let Value: T) : Result<T>()
+    class Error(let Message: String) : Result<Nothing>()
     object Loading : Result<Nothing>()
 }
 
@@ -303,6 +303,8 @@ func Handle(result: Result<String>): String = when result {
 ```
 
 > **Rule 4.13:** All subclasses of a sealed class must be declared in the same file.
+
+> **Rule 4.13.1:** A struct cannot be a case of a sealed class. .NET value types cannot inherit from a class, so every case is a `class` or an `object`.
 
 > **Rule 4.14:** `when` expressions on sealed class instances are exhaustive if all subclasses are covered.
 
