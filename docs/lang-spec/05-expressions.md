@@ -208,9 +208,9 @@ let str = value as? String      // Returns null if not String
 
 Both operands of an arithmetic operator must have the same numeric type, after the conversions in [3.3](03-types.md#33-type-compatibility). An operator applied to operand types it is not defined for is a compile-time error.
 
-> **Rule 5.5.1:** Integer arithmetic is unchecked: a result that does not fit its type wraps around (two's complement), as in Kotlin and C#. `2147483647 + 1` is `-2147483648`.
+> **Rule 5.5.1:** Integer addition, subtraction and multiplication are unchecked: a result that does not fit its type wraps around (two's complement), as in Kotlin and C#. `2147483647 + 1` is `-2147483648`.
 
-> **Rule 5.5.2:** Integer division truncates toward zero, and dividing by zero throws `System.DivideByZeroException` at run time.
+> **Rule 5.5.2:** Integer division truncates toward zero, and dividing by zero throws `System.DivideByZeroException` at run time. As in C#, dividing the minimum value of `Int` or `Long` by `-1`, or taking its remainder by `-1`, throws `System.OverflowException` because the quotient does not fit; it does not wrap.
 
 > **Rule 5.5.3:** `%` is the remainder of truncating division, so its result has the sign of the left operand: `-5 % 3` is `-2`.
 
