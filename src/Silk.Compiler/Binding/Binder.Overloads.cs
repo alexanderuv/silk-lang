@@ -84,37 +84,102 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Chooses the overload a call refers to: the only candidate whose parameters its
-    /// arguments fill, by arity and argument names. A name with a single candidate always
-    /// selects it, so the call reports its argument problems against that function.
+    /// Chooses the overload a call refers to. The applicable candidates are those whose
+    /// parameters the arguments fill, by arity and argument names, and whose parameter
+    /// types each argument converts to implicitly. Among them, the call refers to the one
+    /// more specific than every other (see <see cref="IsMoreSpecific"/>).
     /// </summary>
-    private static OverloadResolution ResolveOverload(ImmutableArray<FunctionSymbol> candidates, SeparatedList<Argument> arguments)
+    /// <remarks>
+    /// A name with a single candidate always selects it, and so does a call that fits
+    /// exactly one candidate by arity and names but none by type, so the call reports its
+    /// argument problems against that function.
+    /// </remarks>
+    private static OverloadResolution ResolveOverload(
+        ImmutableArray<FunctionSymbol> candidates,
+        SeparatedList<Argument> arguments,
+        IReadOnlyList<BoundExpression> boundArguments)
     {
         if (candidates.Length == 1)
             return new(candidates[0], candidates);
 
         var names = ArgumentNames(arguments);
-        var applicable = candidates.Where(candidate => ArgumentMapping.Map(candidate.Parameters, names).Succeeded).ToImmutableArray();
-        return new(applicable.Length == 1 ? applicable[0] : null, applicable);
+        var fitting = candidates
+            .Select(candidate => new Fit(candidate, ArgumentMapping.Map(candidate.Parameters, names)))
+            .Where(static fit => fit.Mapping.Succeeded)
+            .ToList();
+
+        var applicable = fitting.Where(fit => ArgumentTypesFit(fit, boundArguments)).ToList();
+        if (applicable.Count == 0)
+        {
+            return fitting.Count == 1
+                ? new(fitting[0].Function, [fitting[0].Function])
+                : new(null, []);
+        }
+
+        // The candidates no other is more specific than: the one the call refers to, or
+        // those it is ambiguous between.
+        ImmutableArray<FunctionSymbol> best =
+        [
+            .. applicable
+                .Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments)))
+                .Select(static fit => fit.Function),
+        ];
+        return new(best.Length == 1 ? best[0] : null, best);
     }
 
     /// <summary>
-    /// Reports a call that no overload, or more than one, accepts, with a note at each
-    /// candidate considered.
+    /// Gets whether each argument converts implicitly to the type of the parameter it fills.
+    /// </summary>
+    private static bool ArgumentTypesFit(Fit fit, IReadOnlyList<BoundExpression> arguments)
+    {
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (!CanConvert(arguments[i], fit.ParameterTypeFor(i)))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
+    /// for these arguments: an exact match beats a widening, parameter by parameter. No
+    /// argument may match its parameter's type exactly in <paramref name="second"/> but not
+    /// in <paramref name="first"/>, and at least one must do so the other way round.
+    /// </summary>
+    private static bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments)
+    {
+        var better = false;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var firstIsExact = first.ParameterTypeFor(i) == arguments[i].Type;
+            var secondIsExact = second.ParameterTypeFor(i) == arguments[i].Type;
+            if (secondIsExact && !firstIsExact)
+                return false;
+
+            better |= firstIsExact && !secondIsExact;
+        }
+
+        return better;
+    }
+
+    /// <summary>
+    /// Reports a call that no overload accepts, with a note at every candidate, or one
+    /// ambiguous between several equally specific overloads, with a note at each of them.
     /// </summary>
     private void ReportOverloadResolutionFailure(
         IdentifierExpression callee,
         ImmutableArray<FunctionSymbol> candidates,
-        ImmutableArray<FunctionSymbol> applicable)
+        ImmutableArray<FunctionSymbol> best)
     {
-        if (applicable.IsEmpty)
+        if (best.IsEmpty)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, callee.Span, CandidateNotes(candidates), callee.Name);
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(applicable),
-                callee.Name, applicable.Length);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(best),
+                callee.Name, best.Length);
         }
     }
 
@@ -142,6 +207,18 @@ internal sealed partial class Binder
     /// The outcome of choosing among the overloads of a name.
     /// </summary>
     /// <param name="Function">The overload the call refers to, or <see langword="null"/> when none or several fit.</param>
-    /// <param name="Applicable">The candidates whose parameters the arguments fill.</param>
-    private readonly record struct OverloadResolution(FunctionSymbol? Function, ImmutableArray<FunctionSymbol> Applicable);
+    /// <param name="Best">
+    /// The applicable candidates no other is more specific than: the selected overload, or
+    /// those the call is ambiguous between. Empty when no candidate is applicable.
+    /// </param>
+    private readonly record struct OverloadResolution(FunctionSymbol? Function, ImmutableArray<FunctionSymbol> Best);
+
+    /// <summary>
+    /// A candidate whose parameters a call's arguments fill, with the way they fill them.
+    /// </summary>
+    private readonly record struct Fit(FunctionSymbol Function, ArgumentMapping Mapping)
+    {
+        /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
+        public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
+    }
 }

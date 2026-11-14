@@ -779,14 +779,18 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var resolution = ResolveOverload(candidates, syntax.Arguments);
+        // Arguments are bound in source order, even when they cannot be matched to
+        // parameters, and before the overload is chosen, which depends on their types.
+        List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
+
+        var resolution = ResolveOverload(candidates, syntax.Arguments, boundArguments);
         if (resolution.Function is not { } function)
         {
-            // Arguments are bound for their own diagnostics, which come before the call's.
-            foreach (var argument in syntax.Arguments)
-                BindExpression(argument.Expression, context);
+            // An erroneous argument fits every overload alike, so an ambiguity it leaves
+            // follows from an error already reported.
+            if (resolution.Best.IsEmpty || !boundArguments.Any(static argument => argument.Type == TypeSymbol.Error))
+                ReportOverloadResolutionFailure(identifier, candidates, resolution.Best);
 
-            ReportOverloadResolutionFailure(identifier, candidates, resolution.Applicable);
             return new BoundErrorExpression(syntax);
         }
 
@@ -806,9 +810,6 @@ internal sealed partial class Binder
 
             GetOrBindFunction(function);
         }
-
-        // Arguments are bound in source order, even when they cannot be matched to parameters.
-        List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
 
         if (!MapArguments(syntax, function))
             return new BoundErrorExpression(syntax);

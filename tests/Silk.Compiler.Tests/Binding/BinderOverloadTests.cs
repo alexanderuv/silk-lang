@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// Declaring several top-level functions under one name, and choosing among them at a
-/// call by arity and argument names.
+/// call by arity, argument names and argument types.
 /// </summary>
 public sealed class BinderOverloadTests
 {
@@ -227,24 +227,177 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_SeveralOverloadsFit_ReportsAmbiguityWithTheFittingCandidates()
+    public void Call_SeveralOverloadsFitByArityAlone_SelectsByArgumentType()
     {
-        var (program, source) = Bind("""
+        var program = AssertNoDiagnostics("""
             func Show(value: Int) { }
             func Show(value: Int, times: Int) { }
             func Show(value: String) { }
             func Main() {
                 Show(1)
+                Show("one")
+            }
+            """);
+
+        Assert.Equal("Int", CallInMain(program, 0).Function.Parameters[0].Type.Name);
+        Assert.Equal("String", CallInMain(program, 1).Function.Parameters[0].Type.Name);
+    }
+
+    // ---- Resolution by argument types ----
+
+    [Fact]
+    public void Call_SelectsTheOverloadWhoseParameterTypeMatchesExactly()
+    {
+        var program = AssertNoDiagnostics("""
+            func Describe(value: Int): String = "Int"
+            func Describe(value: Double): String = "Double"
+            func Main() {
+                Describe(2)
+                Describe(2.5)
+            }
+            """);
+
+        Assert.Equal("Int", CallInMain(program, 0).Function.Parameters[0].Type.Name);
+        Assert.Equal("Double", CallInMain(program, 1).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_SelectsAnOverloadTheArgumentWidensTo()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: Long) { }
+            func Show(value: String) { }
+            func Main() {
+                let n: Int = 1
+                Show(n)
+            }
+            """);
+
+        var call = CallInMain(program, 1);
+        Assert.Equal("Long", call.Function.Parameters[0].Type.Name);
+        var conversion = Assert.IsType<BoundConversionExpression>(Assert.Single(call.Arguments));
+        Assert.Equal("Long", conversion.Type.Name);
+    }
+
+    [Fact]
+    public void Call_SelectsAnOverloadAnIntegerLiteralAdaptsTo()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(200)
+            }
+            """);
+
+        var call = CallInMain(program);
+        Assert.Equal("UInt8", call.Function.Parameters[0].Type.Name);
+        Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
+    }
+
+    [Fact]
+    public void Call_ExactMatchBeatsWideningParameterByParameter()
+    {
+        var program = AssertNoDiagnostics("""
+            func Add(a: Long, b: Long) { }
+            func Add(a: Int, b: Long) { }
+            func Main() {
+                let n: Int = 1
+                Add(n, n)
+            }
+            """);
+
+        Assert.Equal(["Int", "Long"], CallInMain(program, 1).Function.Parameters.Select(p => p.Type.Name));
+    }
+
+    [Fact]
+    public void Call_WideningSignedToUnsigned_DoesNotFit()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: UInt64) { }
+            func Show(value: Long) { }
+            func Main() {
+                let n: Int = 1
+                Show(n)
+            }
+            """);
+
+        Assert.Equal("Long", CallInMain(program, 1).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_TiedOnExactness_ReportsAmbiguityWithTheTiedCandidates()
+    {
+        var (program, source) = Bind("""
+            func Add(a: Int, b: Long) { }
+            func Add(a: Long, b: Int) { }
+            func Add(a: Long, b: Long) { }
+            func Main() {
+                let n: Int = 1
+                Add(n, n)
             }
             """);
 
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
-        Assert.Equal("The call to 'Show' is ambiguous between 2 overloads", diagnostic.Message);
-        Assert.Equal("Show", source.GetText(diagnostic.Span));
+        Assert.Equal("The call to 'Add' is ambiguous between 2 overloads", diagnostic.Message);
+        Assert.Equal("Add", source.GetText(diagnostic.Span));
         Assert.Equal(
-            [("Candidate: Show(value: Int)", (1, 6)), ("Candidate: Show(value: String)", (3, 6))],
+            [("Candidate: Add(a: Int, b: Long)", (1, 6)), ("Candidate: Add(a: Long, b: Int)", (2, 6))],
             diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
+    }
+
+    [Fact]
+    public void Call_WideningToEitherOverload_IsAmbiguous()
+    {
+        var (program, source) = Bind("""
+            func Show(value: Long) { }
+            func Show(value: Double) { }
+            func Main() {
+                let n: Int = 1
+                Show(n)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+        Assert.Equal(
+            ["Candidate: Show(value: Long)", "Candidate: Show(value: Double)"],
+            diagnostic.Notes.Select(n => n.Message));
+        Assert.Equal((5, 5), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
+    public void Call_NoOverloadFitsByType_ReportsNoMatchingOverloadWithEveryCandidate()
+    {
+        var (program, source) = Bind("""
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(true)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.NoMatchingOverload, diagnostic.Descriptor);
+        Assert.Equal("No overload of 'Show' accepts these arguments", diagnostic.Message);
+        Assert.Equal(
+            [("Candidate: Show(value: Int)", (1, 6)), ("Candidate: Show(value: String)", (2, 6))],
+            diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
+    }
+
+    [Fact]
+    public void Call_WithAnErroneousArgument_ReportsOnlyTheArgument()
+    {
+        var (program, _) = Bind("""
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(missing)
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.UndefinedIdentifier], program.Diagnostics.Select(d => d.Descriptor));
     }
 
     [Fact]

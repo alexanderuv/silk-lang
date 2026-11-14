@@ -33,6 +33,52 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task Calls_SelectOverloadsByArgumentType()
+    {
+        await AssertRunsAsync("""
+            func Describe(value: Int): String = "Int $value"
+            func Describe(value: Double): String = "Double $value"
+            func Measure(value: Long): String = "Long $value"
+            func Measure(value: String): String = "String $value"
+
+            func Main() {
+                Print(Describe(2))
+                Print(Describe(2.5))
+                let n: Int = 3
+                Print(Measure(n))
+                Print(Measure("four"))
+            }
+            """, """
+            Int 2
+            Double 2.5
+            Long 3
+            String four
+
+            """);
+    }
+
+    [Fact]
+    public void AmbiguousCall_ListsTheEquallySpecificCandidates()
+    {
+        var (diagnostics, source) = CompileWithErrors("""
+            func Add(a: Int, b: Long): Long = a + b
+            func Add(a: Long, b: Int): Long = a + b
+            func Main() {
+                let n: Int = 1
+                Print(Add(n, n))
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+        Assert.Equal("""
+            prog.silk:5:11: error: The call to 'Add' is ambiguous between 2 overloads
+            prog.silk:1:6: note: Candidate: Add(a: Int, b: Long)
+            prog.silk:2:6: note: Candidate: Add(a: Long, b: Int)
+            """, DiagnosticFormatter.Format(diagnostic, source, "prog.silk"));
+    }
+
+    [Fact]
     public async Task Overloads_AreEmittedAsMethodsWithTheSameName()
     {
         await RunAsync(Program, inspectAssembly: assembly =>
