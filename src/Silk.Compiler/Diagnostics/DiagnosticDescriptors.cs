@@ -527,6 +527,13 @@ internal static class DiagnosticDescriptors
             title: "Return in a default value",
             messageFormat: "'return' is not allowed in a default value",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>Return type cannot be inferred because a default value depends on it.</summary>
+        public static readonly DiagnosticDescriptor ReturnTypeCannotBeInferredFromDefault = new(
+            id: "SILK2053",
+            title: "Return type cannot be inferred",
+            messageFormat: "The return type of '{0}' cannot be inferred because a default value depends on it; add a return type annotation",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

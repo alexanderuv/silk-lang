@@ -24,7 +24,7 @@ internal sealed class FunctionSymbol(
     /// Gets whether any parameter declares a default value, so the function is emitted
     /// with a <c>$default</c> stub that callers omitting arguments go through.
     /// </summary>
-    public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
+    public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is

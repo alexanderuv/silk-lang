@@ -29,6 +29,18 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void Defaults_AreLowered()
+    {
+        var bound = AssertNoDiagnostics("""
+            func F(n: Int = when { true -> 1; else -> 2 }, s: String = "x${1 + 1}", b: Bool = when 3 { in 1...5 -> true; else -> false }): Int = n
+            func Main() { }
+            """);
+        Assert.NotEmpty(LoweredTree.HighLevelNodes(bound));
+
+        LoweredTree.AssertLowered(Lowerer.Lower(bound));
+    }
+
+    [Fact]
     public void LoweredTree_SharesNoNode()
     {
         var lowered = Lowerer.Lower(AssertNoDiagnostics(InMain("""

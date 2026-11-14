@@ -84,6 +84,21 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
+    public void OmittedIntegerParameters_GetTheZeroValueOfTheirWidth()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int8 = 1, b: Int16 = 2, c: UInt8 = 3, d: UInt16 = 4, e: UInt32 = 5, f: UInt64 = 6) { }
+            func Main() {
+                F()
+            }
+            """);
+
+        Assert.Equal(
+            ["ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i8 0", "ldc.i4.s 63", "call F$default", "ret"],
+            il);
+    }
+
+    [Fact]
     public void ParametersPastThe32nd_UseASecondMask()
     {
         var parameters = string.Join(", ", Enumerable.Range(0, 33).Select(i => $"p{i}: Int"));

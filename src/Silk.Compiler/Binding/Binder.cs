@@ -783,7 +783,10 @@ internal sealed partial class Binder
             // body is still being bound depends on itself and cannot be inferred.
             if (_functionsBeingBound.Contains(function))
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
+                var descriptor = context.IsInDefaultValue
+                    ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
+                    : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
+                _diagnostics.Report(descriptor, syntax.Span, function.Name);
                 return new BoundErrorExpression(syntax);
             }
 
@@ -874,10 +877,14 @@ internal sealed partial class Binder
             return false;
 
         // Reordered named arguments must still be evaluated in source order, which needs
-        // temporaries the binder does not create yet.
+        // temporaries the binder does not create yet. Arguments that keep parameter order
+        // but skip a parameter leave a defaulted parameter before a passed one, which the
+        // emitted call cannot express yet.
         if (mapping.FirstArgumentOutOfOrder is var misplaced and >= 0)
         {
-            ReportUnsupported(arguments[misplaced].Span, "A named argument out of parameter order");
+            var keepsParameterOrder = mapping.ParameterForArgument.Zip(mapping.ParameterForArgument.Skip(1)).All(pair => pair.First < pair.Second);
+            ReportUnsupported(arguments[misplaced].Span,
+                keepsParameterOrder ? "Skipping a defaulted parameter with a named argument" : "A named argument out of parameter order");
             return false;
         }
 

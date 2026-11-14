@@ -140,6 +140,43 @@ public sealed class BinderDefaultArgumentTests
     }
 
     [Fact]
+    public void DefaultCallingItsOwnFunction_WithAnInferredReturnType_IsReported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = F()) = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F()");
+
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
+    public void DefaultCallingItsOwnFunction_WithADeclaredReturnType_Binds()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int = F(0)): Int = a
+            func Main() { }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+    }
+
+    [Fact]
+    public void SkippingADefaultedParameterWithANamedArgument_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
+            func Main() {
+                F(1, c: 5)
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "c: 5");
+
+        Assert.Equal("Skipping a defaulted parameter with a named argument is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
     public void DefaultErrors_AreReportedOnce_HoweverOftenTheFunctionIsCalled()
     {
         var (program, _) = Bind("""
