@@ -239,24 +239,23 @@ public sealed class BinderDiagnosticTests
             func Main() {
                 Print("a", "b")
             }
-            """, DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
-        Assert.Contains("'Print'", d.Message, StringComparison.Ordinal);
-        Assert.Contains("1", d.Message, StringComparison.Ordinal);
-        Assert.Contains("2", d.Message, StringComparison.Ordinal);
+            """, DiagnosticDescriptors.Binder.TooManyArguments, 2, 16);
+        Assert.Equal("Too many arguments for 'Print': it takes 1", d.Message);
     }
 
     [Fact]
-    public void Print_NoArguments_ReportsArgumentCount()
+    public void Print_NoArguments_ReportsMissingArgument()
     {
-        AssertSingleError("""
+        var d = AssertSingleError("""
             func Main() {
                 Print()
             }
-            """, DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
+            """, DiagnosticDescriptors.Binder.MissingArgument, 2, 5);
+        Assert.Equal("No argument for parameter 'value' of 'Print'", d.Message);
     }
 
     [Fact]
-    public void UserFunction_WrongArgumentCount_ReportsError()
+    public void UserFunction_MissingArgument_ReportsError()
     {
         AssertSingleError("""
             func Greet(name: String) {
@@ -265,7 +264,7 @@ public sealed class BinderDiagnosticTests
             func Main() {
                 Greet()
             }
-            """, DiagnosticDescriptors.Binder.WrongArgumentCount, 5, 5);
+            """, DiagnosticDescriptors.Binder.MissingArgument, 5, 5);
     }
 
     [Fact]

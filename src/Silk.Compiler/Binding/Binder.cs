@@ -746,15 +746,11 @@ internal sealed partial class Binder
             GetOrBindFunction(function);
         }
 
-        // Bind arguments
+        // Arguments are bound in source order, even when they cannot be matched to parameters.
         List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
 
-        if (boundArguments.Count != function.Parameters.Count)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.WrongArgumentCount, syntax.Span,
-                function.Name, function.Parameters.Count, boundArguments.Count);
+        if (!MapArguments(syntax, function))
             return new BoundErrorExpression(syntax);
-        }
 
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
@@ -775,6 +771,68 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         return new BoundCallExpression(syntax, function, boundArguments);
+    }
+
+    /// <summary>
+    /// Matches the arguments of <paramref name="syntax"/> to the parameters of
+    /// <paramref name="function"/>, reporting each argument that does not fit. Returns
+    /// whether they all fit in parameter order, so the bound arguments, in source order,
+    /// are also in parameter order.
+    /// </summary>
+    private bool MapArguments(CallExpression syntax, FunctionSymbol function)
+    {
+        var arguments = syntax.Arguments;
+        string?[] names = [.. arguments.Select(argument => argument.Label?.Value as string)];
+        var mapping = ArgumentMapping.Map(function.Parameters, names);
+
+        // An argument that fits no parameter was usually meant for one reported missing,
+        // so missing arguments are reported only when every argument fits.
+        var argumentsFit = mapping.Errors.All(error => error.Kind == ArgumentMappingErrorKind.MissingArgument);
+
+        foreach (var error in mapping.Errors)
+        {
+            switch (error.Kind)
+            {
+                case ArgumentMappingErrorKind.UnknownName
+                    when arguments[error.ArgumentIndex].Label is { Value: string name } label:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, label.Span, function.Name, name);
+                    break;
+                case ArgumentMappingErrorKind.ParameterAlreadyGiven:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ParameterAlreadyGiven, arguments[error.ArgumentIndex].Span,
+                        function.Parameters[error.ParameterIndex].Name, function.Name);
+                    break;
+                case ArgumentMappingErrorKind.PositionalAfterMisplacedNamed:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.PositionalArgumentAfterMisplacedNamed,
+                        arguments[error.ArgumentIndex].Span);
+                    break;
+                case ArgumentMappingErrorKind.TooMany:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.TooManyArguments, arguments[error.ArgumentIndex].Span,
+                        function.Name, function.Parameters.Count);
+                    break;
+                case ArgumentMappingErrorKind.MissingArgument when !argumentsFit:
+                    break;
+                case ArgumentMappingErrorKind.MissingArgument:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, syntax.Span,
+                        function.Parameters[error.ParameterIndex].Name, function.Name);
+                    break;
+                default:
+                    throw new UnreachableException();
+            }
+        }
+
+        if (!mapping.Succeeded)
+            return false;
+
+        // Reordered named arguments must still be evaluated in source order, which needs
+        // temporaries the binder does not create yet.
+        if (!mapping.IsInParameterOrder)
+        {
+            var misplaced = mapping.ParameterForArgument.Index().First(entry => entry.Item != entry.Index).Index;
+            ReportUnsupported(arguments[misplaced].Span, "A named argument out of parameter order");
+            return false;
+        }
+
+        return true;
     }
 
     private BoundExpression BindArgumentConversion(FunctionSymbol function, int index, BoundExpression argument)
