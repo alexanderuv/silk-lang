@@ -237,9 +237,9 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
 
     public override void VisitArgument(Argument node)
     {
-        if (node.Label.HasValue)
+        if (node.Name.HasValue)
         {
-            Append(node.Label.Value.Value?.ToString() ?? "");
+            Append(node.Name.Value.Value?.ToString() ?? "");
             Append(": ");
         }
         node.Expression.Accept(this);
@@ -1022,11 +1022,6 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitParameter(Parameter node)
     {
         PrintModifiers(node.Modifiers);
-        if (node.Label.HasValue)
-        {
-            Append(node.Label.Value.Value?.ToString() ?? "");
-            Append(" ");
-        }
         Append(node.Name.Value?.ToString() ?? "");
         Append(": ");
         node.Type.Accept(this);

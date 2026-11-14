@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -80,7 +81,6 @@ public sealed class ParserDeclarationTests
         Assert.Single(func.Parameters);
         var param = func.Parameters[0];
         Assert.Equal("x", param.Name.Value);
-        Assert.Null(param.Label);
         var type = Assert.IsType<SimpleTypeSyntax>(param.Type);
         Assert.Equal("Int", type.Name.Value);
     }
@@ -97,54 +97,134 @@ public sealed class ParserDeclarationTests
 
     #endregion
 
-    #region T112: Parameter Label Tests
+    #region T112: External Parameter Labels Are Rejected
 
-    [Fact]
-    public void Parse_Function_UnlabeledParameter()
+    private static (CompilationUnit Unit, IReadOnlyList<Diagnostic> Diagnostics) ParseWithDiagnostics(string source)
     {
-        var func = ParseFunction("func Greet(_ name: String) { }");
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
+        return (unit, [.. parser.Diagnostics]);
+    }
 
-        Assert.Single(func.Parameters);
-        var param = func.Parameters[0];
-        Assert.True(param.HasLabel);
-        Assert.True(param.IsUnlabeled);
-        Assert.Equal("_", Assert.NotNull(param.Label).Value);
-        Assert.Equal("name", param.Name.Value);
+    private static void AssertExternalParameterLabel(Diagnostic diagnostic, string source, string label)
+    {
+        Assert.Equal(DiagnosticDescriptors.Parser.ExternalParameterLabel, diagnostic.Descriptor);
+        Assert.Equal(
+            "External parameter labels are not supported; arguments are named by the parameter name",
+            diagnostic.Message);
+        var labelStart = source.IndexOf($"{label} ", source.IndexOf('(', StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(new TextSpan(labelStart, label.Length), diagnostic.Span);
+    }
+
+    /// <summary>
+    /// A parameter is only <c>name: Type</c>. Each source puts a label (an
+    /// identifier, <c>_</c> or keyword) before a parameter name; the error is
+    /// reported on the label alone and the parameter is still parsed under its name.
+    /// </summary>
+    [Theory]
+    // Function parameters
+    [InlineData("func Send(to recipient: String) { }", "to")]
+    [InlineData("func Greet(_ name: String) { }", "_")]
+    [InlineData("func F(a: Int, with value: Int) { }", "with")]
+    [InlineData("func F(vararg _ values: Int) { }", "_")]
+    [InlineData("func F(to ref x: Int) { }", "to")]
+    [InlineData("func F(ref to x: Int) { }", "to")]
+    // Keywords as labels: hard and soft
+    [InlineData("func F(for x: Int) { }", "for")]
+    [InlineData("func F(in x: Int) { }", "in")]
+    [InlineData("func F(by x: Int) { }", "by")]
+    [InlineData("func F(vararg by x: Int) { }", "by")]
+    // init parameters
+    [InlineData("class C { init(from source: Int) { } }", "from")]
+    [InlineData("class C { init(_ value: Int) { } }", "_")]
+    // struct primary constructor parameters
+    [InlineData("struct P(at x: Int)", "at")]
+    [InlineData("struct P(let _ x: Int)", "_")]
+    // class primary constructor parameters
+    [InlineData("class P(var named x: Int)", "named")]
+    [InlineData("class P(_ x: Int)", "_")]
+    // A label before or after modifiers and let/var in a primary constructor
+    [InlineData("class P(to let x: Int)", "to")]
+    [InlineData("class P(to private let x: Int)", "to")]
+    [InlineData("class P(private let to x: Int)", "to")]
+    // subscript parameters
+    [InlineData("class C { subscript(at index: Int): Int { get = index } }", "at")]
+    [InlineData("class C { subscript(_ index: Int): Int { get = index } }", "_")]
+    public void Parse_ExternalParameterLabel_ReportsErrorOnLabel(string source, string label)
+    {
+        var (_, diagnostics) = ParseWithDiagnostics(source);
+
+        AssertExternalParameterLabel(Assert.Single(diagnostics), source, label);
     }
 
     [Fact]
-    public void Parse_Function_LabeledParameter()
+    public void Parse_ExternalParameterLabel_KeepsParameterUnderItsName()
     {
-        var func = ParseFunction("func MoveTo(x to: Int, y from: Int) { }");
+        var (unit, _) = ParseWithDiagnostics("func Send(to recipient: String = \"x\") { }");
 
-        Assert.Equal(2, func.Parameters.Count);
-
-        var param1 = func.Parameters[0];
-        Assert.True(param1.HasLabel);
-        Assert.Equal("x", Assert.NotNull(param1.Label).Value);
-        Assert.Equal("to", param1.Name.Value);
-
-        var param2 = func.Parameters[1];
-        Assert.True(param2.HasLabel);
-        Assert.Equal("y", Assert.NotNull(param2.Label).Value);
-        Assert.Equal("from", param2.Name.Value);
+        var func = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var param = Assert.Single(func.Parameters);
+        Assert.Equal("recipient", param.Name.Value);
+        Assert.Equal("String", Assert.IsType<SimpleTypeSyntax>(param.Type).Name.Value);
+        Assert.NotNull(param.DefaultValue);
     }
 
     [Fact]
-    public void Parse_Function_MixedLabeledParameters()
+    public void Parse_TwoExternalParameterLabels_ReportsEachLabel()
     {
-        var func = ParseFunction("func Format(_ format: String, with value: Int) { }");
+        const string source = "func F(to a: Int, from b: Int) { }";
+        var (unit, diagnostics) = ParseWithDiagnostics(source);
 
-        Assert.Equal(2, func.Parameters.Count);
+        Assert.Equal(2, diagnostics.Count);
+        AssertExternalParameterLabel(diagnostics[0], source, "to");
+        AssertExternalParameterLabel(diagnostics[1], source, "from");
+        var func = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(["a", "b"], func.Parameters.Select(p => p.Name.Value));
+    }
 
-        var param1 = func.Parameters[0];
-        Assert.True(param1.IsUnlabeled);
-        Assert.Equal("format", param1.Name.Value);
+    [Fact]
+    public void Parse_ExternalParameterLabelWithoutColon_ReportsLabelThenMissingColon()
+    {
+        const string source = "func F(to x Int) { }";
+        var (_, diagnostics) = ParseWithDiagnostics(source);
 
-        var param2 = func.Parameters[1];
-        Assert.True(param2.HasLabel);
-        Assert.Equal("with", Assert.NotNull(param2.Label).Value);
-        Assert.Equal("value", param2.Name.Value);
+        Assert.Equal(2, diagnostics.Count);
+        AssertExternalParameterLabel(diagnostics[0], source, "to");
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedTokenAfter, diagnostics[1].Descriptor);
+        Assert.Equal("Expected ':' after parameter name", diagnostics[1].Message);
+        Assert.Equal(new TextSpan(source.IndexOf("Int", StringComparison.Ordinal), 3), diagnostics[1].Span);
+    }
+
+    /// <summary>
+    /// Tokens before a parameter name that are not labels (modifiers, declaration keywords,
+    /// <c>ref</c>, <c>self</c>, <c>super</c>, or a name missing its colon) never report
+    /// <see cref="DiagnosticDescriptors.Parser.ExternalParameterLabel"/>.
+    /// </summary>
+    [Theory]
+    // A modifier, declaration keyword, ref, self or super in label position
+    [InlineData("func F(let x: Int) { }")]
+    [InlineData("func F(var x: Int) { }")]
+    [InlineData("func F(private x: Int) { }")]
+    [InlineData("func F(public x: Int) { }")]
+    [InlineData("func F(self x: Int) { }")]
+    [InlineData("func F(super x: Int) { }")]
+    [InlineData("func F(ref x: Int) { }")]
+    [InlineData("func F(vararg xs: Int) { }")]
+    // A missing colon, not a label
+    [InlineData("func F(a Int) { }")]
+    // A modifier or declaration keyword between an identifier and a function parameter name
+    [InlineData("func F(x: Int, to private y: Int) { }")]
+    [InlineData("func F(to let x: Int) { }")]
+    // Primary constructor modifiers and let/var
+    [InlineData("class C(private let x: Int)")]
+    [InlineData("class C(let x: Int)")]
+    [InlineData("struct S(var x: Int)")]
+    public void Parse_NonLabelBeforeParameterName_DoesNotReportExternalParameterLabel(string source)
+    {
+        var (_, diagnostics) = ParseWithDiagnostics(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.ExternalParameterLabel);
     }
 
     #endregion

@@ -10,7 +10,7 @@ Each vertical is a GitHub issue labelled [`vertical`](https://github.com/alexand
 |---|----------|-------|------------|
 | V1 | Core: primitives, operators, and functions | [#2](https://github.com/alexanderuv/silk-lang/issues/2) | none |
 | V2 | Control flow | [#3](https://github.com/alexanderuv/silk-lang/issues/3) | V1 |
-| V3 | Functions: labels, defaults, varargs, overloading | [#4](https://github.com/alexanderuv/silk-lang/issues/4) | V2 |
+| V3 | Functions: named arguments, defaults, varargs, overloading | [#4](https://github.com/alexanderuv/silk-lang/issues/4) | V2 |
 | V4 | Consuming .NET: imports, BCL types, and members | [#5](https://github.com/alexanderuv/silk-lang/issues/5) | V3 |
 | V5 | Structs | [#6](https://github.com/alexanderuv/silk-lang/issues/6) | V4 |
 | V6 | Classes and properties | [#7](https://github.com/alexanderuv/silk-lang/issues/7) | V5 |
@@ -56,7 +56,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Flow analysis: reachability (missing returns, unreachable-code warnings), definite assignment, and single assignment of `let`.
 - **Diagnostics:** report real `line:col` positions. Anything outside V1–V2 is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Tests:** 1623, all passing.
-- **Next:** V3 (functions: labels, defaults, varargs, overloading). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** V3 (functions: named arguments, defaults, varargs, overloading). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

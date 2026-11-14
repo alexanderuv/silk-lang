@@ -480,10 +480,10 @@ internal sealed partial class Parser
         // Check for named argument: identifier + colon
         if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Colon)
         {
-            var label = Advance();
+            var name = Advance();
             var colon = Advance();
             var expression = ParseExpressionCore((int)Precedence.None, ctx);
-            return new Argument(label, colon, expression);
+            return new Argument(name, colon, expression);
         }
 
         var expr = ParseExpressionCore((int)Precedence.None, ctx);

@@ -298,12 +298,6 @@ public sealed class ParserRoundTripTests
         AssertFunctionRoundTrip("public func Foo() {}");
     }
 
-    [Fact]
-    public void RoundTrip_FunctionWithLabeledParameter()
-    {
-        AssertFunctionRoundTrip("func Greet(_ name: String) {}");
-    }
-
     // ========== T181: Control Flow Round-Trip Tests ==========
 
     [Theory]
