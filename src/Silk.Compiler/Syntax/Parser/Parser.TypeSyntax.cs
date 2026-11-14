@@ -56,8 +56,8 @@ public sealed partial class Parser
             return simpleType;
         }
 
-        ReportError($"Expected type, got {Current.Kind}");
-        return new ErrorTypeSyntax(Current.Span, $"Expected type, got {Current.Kind}", ImmutableArray<Token>.Empty);
+        var message = ReportError(ParserDiagnostics.ExpectedType, Current.Kind);
+        return new ErrorTypeSyntax(Current.Span, message, ImmutableArray<Token>.Empty);
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType)
@@ -91,11 +91,11 @@ public sealed partial class Parser
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
             }
-            ReportError("Expected '->' for function type");
+            var message = ReportError(ParserDiagnostics.ExpectedFunctionTypeArrow);
             // Return error type
             return new ErrorTypeSyntax(
                 TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
-                "Expected '->' for function type",
+                message,
                 ImmutableArray<Token>.Empty);
         }
 
@@ -129,8 +129,8 @@ public sealed partial class Parser
             return new SimpleTypeSyntax(name, null);
         }
 
-        ReportError($"Expected type, got {Current.Kind}");
-        return new ErrorTypeSyntax(Current.Span, $"Expected type, got {Current.Kind}", ImmutableArray<Token>.Empty);
+        var message = ReportError(ParserDiagnostics.ExpectedType, Current.Kind);
+        return new ErrorTypeSyntax(Current.Span, message, ImmutableArray<Token>.Empty);
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

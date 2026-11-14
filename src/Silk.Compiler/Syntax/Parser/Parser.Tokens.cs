@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
 
@@ -82,12 +83,21 @@ public sealed partial class Parser
         return false;
     }
 
-    private Token Expect(TokenKind kind, string? message = null)
+    private Token Expect(TokenKind kind)
     {
         if (Check(kind))
             return Advance();
 
-        ReportError(message ?? $"Expected {kind}, got {Current.Kind}");
+        ReportError(ParserDiagnostics.ExpectedToken, kind, Current.Kind);
+        return Current;
+    }
+
+    private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params object[] args)
+    {
+        if (Check(kind))
+            return Advance();
+
+        ReportError(descriptor, args);
         return Current;
     }
 
@@ -113,12 +123,12 @@ public sealed partial class Parser
     /// <summary>
     /// Expects a name token (identifier or keyword) for use as a member name.
     /// </summary>
-    private Token ExpectName(string message)
+    private Token ExpectName(DiagnosticDescriptor descriptor, params object[] args)
     {
         if (IsNameToken())
             return Advance();
 
-        ReportError(message);
+        ReportError(descriptor, args);
         return Current;
     }
 

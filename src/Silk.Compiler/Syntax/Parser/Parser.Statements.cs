@@ -28,7 +28,7 @@ public sealed partial class Parser
             }
             else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
             {
-                ReportError("Consecutive statements on a line must be separated by ';' or a newline");
+                ReportError(ParserDiagnostics.MissingSeparator, "statements");
             }
 
             // Defensive: if ParseStatement made no progress, advance to avoid an
@@ -189,7 +189,7 @@ public sealed partial class Parser
             TokenKind.ForKeyword => ParseForStatement(label, atToken),
             TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
             TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken),
-            _ => CreateErrorExpression($"Expected 'for', 'while', or 'do' after label, got {Current.Kind}")
+            _ => CreateErrorExpression(ParserDiagnostics.ExpectedLoopAfterLabel, Current.Kind)
         };
     }
 
@@ -201,7 +201,7 @@ public sealed partial class Parser
         if (Check(TokenKind.OpenParen))
         {
             var pattern = ParseDestructuringPattern();
-            var patternIn = Expect(TokenKind.InKeyword, "Expected 'in' after variable");
+            var patternIn = Expect(TokenKind.InKeyword, ParserDiagnostics.ExpectedTokenAfter, "in", "variable");
             var patternIterable = ParseConditionExpression();
             var patternBody = ParseBlock();
             return new ForStatement(label, atToken, forKeyword, null, pattern.Names[0], pattern,
@@ -210,7 +210,7 @@ public sealed partial class Parser
 
         // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
         Token? bindingKeyword = Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword) ? Advance() : null;
-        var variableName = Expect(TokenKind.Identifier, "Expected variable name");
+        var variableName = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable");
 
         Token? colon = null;
         TypeSyntax? variableType = null;
@@ -220,7 +220,7 @@ public sealed partial class Parser
             variableType = ParseFullTypeSyntax();
         }
 
-        var inKeyword = Expect(TokenKind.InKeyword, "Expected 'in' after variable");
+        var inKeyword = Expect(TokenKind.InKeyword, ParserDiagnostics.ExpectedTokenAfter, "in", "variable");
         var iterable = ParseConditionExpression();
         var body = ParseBlock();
 
@@ -232,14 +232,14 @@ public sealed partial class Parser
     {
         var openParen = Advance(); // (
         var names = ImmutableArray.CreateBuilder<Token>();
-        names.Add(Expect(TokenKind.Identifier, "Expected variable name"));
+        names.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
             Advance(); // ,
-            names.Add(Expect(TokenKind.Identifier, "Expected variable name"));
+            names.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable"));
         }
 
-        var closeParen = Expect(TokenKind.CloseParen, "Expected ')' after destructured names");
+        var closeParen = Expect(TokenKind.CloseParen, ParserDiagnostics.ExpectedTokenAfter, ")", "destructured names");
         return new DestructuringPattern(openParen, names.ToImmutable(), closeParen);
     }
 
@@ -256,7 +256,7 @@ public sealed partial class Parser
     {
         var doKeyword = Advance(); // do
         var body = ParseBlock();
-        var whileKeyword = Expect(TokenKind.WhileKeyword, "Expected 'while' after do block");
+        var whileKeyword = Expect(TokenKind.WhileKeyword, ParserDiagnostics.ExpectedTokenAfter, "while", "do block");
         var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
 
         return new DoWhileStatement(label, atToken, doKeyword, body, whileKeyword, condition);

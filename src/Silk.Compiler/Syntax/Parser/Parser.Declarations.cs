@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -44,12 +45,12 @@ public sealed partial class Parser
         var parts = ImmutableArray.CreateBuilder<Token>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        parts.Add(Expect(TokenKind.Identifier, "Expected identifier"));
+        parts.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedIdentifier));
 
         while (Check(TokenKind.Dot))
         {
             separators.Add(Advance()); // .
-            parts.Add(Expect(TokenKind.Identifier, "Expected identifier after '.'"));
+            parts.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedIdentifierAfterDot));
         }
 
         return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
@@ -84,7 +85,7 @@ public sealed partial class Parser
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration("Expected declaration after modifiers"),
+            _ when modifiers.Length > 0 => CreateErrorDeclaration(ParserDiagnostics.ExpectedDeclarationAfterModifiers),
             _ => SkipUnknownToken()
         };
     }
@@ -94,15 +95,15 @@ public sealed partial class Parser
         // Report error and skip unknown tokens to prevent infinite loops
         if (!IsAtEnd)
         {
-            ReportError($"Unexpected token '{Current.Kind}'");
+            ReportError(ParserDiagnostics.UnexpectedToken, Current.Kind);
             Advance();
         }
         return null;
     }
 
-    private SyntaxNode CreateErrorDeclaration(string message)
+    private SyntaxNode CreateErrorDeclaration(DiagnosticDescriptor descriptor, params object[] args)
     {
-        ReportError(message);
+        var message = ReportError(descriptor, args);
         Advance();
         return new ErrorNode(Current.Span, message, ImmutableArray<SyntaxNode>.Empty, ImmutableArray<Token>.Empty);
     }
@@ -157,7 +158,7 @@ public sealed partial class Parser
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var funcKeyword = Advance(); // func
-        var name = Expect(TokenKind.Identifier, "Expected function name");
+        var name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "function");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -226,7 +227,7 @@ public sealed partial class Parser
         else if (Check(TokenKind.OutKeyword))
             outKeyword = Advance();
 
-        var name = Expect(TokenKind.Identifier, "Expected type parameter name");
+        var name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "type parameter");
         return new TypeParameter(inKeyword, outKeyword, name);
     }
 
@@ -277,10 +278,10 @@ public sealed partial class Parser
         else
         {
             // Handle missing identifier
-            name = Expect(TokenKind.Identifier, "Expected parameter name");
+            name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "parameter");
         }
 
-        var colon = Expect(TokenKind.Colon, "Expected ':' after parameter name");
+        var colon = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "parameter name");
 
         // Check for ref/vararg after colon (e.g., a: ref T)
         if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
@@ -344,8 +345,8 @@ public sealed partial class Parser
     /// </summary>
     private TypeConstraint ParseTypeConstraint()
     {
-        var typeParameter = Expect(TokenKind.Identifier, "Expected type parameter name");
-        var colon = Expect(TokenKind.Colon, "Expected ':' after type parameter");
+        var typeParameter = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "type parameter");
+        var colon = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "type parameter");
 
         // Check for class/struct constraints
         if (Check(TokenKind.ClassKeyword))

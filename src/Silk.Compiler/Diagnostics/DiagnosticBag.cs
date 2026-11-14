@@ -21,11 +21,13 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     public int Count => _diagnostics.Count;
 
     /// <summary>
-    /// Reports a diagnostic.
+    /// Reports a diagnostic and returns it.
     /// </summary>
-    public void Report(DiagnosticDescriptor descriptor, TextSpan span, params object[] args)
+    public Diagnostic Report(DiagnosticDescriptor descriptor, TextSpan span, params object[] args)
     {
-        _diagnostics.Add(new Diagnostic(descriptor, span, args));
+        var diagnostic = new Diagnostic(descriptor, span, args);
+        _diagnostics.Add(diagnostic);
+        return diagnostic;
     }
 
     /// <summary>
