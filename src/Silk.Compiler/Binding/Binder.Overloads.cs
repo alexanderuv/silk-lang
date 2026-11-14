@@ -72,24 +72,23 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to from
-    /// <paramref name="scope"/>, innermost first: the candidates of each scope, moving
-    /// outward, that declares it, such as the program's top-level functions and then the
-    /// built-ins. A scope that declares something other than functions under the name
-    /// hides every level outside it.
+    /// <paramref name="scope"/>, innermost first: the functions of each scope, moving
+    /// outward, that declares any under it, such as the program's top-level functions and
+    /// then the built-ins.
     /// </summary>
+    /// <remarks>
+    /// A local variable or parameter of the name is not a candidate, since no value can be
+    /// called yet, so it hides no function: a level hides an outer one only through a
+    /// candidate the call fits (see <see cref="ResolveOverload"/>).
+    /// </remarks>
     private static ImmutableArray<ImmutableArray<FunctionSymbol>> LookupFunctionLevels(Scope scope, string name)
     {
         var levels = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
         for (Scope? level = scope; level is not null; level = level.Parent)
         {
-            var candidates = level.LookupLocalCandidates(name);
-            if (candidates.IsEmpty)
-                continue;
-
-            if (!candidates.All(static symbol => symbol is FunctionSymbol))
-                break;
-
-            levels.Add(ImmutableArray.CreateRange(candidates, static symbol => (FunctionSymbol)symbol));
+            var functions = level.LookupLocalCandidates(name).OfType<FunctionSymbol>().ToImmutableArray();
+            if (!functions.IsEmpty)
+                levels.Add(functions);
         }
 
         return levels.ToImmutable();

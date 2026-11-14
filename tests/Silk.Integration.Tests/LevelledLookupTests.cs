@@ -33,4 +33,24 @@ public sealed class LevelledLookupTests
 
             """);
     }
+
+    [Fact]
+    public async Task LocalSharingAFunctionsName_HidesNoFunction()
+    {
+        await AssertRunsAsync("""
+            func Print(value: Int) {
+                Print("int: $value")
+            }
+
+            func Main() {
+                let Print = 3
+                Print("hi")
+                Print(Print)
+            }
+            """, """
+            hi
+            int: 3
+
+            """);
+    }
 }

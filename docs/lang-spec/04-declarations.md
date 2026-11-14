@@ -524,7 +524,7 @@ Pad(3, 4)        // Pad(width: Int, fill: Int)
 
 #### Levelled Lookup
 
-A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name is not a level: it hides every function of that name, so a call of the name refers to the variable or parameter, and is an error when that cannot be called.
+A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name sits at a level of its own, inside the top-level functions. It is a candidate there only when its value can be called and the call fits it, as a value of a function type can; otherwise it hides no function of the name.
 
 A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity and then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` takes a single value for now, without the `vararg`, `separator` and `terminator` parameters of Appendix C, and fits an argument of any type except `Unit`.
 
@@ -536,9 +536,12 @@ func Print(value: Int) {
 Print(1)         // the top-level Print(value: Int); prints "int: 1"
 Print("text")    // the built-in Print; prints "text"
 Print(2.5)       // the built-in Print: a Double does not convert to Int
+
+let Print = 3
+Print("hi")      // the built-in Print: an Int cannot be called, so the variable hides nothing
 ```
 
-> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together. A local variable or parameter that shares the name hides every level.
+> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together. A local variable or parameter that shares the name is a candidate at its own level only when the call fits it, so one whose value cannot be called hides no function. A call of a name that only such a variable or parameter has is an error.
 
 ### Vararg Parameters
 

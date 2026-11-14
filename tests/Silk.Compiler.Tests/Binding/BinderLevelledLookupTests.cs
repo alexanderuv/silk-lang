@@ -207,31 +207,97 @@ public sealed class BinderLevelledLookupTests
     }
 
     [Fact]
-    public void LocalVariable_SharingTheName_StillHidesEveryFunction()
+    public void LocalVariable_SharingTheName_DoesNotHideTheFunctions()
     {
-        var diagnostic = AssertSingleError("""
+        var program = AssertNoDiagnostics("""
             func Print(value: Int) { }
             func Main() {
-                let Print = 1
-                Print(2)
+                let Print = 3
+                Print("hi")
+                Print(Print)
             }
-            """, DiagnosticDescriptors.Binder.NotCallable, 4, 5);
+            """);
 
-        Assert.Equal("'Print' is a variable of type 'Int' and cannot be called", diagnostic.Message);
+        Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
+        Assert.False(CalledInMain(program, 2).IsBuiltIn);
     }
 
     [Fact]
-    public void Parameter_SharingTheName_HidesEveryFunction()
+    public void LocalVariable_SharingABuiltInsName_DoesNotHideTheBuiltIn()
     {
-        var diagnostic = AssertSingleError("""
+        var program = AssertNoDiagnostics("""
+            func Main() {
+                let Print = 3
+                Print("hi")
+            }
+            """);
+
+        Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
+    }
+
+    [Fact]
+    public void Parameter_SharingTheName_DoesNotHideTheFunctions()
+    {
+        var program = AssertNoDiagnostics("""
             func Print(value: Int) { }
-            func Show(Print: Int) {
+            func Show(Print: String) {
+                Print(Print)
                 Print(1)
             }
             func Main() { }
+            """);
+
+        var show = program.Functions.Single(f => f.Symbol.Name == "Show");
+        var calls = show.Body.Statements
+            .Select(statement => Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statement).Expression).Function)
+            .ToList();
+        Assert.Same(BuiltInFunctions.Print, calls[0]);
+        Assert.False(calls[1].IsBuiltIn);
+    }
+
+    [Fact]
+    public void LocalVariable_SharingTheName_WhenNoFunctionFits_ReportsNoMatchingOverload()
+    {
+        var (program, source) = Bind("""
+            func Print(a: Int, b: Int) { }
+            func Main() {
+                let Print = 3
+                Print()
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.NoMatchingOverload, diagnostic.Descriptor);
+        Assert.Equal((4, 5), source.GetLineAndColumn(diagnostic.Span.Start));
+        Assert.Equal(
+            ["Candidate: Print(a: Int, b: Int)", "Candidate: built-in Print(value: Any)"],
+            diagnostic.Notes.Select(n => n.Message));
+    }
+
+    [Fact]
+    public void LocalVariable_WithNoFunctionOfItsName_IsNotCallable()
+    {
+        var diagnostic = AssertSingleError("""
+            func Main() {
+                let count = 1
+                count(2)
+            }
             """, DiagnosticDescriptors.Binder.NotCallable, 3, 5);
 
-        Assert.Equal("'Print' is a parameter of type 'Int' and cannot be called", diagnostic.Message);
+        Assert.Equal("'count' is a variable of type 'Int' and cannot be called", diagnostic.Message);
+    }
+
+    [Fact]
+    public void Parameter_WithNoFunctionOfItsName_IsNotCallable()
+    {
+        var diagnostic = AssertSingleError("""
+            func Show(count: Int) {
+                count(1)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.NotCallable, 2, 5);
+
+        Assert.Equal("'count' is a parameter of type 'Int' and cannot be called", diagnostic.Message);
     }
 
     [Fact]
