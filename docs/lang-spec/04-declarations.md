@@ -453,7 +453,7 @@ func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(
 
 > **Rule 4.17.1:** Overloads must differ in their parameter types. A declaration whose parameter types match an earlier overload's is an error, even when its parameter names or return type differ.
 
-> **Rule 4.17.2:** A call chooses the overload whose parameters its arguments fill, as Rule 4.17 matches them: by the number of arguments and by the name of every named argument. When no overload fits, or more than one does, the call is an error that lists the candidates.
+> **Rule 4.17.2:** A call chooses the overload whose parameters its arguments fill, as Rule 4.17 matches them: by the number of arguments, where only a parameter with a default may be left without one, and by the name of every named argument. When no overload fits, or more than one does, the call is an error that lists the candidates.
 
 ### Vararg Parameters
 

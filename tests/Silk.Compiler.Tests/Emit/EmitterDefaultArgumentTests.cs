@@ -56,6 +56,45 @@ public sealed class EmitterDefaultArgumentTests
         Assert.Equal(["ldstr \"Alice\"", "ldnull", "ldc.i4.2", "call Greet$default", "pop", "ret"], il);
     }
 
+    private const string OverloadsWithDefaults = """
+        func Measure(value: Int, unit: String = "kg") { }
+        func Measure(count: Long, unit: String = "pieces") { }
+
+        """;
+
+    [Fact]
+    public void OverloadsWithDefaults_EachHaveTheirOwnStub_RightAfterThem()
+    {
+        var methods = ILReader.MethodSignatures(OverloadsWithDefaults + "func Main() { }");
+
+        Assert.Equal(
+        [
+            "Measure(value, unit)",
+            "Measure$default(value, unit, $mask0)",
+            "Measure(count, unit)",
+            "Measure$default(count, unit, $mask0)",
+            "Main()",
+        ], methods);
+    }
+
+    [Fact]
+    public void CallOmittingADefault_OfAnOverload_CallsThatOverloadsStub()
+    {
+        var il = ILReader.Instructions(OverloadsWithDefaults + """
+            func Main() {
+                Measure(count: 2)
+                Measure(value: 1)
+            }
+            """);
+
+        Assert.Equal(
+        [
+            "ldc.i8 2", "ldnull", "ldc.i4.2", "call Measure$default(count, unit, $mask0)",
+            "ldc.i4.1", "ldnull", "ldc.i4.2", "call Measure$default(value, unit, $mask0)",
+            "ret",
+        ], il);
+    }
+
     [Fact]
     public void CallPassingEveryArgument_CallsTheFunctionDirectly()
     {

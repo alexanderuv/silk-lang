@@ -137,11 +137,42 @@ internal static class ILReader
 
     private static string MemberName(MetadataReader reader, EntityHandle handle) => handle.Kind switch
     {
-        HandleKind.MethodDefinition => reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name),
+        HandleKind.MethodDefinition => MethodDefinitionName(reader, (MethodDefinitionHandle)handle),
         HandleKind.MemberReference => MemberReferenceName(reader, reader.GetMemberReference((MemberReferenceHandle)handle)),
         HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Name),
         _ => handle.Kind.ToString(),
     };
+
+    /// <summary>
+    /// Renders a method by its name, followed by its parameter names when other methods
+    /// share that name (overloads), so a call shows which overload it targets.
+    /// </summary>
+    private static string MethodDefinitionName(MetadataReader reader, MethodDefinitionHandle handle)
+    {
+        var method = reader.GetMethodDefinition(handle);
+        var name = reader.GetString(method.Name);
+        var sharesItsName = reader.MethodDefinitions.Count(other => reader.GetString(reader.GetMethodDefinition(other).Name) == name) > 1;
+        if (!sharesItsName)
+            return name;
+
+        var parameters = method.GetParameters().Select(p => reader.GetString(reader.GetParameter(p).Name));
+        return $"{name}({string.Join(", ", parameters)})";
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> (which must have no errors) and returns the
+    /// names of its methods in definition order, each with its parameter names.
+    /// </summary>
+    public static IReadOnlyList<string> MethodSignatures(string source)
+    {
+        using var pe = new PEReader(new MemoryStream(CompileToBytes(source)));
+        var reader = pe.GetMetadataReader();
+        return
+        [
+            .. reader.MethodDefinitions.Select(reader.GetMethodDefinition).Select(method =>
+                $"{reader.GetString(method.Name)}({string.Join(", ", method.GetParameters().Select(p => reader.GetString(reader.GetParameter(p).Name)))})"),
+        ];
+    }
 
     private static string MemberReferenceName(MetadataReader reader, MemberReference member)
     {
