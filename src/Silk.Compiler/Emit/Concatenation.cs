@@ -15,7 +15,7 @@ internal static class Concatenation
     /// </summary>
     public static IReadOnlyList<BoundExpression> Operands(BoundBinaryExpression concatenation)
     {
-        var operands = new List<BoundExpression>();
+        List<BoundExpression> operands = [];
         BoundExpression node = concatenation;
         while (node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation } binary)
         {

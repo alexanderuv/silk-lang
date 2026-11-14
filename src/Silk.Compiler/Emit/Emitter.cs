@@ -13,7 +13,11 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// Emits IL code from a bound program to produce a .NET assembly.
 /// </summary>
-internal sealed class Emitter : BoundTreeVisitor<object?>
+/// <param name="program">The lowered program to emit.</param>
+/// <param name="moduleName">The name of the assembly and its module.</param>
+/// <param name="target">The target framework the assembly references and runs on.</param>
+internal sealed class Emitter(BoundProgram program, string moduleName, TargetFramework target)
+    : BoundTreeVisitor<object?>
 {
     /// <summary>
     /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
@@ -25,20 +29,21 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private static readonly byte[] FrameworkPublicKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
 
-    private readonly BoundProgram _program;
-    private readonly string _moduleName;
-    private readonly TargetFramework _target;
+    private readonly BoundProgram _program = program;
+    private readonly string _moduleName = moduleName;
+    private readonly TargetFramework _target = target;
     private readonly DiagnosticBag _diagnostics = new();
 
-    private MetadataBuilder _metadata = null!;
-    private BlobBuilder _ilBuilder = null!;
-    private MethodBodyStreamEncoder _methodBodyStream;
+    private readonly MetadataBuilder _metadata = new();
+
+    // The IL stream, which holds the bodies of all methods
+    private readonly MethodBodyStreamEncoder _methodBodies = new(new BlobBuilder());
 
     // IL for the method currently being emitted, which tracks its stack depth (a jump
     // out of an expression pops the values enclosing expressions left below it), the
     // types of its locals by slot, and the slot of each of its variables
-    private StackTrackingEncoder _il = null!;
-    private readonly List<TypeSymbol> _locals = new();
+    private StackTrackingEncoder? _methodBody;
+    private readonly List<TypeSymbol> _locals = [];
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
     // Where break and continue go for each loop being emitted, and the stack depth
@@ -60,15 +65,10 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     private readonly Dictionary<(TypeReferenceHandle Parent, string Name, BlobHandle Signature), MemberReferenceHandle> _memberReferences = new();
 
     /// <summary>
-    /// Creates an emitter that writes <paramref name="program"/> as an assembly named
-    /// <paramref name="moduleName"/> for <paramref name="target"/>.
+    /// The IL of the method currently being emitted.
     /// </summary>
-    public Emitter(BoundProgram program, string moduleName, TargetFramework target)
-    {
-        _program = program;
-        _moduleName = moduleName;
-        _target = target;
-    }
+    private StackTrackingEncoder IL =>
+        _methodBody ?? throw new UnreachableException("IL is only emitted inside a method body.");
 
     /// <summary>
     /// Emits the bound program to a .NET assembly at the specified path.
@@ -76,15 +76,11 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// <returns>The diagnostics generated during emission.</returns>
     public DiagnosticBag Emit(string outputPath)
     {
-        if (_program.MainFunction == null)
+        if (_program.MainFunction is null)
         {
             // No main function, nothing to emit
             return _diagnostics;
         }
-
-        _metadata = new MetadataBuilder();
-        _ilBuilder = new BlobBuilder();
-        _methodBodyStream = new MethodBodyStreamEncoder(_ilBuilder);
 
         // Define external references
         DefineAssemblyReferences();
@@ -145,7 +141,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         var peBuilder = new ManagedPEBuilder(
             header: peHeaderBuilder,
             metadataRootBuilder: new MetadataRootBuilder(_metadata),
-            ilStream: _ilBuilder,
+            ilStream: _methodBodies.Builder,
             entryPoint: entryPointHandle ?? default,
             flags: CorFlags.ILOnly,
             deterministicIdProvider: ContentIdFromHash);
@@ -273,7 +269,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                 });
 
         // Emit IL. Locals get their slots as their declarations are emitted.
-        _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(function.Symbol.ReturnType));
+        _methodBody = new StackTrackingEncoder(TypeMapper.ReturnsValue(function.Symbol.ReturnType));
         _locals.Clear();
         _localSlots.Clear();
         _loops.Clear();
@@ -294,7 +290,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         }
 
         // Encode method body
-        var bodyOffset = _il.AddMethodBody(_methodBodyStream, localsSignature);
+        var bodyOffset = IL.AddMethodBody(_methodBodies, localsSignature);
 
         // Add Param rows so parameter names are visible to other .NET languages.
         // A method's parameter list starts at the next Param row; rows for each
@@ -326,13 +322,13 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private void EmitReturn(BoundReturnExpression ret)
     {
-        for (var below = _il.Depth; below > 0; below--)
-            _il.OpCode(ILOpCode.Pop);
+        for (var below = IL.Depth; below > 0; below--)
+            IL.OpCode(ILOpCode.Pop);
 
         if (ret.Value is not null)
             Visit(ret.Value);
 
-        _il.OpCode(ILOpCode.Ret);
+        IL.OpCode(ILOpCode.Ret);
     }
 
     /// <summary>
@@ -342,10 +338,10 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     private void EmitJump(LoopTarget target, bool isBreak)
     {
         var loop = _loops[target];
-        for (var above = _il.Depth - loop.StackDepth; above > 0; above--)
-            _il.OpCode(ILOpCode.Pop);
+        for (var above = IL.Depth - loop.StackDepth; above > 0; above--)
+            IL.OpCode(ILOpCode.Pop);
 
-        _il.Branch(ILOpCode.Br, isBreak ? loop.Break : loop.Continue);
+        IL.Branch(ILOpCode.Br, isBreak ? loop.Break : loop.Continue);
     }
 
     /// <summary>
@@ -353,8 +349,8 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private (LabelHandle Break, LabelHandle Continue) DefineLoopLabels(LoopTarget target)
     {
-        var labels = (Break: _il.DefineLabel(), Continue: _il.DefineLabel());
-        _loops[target] = (labels.Break, labels.Continue, _il.Depth);
+        var labels = (Break: IL.DefineLabel(), Continue: IL.DefineLabel());
+        _loops[target] = (labels.Break, labels.Continue, IL.Depth);
         return labels;
     }
 
@@ -393,7 +389,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
 
         Visit(node.Expression);
         if (node.Expression.Type.HasValue)
-            _il.OpCode(ILOpCode.Pop);
+            IL.OpCode(ILOpCode.Pop);
         return null;
     }
 
@@ -404,7 +400,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         if (node.Initializer is not null)
         {
             Visit(node.Initializer);
-            _il.StoreLocal(SlotOf(node.Variable));
+            IL.StoreLocal(SlotOf(node.Variable));
         }
 
         return null;
@@ -414,7 +410,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
     {
         Visit(node.Value);
-        _il.StoreLocal(SlotOf(node.Variable));
+        IL.StoreLocal(SlotOf(node.Variable));
         return null;
     }
 
@@ -436,8 +432,8 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node)
     {
         // An instruction for branches and fall-throughs to land on; it never runs.
-        _il.OpCode(ILOpCode.Ldnull);
-        _il.OpCode(ILOpCode.Throw);
+        IL.OpCode(ILOpCode.Ldnull);
+        IL.OpCode(ILOpCode.Throw);
         return null;
     }
 
@@ -451,7 +447,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// <inheritdoc/>
     protected internal override object? VisitVariableExpression(BoundVariableExpression node)
     {
-        _il.LoadLocal(SlotOf(node.Variable));
+        IL.LoadLocal(SlotOf(node.Variable));
         return null;
     }
 
@@ -459,7 +455,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     protected internal override object? VisitParameterExpression(BoundParameterExpression node)
     {
         // Functions are static, so argument 0 is the first parameter.
-        _il.LoadArgument(node.Parameter.Ordinal);
+        IL.LoadArgument(node.Parameter.Ordinal);
         return null;
     }
 
@@ -580,24 +576,24 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private void EmitIf(BoundIfExpression ifExpression)
     {
-        var elseLabel = _il.DefineLabel();
-        var end = _il.DefineLabel();
+        var elseLabel = IL.DefineLabel();
+        var end = IL.DefineLabel();
 
         EmitBranch(ifExpression.Condition, jumpIfTrue: false, elseLabel);
         Visit(ifExpression.Then);
 
         if (ifExpression.Else is null)
         {
-            _il.MarkLabel(elseLabel);
+            IL.MarkLabel(elseLabel);
             return;
         }
 
         // A then branch that never completes needs no jump over the else branch.
         if (ifExpression.Then.Type != TypeSymbol.Nothing)
-            _il.Branch(ILOpCode.Br, end);
-        _il.MarkLabel(elseLabel);
+            IL.Branch(ILOpCode.Br, end);
+        IL.MarkLabel(elseLabel);
         Visit(ifExpression.Else);
-        _il.MarkLabel(end);
+        IL.MarkLabel(end);
     }
 
     private void EmitBlockExpression(BoundBlockExpression block)
@@ -616,11 +612,11 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     {
         var (end, condition) = DefineLoopLabels(loop.Target);
 
-        _il.MarkLabel(condition);
+        IL.MarkLabel(condition);
         EmitBranch(loop.Condition, jumpIfTrue: false, end);
         EmitBlockStatement(loop.Body);
-        _il.Branch(ILOpCode.Br, condition);
-        _il.MarkLabel(end);
+        IL.Branch(ILOpCode.Br, condition);
+        IL.MarkLabel(end);
     }
 
     /// <summary>
@@ -629,14 +625,14 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private void EmitDoWhile(BoundDoWhileStatement loop)
     {
-        var top = _il.DefineLabel();
+        var top = IL.DefineLabel();
         var (end, condition) = DefineLoopLabels(loop.Target);
 
-        _il.MarkLabel(top);
+        IL.MarkLabel(top);
         EmitBlockStatement(loop.Body);
-        _il.MarkLabel(condition);
+        IL.MarkLabel(condition);
         EmitBranch(loop.Condition, jumpIfTrue: true, top);
-        _il.MarkLabel(end);
+        IL.MarkLabel(end);
     }
 
     private void EmitUnary(BoundUnaryExpression unary)
@@ -648,13 +644,13 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             case BoundUnaryOperatorKind.Identity:
                 break;
             case BoundUnaryOperatorKind.Negation:
-                _il.OpCode(ILOpCode.Neg);
+                IL.OpCode(ILOpCode.Neg);
                 break;
             case BoundUnaryOperatorKind.LogicalNegation:
                 EmitLogicalNegation();
                 break;
             default:
-                throw new InvalidOperationException($"Unknown unary operator '{unary.Operator.Kind}'.");
+                throw new UnreachableException($"Unknown unary operator '{unary.Operator.Kind}'.");
         }
     }
 
@@ -666,17 +662,17 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     {
         var type = increment.Variable.Type;
 
-        _il.LoadLocal(SlotOf(increment.Variable));
+        IL.LoadLocal(SlotOf(increment.Variable));
         if (valueUsed && !increment.IsPrefix)
-            _il.OpCode(ILOpCode.Dup);
+            IL.OpCode(ILOpCode.Dup);
 
         EmitOne(type);
-        _il.OpCode(increment.Operator.Kind == BoundUnaryOperatorKind.Increment ? ILOpCode.Add : ILOpCode.Sub);
+        IL.OpCode(increment.Operator.Kind == BoundUnaryOperatorKind.Increment ? ILOpCode.Add : ILOpCode.Sub);
         EmitWrapToType(type);
 
         if (valueUsed && increment.IsPrefix)
-            _il.OpCode(ILOpCode.Dup);
-        _il.StoreLocal(SlotOf(increment.Variable));
+            IL.OpCode(ILOpCode.Dup);
+        IL.StoreLocal(SlotOf(increment.Variable));
     }
 
     /// <summary>
@@ -694,12 +690,12 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         {
             // conv.r.un reads the integer as unsigned before converting.
             if (fromUnsigned && from.BitWidth >= 32)
-                _il.OpCode(ILOpCode.Conv_r_un);
-            _il.OpCode(to.BitWidth == 32 ? ILOpCode.Conv_r4 : ILOpCode.Conv_r8);
+                IL.OpCode(ILOpCode.Conv_r_un);
+            IL.OpCode(to.BitWidth == 32 ? ILOpCode.Conv_r4 : ILOpCode.Conv_r8);
         }
         else if (to.BitWidth == 64 && from.BitWidth < 64)
         {
-            _il.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
+            IL.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
         }
     }
 
@@ -711,16 +707,16 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         switch (type.NumericKind, type.BitWidth)
         {
             case (NumericKind.FloatingPoint, 32):
-                _il.LoadConstantR4(1);
+                IL.LoadConstantR4(1);
                 break;
             case (NumericKind.FloatingPoint, _):
-                _il.LoadConstantR8(1);
+                IL.LoadConstantR8(1);
                 break;
             case (_, 64):
-                _il.LoadConstantI8(1);
+                IL.LoadConstantI8(1);
                 break;
             default:
-                _il.LoadConstantI4(1);
+                IL.LoadConstantI4(1);
                 break;
         }
     }
@@ -735,7 +731,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             return;
 
         var signed = type.NumericKind == NumericKind.SignedInteger;
-        _il.OpCode((type.BitWidth, signed) switch
+        IL.OpCode((type.BitWidth, signed) switch
         {
             (8, true) => ILOpCode.Conv_i1,
             (8, false) => ILOpCode.Conv_u1,
@@ -772,55 +768,55 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         {
             // Arithmetic is unchecked: integer overflow wraps around.
             case BoundBinaryOperatorKind.Addition:
-                _il.OpCode(ILOpCode.Add);
+                IL.OpCode(ILOpCode.Add);
                 break;
             case BoundBinaryOperatorKind.Subtraction:
-                _il.OpCode(ILOpCode.Sub);
+                IL.OpCode(ILOpCode.Sub);
                 break;
             case BoundBinaryOperatorKind.Multiplication:
-                _il.OpCode(ILOpCode.Mul);
+                IL.OpCode(ILOpCode.Mul);
                 break;
             case BoundBinaryOperatorKind.Division:
-                _il.OpCode(unsigned ? ILOpCode.Div_un : ILOpCode.Div);
+                IL.OpCode(unsigned ? ILOpCode.Div_un : ILOpCode.Div);
                 break;
             case BoundBinaryOperatorKind.Remainder:
-                _il.OpCode(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem);
+                IL.OpCode(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem);
                 break;
 
             case BoundBinaryOperatorKind.LessThan:
-                _il.OpCode(unsigned ? ILOpCode.Clt_un : ILOpCode.Clt);
+                IL.OpCode(unsigned ? ILOpCode.Clt_un : ILOpCode.Clt);
                 break;
             case BoundBinaryOperatorKind.GreaterThan:
-                _il.OpCode(unsigned ? ILOpCode.Cgt_un : ILOpCode.Cgt);
+                IL.OpCode(unsigned ? ILOpCode.Cgt_un : ILOpCode.Cgt);
                 break;
             case BoundBinaryOperatorKind.LessThanOrEqual:
-                _il.OpCode(unordered ? ILOpCode.Cgt_un : ILOpCode.Cgt);
+                IL.OpCode(unordered ? ILOpCode.Cgt_un : ILOpCode.Cgt);
                 EmitLogicalNegation();
                 break;
             case BoundBinaryOperatorKind.GreaterThanOrEqual:
-                _il.OpCode(unordered ? ILOpCode.Clt_un : ILOpCode.Clt);
+                IL.OpCode(unordered ? ILOpCode.Clt_un : ILOpCode.Clt);
                 EmitLogicalNegation();
                 break;
 
             case BoundBinaryOperatorKind.Equal:
-                _il.OpCode(ILOpCode.Ceq);
+                IL.OpCode(ILOpCode.Ceq);
                 break;
             case BoundBinaryOperatorKind.NotEqual:
-                _il.OpCode(ILOpCode.Ceq);
+                IL.OpCode(ILOpCode.Ceq);
                 EmitLogicalNegation();
                 break;
             case BoundBinaryOperatorKind.StringConcatenation:
                 throw new UnreachableException("Concatenation is emitted by EmitConcatenation.");
 
             case BoundBinaryOperatorKind.StringEqual:
-                _il.Call(GetStringComparison("op_Equality"));
+                IL.Call(GetStringComparison("op_Equality"));
                 break;
             case BoundBinaryOperatorKind.StringNotEqual:
-                _il.Call(GetStringComparison("op_Inequality"));
+                IL.Call(GetStringComparison("op_Inequality"));
                 break;
 
             default:
-                throw new InvalidOperationException($"Unknown binary operator '{kind}'.");
+                throw new UnreachableException($"Unknown binary operator '{kind}'.");
         }
     }
 
@@ -831,15 +827,15 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     private void EmitShortCircuit(BoundBinaryExpression binary)
     {
         var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
-        var decided = _il.DefineLabel();
-        var end = _il.DefineLabel();
+        var decided = IL.DefineLabel();
+        var end = IL.DefineLabel();
 
         EmitBranch(binary.Left, jumpIfTrue: !isAnd, decided);
         Visit(binary.Right);
-        _il.Branch(ILOpCode.Br, end);
-        _il.MarkLabel(decided);
-        _il.LoadConstantI4(isAnd ? 0 : 1);
-        _il.MarkLabel(end);
+        IL.Branch(ILOpCode.Br, end);
+        IL.MarkLabel(decided);
+        IL.LoadConstantI4(isAnd ? 0 : 1);
+        IL.MarkLabel(end);
     }
 
     /// <summary>
@@ -855,7 +851,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         {
             case BoundLiteralExpression { Value: bool value }:
                 if (value == jumpIfTrue)
-                    _il.Branch(ILOpCode.Br, target);
+                    IL.Branch(ILOpCode.Br, target);
                 return;
 
             case BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.LogicalNegation } not:
@@ -880,22 +876,22 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                     return;
                 }
 
-                var skip = _il.DefineLabel();
+                var skip = IL.DefineLabel();
                 EmitBranch(binary.Left, !jumpIfTrue, skip);
                 EmitBranch(binary.Right, jumpIfTrue, target);
-                _il.MarkLabel(skip);
+                IL.MarkLabel(skip);
                 return;
             }
 
             case BoundBinaryExpression binary when ComparisonBranch(binary, jumpIfTrue) is { } branch:
                 Visit(binary.Left);
                 Visit(binary.Right);
-                _il.Branch(branch, target);
+                IL.Branch(branch, target);
                 return;
 
             default:
                 Visit(condition);
-                _il.Branch(jumpIfTrue ? ILOpCode.Brtrue : ILOpCode.Brfalse, target);
+                IL.Branch(jumpIfTrue ? ILOpCode.Brtrue : ILOpCode.Brfalse, target);
                 return;
         }
     }
@@ -931,8 +927,8 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private void EmitLogicalNegation()
     {
-        _il.LoadConstantI4(0);
-        _il.OpCode(ILOpCode.Ceq);
+        IL.LoadConstantI4(0);
+        IL.OpCode(ILOpCode.Ceq);
     }
 
     /// <summary>
@@ -950,33 +946,32 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             }
 
             if (operands.Count == 0)
-                _il.LoadString(_metadata.GetOrAddUserString(""));
+                IL.LoadString(_metadata.GetOrAddUserString(""));
             else if (operands.Count > 1)
-                _il.Call(GetStringConcat(operands.Count));
+                IL.Call(GetStringConcat(operands.Count));
             return;
         }
 
-        _il.LoadConstantI4(operands.Count);
-        _il.OpCode(ILOpCode.Newarr);
-        _il.Token(_stringTypeRef);
+        IL.LoadConstantI4(operands.Count);
+        IL.OpCode(ILOpCode.Newarr);
+        IL.Token(_stringTypeRef);
         for (var i = 0; i < operands.Count; i++)
         {
-            _il.OpCode(ILOpCode.Dup);
-            _il.LoadConstantI4(i);
+            IL.OpCode(ILOpCode.Dup);
+            IL.LoadConstantI4(i);
             Visit(operands[i]);
             EmitValueToString(operands[i].Type);
-            _il.OpCode(ILOpCode.Stelem_ref);
+            IL.OpCode(ILOpCode.Stelem_ref);
         }
 
-        _il.Call(GetMethodReference(_stringTypeRef, "Concat",
+        IL.Call(GetMethodReference(_stringTypeRef, "Concat",
             type => type.String(),
             parameters => parameters.AddParameter().Type().SZArray().String(),
             parameterCount: 1));
     }
 
-    private CallTarget GetStringConcat(int count)
-    {
-        return GetMethodReference(_stringTypeRef, "Concat",
+    private CallTarget GetStringConcat(int count) =>
+        GetMethodReference(_stringTypeRef, "Concat",
             type => type.String(),
             parameters =>
             {
@@ -984,11 +979,9 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                     parameters.AddParameter().Type().String();
             },
             parameterCount: count);
-    }
 
-    private CallTarget GetStringComparison(string name)
-    {
-        return GetMethodReference(_stringTypeRef, name,
+    private CallTarget GetStringComparison(string name) =>
+        GetMethodReference(_stringTypeRef, name,
             type => type.Boolean(),
             parameters =>
             {
@@ -996,7 +989,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                 parameters.AddParameter().Type().String();
             },
             parameterCount: 2);
-    }
 
     private void EmitLiteral(BoundLiteralExpression literal)
     {
@@ -1005,34 +997,34 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             // Integers up to 32 bits are pushed as int32, wider ones as int64; unsigned
             // values keep their bit pattern.
             case sbyte or byte or short or ushort or int:
-                _il.LoadConstantI4(Convert.ToInt32(literal.Value));
+                IL.LoadConstantI4(Convert.ToInt32(literal.Value));
                 break;
             case uint value:
-                _il.LoadConstantI4(unchecked((int)value));
+                IL.LoadConstantI4(unchecked((int)value));
                 break;
             case long value:
-                _il.LoadConstantI8(value);
+                IL.LoadConstantI8(value);
                 break;
             case ulong value:
-                _il.LoadConstantI8(unchecked((long)value));
+                IL.LoadConstantI8(unchecked((long)value));
                 break;
             case bool value:
-                _il.LoadConstantI4(value ? 1 : 0);
+                IL.LoadConstantI4(value ? 1 : 0);
                 break;
             case char value:
-                _il.LoadConstantI4(value);
+                IL.LoadConstantI4(value);
                 break;
             case float value:
-                _il.LoadConstantR4(value);
+                IL.LoadConstantR4(value);
                 break;
             case double value:
-                _il.LoadConstantR8(value);
+                IL.LoadConstantR8(value);
                 break;
             case string value:
-                _il.LoadString(_metadata.GetOrAddUserString(value));
+                IL.LoadString(_metadata.GetOrAddUserString(value));
                 break;
             default:
-                throw new InvalidOperationException(
+                throw new UnreachableException(
                     $"Cannot emit a literal of type '{literal.Type.Name}'.");
         }
     }
@@ -1046,7 +1038,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             var argument = call.Arguments[0];
             Visit(argument);
             EmitValueToString(argument.Type);
-            _il.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
+            IL.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
                 returnType: null,
                 parameters => parameters.AddParameter().Type().String(),
                 parameterCount: 1));
@@ -1054,15 +1046,15 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         }
 
         if (call.Function.IsBuiltIn)
-            throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
+            throw new UnreachableException($"Unknown built-in function '{call.Function.Name}'.");
 
         for (var i = 0; i < call.Arguments.Count; i++)
             Visit(call.Arguments[i]);
 
         if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
-            throw new InvalidOperationException($"No method definition for function '{call.Function.Name}'.");
+            throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
-        _il.Call(new CallTarget(methodHandle, call.Arguments.Count, TypeMapper.ReturnsValue(call.Function.ReturnType)));
+        IL.Call(new CallTarget(methodHandle, call.Arguments.Count, TypeMapper.ReturnsValue(call.Function.ReturnType)));
     }
 
     /// <summary>
@@ -1079,14 +1071,14 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
 
             case ToStringConversion.BoolKeyword:
             {
-                var isTrue = _il.DefineLabel();
-                var end = _il.DefineLabel();
-                _il.Branch(ILOpCode.Brtrue, isTrue);
-                _il.LoadString(_metadata.GetOrAddUserString("false"));
-                _il.Branch(ILOpCode.Br, end);
-                _il.MarkLabel(isTrue);
-                _il.LoadString(_metadata.GetOrAddUserString("true"));
-                _il.MarkLabel(end);
+                var isTrue = IL.DefineLabel();
+                var end = IL.DefineLabel();
+                IL.Branch(ILOpCode.Brtrue, isTrue);
+                IL.LoadString(_metadata.GetOrAddUserString("false"));
+                IL.Branch(ILOpCode.Br, end);
+                IL.MarkLabel(isTrue);
+                IL.LoadString(_metadata.GetOrAddUserString("true"));
+                IL.MarkLabel(end);
                 break;
             }
 
@@ -1096,11 +1088,11 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                 var formatProvider = GetTypeReference(_systemRuntimeRef, "System", "IFormatProvider");
                 var convert = GetTypeReference(_systemRuntimeRef, "System", "Convert");
 
-                _il.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
+                IL.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
                     type => type.Type(cultureInfo, isValueType: false),
                     parameters => { },
                     parameterCount: 0));
-                _il.Call(GetMethodReference(convert, "ToString",
+                IL.Call(GetMethodReference(convert, "ToString",
                     type => type.String(),
                     parameters =>
                     {
@@ -1112,7 +1104,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             }
 
             default:
-                throw new InvalidOperationException($"Type '{type.Name}' has no conversion to String.");
+                throw new UnreachableException($"Type '{type.Name}' has no conversion to String.");
         }
     }
 
