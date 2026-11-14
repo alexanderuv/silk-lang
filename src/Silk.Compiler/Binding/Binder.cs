@@ -763,7 +763,8 @@ internal sealed partial class Binder
             }
             else
             {
-                boundArguments[i] = BindArgumentConversion(function, i, boundArguments[i]);
+                // MapArguments accepts only arguments in parameter order, so argument i fills parameter i.
+                boundArguments[i] = BindArgumentConversion(function.Parameters[i], function, boundArguments[i]);
                 argumentsOk &= boundArguments[i] is not BoundErrorExpression;
             }
         }
@@ -839,12 +840,12 @@ internal sealed partial class Binder
         return true;
     }
 
-    private BoundExpression BindArgumentConversion(FunctionSymbol function, int index, BoundExpression argument)
+    private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
     {
-        var parameterType = function.Parameters[index].Type;
+        var parameterType = parameter.Type;
         return BindConversion(argument, parameterType, () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                function.Parameters[index].Name, function.Name, argument.Type.Name, parameterType.Name));
+                parameter.Name, function.Name, argument.Type.Name, parameterType.Name));
     }
 
     /// <summary>
