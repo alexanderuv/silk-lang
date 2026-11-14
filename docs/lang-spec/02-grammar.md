@@ -276,6 +276,8 @@ simpleType = IDENTIFIER [ typeArguments ] ;
 (* The "?" touches its type (rule 5.9.7): Int?. *)
 nullableType = typeReference "?" ;
 
+(* In a nullable receiver, String?.() -> Int, the "?." token is the receiver's
+   "?" followed by its "." (rule 5.9.7). *)
 functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;
 
 parameterTypes = type { "," type } ;

@@ -131,6 +131,21 @@ public sealed class ParserTypeTests
         Assert.Equal(new TextSpan(start, 1), first.Span);
     }
 
+    [Theory]
+    // A receiver's '?.' must touch its type too; separated, it is not a nullable receiver.
+    [InlineData("func W(f: String ?.() -> Int) { }", 17)]
+    [InlineData("func W(f: String/*c*/?.() -> Int) { }", 21)]
+    public void Parse_SeparatedQuestionDot_IsNotANullableReceiver(string source, int start)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        var first = parser.Diagnostics.First();
+        Assert.Equal("SILK1001", first.Descriptor.Id);
+        Assert.Equal("Expected CloseParen, got QuestionDot", first.Message);
+        Assert.Equal(new TextSpan(start, 2), first.Span);
+    }
+
     [Fact]
     public void Parse_NullableType()
     {
