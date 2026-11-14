@@ -1,3 +1,4 @@
+using Silk.Compiler;
 using Silk.Compiler.Emit;
 using static Silk.Integration.Tests.ProgramRunner;
 
@@ -49,8 +50,8 @@ public class ReemitTests
         var second = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
         try
         {
-            Assert.Empty(new Emitter(program, "program").Emit(first));
-            Assert.Empty(new Emitter(program, "program").Emit(second));
+            Assert.Empty(new Emitter(program, "program", TargetFramework.Net10).Emit(first));
+            Assert.Empty(new Emitter(program, "program", TargetFramework.Net10).Emit(second));
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
             foreach (var path in new[] { first, second })

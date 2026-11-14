@@ -10,7 +10,7 @@ This document explains the CLR behavior that shapes how Silk compiles, and recor
 | **Proposed** | Only this document says this. Settle it in the owning vertical, and update the spec, before implementing. |
 | **Conflict** | This document, the spec, or a vertical's done-when program disagree. Resolve the conflict before implementing. |
 
-Runtime facts in sections 1–10 hold for .NET 8 and later unless a section says otherwise. Silk targets .NET 8+ for applications and .NET Standard 2.1 for libraries (see [section 9](#9-runtime-features-and-target-frameworks) for what that rules out).
+Runtime facts in sections 1–10 hold for .NET 10 unless a section says otherwise. Silk applications target .NET 10 as the minimum, and libraries target .NET Standard 2.1 (see [section 9](#9-runtime-features-and-target-frameworks) for what that rules out).
 
 ## Table of Contents
 
@@ -376,7 +376,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 | Narrow types (`Int8`…`UInt16`) | The evaluation stack only holds `int32`, `int64`, `native int`, and floating-point values | Results must be truncated explicitly with `conv.i1`, `conv.u1`, `conv.i2`, or `conv.u2` before they are stored as a narrow type (rules 3.1.2, 3.1.5). |
 | Shifts | `shl`, `shr`, `shr.un` | ECMA-335 leaves the result unspecified when the count is at least the operand width. C# masks the count first (`& 31` or `& 63`), and Silk should do the same. |
 | `<`, `>`, `<=`, `>=` on floats | `clt`/`cgt` and their `.un` forms | Emit `a >= b` as `clt.un` followed by a negation, not as `clt` followed by a negation. The `.un` form treats NaN as "unordered", so the result is `false` when either operand is NaN. The Silk emitter already does this. |
-| Float → integer | `conv.i4` etc. | NaN and out-of-range values were platform-dependent until .NET 9. Since .NET 9 they saturate (NaN → 0) on every platform. On .NET 8 x64, they typically produce `MinValue`. |
+| Float → integer | `conv.i4` etc. | Out-of-range values saturate to the target type's `MinValue` or `MaxValue`, and NaN converts to 0, on every platform. |
 
 ### 10.3 Calls on Value Types
 
