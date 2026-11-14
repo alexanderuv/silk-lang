@@ -16,7 +16,8 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     private readonly DiagnosticBag _diagnostics = new();
-    private readonly GlobalScope _globalScope = new();
+    private readonly GlobalScope _globalScope;
+    private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = [];
@@ -26,6 +27,16 @@ internal sealed partial class Binder
     // The functions among those whose parameter defaults are being bound, so a cycle
     // through one of them is blamed on its defaults rather than its body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
+
+    /// <summary>
+    /// Creates a binder whose program's top-level declarations sit at a lookup level
+    /// inside the built-ins.
+    /// </summary>
+    public Binder()
+    {
+        _globalScope = new GlobalScope();
+        _topLevelScope = new TopLevelScope(_globalScope);
+    }
 
     /// <summary>
     /// Binds a compilation unit to produce a bound program.
@@ -219,7 +230,7 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
-        var scope = new FunctionScope(_globalScope);
+        var scope = new FunctionScope(_topLevelScope);
         foreach (var parameter in symbol.Parameters)
             scope.TryDeclare(parameter);
         return scope;
@@ -773,10 +784,26 @@ internal sealed partial class Binder
         }
 
         var functionName = identifier.Name;
-        var candidates = LookupFunctions(context.Scope, functionName);
-        if (candidates.IsEmpty)
+        var levels = LookupFunctionLevels(context.Scope, functionName);
+        if (levels.IsEmpty)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
+            // No function has the name. A variable or parameter of it cannot be called;
+            // one whose type failed to bind has already been reported.
+            switch (context.Scope.TryLookup(functionName, out var symbol) ? symbol : null)
+            {
+                case VariableSymbol variable when variable.Type != TypeSymbol.Error:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "variable", variable.Type.Name);
+                    break;
+                case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "parameter", parameter.Type.Name);
+                    break;
+                case VariableSymbol or ParameterSymbol:
+                    break;
+                default:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
+                    break;
+            }
+
             return new BoundErrorExpression(syntax);
         }
 
@@ -784,7 +811,7 @@ internal sealed partial class Binder
         // parameters, and before the overload is chosen, which depends on their types.
         List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
 
-        var resolution = ResolveOverload(candidates, syntax.Arguments, boundArguments);
+        var resolution = ResolveOverload(levels, syntax.Arguments, boundArguments);
         if (resolution.Function is not { } function)
         {
             // An argument without a value fits no overload, and says why better than the
@@ -799,7 +826,7 @@ internal sealed partial class Binder
             }
 
             if (!resolution.FollowsFromErrors)
-                ReportOverloadResolutionFailure(identifier, candidates, resolution.Best);
+                ReportOverloadResolutionFailure(identifier, [.. levels.SelectMany(static level => level)], resolution.Best);
 
             return new BoundErrorExpression(syntax);
         }

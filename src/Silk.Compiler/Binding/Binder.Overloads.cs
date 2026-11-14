@@ -15,23 +15,22 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Declares <paramref name="function"/> in the global scope, beside earlier overloads
+    /// Declares <paramref name="function"/> in the top-level scope, beside earlier overloads
     /// of its name when their parameter types differ. Reports and returns false when the
-    /// name is taken by something it cannot overload, or by an overload with the same
-    /// parameter types.
+    /// name is a built-in type's, or taken by an overload with the same parameter types.
+    /// A built-in function's name is free: the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
     {
-        var existing = _globalScope.LookupLocalCandidates(function.Name);
-        if (existing.IsEmpty)
-            return _globalScope.TryDeclare(function);
-
-        // Built-ins and types keep their names to themselves.
-        if (!existing.All(static symbol => symbol is FunctionSymbol { IsBuiltIn: false }))
+        if (_globalScope.TryLookupLocal(function.Name, out var builtIn) && builtIn is TypeSymbol)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, declaration.Name.Span, function.Name);
             return false;
         }
+
+        var existing = _topLevelScope.LookupLocalCandidates(function.Name);
+        if (existing.IsEmpty)
+            return _topLevelScope.TryDeclare(function);
 
         foreach (var symbol in existing)
         {
@@ -47,7 +46,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        _globalScope.AddCandidate(function);
+        _topLevelScope.AddCandidate(function);
         return true;
     }
 
@@ -72,73 +71,91 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the functions <paramref name="name"/> refers to from <paramref name="scope"/>:
-    /// every candidate of the innermost scope that declares it, or none when that scope
-    /// declares something other than functions under it.
+    /// Gets the lookup levels of the functions <paramref name="name"/> refers to from
+    /// <paramref name="scope"/>, innermost first: the functions of each scope, moving
+    /// outward, that declares any under it, such as the program's top-level functions and
+    /// then the built-ins.
     /// </summary>
-    private static ImmutableArray<FunctionSymbol> LookupFunctions(Scope scope, string name)
+    /// <remarks>
+    /// A local variable or parameter of the name is not a candidate, since no value can be
+    /// called yet, so it hides no function: a level hides an outer one only through a
+    /// candidate the call fits (see <see cref="ResolveOverload"/>).
+    /// </remarks>
+    private static ImmutableArray<ImmutableArray<FunctionSymbol>> LookupFunctionLevels(Scope scope, string name)
     {
-        var candidates = scope.LookupCandidates(name);
-        return candidates.All(static symbol => symbol is FunctionSymbol)
-            ? ImmutableArray.CreateRange(candidates, static symbol => (FunctionSymbol)symbol)
-            : [];
+        var levels = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
+        for (Scope? level = scope; level is not null; level = level.Parent)
+        {
+            var functions = level.LookupLocalCandidates(name).OfType<FunctionSymbol>().ToImmutableArray();
+            if (!functions.IsEmpty)
+                levels.Add(functions);
+        }
+
+        return levels.ToImmutable();
     }
 
     /// <summary>
-    /// Chooses the overload a call refers to. The applicable candidates are those whose
-    /// parameters the arguments fill, by arity and argument names, and whose parameter
-    /// types each argument converts to implicitly. Among them, the call refers to the one
-    /// more specific than every other (see <see cref="IsMoreSpecific"/>). When several are
-    /// equally specific, those that fill no parameter from a default are preferred, and
-    /// the call refers to the only one left, or is ambiguous between those left.
+    /// Chooses the overload a call refers to. Levels are tried innermost first, and the
+    /// call takes the first that has an applicable candidate: one whose parameters the
+    /// arguments fill, by arity and argument names, and whose parameter types each
+    /// argument converts to implicitly. Among that level's applicable candidates, the call
+    /// refers to the one more specific than every other (see <see cref="IsMoreSpecific"/>).
+    /// When several are equally specific, those that fill no parameter from a default are
+    /// preferred, and the call refers to the only one left, or is ambiguous between those
+    /// left, whatever outer levels hold.
     /// </summary>
     /// <remarks>
-    /// A name with a single candidate always selects it, and so does a call that fits
-    /// exactly one candidate by arity and names but none by type, so the call reports its
-    /// argument problems against that function. A tie that an erroneous argument or
-    /// parameter type may cause is not broken by defaults; it fails as following from
-    /// that error.
+    /// When no level has an applicable candidate, a name with a single candidate selects
+    /// it, and so does a call that fits exactly one candidate by arity and names, so the
+    /// call reports its argument problems against that function. A tie that an erroneous
+    /// argument or parameter type may cause is not broken by defaults; it fails as
+    /// following from that error.
     /// </remarks>
     private static OverloadResolution ResolveOverload(
-        ImmutableArray<FunctionSymbol> candidates,
+        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments)
     {
-        if (candidates.Length == 1)
-            return new(candidates[0], candidates);
-
         var names = ArgumentNames(arguments);
-        var fitting = candidates
-            .Select(candidate => new Fit(candidate, ArgumentMapping.Map(candidate.Parameters, names)))
-            .Where(static fit => fit.Mapping.Succeeded)
-            .ToList();
-
-        var applicable = fitting.Where(fit => ArgumentTypesFit(fit, boundArguments)).ToList();
-        if (applicable.Count == 0)
+        List<Fit> fitting = [];
+        foreach (var level in levels)
         {
-            return fitting.Count == 1
-                ? new(fitting[0].Function, [fitting[0].Function])
-                : new(null, [], AreValuelessArgumentsAllThatFail(fitting, boundArguments));
+            var levelFitting = level
+                .Select(candidate => new Fit(candidate, ArgumentMapping.Map(candidate.Parameters, names)))
+                .Where(static fit => fit.Mapping.Succeeded)
+                .ToList();
+            fitting.AddRange(levelFitting);
+
+            var applicable = levelFitting.Where(fit => ArgumentTypesFit(fit, boundArguments)).ToList();
+            if (applicable.Count == 0)
+                continue;
+
+            // The candidates no other is more specific than: the one the call refers to, or
+            // those it is ambiguous between.
+            var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments))).ToList();
+            if (best.Count == 1)
+                return new(best[0].Function, [best[0].Function]);
+
+            // A tie an earlier error may cause is left unbroken: fixing that error could make
+            // any of the tied candidates, with or without defaults, the right one.
+            if (IsAmbiguityFromErrors(best, boundArguments))
+                return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
+
+            // On a tie, the candidates that fill no parameter from a default win.
+            if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
+                best = withoutDefaults;
+
+            return best.Count == 1
+                ? new(best[0].Function, [best[0].Function])
+                : new(null, [.. best.Select(static fit => fit.Function)]);
         }
 
-        // The candidates no other is more specific than: the one the call refers to, or
-        // those it is ambiguous between.
-        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments))).ToList();
-        if (best.Count == 1)
-            return new(best[0].Function, [best[0].Function]);
+        if (levels is [[var only]])
+            return new(only, [only]);
 
-        // A tie an earlier error may cause is left unbroken: fixing that error could make
-        // any of the tied candidates, with or without defaults, the right one.
-        if (IsAmbiguityFromErrors(best, boundArguments))
-            return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
-
-        // On a tie, the candidates that fill no parameter from a default win.
-        if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
-            best = withoutDefaults;
-
-        return best.Count == 1
-            ? new(best[0].Function, [best[0].Function])
-            : new(null, [.. best.Select(static fit => fit.Function)]);
+        return fitting.Count == 1
+            ? new(fitting[0].Function, [fitting[0].Function])
+            : new(null, [], AreValuelessArgumentsAllThatFail(fitting, boundArguments));
     }
 
     /// <summary>
@@ -149,7 +166,7 @@ internal sealed partial class Binder
     private static bool AreValuelessArgumentsAllThatFail(List<Fit> fitting, IReadOnlyList<BoundExpression> arguments)
         => arguments.Any(static argument => argument.Type == TypeSymbol.Unit)
             && fitting.Any(fit => Enumerable.Range(0, arguments.Count)
-                .All(i => arguments[i].Type == TypeSymbol.Unit || CanConvert(arguments[i], fit.ParameterTypeFor(i))));
+                .All(i => arguments[i].Type == TypeSymbol.Unit || Accepts(fit, i, arguments[i])));
 
     /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
@@ -196,12 +213,24 @@ internal sealed partial class Binder
     {
         for (var i = 0; i < arguments.Count; i++)
         {
-            if (!CanConvert(arguments[i], fit.ParameterTypeFor(i)))
+            if (!Accepts(fit, i, arguments[i]))
                 return false;
         }
 
         return true;
     }
+
+    /// <summary>
+    /// Gets whether the parameter <paramref name="argument"/> fills accepts it: the
+    /// argument converts implicitly to its type, or, for the built-in <c>Print</c>, which
+    /// takes a value of any type, the argument is not of type <c>Unit</c>. A <c>Nothing</c>
+    /// argument fits every parameter, as it does in <see cref="CanConvert"/>, and is
+    /// reported once the call is bound.
+    /// </summary>
+    private static bool Accepts(Fit fit, int argument, BoundExpression expression)
+        => fit.Function == BuiltInFunctions.Print
+            ? expression.Type != TypeSymbol.Unit
+            : CanConvert(expression, fit.ParameterTypeFor(argument));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
@@ -236,17 +265,23 @@ internal sealed partial class Binder
     {
         if (best.IsEmpty)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, callee.Span, CandidateNotes(candidates), callee.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, callee.Span, CandidateNotes(candidates, callee), callee.Name);
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(best),
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(best, callee),
                 callee.Name, best.Length);
         }
     }
 
-    private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates)
-        => [.. candidates.Select(candidate => new DiagnosticNote(DeclarationSpan(candidate), $"Candidate: {SignatureWithNames(candidate)}"))];
+    /// <summary>
+    /// Gets a note for each candidate: at its declaration, or, for a built-in, which has no
+    /// declaration to point at, at the call's <paramref name="callee"/>.
+    /// </summary>
+    private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, IdentifierExpression callee)
+        => [.. candidates.Select(candidate => candidate.Declaration is { } declaration
+            ? new DiagnosticNote(declaration.Name.Span, $"Candidate: {SignatureWithNames(candidate)}")
+            : new DiagnosticNote(callee.Span, $"Candidate: built-in {SignatureWithNames(candidate)}"))];
 
     private static Text.TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
 
@@ -257,9 +292,15 @@ internal sealed partial class Binder
     private static string?[] ArgumentNames(SeparatedList<Argument> arguments)
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
-    /// <summary>Renders <c>F(a: Int, b: String)</c>.</summary>
+    /// <summary>
+    /// Renders <c>F(a: Int, b: String)</c>. The built-in <c>Print</c> renders its parameter
+    /// as <c>Any</c>, the values it takes.
+    /// </summary>
     private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(static p => $"{p.Name}: {p.Type.Name}"))})";
+        => $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{p.Name}: {ParameterTypeName(function, p)}"))})";
+
+    private static string ParameterTypeName(FunctionSymbol function, ParameterSymbol parameter)
+        => function == BuiltInFunctions.Print ? "Any" : parameter.Type.Name;
 
     /// <summary>Renders <c>F(Int, String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)

@@ -564,6 +564,13 @@ internal static class DiagnosticDescriptors
             title: "Default value refers to its own or a later parameter",
             messageFormat: "The default value of '{0}' can refer only to parameters declared before it, not to '{1}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A call of a variable or parameter whose value cannot be called.</summary>
+        public static readonly DiagnosticDescriptor NotCallable = new(
+            id: "SILK2058",
+            title: "Not callable",
+            messageFormat: "'{0}' is a {1} of type '{2}' and cannot be called",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
