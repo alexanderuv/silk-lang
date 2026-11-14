@@ -471,7 +471,7 @@ A C# caller that omits an `[opt]` argument compiles the value into its own call.
 
 IL passes arguments in parameter order, but Silk evaluates them in source order (spec rule 4.17). A call whose named arguments are reordered stores some of them in compiler-generated locals first, as C# and Kotlin do, then passes every value in parameter order:
 
-- An argument stays in place, evaluated where its parameter is passed, when every argument written before it has already run by then. These are the longest run of arguments at the end of the call whose parameters are in order.
+- An argument stays in place, evaluated where its parameter is passed, when every argument written before it has already run by then. These are the longest run of arguments at the end of the call, ignoring literals, whose parameters are in order.
 - Every other argument is evaluated in source order into a local of its parameter's type, before the call's first in-place argument.
 - A literal has no effect to order, so it always stays in place.
 

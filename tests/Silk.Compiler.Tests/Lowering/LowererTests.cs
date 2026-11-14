@@ -366,6 +366,21 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void ReorderedCall_IgnoresALiteralBetweenArgumentsInParameterOrder()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerCallStatement(Calls + """
+            func Main() {
+                Three(a: X(), c: 3, b: Y())
+            }
+            """));
+
+        Assert.True(call.IsInParameterOrder);
+        Assert.Equal("X", CalleeOf(call.Arguments[0]));
+        Assert.Equal("Y", CalleeOf(call.Arguments[1]));
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value);
+    }
+
+    [Fact]
     public void ReorderedCall_SpillsInto_ATemporaryOfTheParametersType()
     {
         var block = LowerReorderedCall("Three(b: X(), a: return 0, c: 1)", returns: "Int");

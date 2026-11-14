@@ -95,6 +95,41 @@ public sealed class NamedArgumentTests
     }
 
     [Fact]
+    public async Task ReorderedCalls_InADefault_NestedAndInACondition_RunInSourceOrder()
+    {
+        await AssertRunsAsync(Traced + """
+            func Pair(first: Int, second: Int): Int = first * 10 + second
+
+            func Defaulted(value: Int = Pair(second: Number("default second", 2), first: Number("default first", 1))): Int = value
+
+            func Main() {
+                Print(Defaulted())
+                Print(Pair(second: Pair(second: Number("a", 1), first: Number("b", 2)), first: Pair(second: Number("c", 3), first: Number("d", 4))))
+                var n = 0
+                while Pair(second: Number("loop second", n), first: Number("loop first", 0)) < 1 && n < 5 {
+                    n++
+                }
+                Print(n)
+            }
+            """, """
+            evaluate default second
+            evaluate default first
+            12
+            evaluate a
+            evaluate b
+            evaluate c
+            evaluate d
+            451
+            evaluate loop second
+            evaluate loop first
+            evaluate loop second
+            evaluate loop first
+            1
+
+            """);
+    }
+
+    [Fact]
     public void UnknownArgumentName_ProducesNoAssembly()
     {
         var (diagnostics, source) = CompileWithErrors("""

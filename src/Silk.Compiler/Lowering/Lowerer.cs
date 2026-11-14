@@ -213,7 +213,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         // The arguments that stay in place run after every stored one, so they are the
-        // longest run at the end of the source whose parameters are in order.
+        // longest run at the end of the source, ignoring literals, whose parameters are
+        // in order.
         var inPlace = new bool[arguments.Count];
         var firstInPlaceParameter = int.MaxValue;
         for (var i = arguments.Count - 1; i >= 0; i--)
