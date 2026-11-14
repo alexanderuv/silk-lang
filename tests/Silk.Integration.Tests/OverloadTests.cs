@@ -199,14 +199,14 @@ public sealed class OverloadTests
     [Fact]
     public async Task V3DoneWhenProgram_PrintsExpectedOutput()
     {
-        // The program from #4, with Factorial's 'if' written with the braces the grammar requires.
+        // The program from #4, with braces around Factorial's 'if' branches, which the grammar requires.
         await AssertRunsAsync("""
             func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
 
             func Describe(value: Int): String = "Int $value"
             func Describe(value: Double): String = "Double $value"
 
-            func Factorial(n: Int): Int = if n <= 1 { 1 } else { n * Factorial(n - 1) }
+            func Factorial(n: Int): Int = if (n <= 1) { 1 } else { n * Factorial(n - 1) }
 
             func Main() {
                 Print(Greet("Alice"))
@@ -240,6 +240,45 @@ public sealed class OverloadTests
             two 8 7
 
             """);
+    }
+
+    [Fact]
+    public async Task SpecExampleOfTheDefaultsTieBreak_Runs()
+    {
+        await AssertRunsAsync("""
+            func Pad(width: Int): String = "$width"
+            func Pad(width: Int, fill: Int = 0): String = "$width $fill"
+            func Pad(width: Int, label: String = ""): String = "$width $label"
+
+            func Main() {
+                Print(Pad(3))
+                Print(Pad(3, 4))
+            }
+            """, """
+            3
+            3 4
+
+            """);
+    }
+
+    [Fact]
+    public void CallTiedOnAnErroneousParameterType_ReportsOnlyThatError()
+    {
+        var (diagnostics, source) = CompileWithErrors("""
+            func Pick(value: Foo): Int = 1
+            func Pick(value: Bar, n: Int = 0): String = "x"
+            func Main() {
+                let s: String = Pick(1)
+                Print(s)
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "prog.silk:1:18: error: The type 'Foo' could not be found",
+                "prog.silk:2:18: error: The type 'Bar' could not be found",
+            ],
+            diagnostics.Select(d => DiagnosticFormatter.Format(d, source, "prog.silk")));
     }
 
     [Fact]

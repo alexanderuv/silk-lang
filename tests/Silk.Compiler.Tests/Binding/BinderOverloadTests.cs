@@ -245,7 +245,7 @@ public sealed class BinderOverloadTests
     [Fact]
     public void Call_TiedBetweenSeveralOverloadsWithoutDefaults_IsAmbiguousBetweenOnlyThose()
     {
-        var (program, _) = Bind("""
+        var (program, source) = Bind("""
             func Add(a: Int, b: Long, c: Int = 0) { }
             func Add(a: Int, b: Long) { }
             func Add(a: Long, b: Int) { }
@@ -259,8 +259,25 @@ public sealed class BinderOverloadTests
         Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
         Assert.Equal("The call to 'Add' is ambiguous between 2 overloads", diagnostic.Message);
         Assert.Equal(
-            ["Candidate: Add(a: Int, b: Long)", "Candidate: Add(a: Long, b: Int)"],
-            diagnostic.Notes.Select(n => n.Message));
+            [("Candidate: Add(a: Int, b: Long)", (2, 6)), ("Candidate: Add(a: Long, b: Int)", (3, 6))],
+            diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
+    }
+
+    [Fact]
+    public void Call_TiedOnAnErroneousParameterType_IsNotBrokenByDefaults()
+    {
+        // Fixing either undefined type could make the overload that fills a default the right one.
+        var (program, source) = Bind("""
+            func Pick(value: Foo): Int = 1
+            func Pick(value: Bar, n: Int = 0): String = "x"
+            func Main() {
+                let s: String = Pick(1)
+            }
+            """);
+
+        Assert.Equal(
+            [("The type 'Foo' could not be found", (1, 18)), ("The type 'Bar' could not be found", (2, 18))],
+            program.Diagnostics.Select(d => (d.Message, LineAndColumn(source, d.Span))));
     }
 
     [Fact]

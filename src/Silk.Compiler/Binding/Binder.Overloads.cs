@@ -95,7 +95,9 @@ internal sealed partial class Binder
     /// <remarks>
     /// A name with a single candidate always selects it, and so does a call that fits
     /// exactly one candidate by arity and names but none by type, so the call reports its
-    /// argument problems against that function.
+    /// argument problems against that function. A tie that an erroneous argument or
+    /// parameter type may cause is not broken by defaults; it fails as following from
+    /// that error.
     /// </remarks>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<FunctionSymbol> candidates,
@@ -122,15 +124,21 @@ internal sealed partial class Binder
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
         var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments))).ToList();
-
-        // On a tie, the candidates that fill no parameter from a default win.
-        if (best.Count > 1 && best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
-            best = withoutDefaults;
-
         if (best.Count == 1)
             return new(best[0].Function, [best[0].Function]);
 
-        return new(null, [.. best.Select(static fit => fit.Function)], IsAmbiguityFromErrors(best, boundArguments));
+        // A tie an earlier error may cause is left unbroken: fixing that error could make
+        // any of the tied candidates, with or without defaults, the right one.
+        if (IsAmbiguityFromErrors(best, boundArguments))
+            return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
+
+        // On a tie, the candidates that fill no parameter from a default win.
+        if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
+            best = withoutDefaults;
+
+        return best.Count == 1
+            ? new(best[0].Function, [best[0].Function])
+            : new(null, [.. best.Select(static fit => fit.Function)]);
     }
 
     /// <summary>
@@ -269,7 +277,8 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
-    /// ambiguity left by an erroneous argument or parameter type, or no overload fitting
+    /// ambiguity left by an erroneous argument or parameter type (decided before the tie is
+    /// broken by defaults, so such a tie is never broken), or no overload fitting
     /// only because of arguments without a value. The failure is then not reported.
     /// </param>
     private readonly record struct OverloadResolution(
