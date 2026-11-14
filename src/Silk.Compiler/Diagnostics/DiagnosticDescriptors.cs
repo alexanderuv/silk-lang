@@ -186,15 +186,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected 'for', 'while', or 'do' after label, got {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>
-        /// A parameter has an external label before its name: an identifier, <c>_</c>, or a keyword other than
-        /// a modifier, a declaration keyword, <c>ref</c>, <c>self</c> or <c>super</c>.
-        /// </summary>
-        public static readonly DiagnosticDescriptor ExternalParameterLabel = new(
-            id: "SILK1016",
-            title: "External parameter labels are not supported",
-            messageFormat: "External parameter labels are not supported; arguments are named by the parameter name",
-            severity: DiagnosticSeverity.Error);
+        // SILK1016 is retired and must not be reused.
     }
 
     /// <summary>
