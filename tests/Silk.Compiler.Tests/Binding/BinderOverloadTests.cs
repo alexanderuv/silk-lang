@@ -451,17 +451,16 @@ public sealed class BinderOverloadTests
     public void Call_MatchesTypesOfNamedArgumentsByParameter()
     {
         // By argument position, "x" and 1 would fit Show(a: String, b: Int); by parameter,
-        // a is 1 and b is "x", which neither overload accepts.
-        var (program, _) = Bind("""
+        // a is 1 and b is "x", which only Show(a: Int, b: String) accepts.
+        var program = AssertNoDiagnostics("""
             func Show(a: String, b: Int) { }
-            func Show(a: Bool, b: Bool) { }
+            func Show(a: Int, b: String) { }
             func Main() {
                 Show(b: "x", a: 1)
             }
             """);
 
-        var diagnostic = Assert.Single(program.Diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Binder.NoMatchingOverload, diagnostic.Descriptor);
+        Assert.Equal(["Int", "String"], CallInMain(program).Function.Parameters.Select(p => p.Type.Name));
     }
 
     [Fact]

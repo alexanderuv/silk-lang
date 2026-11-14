@@ -820,7 +820,7 @@ internal sealed partial class Binder
             GetOrBindFunction(function);
         }
 
-        if (!MapArguments(syntax, function))
+        if (MapArguments(syntax, function) is not { } mapping)
             return new BoundErrorExpression(syntax);
 
         var argumentsOk = true;
@@ -833,9 +833,8 @@ internal sealed partial class Binder
             }
             else
             {
-                // MapArguments accepts only arguments in parameter order, so argument i
-                // fills parameter i, and the parameters after the last argument take their defaults.
-                boundArguments[i] = BindArgumentConversion(function.Parameters[i], function, boundArguments[i]);
+                var parameter = function.Parameters[mapping.ParameterForArgument[i]];
+                boundArguments[i] = BindArgumentConversion(parameter, function, boundArguments[i]);
                 argumentsOk &= boundArguments[i] is not BoundErrorExpression;
             }
         }
@@ -843,16 +842,17 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return new BoundErrorExpression(syntax);
 
-        return new BoundCallExpression(syntax, function, boundArguments);
+        return new BoundCallExpression(syntax, function, boundArguments,
+            mapping.IsInParameterOrder ? null : mapping.ParameterForArgument);
     }
 
     /// <summary>
     /// Matches the arguments of <paramref name="syntax"/> to the parameters of
     /// <paramref name="function"/>, reporting each argument that does not fit. Returns
-    /// whether they all fit in parameter order, so the bound arguments, in source order,
-    /// are also in parameter order, and every parameter they leave out has a default.
+    /// the mapping when every argument fits, the arguments fill the leading parameters,
+    /// and every parameter after them has a default; otherwise <see langword="null"/>.
     /// </summary>
-    private bool MapArguments(CallExpression syntax, FunctionSymbol function)
+    private ArgumentMapping? MapArguments(CallExpression syntax, FunctionSymbol function)
     {
         var arguments = syntax.Arguments;
         var names = ArgumentNames(arguments);
@@ -898,21 +898,18 @@ internal sealed partial class Binder
         }
 
         if (!mapping.Succeeded)
-            return false;
+            return null;
 
-        // Reordered named arguments must still be evaluated in source order, which needs
-        // temporaries the binder does not create yet. Arguments that keep parameter order
-        // but skip a parameter leave a defaulted parameter before a passed one, which the
-        // emitted call cannot express yet.
-        if (mapping.FirstArgumentOutOfOrder is var misplaced and >= 0)
+        // An argument that skips a defaulted parameter leaves it before a passed one,
+        // which the emitted call cannot express yet.
+        var skipping = mapping.ParameterForArgument.AsSpan().IndexOfAnyInRange(arguments.Count, int.MaxValue);
+        if (skipping >= 0)
         {
-            var keepsParameterOrder = mapping.ParameterForArgument.Zip(mapping.ParameterForArgument.Skip(1)).All(pair => pair.First < pair.Second);
-            ReportUnsupported(arguments[misplaced].Span,
-                keepsParameterOrder ? "Skipping a defaulted parameter with a named argument" : "A named argument out of parameter order");
-            return false;
+            ReportUnsupported(arguments[skipping].Span, "Skipping a defaulted parameter with a named argument");
+            return null;
         }
 
-        return true;
+        return mapping;
     }
 
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)

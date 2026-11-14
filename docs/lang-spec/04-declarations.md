@@ -429,11 +429,25 @@ Format(42, suffix: "px", pad: 4)  // "0042px"
 
 func Move(x: Int, y: Int) { }
 
-Move(x: 1, 2)   // OK: 'x' is named in its own position, so '2' fills 'y'
-Move(y: 2, 1)   // ERROR: a positional argument cannot follow a named argument that is not in its own position
+Move(y: 2, x: 1) // OK: named arguments may come in any order
+Move(x: 1, 2)    // OK: 'x' is named in its own position, so '2' fills 'y'
+Move(y: 2, 1)    // ERROR: a positional argument cannot follow a named argument that is not in its own position
 ```
 
-> **Rule 4.17:** A named argument names a parameter of the called function. Positional arguments fill parameters from the left. Named arguments may appear in any order, and a positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Naming a parameter that does not exist is an error.
+Arguments run in the order they are written, not in parameter order:
+
+```silk
+func Tag(text: String): String {
+    Print("eval $text")
+    return text
+}
+
+func Pair(first: String, second: String): String = "$first $second"
+
+Pair(second: Tag("b"), first: Tag("a"))   // prints "eval b", then "eval a"; returns "a b"
+```
+
+> **Rule 4.17:** A named argument names a parameter of the called function; naming a parameter that does not exist is an error. Positional arguments fill parameters from the left, and named arguments may follow in any order. A positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Arguments are evaluated once each, in the order they are written, whatever the order of the parameters they fill; the defaults of omitted parameters are evaluated after them (rule 4.16.3).
 
 ### Overloads
 
@@ -458,7 +472,7 @@ func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(
 A call to an overloaded name chooses one overload in three steps:
 
 1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, it leaves out only parameters that have a default, and every named argument names one of the overload's parameters.
-2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly (Rule 3.8): its own type, or a type it widens to. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly.
+2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly (Rule 3.8): its own type, or a type it widens to. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), an `if` fits when each of its branches does (Rule 5.9.2), and an expression of type `Unit` fits none.
 3. **Most specific.** An argument matches a parameter exactly when its own type is the parameter's type. The own type of an unsuffixed integer literal is `Int` or `Long` (Rule 5.1), so a literal that adapts to another type does not match it exactly. One overload is more specific than another when, parameter by parameter, an argument that matches the other's parameter type exactly also matches its own, and at least one argument matches its own exactly but not the other's. An exact match beats a widening. The call chooses the overload that is more specific than every other one left.
 
 ```silk
@@ -478,7 +492,7 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 > **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate. An argument of type `Unit` is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 

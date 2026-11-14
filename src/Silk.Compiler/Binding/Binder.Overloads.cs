@@ -255,8 +255,9 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Function">The overload the call refers to, or <see langword="null"/> when none or several fit.</param>
     /// <param name="Best">
-    /// The applicable candidates no other is more specific than: the selected overload, or
-    /// those the call is ambiguous between. Empty when no candidate is applicable.
+    /// When an overload is selected, just that overload; otherwise the applicable candidates
+    /// no other is more specific than, which the call is ambiguous between, or none when no
+    /// candidate is applicable.
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
