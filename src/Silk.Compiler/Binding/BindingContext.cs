@@ -15,12 +15,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
 {
     /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
-    /// scope, where <paramref name="parameters"/> are declared, and no enclosing loop.
+    /// <paramref name="scope"/>, where its parameters are declared, and no enclosing loop.
     /// </summary>
     /// <param name="function">The function whose body is bound.</param>
-    /// <param name="parameters">The function scope, holding the parameters.</param>
-    public static BindingContext ForFunction(FunctionSymbol function, FunctionScope parameters)
-        => new(parameters, function, ImmutableStack<LoopTarget>.Empty);
+    /// <param name="scope">The function scope, holding the parameters.</param>
+    public static BindingContext ForFunction(FunctionSymbol function, FunctionScope scope)
+        => new(scope, function, ImmutableStack<LoopTarget>.Empty);
 
     /// <summary>
     /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.
