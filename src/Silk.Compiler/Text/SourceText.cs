@@ -53,7 +53,7 @@ public sealed class SourceText
     /// <summary>
     /// Gets the text content of a span.
     /// </summary>
-    public string GetText(TextSpan span) => Text.Substring(span.Start, span.Length);
+    public string GetText(TextSpan span) => Text[span.Start..span.End];
 
     /// <summary>
     /// Gets the number of lines in the source text.

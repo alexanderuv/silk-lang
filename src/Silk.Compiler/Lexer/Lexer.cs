@@ -780,7 +780,7 @@ internal sealed class Lexer(SourceText source)
                 return (TokenKind.CharacterLiteral, '\0');
             }
         }
-        else if (Current != '\'' && Current != '\n' && !IsAtEnd)
+        else if (!IsAtEnd && Current is not ('\'' or '\n'))
         {
             value = Current;
             _position++;
@@ -807,7 +807,7 @@ internal sealed class Lexer(SourceText source)
     /// </summary>
     private void SkipToClosingQuote()
     {
-        while (!IsAtEnd && Current != '\'' && Current != '\n')
+        while (!IsAtEnd && Current is not ('\'' or '\n'))
             _position++;
 
         if (Current == '\'')
