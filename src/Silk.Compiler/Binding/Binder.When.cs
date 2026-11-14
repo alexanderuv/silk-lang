@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -27,7 +28,7 @@ public sealed partial class Binder
         for (var i = 0; i < entries.Length - 1; i++)
         {
             if (entries[i].IsElse)
-                _diagnostics.Report(BindingDiagnostics.WhenElseNotLast, entries[i].ElseKeyword!.Value.Span);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenElseNotLast, entries[i].ElseKeyword!.Value.Span);
         }
 
         // The subject is evaluated once, into a local that the conditions test.
@@ -79,7 +80,7 @@ public sealed partial class Binder
         else if (elseBody == null)
         {
             // Only an exhaustive Bool subject can do without else (rule 5.10).
-            _diagnostics.Report(BindingDiagnostics.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
             return new BoundErrorExpression(syntax);
         }
         else
@@ -125,10 +126,10 @@ public sealed partial class Binder
             case ExpressionWhenCondition e:
                 return BindCondition(e.Expression);
             case InWhenCondition e:
-                _diagnostics.Report(BindingDiagnostics.WhenConditionNeedsSubject, e.Span, e.IsNegated ? "!in" : "in");
+                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenConditionNeedsSubject, e.Span, e.IsNegated ? "!in" : "in");
                 return new BoundErrorExpression(e);
             case IsWhenCondition e:
-                _diagnostics.Report(BindingDiagnostics.WhenConditionNeedsSubject, e.Span, e.IsNegated ? "!is" : "is");
+                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenConditionNeedsSubject, e.Span, e.IsNegated ? "!is" : "is");
                 return new BoundErrorExpression(e);
             default:
                 throw new InvalidOperationException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
@@ -146,7 +147,7 @@ public sealed partial class Binder
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression);
                 if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value: bool literal } && !coveredBools.Add(literal))
-                    _diagnostics.Report(BindingDiagnostics.DuplicateWhenValue, e.Span, literal ? "true" : "false");
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal ? "true" : "false");
 
                 return BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
 
@@ -192,7 +193,7 @@ public sealed partial class Binder
 
             if (!subjectType.IsInteger || !Conversions.IsImplicit(subjectType, elementType))
             {
-                _diagnostics.Report(BindingDiagnostics.SubjectNotInRangeType, condition.Span, subjectType.Name, elementType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, subjectType.Name, elementType.Name);
                 return new BoundErrorExpression(condition);
             }
 

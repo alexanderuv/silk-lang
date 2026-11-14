@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -51,7 +52,7 @@ public class BinderJumpTests
             func Main() {
                 {{jump}}
             }
-            """, BindingDiagnostics.JumpOutsideLoop, 2, 5);
+            """, DiagnosticDescriptors.Binder.JumpOutsideLoop, 2, 5);
         Assert.Equal(message, d.Message);
     }
 
@@ -64,7 +65,7 @@ public class BinderJumpTests
                     break@missing
                 }
             }
-            """, BindingDiagnostics.UnknownLoopLabel, 3, 15);
+            """, DiagnosticDescriptors.Binder.UnknownLoopLabel, 3, 15);
         Assert.Equal("There is no enclosing loop labeled 'missing'", d.Message);
     }
 
@@ -76,7 +77,7 @@ public class BinderJumpTests
                 first@ while false { }
                 while true { continue@first }
             }
-            """, BindingDiagnostics.UnknownLoopLabel, 3, 27);
+            """, DiagnosticDescriptors.Binder.UnknownLoopLabel, 3, 27);
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public class BinderJumpTests
                     outer@ for i in 1...3 { break@outer }
                 }
             }
-            """, BindingDiagnostics.DuplicateLoopLabel, 3, 9);
+            """, DiagnosticDescriptors.Binder.DuplicateLoopLabel, 3, 9);
         Assert.Equal("The label 'outer' is already used by an enclosing loop", d.Message);
     }
 
@@ -112,7 +113,7 @@ public class BinderJumpTests
             func Main() {
                 {{statement}}
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 2, 5);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
         Assert.Equal("A labeled return ('return@label') is not yet supported by the compiler", d.Message);
     }
 
@@ -130,7 +131,7 @@ public class BinderJumpTests
             }
             """);
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.UnreachableCode, d.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal((4, 9), text.GetLineAndColumn(d.Span.Start));
     }
 
@@ -144,7 +145,7 @@ public class BinderJumpTests
                 }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 
     [Fact]
@@ -157,7 +158,7 @@ public class BinderJumpTests
                 }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 
     [Fact]
@@ -219,7 +220,7 @@ public class BinderJumpTests
                 Print(x)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 8, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 8, 11);
     }
 
     [Fact]
@@ -239,7 +240,7 @@ public class BinderJumpTests
                 }
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 9, 15);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 9, 15);
     }
 
     [Fact]

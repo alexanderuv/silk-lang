@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -82,7 +83,7 @@ public class BinderIntegerTests
             func Main() {
                 {{declaration}}
             }
-            """, BindingDiagnostics.IntegerLiteralOutOfRange, 2, column);
+            """, DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, 2, column);
         Assert.Equal($"Integer literal '{literal}' is out of range for type '{type}'", d.Message);
     }
 
@@ -93,7 +94,7 @@ public class BinderIntegerTests
             func Main() {
                 let x: Int = 5L
             }
-            """, BindingDiagnostics.ExplicitConversionRequired, 2, 18);
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 2, 18);
         Assert.Equal(
             "Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; an explicit conversion is required",
             d.Message);
@@ -192,7 +193,7 @@ public class BinderIntegerTests
                 let u: {{right}} = 2
                 let c = i + u
             }
-            """, BindingDiagnostics.OperandsRequireExplicitConversion, 4, 15);
+            """, DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, 4, 15);
         Assert.Equal(
             $"Operator '+' cannot be applied to operands of type '{left}' and '{right}' because signed and unsigned integers do not mix; convert one operand explicitly",
             d.Message);
@@ -206,7 +207,7 @@ public class BinderIntegerTests
                 let u: UInt32 = 1
                 let c = -u
             }
-            """, BindingDiagnostics.UndefinedUnaryOperator, 3, 13);
+            """, DiagnosticDescriptors.Binder.UndefinedUnaryOperator, 3, 13);
     }
 
     [Fact]
@@ -225,7 +226,7 @@ public class BinderIntegerTests
                 var b: Byte = 255
                 b += 1
             }
-            """, BindingDiagnostics.ExplicitConversionRequired, 3, 5);
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 5);
         Assert.Equal(
             "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required",
             d.Message);
@@ -251,7 +252,7 @@ public class BinderIntegerTests
                 let i: Int = 1
                 let u: UInt32 = i
             }
-            """, BindingDiagnostics.ExplicitConversionRequired, 3, 21);
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 21);
         Assert.Equal(
             "Cannot implicitly convert type 'Int' to 'UInt32' because signed and unsigned integers do not mix; an explicit conversion is required",
             d.Message);
@@ -267,7 +268,7 @@ public class BinderIntegerTests
             func Main() {
                 {{declaration}}
             }
-            """, BindingDiagnostics.IntegerLiteralOutOfRange, 2, column);
+            """, DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, 2, column);
         Assert.Equal($"Integer literal '{literal}' is out of range for type 'Long'", d.Message);
     }
 

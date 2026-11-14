@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -121,7 +122,7 @@ public class BinderWhenTests
                     1 -> Print("one")
                 }
             }
-            """, BindingDiagnostics.ConditionMustBeBool, 3, 9);
+            """, DiagnosticDescriptors.Binder.ConditionMustBeBool, 3, 9);
         Assert.Equal("A condition must be of type 'Bool', not 'Int'", d.Message);
     }
 
@@ -135,7 +136,7 @@ public class BinderWhenTests
                     x > 0 -> "positive"
                 }
             }
-            """, BindingDiagnostics.WhenExpressionMissingElse, 3, 13);
+            """, DiagnosticDescriptors.Binder.WhenExpressionMissingElse, 3, 13);
         Assert.Equal("'when' must have an 'else' branch when its value is used, unless its entries cover every value", d.Message);
     }
 
@@ -147,7 +148,7 @@ public class BinderWhenTests
                 x > 0 -> Print(x)
             }
             func Main() { }
-            """, BindingDiagnostics.WhenExpressionMissingElse, 1, 20);
+            """, DiagnosticDescriptors.Binder.WhenExpressionMissingElse, 1, 20);
     }
 
     [Fact]
@@ -161,7 +162,7 @@ public class BinderWhenTests
                     else -> "none"
                 }
             }
-            """, BindingDiagnostics.IncompatibleBranchTypes, 3, 13);
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
         Assert.Equal("The branches of 'when' have incompatible types 'Int' and 'String'", d.Message);
     }
 
@@ -176,7 +177,7 @@ public class BinderWhenTests
                     x > 0 -> Print("positive")
                 }
             }
-            """, BindingDiagnostics.WhenElseNotLast, 4, 9);
+            """, DiagnosticDescriptors.Binder.WhenElseNotLast, 4, 9);
         Assert.Equal("'else' must be the last entry of 'when'", d.Message);
     }
 
@@ -189,7 +190,7 @@ public class BinderWhenTests
                     in 1...3 -> Print("small")
                 }
             }
-            """, BindingDiagnostics.WhenConditionNeedsSubject, 3, 9);
+            """, DiagnosticDescriptors.Binder.WhenConditionNeedsSubject, 3, 9);
         Assert.Equal("An 'in' condition needs a 'when' subject to test", d.Message);
     }
 
@@ -218,7 +219,7 @@ public class BinderWhenTests
                 }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 
     [Fact]
@@ -252,6 +253,6 @@ public class BinderWhenTests
                 Print(label)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 8, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 8, 11);
     }
 }

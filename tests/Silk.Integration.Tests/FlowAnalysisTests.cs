@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -131,7 +132,7 @@ public class FlowAnalysisTests
             }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(BindingDiagnostics.UnassignedVariable.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, diagnostic.Descriptor.Id);
         Assert.Equal((3, 11), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 
@@ -144,6 +145,6 @@ public class FlowAnalysisTests
             }
             func Main() { }
             """);
-        Assert.Contains(diagnostics, d => d.Descriptor.Id == BindingDiagnostics.MissingReturnValue.Id);
+        Assert.Contains(diagnostics, d => d.Descriptor.Id == DiagnosticDescriptors.Binder.MissingReturnValue.Id);
     }
 }

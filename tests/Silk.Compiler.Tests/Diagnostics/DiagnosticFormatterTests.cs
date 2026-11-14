@@ -5,8 +5,7 @@ namespace Silk.Compiler.Tests.Diagnostics;
 
 public class DiagnosticFormatterTests
 {
-    private static readonly DiagnosticDescriptor TestError =
-        new("TEST001", "Test", "Something about '{0}'", DiagnosticSeverity.Error);
+    private static readonly DiagnosticDescriptor TestError = DiagnosticDescriptors.Lexer.InvalidCharacter;
 
     private static Diagnostic MakeDiagnostic(TextSpan span, params object[] args)
     {
@@ -23,7 +22,7 @@ public class DiagnosticFormatterTests
 
         var formatted = DiagnosticFormatter.Format(MakeDiagnostic(new TextSpan(offset, 1), "x"), text, "prog.silk");
 
-        Assert.Equal("prog.silk:2:11: error: Something about 'x'", formatted);
+        Assert.Equal("prog.silk:2:11: error: Invalid character 'x'", formatted);
     }
 
     [Fact]
@@ -33,7 +32,7 @@ public class DiagnosticFormatterTests
 
         var formatted = DiagnosticFormatter.Format(MakeDiagnostic(new TextSpan(0, 1), "a"), text, "f.silk");
 
-        Assert.Equal("f.silk:1:1: error: Something about 'a'", formatted);
+        Assert.Equal("f.silk:1:1: error: Invalid character 'a'", formatted);
     }
 
     [Fact]
@@ -44,7 +43,7 @@ public class DiagnosticFormatterTests
 
         var formatted = DiagnosticFormatter.Format(MakeDiagnostic(new TextSpan(offset, 1), "c"), text, "f.silk");
 
-        Assert.Equal("f.silk:3:3: error: Something about 'c'", formatted);
+        Assert.Equal("f.silk:3:3: error: Invalid character 'c'", formatted);
     }
 
     [Fact]
@@ -54,6 +53,6 @@ public class DiagnosticFormatterTests
 
         var formatted = DiagnosticFormatter.Format(MakeDiagnostic(new TextSpan(text.Length, 0), "eof"), text, "f.silk");
 
-        Assert.Equal("f.silk:2:1: error: Something about 'eof'", formatted);
+        Assert.Equal("f.silk:2:1: error: Invalid character 'eof'", formatted);
     }
 }

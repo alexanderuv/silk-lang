@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -19,7 +20,7 @@ public sealed partial class Binder
     {
         var condition = BindExpression(syntax);
         return BindConversion(condition, TypeSymbol.Bool, () =>
-            _diagnostics.Report(BindingDiagnostics.ConditionMustBeBool, syntax.Span, condition.Type.Name));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span, condition.Type.Name));
     }
 
     /// <summary>
@@ -54,7 +55,7 @@ public sealed partial class Binder
         {
             if (then.Type.HasValue)
             {
-                _diagnostics.Report(BindingDiagnostics.IfExpressionMissingElse, syntax.IfKeyword.Span);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.IfExpressionMissingElse, syntax.IfKeyword.Span);
                 return new BoundErrorExpression(syntax);
             }
 
@@ -128,7 +129,7 @@ public sealed partial class Binder
             foreach (var unit in units)
             {
                 var span = unit is BoundBlockExpression { Value: { } value } ? value.Syntax!.Span : unit.Syntax!.Span;
-                _diagnostics.Report(BindingDiagnostics.ExpressionHasNoValue, span, TypeSymbol.Unit.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, span, TypeSymbol.Unit.Name);
             }
 
             return (TypeSymbol.Error, branches);
@@ -141,7 +142,7 @@ public sealed partial class Binder
         {
             var first = values[0].Type;
             var other = values.First(v => !CanConvert(v, first)).Type;
-            _diagnostics.Report(BindingDiagnostics.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
             return (TypeSymbol.Error, branches);
         }
 
@@ -183,7 +184,7 @@ public sealed partial class Binder
 
         var name = LabelName(labelToken);
         if (_loops.Any(loop => loop.Name == name))
-            _diagnostics.Report(BindingDiagnostics.DuplicateLoopLabel, labelToken.Span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateLoopLabel, labelToken.Span, name);
 
         return new LoopTarget(name);
     }
@@ -236,7 +237,7 @@ public sealed partial class Binder
     {
         if (_loops.Count == 0)
         {
-            _diagnostics.Report(BindingDiagnostics.JumpOutsideLoop, syntax.Span, keyword);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.JumpOutsideLoop, syntax.Span, keyword);
             return null;
         }
 
@@ -246,7 +247,7 @@ public sealed partial class Binder
         var name = LabelName(labelToken);
         var target = _loops.LastOrDefault(loop => loop.Name == name);
         if (target == null)
-            _diagnostics.Report(BindingDiagnostics.UnknownLoopLabel, labelToken.Span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
         return target;
     }
 
@@ -263,7 +264,7 @@ public sealed partial class Binder
 
         var name = syntax.Variable.Value as string ?? "";
         if (syntax.BindingKeyword is { } keyword)
-            _diagnostics.Report(BindingDiagnostics.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
 
         if (WithoutParentheses(syntax.Iterable) is not RangeExpression range)
         {
@@ -302,7 +303,7 @@ public sealed partial class Binder
         {
             if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
             {
-                _diagnostics.Report(BindingDiagnostics.RangeBoundsMustBeIntegers, annotationSpan!.Value, annotatedType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotationSpan!.Value, annotatedType.Name);
                 return (lower, upper, TypeSymbol.Error);
             }
 
@@ -332,7 +333,7 @@ public sealed partial class Binder
         if (CanConvert(lower, upper.Type))
             return upper.Type;
 
-        _diagnostics.Report(BindingDiagnostics.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
         return TypeSymbol.Error;
     }
 
@@ -348,7 +349,7 @@ public sealed partial class Binder
         if (bound.Type.IsInteger)
             return true;
 
-        _diagnostics.Report(BindingDiagnostics.RangeBoundsMustBeIntegers, bound.Syntax!.Span, bound.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, bound.Syntax!.Span, bound.Type.Name);
         return false;
     }
 

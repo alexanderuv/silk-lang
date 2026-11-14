@@ -1,3 +1,4 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -18,7 +19,7 @@ public sealed partial class Binder
     /// <param name="expression">The bound value being used.</param>
     /// <param name="targetType">The type the context expects.</param>
     /// <param name="reportTypeMismatch">
-    /// Reports a mismatch between unrelated types; defaults to <see cref="BindingDiagnostics.TypeMismatch"/>.
+    /// Reports a mismatch between unrelated types; defaults to <see cref="DiagnosticDescriptors.Binder.TypeMismatch"/>.
     /// </param>
     private BoundExpression BindConversion(BoundExpression expression, TypeSymbol targetType, Action? reportTypeMismatch = null)
     {
@@ -46,7 +47,7 @@ public sealed partial class Binder
                 if (targetType.CanRepresent(value))
                     return AdaptLiteral(literal, targetType);
 
-                _diagnostics.Report(BindingDiagnostics.IntegerLiteralOutOfRange, literal.Syntax!.Span, value, targetType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, literal.Syntax!.Span, value, targetType.Name);
                 return new BoundErrorExpression(literal.Syntax);
             }
 
@@ -59,7 +60,7 @@ public sealed partial class Binder
 
         if (type.IsNumeric && targetType.IsNumeric)
         {
-            _diagnostics.Report(BindingDiagnostics.ExplicitConversionRequired, expression.Syntax!.Span,
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
                 type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType));
         }
         else if (reportTypeMismatch != null)
@@ -68,7 +69,7 @@ public sealed partial class Binder
         }
         else
         {
-            _diagnostics.Report(BindingDiagnostics.TypeMismatch, expression.Syntax!.Span, type.Name, targetType.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, type.Name, targetType.Name);
         }
 
         return new BoundErrorExpression(expression.Syntax);
