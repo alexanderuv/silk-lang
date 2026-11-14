@@ -16,6 +16,9 @@ public sealed partial class Binder
     private readonly DiagnosticBag _diagnostics = new();
     private readonly GlobalScope _globalScope;
     private Scope _scope;
+    // Declared functions in source order; this list, not the dictionary below, fixes
+    // the order of BoundProgram.Functions and so the emitted method rows.
+    private readonly List<FunctionSymbol> _declaredFunctions = new();
     private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
@@ -62,7 +65,7 @@ public sealed partial class Binder
         var boundFunctions = new List<BoundFunction>();
         BoundFunction? mainFunction = null;
 
-        foreach (var symbol in _functionDeclarations.Keys)
+        foreach (var symbol in _declaredFunctions)
         {
             var boundFunction = GetOrBindFunction(symbol);
             boundFunctions.Add(boundFunction);
@@ -111,6 +114,7 @@ public sealed partial class Binder
         }
         else
         {
+            _declaredFunctions.Add(functionSymbol);
             _functionDeclarations[functionSymbol] = declaration;
         }
     }
