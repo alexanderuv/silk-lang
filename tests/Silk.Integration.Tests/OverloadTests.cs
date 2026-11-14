@@ -117,6 +117,26 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task OverloadChosenByType_SkippingADefaultedParameter_UsesItsOwnDefault()
+    {
+        await AssertRunsAsync("""
+            func Format(value: Int, prefix: String = "<", pad: Int = 0): String = "$prefix$value/$pad"
+            func Format(value: Double, prefix: String = "[", pad: Int = 1): String = "$prefix$value/$pad"
+
+            func Main() {
+                Print(Format(2, pad: 3))
+                Print(Format(2.5, pad: 4))
+                Print(Format(pad: 5, value: 6))
+            }
+            """, """
+            <2/3
+            [2.5/4
+            <6/5
+
+            """);
+    }
+
+    [Fact]
     public void AmbiguousCall_ListsTheEquallySpecificCandidates()
     {
         var (diagnostics, source) = CompileWithErrors("""
