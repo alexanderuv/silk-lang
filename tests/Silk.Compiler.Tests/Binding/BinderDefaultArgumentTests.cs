@@ -1,0 +1,261 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Binding of parameter default values, and of calls that leave trailing parameters
+/// to their defaults.
+/// </summary>
+public sealed class BinderDefaultArgumentTests
+{
+    private const string Greet = """
+        func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
+
+        """;
+
+    private static (BoundProgram Program, SourceText Source) Bind(string source)
+    {
+        var sourceText = SourceText.From(source);
+        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(sourceText));
+        var compilationUnit = parser.Parse();
+        Assert.Empty(parser.Diagnostics);
+        return (new Binder().Bind(compilationUnit), sourceText);
+    }
+
+    private static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, string spanText)
+    {
+        var (program, text) = Bind(source);
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(expected.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(spanText, text.GetText(diagnostic.Span));
+        return diagnostic;
+    }
+
+    private static BoundFunction Function(BoundProgram program, string name)
+        => program.Functions.Single(function => function.Symbol.Name == name);
+
+    private static BoundCallExpression GreetCallInMain(BoundProgram program)
+    {
+        Assert.Empty(program.Diagnostics);
+        var main = Assert.IsType<BoundFunction>(program.MainFunction);
+        var statement = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var print = Assert.IsType<BoundCallExpression>(statement.Expression);
+        return Assert.IsType<BoundCallExpression>(print.Arguments[0]);
+    }
+
+    [Fact]
+    public void ParameterWithADefault_IsMarkedAndItsDefaultIsBound()
+    {
+        var (program, _) = Bind(Greet + "func Main() { }");
+
+        Assert.Empty(program.Diagnostics);
+        var greet = Function(program, "Greet");
+        Assert.Equal([false, true], greet.Symbol.Parameters.Select(parameter => parameter.HasDefault));
+        Assert.True(greet.Symbol.HasDefaults);
+        Assert.Null(greet.Defaults[0]);
+        var value = Assert.IsType<BoundLiteralExpression>(greet.Defaults[1]);
+        Assert.Equal("Hello", value.Value);
+    }
+
+    [Fact]
+    public void FunctionWithoutDefaults_HasNoDefaults()
+    {
+        var (program, _) = Bind("func F(a: Int): Int = a\nfunc Main() { }");
+
+        var f = Function(program, "F");
+        Assert.False(f.Symbol.HasDefaults);
+        Assert.Equal([null], f.Defaults);
+    }
+
+    [Fact]
+    public void Default_IsConvertedToTheParameterType()
+    {
+        var (program, _) = Bind("func F(a: Long = 1): Long = a\nfunc Main() { }");
+
+        Assert.Empty(program.Diagnostics);
+        var value = Assert.IsType<BoundLiteralExpression>(Function(program, "F").Defaults[0]);
+        Assert.Equal(TypeSymbol.Long, value.Type);
+    }
+
+    [Fact]
+    public void Default_MayCallAnotherFunction()
+    {
+        var (program, _) = Bind("""
+            func Zero(): Int = 0
+            func F(a: Int = Zero()): Int = a
+            func Main() { }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+        Assert.IsType<BoundCallExpression>(Function(program, "F").Defaults[0]);
+    }
+
+    [Fact]
+    public void DefaultOfTheWrongType_IsReportedOnTheValue()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = "one"): Int = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, "\"one\"");
+
+        Assert.Equal("Default value of parameter 'a' of 'F': cannot convert type 'String' to 'Int'", d.Message);
+    }
+
+    [Fact]
+    public void DefaultWithoutAValue_IsReported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = Print(1)): Int = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, "Print(1)");
+
+        Assert.Contains("'Unit'", d.Message);
+    }
+
+    [Fact]
+    public void ReturnInADefault_IsReported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = return 1): Int = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnInDefaultValue, "return 1");
+
+        Assert.Equal("'return' is not allowed in a default value", d.Message);
+    }
+
+    [Fact]
+    public void DefaultReferringToAParameter_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func Box(width: Int, height: Int = width): Int = width * height
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "width");
+
+        Assert.Equal("A default value that refers to a parameter is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void DefaultCallingItsOwnFunction_WithAnInferredReturnType_IsReported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = F()) = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F()");
+
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
+    public void DefaultDependingOnItsFunctionThroughAnother_IsBlamedOnTheDefault()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = G()) = a
+            func G() = F(1)
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F(1)");
+
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
+    public void BodyDependingOnItsFunctionThroughAnotherFunctionsDefault_IsBlamedOnTheBody()
+    {
+        var d = AssertSingleError("""
+            func F() = G()
+            func G(a: Int = F()) = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, "F()");
+
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
+    public void DefaultCallingItsOwnFunction_WithADeclaredReturnType_Binds()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int = F(0)): Int = a
+            func Main() { }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+    }
+
+    [Fact]
+    public void SkippingADefaultedParameterWithANamedArgument_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
+            func Main() {
+                F(1, c: 5)
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "c: 5");
+
+        Assert.Equal("Skipping a defaulted parameter with a named argument is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void DefaultErrors_AreReportedOnce_HoweverOftenTheFunctionIsCalled()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int = undefined): Int = a
+            func Main() {
+                F()
+                F()
+            }
+            """);
+
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, Assert.Single(program.Diagnostics).Descriptor);
+    }
+
+    [Fact]
+    public void CallOmittingATrailingDefault_PassesOnlyTheGivenArguments()
+    {
+        var (program, _) = Bind(Greet + """
+            func Main() {
+                Print(Greet("Alice"))
+            }
+            """);
+
+        var call = GreetCallInMain(program);
+        Assert.Equal("Alice", Assert.IsType<BoundLiteralExpression>(Assert.Single(call.Arguments)).Value);
+        Assert.True(call.UsesDefaults);
+    }
+
+    [Fact]
+    public void CallPassingEveryArgument_UsesNoDefaults()
+    {
+        var (program, _) = Bind(Greet + """
+            func Main() {
+                Print(Greet("Bob", greeting: "Hi"))
+            }
+            """);
+
+        var call = GreetCallInMain(program);
+        Assert.Equal(2, call.Arguments.Count);
+        Assert.False(call.UsesDefaults);
+    }
+
+    [Fact]
+    public void CallOmittingAParameterWithoutADefault_IsStillReported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int, b: Int, c: Int = 3): Int = a + b + c
+            func Main() {
+                F(1)
+            }
+            """, DiagnosticDescriptors.Binder.MissingArgument, ")");
+
+        Assert.Equal("No argument for parameter 'b' of 'F'", d.Message);
+    }
+}

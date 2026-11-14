@@ -14,6 +14,12 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
+    /// Gets whether this position is inside a parameter's default value, which is not
+    /// part of the body: it cannot <c>return</c> from the function.
+    /// </summary>
+    public bool IsInDefaultValue { get; private init; }
+
+    /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
     /// <paramref name="scope"/>, where its parameters are declared, and no enclosing loop.
     /// </summary>
@@ -21,6 +27,15 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <param name="scope">The function scope, holding the parameters.</param>
     public static BindingContext ForFunction(FunctionSymbol function, FunctionScope scope)
         => new(scope, function, ImmutableStack<LoopTarget>.Empty);
+
+    /// <summary>
+    /// Creates the context of a default value of one of <paramref name="function"/>'s
+    /// parameters, in <paramref name="scope"/>, where the parameters are declared.
+    /// </summary>
+    /// <param name="function">The function whose parameter has the default.</param>
+    /// <param name="scope">The scope the default is bound in, holding the parameters.</param>
+    public static BindingContext ForDefaultValue(FunctionSymbol function, FunctionScope scope)
+        => new(scope, function, ImmutableStack<LoopTarget>.Empty) { IsInDefaultValue = true };
 
     /// <summary>
     /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.

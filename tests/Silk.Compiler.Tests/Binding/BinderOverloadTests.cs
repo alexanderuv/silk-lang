@@ -160,6 +160,39 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
+    public void Call_OmittingADefaultedArgument_SelectsTheOverloadThatHasTheDefault()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: Int, times: Int = 2) { }
+            func Show(text: String, times: Int) { }
+            func Main() {
+                Show(value: 1)
+            }
+            """);
+
+        var call = CallInMain(program);
+        Assert.Equal("value", call.Function.Parameters[0].Name);
+        Assert.Single(call.Arguments);
+    }
+
+    [Fact]
+    public void Call_FittingTwoOverloadsOnlyThroughADefault_IsAmbiguous()
+    {
+        // Preferring the overload that fills no parameter from a default is #105.
+        var (program, _) = Bind("""
+            func Show(value: Int) { }
+            func Show(value: Int, times: Int = 2) { }
+            func Main() {
+                Show(1)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+        Assert.Equal(2, diagnostic.Notes.Length);
+    }
+
+    [Fact]
     public void Call_SelectedOverload_ChecksArgumentTypes()
     {
         var diagnostic = AssertSingleError("""

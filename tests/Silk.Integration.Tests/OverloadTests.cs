@@ -51,6 +51,26 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task OverloadsWithDefaults_EachCallTheirOwnDefaultStub()
+    {
+        await AssertRunsAsync("""
+            func Measure(value: Int, unit: String = "kg"): String = "$value $unit"
+            func Measure(count: Long, unit: String = "pieces"): String = "$count $unit"
+
+            func Main() {
+                Print(Measure(value: 1))
+                Print(Measure(count: 2))
+                Print(Measure(value: 3, unit: "g"))
+            }
+            """, """
+            1 kg
+            2 pieces
+            3 g
+
+            """);
+    }
+
+    [Fact]
     public async Task OverloadedMain_RunsTheParameterlessOverload()
     {
         await AssertRunsAsync("""

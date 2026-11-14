@@ -24,19 +24,29 @@ internal static class LoweredTree
     ]);
 
     /// <summary>
-    /// Every node of <paramref name="program"/>'s function bodies whose type the lowerer rewrites.
+    /// Every node of <paramref name="program"/>'s function bodies and parameter defaults
+    /// whose type the lowerer rewrites.
     /// </summary>
     public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
         => Nodes(program).Where(node => HighLevelNodeTypes.Contains(node.GetType())).ToList();
 
     /// <summary>
-    /// Every node of <paramref name="program"/>'s function bodies, in the order a walker visits them.
+    /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in
+    /// the order a walker visits them.
     /// </summary>
     public static IReadOnlyList<BoundNode> Nodes(BoundProgram program)
     {
         var walker = new Collector();
         foreach (var function in program.Functions)
+        {
+            foreach (var value in function.Defaults)
+            {
+                if (value is not null)
+                    walker.Visit(value);
+            }
+
             walker.Visit(function.Body);
+        }
 
         return walker.Nodes;
     }
