@@ -197,7 +197,7 @@ public sealed class ParserDeclarationTests
     }
 
     /// <summary>
-    /// Modifiers, declaration keywords and <c>self</c> before a parameter name are
+    /// Modifiers, declaration keywords, <c>self</c> and <c>super</c> before a parameter name are
     /// not labels, so they never report <see cref="DiagnosticDescriptors.Parser.ExternalParameterLabel"/>.
     /// </summary>
     [Theory]
@@ -206,10 +206,16 @@ public sealed class ParserDeclarationTests
     [InlineData("func F(private x: Int) { }")]
     [InlineData("func F(public x: Int) { }")]
     [InlineData("func F(self x: Int) { }")]
+    [InlineData("func F(super x: Int) { }")]
+    // A declaration modifier between an identifier and the name of a function parameter
+    [InlineData("func F(x: Int, to private y: Int) { }")]
+    [InlineData("func F(to let x: Int) { }")]
     [InlineData("func F(ref x: Int) { }")]
     [InlineData("func F(vararg xs: Int) { }")]
     [InlineData("func F(a Int) { }")]
     [InlineData("class C(private let x: Int)")]
+    [InlineData("class C(let x: Int)")]
+    [InlineData("struct S(var x: Int)")]
     public void Parse_NonLabelBeforeParameterName_DoesNotReportExternalParameterLabel(string source)
     {
         var (_, diagnostics) = ParseWithDiagnostics(source);
