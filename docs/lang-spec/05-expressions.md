@@ -110,7 +110,7 @@ super<Interface>.Method() // Call specific superclass (diamond)
 
 Operators are listed by precedence, from highest to lowest.
 
-### Postfix Operators (Precedence 15)
+### Postfix Operators (Precedence 16)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -126,7 +126,7 @@ let s: String? = null
 s!!            // Throws NullReferenceException
 ```
 
-### Member Access (Precedence 15)
+### Member Access (Precedence 16)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -140,7 +140,7 @@ person?.Name          // Safe access (returns null if person is null)
 \Person.Name          // KeyPath to property
 ```
 
-### Function Call (Precedence 15)
+### Function Call (Precedence 16)
 
 ```silk
 function(arg1, arg2)              // Positional arguments
@@ -150,7 +150,7 @@ function { lambda }               // Trailing lambda
 function(arg) { lambda }          // Argument + trailing lambda
 ```
 
-### Index Access (Precedence 15)
+### Index Access (Precedence 16)
 
 ```silk
 array[index]                      // Get element
@@ -159,7 +159,7 @@ map[key]                          // Get value
 matrix[row, col]                  // Multiple indices
 ```
 
-### Prefix Unary Operators (Precedence 13)
+### Prefix Unary Operators (Precedence 14)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -177,7 +177,7 @@ let flag = true
 !flag          // false
 ```
 
-### Type Operators (Precedence 12)
+### Type Operators (Precedence 13)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -189,7 +189,7 @@ let str = value as String       // May throw ClassCastException
 let str = value as? String      // Returns null if not String
 ```
 
-### Multiplicative Operators (Precedence 11)
+### Multiplicative Operators (Precedence 12)
 
 | Operator | Name | Overload |
 |----------|------|----------|
@@ -197,7 +197,7 @@ let str = value as? String      // Returns null if not String
 | `a / b` | Division | `operator func /(other: T): R` |
 | `a % b` | Remainder | `operator func %(other: T): R` |
 
-### Additive Operators (Precedence 10)
+### Additive Operators (Precedence 11)
 
 | Operator | Name | Overload |
 |----------|------|----------|
@@ -222,7 +222,7 @@ Print(-7 / 2)     // -3
 Print(-5 % 3)     // -2
 ```
 
-### Range Operators (Precedence 9)
+### Range Operators (Precedence 10)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -237,7 +237,7 @@ Print(-5 % 3)     // -2
 
 > **Rule 5.5.7:** Range operators bind looser than additive and multiplicative operators and tighter than `in`, comparison and `?:`, as in Kotlin and Swift. They are left-associative.
 
-### Infix Operators (Precedence 7-8)
+### Infix Operators (Precedence 8-9)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -254,7 +254,7 @@ User-defined infix functions can also be used at this precedence level.
 value is String // Type check
 ```
 
-### Comparison Operators (Precedence 6)
+### Comparison Operators (Precedence 7)
 
 | Operator | Name | Translation |
 |----------|------|-------------|
@@ -263,7 +263,7 @@ value is String // Type check
 | `a <= b` | Less or equal | `a.CompareTo(b) <= 0` |
 | `a >= b` | Greater or equal | `a.CompareTo(b) >= 0` |
 
-### Equality Operators (Precedence 5)
+### Equality Operators (Precedence 6)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -285,7 +285,7 @@ a === b    // false (different instances)
 
 > **Rule 5.5.6:** `===` and `!==` apply only to reference types other than `String`; using them on primitive values is a compile-time error.
 
-### Logical Conjunction (Precedence 4)
+### Logical Conjunction (Precedence 5)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -293,7 +293,7 @@ a === b    // false (different instances)
 
 > **Rule 5.6:** `&&` evaluates `b` only if `a` is true.
 
-### Logical Disjunction (Precedence 3)
+### Logical Disjunction (Precedence 4)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -301,7 +301,7 @@ a === b    // false (different instances)
 
 > **Rule 5.7:** `||` evaluates `b` only if `a` is false.
 
-### Elvis Operator (Precedence 2)
+### Elvis Operator (Precedence 3)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -311,6 +311,14 @@ a === b    // false (different instances)
 let name = nullableName ?: "Unknown"
 let value = GetValue() ?: throw IllegalStateException()
 ```
+
+### Ternary Operator (Precedence 2)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `c ? a : b` | Ternary | `a` if `c` is true, else `b` |
+
+See [Ternary Expression](#ternary-expression) below.
 
 ### Assignment Operators (Precedence 1)
 
@@ -348,6 +356,25 @@ let description = if x < 0 {
 > **Rule 5.9.1:** A branch's value is the value of the last expression in its block. A block that ends in a declaration, an assignment or a loop has no value (`Unit`), and using it next to a branch that has one is an error.
 
 > **Rule 5.9.2:** Under *explicit over implicit*, the common type is the type of one branch that every other branch converts to implicitly ([3.3](03-types.md#33-type-compatibility)): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch's type, and `Int` and `String` are an error (there is no `Any` fallback yet). A branch of type `Nothing`, such as `else { return -1 }`, fits any type. When the expected type is known (`let b: UInt8 = if c { 1 } else { 2 }`), each branch converts to it directly.
+
+### Ternary Expression
+
+The ternary chooses between two values inline. It is the only inline conditional: `if` always takes braces, so a decision that fits on one line is written as a ternary.
+
+```silk
+func Factorial(n: Int): Int = n <= 1 ? 1 : n * Factorial(n - 1)
+
+let label = count == 1 ? "item" : "items"
+let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
+```
+
+> **Rule 5.9.3:** `c ? a : b` evaluates `c`, which must be a `Bool`, and then only the selected branch: `a` if `c` is true, otherwise `b`.
+
+> **Rule 5.9.4:** The type of a ternary follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch, a branch of type `Nothing` fits any type, and `Int` and `String` are an error.
+
+> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`.
+
+> **Rule 5.9.6:** The `?` of a ternary stands alone. `?:`, `?.` and `?[` are written without a space and are the Elvis operator, safe call and safe index, so `a ? : b` is a ternary missing its first branch, not Elvis.
 
 ### When Expression
 

@@ -74,6 +74,14 @@ internal sealed partial class Parser
         return true;
     }
 
+    /// <summary>
+    /// True if the current token is a <c>?</c> immediately followed, with no trivia
+    /// between them, by <paramref name="next"/>: the compound tokens <c>?.</c>,
+    /// <c>?[</c> and <c>?:</c> are written without spaces.
+    /// </summary>
+    private bool IsQuestionAttachedTo(TokenKind next) =>
+        CheckSequence(TokenKind.Question, next) && Current.Span.End == Peek(1).Span.Start;
+
     private bool Match(TokenKind kind)
     {
         if (Check(kind))

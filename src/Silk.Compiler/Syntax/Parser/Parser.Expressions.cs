@@ -90,9 +90,14 @@ internal sealed partial class Parser
         if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword)) return (int)Precedence.TypeCheck;  // !is
         if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword)) return (int)Precedence.Containment; // !in
 
-        // Safe member access / index
-        if (CheckSequence(TokenKind.Question, TokenKind.Dot)) return (int)Precedence.Call;          // ?.
-        if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket)) return (int)Precedence.Call;  // ?[
+        // '?' attached to '.', '[' or ':' is a safe call, a safe index or Elvis;
+        // a free-standing '?' starts a ternary.
+        if (kind == TokenKind.Question)
+        {
+            if (IsQuestionAttachedTo(TokenKind.Dot) || IsQuestionAttachedTo(TokenKind.OpenBracket))
+                return (int)Precedence.Call;
+            return IsQuestionAttachedTo(TokenKind.Colon) ? (int)Precedence.Elvis : (int)Precedence.Ternary;
+        }
 
         // Member access (single dot, after the ranges above are checked via the matcher)
         // Handled below after the matcher so range operators (which start with `.`) match first.
@@ -309,11 +314,17 @@ internal sealed partial class Parser
         if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
             return ParseInExpression(left, negated: true, ctx);
 
-        // Safe member access / index
-        if (CheckSequence(TokenKind.Question, TokenKind.Dot))
-            return ParseSafeMemberAccess(left, ctx);
-        if (CheckSequence(TokenKind.Question, TokenKind.OpenBracket))
-            return ParseSafeIndexExpression(left, ctx);
+        // Safe member access / index, Elvis, or a ternary
+        if (kind == TokenKind.Question)
+        {
+            if (IsQuestionAttachedTo(TokenKind.Dot))
+                return ParseSafeMemberAccess(left, ctx);
+            if (IsQuestionAttachedTo(TokenKind.OpenBracket))
+                return ParseSafeIndexExpression(left, ctx);
+            if (IsQuestionAttachedTo(TokenKind.Colon))
+                return ParseBinaryExpression(left, BinaryOperatorTable.ByKind[BinaryOperatorKind.Elvis], ctx);
+            return ParseTernaryExpression(left, ctx);
+        }
 
         // Range operators (build RangeExpression, not BinaryExpression)
         if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
@@ -352,6 +363,54 @@ internal sealed partial class Parser
 
         return new BinaryExpression(left, op, right);
     }
+
+    /// <summary>
+    /// Parses the branches of a ternary <c>condition ? whenTrue : whenFalse</c>. The
+    /// first branch extends to the <c>:</c>; the second binds like the ternary's right
+    /// operand, so <c>a ? b : c ? d : e</c> is <c>a ? b : (c ? d : e)</c>.
+    /// </summary>
+    private TernaryExpression ParseTernaryExpression(Expression condition, in ExpressionContext ctx)
+    {
+        var questionToken = Advance(); // ?
+        var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
+
+        if (!Check(TokenKind.Colon))
+        {
+            // Report the missing ':' alone; the second branch is missing with it.
+            var found = ExpectAfter(TokenKind.Colon, "the first branch of a ternary");
+            var missing = new ErrorExpression(new TextSpan(found.Span.Start, 0), "", []);
+            return new TernaryExpression(condition, questionToken, whenTrue, found, missing);
+        }
+
+        var colonToken = Advance(); // :
+        var whenFalse = ParseTernaryBranch(colonToken, (int)Precedence.Ternary - 1, ctx);
+        return new TernaryExpression(condition, questionToken, whenTrue, colonToken, whenFalse);
+    }
+
+    private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
+    {
+        if (CanStartExpression(Current.Kind))
+            return ParseExpressionCore(minPrecedence, ctx);
+
+        // Leave the token in place: it may be the ':' that follows a missing first branch.
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, after.Kind == TokenKind.Question ? "?" : ":");
+        return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
+    }
+
+    /// <summary>
+    /// Whether a token can begin an expression: a prefix operator or any token
+    /// <see cref="ParsePrimaryExpression"/> accepts.
+    /// </summary>
+    private static bool CanStartExpression(TokenKind kind) => kind is
+        TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
+        TokenKind.IntegerLiteral or TokenKind.LongLiteral or TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
+        TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or
+        TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or
+        TokenKind.IfKeyword or TokenKind.WhenKeyword or TokenKind.TryKeyword or
+        TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
+        TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword or
+        TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
+        TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
 
     private Expression ParseAssignmentExpression(Expression target, AssignmentOperatorKind kind, int tokenCount, in ExpressionContext ctx)
     {

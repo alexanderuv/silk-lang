@@ -318,21 +318,27 @@ variableDeclaration = IDENTIFIER [ ":" type ]
 
 Expressions are defined by precedence level, from lowest to highest.
 
-### Disjunction Level (Precedence 3)
+### Ternary Level (Precedence 2)
 
 ```ebnf
-expression = disjunction ;
+expression = ternaryExpression ;
 
+ternaryExpression = disjunction [ "?" expression ":" ternaryExpression ] ;
+```
+
+### Disjunction Level (Precedence 4)
+
+```ebnf
 disjunction = conjunction { "||" conjunction } ;
 ```
 
-### Conjunction Level (Precedence 4)
+### Conjunction Level (Precedence 5)
 
 ```ebnf
 conjunction = equality { "&&" equality } ;
 ```
 
-### Equality Level (Precedence 5)
+### Equality Level (Precedence 6)
 
 ```ebnf
 equality = comparison { equalityOperator comparison } ;
@@ -340,7 +346,7 @@ equality = comparison { equalityOperator comparison } ;
 equalityOperator = "==" | "!=" | "===" | "!==" ;
 ```
 
-### Comparison Level (Precedence 6)
+### Comparison Level (Precedence 7)
 
 ```ebnf
 comparison = infixOperation { comparisonOperator infixOperation } ;
@@ -348,7 +354,7 @@ comparison = infixOperation { comparisonOperator infixOperation } ;
 comparisonOperator = "<" | ">" | "<=" | ">=" ;
 ```
 
-### Infix Operations (Precedence 7-8)
+### Infix Operations (Precedence 8-9)
 
 ```ebnf
 infixOperation = elvisExpression { infixOperator elvisExpression } ;
@@ -357,13 +363,13 @@ infixOperator = "in" | "!in" | "is" | "!is"
               | IDENTIFIER ;    (* user-defined infix functions *)
 ```
 
-### Elvis Level (Precedence 2)
+### Elvis Level (Precedence 3)
 
 ```ebnf
 elvisExpression = rangeExpression { "?:" rangeExpression } ;
 ```
 
-### Range Level (Precedence 9)
+### Range Level (Precedence 10)
 
 ```ebnf
 rangeExpression = additiveExpression { rangeOperator additiveExpression } ;
@@ -371,7 +377,7 @@ rangeExpression = additiveExpression { rangeOperator additiveExpression } ;
 rangeOperator = "..." | "..<" ;
 ```
 
-### Additive Level (Precedence 10)
+### Additive Level (Precedence 11)
 
 ```ebnf
 additiveExpression = multiplicativeExpression { additiveOperator multiplicativeExpression } ;
@@ -379,7 +385,7 @@ additiveExpression = multiplicativeExpression { additiveOperator multiplicativeE
 additiveOperator = "+" | "-" ;
 ```
 
-### Multiplicative Level (Precedence 11)
+### Multiplicative Level (Precedence 12)
 
 ```ebnf
 multiplicativeExpression = asExpression { multiplicativeOperator asExpression } ;
@@ -387,7 +393,7 @@ multiplicativeExpression = asExpression { multiplicativeOperator asExpression } 
 multiplicativeOperator = "*" | "/" | "%" ;
 ```
 
-### Type Cast Level (Precedence 12)
+### Type Cast Level (Precedence 13)
 
 ```ebnf
 asExpression = prefixUnaryExpression { asOperator type } ;
@@ -395,7 +401,7 @@ asExpression = prefixUnaryExpression { asOperator type } ;
 asOperator = "as" | "as?" ;
 ```
 
-### Prefix Unary Level (Precedence 13)
+### Prefix Unary Level (Precedence 14)
 
 ```ebnf
 prefixUnaryExpression = { prefixUnaryOperator } postfixUnaryExpression ;
@@ -403,7 +409,7 @@ prefixUnaryExpression = { prefixUnaryOperator } postfixUnaryExpression ;
 prefixUnaryOperator = "+" | "-" | "!" | "++" | "--" ;
 ```
 
-### Postfix Unary Level (Precedence 14-15)
+### Postfix Unary Level (Precedence 15-16)
 
 ```ebnf
 postfixUnaryExpression = primaryExpression { postfixUnarySuffix } ;
@@ -532,20 +538,21 @@ stackallocExpression = "stackalloc" "[" expression "]" type
 
 | Precedence | Operators | Associativity |
 |------------|-----------|---------------|
-| 15 | `()` `[]` `.` `?.` `!!` | Left |
-| 14 | `++` `--` (postfix) | Left |
-| 13 | `!` `-` `+` (unary) `++` `--` (prefix) | Right |
-| 12 | `as` `as?` | Left |
-| 11 | `*` `/` `%` | Left |
-| 10 | `+` `-` | Left |
-| 9 | `...` `..<` | Left |
-| 8 | `in` `!in` | Left |
-| 7 | `is` `!is` | Left |
-| 6 | `<` `>` `<=` `>=` | Left |
-| 5 | `==` `!=` `===` `!==` | Left |
-| 4 | `&&` | Left |
-| 3 | `\|\|` | Left |
-| 2 | `?:` | Right |
+| 16 | `()` `[]` `.` `?.` `!!` | Left |
+| 15 | `++` `--` (postfix) | Left |
+| 14 | `!` `-` `+` (unary) `++` `--` (prefix) | Right |
+| 13 | `as` `as?` | Left |
+| 12 | `*` `/` `%` | Left |
+| 11 | `+` `-` | Left |
+| 10 | `...` `..<` | Left |
+| 9 | `in` `!in` | Left |
+| 8 | `is` `!is` | Left |
+| 7 | `<` `>` `<=` `>=` | Left |
+| 6 | `==` `!=` `===` `!==` | Left |
+| 5 | `&&` | Left |
+| 4 | `\|\|` | Left |
+| 3 | `?:` | Right |
+| 2 | `? :` (ternary) | Right |
 | 1 | `=` `+=` `-=` `*=` `/=` `%=` | Right |
 
 See [Appendix A](appendix-a-precedence.md) for the complete precedence table.

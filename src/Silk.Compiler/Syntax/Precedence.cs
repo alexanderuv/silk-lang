@@ -16,6 +16,8 @@ internal enum Precedence
     None = 0,
     /// <summary>Assignment operators (<c>=</c>, <c>+=</c>, <c>-=</c>, <c>*=</c>, <c>/=</c>, <c>%=</c>); right-associative.</summary>
     Assignment = 10,
+    /// <summary>Ternary conditional (<c>c ? a : b</c>); right-associative.</summary>
+    Ternary = 15,
     /// <summary>Elvis / null-coalescing (<c>?:</c>); right-associative.</summary>
     Elvis = 20,
     /// <summary>Logical disjunction (<c>||</c>); left-associative.</summary>

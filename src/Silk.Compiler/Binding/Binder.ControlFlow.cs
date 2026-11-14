@@ -70,6 +70,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Binds a ternary <c>condition ? whenTrue : whenFalse</c> as a conditional with
+    /// both branches. Its type is the unification of its branches, as for an
+    /// <c>if</c> expression, and only the selected branch is evaluated.
+    /// </summary>
+    private BoundExpression BindTernary(TernaryExpression syntax, BindingContext context)
+    {
+        var condition = BindCondition(syntax.Condition, context);
+        var whenTrue = BindValueBranch(syntax.WhenTrue, context);
+        var whenFalse = BindValueBranch(syntax.WhenFalse, context);
+        var (type, branches) = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse]);
+        return type == TypeSymbol.Error
+            ? new BoundErrorExpression(syntax)
+            : new BoundIfExpression(syntax, condition, branches[0], branches[1], type);
+    }
+
+    /// <summary>
     /// Binds a branch whose value is used: a block, whose value is its trailing
     /// expression, an expression (the nested <c>if</c> of an <c>else if</c>, or a
     /// <c>when</c> body), or a statement such as an assignment, which has no value.

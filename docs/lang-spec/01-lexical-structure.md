@@ -146,6 +146,7 @@ Soft keywords have special meaning only in certain contexts:
 <    >    <=   >=               // Comparison
 &&   ||   !                     // Logical
 ?.   ?:   !!   ?                // Null safety
+?    :                          // Ternary (c ? a : b)
 ++   --                         // Increment/decrement
 +=   -=   *=   /=   %=          // Compound assignment
 ->   ...  ..<                   // Special operators

@@ -72,6 +72,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got IfKeyword")]
+    // SILK1017 ExpectedTernaryBranch
+    [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);

@@ -1,0 +1,125 @@
+using static Silk.Integration.Tests.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// The ternary <c>condition ? whenTrue : whenFalse</c>, compiled and executed.
+/// </summary>
+public sealed class TernaryTests
+{
+    [Fact]
+    public async Task OnlyTheSelectedBranch_IsEvaluated()
+    {
+        await AssertRunsAsync("""
+            func Note(label: String, value: Int): Int {
+                Print(label)
+                return value
+            }
+
+            func Main() {
+                Print(true ? Note("yes", 1) : Note("no", 2))
+                Print(false ? Note("yes", 3) : Note("no", 4))
+            }
+            """, "yes\n1\nno\n4\n");
+    }
+
+    [Fact]
+    public async Task ConditionIsEvaluatedOnce_BeforeEitherBranch()
+    {
+        await AssertRunsAsync("""
+            func Check(value: Bool): Bool {
+                Print("check")
+                return value
+            }
+
+            func Main() {
+                Print(Check(true) ? "first" : "second")
+            }
+            """, "check\nfirst\n");
+    }
+
+    [Fact]
+    public async Task RecursiveFactorial_Runs()
+    {
+        await AssertRunsAsync("""
+            func Factorial(n: Int): Int = n <= 1 ? 1 : n * Factorial(n - 1)
+
+            func Main() {
+                Print(Factorial(0))
+                Print(Factorial(5))
+                Print(Factorial(10))
+            }
+            """, "1\n120\n3628800\n");
+    }
+
+    [Fact]
+    public async Task NestedTernary_GroupsToTheRight()
+    {
+        await AssertRunsAsync("""
+            func Sign(x: Int): String = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
+
+            func Main() {
+                Print(Sign(3))
+                Print(Sign(-3))
+                Print(Sign(0))
+            }
+            """, "positive\nnegative\nzero\n");
+    }
+
+    [Fact]
+    public async Task BranchesWidenToTheirCommonType()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let big = true
+                let i: Int = 7
+                let n = big ? 5000000000L : i
+                Print(n)
+                let b: UInt8 = big ? 200 : 1
+                Print(b)
+            }
+            """, "5000000000\n200\n");
+    }
+
+    [Fact]
+    public async Task TernaryAsNamedArgument_AndInAStringTemplate()
+    {
+        await AssertRunsAsync("""
+            func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
+
+            func Main() {
+                let formal = false
+                Print(Greet(greeting: formal ? "Good day" : "Hi", name: "Ann"))
+                let n = 3
+                Print("${n == 1 ? "one item" : "many items"}")
+            }
+            """, "Hi, Ann!\nmany items\n");
+    }
+
+    [Fact]
+    public async Task TernaryInStatementPosition_RunsOneBranch()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let c = false
+                c ? Print("then") : Print("else")
+            }
+            """, "else\n");
+    }
+
+    [Fact]
+    public async Task ReturningBranch_LeavesTheFunction()
+    {
+        await AssertRunsAsync("""
+            func Half(x: Int): Int {
+                let even = x % 2 == 0 ? x : return -1
+                return even / 2
+            }
+
+            func Main() {
+                Print(Half(8))
+                Print(Half(7))
+            }
+            """, "4\n-1\n");
+    }
+}

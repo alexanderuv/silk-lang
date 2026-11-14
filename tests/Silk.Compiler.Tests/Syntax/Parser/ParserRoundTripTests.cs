@@ -254,6 +254,18 @@ public sealed class ParserRoundTripTests
         AssertRoundTrip(source);
     }
 
+    [Theory]
+    [InlineData("c ? a : b")]
+    [InlineData("a ? b : c ? d : e")]
+    [InlineData("(a ? b : c) ? d : e")]
+    [InlineData("n <= 1 ? 1 : n * f(n - 1)")]
+    [InlineData("c ? a ?: b : d")]
+    [InlineData("(c ? a : b) + 1")]
+    public void RoundTrip_Ternary(string source)
+    {
+        AssertRoundTrip(source);
+    }
+
     // ========== T180: Declaration Round-Trip Tests ==========
 
     [Fact]

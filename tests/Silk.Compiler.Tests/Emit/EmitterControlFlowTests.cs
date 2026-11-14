@@ -56,6 +56,22 @@ public sealed class EmitterControlFlowTests
     }
 
     [Fact]
+    public void Ternary_BranchesSoOnlyTheSelectedValueIsComputed()
+    {
+        Assert.Equal(
+            ["ldloc.0", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1"],
+            ILReader.MainBody("let c = true\nlet v = c ? 1 : 2").Skip(2));
+    }
+
+    [Fact]
+    public void Ternary_InStatementPosition_LeavesNothingOnTheStack()
+    {
+        Assert.Equal(
+            ["ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label", "ldc.i4.2", "print"],
+            Strip(ILReader.MainBody("let c = true\nc ? Print(1) : Print(2)").Skip(2)));
+    }
+
+    [Fact]
     public void IfExpression_ThenBranchThatReturns_HasNoJumpOverTheElseBranch()
     {
         var il = ILReader.Instructions("""
