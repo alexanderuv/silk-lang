@@ -10,7 +10,7 @@ This document explains the CLR behavior that shapes how Silk compiles, and recor
 | **Proposed** | Only this document says this. Settle it in the owning vertical, and update the spec, before implementing. |
 | **Conflict** | This document, the spec, or a vertical's done-when program disagree. Resolve the conflict before implementing. |
 
-Runtime facts in sections 1–10 hold for .NET 10 unless a section says otherwise. Silk targets .NET 10 for applications and .NET Standard 2.1 for libraries (see [section 9](#9-runtime-features-and-target-frameworks) for what that rules out).
+Runtime facts in sections 1–10 hold for .NET 10 unless a section says otherwise. Silk applications target .NET 10 as the minimum, and libraries target .NET Standard 2.1 (see [section 9](#9-runtime-features-and-target-frameworks) for what that rules out).
 
 ## Table of Contents
 

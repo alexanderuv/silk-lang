@@ -126,14 +126,33 @@ public sealed class ProgramTests : IDisposable
     public void Run_TargetWithoutValue_ReportsMissingArgumentAndExitsNonZero()
     {
         var stderr = new StringWriter();
+        var compiled = false;
 
         var exitCode = Program.Run(
             [_sourcePath, "--target"], new StringWriter(), stderr,
-            (_, _, _, _) => new DiagnosticBag());
+            (_, _, _, _) =>
+            {
+                compiled = true;
+                return new DiagnosticBag();
+            });
 
         Assert.Equal(1, exitCode);
         Assert.Equal(
             $"Error: --target requires an argument. Valid targets: net10.0{Environment.NewLine}",
             stderr.ToString());
+        Assert.False(compiled);
+    }
+
+    [Fact]
+    public void Run_Help_ListsTargetOptionWithValidTargetsAndDefault()
+    {
+        var stdout = new StringWriter();
+
+        var exitCode = Program.Run(["--help"], stdout, new StringWriter(), (_, _, _, _) => new DiagnosticBag());
+
+        Assert.Equal(0, exitCode);
+        var lines = stdout.ToString().Split(Environment.NewLine);
+        Assert.Equal("Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]", lines[0]);
+        Assert.Contains("  --target <framework>       Target framework: net10.0 (default: net10.0)", lines);
     }
 }

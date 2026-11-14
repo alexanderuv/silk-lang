@@ -93,7 +93,7 @@ Silk is a first-class .NET language:
 - Compiles to standard .NET assemblies
 - References any .NET library via NuGet
 - Exports types consumable by C#, F#, VB.NET
-- Targets .NET 10 (LTS) for applications
+- Targets .NET 10 (LTS) as the minimum for applications
 - Compatible with .NET Standard 2.1 for library development
 
 ## Target Use Cases
