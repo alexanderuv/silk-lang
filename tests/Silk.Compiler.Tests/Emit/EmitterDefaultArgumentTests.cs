@@ -157,6 +157,51 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
+    public void CallSkippingAMiddleDefault_PassesAZeroValueInItsPlace_AndMarksOnlyIt()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
+            func Main() {
+                F(1, c: 5)
+            }
+            """);
+
+        Assert.Equal(["ldc.i4.1", "ldc.i4.0", "ldc.i4.5", "ldc.i4.2", "call F$default", "pop", "ret"], il);
+    }
+
+    [Fact]
+    public void ReorderedCallSkippingDefaults_SpillsThenFillsTheGaps()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int, b: String = "b", c: Int = 3, d: Int = 4): Int = a + c + d
+            func X(): Int = 1
+            func Y(): Int = 2
+            func Main() {
+                F(d: X(), a: Y())
+            }
+            """);
+
+        Assert.Equal(
+            ["call X", "stloc.0", "call Y", "ldnull", "ldc.i4.0", "ldloc.0", "ldc.i4.6", "call F$default", "pop", "ret"],
+            il);
+    }
+
+    [Fact]
+    public void SkippedParameterPastThe32nd_IsMarkedInTheSecondMask()
+    {
+        var parameters = string.Join(", ", Enumerable.Range(0, 34).Select(i => $"p{i}: Int = {i}"));
+        var source = $$"""
+            func F({{parameters}}): Int = p33
+            func Main() {
+                F(p33: 9)
+            }
+            """;
+
+        var call = ILReader.Instructions(source);
+        Assert.Equal(["ldc.i4.s 9", "ldc.i4.m1", "ldc.i4.1", "call F$default"], call.Skip(33).Take(4));
+    }
+
+    [Fact]
     public void FunctionWithoutDefaults_HasNoStub()
     {
         Assert.DoesNotContain("F$default", MethodNames("func F(a: Int): Int = a\nfunc Main() { }"));

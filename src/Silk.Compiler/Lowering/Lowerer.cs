@@ -196,20 +196,21 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Lowers a call whose arguments are out of parameter order to one that passes them
-    /// in parameter order while still evaluating them in source order. An argument can
-    /// be evaluated where its parameter is passed only if every argument before it in
-    /// source order has run by then; the others are stored in locals first:
+    /// in parameter order while still evaluating them in source order; the parameters
+    /// they skip still take their defaults. An argument can be evaluated where its
+    /// parameter is passed only if every argument before it in source order has run by
+    /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
     /// A literal has no effect to order, so it always stays in place.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
         var arguments = RewriteList(node.Arguments);
-        if (node.ParameterForArgument is not { } parameterForArgument)
+        if (node.IsInParameterOrder || node.ParameterForArgument is not { } parameterForArgument)
         {
             return arguments == node.Arguments
                 ? node
-                : new BoundCallExpression(node.Syntax, node.Function, arguments);
+                : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument);
         }
 
         // The arguments that stay in place run after every stored one, so they are the
@@ -238,13 +239,14 @@ internal sealed class Lowerer : BoundTreeRewriter
         var syntax = node.Syntax;
         var parameters = node.Function.Parameters;
         var declarations = new List<BoundStatement>();
-        var passed = new BoundExpression[arguments.Count];
+        // Indexed by parameter; a parameter no argument fills stays null and takes its default.
+        var passedByParameter = new BoundExpression?[parameters.Count];
         for (var i = 0; i < arguments.Count; i++)
         {
             var index = parameterForArgument[i];
             if (inPlace[i])
             {
-                passed[index] = arguments[i];
+                passedByParameter[index] = arguments[i];
                 continue;
             }
 
@@ -252,10 +254,21 @@ internal sealed class Lowerer : BoundTreeRewriter
             // The local has the parameter's type, which an argument of type Nothing lacks.
             var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
             declarations.Add(new BoundVariableDeclaration(arguments[i].Syntax ?? syntax, variable, arguments[i]));
-            passed[index] = new BoundVariableExpression(syntax, variable);
+            passedByParameter[index] = new BoundVariableExpression(syntax, variable);
         }
 
-        var call = new BoundCallExpression(syntax, node.Function, passed);
+        var passed = new List<BoundExpression>(arguments.Count);
+        var passedParameters = new List<int>(arguments.Count);
+        for (var p = 0; p < passedByParameter.Length; p++)
+        {
+            if (passedByParameter[p] is { } argument)
+            {
+                passed.Add(argument);
+                passedParameters.Add(p);
+            }
+        }
+
+        var call = new BoundCallExpression(syntax, node.Function, passed, passedParameters);
         return declarations.Count == 0 ? call : new BoundBlockExpression(syntax, declarations, call);
     }
 
