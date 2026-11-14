@@ -145,29 +145,35 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// True if the <c>?</c> at the current position is followed, on the same line, by a
-    /// token that can start an expression but not continue one, and then by a <c>:</c>
-    /// outside any brackets: text that cannot parse after a nullable type and reads as
-    /// the branches of a ternary.
+    /// True if the <c>?</c> at the current position is followed by what can only be the
+    /// branches of a ternary: a token that starts an expression and cannot continue
+    /// the nullable-typed <c>is</c>/<c>as</c> expression, then a <c>:</c> outside any
+    /// brackets, on the same line or on a following line that starts with it. The
+    /// result of <c>is</c> or <c>as T?</c> takes no arithmetic, negation or call, so
+    /// this never matches a valid program.
     /// </summary>
     private bool QuestionIsFollowedByTernaryBranches()
     {
         var next = Peek(1);
-        if (IsTokenAtStartOfLine(_position + 1)
-            || !CanStartExpression(next.Kind)
-            || next.Kind is TokenKind.OpenBrace or TokenKind.OpenParen
-                or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang)
-        {
+        if (!CanStartExpression(next.Kind) || next.Kind == TokenKind.OpenBrace)
             return false;
-        }
+
+        // What may validly follow a nullable type operand: '->' (a 'when' entry),
+        // '!=', '!!', '!is' and '!in'.
+        var after = Peek(2).Kind;
+        if (next.Kind == TokenKind.Minus && after == TokenKind.GreaterThan)
+            return false;
+        if (next.Kind == TokenKind.Bang && after is TokenKind.Equals or TokenKind.Bang or TokenKind.IsKeyword or TokenKind.InKeyword)
+            return false;
 
         var depth = 0;
         for (var index = _position + 1; index < _tokens.Count; index++)
         {
-            if (index > _position + 1 && IsTokenAtStartOfLine(index))
+            var kind = _tokens[index].Kind;
+            if (index > _position + 1 && IsTokenAtStartOfLine(index) && kind != TokenKind.Colon)
                 return false;
 
-            switch (_tokens[index].Kind)
+            switch (kind)
             {
                 case TokenKind.Colon when depth == 0:
                     return true;

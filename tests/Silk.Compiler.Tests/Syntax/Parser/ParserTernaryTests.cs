@@ -325,6 +325,12 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = x is Int ? a : b", "is", 20)]
     [InlineData("func F() = x !is Int ? a : b", "!is", 21)]
     [InlineData("func F() = x as Int? a : b", "as", 19)]
+    [InlineData("func F() = x is Int ? -a : b", "is", 20)]
+    [InlineData("func F() = x is Int ? (a) : b", "is", 20)]
+    [InlineData("func F() = x is Int ? !a : b", "is", 20)]
+    [InlineData("func F() = x is Int ? +a : b", "is", 20)]
+    [InlineData("func F() = x is Int ? a\n    : b", "is", 20)]
+    [InlineData("func F() = x is Int ?\n    a : b", "is", 20)]
     public void TernaryBranches_AfterAnOperandType_SuggestParentheses(string source, string operatorText, int start)
     {
         var (unit, diagnostics) = ParseUnit(source);
@@ -337,7 +343,25 @@ public sealed class ParserTernaryTests
         Assert.Equal(new TextSpan(start, 1), diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
         var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
-        Assert.Equal("a", Name(ternary.WhenTrue));
+        Assert.Contains(Descendants(ternary.WhenTrue), node => node is IdentifierExpression { Name: "a" });
+        Assert.Equal("b", Name(ternary.WhenFalse));
+    }
+
+    [Theory]
+    // A nullable type operand followed by what may validly come next is not reported.
+    [InlineData("func F() {\n    let y = x as Int?\n    G()\n    let z: Int = 1\n}")]
+    [InlineData("func F() {\n    let y = x as Int?\n    let z: Int = 1\n}")]
+    [InlineData("func F() = x as Int? != null")]
+    [InlineData("func F() = x as Int? !is Int")]
+    [InlineData("func F() = x as Int?!!")]
+    [InlineData("func F() = F(a: x as Int?, b: 1)")]
+    [InlineData("func F() { when (x) { is Int? -> 1\n else -> 2 } }")]
+    [InlineData("func F() { if x is Int? { G() } }")]
+    public void NullableOperandType_FollowedByValidCode_IsNotReported(string source)
+    {
+        var (_, diagnostics) = ParseUnit(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Descriptor.Id == "SILK1018");
     }
 
     [Fact]

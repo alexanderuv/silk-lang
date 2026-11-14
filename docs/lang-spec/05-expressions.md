@@ -376,7 +376,7 @@ let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
 
 > **Rule 5.9.6:** `?.`, `?:` and `?[` are single tokens, formed by maximal munch ([1.6](01-lexical-structure.md#16-operators-and-punctuation)). In an expression, a lone `?` token always starts a ternary, however it is spaced: `a?b:c`, `a ?b : c` and `a ? b : c` are the same ternary, while `a?:b` is Elvis and `a?.b` a safe call. Separated characters are separate tokens, so `a ? : b` is a ternary missing its first branch and `c ? [1] : [2]` is a ternary, not a safe index.
 
-> **Rule 5.9.7:** In a type, including the type after `as`, `as?` and `is`, a trailing `?` is always the nullable marker: `x as Int?` and `x as Int ?` both cast to `Int?`, and `x as Int?: 0` is `(x as Int) ?: 0` because `?:` is one token. A ternary on the result of `as` or `is` therefore needs parentheses: `(x as Int) ? a : b`. Writing `x as Int ? a : b` is an error that suggests them.
+> **Rule 5.9.7:** In a type, including the type after `as`, `as?` and `is`, a trailing `?` is always the nullable marker: `x as Int?` and `x as Int ?` both cast to `Int?`, and `x as Int?: 0` is `(x as Int) ?: 0` because `?:` is one token. A ternary on the result of `as` or `is` therefore needs parentheses: `(x as Int) ? a : b`. Writing `x as Int ? a : b` is an error that suggests them. Likewise, after a type a `?.` token is the nullable marker followed by `.`, as in the nullable receiver `func String?.OrEmpty()`.
 
 ### When Expression
 
