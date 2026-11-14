@@ -156,21 +156,88 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
-    public void Run_Help_PrintsCompleteUsageWithPlatformLineEndings()
+    public void Run_Help_PrintsCompleteUsageWithTheWritersLineEndings()
+    {
+        const string newLine = "\r\n";
+        var stdout = new StringWriter { NewLine = newLine };
+
+        var exitCode = Program.Run(["--help"], stdout, new StringWriter(), (_, _, _, _) => new DiagnosticBag());
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(Usage.ReplaceLineEndings(newLine), stdout.ToString());
+    }
+
+    [Theory]
+    [InlineData("-o")]
+    [InlineData("--output")]
+    public void Run_OutputWithoutValue_ReportsMissingArgumentAndExitsNonZero(string option)
+    {
+        var stderr = new StringWriter();
+
+        var exitCode = Program.Run([_sourcePath, option], new StringWriter(), stderr, CompileMustNotRun);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal($"Error: -o/--output requires an argument{Environment.NewLine}", stderr.ToString());
+    }
+
+    [Fact]
+    public void Run_UnknownOption_ReportsOptionAndExitsNonZero()
+    {
+        var stderr = new StringWriter();
+
+        var exitCode = Program.Run([_sourcePath, "--verbose"], new StringWriter(), stderr, CompileMustNotRun);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal($"Error: Unknown option '--verbose'{Environment.NewLine}", stderr.ToString());
+    }
+
+    [Fact]
+    public void Run_MultipleSourceFiles_ReportsUnsupportedAndExitsNonZero()
+    {
+        var stderr = new StringWriter();
+
+        var exitCode = Program.Run([_sourcePath, _sourcePath], new StringWriter(), stderr, CompileMustNotRun);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal($"Error: Multiple source files not supported{Environment.NewLine}", stderr.ToString());
+    }
+
+    [Fact]
+    public void Run_NoSourceFile_ReportsMissingSourcePrintsUsageAndExitsNonZero()
     {
         var stdout = new StringWriter();
+        var stderr = new StringWriter();
 
-        Program.Run(["--help"], stdout, new StringWriter(), (_, _, _, _) => new DiagnosticBag());
+        var exitCode = Program.Run(["-o", _outputPath], stdout, stderr, CompileMustNotRun);
 
-        var expected = """
-            Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]
-
-            Options:
-              -o, --output <path>        Specify output assembly path
-              --target <framework>       Target framework: net10.0 (default: net10.0)
-              -h, --help                 Show this help message
-
-            """.ReplaceLineEndings();
-        Assert.Equal(expected, stdout.ToString());
+        Assert.Equal(1, exitCode);
+        Assert.Equal($"Error: No source file specified{Environment.NewLine}", stderr.ToString());
+        Assert.Equal(Usage.ReplaceLineEndings(), stdout.ToString());
     }
+
+    [Fact]
+    public void Run_SourceFileNotFound_ReportsPathAndExitsNonZero()
+    {
+        var missingPath = Path.Combine(_directory, "missing.silk");
+        var stderr = new StringWriter();
+
+        var exitCode = Program.Run([missingPath], new StringWriter(), stderr, CompileMustNotRun);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal($"Error: Source file not found: {missingPath}{Environment.NewLine}", stderr.ToString());
+    }
+
+    private const string Usage = """
+        Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]
+
+        Options:
+          -o, --output <path>        Specify output assembly path
+          --target <framework>       Target framework: net10.0 (default: net10.0)
+          -h, --help                 Show this help message
+
+        """;
+
+    private static DiagnosticBag CompileMustNotRun(
+        SourceText source, string moduleName, string outputPath, CompilationOptions options) =>
+        throw new InvalidOperationException("The compiler must not run.");
 }

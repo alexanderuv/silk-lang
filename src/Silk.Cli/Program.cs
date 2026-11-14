@@ -145,6 +145,6 @@ public static class Program
               --target <framework>       Target framework: {ValidTargets} (default: {CompilationOptions.Default.TargetFramework.Moniker})
               -h, --help                 Show this help message
             """;
-        stdout.WriteLine(usage.ReplaceLineEndings());
+        stdout.WriteLine(usage.ReplaceLineEndings(stdout.NewLine));
     }
 }
