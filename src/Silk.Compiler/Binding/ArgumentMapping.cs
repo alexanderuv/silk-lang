@@ -5,10 +5,10 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The way a call's arguments are matched to a function's parameters (spec 4.17):
-/// positional arguments fill parameters from the left, a named argument fills the
-/// parameter with its name, a named argument may be followed by a positional one only
-/// when it is in its own position, and each parameter receives at most one argument.
+/// The way a call's arguments are matched to a function's parameters: positional
+/// arguments fill parameters from the left, a named argument fills the parameter with
+/// its name, a named argument may be followed by a positional one only when it is in
+/// its own position, and each parameter receives at most one argument.
 /// </summary>
 /// <remarks>
 /// The mapping depends only on the parameters and the argument names, not on types, so
@@ -55,17 +55,23 @@ internal sealed class ArgumentMapping
     /// Gets whether each argument fills the parameter at its own position, so evaluating
     /// the arguments in source order passes them in parameter order.
     /// </summary>
-    public bool IsInParameterOrder
+    public bool IsInParameterOrder => FirstArgumentOutOfOrder < 0;
+
+    /// <summary>
+    /// Gets the index of the first argument that does not fill the parameter at its own
+    /// position, or <c>-1</c> when every argument does.
+    /// </summary>
+    public int FirstArgumentOutOfOrder
     {
         get
         {
             for (var i = 0; i < ParameterForArgument.Length; i++)
             {
                 if (ParameterForArgument[i] != i)
-                    return false;
+                    return i;
             }
 
-            return true;
+            return -1;
         }
     }
 

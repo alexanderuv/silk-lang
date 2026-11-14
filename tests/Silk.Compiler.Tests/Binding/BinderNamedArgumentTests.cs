@@ -124,27 +124,25 @@ public sealed class BinderNamedArgumentTests
     [Fact]
     public void PositionalAfterMisplacedNamed_IsReportedOnThePositionalArgument()
     {
-        var (program, text) = Bind(Greet + """
+        var d = AssertSingleError(Greet + """
             func Main() {
                 Greet(greeting: "Hi", "Bob")
             }
-            """);
+            """, DiagnosticDescriptors.Binder.PositionalArgumentAfterMisplacedNamed, "\"Bob\"");
 
-        var d = Assert.Single(program.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Binder.PositionalArgumentAfterMisplacedNamed);
-        Assert.Equal("\"Bob\"", text.GetText(d.Span));
         Assert.Equal(
             "A positional argument cannot follow a named argument that is not in its own position",
             d.Message);
     }
 
     [Fact]
-    public void MissingArgument_IsReportedOnTheCall()
+    public void MissingArgument_IsReportedOnTheClosingParenthesis()
     {
         var d = AssertSingleError(Greet + """
             func Main() {
                 Greet("Bob")
             }
-            """, DiagnosticDescriptors.Binder.MissingArgument, "Greet(\"Bob\")");
+            """, DiagnosticDescriptors.Binder.MissingArgument, ")");
 
         Assert.Equal("No argument for parameter 'greeting' of 'Greet'", d.Message);
     }
@@ -164,13 +162,13 @@ public sealed class BinderNamedArgumentTests
     }
 
     [Fact]
-    public void TooManyArguments_IsReportedOnTheFirstExtraArgument()
+    public void TooManyArguments_IsReportedOnTheExtraArguments()
     {
         var d = AssertSingleError(Greet + """
             func Main() {
                 Greet("Bob", "Hi", "x", "y")
             }
-            """, DiagnosticDescriptors.Binder.TooManyArguments, "\"x\"");
+            """, DiagnosticDescriptors.Binder.TooManyArguments, "\"x\", \"y\"");
 
         Assert.Equal("Too many arguments for 'Greet': it takes 2", d.Message);
     }
@@ -196,7 +194,7 @@ public sealed class BinderNamedArgumentTests
             }
             """, DiagnosticDescriptors.Binder.ArgumentTypeMismatch, "1");
 
-        Assert.Equal("Argument 2 of 'Greet': cannot convert type 'Int' to 'String'", d.Message);
+        Assert.Equal("Argument for parameter 'greeting' of 'Greet': cannot convert type 'Int' to 'String'", d.Message);
     }
 
     [Fact]

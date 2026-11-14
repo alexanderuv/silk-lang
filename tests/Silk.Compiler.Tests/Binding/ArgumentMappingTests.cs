@@ -29,6 +29,7 @@ public sealed class ArgumentMappingTests
 
         Assert.True(mapping.Succeeded);
         Assert.True(mapping.IsInParameterOrder);
+        Assert.Equal(-1, mapping.FirstArgumentOutOfOrder);
         Assert.Equal<int>([0, 1, 2], mapping.ParameterForArgument);
         Assert.Equal<int>([0, 1, 2], mapping.ArgumentForParameter);
     }
@@ -68,6 +69,7 @@ public sealed class ArgumentMappingTests
 
         Assert.True(mapping.Succeeded);
         Assert.False(mapping.IsInParameterOrder);
+        Assert.Equal(1, mapping.FirstArgumentOutOfOrder);
         Assert.Equal<int>([0, 2, 1], mapping.ParameterForArgument);
         Assert.Equal<int>([0, 2, 1], mapping.ArgumentForParameter);
     }
@@ -102,10 +104,9 @@ public sealed class ArgumentMappingTests
     [Fact]
     public void PositionalAfterMisplacedNamed_IsReportedOnThePositionalArgument()
     {
-        var mapping = Map("b", null, "c");
-        var errors = mapping.Errors;
-
-        Assert.Contains(errors, e => e.Kind == ArgumentMappingErrorKind.PositionalAfterMisplacedNamed && e.ArgumentIndex == 1);
+        Assert.Equal<ArgumentMappingError>(
+            [new(ArgumentMappingErrorKind.PositionalAfterMisplacedNamed, 1, -1), new(ArgumentMappingErrorKind.MissingArgument, -1, 0)],
+            Map("b", null, "c").Errors);
     }
 
     [Fact]

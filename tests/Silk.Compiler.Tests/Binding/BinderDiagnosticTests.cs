@@ -250,7 +250,7 @@ public sealed class BinderDiagnosticTests
             func Main() {
                 Print()
             }
-            """, DiagnosticDescriptors.Binder.MissingArgument, 2, 5);
+            """, DiagnosticDescriptors.Binder.MissingArgument, 2, 11);
         Assert.Equal("No argument for parameter 'value' of 'Print'", d.Message);
     }
 
@@ -264,7 +264,7 @@ public sealed class BinderDiagnosticTests
             func Main() {
                 Greet()
             }
-            """, DiagnosticDescriptors.Binder.MissingArgument, 5, 5);
+            """, DiagnosticDescriptors.Binder.MissingArgument, 5, 11);
     }
 
     [Fact]

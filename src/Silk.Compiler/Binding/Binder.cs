@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -793,9 +794,10 @@ internal sealed partial class Binder
         {
             switch (error.Kind)
             {
-                case ArgumentMappingErrorKind.UnknownName
-                    when arguments[error.ArgumentIndex].Label is { Value: string name } label:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, label.Span, function.Name, name);
+                case ArgumentMappingErrorKind.UnknownName:
+                    var named = arguments[error.ArgumentIndex];
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Label?.Span ?? named.Span,
+                        function.Name, names[error.ArgumentIndex] ?? "");
                     break;
                 case ArgumentMappingErrorKind.ParameterAlreadyGiven:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ParameterAlreadyGiven, arguments[error.ArgumentIndex].Span,
@@ -806,13 +808,16 @@ internal sealed partial class Binder
                         arguments[error.ArgumentIndex].Span);
                     break;
                 case ArgumentMappingErrorKind.TooMany:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.TooManyArguments, arguments[error.ArgumentIndex].Span,
+                    // The report covers every extra positional argument.
+                    var lastExtra = Array.FindLastIndex(names, name => name is null);
+                    var extras = TextSpan.FromBounds(arguments[error.ArgumentIndex].Span.Start, arguments[lastExtra].Span.End);
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.TooManyArguments, extras,
                         function.Name, function.Parameters.Count);
                     break;
                 case ArgumentMappingErrorKind.MissingArgument when !argumentsFit:
                     break;
                 case ArgumentMappingErrorKind.MissingArgument:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, syntax.Span,
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, syntax.CloseParen.Span,
                         function.Parameters[error.ParameterIndex].Name, function.Name);
                     break;
                 default:
@@ -825,9 +830,8 @@ internal sealed partial class Binder
 
         // Reordered named arguments must still be evaluated in source order, which needs
         // temporaries the binder does not create yet.
-        if (!mapping.IsInParameterOrder)
+        if (mapping.FirstArgumentOutOfOrder is var misplaced and >= 0)
         {
-            var misplaced = mapping.ParameterForArgument.Index().First(entry => entry.Item != entry.Index).Index;
             ReportUnsupported(arguments[misplaced].Span, "A named argument out of parameter order");
             return false;
         }
@@ -840,7 +844,7 @@ internal sealed partial class Binder
         var parameterType = function.Parameters[index].Type;
         return BindConversion(argument, parameterType, () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                index + 1, function.Name, argument.Type.Name, parameterType.Name));
+                function.Parameters[index].Name, function.Name, argument.Type.Name, parameterType.Name));
     }
 
     /// <summary>

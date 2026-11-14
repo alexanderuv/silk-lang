@@ -238,7 +238,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ArgumentTypeMismatch = new(
             id: "SILK2007",
             title: "Argument type mismatch",
-            messageFormat: "Argument {0} of '{1}': cannot convert type '{2}' to '{3}'",
+            messageFormat: "Argument for parameter '{0}' of '{1}': cannot convert type '{2}' to '{3}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Type mismatch.</summary>
