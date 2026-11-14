@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -306,8 +307,9 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         var tested = node.IsExhaustive ? node.Entries.Count - 1 : node.Entries.Count;
         var elseBody = node.IsExhaustive ? node.Entries[^1].Body : node.Else;
 
-        if (node is { Subject: { } subject, SubjectVariable: { } subjectVariable })
+        if (node.Subject is { } subject)
         {
+            var subjectVariable = node.SubjectVariable ?? throw new UnreachableException("A subject has a local.");
             var mayReport = _state.IsReachable;
             Visit(subject);
             _state.Declare(subjectVariable, assigned: true);

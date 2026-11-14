@@ -28,8 +28,11 @@ internal sealed partial class Binder
         var entries = syntax.Entries;
         for (var i = 0; i < entries.Length - 1; i++)
         {
-            if (entries[i] is { IsElse: true, ElseKeyword: { } elseKeyword })
+            if (entries[i].IsElse)
+            {
+                var elseKeyword = entries[i].ElseKeyword ?? throw new UnreachableException("An else entry has an else keyword.");
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenElseNotLast, elseKeyword.Span);
+            }
         }
 
         // The subject is evaluated once, into a local that the conditions test.
