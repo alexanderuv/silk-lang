@@ -209,24 +209,28 @@ public sealed class BinderLevelledLookupTests
     [Fact]
     public void LocalVariable_SharingTheName_StillHidesEveryFunction()
     {
-        AssertSingleError("""
+        var diagnostic = AssertSingleError("""
             func Print(value: Int) { }
             func Main() {
                 let Print = 1
                 Print(2)
             }
-            """, DiagnosticDescriptors.Binder.UndefinedFunction, 4, 5);
+            """, DiagnosticDescriptors.Binder.NotCallable, 4, 5);
+
+        Assert.Equal("'Print' is a variable of type 'Int' and cannot be called", diagnostic.Message);
     }
 
     [Fact]
     public void Parameter_SharingTheName_HidesEveryFunction()
     {
-        AssertSingleError("""
+        var diagnostic = AssertSingleError("""
             func Print(value: Int) { }
             func Show(Print: Int) {
                 Print(1)
             }
             func Main() { }
-            """, DiagnosticDescriptors.Binder.UndefinedFunction, 3, 5);
+            """, DiagnosticDescriptors.Binder.NotCallable, 3, 5);
+
+        Assert.Equal("'Print' is a parameter of type 'Int' and cannot be called", diagnostic.Message);
     }
 }
