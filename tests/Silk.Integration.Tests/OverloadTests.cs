@@ -58,6 +58,33 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task OverloadsChosenByType_CallTheirOwnDefaultStub()
+    {
+        await AssertRunsAsync("""
+            func Measure(value: Int, unit: String = "kg", digits: UInt8 = 1): String = "$value $unit/$digits"
+            func Measure(value: Double, unit: String = "l", digits: UInt8 = 2): String = "$value $unit/$digits"
+
+            func Main() {
+                Print(Measure(2))
+                Print(Measure(2.5))
+                Print(Measure(3, "g"))
+                Print(Measure(3.5, "ml"))
+                Print(Measure(4, "t", 7))
+                let f: Float = 1.5f
+                Print(Measure(f))
+            }
+            """, """
+            2 kg/1
+            2.5 l/2
+            3 g/1
+            3.5 ml/2
+            4 t/7
+            1.5 l/2
+
+            """);
+    }
+
+    [Fact]
     public void AmbiguousCall_ListsTheEquallySpecificCandidates()
     {
         var (diagnostics, source) = CompileWithErrors("""
