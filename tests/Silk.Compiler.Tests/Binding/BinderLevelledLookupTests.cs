@@ -119,7 +119,7 @@ public sealed class BinderLevelledLookupTests
     }
 
     [Fact]
-    public void Call_ApplicableAtNoLevel_ListsTheDeclaredCandidates()
+    public void Call_ApplicableAtNoLevel_ListsTheCandidatesOfEveryLevel()
     {
         var (program, source) = Bind("""
             func Print(a: Int, b: Int) { }
@@ -131,9 +131,21 @@ public sealed class BinderLevelledLookupTests
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.NoMatchingOverload, diagnostic.Descriptor);
         Assert.Equal("No overload of 'Print' accepts these arguments", diagnostic.Message);
-        var note = Assert.Single(diagnostic.Notes);
-        Assert.Equal("Candidate: Print(a: Int, b: Int)", note.Message);
-        Assert.Equal((1, 6), source.GetLineAndColumn(note.Span.Start));
+        Assert.Equal(
+            [("Candidate: Print(a: Int, b: Int)", (1, 6)), ("Candidate: built-in Print(value: Any)", (3, 5))],
+            diagnostic.Notes.Select(n => (n.Message, source.GetLineAndColumn(n.Span.Start))));
+    }
+
+    [Fact]
+    public void Call_WithAnUndefinedArgument_ReportsOnlyThatAndDoesNotFallBack()
+    {
+        AssertSingleError("""
+            func Print(value: Int) { }
+            func Print(value: String) { }
+            func Main() {
+                Print(missing)
+            }
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 4, 11);
     }
 
     [Fact]

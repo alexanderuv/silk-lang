@@ -209,7 +209,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the parameter <paramref name="argument"/> fills accepts it: the
     /// argument converts implicitly to its type, or, for the built-in <c>Print</c>, which
-    /// takes a value of any type, the argument has a value.
+    /// takes a value of any type, the argument is not of type <c>Unit</c>. A <c>Nothing</c>
+    /// argument fits every parameter, as it does in <see cref="CanConvert"/>, and is
+    /// reported once the call is bound.
     /// </summary>
     private static bool Accepts(Fit fit, int argument, BoundExpression expression)
         => fit.Function == BuiltInFunctions.Print
@@ -249,23 +251,23 @@ internal sealed partial class Binder
     {
         if (best.IsEmpty)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, callee.Span, CandidateNotes(candidates), callee.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, callee.Span, CandidateNotes(candidates, callee), callee.Name);
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(best),
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(best, callee),
                 callee.Name, best.Length);
         }
     }
 
     /// <summary>
-    /// Gets a note at the declaration of each candidate declared in the program. Built-ins
-    /// have no declaration to point at, so they get none.
+    /// Gets a note for each candidate: at its declaration, or, for a built-in, which has no
+    /// declaration to point at, at the call's <paramref name="callee"/>.
     /// </summary>
-    private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates)
-        => [.. candidates
-            .Where(static candidate => candidate.Declaration is not null)
-            .Select(candidate => new DiagnosticNote(DeclarationSpan(candidate), $"Candidate: {SignatureWithNames(candidate)}"))];
+    private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, IdentifierExpression callee)
+        => [.. candidates.Select(candidate => candidate.Declaration is { } declaration
+            ? new DiagnosticNote(declaration.Name.Span, $"Candidate: {SignatureWithNames(candidate)}")
+            : new DiagnosticNote(callee.Span, $"Candidate: built-in {SignatureWithNames(candidate)}"))];
 
     private static Text.TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
 
@@ -276,9 +278,15 @@ internal sealed partial class Binder
     private static string?[] ArgumentNames(SeparatedList<Argument> arguments)
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
-    /// <summary>Renders <c>F(a: Int, b: String)</c>.</summary>
+    /// <summary>
+    /// Renders <c>F(a: Int, b: String)</c>. The built-in <c>Print</c> renders its parameter
+    /// as <c>Any</c>, the values it takes.
+    /// </summary>
     private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(static p => $"{p.Name}: {p.Type.Name}"))})";
+        => $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{p.Name}: {ParameterTypeName(function, p)}"))})";
+
+    private static string ParameterTypeName(FunctionSymbol function, ParameterSymbol parameter)
+        => function == BuiltInFunctions.Print ? "Any" : parameter.Type.Name;
 
     /// <summary>Renders <c>F(Int, String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)

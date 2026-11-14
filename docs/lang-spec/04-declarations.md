@@ -494,7 +494,7 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 > **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate declared in the program. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 
@@ -502,7 +502,7 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types.
 
-A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's candidates only. An inner level therefore shadows an outer one only for the calls it has a fitting candidate for; the overloads within one level are weighed together, and the built-in `Print` fits an argument of any type that has a value.
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only (step 3 above). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` takes a single value for now, without the `vararg`, `separator` and `terminator` parameters of Appendix C, and fits an argument of any type except `Unit`.
 
 ```silk
 func Print(value: Int) {
