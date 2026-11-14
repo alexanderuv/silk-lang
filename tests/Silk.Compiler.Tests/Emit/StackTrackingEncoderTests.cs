@@ -35,6 +35,33 @@ public class StackTrackingEncoderTests
         Assert.Equal(2, il.MaxDepth);
     }
 
+    [Theory]
+    [InlineData(ILOpCode.Beq)]
+    [InlineData(ILOpCode.Bne_un)]
+    [InlineData(ILOpCode.Blt)]
+    [InlineData(ILOpCode.Blt_un)]
+    [InlineData(ILOpCode.Ble)]
+    [InlineData(ILOpCode.Ble_un)]
+    [InlineData(ILOpCode.Bgt)]
+    [InlineData(ILOpCode.Bgt_un)]
+    [InlineData(ILOpCode.Bge)]
+    [InlineData(ILOpCode.Bge_un)]
+    public void ComparisonBranch_PopsBothOperandsAndFallsThrough(ILOpCode branch)
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var target = il.DefineLabel();
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+        il.Branch(branch, target);
+
+        Assert.True(il.IsReachable);
+        Assert.Equal(0, il.Depth);
+
+        il.MarkLabel(target);
+        Assert.Equal(0, il.Depth);
+        Assert.Equal(2, il.MaxDepth);
+    }
+
     [Fact]
     public void Label_TakesTheDepthRecordedAtTheBranchToIt()
     {

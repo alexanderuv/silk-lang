@@ -41,7 +41,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     private readonly List<TypeSymbol> _locals = new();
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
-
     // Where break and continue go for each loop being emitted, and the stack depth
     // at the loop, which a jump from inside an expression must restore.
     private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
