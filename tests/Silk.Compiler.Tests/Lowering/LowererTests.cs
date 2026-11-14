@@ -20,6 +20,7 @@ public sealed class LowererTests
     [InlineData("for i in 1...3 { for j in i..<3 { Print(j) } }")]
     [InlineData("let n = 2\nPrint(\"n = $n, ${n + 1}\")")]
     [InlineData("for i in 1...3 { Print(when i { in 1...2 -> \"low $i\"; else -> \"high\" }) }")]
+    [InlineData("Print(Pair(second: 2, first: 1))")]
     public void LoweredTree_HasNoHighLevelNodes(string body)
     {
         var bound = AssertNoDiagnostics(InMain(body));
@@ -310,7 +311,127 @@ public sealed class LowererTests
         Assert.IsType<BoundUnreachableStatement>(body[1]);
     }
 
+    // ---- reordered named arguments ----
+
+    private const string Calls = """
+        func Three(a: Int, b: Int, c: Int): Int = a + b + c
+        func X(): Int = 1
+        func Y(): Int = 2
+        func Z(): Int = 3
+
+        """;
+
+    [Fact]
+    public void ReorderedCall_SpillsTheArgumentsThatWouldRunTooLate_AndPassesTheRestInPlace()
+    {
+        // In parameter order Y() and Z() come first, so they can run there only if X()
+        // has already run: X() goes to a temporary.
+        var block = LowerReorderedCall("Three(c: X(), a: Y(), b: Z())");
+
+        var spill = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        Assert.Equal("X", CalleeOf(spill.Initializer));
+        Assert.Equal("Int", spill.Variable.Type.Name);
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.True(call.IsInParameterOrder);
+        Assert.Equal("Y", CalleeOf(call.Arguments[0]));
+        Assert.Equal("Z", CalleeOf(call.Arguments[1]));
+        Assert.Same(spill.Variable, VariableOf(call.Arguments[2]));
+    }
+
+    [Fact]
+    public void ReorderedCall_SpillsEveryArgumentBeforeOneThatMustBeSpilled()
+    {
+        var block = LowerReorderedCall("Three(b: X(), c: Y(), a: Z())");
+
+        Assert.Equal(["X", "Y"], block.Statements.Select(s => CalleeOf(Assert.IsType<BoundVariableDeclaration>(s).Initializer)));
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.Equal("Z", CalleeOf(call.Arguments[0]));
+        Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(call.Arguments[1]));
+        Assert.Same(((BoundVariableDeclaration)block.Statements[1]).Variable, VariableOf(call.Arguments[2]));
+    }
+
+    [Fact]
+    public void ReorderedCall_LeavesLiteralsInPlace()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerCallStatement(Calls + """
+            func Main() {
+                Three(c: 3, b: 2, a: X())
+            }
+            """));
+
+        Assert.True(call.IsInParameterOrder);
+        Assert.Equal("X", CalleeOf(call.Arguments[0]));
+        Assert.Equal(2, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value);
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value);
+    }
+
+    [Fact]
+    public void ReorderedCall_IgnoresALiteralBetweenArgumentsInParameterOrder()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerCallStatement(Calls + """
+            func Main() {
+                Three(a: X(), c: 3, b: Y())
+            }
+            """));
+
+        Assert.True(call.IsInParameterOrder);
+        Assert.Equal("X", CalleeOf(call.Arguments[0]));
+        Assert.Equal("Y", CalleeOf(call.Arguments[1]));
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value);
+    }
+
+    [Fact]
+    public void ReorderedCall_SpillsInto_ATemporaryOfTheParametersType()
+    {
+        var block = LowerReorderedCall("Three(b: X(), a: return 0, c: 1)", returns: "Int");
+
+        var spill = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        Assert.Equal("Int", spill.Variable.Type.Name);
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.IsType<BoundReturnExpression>(call.Arguments[0]);
+    }
+
+    [Fact]
+    public void ReorderedCall_LowersItsArguments()
+    {
+        var block = LowerReorderedCall("Three(b: X(), a: when { true -> 1; else -> 2 }, c: 3)");
+
+        Assert.IsType<BoundIfExpression>(Assert.IsType<BoundCallExpression>(block.Value).Arguments[0]);
+    }
+
+    /// <summary>
+    /// Lowers a function whose only statement is <paramref name="call"/>, a call to
+    /// <c>Three</c> with reordered arguments, and returns the block it becomes.
+    /// </summary>
+    private static BoundBlockExpression LowerReorderedCall(string call, string returns = "Unit")
+    {
+        var source = Calls + (returns == "Unit"
+            ? $$"""
+                func Main() {
+                    {{call}}
+                }
+                """
+            : $$"""
+                func F(): {{returns}} {
+                    {{call}}
+                }
+                func Main() { }
+                """);
+        return Assert.IsType<BoundBlockExpression>(LowerCallStatement(source, returns == "Unit" ? "Main" : "F"));
+    }
+
+    private static BoundExpression LowerCallStatement(string source, string function = "Main")
+    {
+        var lowered = Lowerer.Lower(AssertNoDiagnostics(source));
+        var body = lowered.Functions.Single(f => f.Symbol.Name == function).Body;
+        return Assert.IsType<BoundExpressionStatement>(body.Statements[0]).Expression;
+    }
+
+    private static string CalleeOf(BoundExpression? expression)
+        => Assert.IsType<BoundCallExpression>(expression).Function.Name;
+
     private static string InMain(string body) => $$"""
+        func Pair(first: Int, second: Int): Int = first + second
         func Main() {
         {{body}}
         }

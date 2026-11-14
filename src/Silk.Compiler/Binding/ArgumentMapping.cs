@@ -58,23 +58,17 @@ internal sealed class ArgumentMapping
     /// Gets whether each argument fills the parameter at its own position, so evaluating
     /// the arguments in source order passes them in parameter order.
     /// </summary>
-    public bool IsInParameterOrder => FirstArgumentOutOfOrder < 0;
-
-    /// <summary>
-    /// Gets the index of the first argument that does not fill the parameter at its own
-    /// position, or <c>-1</c> when every argument does.
-    /// </summary>
-    public int FirstArgumentOutOfOrder
+    public bool IsInParameterOrder
     {
         get
         {
             for (var i = 0; i < ParameterForArgument.Length; i++)
             {
                 if (ParameterForArgument[i] != i)
-                    return i;
+                    return false;
             }
 
-            return -1;
+            return true;
         }
     }
 

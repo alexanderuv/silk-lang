@@ -25,10 +25,17 @@ internal static class LoweredTree
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults
-    /// whose type the lowerer rewrites.
+    /// that the lowerer rewrites.
     /// </summary>
+    /// <remarks>
+    /// A call whose arguments are out of parameter order also counts: the lowerer
+    /// rewrites it into one that passes them in parameter order.
+    /// </remarks>
     public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
-        => Nodes(program).Where(node => HighLevelNodeTypes.Contains(node.GetType())).ToList();
+        => Nodes(program).Where(IsHighLevel).ToList();
+
+    private static bool IsHighLevel(BoundNode node)
+        => HighLevelNodeTypes.Contains(node.GetType()) || node is BoundCallExpression { IsInParameterOrder: false };
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in

@@ -467,6 +467,24 @@ A C# caller that omits an `[opt]` argument compiles the value into its own call.
 }
 ```
 
+### 10.11 Named Arguments Out of Parameter Order
+
+IL passes arguments in parameter order, but Silk evaluates them in source order (spec rule 4.17). A call whose named arguments are reordered stores some of them in compiler-generated locals first, as C# and Kotlin do, then passes every value in parameter order:
+
+- An argument stays in place, evaluated where its parameter is passed, when every argument written before it has already run by then. These are the longest run of arguments at the end of the call, ignoring literals, whose parameters are in order.
+- Every other argument is evaluated in source order into a local of its parameter's type, before the call's first in-place argument.
+- A literal has no effect to order, so it always stays in place.
+
+`Pair(second: X(), first: Y())` stores `X()` and passes `Y()` in place:
+
+```
+call int32 X()
+stloc.0               // second
+call int32 Y()        // first
+ldloc.0
+call int32 Pair(int32, int32)
+```
+
 ---
 
 ## 11. Silk Design Decisions

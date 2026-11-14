@@ -107,4 +107,28 @@ public sealed class EmitterTests
             File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
         }
     }
+
+    [Fact]
+    public void Emitter_RejectsACallWithArgumentsOutOfParameterOrder()
+    {
+        var program = BinderTestHelper.AssertNoDiagnostics("""
+            func Pair(first: Int, second: Int): Int = first - second
+            func Main() {
+                Pair(second: 1, first: 2)
+            }
+            """);
+        var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
+
+        try
+        {
+            var exception = Assert.Throws<UnreachableException>(
+                () => new Emitter(program, "test", TargetFramework.Net10).Emit(outputPath));
+            Assert.Equal("A call to 'Pair' with arguments out of parameter order is not expected after lowering.", exception.Message);
+        }
+        finally
+        {
+            File.Delete(outputPath);
+            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
+        }
+    }
 }

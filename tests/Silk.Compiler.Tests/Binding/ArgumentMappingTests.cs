@@ -29,7 +29,6 @@ public sealed class ArgumentMappingTests
 
         Assert.True(mapping.Succeeded);
         Assert.True(mapping.IsInParameterOrder);
-        Assert.Equal(-1, mapping.FirstArgumentOutOfOrder);
         Assert.Equal<int>([0, 1, 2], mapping.ParameterForArgument);
         Assert.Equal<int>([0, 1, 2], mapping.ArgumentForParameter);
     }
@@ -69,7 +68,6 @@ public sealed class ArgumentMappingTests
 
         Assert.True(mapping.Succeeded);
         Assert.False(mapping.IsInParameterOrder);
-        Assert.Equal(1, mapping.FirstArgumentOutOfOrder);
         Assert.Equal<int>([0, 2, 1], mapping.ParameterForArgument);
         Assert.Equal<int>([0, 2, 1], mapping.ArgumentForParameter);
     }

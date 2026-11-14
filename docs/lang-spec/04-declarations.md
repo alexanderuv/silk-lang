@@ -429,11 +429,25 @@ Format(42, suffix: "px", pad: 4)  // "0042px"
 
 func Move(x: Int, y: Int) { }
 
-Move(x: 1, 2)   // OK: 'x' is named in its own position, so '2' fills 'y'
-Move(y: 2, 1)   // ERROR: a positional argument cannot follow a named argument that is not in its own position
+Move(y: 2, x: 1) // OK: named arguments may come in any order
+Move(x: 1, 2)    // OK: 'x' is named in its own position, so '2' fills 'y'
+Move(y: 2, 1)    // ERROR: a positional argument cannot follow a named argument that is not in its own position
 ```
 
-> **Rule 4.17:** A named argument names a parameter of the called function. Positional arguments fill parameters from the left. Named arguments may appear in any order, and a positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Naming a parameter that does not exist is an error.
+Arguments run in the order they are written, not in parameter order:
+
+```silk
+func Tag(text: String): String {
+    Print("eval $text")
+    return text
+}
+
+func Pair(first: String, second: String): String = "$first $second"
+
+Pair(second: Tag("b"), first: Tag("a"))   // prints "eval b", then "eval a"; returns "a b"
+```
+
+> **Rule 4.17:** A named argument names a parameter of the called function; naming a parameter that does not exist is an error. Positional arguments fill parameters from the left, and named arguments may follow in any order. A positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Arguments are evaluated once each, in the order they are written, whatever the order of the parameters they fill; the defaults of omitted parameters are evaluated after them (rule 4.16.3).
 
 ### Overloads
 
