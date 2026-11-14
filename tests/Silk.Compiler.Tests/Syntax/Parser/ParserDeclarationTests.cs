@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -80,7 +81,6 @@ public sealed class ParserDeclarationTests
         Assert.Single(func.Parameters);
         var param = func.Parameters[0];
         Assert.Equal("x", param.Name.Value);
-        Assert.Null(param.Label);
         var type = Assert.IsType<SimpleTypeSyntax>(param.Type);
         Assert.Equal("Int", type.Name.Value);
     }
@@ -97,54 +97,58 @@ public sealed class ParserDeclarationTests
 
     #endregion
 
-    #region T112: Parameter Label Tests
+    #region T112: External Parameter Labels Are Rejected
 
-    [Fact]
-    public void Parse_Function_UnlabeledParameter()
+    /// <summary>
+    /// A parameter is only <c>name: Type</c>. Each source puts a label (an
+    /// identifier or <c>_</c>) before a parameter name; the error is reported on
+    /// the label alone and the parameter is still parsed under its name.
+    /// </summary>
+    [Theory]
+    // Function parameters
+    [InlineData("func Send(to recipient: String) { }", "to")]
+    [InlineData("func Greet(_ name: String) { }", "_")]
+    [InlineData("func F(a: Int, with value: Int) { }", "with")]
+    [InlineData("func F(vararg _ values: Int) { }", "_")]
+    // init parameters
+    [InlineData("class C { init(from source: Int) { } }", "from")]
+    [InlineData("class C { init(_ value: Int) { } }", "_")]
+    // struct primary constructor parameters
+    [InlineData("struct P(at x: Int)", "at")]
+    [InlineData("struct P(let _ x: Int)", "_")]
+    // class primary constructor parameters
+    [InlineData("class P(var named x: Int)", "named")]
+    [InlineData("class P(_ x: Int)", "_")]
+    // subscript parameters
+    [InlineData("class C { subscript(at index: Int): Int { get = index } }", "at")]
+    [InlineData("class C { subscript(_ index: Int): Int { get = index } }", "_")]
+    public void Parse_ExternalParameterLabel_ReportsErrorOnLabel(string source, string label)
     {
-        var func = ParseFunction("func Greet(_ name: String) { }");
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        parser.Parse();
 
-        Assert.Single(func.Parameters);
-        var param = func.Parameters[0];
-        Assert.True(param.HasLabel);
-        Assert.True(param.IsUnlabeled);
-        Assert.Equal("_", Assert.NotNull(param.Label).Value);
-        Assert.Equal("name", param.Name.Value);
+        var diagnostic = Assert.Single(parser.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExternalParameterLabel, diagnostic.Descriptor);
+        Assert.Equal(
+            "External parameter labels are not supported; arguments are named by the parameter name",
+            diagnostic.Message);
+        var labelStart = source.IndexOf($"{label} ", source.IndexOf('(', StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(new TextSpan(labelStart, label.Length), diagnostic.Span);
     }
 
     [Fact]
-    public void Parse_Function_LabeledParameter()
+    public void Parse_ExternalParameterLabel_KeepsParameterUnderItsName()
     {
-        var func = ParseFunction("func MoveTo(x to: Int, y from: Int) { }");
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("func Send(to recipient: String = \"x\") { }"));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var unit = parser.Parse();
 
-        Assert.Equal(2, func.Parameters.Count);
-
-        var param1 = func.Parameters[0];
-        Assert.True(param1.HasLabel);
-        Assert.Equal("x", Assert.NotNull(param1.Label).Value);
-        Assert.Equal("to", param1.Name.Value);
-
-        var param2 = func.Parameters[1];
-        Assert.True(param2.HasLabel);
-        Assert.Equal("y", Assert.NotNull(param2.Label).Value);
-        Assert.Equal("from", param2.Name.Value);
-    }
-
-    [Fact]
-    public void Parse_Function_MixedLabeledParameters()
-    {
-        var func = ParseFunction("func Format(_ format: String, with value: Int) { }");
-
-        Assert.Equal(2, func.Parameters.Count);
-
-        var param1 = func.Parameters[0];
-        Assert.True(param1.IsUnlabeled);
-        Assert.Equal("format", param1.Name.Value);
-
-        var param2 = func.Parameters[1];
-        Assert.True(param2.HasLabel);
-        Assert.Equal("with", Assert.NotNull(param2.Label).Value);
-        Assert.Equal("value", param2.Name.Value);
+        var func = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var param = Assert.Single(func.Parameters);
+        Assert.Equal("recipient", param.Name.Value);
+        Assert.Equal("String", Assert.IsType<SimpleTypeSyntax>(param.Type).Name.Value);
+        Assert.NotNull(param.DefaultValue);
     }
 
     #endregion

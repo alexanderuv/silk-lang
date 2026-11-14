@@ -13,12 +13,8 @@ func Add(a: Int, b: Int): Int {
 // Expression body
 func Square(x: Int): Int = x * x
 
-// Parameter labels
-func Greet(_ name: String) {
-    print("Hello, $name!")
-}
-
-func Move(from source: Point, to destination: Point) {
+// Several parameters
+func Move(source: Point, destination: Point) {
     // ...
 }
 

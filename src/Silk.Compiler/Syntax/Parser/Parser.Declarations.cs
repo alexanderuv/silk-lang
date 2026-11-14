@@ -254,31 +254,8 @@ internal sealed partial class Parser
             paramModifiers = modBuilder.ToImmutable();
         }
 
-        // Check for label (either _ or identifier followed by identifier)
-        Token? label = null;
-        Token name;
-
-        if (Check(TokenKind.Identifier))
-        {
-            var first = Advance();
-
-            // If next token is also an identifier, first was the label
-            if (Check(TokenKind.Identifier))
-            {
-                label = first;
-                name = Advance();
-            }
-            // If next is : or ), first is the name (no label)
-            else
-            {
-                name = first;
-            }
-        }
-        else
-        {
-            // Handle missing identifier
-            name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
-        }
+        SkipExternalParameterLabel();
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         var colon = ExpectAfter(TokenKind.Colon, "parameter name");
 
@@ -305,7 +282,20 @@ internal sealed partial class Parser
             defaultValue = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new Parameter(paramModifiers, label, name, colon, type, equalsToken, defaultValue);
+        return new Parameter(paramModifiers, name, colon, type, equalsToken, defaultValue);
+    }
+
+    /// <summary>
+    /// Reports and skips an external label (an identifier or <c>_</c> before
+    /// <c>name:</c>), so the parameter still parses under its name.
+    /// </summary>
+    private void SkipExternalParameterLabel()
+    {
+        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Colon)
+        {
+            ReportError(DiagnosticDescriptors.Parser.ExternalParameterLabel);
+            Advance();
+        }
     }
 
     private bool IsAtParameterModifier() =>

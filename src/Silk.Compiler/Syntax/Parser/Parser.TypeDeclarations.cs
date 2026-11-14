@@ -333,6 +333,7 @@ internal sealed partial class Parser
         if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword)
             letOrVar = Advance();
 
+        SkipExternalParameterLabel();
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
         var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseFullTypeSyntax();

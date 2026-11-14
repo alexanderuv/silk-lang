@@ -89,9 +89,7 @@ primaryConstructor = "(" [ structParameters ] ")" ;
 
 structParameters = structParameter { "," structParameter } ;
 
-structParameter = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ] ;
-
-parameterLabel = IDENTIFIER | "_" ;
+structParameter = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
 
 interfaceTypes = qualifiedType { "," qualifiedType } ;
 
@@ -120,7 +118,7 @@ primaryConstructor = "(" [ classParameters ] ")" ;
 
 classParameters = classParameter { "," classParameter } ;
 
-classParameter = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ] ;
+classParameter = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
 
 delegationSpecifiers = delegationSpecifier { "," delegationSpecifier } ;
 
@@ -218,7 +216,7 @@ functionDeclaration = modifiers "func"
 
 parameters = parameter { "," parameter } ;
 
-parameter = [ modifiers ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ] ;
+parameter = [ modifiers ] IDENTIFIER ":" type [ "=" expression ] ;
 
 functionBody = block | "=" expression ;
 

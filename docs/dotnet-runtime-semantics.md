@@ -565,7 +565,7 @@ func Increment(counter: ref Counter) {
 }
 ```
 
-The call-site syntax is open: spec 4.7 writes `Increment(ref: x)`, and V18's done-when program writes `Bump(&n)`. V18 decides.
+The call-site syntax is open: spec 4.7 passes the argument unmarked (`Increment(x)`), and V18's done-when program writes `Bump(&n)`. V18 decides.
 
 ### 11.7 Indexers Return References
 
