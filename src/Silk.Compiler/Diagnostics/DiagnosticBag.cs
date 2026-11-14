@@ -51,27 +51,6 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
-    /// Removes the diagnostics reported after the first <paramref name="count"/>, so a
-    /// speculative parse can be undone.
-    /// </summary>
-    internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);
-
-    /// <summary>
-    /// Gets whether every diagnostic reported after the first <paramref name="count"/>
-    /// is of kind <paramref name="descriptor"/> (true when there are none).
-    /// </summary>
-    internal bool OnlySince(int count, DiagnosticDescriptor descriptor)
-    {
-        for (var i = count; i < _diagnostics.Count; i++)
-        {
-            if (_diagnostics[i].Descriptor != descriptor)
-                return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>
     /// Adds all diagnostics from another bag.
     /// </summary>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);

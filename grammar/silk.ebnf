@@ -480,6 +480,7 @@ simpleType
     = IDENTIFIER [ typeArguments ]
     ;
 
+(* The "?" touches its type, with no whitespace or comment before it: Int?. *)
 nullableType
     = typeReference "?"
     ;
@@ -569,10 +570,10 @@ expression
 (* Precedence 2: Ternary conditional. Right-associative:
    a ? b : c ? d : e groups as a ? b : (c ? d : e). "?.", "?:" and "?[" are
    single tokens, formed by maximal munch, so the ternary's "?" is a lone "?"
-   token: a?b:c is a ternary, a?:b is Elvis. A "?" after a type, including the
-   type of "as", "as?" and "is", is always the nullableType marker, so a ternary
-   on such an expression needs parentheses: (x as Int) ? a : b. The ternary may
-   break its line before or after "?" and ":". *)
+   token: a?b:c is a ternary, a?:b is Elvis. The nullableType "?" touches its
+   type, so after the type of "as", "as?" or "is" a "?" with whitespace before it
+   starts a ternary: x as Int? casts to Int?, x as Int ? a : b is a ternary
+   (rule 5.9.7). The ternary may break its line before or after "?" and ":". *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;

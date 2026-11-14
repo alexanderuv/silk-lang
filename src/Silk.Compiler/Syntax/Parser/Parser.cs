@@ -18,12 +18,6 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private readonly List<Token> _tokens = [];
     private readonly DiagnosticBag _diagnostics = new();
     private int _position;
-
-    /// <summary>
-    /// Results of <see cref="QuestionStartsTernaryBranches"/>, by token position and
-    /// expression context.
-    /// </summary>
-    private readonly Dictionary<(int Position, int BracketDepth, bool IsCondition, int OpenTernaryFirstBranches), bool> _ternaryBranchSpeculations = [];
     private bool _tokensInitialized;
 
     /// <summary>

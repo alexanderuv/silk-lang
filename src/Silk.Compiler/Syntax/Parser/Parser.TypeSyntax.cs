@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -24,8 +23,8 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, dot, right);
         }
 
-        // Handle nullable types (T?)
-        if (Check(TokenKind.Question))
+        // Handle nullable types (T?): the '?' is written against the type.
+        if (Check(TokenKind.Question) && IsAttachedToPrevious())
         {
             var questionToken = Advance();
             type = new NullableTypeSyntax(type, questionToken);
@@ -123,114 +122,17 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the type operand of <c>is</c> or <c>as</c>. A <c>?</c> after the type
-    /// always makes it nullable (<c>x as Int?</c>), so a ternary on the result needs
-    /// parentheses: <c>(x as Int) ? a : b</c>. When the text after the <c>?</c> cannot be
-    /// read with a nullable type but reads as ternary branches (<c>x as Int ? a : b</c>),
-    /// that is reported once and the <c>?</c> is left to start the ternary, so parsing
-    /// recovers. See <see cref="QuestionCannotBeNullableMarker"/>.
+    /// Parses the type operand of <c>is</c> or <c>as</c>. As in any type, a <c>?</c>
+    /// written against the type makes it nullable (<c>x as Int?</c>); a <c>?</c> with
+    /// whitespace before it is left to start a ternary (<c>x as Int ? a : b</c>).
     /// </summary>
-    /// <param name="operatorText">The operator, for the diagnostic: <c>as</c>, <c>as?</c>, <c>is</c> or <c>!is</c>.</param>
-    /// <param name="ctx">The context of the enclosing expression.</param>
-    private TypeSyntax ParseOperandType(string operatorText, in ExpressionContext ctx)
+    private TypeSyntax ParseOperandType()
     {
         var type = ParseTypeSyntax();
-        if (!Check(TokenKind.Question))
-            return type;
+        if (Check(TokenKind.Question) && IsAttachedToPrevious())
+            type = new NullableTypeSyntax(type, Advance());
 
-        if (QuestionCannotBeNullableMarker(ctx))
-        {
-            ReportError(DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary, operatorText);
-            return type;
-        }
-
-        return new NullableTypeSyntax(type, Advance());
-    }
-
-    /// <summary>
-    /// True if the <c>?</c> at the current position, after the type of <c>is</c> or
-    /// <c>as</c>, cannot be the nullable marker of a valid program and starts ternary
-    /// branches instead:
-    /// <list type="bullet">
-    ///   <item>The next token, on the same line, starts an expression but cannot continue
-    ///   one (<c>x is Int ? 1 : 2</c>): a nullable type followed by it is never valid.</item>
-    ///   <item>The next token could also continue the nullable-typed expression or starts
-    ///   the next line (<c>x is Int ? -1 : 2</c>): the text is parsed speculatively as
-    ///   <c>? whenTrue : whenFalse</c>, followed by a <c>:</c> and second branch for each
-    ///   enclosing ternary whose first branch the operand is in, and reported if that
-    ///   parses with no errors other than nested hints. The nullable reading closes the
-    ///   enclosing first branches with the same <c>:</c> tokens, so it would leave one
-    ///   <c>:</c> that belongs to no construct: <c>c ? x as Int? - 1 : 0</c> keeps the
-    ///   marker, while <c>c ? x is Int ? -1 : 2 : 3</c> is reported.</item>
-    /// </list>
-    /// A <c>{</c> that opens the body of an <c>if</c>, <c>while</c>, <c>for</c> or
-    /// <c>when</c>, a <c>-&gt;</c> (a <c>when</c> entry) or an assignment operator after
-    /// the <c>?</c>, or a token that cannot start an expression, keeps the nullable marker.
-    /// </summary>
-    private bool QuestionCannotBeNullableMarker(in ExpressionContext ctx)
-    {
-        var next = Peek(1);
-        if (!CanStartExpression(next.Kind)
-            || next.Kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed
-            || next.Kind == TokenKind.Minus && Peek(2).Kind == TokenKind.GreaterThan)
-        {
-            return false;
-        }
-
-        _position++;
-        var isAssignment = IsAssignmentOperator();
-        var cannotContinue = !IsAtStartOfLine() && GetInfixPrecedence(ctx) == 0;
-        _position--;
-
-        if (isAssignment)
-            return false;
-
-        if (cannotContinue)
-            return true;
-
-        return QuestionStartsTernaryBranches(ctx);
-    }
-
-    /// <summary>
-    /// True if the <c>?</c> at the current position, with what follows it, parses as a
-    /// complete ternary (<c>? whenTrue : whenFalse</c>), followed by a <c>:</c> and a
-    /// second branch for each of <see cref="ExpressionContext.OpenTernaryFirstBranches"/>,
-    /// with no errors other than nested
-    /// <see cref="DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary"/> hints. The
-    /// parse is undone either way, and its result is remembered for the position and
-    /// context, so a nested operand is not speculated on again by each enclosing one.
-    /// </summary>
-    private bool QuestionStartsTernaryBranches(in ExpressionContext ctx)
-    {
-        var key = (_position, ctx.BracketDepth, ctx.IsConditionPosition, ctx.OpenTernaryFirstBranches);
-        if (_ternaryBranchSpeculations.TryGetValue(key, out var known))
-            return known;
-
-        var position = _position;
-        var diagnosticCount = _diagnostics.Count;
-
-        var placeholder = new ErrorExpression(new TextSpan(Current.Span.Start, 0), "", []);
-        ParseTernaryExpression(placeholder, ctx);
-        var enclosing = ctx;
-        while (enclosing.IsTernaryFirstBranch)
-        {
-            enclosing = enclosing.LeavingTernaryFirstBranch();
-            if (!Check(TokenKind.Colon))
-            {
-                ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
-                break;
-            }
-
-            var colonToken = Advance();
-            ParseTernaryBranch(colonToken, (int)Precedence.Ternary - 1, enclosing);
-        }
-
-        var parsed = _diagnostics.OnlySince(diagnosticCount, DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary);
-
-        _position = position;
-        _diagnostics.Truncate(diagnosticCount);
-        _ternaryBranchSpeculations[key] = parsed;
-        return parsed;
+        return type;
     }
 
     private TypeSyntax ParseTypeSyntax()

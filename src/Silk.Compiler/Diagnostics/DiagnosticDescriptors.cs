@@ -194,17 +194,6 @@ internal static class DiagnosticDescriptors
             title: "Expected ternary branch",
             messageFormat: "Expected an expression after '{0}' in a ternary",
             severity: DiagnosticSeverity.Error);
-
-        /// <summary>
-        /// A <c>?</c> after the type of <c>is</c> or <c>as</c> is followed by ternary
-        /// branches; the <c>?</c> makes the type nullable, so the ternary needs
-        /// parentheses. Argument: the operator (<c>as</c>, <c>as?</c>, <c>is</c>, <c>!is</c>).
-        /// </summary>
-        public static readonly DiagnosticDescriptor NullableMarkerBeforeTernary = new(
-            id: "SILK1018",
-            title: "Ternary on an 'is' or 'as' result needs parentheses",
-            messageFormat: "A '?' after the type in '{0}' makes the type nullable; to use the '{0}' expression as a ternary condition, put it in parentheses",
-            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

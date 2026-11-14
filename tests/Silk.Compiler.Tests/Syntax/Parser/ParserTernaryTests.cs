@@ -264,13 +264,47 @@ public sealed class ParserTernaryTests
     }
 
     [Theory]
+    // The nullable '?' is written against its type.
     [InlineData("x as Int?")]
-    [InlineData("x as Int ?")]
+    [InlineData("x as? Int?")]
     public void Cast_ToANullableType_TakesTheQuestion(string source)
     {
         var cast = Assert.IsType<AsExpression>(Parse(source));
 
         Assert.IsType<NullableTypeSyntax>(cast.Type);
+    }
+
+    [Theory]
+    // A '?' with whitespace before it, after the type of 'as', 'as?' or 'is', starts a
+    // ternary on the whole expression; no parentheses are needed.
+    [InlineData("x as Int ? a : b")]
+    [InlineData("x as? Int ? a : b")]
+    [InlineData("x is Int ? a : b")]
+    [InlineData("x !is Int ? a : b")]
+    [InlineData("x is Int ?a : b")]
+    [InlineData("x is Int\n    ? a : b")]
+    public void SpacedQuestion_AfterAnOperandType_StartsATernary(string source)
+    {
+        var ternary = Assert.IsType<TernaryExpression>(Parse(source));
+
+        var type = ternary.Condition switch
+        {
+            AsExpression cast => cast.Type,
+            IsExpression check => check.Type,
+            var other => throw new Xunit.Sdk.XunitException($"Unexpected condition {other}"),
+        };
+        Assert.IsType<SimpleTypeSyntax>(type);
+        Assert.Equal("a", Name(ternary.WhenTrue));
+        Assert.Equal("b", Name(ternary.WhenFalse));
+    }
+
+    [Fact]
+    public void TypeCheck_WithASpacedQuestion_IsATernaryWithANegativeBranch()
+    {
+        var ternary = Assert.IsType<TernaryExpression>(Parse("x is Int ? -1 : 2"));
+
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<IsExpression>(ternary.Condition).Type);
+        Assert.IsType<UnaryExpression>(ternary.WhenTrue);
     }
 
     [Fact]
@@ -348,90 +382,35 @@ public sealed class ParserTernaryTests
     }
 
     [Theory]
-    // A '?' after the type of 'is' or 'as' makes it nullable, so ternary branches after
-    // it are reported once, suggesting parentheses, and parsed as the ternary.
-    [InlineData("func F() = x as Int ? a : b", "as", 20)]
-    [InlineData("func F() = x as? Int ? a : b", "as?", 21)]
-    [InlineData("func F() = x is Int ? a : b", "is", 20)]
-    [InlineData("func F() = x !is Int ? a : b", "!is", 21)]
-    [InlineData("func F() = x as Int? a : b", "as", 19)]
-    [InlineData("func F() = x is Int ? -a : b", "is", 20)]
-    [InlineData("func F() = x is Int ? (a) : b", "is", 20)]
-    [InlineData("func F() = x is Int ? !a : b", "is", 20)]
-    [InlineData("func F() = x is Int ? +a : b", "is", 20)]
-    [InlineData("func F() = x is Int ? { a } : { b }", "is", 20)]
-    [InlineData("func F() = x is Int ? a\n    : b", "is", 20)]
-    [InlineData("func F() = x is Int ?\n    a : b", "is", 20)]
-    [InlineData("func F() = x is Int\n    ? a : b", "is", 24)]
-    [InlineData("func F(x: Int, c: Bool): Int = x is Int ? c ? a : 2 : b", "is", 40)]
-    [InlineData("func F(x: Int, c: Bool): String = x is Int ? \"${c ? a : 2}\" : b", "is", 43)]
-    [InlineData("func F(x: Int): Int = x is Int ? try { a } catch e: Exception { 0 } : b", "is", 31)]
-    public void TernaryBranches_AfterAnOperandType_SuggestParentheses(string source, string operatorText, int start)
-    {
-        var (unit, diagnostics) = ParseUnit(source);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1018", diagnostic.Descriptor.Id);
-        Assert.Equal(
-            $"A '?' after the type in '{operatorText}' makes the type nullable; to use the '{operatorText}' expression as a ternary condition, put it in parentheses",
-            diagnostic.Message);
-        Assert.Equal(new TextSpan(start, 1), diagnostic.Span);
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
-        Assert.Contains(Descendants(ternary.WhenTrue), node => node is IdentifierExpression { Name: "a" });
-        Assert.Contains(Descendants(ternary.WhenFalse), node => node is IdentifierExpression { Name: "b" });
-    }
-
-    [Theory]
-    // Each '?' of a chain or nesting of unparenthesized is/as conditions is reported
-    // once, with nothing else.
-    [InlineData("func F() = o is Int ? 1 : o is Int ? 2 : 3", 2)]
-    [InlineData("func F() = o is Int ? o is Int ? 1 : 2 : 3", 2)]
-    [InlineData("func F() = c ? x is Int ? 1 : 2 : 3", 1)]
-    [InlineData("func F() = o is Int ? -1 : o is Int ? -2 : 3", 2)]
-    [InlineData("func F() = c ? x is Int ? -1 : 2 : 3", 1)]
-    [InlineData("func F() = c ? x is Int ? (1) : 2 : 3", 1)]
-    [InlineData("func F() = c ? x is Int\n    ? -1 : 2 : 3", 1)]
-    [InlineData("func F() = a ? b ? x is Int ? -1 : 2 : 3 : 4", 1)]
-    public void TernaryChains_OnOperandTypes_ReportEachQuestionOnce(string source, int count)
+    // Chains and nestings of is/as conditions with a spaced '?' parse cleanly.
+    [InlineData("func F() = o is Int ? 1 : o is Int ? 2 : 3")]
+    [InlineData("func F() = o is Int ? o is Int ? 1 : 2 : 3")]
+    [InlineData("func F() = c ? x is Int ? 1 : 2 : 3")]
+    [InlineData("func F() = o is Int ? -1 : o is Int ? -2 : 3")]
+    [InlineData("func F() = c ? x is Int\n    ? -1 : 2 : 3")]
+    [InlineData("func F() = x is Int ? { a } : { b }")]
+    [InlineData("func F(x: Int): Int = x is Int ? try { a } catch e: Exception { 0 } : b")]
+    public void TernaryChains_OnOperandTypes_ParseCleanly(string source)
     {
         var (_, diagnostics) = ParseUnit(source);
 
-        Assert.Equal(count, diagnostics.Count);
-        Assert.All(diagnostics, d => Assert.Equal("SILK1018", d.Descriptor.Id));
+        Assert.Empty(diagnostics);
     }
 
-    [Theory]
-    // Deep nesting stays fast: nullable operands in first branches, and a long chain of
-    // speculated hints, where each operand's speculation is remembered.
-    [InlineData("c ? x is Int? : ", "false", 0)]
-    [InlineData("o is Int ? -1 : ", "0", 200)]
-    public void DeeplyNestedOperandTypes_ParseQuickly(string level, string last, int hints)
+    [Fact]
+    public void AttachedQuestion_BeforeTernaryBranches_GetsTheOrdinaryParseError()
     {
-        const int depth = 200;
-        var source = "func F() = " + string.Concat(Enumerable.Repeat(level, depth)) + last;
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        // 'x as Int? a : b': the '?' against 'Int' makes it nullable, so 'a' cannot follow.
+        var (_, diagnostics) = ParseUnit("func F() = x as Int? a : b");
 
-        var (_, diagnostics) = ParseUnit(source);
-
-        Assert.Equal(hints, diagnostics.Count);
-        Assert.All(diagnostics, d => Assert.Equal("SILK1018", d.Descriptor.Id));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"Parsing took {stopwatch.Elapsed}.");
+        var first = diagnostics.First();
+        Assert.Equal("SILK1002", first.Descriptor.Id);
+        Assert.Equal("Unexpected token 'Identifier'", first.Message);
+        Assert.Equal(new TextSpan(21, 1), first.Span);
     }
 
     [Theory]
-    // A broken ternary on an is/as result gets the hint, then the ternary's own error.
-    [InlineData("func F() = c ? o is Int ? 1 : 2", "SILK1012")]
-    [InlineData("func F() = o as Int ? 1 2", "SILK1012")]
-    public void BrokenTernary_OnAnOperandType_GetsTheHintThenItsOwnError(string source, string secondId)
-    {
-        var (_, diagnostics) = ParseUnit(source);
-
-        Assert.Equal(["SILK1018", secondId], diagnostics.Select(d => d.Descriptor.Id));
-    }
-
-    [Theory]
-    // A nullable type operand followed by what may validly come next is not reported.
+    // A nullable type operand followed by what may validly come next parses cleanly.
     [InlineData("func F() {\n    let y = x as Int?\n    G()\n    let z: Int = 1\n}")]
     [InlineData("func F() {\n    let y = x as Int?\n    let z: Int = 1\n}")]
     [InlineData("func F() {\n    let y = x is Int?\n    for i: Int in 1...2 { }\n}")]
@@ -454,13 +433,12 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = x as Int? !is Int")]
     [InlineData("func F() = x as Int?!!")]
     [InlineData("func F() = F(a: x as Int?, b: 1)")]
-    [InlineData("func F() { when (x) { is Int? -> 1\n else -> 2 } }")]
     [InlineData("func F() { if x is Int? { G() } }")]
-    public void NullableOperandType_FollowedByValidCode_IsNotReported(string source)
+    public void NullableOperandType_FollowedByValidCode_ParsesCleanly(string source)
     {
         var (_, diagnostics) = ParseUnit(source);
 
-        Assert.DoesNotContain(diagnostics, d => d.Descriptor.Id == "SILK1018");
+        Assert.Empty(diagnostics);
     }
 
     [Fact]

@@ -157,7 +157,7 @@ internal sealed partial class Parser
         // Check for labeled statement first: identifier @ for/while/do
         if (kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At)
         {
-            return ParseLabeledStatement(ctx);
+            return ParseLabeledStatement();
         }
 
         // A token added here must also be added to CanStartExpression.
@@ -182,12 +182,12 @@ internal sealed partial class Parser
             TokenKind.ReturnKeyword => ParseReturnExpression(ctx),
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
-            TokenKind.ThrowKeyword => ParseThrowExpression(ctx),
+            TokenKind.ThrowKeyword => ParseThrowExpression(),
 
             // Loop expressions
             TokenKind.ForKeyword => ParseForStatement(null, null),
             TokenKind.WhileKeyword => ParseWhileStatement(null, null),
-            TokenKind.DoKeyword => ParseDoWhileStatement(null, null, ctx),
+            TokenKind.DoKeyword => ParseDoWhileStatement(null, null),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
@@ -310,7 +310,7 @@ internal sealed partial class Parser
 
         // Negated type-check / containment
         if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
-            return ParseIsExpression(left, negated: true, ctx);
+            return ParseIsExpression(left, negated: true);
         if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
             return ParseInExpression(left, negated: true, ctx);
 
@@ -328,8 +328,8 @@ internal sealed partial class Parser
         return kind switch
         {
             TokenKind.Dot or TokenKind.QuestionDot => ParseMemberAccess(left, ctx),
-            TokenKind.IsKeyword => ParseIsExpression(left, negated: false, ctx),
-            TokenKind.AsKeyword => ParseAsExpression(left, ctx),
+            TokenKind.IsKeyword => ParseIsExpression(left, negated: false),
+            TokenKind.AsKeyword => ParseAsExpression(left),
             TokenKind.InKeyword => ParseInExpression(left, negated: false, ctx),
             TokenKind.OpenParen => ParseCallExpression(left, ctx),
             TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => ParseIndexExpression(left, ctx),
@@ -364,7 +364,7 @@ internal sealed partial class Parser
     {
         var questionToken = Advance(); // ?
         var firstBranchMissing = !CanStartExpression(Current.Kind);
-        var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx.InTernaryFirstBranch());
+        var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
 
         if (!Check(TokenKind.Colon))
         {
@@ -529,25 +529,26 @@ internal sealed partial class Parser
         return new RangeExpression(start, tokens, !inclusive, end);
     }
 
-    private Expression ParseIsExpression(Expression expression, bool negated, in ExpressionContext ctx)
+    private Expression ParseIsExpression(Expression expression, bool negated)
     {
         Token? bangToken = null;
         if (negated)
             bangToken = Advance(); // !
 
         var isKeyword = Advance(); // is
-        var type = ParseOperandType(negated ? "!is" : "is", ctx);
+        var type = ParseOperandType();
         return new IsExpression(expression, bangToken, isKeyword, type);
     }
 
-    private Expression ParseAsExpression(Expression expression, in ExpressionContext ctx)
+    private Expression ParseAsExpression(Expression expression)
     {
         var asKeyword = Advance(); // as
+        // 'as?' is written with the '?' against 'as'.
         Token? questionToken = null;
-        if (Check(TokenKind.Question))
+        if (Check(TokenKind.Question) && IsAttachedToPrevious())
             questionToken = Advance(); // ?
 
-        var type = ParseOperandType(questionToken is null ? "as" : "as?", ctx);
+        var type = ParseOperandType();
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 

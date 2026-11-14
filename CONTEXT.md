@@ -21,16 +21,12 @@ The expression-position state in effect while parsing the controlling expression
 _Avoid_: header expression, control-flow header
 
 **Bracket depth**:
-The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`, which also leaves any **ternary first branch**. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
+The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
 _Avoid_: paren count, nesting level
-
-**Ternary first branch**:
-The expression-position state in effect while parsing the branch between a ternary's `?` and `:`, where a `:` may close the branch. Counted by `ExpressionContext.OpenTernaryFirstBranches`: `InTernaryFirstBranch()` enters one, `LeavingTernaryFirstBranch()` leaves one, `ToTopLevel()` keeps the count for the operand of `return` or `throw` and the condition of `do … while`, and `EnteringBrackets()` clears it. Consulted when a `?` after the type of `is` or `as` could be read either as the nullable marker or as the start of a ternary: each open first branch is closed by one of the `:` tokens that follow, so the ternary reading must close them all and still parse.
-_Avoid_: true branch flag, then-branch mode
 
 ## Relationships
 
-- The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()` / `InTernaryFirstBranch()` / `LeavingTernaryFirstBranch()` / `ToTopLevel()`, each of which returns a new value; the original is never modified.
+- The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()`, both of which return a new value; the original is never modified.
 - **Soft terminator** suppression and **trailing-lambda** suppression are two instances of the same shape: a top-level expression-position rule lifted by entering **brackets**.
 - **Condition position** alone never suppresses **soft terminators**; only **bracket depth** does. Conversely, **bracket depth** alone never suppresses **trailing lambdas**; **condition position** plus zero **bracket depth** does.
 

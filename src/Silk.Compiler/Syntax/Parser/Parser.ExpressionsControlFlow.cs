@@ -209,7 +209,7 @@ internal sealed partial class Parser
                 or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
                 or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
         {
-            value = ParseExpressionCore((int)Precedence.None, ctx.ToTopLevel());
+            value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
         return new ReturnExpression(returnKeyword, atToken, label, value);
@@ -249,10 +249,10 @@ internal sealed partial class Parser
         return new ContinueExpression(continueKeyword, atToken, label);
     }
 
-    private ThrowExpression ParseThrowExpression(in ExpressionContext ctx)
+    private ThrowExpression ParseThrowExpression()
     {
         var throwKeyword = Advance(); // throw
-        var expression = ParseExpressionCore((int)Precedence.None, ctx.ToTopLevel());
+        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return new ThrowExpression(throwKeyword, expression);
     }
 
