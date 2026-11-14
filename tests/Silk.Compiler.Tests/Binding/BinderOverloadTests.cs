@@ -175,13 +175,60 @@ public sealed class BinderOverloadTests
         Assert.Single(call.Arguments);
     }
 
+    // ---- Tie-break by defaults ----
+
     [Fact]
-    public void Call_FittingTwoOverloadsOnlyThroughADefault_IsAmbiguous()
+    public void Call_TiedWithAnOverloadThatFillsADefault_SelectsTheOverloadWithoutDefaults()
     {
-        // Preferring the overload that fills no parameter from a default is #105.
-        var (program, _) = Bind("""
+        var program = AssertNoDiagnostics("""
+            func Show(value: Int, times: Int = 2) { }
+            func Show(value: Int) { }
+            func Main() {
+                Show(1)
+                Show(value: 1)
+            }
+            """);
+
+        Assert.Single(CallInMain(program, 0).Function.Parameters);
+        Assert.Single(CallInMain(program, 1).Function.Parameters);
+    }
+
+    [Fact]
+    public void Call_PassingTheDefaultedArgument_SelectsTheOverloadThatDeclaresIt()
+    {
+        var program = AssertNoDiagnostics("""
             func Show(value: Int) { }
             func Show(value: Int, times: Int = 2) { }
+            func Main() {
+                Show(1, 3)
+            }
+            """);
+
+        Assert.Equal(2, CallInMain(program).Function.Parameters.Count);
+    }
+
+    [Fact]
+    public void Call_MoreSpecificOverloadThatFillsADefault_BeatsALessSpecificOneWithout()
+    {
+        // Specificity decides first; the default tie-break applies only to a tie.
+        var program = AssertNoDiagnostics("""
+            func Show(value: Long) { }
+            func Show(value: Int, times: Int = 2) { }
+            func Main() {
+                let n: Int = 1
+                Show(n)
+            }
+            """);
+
+        Assert.Equal("Int", CallInMain(program, 1).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_TiedBetweenOverloadsThatBothFillADefault_IsAmbiguous()
+    {
+        var (program, source) = Bind("""
+            func Show(value: Int, times: Int = 2) { }
+            func Show(value: Int, label: String = "") { }
             func Main() {
                 Show(1)
             }
@@ -189,7 +236,48 @@ public sealed class BinderOverloadTests
 
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
-        Assert.Equal(2, diagnostic.Notes.Length);
+        Assert.Equal("The call to 'Show' is ambiguous between 2 overloads", diagnostic.Message);
+        Assert.Equal(
+            [("Candidate: Show(value: Int, times: Int)", (1, 6)), ("Candidate: Show(value: Int, label: String)", (2, 6))],
+            diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
+    }
+
+    [Fact]
+    public void Call_TiedBetweenSeveralOverloadsWithoutDefaults_IsAmbiguousBetweenOnlyThose()
+    {
+        var (program, source) = Bind("""
+            func Add(a: Int, b: Long, c: Int = 0) { }
+            func Add(a: Int, b: Long) { }
+            func Add(a: Long, b: Int) { }
+            func Main() {
+                let n: Int = 1
+                Add(n, n)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+        Assert.Equal("The call to 'Add' is ambiguous between 2 overloads", diagnostic.Message);
+        Assert.Equal(
+            [("Candidate: Add(a: Int, b: Long)", (2, 6)), ("Candidate: Add(a: Long, b: Int)", (3, 6))],
+            diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
+    }
+
+    [Fact]
+    public void Call_TiedOnAnErroneousParameterType_IsNotBrokenByDefaults()
+    {
+        // Fixing either undefined type could make the overload that fills a default the right one.
+        var (program, source) = Bind("""
+            func Pick(value: Foo): Int = 1
+            func Pick(value: Bar, n: Int = 0): String = "x"
+            func Main() {
+                let s: String = Pick(1)
+            }
+            """);
+
+        Assert.Equal(
+            [("The type 'Foo' could not be found", (1, 18)), ("The type 'Bar' could not be found", (2, 18))],
+            program.Diagnostics.Select(d => (d.Message, LineAndColumn(source, d.Span))));
     }
 
     [Fact]

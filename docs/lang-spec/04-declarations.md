@@ -487,11 +487,12 @@ func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(
 
 #### Overload Resolution
 
-A call to an overloaded name chooses one overload in three steps:
+A call to an overloaded name chooses one overload in four steps:
 
 1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, it leaves out only parameters that have a default, and every named argument names one of the overload's parameters.
 2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly (Rule 3.8): its own type, or a type it widens to. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), an `if` fits when each of its branches does (Rule 5.9.2), and an expression of type `Unit` fits only a parameter of type `Unit`.
 3. **Most specific.** An argument matches a parameter exactly when its own type is the parameter's type. The own type of an unsuffixed integer literal is `Int` or `Long` (Rule 5.1), so a literal that adapts to another type does not match it exactly. One overload is more specific than another when, parameter by parameter, an argument that matches the other's parameter type exactly also matches its own, and at least one argument matches its own exactly but not the other's. An exact match beats a widening. The call chooses the overload that is more specific than every other one left.
+4. **Fewest defaults.** When several overloads are left that none is more specific than, those that fill no parameter from a default win. The call chooses the only one of them, or, when several fill no parameter from a default or all of them fill one, it is ambiguous.
 
 ```silk
 func Describe(value: Int): String = "Int $value"
@@ -506,11 +507,18 @@ func Add(a: Long, b: Int): Long = a + b
 let n: Int = 1
 Add(n, n)        // ERROR: ambiguous; each overload matches one argument exactly and widens the other
 Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
+
+func Pad(width: Int): String = "$width"
+func Pad(width: Int, fill: Int = 0): String = "$width $fill"
+func Pad(width: Int, label: String = ""): String = "$width $label"
+
+Pad(3)           // Pad(width: Int): the others fill a parameter from a default
+Pad(3, 4)        // Pad(width: Int, fill: Int)
 ```
 
-> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter.
+> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter, and last in favor of the overloads that fill no parameter from a default.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit, none is more specific than all the others, and the tie is not broken by defaults, the call is ambiguous, an error that lists the tied overloads: those that fill no parameter from a default when there are any, otherwise every overload no other is more specific than.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 
@@ -518,7 +526,7 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name is not a level: it hides every function of that name, so a call of the name refers to the variable or parameter, and is an error when that cannot be called.
 
-A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only (step 3 above). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` takes a single value for now, without the `vararg`, `separator` and `terminator` parameters of Appendix C, and fits an argument of any type except `Unit`.
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity and then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` takes a single value for now, without the `vararg`, `separator` and `terminator` parameters of Appendix C, and fits an argument of any type except `Unit`.
 
 ```silk
 func Print(value: Int) {

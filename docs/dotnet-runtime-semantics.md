@@ -433,7 +433,7 @@ Silk represents default arguments the way Kotlin does on the JVM. The defaults l
 - A default that refers to an earlier parameter loads it with `ldarg`. Because the stub stores each computed default before it moves on, the earlier parameter already holds its final value, whether the caller passed it or the stub computed it.
 - A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. A caller that passes every argument calls `F` directly.
 - When a named argument skips a parameter, the omitted parameter may sit anywhere in the list: `F(1, c: 5)` for `F(a, b = …, c = …)` passes `1`, the zero value for `b` and `5`, with only `b`'s bit set.
-- Each overload of `F` that has defaults gets its own `F$default`, right after that overload. Like the overloads themselves, the stubs differ only in their parameters: the overload's parameters followed by the masks. A call goes through the stub of the overload it resolves to.
+- Each overload of `F` that has defaults gets its own `F$default`, right after that overload. Like the overloads themselves, the stubs differ only in their parameters: the overload's parameters followed by the masks. Two stubs never clash: overloads with as many parameters take as many masks, so their stubs differ wherever the overloads' parameter types do, and overloads with more parameters have longer stubs. A call goes through the stub of the overload it resolves to.
 
 ```
 .method public static hidebysig string 'Greet$default'(string name, string greeting, int32 '$mask0')

@@ -255,4 +255,22 @@ public sealed class BinderLevelledLookupTests
             func Main() { }
             """, DiagnosticDescriptors.Binder.UndefinedType, 1, 14);
     }
+
+    [Fact]
+    public void Call_TiedAtTheUserLevel_IsBrokenByDefaultsWithinThatLevel()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: Int) { }
+            func Print(value: Int, fill: Int = 0) { }
+            func Main() {
+                Print(1)
+                Print("text")
+            }
+            """);
+
+        var first = CalledInMain(program, 0);
+        Assert.False(first.IsBuiltIn);
+        Assert.Single(first.Parameters);
+        Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
+    }
 }
