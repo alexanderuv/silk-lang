@@ -43,7 +43,7 @@ public sealed class ReemitTests
         """;
 
     [Fact]
-    public void SameLoweredProgram_EmittedTwice_BothRun()
+    public async Task SameLoweredProgram_EmittedTwice_BothRun()
     {
         var program = Lower(Source);
         var first = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
@@ -54,9 +54,10 @@ public sealed class ReemitTests
             Assert.Empty(new Emitter(program, "program", TargetFramework.Net10).Emit(second));
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
-            foreach (string path in (string[])[first, second])
+            string[] paths = [first, second];
+            foreach (var path in paths)
             {
-                var result = RunAssembly(path);
+                var result = await RunAssemblyAsync(path);
                 Assert.Empty(result.Error);
                 Assert.Equal(0, result.ExitCode);
                 Assert.Equal("big\n2\n1\n10\n", result.Output);

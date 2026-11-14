@@ -14,7 +14,7 @@ public sealed class DiagnosticDescriptorsTests
         ["Binder"] = (2001, 2999),
         ["Emitter"] = (3001, 3999),
         ["Internal"] = (9001, 9999),
-    }.ToFrozenDictionary();
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static IEnumerable<(string Phase, string Name, DiagnosticDescriptor Descriptor)> AllDescriptors() =>
         typeof(DiagnosticDescriptors)

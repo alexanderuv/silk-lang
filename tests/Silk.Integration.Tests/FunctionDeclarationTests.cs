@@ -7,9 +7,9 @@ namespace Silk.Integration.Tests;
 public sealed class FunctionDeclarationTests
 {
     [Fact]
-    public void ExpressionBodiedFunction_InfersItsReturnType()
+    public async Task ExpressionBodiedFunction_InfersItsReturnType()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Five() = 5
             func Main() {
                 Print(Five())
@@ -18,9 +18,9 @@ public sealed class FunctionDeclarationTests
     }
 
     [Fact]
-    public void InferredStringAndUnitBodies_Run()
+    public async Task InferredStringAndUnitBodies_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Greeting() = "hi"
             func Say(s: String) = Print(s)
             func Main() {
@@ -30,9 +30,9 @@ public sealed class FunctionDeclarationTests
     }
 
     [Fact]
-    public void MainReturningInt_BecomesTheExitCode()
+    public async Task MainReturningInt_BecomesTheExitCode()
     {
-        var result = Run("""
+        var result = await RunAsync("""
             func Main(): Int {
                 Print("bye")
                 return 3

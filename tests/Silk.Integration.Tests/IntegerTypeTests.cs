@@ -5,9 +5,9 @@ namespace Silk.Integration.Tests;
 public sealed class IntegerTypeTests
 {
     [Fact]
-    public void V1DoneWhenProgram_PrintsExpectedOutput()
+    public async Task V1DoneWhenProgram_PrintsExpectedOutput()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Sum(a: Int, b: Int): Int {
                 let total = a + b * 2
                 return total
@@ -38,11 +38,11 @@ public sealed class IntegerTypeTests
     [InlineData("UInt16", "0", "65535", "65535", "65534")]
     [InlineData("UInt32", "0", "4294967295", "4294967295", "4294967294")]
     [InlineData("UInt64", "0", "half * 2 + 1", "18446744073709551615", "18446744073709551614")]
-    public void IntegerType_BoundaryValues(string type, string minExpression, string maxExpression, string max, string maxMinusOne)
+    public async Task IntegerType_BoundaryValues(string type, string minExpression, string maxExpression, string max, string maxMinusOne)
     {
         var expectedMin = minExpression;
 
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 let half: UInt64 = 9223372036854775807
                 let lo: {{type}} = {{minExpression}}
@@ -64,9 +64,9 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public void ByteArithmetic_ProducesInt()
+    public async Task ByteArithmetic_ProducesInt()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let b: Byte = 200
                 let c = b + b
@@ -79,9 +79,9 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public void ByteIncrement_WrapsAround()
+    public async Task ByteIncrement_WrapsAround()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var b: Byte = 255
                 b++
@@ -94,9 +94,9 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public void UnsignedOperations_TreatValuesAboveTheSignedMaximumAsLarge()
+    public async Task UnsignedOperations_TreatValuesAboveTheSignedMaximumAsLarge()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let a: UInt32 = 4000000000
                 let b: UInt32 = 3
@@ -118,9 +118,9 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public void IntegerParametersAndReturns_Run()
+    public async Task IntegerParametersAndReturns_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Twice(b: Byte): Int = b * 2
             func Widest(): UInt64 = 18
             func Small(): Int16 {
@@ -135,9 +135,9 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public void LiteralTyping_FollowsRule51()
+    public async Task LiteralTyping_FollowsRule51()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 Print(3000000000)
                 Print(-2147483648)
@@ -149,9 +149,9 @@ public sealed class IntegerTypeTests
     }
 
     [Fact]
-    public void NarrowTypes_CompareInInt()
+    public async Task NarrowTypes_CompareInInt()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let a: Int8 = -1
                 let c: Int16 = 300

@@ -78,11 +78,11 @@ public sealed class DeterminismTests
     }
 
     [Fact]
-    public void RecompiledAssembly_IsIdenticalAndRuns()
+    public async Task RecompiledAssembly_IsIdenticalAndRuns()
     {
         var first = CompileToBytes(Countdown);
 
-        var result = Run(Countdown, inspectAssembly: image => Assert.Equal(first, image));
+        var result = await RunAsync(Countdown, inspectAssembly: image => Assert.Equal(first, image));
 
         Assert.Empty(result.Error);
         Assert.Equal(0, result.ExitCode);

@@ -10,9 +10,9 @@ namespace Silk.Integration.Tests;
 public sealed class ForLoopTests
 {
     [Fact]
-    public void TicketExample_Runs()
+    public async Task TicketExample_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func SumTo(n: Int): Int {
                 var sum = 0
                 for i in 1...n { sum += i }
@@ -35,9 +35,9 @@ public sealed class ForLoopTests
     [InlineData("7...7", "7,")]
     [InlineData("7..<8", "7,")]
     [InlineData("-2...1", "-2,-1,0,1,")]
-    public void Range_VisitsExactlyItsElements(string range, string expected)
+    public async Task Range_VisitsExactlyItsElements(string range, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 var s = ""
                 for i in {{range}} { s = s + i + "," }
@@ -47,9 +47,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void BoundsFromExpressions_UseTheRangePrecedence()
+    public async Task BoundsFromExpressions_UseTheRangePrecedence()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let n = 4
                 var s = ""
@@ -61,9 +61,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void Bounds_AreEvaluatedOnceBeforeTheFirstIteration()
+    public async Task Bounds_AreEvaluatedOnceBeforeTheFirstIteration()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Low(): Int {
                 Print("low")
                 return 1
@@ -79,9 +79,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void NestedFor_Runs()
+    public async Task NestedFor_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 for i in 1...3 {
                     var row = ""
@@ -93,9 +93,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void ForInsideWhile_Runs()
+    public async Task ForInsideWhile_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var round = 0
                 while round < 2 {
@@ -112,9 +112,9 @@ public sealed class ForLoopTests
     [InlineData("2147483645...2147483647", "3")]
     [InlineData("2147483645..<2147483647", "2")]
     [InlineData("-2147483648...-2147483647", "2")]
-    public void IntRangeAtTheLimit_StopsWithoutOverflow(string range, string count)
+    public async Task IntRangeAtTheLimit_StopsWithoutOverflow(string range, string count)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 var n = 0
                 for i in {{range}} { n++ }
@@ -124,9 +124,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void LongRangeAtTheLimit_StopsWithoutOverflow()
+    public async Task LongRangeAtTheLimit_StopsWithoutOverflow()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var n = 0
                 var last = 0L
@@ -147,9 +147,9 @@ public sealed class ForLoopTests
     [InlineData("UInt32", "4294967293", "4294967295", "..<", "2")]
     [InlineData("Int8", "125", "127", "...", "3")]
     [InlineData("UInt16", "0", "65535", "...", "65536")]
-    public void NarrowAndUnsignedRangesAtTheLimit_StopWithoutOverflow(string type, string low, string high, string op, string count)
+    public async Task NarrowAndUnsignedRangesAtTheLimit_StopWithoutOverflow(string type, string low, string high, string op, string count)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 let lo: {{type}} = {{low}}
                 let hi: {{type}} = {{high}}
@@ -161,10 +161,10 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void UnsignedRange_ComparesBoundsAsUnsigned()
+    public async Task UnsignedRange_ComparesBoundsAsUnsigned()
     {
         // 4294967295 is -1 when read as signed: a signed comparison would skip the loop.
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let lo: UInt32 = 1
                 let hi: UInt32 = 4294967295
@@ -179,9 +179,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void AnnotatedLoopVariable_UsesTheAnnotatedType()
+    public async Task AnnotatedLoopVariable_UsesTheAnnotatedType()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var total = 0L
                 for i: Long in 1...3 { total += i * 1000000000000L }
@@ -191,9 +191,9 @@ public sealed class ForLoopTests
     }
 
     [Fact]
-    public void LoopVariableIsAFreshValueEachIteration()
+    public async Task LoopVariableIsAFreshValueEachIteration()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 for i in 1...2 {
                     let doubled = i * 2

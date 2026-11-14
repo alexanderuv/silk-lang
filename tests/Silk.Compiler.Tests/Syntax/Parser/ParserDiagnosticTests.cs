@@ -105,7 +105,7 @@ public sealed class ParserDiagnosticTests
         string[] cases = [nameof(Error_ReportsDescriptorIdAndMessage), nameof(CascadingError_ReportsDescriptorIdAndMessageFirst)];
         var covered = cases
             .Select(name => typeof(ParserDiagnosticTests).GetMethod(name) ?? throw new UnreachableException())
-            .SelectMany(method => method.GetCustomAttributes<InlineDataAttribute>().Select(a => (string)a.GetData(method).Single()[1]))
+            .SelectMany(method => method.GetCustomAttributes<InlineDataAttribute>().Select(a => Assert.IsType<string>(a.GetData(method).Single()[1])))
             .ToHashSet();
 
         Assert.All(AllDescriptors(), d => Assert.Contains(d.Id, covered));

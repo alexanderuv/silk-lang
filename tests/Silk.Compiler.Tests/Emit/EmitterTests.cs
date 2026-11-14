@@ -14,7 +14,7 @@ public sealed class EmitterTests
     {
         var globalScope = new GlobalScope();
         var program = new BoundProgram(
-            functions: Array.Empty<BoundFunction>(),
+            functions: [],
             mainFunction: null,
             diagnostics: new Silk.Compiler.Diagnostics.DiagnosticBag(),
             globalScope: globalScope);
