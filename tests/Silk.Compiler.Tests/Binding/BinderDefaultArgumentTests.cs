@@ -153,6 +153,34 @@ public sealed class BinderDefaultArgumentTests
     }
 
     [Fact]
+    public void DefaultDependingOnItsFunctionThroughAnother_IsBlamedOnTheDefault()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int = G()) = a
+            func G() = F(1)
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F(1)");
+
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
+    public void BodyDependingOnItsFunctionThroughAnotherFunctionsDefault_IsBlamedOnTheBody()
+    {
+        var d = AssertSingleError("""
+            func F() = G()
+            func G(a: Int = F()) = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, "F()");
+
+        Assert.Equal(
+            "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
+            d.Message);
+    }
+
+    [Fact]
     public void DefaultCallingItsOwnFunction_WithADeclaredReturnType_Binds()
     {
         var (program, _) = Bind("""

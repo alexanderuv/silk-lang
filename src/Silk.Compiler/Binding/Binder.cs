@@ -23,6 +23,9 @@ internal sealed partial class Binder
     private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     private readonly HashSet<FunctionSymbol> _functionsBeingBound = [];
+    // The functions among those whose parameter defaults are being bound, so a cycle
+    // through one of them is blamed on its defaults rather than its body.
+    private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
     /// <summary>
     /// Binds a compilation unit to produce a bound program.
@@ -232,6 +235,7 @@ internal sealed partial class Binder
     private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, FunctionDeclaration declaration)
     {
         var defaults = new BoundExpression?[symbol.Parameters.Count];
+        _defaultsBeingBound.Add(symbol);
         for (var i = 0; i < defaults.Length; i++)
         {
             if (declaration.Parameters[i].DefaultValue is not { } syntax)
@@ -248,6 +252,7 @@ internal sealed partial class Binder
             defaults[i] = value;
         }
 
+        _defaultsBeingBound.Remove(symbol);
         return defaults;
     }
 
@@ -783,7 +788,8 @@ internal sealed partial class Binder
             // body is still being bound depends on itself and cannot be inferred.
             if (_functionsBeingBound.Contains(function))
             {
-                var descriptor = context.IsInDefaultValue
+                // What depends on the return type is the part of the callee being bound.
+                var descriptor = _defaultsBeingBound.Contains(function)
                     ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
                     : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
                 _diagnostics.Report(descriptor, syntax.Span, function.Name);
