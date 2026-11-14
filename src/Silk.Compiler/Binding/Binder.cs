@@ -786,9 +786,19 @@ internal sealed partial class Binder
         var resolution = ResolveOverload(candidates, syntax.Arguments, boundArguments);
         if (resolution.Function is not { } function)
         {
-            // An erroneous argument fits every overload alike, so an ambiguity it leaves
-            // follows from an error already reported.
-            if (resolution.Best.IsEmpty || !boundArguments.Any(static argument => argument.Type == TypeSymbol.Error))
+            // An argument without a value fits no overload; saying so is more useful than
+            // saying that no overload fits.
+            var reportedValuelessArgument = false;
+            if (resolution.Best.IsEmpty)
+            {
+                foreach (var argument in boundArguments)
+                {
+                    if (argument.Type == TypeSymbol.Unit)
+                        reportedValuelessArgument |= !CheckHasValue(argument);
+                }
+            }
+
+            if (!reportedValuelessArgument && !resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(identifier, candidates, resolution.Best);
 
             return new BoundErrorExpression(syntax);

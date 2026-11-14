@@ -401,6 +401,148 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
+    public void Call_IntegerLiteralAdaptingToEitherOverload_IsAmbiguous()
+    {
+        // A literal's own type is Int, so adapting it to UInt8 is not an exact match.
+        var (program, _) = Bind("""
+            func Show(value: Long) { }
+            func Show(value: UInt8) { }
+            func Main() {
+                Show(2)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+    }
+
+    [Fact]
+    public void Call_SelectsAFloatingPointOverloadALongLiteralIsExactIn()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: Double) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(3000000000)
+            }
+            """);
+
+        Assert.Equal("Double", CallInMain(program).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_SelectsTheOverloadAConditionalArgumentAdaptsTo()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if c { 1 } else { 2 })
+            }
+            """);
+
+        var call = CallInMain(program, 1);
+        Assert.Equal("UInt8", call.Function.Parameters[0].Type.Name);
+        Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
+    }
+
+    [Fact]
+    public void Call_MatchesTypesOfNamedArgumentsByParameter()
+    {
+        // By argument position, "x" and 1 would fit Show(a: String, b: Int); by parameter,
+        // a is 1 and b is "x", which neither overload accepts.
+        var (program, _) = Bind("""
+            func Show(a: String, b: Int) { }
+            func Show(a: Bool, b: Bool) { }
+            func Main() {
+                Show(b: "x", a: 1)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.NoMatchingOverload, diagnostic.Descriptor);
+    }
+
+    [Fact]
+    public void Call_WithANothingArgument_IsAmbiguous()
+    {
+        var (program, _) = Bind("""
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(return)
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_WithAUnitArgument_ReportsThatItHasNoValue()
+    {
+        var diagnostic = AssertSingleError("""
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(Print("a"))
+            }
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 4, 10);
+
+        Assert.Contains("'Unit'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Call_WithAnErroneousArgumentOutsideTheTie_StillReportsTheAmbiguity()
+    {
+        var (program, _) = Bind("""
+            func Add(a: Int, b: Long, c: Int) { }
+            func Add(a: Long, b: Int, c: Int) { }
+            func Main() {
+                let n: Int = 1
+                Add(n, n, missing)
+            }
+            """);
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.UndefinedIdentifier, DiagnosticDescriptors.Binder.AmbiguousCall],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_ToOverloadsWithErroneousParameterTypes_ReportsOnlyTheTypes()
+    {
+        var (program, _) = Bind("""
+            func Show(value: Missing) { }
+            func Show(value: Unknown) { }
+            func Main() {
+                Show(1)
+            }
+            """);
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.UndefinedType],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void SelfRecursiveCall_WithAnErroneousArgument_ReportsTheArgumentFirst()
+    {
+        // Arguments are bound before the callee's inferred return type is needed.
+        var (program, source) = Bind("""
+            func F(n: Int) = F(missing)
+            func Main() { }
+            """);
+
+        Assert.Equal(
+            [
+                (DiagnosticDescriptors.Binder.UndefinedIdentifier, (1, 20)),
+                (DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, (1, 18)),
+            ],
+            program.Diagnostics.Select(d => (d.Descriptor, LineAndColumn(source, d.Span))));
+    }
+
+    [Fact]
     public void Call_NoOverloadFits_StillBindsItsArguments()
     {
         var (program, _) = Bind("""

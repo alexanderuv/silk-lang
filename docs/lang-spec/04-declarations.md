@@ -458,8 +458,8 @@ func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(
 A call to an overloaded name chooses one overload in three steps:
 
 1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, it leaves out only parameters that have a default, and every named argument names one of the overload's parameters.
-2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly (Rule 3.8): its own type, or a type it widens to. An unsuffixed integer literal also fits any parameter type its value fits (Rule 3.1.1).
-3. **Most specific.** One overload is more specific than another when, parameter by parameter, an argument that matches the other's parameter type exactly also matches its own, and at least one argument matches its own exactly but not the other's. An exact match beats a widening. The call chooses the overload that is more specific than every other one left.
+2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly (Rule 3.8): its own type, or a type it widens to. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly.
+3. **Most specific.** An argument matches a parameter exactly when its own type is the parameter's type. The own type of an unsuffixed integer literal is `Int` or `Long` (Rule 5.1), so a literal that adapts to another type does not match it exactly. One overload is more specific than another when, parameter by parameter, an argument that matches the other's parameter type exactly also matches its own, and at least one argument matches its own exactly but not the other's. An exact match beats a widening. The call chooses the overload that is more specific than every other one left.
 
 ```silk
 func Describe(value: Int): String = "Int $value"
@@ -478,7 +478,7 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 > **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than. An overload that fits only by leaving a parameter to its default is not preferred over one that does not, so such a call can be ambiguous.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 

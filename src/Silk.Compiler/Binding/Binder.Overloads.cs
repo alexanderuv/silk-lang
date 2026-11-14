@@ -118,13 +118,35 @@ internal sealed partial class Binder
 
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
-        ImmutableArray<FunctionSymbol> best =
-        [
-            .. applicable
-                .Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments)))
-                .Select(static fit => fit.Function),
-        ];
-        return new(best.Length == 1 ? best[0] : null, best);
+        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments))).ToList();
+        if (best.Count == 1)
+            return new(best[0].Function, [best[0].Function]);
+
+        return new(null, [.. best.Select(static fit => fit.Function)], IsAmbiguityFromErrors(best, boundArguments));
+    }
+
+    /// <summary>
+    /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
+    /// already reported: one of them has a parameter whose type failed to bind, or they
+    /// differ in the type of a parameter an erroneous argument fills. Such a parameter
+    /// fits any argument, and an erroneous argument fits any parameter.
+    /// </summary>
+    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments)
+    {
+        if (tied.Any(static fit => fit.Function.Parameters.Any(static p => p.Type == TypeSymbol.Error)))
+            return true;
+
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var argument = i;
+            if (arguments[argument].Type == TypeSymbol.Error
+                && tied.Any(fit => fit.ParameterTypeFor(argument) != tied[0].ParameterTypeFor(argument)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -211,7 +233,14 @@ internal sealed partial class Binder
     /// The applicable candidates no other is more specific than: the selected overload, or
     /// those the call is ambiguous between. Empty when no candidate is applicable.
     /// </param>
-    private readonly record struct OverloadResolution(FunctionSymbol? Function, ImmutableArray<FunctionSymbol> Best);
+    /// <param name="FollowsFromErrors">
+    /// Whether the call is ambiguous only as a consequence of errors already reported, so
+    /// the ambiguity is not reported again.
+    /// </param>
+    private readonly record struct OverloadResolution(
+        FunctionSymbol? Function,
+        ImmutableArray<FunctionSymbol> Best,
+        bool FollowsFromErrors = false);
 
     /// <summary>
     /// A candidate whose parameters a call's arguments fill, with the way they fill them.
