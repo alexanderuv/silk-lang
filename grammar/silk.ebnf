@@ -324,7 +324,10 @@ block
 (* Statements within a block (and at top level) are separated by an explicit ';'
    OR by a NEWLINE. Swift-style asymmetric continuation: an expression continues
    onto the next line if and only if the previous line ended with a token that
-   demands a right-hand side (binary infix operator, '.', etc.). NEWLINEs inside
+   demands a right-hand side (binary infix operator, '.', etc.). The ternary is
+   the exception: a line starting with a lone '?' continues the expression as a
+   ternary, and a line starting with ':' continues an open ternary, since no
+   statement starts with either. NEWLINEs inside
    '(' or '[' are suppressed so multi-line argument lists / array literals work.
    The lexer preserves NEWLINEs as leading EndOfLine trivia on the following
    token; the parser inspects that trivia to apply the rule. *)
@@ -568,7 +571,8 @@ expression
    single tokens, formed by maximal munch, so the ternary's "?" is a lone "?"
    token: a?b:c is a ternary, a?:b is Elvis. A "?" after a type, including the
    type of "as", "as?" and "is", is always the nullableType marker, so a ternary
-   on such an expression needs parentheses: (x as Int) ? a : b. *)
+   on such an expression needs parentheses: (x as Int) ? a : b. The ternary may
+   break its line before or after "?" and ":". *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -124,18 +125,19 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses the type operand of <c>is</c> or <c>as</c>. A <c>?</c> after the type
     /// always makes it nullable (<c>x as Int?</c>), so a ternary on the result needs
-    /// parentheses: <c>(x as Int) ? a : b</c>. When the <c>?</c> is followed by what
-    /// can only be ternary branches (<c>x as Int ? a : b</c>), that is reported once
-    /// and the <c>?</c> is left to start the ternary, so parsing recovers.
+    /// parentheses: <c>(x as Int) ? a : b</c>. When what follows the <c>?</c> parses as
+    /// ternary branches (<c>x as Int ? a : b</c>), that is reported once and the
+    /// <c>?</c> is left to start the ternary, so parsing recovers.
     /// </summary>
     /// <param name="operatorText">The operator, for the diagnostic: <c>as</c>, <c>as?</c>, <c>is</c> or <c>!is</c>.</param>
-    private TypeSyntax ParseOperandType(string operatorText)
+    /// <param name="ctx">The context of the enclosing expression.</param>
+    private TypeSyntax ParseOperandType(string operatorText, in ExpressionContext ctx)
     {
         var type = ParseTypeSyntax();
         if (!Check(TokenKind.Question))
             return type;
 
-        if (QuestionIsFollowedByTernaryBranches())
+        if (QuestionStartsTernaryBranches(ctx))
         {
             ReportError(DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary, operatorText);
             return type;
@@ -145,59 +147,23 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// True if the <c>?</c> at the current position is followed by what can only be the
-    /// branches of a ternary: a token that starts an expression and cannot continue
-    /// the nullable-typed <c>is</c>/<c>as</c> expression, then a <c>:</c> outside any
-    /// brackets, on the same line or on a following line that starts with it. The
-    /// result of <c>is</c> or <c>as T?</c> takes no arithmetic, negation or call, and
-    /// the statements that may start the next line with a <c>:</c> outside brackets
-    /// (a <c>for</c> loop with a typed variable, labelled or not, an object literal
-    /// with a supertype, and a <c>try</c> whose <c>catch</c> names a typed variable)
-    /// are excluded, so this does not match a valid program.
+    /// True if the <c>?</c> at the current position, with what follows it, parses as a
+    /// complete ternary (<c>? whenTrue : whenFalse</c>) without errors. The parse is
+    /// undone either way. After a nullable type that text can never be valid: an
+    /// expression followed by a <c>:</c> that belongs to no enclosing construct.
     /// </summary>
-    private bool QuestionIsFollowedByTernaryBranches()
+    private bool QuestionStartsTernaryBranches(in ExpressionContext ctx)
     {
-        var next = Peek(1);
-        if (!CanStartExpression(next.Kind)
-            || next.Kind is TokenKind.OpenBrace or TokenKind.ForKeyword or TokenKind.ObjectKeyword
-            || next.Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.At)
-        {
-            return false;
-        }
+        var position = _position;
+        var diagnosticCount = _diagnostics.Count;
 
-        // What may validly follow a nullable type operand: '->' (a 'when' entry),
-        // '!=', '!!', '!is' and '!in'.
-        var after = Peek(2).Kind;
-        if (next.Kind == TokenKind.Minus && after == TokenKind.GreaterThan)
-            return false;
-        if (next.Kind == TokenKind.Bang && after is TokenKind.Equals or TokenKind.Bang or TokenKind.IsKeyword or TokenKind.InKeyword)
-            return false;
+        var placeholder = new ErrorExpression(new TextSpan(Current.Span.Start, 0), "", []);
+        ParseTernaryExpression(placeholder, ctx);
+        var parsed = _diagnostics.Count == diagnosticCount;
 
-        var depth = 0;
-        for (var index = _position + 1; index < _tokens.Count; index++)
-        {
-            var kind = _tokens[index].Kind;
-            if (index > _position + 1 && IsTokenAtStartOfLine(index) && kind != TokenKind.Colon)
-                return false;
-
-            switch (kind)
-            {
-                case TokenKind.Colon when depth == 0:
-                    return true;
-                case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace:
-                    depth++;
-                    break;
-                case TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace:
-                    if (--depth < 0)
-                        return false;
-                    break;
-                case TokenKind.Comma or TokenKind.Semicolon or TokenKind.Question
-                    or TokenKind.CatchKeyword or TokenKind.EndOfFile when depth == 0:
-                    return false;
-            }
-        }
-
-        return false;
+        _position = position;
+        _diagnostics.Truncate(diagnosticCount);
+        return parsed;
     }
 
     private TypeSyntax ParseTypeSyntax()

@@ -310,7 +310,7 @@ internal sealed partial class Parser
 
         // Negated type-check / containment
         if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
-            return ParseIsExpression(left, negated: true);
+            return ParseIsExpression(left, negated: true, ctx);
         if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
             return ParseInExpression(left, negated: true, ctx);
 
@@ -328,8 +328,8 @@ internal sealed partial class Parser
         return kind switch
         {
             TokenKind.Dot or TokenKind.QuestionDot => ParseMemberAccess(left, ctx),
-            TokenKind.IsKeyword => ParseIsExpression(left, negated: false),
-            TokenKind.AsKeyword => ParseAsExpression(left),
+            TokenKind.IsKeyword => ParseIsExpression(left, negated: false, ctx),
+            TokenKind.AsKeyword => ParseAsExpression(left, ctx),
             TokenKind.InKeyword => ParseInExpression(left, negated: false, ctx),
             TokenKind.OpenParen => ParseCallExpression(left, ctx),
             TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => ParseIndexExpression(left, ctx),
@@ -367,10 +367,14 @@ internal sealed partial class Parser
 
         if (!Check(TokenKind.Colon))
         {
-            // Report the missing ':' alone; the second branch is missing with it.
+            // Report the missing ':' alone. An expression on the same line where the
+            // ':' belongs is taken as the second branch, so it is not reported again.
             var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
-            var missing = new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
-            return new TernaryExpression(condition, questionToken, whenTrue, Current, missing);
+            var found = Current;
+            Expression second = CanStartExpression(found.Kind) && !IsAtStartOfLine()
+                ? ParseExpressionCore((int)Precedence.Ternary - 1, ctx)
+                : new ErrorExpression(new TextSpan(found.Span.Start, 0), message, []);
+            return new TernaryExpression(condition, questionToken, whenTrue, found, second);
         }
 
         var colonToken = Advance(); // :
@@ -521,25 +525,25 @@ internal sealed partial class Parser
         return new RangeExpression(start, tokens, !inclusive, end);
     }
 
-    private Expression ParseIsExpression(Expression expression, bool negated)
+    private Expression ParseIsExpression(Expression expression, bool negated, in ExpressionContext ctx)
     {
         Token? bangToken = null;
         if (negated)
             bangToken = Advance(); // !
 
         var isKeyword = Advance(); // is
-        var type = ParseOperandType(negated ? "!is" : "is");
+        var type = ParseOperandType(negated ? "!is" : "is", ctx);
         return new IsExpression(expression, bangToken, isKeyword, type);
     }
 
-    private Expression ParseAsExpression(Expression expression)
+    private Expression ParseAsExpression(Expression expression, in ExpressionContext ctx)
     {
         var asKeyword = Advance(); // as
         Token? questionToken = null;
         if (Check(TokenKind.Question))
             questionToken = Advance(); // ?
 
-        var type = ParseOperandType(questionToken is null ? "as" : "as?");
+        var type = ParseOperandType(questionToken is null ? "as" : "as?", ctx);
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 

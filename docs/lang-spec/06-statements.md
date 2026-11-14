@@ -425,7 +425,7 @@ let sum = 1 +
     3
 ```
 
-> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete.
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)).
 
 ## 6.8 Type Rules for Control Flow
 

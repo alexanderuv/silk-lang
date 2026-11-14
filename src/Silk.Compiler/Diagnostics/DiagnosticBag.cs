@@ -51,6 +51,12 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
+    /// Removes the diagnostics reported after the first <paramref name="count"/>, so a
+    /// speculative parse can be undone.
+    /// </summary>
+    internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);
+
+    /// <summary>
     /// Adds all diagnostics from another bag.
     /// </summary>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);

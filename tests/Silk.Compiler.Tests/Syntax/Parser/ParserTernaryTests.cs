@@ -352,6 +352,9 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = x is Int ? a\n    : b", "is", 20)]
     [InlineData("func F() = x is Int ?\n    a : b", "is", 20)]
     [InlineData("func F() = x is Int\n    ? a : b", "is", 24)]
+    [InlineData("func F(x: Int, c: Bool): Int = x is Int ? c ? a : 2 : b", "is", 40)]
+    [InlineData("func F(x: Int, c: Bool): String = x is Int ? \"${c ? a : 2}\" : b", "is", 43)]
+    [InlineData("func F(x: Int): Int = x is Int ? try { a } catch e: Exception { 0 } : b", "is", 31)]
     public void TernaryBranches_AfterAnOperandType_SuggestParentheses(string source, string operatorText, int start)
     {
         var (unit, diagnostics) = ParseUnit(source);
@@ -375,6 +378,8 @@ public sealed class ParserTernaryTests
     [InlineData("func F() {\n    let y = x is Int?\n    for i: Int in 1...2 { }\n}")]
     [InlineData("func F() {\n    let y = x is Int?\n    outer@ for i: Int in 1...2 { }\n}")]
     [InlineData("func F() {\n    let y = x is Int?\n    try { G() } catch e: Exception { H() }\n}")]
+    [InlineData("func F() {\n    let y = x as Int?\n    c ? a : b ? d : e\n}")]
+    [InlineData("func F() {\n    let y = x as Int?\n    ? a : b\n}")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
     [InlineData("func F() = x as Int?!!")]
@@ -429,6 +434,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F(c: Bool) = c ? 1")]
     [InlineData("func F(c: Bool) = c ? : 2")]
     [InlineData("func F(c: Bool) = c ? 1 :")]
+    [InlineData("func F(c: Bool) = c ? 1 2")]
     public void Error_IsReportedOnce(string source)
     {
         var (_, diagnostics) = ParseUnit(source);

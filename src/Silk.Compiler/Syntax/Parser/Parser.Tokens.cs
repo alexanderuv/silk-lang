@@ -37,24 +37,16 @@ internal sealed partial class Parser
     /// (it breaks at the first newline), and any extra newlines spill into the
     /// LEADING trivia of the next token, so we must check both sides.
     /// </summary>
-    private bool IsAtStartOfLine() => IsTokenAtStartOfLine(_position);
-
-    /// <summary>
-    /// True if there is a newline between the token at <paramref name="index"/> and the
-    /// one before it (see <see cref="IsAtStartOfLine"/>).
-    /// </summary>
-    private bool IsTokenAtStartOfLine(int index)
+    private bool IsAtStartOfLine()
     {
-        if (index >= _tokens.Count)
-            return false;
-        foreach (var trivia in _tokens[index].LeadingTrivia)
+        foreach (var trivia in Current.LeadingTrivia)
         {
             if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                 return true;
         }
-        if (index > 0)
+        if (_position > 0)
         {
-            foreach (var trivia in _tokens[index - 1].TrailingTrivia)
+            foreach (var trivia in _tokens[_position - 1].TrailingTrivia)
             {
                 if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                     return true;
