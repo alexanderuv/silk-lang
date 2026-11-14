@@ -49,6 +49,16 @@ internal static class ILReader
     /// instructions of the method named <paramref name="methodName"/>.
     /// </summary>
     public static IReadOnlyList<string> Instructions(string source, string methodName = "Main")
+        => ReadMethodBody(source, methodName, (reader, body) => Decode(reader, body.GetILBytes()!));
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> (which must have no errors) and returns the
+    /// <c>maxstack</c> of the method named <paramref name="methodName"/>.
+    /// </summary>
+    public static int MaxStack(string source, string methodName = "Main")
+        => ReadMethodBody(source, methodName, (_, body) => body.MaxStack);
+
+    private static T ReadMethodBody<T>(string source, string methodName, Func<MetadataReader, MethodBodyBlock, T> read)
     {
         using var pe = new PEReader(new MemoryStream(CompileToBytes(source)));
         var reader = pe.GetMetadataReader();
@@ -56,8 +66,7 @@ internal static class ILReader
         var method = reader.MethodDefinitions
             .Select(reader.GetMethodDefinition)
             .Single(m => reader.GetString(m.Name) == methodName);
-        var body = pe.GetMethodBody(method.RelativeVirtualAddress);
-        return Decode(reader, body.GetILBytes()!);
+        return read(reader, pe.GetMethodBody(method.RelativeVirtualAddress));
     }
 
     /// <summary>

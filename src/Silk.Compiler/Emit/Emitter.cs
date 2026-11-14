@@ -34,15 +34,12 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     private BlobBuilder _ilBuilder = null!;
     private MethodBodyStreamEncoder _methodBodyStream;
 
-    // IL for the method currently being emitted, the types of its locals by slot,
-    // and the slot of each of its variables
-    private InstructionEncoder _il;
+    // IL for the method currently being emitted, which tracks its stack depth (a jump
+    // out of an expression pops the values enclosing expressions left below it), the
+    // types of its locals by slot, and the slot of each of its variables
+    private StackTrackingEncoder _il = null!;
     private readonly List<TypeSymbol> _locals = new();
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
-
-    // The number of values enclosing expressions have left on the evaluation stack
-    // below the expression being emitted. A jump out of the expression pops them.
-    private int _stackDepth;
 
     // The IL offset of the most recently marked label, to tell whether a branch
     // may target the end of the method.
@@ -231,19 +228,28 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     /// <summary>
     /// Returns a cached reference to a static method on an external type, adding the
     /// MemberRef row on first use. Overloads are told apart by their signature blob,
-    /// which the metadata builder deduplicates.
+    /// which the metadata builder deduplicates. A null <paramref name="returnType"/>
+    /// means the method returns <c>void</c>.
     /// </summary>
-    private MemberReferenceHandle GetMethodReference(
+    private CallTarget GetMethodReference(
         TypeReferenceHandle parent,
         string name,
-        Action<ReturnTypeEncoder> returnType,
+        Action<SignatureTypeEncoder>? returnType,
         Action<ParametersEncoder> parameters,
         int parameterCount)
     {
         var signature = new BlobBuilder();
         new BlobEncoder(signature)
             .MethodSignature()
-            .Parameters(parameterCount, returnType, parameters);
+            .Parameters(parameterCount,
+                encoder =>
+                {
+                    if (returnType is null)
+                        encoder.Void();
+                    else
+                        returnType(encoder.Type());
+                },
+                parameters);
         var signatureHandle = _metadata.GetOrAddBlob(signature);
 
         var cacheKey = (parent, name, signatureHandle);
@@ -253,7 +259,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
             _memberReferences[cacheKey] = handle;
         }
 
-        return handle;
+        return new CallTarget(handle, parameterCount, ReturnsValue: returnType is not null);
     }
 
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
@@ -270,12 +276,10 @@ public sealed class Emitter : BoundTreeVisitor<object?>
                         TypeMapper.Encode(parameters.AddParameter().Type(), param.Type);
                 });
 
-        // Emit IL. The control-flow builder resolves branch labels. Locals get
-        // their slots as their declarations are emitted.
-        _il = new InstructionEncoder(new BlobBuilder(), new ControlFlowBuilder());
+        // Emit IL. Locals get their slots as their declarations are emitted.
+        _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(function.Symbol.ReturnType));
         _locals.Clear();
         _localSlots.Clear();
-        _stackDepth = 0;
         _lastLabelOffset = -1;
         _loops.Clear();
 
@@ -296,11 +300,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         }
 
         // Encode method body
-        var bodyOffset = _methodBodyStream.AddMethodBody(
-            _il,
-            maxStack: MaxStackEstimator.Estimate(function.Body),
-            localVariablesSignature: localsSignature,
-            attributes: MethodBodyAttributes.InitLocals);
+        var bodyOffset = _il.AddMethodBody(_methodBodyStream, localsSignature);
 
         // Add Param rows so parameter names are visible to other .NET languages.
         // A method's parameter list starts at the next Param row; rows for each
@@ -358,32 +358,16 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Emits <paramref name="expression"/> while <paramref name="valuesBelow"/> values of
-    /// the enclosing expression wait on the stack beneath it.
-    /// </summary>
-    private void EmitExpressionAbove(int valuesBelow, BoundExpression expression)
-    {
-        _stackDepth += valuesBelow;
-        Visit(expression);
-        _stackDepth -= valuesBelow;
-    }
-
-    /// <summary>
     /// Emits <c>return</c>. The values enclosing expressions left on the stack are
     /// dropped first, since <c>ret</c> requires a stack holding only the return value.
     /// </summary>
     private void EmitReturn(BoundReturnExpression ret)
     {
-        for (var i = 0; i < _stackDepth; i++)
+        for (var below = _il.Depth; below > 0; below--)
             _il.OpCode(ILOpCode.Pop);
 
-        if (ret.Value != null)
-        {
-            var depth = _stackDepth;
-            _stackDepth = 0;
+        if (ret.Value is not null)
             Visit(ret.Value);
-            _stackDepth = depth;
-        }
 
         _il.OpCode(ILOpCode.Ret);
     }
@@ -404,7 +388,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     private void EmitJump(LoopTarget target, bool isBreak)
     {
         var loop = _loops[target];
-        for (var i = loop.StackDepth; i < _stackDepth; i++)
+        for (var above = _il.Depth - loop.StackDepth; above > 0; above--)
             _il.OpCode(ILOpCode.Pop);
 
         _il.Branch(ILOpCode.Br, isBreak ? loop.Break : loop.Continue);
@@ -416,7 +400,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     private (LabelHandle Break, LabelHandle Continue) DefineLoopLabels(LoopTarget target)
     {
         var labels = (Break: _il.DefineLabel(), Continue: _il.DefineLabel());
-        _loops[target] = (labels.Break, labels.Continue, _stackDepth);
+        _loops[target] = (labels.Break, labels.Continue, _il.Depth);
         return labels;
     }
 
@@ -916,7 +900,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         }
 
         Visit(binary.Left);
-        EmitExpressionAbove(1, binary.Right);
+        Visit(binary.Right);
 
         // Unsigned operands use the .un forms. For floating-point operands, <= and >=
         // are emitted as "not (unordered or >)" so that comparisons with NaN are false.
@@ -1021,7 +1005,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         {
             for (var i = 0; i < parts.Count; i++)
             {
-                EmitExpressionAbove(i, parts[i]);
+                Visit(parts[i]);
                 EmitValueToString(parts[i].Type);
             }
 
@@ -1040,22 +1024,21 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         {
             _il.OpCode(ILOpCode.Dup);
             _il.LoadConstantI4(i);
-            // Below the part: the array, its duplicate and the index.
-            EmitExpressionAbove(3, parts[i]);
+            Visit(parts[i]);
             EmitValueToString(parts[i].Type);
             _il.OpCode(ILOpCode.Stelem_ref);
         }
 
         _il.Call(GetMethodReference(_stringTypeRef, "Concat",
-            returnType => returnType.Type().String(),
+            type => type.String(),
             parameters => parameters.AddParameter().Type().SZArray().String(),
             parameterCount: 1));
     }
 
-    private MemberReferenceHandle GetStringConcat(int count)
+    private CallTarget GetStringConcat(int count)
     {
         return GetMethodReference(_stringTypeRef, "Concat",
-            returnType => returnType.Type().String(),
+            type => type.String(),
             parameters =>
             {
                 for (var i = 0; i < count; i++)
@@ -1064,10 +1047,10 @@ public sealed class Emitter : BoundTreeVisitor<object?>
             parameterCount: count);
     }
 
-    private MemberReferenceHandle GetStringComparison(string name)
+    private CallTarget GetStringComparison(string name)
     {
         return GetMethodReference(_stringTypeRef, name,
-            returnType => returnType.Type().Boolean(),
+            type => type.Boolean(),
             parameters =>
             {
                 parameters.AddParameter().Type().String();
@@ -1125,7 +1108,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
             Visit(argument);
             EmitValueToString(argument.Type);
             _il.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
-                returnType => returnType.Void(),
+                returnType: null,
                 parameters => parameters.AddParameter().Type().String(),
                 parameterCount: 1));
             return;
@@ -1135,12 +1118,12 @@ public sealed class Emitter : BoundTreeVisitor<object?>
             throw new InvalidOperationException($"Unknown built-in function '{call.Function.Name}'.");
 
         for (var i = 0; i < call.Arguments.Count; i++)
-            EmitExpressionAbove(i, call.Arguments[i]);
+            Visit(call.Arguments[i]);
 
         if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
             throw new InvalidOperationException($"No method definition for function '{call.Function.Name}'.");
 
-        _il.Call(methodHandle);
+        _il.Call(new CallTarget(methodHandle, call.Arguments.Count, TypeMapper.ReturnsValue(call.Function.ReturnType)));
     }
 
     /// <summary>
@@ -1175,11 +1158,11 @@ public sealed class Emitter : BoundTreeVisitor<object?>
                 var convert = GetTypeReference(_systemRuntimeRef, "System", "Convert");
 
                 _il.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
-                    returnType => returnType.Type().Type(cultureInfo, isValueType: false),
+                    type => type.Type(cultureInfo, isValueType: false),
                     parameters => { },
                     parameterCount: 0));
                 _il.Call(GetMethodReference(convert, "ToString",
-                    returnType => returnType.Type().String(),
+                    type => type.String(),
                     parameters =>
                     {
                         TypeMapper.Encode(parameters.AddParameter().Type(), type);

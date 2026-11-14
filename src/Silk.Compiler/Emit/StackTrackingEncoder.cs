@@ -1,0 +1,316 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+namespace Silk.Compiler.Emit;
+
+/// <summary>
+/// Writes the IL of one method body and tracks the evaluation-stack depth of every
+/// instruction it writes, so the method header's <c>maxstack</c> is the peak depth
+/// the code actually reaches.
+/// </summary>
+/// <remarks>
+/// <para>
+/// After an instruction that never falls through (<c>br</c>, <c>ret</c>, <c>throw</c>)
+/// the code that follows is unreachable until a label that a branch from reachable code
+/// already targets; that label's depth is the depth recorded at the branch.
+/// </para>
+/// <para>
+/// The emitter still writes unreachable code (after a nested <c>return</c>, say), and
+/// <c>maxstack</c> must cover it too (ECMA-335 III.1.7.5): it starts from an empty stack,
+/// or at a label from the deepest branch to it, and a pop from an empty stack leaves it
+/// empty, since such code may consume values that a reachable path would have pushed.
+/// </para>
+/// <para>
+/// A depth that would go negative, a <c>ret</c> with anything on the stack besides the
+/// return value, and branches that reach a label at different depths are emitter bugs
+/// that would make the method invalid, so they throw.
+/// </para>
+/// </remarks>
+internal sealed class StackTrackingEncoder
+{
+    private readonly bool _returnsValue;
+    private readonly Dictionary<LabelHandle, int> _labelDepths = new();
+    private readonly Dictionary<LabelHandle, int> _unreachableLabelDepths = new();
+    private readonly HashSet<LabelHandle> _markedLabels = [];
+    private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
+
+    /// <summary>
+    /// Creates an encoder for a method whose <c>ret</c> leaves a return value on the
+    /// stack when <paramref name="returnsValue"/> is true.
+    /// </summary>
+    public StackTrackingEncoder(bool returnsValue)
+    {
+        _returnsValue = returnsValue;
+    }
+
+    /// <summary>
+    /// The offset of the next instruction.
+    /// </summary>
+    public int Offset => _encoder.Offset;
+
+    /// <summary>
+    /// The number of values on the stack before the next instruction. In unreachable
+    /// code, the depth assumed for <c>maxstack</c>: it starts from an empty stack, or at a
+    /// label from the deepest branch to it, and never drops below 0.
+    /// </summary>
+    public int Depth { get; private set; }
+
+    /// <summary>
+    /// The largest depth any instruction leaves on the stack.
+    /// </summary>
+    public int MaxDepth { get; private set; }
+
+    /// <summary>
+    /// Whether the next instruction can run: control falls through to it or a branch in
+    /// reachable code targets it.
+    /// </summary>
+    public bool IsReachable { get; private set; } = true;
+
+    /// <summary>
+    /// Writes an instruction without an operand.
+    /// </summary>
+    public void OpCode(ILOpCode code)
+    {
+        switch (code)
+        {
+            case ILOpCode.Ret:
+                Check(!IsReachable || Depth == (_returnsValue ? 1 : 0),
+                    $"'ret' at IL offset {Offset} leaves {Depth} value(s) on the stack, but the method returns {(_returnsValue ? "one" : "none")}.");
+                EndReachability();
+                break;
+            case ILOpCode.Throw:
+                Adjust(pop: 1, push: 0);
+                EndReachability();
+                break;
+            case ILOpCode.Ldnull:
+                Adjust(pop: 0, push: 1);
+                break;
+            case ILOpCode.Dup:
+                Adjust(pop: 1, push: 2);
+                break;
+            case ILOpCode.Pop:
+                Adjust(pop: 1, push: 0);
+                break;
+            case ILOpCode.Neg or ILOpCode.Newarr
+                or ILOpCode.Conv_i1 or ILOpCode.Conv_u1 or ILOpCode.Conv_i2 or ILOpCode.Conv_u2
+                or ILOpCode.Conv_i8 or ILOpCode.Conv_u8 or ILOpCode.Conv_r4 or ILOpCode.Conv_r8 or ILOpCode.Conv_r_un:
+                Adjust(pop: 1, push: 1);
+                break;
+            case ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul
+                or ILOpCode.Div or ILOpCode.Div_un or ILOpCode.Rem or ILOpCode.Rem_un
+                or ILOpCode.Ceq or ILOpCode.Clt or ILOpCode.Clt_un or ILOpCode.Cgt or ILOpCode.Cgt_un:
+                Adjust(pop: 2, push: 1);
+                break;
+            case ILOpCode.Stelem_ref:
+                Adjust(pop: 3, push: 0);
+                break;
+            default:
+                throw new InvalidOperationException($"The stack effect of '{code}' is not known.");
+        }
+
+        _encoder.OpCode(code);
+    }
+
+    /// <summary>
+    /// Writes the metadata token operand of the previous instruction.
+    /// </summary>
+    public void Token(EntityHandle handle) => _encoder.Token(handle);
+
+    /// <summary>
+    /// Pushes a 32-bit integer constant.
+    /// </summary>
+    public void LoadConstantI4(int value)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadConstantI4(value);
+    }
+
+    /// <summary>
+    /// Pushes a 64-bit integer constant.
+    /// </summary>
+    public void LoadConstantI8(long value)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadConstantI8(value);
+    }
+
+    /// <summary>
+    /// Pushes a 32-bit floating-point constant.
+    /// </summary>
+    public void LoadConstantR4(float value)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadConstantR4(value);
+    }
+
+    /// <summary>
+    /// Pushes a 64-bit floating-point constant.
+    /// </summary>
+    public void LoadConstantR8(double value)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadConstantR8(value);
+    }
+
+    /// <summary>
+    /// Pushes a string literal.
+    /// </summary>
+    public void LoadString(UserStringHandle handle)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadString(handle);
+    }
+
+    /// <summary>
+    /// Pushes the local in <paramref name="slot"/>.
+    /// </summary>
+    public void LoadLocal(int slot)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadLocal(slot);
+    }
+
+    /// <summary>
+    /// Pops a value into the local in <paramref name="slot"/>.
+    /// </summary>
+    public void StoreLocal(int slot)
+    {
+        Adjust(pop: 1, push: 0);
+        _encoder.StoreLocal(slot);
+    }
+
+    /// <summary>
+    /// Pushes the argument at <paramref name="index"/>.
+    /// </summary>
+    public void LoadArgument(int index)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadArgument(index);
+    }
+
+    /// <summary>
+    /// Writes a <c>call</c>, which pops the arguments and pushes the result, if any.
+    /// </summary>
+    public void Call(CallTarget target)
+    {
+        Adjust(pop: target.ParameterCount, push: target.ReturnsValue ? 1 : 0);
+        _encoder.Call(target.Method);
+    }
+
+    /// <summary>
+    /// Defines a label to branch to and mark later.
+    /// </summary>
+    public LabelHandle DefineLabel() => _encoder.DefineLabel();
+
+    /// <summary>
+    /// Writes a branch to <paramref name="label"/>, which runs at the depth the branch
+    /// leaves. Only <c>br</c> never falls through.
+    /// </summary>
+    public void Branch(ILOpCode code, LabelHandle label)
+    {
+        var (pop, unconditional) = code switch
+        {
+            ILOpCode.Br => (0, true),
+            ILOpCode.Brfalse or ILOpCode.Brtrue => (1, false),
+            ILOpCode.Beq or ILOpCode.Blt or ILOpCode.Blt_un or ILOpCode.Bgt or ILOpCode.Bgt_un
+                or ILOpCode.Bge or ILOpCode.Bge_un => (2, false),
+            _ => throw new InvalidOperationException($"The stack effect of '{code}' is not known."),
+        };
+
+        Adjust(pop, push: 0);
+        if (IsReachable)
+            RecordLabelDepth(label);
+        else
+            _unreachableLabelDepths[label] = Math.Max(Depth, _unreachableLabelDepths.GetValueOrDefault(label));
+        if (unconditional)
+            EndReachability();
+
+        _encoder.Branch(code, label);
+    }
+
+    /// <summary>
+    /// Marks <paramref name="label"/> at the next instruction. Code after an instruction
+    /// that never falls through becomes reachable again if a branch targets the label.
+    /// </summary>
+    public void MarkLabel(LabelHandle label)
+    {
+        if (IsReachable)
+        {
+            RecordLabelDepth(label);
+        }
+        else if (_labelDepths.TryGetValue(label, out var depth))
+        {
+            Depth = depth;
+            IsReachable = true;
+        }
+        else if (_unreachableLabelDepths.TryGetValue(label, out var unreachableDepth))
+        {
+            Depth = Math.Max(Depth, unreachableDepth);
+        }
+
+        _markedLabels.Add(label);
+        _encoder.MarkLabel(label);
+    }
+
+    /// <summary>
+    /// Records the current depth as the depth at <paramref name="label"/>, which every
+    /// path to the label must agree on.
+    /// </summary>
+    private void RecordLabelDepth(LabelHandle label)
+    {
+        if (_labelDepths.TryGetValue(label, out var recorded))
+        {
+            Check(recorded == Depth,
+                $"A path reaches a label at IL offset {Offset} with {Depth} value(s) on the stack, but another reaches it with {recorded}.");
+            return;
+        }
+
+        Check(!_markedLabels.Contains(label),
+            $"A branch at IL offset {Offset} jumps back to a label in code that was emitted as unreachable.");
+        _labelDepths[label] = Depth;
+    }
+
+    /// <summary>
+    /// Writes the method body to <paramref name="stream"/>, with the peak depth as its
+    /// <c>maxstack</c>, and returns the body's offset in the stream.
+    /// </summary>
+    public int AddMethodBody(MethodBodyStreamEncoder stream, StandaloneSignatureHandle localVariablesSignature)
+        => stream.AddMethodBody(
+            _encoder,
+            maxStack: MaxDepth,
+            localVariablesSignature: localVariablesSignature,
+            attributes: MethodBodyAttributes.InitLocals);
+
+    /// <summary>
+    /// Marks the code after an instruction that never falls through as unreachable,
+    /// starting from an empty stack.
+    /// </summary>
+    private void EndReachability()
+    {
+        IsReachable = false;
+        Depth = 0;
+    }
+
+    private void Adjust(int pop, int push)
+    {
+        if (IsReachable)
+        {
+            Check(Depth >= pop,
+                $"The instruction at IL offset {Offset} pops {pop} value(s), but the stack holds {Depth}.");
+            Depth -= pop;
+        }
+        else
+        {
+            Depth = Math.Max(Depth - pop, 0);
+        }
+
+        Depth += push;
+        MaxDepth = Math.Max(MaxDepth, Depth);
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+}
