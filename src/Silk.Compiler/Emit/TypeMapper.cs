@@ -28,9 +28,15 @@ public static class TypeMapper
     /// </summary>
     public static void EncodeReturn(ReturnTypeEncoder encoder, TypeSymbol type)
     {
-        if (type == TypeSymbol.Unit)
+        if (!ReturnsValue(type))
             encoder.Void();
         else
             Encode(encoder.Type(), type);
     }
+
+    /// <summary>
+    /// Whether a method returning <paramref name="type"/> returns a value, rather than
+    /// <c>void</c> (for <c>Unit</c>).
+    /// </summary>
+    public static bool ReturnsValue(TypeSymbol type) => type != TypeSymbol.Unit;
 }
