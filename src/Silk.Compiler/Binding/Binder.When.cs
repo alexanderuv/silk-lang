@@ -22,7 +22,8 @@ public sealed partial class Binder
     /// Whether the value is used: then the bodies must unify, and <c>else</c> is required
     /// unless the entries cover every value of a <c>Bool</c> subject.
     /// </param>
-    private BoundExpression BindWhen(WhenExpression syntax, bool isUsedAsValue)
+    /// <param name="context">The context at the <c>when</c>.</param>
+    private BoundExpression BindWhen(WhenExpression syntax, bool isUsedAsValue, BindingContext context)
     {
         var entries = syntax.Entries;
         for (var i = 0; i < entries.Length - 1; i++)
@@ -36,7 +37,7 @@ public sealed partial class Binder
         BoundExpression? subject = null;
         if (syntax.Subject != null)
         {
-            var value = BindExpression(syntax.Subject);
+            var value = BindExpression(syntax.Subject, context);
             var variable = new VariableSymbol("<subject>", CheckHasValue(value) ? value.Type : TypeSymbol.Error);
             subjectDeclaration = new BoundVariableDeclaration(syntax.Subject, variable, value);
             subject = new BoundVariableExpression(syntax.Subject, variable);
@@ -49,8 +50,8 @@ public sealed partial class Binder
 
         foreach (var entry in entries)
         {
-            var condition = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools);
-            var body = isUsedAsValue ? BindValueBranch(entry.Body) : BindStatementBranch(entry.Body);
+            var condition = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools, context);
+            var body = isUsedAsValue ? BindValueBranch(entry.Body, context) : BindStatementBranch(entry.Body, context);
             if (condition == null)
             {
                 elseBody = body;
@@ -104,12 +105,13 @@ public sealed partial class Binder
     /// <param name="entry">The entry whose conditions to bind.</param>
     /// <param name="subject">The subject's local, or <see langword="null"/> for a subjectless <c>when</c>.</param>
     /// <param name="coveredBools">The <c>Bool</c> values earlier conditions compared the subject with.</param>
-    private BoundExpression BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools)
+    /// <param name="context">The context at the <c>when</c>.</param>
+    private BoundExpression BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools, BindingContext context)
     {
         BoundExpression? combined = null;
         foreach (var condition in entry.Conditions)
         {
-            var bound = subject == null ? BindWhenCondition(condition) : BindSubjectCondition(condition, subject, coveredBools);
+            var bound = subject == null ? BindWhenCondition(condition, context) : BindSubjectCondition(condition, subject, coveredBools, context);
             combined = combined == null ? bound : Or(entry, combined, bound);
         }
 
@@ -119,12 +121,12 @@ public sealed partial class Binder
     /// <summary>
     /// Binds a condition of a subjectless <c>when</c>, which must be a <c>Bool</c>.
     /// </summary>
-    private BoundExpression BindWhenCondition(WhenCondition condition)
+    private BoundExpression BindWhenCondition(WhenCondition condition, BindingContext context)
     {
         switch (condition)
         {
             case ExpressionWhenCondition e:
-                return BindCondition(e.Expression);
+                return BindCondition(e.Expression, context);
             case InWhenCondition e:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenConditionNeedsSubject, e.Span, e.IsNegated ? "!in" : "in");
                 return new BoundErrorExpression(e);
@@ -140,12 +142,12 @@ public sealed partial class Binder
     /// Binds a condition that tests the subject: a value it must equal by the rules
     /// of <c>==</c>, or a range it must (<c>in</c>) or must not (<c>!in</c>) lie in.
     /// </summary>
-    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundExpression subject, HashSet<bool> coveredBools)
+    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundExpression subject, HashSet<bool> coveredBools, BindingContext context)
     {
         switch (condition)
         {
             case ExpressionWhenCondition e:
-                var value = BindExpression(e.Expression);
+                var value = BindExpression(e.Expression, context);
                 if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value: bool literal } && !coveredBools.Add(literal))
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal ? "true" : "false");
 
@@ -153,7 +155,7 @@ public sealed partial class Binder
 
             case InWhenCondition e:
                 if (WithoutParentheses(e.Range) is RangeExpression range)
-                    return BindRangeTest(e, subject, range);
+                    return BindRangeTest(e, subject, range, context);
 
                 ReportUnsupported(e.Range.Span, "An 'in' condition over anything but a range");
                 return new BoundErrorExpression(e);
@@ -172,10 +174,10 @@ public sealed partial class Binder
     /// subject are compared in the subject's type if the bounds convert to it (literals
     /// adapt), otherwise in the range's element type if the subject converts to it.
     /// </summary>
-    private BoundExpression BindRangeTest(InWhenCondition condition, BoundExpression subject, RangeExpression range)
+    private BoundExpression BindRangeTest(InWhenCondition condition, BoundExpression subject, RangeExpression range, BindingContext context)
     {
-        var lower = BindExpression(range.Start);
-        var upper = BindExpression(range.End);
+        var lower = BindExpression(range.Start, context);
+        var upper = BindExpression(range.End, context);
         if (subject.Type == TypeSymbol.Error)
             return new BoundErrorExpression(condition);
 

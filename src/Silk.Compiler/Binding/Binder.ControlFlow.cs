@@ -16,9 +16,9 @@ public sealed partial class Binder
     /// Binds the condition of <c>if</c>, <c>while</c>, <c>do-while</c> or <c>when</c>,
     /// which must be a <c>Bool</c>: nothing converts to <c>Bool</c> implicitly.
     /// </summary>
-    private BoundExpression BindCondition(Expression syntax)
+    private BoundExpression BindCondition(Expression syntax, BindingContext context)
     {
-        var condition = BindExpression(syntax);
+        var condition = BindExpression(syntax, context);
         return BindConversion(condition, TypeSymbol.Bool, () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span, condition.Type.Name));
     }
@@ -27,14 +27,14 @@ public sealed partial class Binder
     /// Binds an <c>if</c> in statement position: <c>else</c> is optional and the
     /// branches' values, if any, are discarded.
     /// </summary>
-    private BoundIfExpression BindIfStatement(IfExpression syntax)
+    private BoundIfExpression BindIfStatement(IfExpression syntax, BindingContext context)
     {
-        var condition = BindCondition(syntax.Condition);
-        var then = BindStatementBranch(syntax.ThenBranch);
+        var condition = BindCondition(syntax.Condition, context);
+        var then = BindStatementBranch(syntax.ThenBranch, context);
         BoundExpression? @else = syntax.ElseBranch switch
         {
-            IfExpression elseIf => BindIfStatement(elseIf),
-            Block block => BindStatementBranch(block),
+            IfExpression elseIf => BindIfStatement(elseIf, context),
+            Block block => BindStatementBranch(block, context),
             _ => null,
         };
 
@@ -46,10 +46,10 @@ public sealed partial class Binder
     /// branches (<see cref="UnifyBranches"/>). Without <c>else</c> it has no value, which
     /// is only allowed when the then branch has none either.
     /// </summary>
-    private BoundExpression BindIfExpression(IfExpression syntax)
+    private BoundExpression BindIfExpression(IfExpression syntax, BindingContext context)
     {
-        var condition = BindCondition(syntax.Condition);
-        var then = BindValueBranch(syntax.ThenBranch);
+        var condition = BindCondition(syntax.Condition, context);
+        var then = BindValueBranch(syntax.ThenBranch, context);
 
         if (syntax.ElseBranch == null)
         {
@@ -62,7 +62,7 @@ public sealed partial class Binder
             return new BoundIfExpression(syntax, condition, then, null, TypeSymbol.Unit);
         }
 
-        var @else = BindValueBranch(syntax.ElseBranch);
+        var @else = BindValueBranch(syntax.ElseBranch, context);
         var (type, branches) = UnifyBranches(syntax.IfKeyword.Span, "if", new[] { then, @else });
         return type == TypeSymbol.Error
             ? new BoundErrorExpression(syntax)
@@ -74,19 +74,19 @@ public sealed partial class Binder
     /// expression, an expression (the nested <c>if</c> of an <c>else if</c>, or a
     /// <c>when</c> body), or a statement such as an assignment, which has no value.
     /// </summary>
-    private BoundExpression BindValueBranch(SyntaxNode syntax) => syntax switch
+    private BoundExpression BindValueBranch(SyntaxNode syntax, BindingContext context) => syntax switch
     {
-        Block block => InNewScope(() => BindValueBlock(block)),
-        Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => BindExpression(expression),
-        _ => BindStatementBranch(syntax),
+        Block block => BindValueBlock(block, context.WithBlockScope()),
+        Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => BindExpression(expression, context),
+        _ => BindStatementBranch(syntax, context),
     };
 
     /// <summary>
-    /// Binds a block in the current scope. If it ends in an expression (not an
-    /// assignment or a loop) that expression is the block's value; otherwise the
-    /// block has no value.
+    /// Binds a block in the scope of <paramref name="context"/>. If it ends in an
+    /// expression (not an assignment or a loop) that expression is the block's value;
+    /// otherwise the block has no value.
     /// </summary>
-    private BoundBlockExpression BindValueBlock(Block block)
+    private BoundBlockExpression BindValueBlock(Block block, BindingContext context)
     {
         var syntaxStatements = block.Statements;
         var hasValue = syntaxStatements.Length > 0 && syntaxStatements[^1] is ExpressionStatement
@@ -95,8 +95,8 @@ public sealed partial class Binder
         };
 
         var count = hasValue ? syntaxStatements.Length - 1 : syntaxStatements.Length;
-        var statements = syntaxStatements.Take(count).Select(BindStatement).ToList();
-        var value = hasValue ? BindExpression(((ExpressionStatement)syntaxStatements[^1]).Expression) : null;
+        var statements = syntaxStatements.Take(count).Select(statement => BindStatement(statement, context)).ToList();
+        var value = hasValue ? BindExpression(((ExpressionStatement)syntaxStatements[^1]).Expression, context) : null;
         return new BoundBlockExpression(block, statements, value);
     }
 
@@ -157,19 +157,19 @@ public sealed partial class Binder
     /// Binds a branch whose value is not used, in its own scope: a block, or a
     /// single statement or expression.
     /// </summary>
-    private BoundBlockExpression BindStatementBranch(SyntaxNode syntax) => syntax switch
+    private BoundBlockExpression BindStatementBranch(SyntaxNode syntax, BindingContext context) => syntax switch
     {
-        Block block => new(block, InNewScope(() => BindStatements(block)), value: null),
+        Block block => new(block, BindStatements(block, context.WithBlockScope()), value: null),
         Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => new(expression,
-            InNewScope(() => new[] { new BoundExpressionStatement(expression, BindStatementExpression(expression)) }), value: null),
-        _ => new(syntax, InNewScope(() => new[] { BindStatement(syntax) }), value: null),
+            new[] { new BoundExpressionStatement(expression, BindStatementExpression(expression, context.WithBlockScope())) }, value: null),
+        _ => new(syntax, new[] { BindStatement(syntax, context.WithBlockScope()) }, value: null),
     };
 
-    private BoundWhileStatement BindWhileStatement(WhileStatement syntax)
+    private BoundWhileStatement BindWhileStatement(WhileStatement syntax, BindingContext context)
     {
-        var target = DeclareLoop(syntax.Label);
-        var condition = BindCondition(syntax.Condition);
-        var body = InLoop(target, () => BindBlock(syntax.Body));
+        var target = DeclareLoop(syntax.Label, context);
+        var condition = BindCondition(syntax.Condition, context);
+        var body = BindBlock(syntax.Body, context.InLoop(target));
         return new BoundWhileStatement(syntax, target, condition, body);
     }
 
@@ -177,13 +177,13 @@ public sealed partial class Binder
     /// Creates the jump target of a loop, reporting a label already used by an
     /// enclosing loop.
     /// </summary>
-    private LoopTarget DeclareLoop(Token? label)
+    private LoopTarget DeclareLoop(Token? label, BindingContext context)
     {
         if (label is not { } labelToken)
             return new LoopTarget(null);
 
         var name = LabelName(labelToken);
-        if (_loops.Any(loop => loop.Name == name))
+        if (context.Loops.Any(loop => loop.Name == name))
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateLoopLabel, labelToken.Span, name);
 
         return new LoopTarget(name);
@@ -201,31 +201,15 @@ public sealed partial class Binder
         return expression;
     }
 
-    /// <summary>
-    /// Binds a loop body with <paramref name="target"/> as the innermost loop.
-    /// </summary>
-    private T InLoop<T>(LoopTarget target, Func<T> bind)
+    private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)
     {
-        _loops.Add(target);
-        try
-        {
-            return bind();
-        }
-        finally
-        {
-            _loops.RemoveAt(_loops.Count - 1);
-        }
-    }
-
-    private BoundExpression BindBreakExpression(BreakExpression syntax)
-    {
-        var target = ResolveJump(syntax, "break", syntax.Label);
+        var target = ResolveJump(syntax, "break", syntax.Label, context);
         return target == null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
     }
 
-    private BoundExpression BindContinueExpression(ContinueExpression syntax)
+    private BoundExpression BindContinueExpression(ContinueExpression syntax, BindingContext context)
     {
-        var target = ResolveJump(syntax, "continue", syntax.Label);
+        var target = ResolveJump(syntax, "continue", syntax.Label, context);
         return target == null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
     }
 
@@ -233,19 +217,19 @@ public sealed partial class Binder
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
     /// loop with the jump's label (rules 6.17–6.20).
     /// </summary>
-    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label)
+    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, BindingContext context)
     {
-        if (_loops.Count == 0)
+        if (context.Loops.IsEmpty)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.JumpOutsideLoop, syntax.Span, keyword);
             return null;
         }
 
         if (label is not { } labelToken)
-            return _loops[^1];
+            return context.Loops.Peek();
 
         var name = LabelName(labelToken);
-        var target = _loops.LastOrDefault(loop => loop.Name == name);
+        var target = context.Loops.FirstOrDefault(loop => loop.Name == name);
         if (target == null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
         return target;
@@ -254,7 +238,7 @@ public sealed partial class Binder
     /// <summary>
     /// Binds a <c>for</c> loop. Only ranges can be iterated so far.
     /// </summary>
-    private BoundStatement BindForStatement(ForStatement syntax)
+    private BoundStatement BindForStatement(ForStatement syntax, BindingContext context)
     {
         if (syntax.Destructuring != null)
         {
@@ -273,17 +257,15 @@ public sealed partial class Binder
         }
 
         var annotatedType = syntax.VariableType == null ? null : BindType(syntax.VariableType);
-        var (lower, upper, elementType) = BindRangeBounds(range, annotatedType, syntax.VariableType?.Span);
+        var (lower, upper, elementType) = BindRangeBounds(range, annotatedType, syntax.VariableType?.Span, context);
 
         // The loop variable is scoped to the loop, outside the body's own scope, so
         // the body may shadow it.
-        var target = DeclareLoop(syntax.Label);
+        var target = DeclareLoop(syntax.Label, context);
         var variable = new VariableSymbol(name, elementType, isMutable: false, isLoopVariable: true);
-        var body = InNewScope(() =>
-        {
-            _scope.TryDeclare(variable);
-            return InLoop(target, () => BindBlock(syntax.Body));
-        });
+        var loopContext = context.WithBlockScope().InLoop(target);
+        loopContext.Scope.TryDeclare(variable);
+        var body = BindBlock(syntax.Body, loopContext);
 
         return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);
     }
@@ -294,10 +276,10 @@ public sealed partial class Binder
     /// unsuffixed literal adapts to the other bound). The element type must be an integer.
     /// </summary>
     private (BoundExpression Lower, BoundExpression Upper, TypeSymbol ElementType) BindRangeBounds(
-        RangeExpression range, TypeSymbol? annotatedType, Text.TextSpan? annotationSpan)
+        RangeExpression range, TypeSymbol? annotatedType, Text.TextSpan? annotationSpan, BindingContext context)
     {
-        var lower = BindExpression(range.Start);
-        var upper = BindExpression(range.End);
+        var lower = BindExpression(range.Start, context);
+        var upper = BindExpression(range.End, context);
 
         if (annotatedType != null)
         {
@@ -363,12 +345,12 @@ public sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundDoWhileStatement BindDoWhileStatement(DoWhileStatement syntax)
+    private BoundDoWhileStatement BindDoWhileStatement(DoWhileStatement syntax, BindingContext context)
     {
         // The body's scope closes before the condition, as for every other block.
-        var target = DeclareLoop(syntax.Label);
-        var body = InLoop(target, () => BindBlock(syntax.Body));
-        var condition = BindCondition(syntax.Condition);
+        var target = DeclareLoop(syntax.Label, context);
+        var body = BindBlock(syntax.Body, context.InLoop(target));
+        var condition = BindCondition(syntax.Condition, context);
         return new BoundDoWhileStatement(syntax, target, body, condition);
     }
 }
