@@ -17,6 +17,8 @@ public class CompilationTests
 
     private static (int exitCode, string output, string error) RunAssembly(string dllPath)
     {
+        IlVerifier.AssertVerifies(dllPath);
+
         var startInfo = new ProcessStartInfo
         {
             FileName = "dotnet",
