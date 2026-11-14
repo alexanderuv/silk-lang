@@ -70,6 +70,27 @@ public sealed class CompilationTests : IDisposable
     }
 
     [Fact]
+    public void Compile_OutputCannotBeDeleted_StillReturnsInternalCompilerError()
+    {
+        if (OperatingSystem.IsWindows())
+            return; // Read-only directories do not block deletion on Windows.
+
+        File.WriteAllText(_outputPath, "earlier build");
+        File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var diagnostics = CompilationThatThrows(new InvalidOperationException("boom")).Compile(_outputPath);
+
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Same(DiagnosticDescriptors.Internal.InternalCompilerError, diagnostic.Descriptor);
+        }
+        finally
+        {
+            File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public void Compile_Cancellation_IsNotSwallowed()
     {
         var compilation = CompilationThatThrows(new OperationCanceledException());

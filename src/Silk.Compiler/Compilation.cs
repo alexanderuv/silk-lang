@@ -86,7 +86,8 @@ public sealed class Compilation
 
     /// <summary>
     /// Deletes the assembly and its runtime configuration after a failed compilation, so that a
-    /// partial or stale assembly is never mistaken for the result.
+    /// partial or stale assembly is never mistaken for the result. A file that cannot be deleted
+    /// is left in place, so that the internal compiler error is still reported.
     /// </summary>
     private static void DeleteOutput(string outputPath)
     {
@@ -96,7 +97,14 @@ public sealed class Compilation
 
     private static void DeleteIfExists(string path)
     {
-        if (File.Exists(path))
-            File.Delete(path);
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The compilation has already failed; the internal compiler error takes precedence.
+        }
     }
 }

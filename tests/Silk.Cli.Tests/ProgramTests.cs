@@ -3,15 +3,15 @@ using Silk.Compiler;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
 
-namespace Silk.Integration.Tests;
+namespace Silk.Cli.Tests;
 
-public sealed class CliTests : IDisposable
+public sealed class ProgramTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"silk_cli_{Guid.NewGuid():N}");
     private readonly string _sourcePath;
     private readonly string _outputPath;
 
-    public CliTests()
+    public ProgramTests()
     {
         Directory.CreateDirectory(_directory);
         _sourcePath = Path.Combine(_directory, "program.silk");

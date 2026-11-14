@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Silk.Integration.Tests" />
+    <InternalsVisibleTo Include="Silk.Cli.Tests" />
   </ItemGroup>
 
   <ItemGroup>
