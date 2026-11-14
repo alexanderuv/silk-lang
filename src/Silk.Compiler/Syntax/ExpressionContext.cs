@@ -3,8 +3,9 @@ namespace Silk.Compiler.Syntax;
 /// <summary>
 /// Carries the parser's expression-positioning state. Threaded as an <c>in</c>
 /// parameter through expression-side methods; never stored as parser field state.
-/// Mutate by calling <see cref="AsCondition"/>, <see cref="EnteringBrackets"/> or
-/// <see cref="InTernaryFirstBranch"/> and passing the new value to the recursive call.
+/// Mutate by calling <see cref="AsCondition"/>, <see cref="EnteringBrackets"/>,
+/// <see cref="InTernaryFirstBranch"/> or <see cref="ToTopLevel"/> and passing the new
+/// value to the recursive call.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -76,6 +77,13 @@ internal readonly struct ExpressionContext
     /// any ternary's first branch.
     /// </summary>
     public ExpressionContext EnteringBrackets() => new(BracketDepth + 1, IsConditionPosition);
+
+    /// <summary>
+    /// Returns the top-level state (<see cref="Default"/>), keeping
+    /// <see cref="IsTernaryFirstBranch"/>: for the operand of <c>return</c> or
+    /// <c>throw</c>, which starts afresh but still ends at an enclosing ternary's <c>:</c>.
+    /// </summary>
+    public ExpressionContext ToTopLevel() => new(0, isConditionPosition: false, IsTernaryFirstBranch);
 
     /// <summary>
     /// Returns a context with <see cref="IsTernaryFirstBranch"/> set to true.

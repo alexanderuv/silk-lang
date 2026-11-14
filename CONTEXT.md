@@ -9,7 +9,7 @@ The parser's notion of where in the token stream we are while parsing an express
 _Avoid_: parser state, parsing mode
 
 **Soft terminator**:
-A newline that acts as a statement terminator at the top level of expression parsing. Suppression is lifted inside `(` or `[` so multi-line argument lists and array literals work. Encoded by `ExpressionContext.IsSoftTerminatorSuppressed`.
+A newline that acts as a statement terminator at the top level of expression parsing. Suppression is lifted inside `(` or `[` so multi-line argument lists and array literals work. Encoded by `ExpressionContext.IsSoftTerminatorSuppressed`. A line that starts with a lone `?` or with `:` continues a ternary instead, since no statement starts with either.
 _Avoid_: implicit semicolon, line break terminator
 
 **Trailing-lambda suppression**:
@@ -21,12 +21,16 @@ The expression-position state in effect while parsing the controlling expression
 _Avoid_: header expression, control-flow header
 
 **Bracket depth**:
-The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
+The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`, which also leaves any **ternary first branch**. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
 _Avoid_: paren count, nesting level
+
+**Ternary first branch**:
+The expression-position state in effect while parsing the branch between a ternary's `?` and `:`, where a `:` may close the branch. Set by `ExpressionContext.InTernaryFirstBranch()`, kept by `ToTopLevel()` for the operand of `return` or `throw`, and cleared by `EnteringBrackets()`. Consulted when a `?` after the type of `is` or `as` could be read either as the nullable marker or as the start of a ternary: inside a first branch the `:` that follows may be the enclosing ternary's, so the `?` stays the marker.
+_Avoid_: true branch flag, then-branch mode
 
 ## Relationships
 
-- The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()`, both of which return a new value; the original is never modified.
+- The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()` / `InTernaryFirstBranch()` / `ToTopLevel()`, each of which returns a new value; the original is never modified.
 - **Soft terminator** suppression and **trailing-lambda** suppression are two instances of the same shape: a top-level expression-position rule lifted by entering **brackets**.
 - **Condition position** alone never suppresses **soft terminators**; only **bracket depth** does. Conversely, **bracket depth** alone never suppresses **trailing lambdas**; **condition position** plus zero **bracket depth** does.
 

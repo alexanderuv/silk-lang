@@ -182,7 +182,7 @@ internal sealed partial class Parser
             TokenKind.ReturnKeyword => ParseReturnExpression(ctx),
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
-            TokenKind.ThrowKeyword => ParseThrowExpression(),
+            TokenKind.ThrowKeyword => ParseThrowExpression(ctx),
 
             // Loop expressions
             TokenKind.ForKeyword => ParseForStatement(null, null),

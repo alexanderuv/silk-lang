@@ -162,22 +162,27 @@ internal sealed partial class Parser
     ///   enclosing first branch the <c>:</c> may be that ternary's
     ///   (<c>c ? x as Int? - 1 : 0</c>), so the <c>?</c> stays the marker.</item>
     /// </list>
-    /// A <c>{</c> (a body) or <c>-&gt;</c> (a <c>when</c> entry) after the <c>?</c>, or a
-    /// token that cannot start an expression, keeps the nullable marker.
+    /// A <c>{</c> that opens the body of an <c>if</c>, <c>while</c>, <c>for</c> or
+    /// <c>when</c>, a <c>-&gt;</c> (a <c>when</c> entry) or an assignment operator after
+    /// the <c>?</c>, or a token that cannot start an expression, keeps the nullable marker.
     /// </summary>
     private bool QuestionCannotBeNullableMarker(in ExpressionContext ctx)
     {
         var next = Peek(1);
         if (!CanStartExpression(next.Kind)
-            || next.Kind == TokenKind.OpenBrace
+            || next.Kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed
             || next.Kind == TokenKind.Minus && Peek(2).Kind == TokenKind.GreaterThan)
         {
             return false;
         }
 
         _position++;
+        var isAssignment = IsAssignmentOperator();
         var cannotContinue = !IsAtStartOfLine() && GetInfixPrecedence(ctx) == 0;
         _position--;
+
+        if (isAssignment)
+            return false;
 
         if (cannotContinue)
             return true;

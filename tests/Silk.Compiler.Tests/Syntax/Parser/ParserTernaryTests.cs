@@ -349,6 +349,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = x is Int ? (a) : b", "is", 20)]
     [InlineData("func F() = x is Int ? !a : b", "is", 20)]
     [InlineData("func F() = x is Int ? +a : b", "is", 20)]
+    [InlineData("func F() = x is Int ? { a } : { b }", "is", 20)]
     [InlineData("func F() = x is Int ? a\n    : b", "is", 20)]
     [InlineData("func F() = x is Int ?\n    a : b", "is", 20)]
     [InlineData("func F() = x is Int\n    ? a : b", "is", 24)]
@@ -368,7 +369,7 @@ public sealed class ParserTernaryTests
         var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
         var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
         Assert.Contains(Descendants(ternary.WhenTrue), node => node is IdentifierExpression { Name: "a" });
-        Assert.Equal("b", Name(ternary.WhenFalse));
+        Assert.Contains(Descendants(ternary.WhenFalse), node => node is IdentifierExpression { Name: "b" });
     }
 
     [Theory]
@@ -428,6 +429,10 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = c ? x as Int? - 1 : 0")]
     [InlineData("func F() = c ? a ? b : x as Int? - 1 : 0")]
     [InlineData("func F() = a ? b ? x as Int? - 1 : 0 : 2")]
+    [InlineData("func F() { let y = c ? return o as String? + \"!\" : \"none\" }")]
+    [InlineData("func F(x: Int, c: Bool): Int = c ? throw x as Int? - 1 : 0")]
+    [InlineData("func F() { x as Int? += 1 }")]
+    [InlineData("func F() { while x is Int? { G() } }")]
     [InlineData("func F() = a ? b ? c ? x as Int? - 1 : 0 : 1 : 2")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
