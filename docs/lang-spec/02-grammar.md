@@ -273,7 +273,7 @@ qualifiedType = simpleType { "." simpleType } ;
 
 simpleType = IDENTIFIER [ typeArguments ] ;
 
-(* The "?" touches its type, with no whitespace or comment before it: Int?. *)
+(* The "?" touches its type (rule 5.9.7): Int?. *)
 nullableType = typeReference "?" ;
 
 functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;

@@ -154,7 +154,7 @@ Soft keywords have special meaning only in certain contexts:
 \                               // KeyPath prefix
 ```
 
-`?.`, `?:` and `?[` are single tokens, formed by maximal munch: a `?` directly followed by `.`, `:` or `[` is read as one token, so `a?.b` holds `?.` and `a ? .b` holds `?` and `.`. In a receiver type, a `?.` token is the nullable marker followed by `.` (`func String?.OrEmpty()`). Any other `?` is a token of its own: the nullable marker when it touches the type before it, or the start of a ternary in an expression ([rules 5.9.6 and 5.9.7](05-expressions.md#ternary-expression)).
+`?.`, `?:` and `?[` are single tokens, formed by maximal munch: a `?` directly followed by `.`, `:` or `[` is read as one token, so `a?.b` holds `?.` and `a ? .b` holds `?` and `.`. In the receiver of a function type, a `?.` token is the nullable marker followed by `.` (`String?.() -> Int`). Any other `?` is a token of its own: the nullable marker when it touches the type before it, or the start of a ternary in an expression ([rules 5.9.6 and 5.9.7](05-expressions.md#ternary-expression)).
 
 ### Punctuation
 

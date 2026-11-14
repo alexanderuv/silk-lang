@@ -283,6 +283,8 @@ public sealed class ParserTernaryTests
     [InlineData("x !is Int ? a : b")]
     [InlineData("x is Int ?a : b")]
     [InlineData("x is Int\n    ? a : b")]
+    [InlineData("x is Int/*c*/? a : b")]
+    [InlineData("x as Int /*c*/? a : b")]
     public void SpacedQuestion_AfterAnOperandType_StartsATernary(string source)
     {
         var ternary = Assert.IsType<TernaryExpression>(Parse(source));
@@ -395,6 +397,20 @@ public sealed class ParserTernaryTests
         var (_, diagnostics) = ParseUnit(source);
 
         Assert.Empty(diagnostics);
+    }
+
+    [Theory]
+    // 'as?' is written with the '?' against 'as'; a separated '?' is not a type.
+    [InlineData("func F() = x as ? Int", 16)]
+    [InlineData("func F() = x as/*c*/? Int", 20)]
+    public void SeparatedQuestion_AfterAs_IsNotASafeCast(string source, int start)
+    {
+        var (_, diagnostics) = ParseUnit(source);
+
+        var first = diagnostics.First();
+        Assert.Equal("SILK1003", first.Descriptor.Id);
+        Assert.Equal("Expected type, got Question", first.Message);
+        Assert.Equal(new TextSpan(start, 1), first.Span);
     }
 
     [Fact]

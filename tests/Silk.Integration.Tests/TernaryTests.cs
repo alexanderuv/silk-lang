@@ -124,6 +124,23 @@ public sealed class TernaryTests
     }
 
     [Fact]
+    public async Task Ternary_ContinuesOntoLinesStartingWithQuestionOrColon()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let big = 10
+                let label = big > 5
+                    ? "big"
+                    : "small"
+                Print(label)
+                let other = big < 5 ? "big"
+                    : "small"
+                Print(other)
+            }
+            """, "big\nsmall\n");
+    }
+
+    [Fact]
     public async Task BareReturnBranch_LeavesAUnitFunction()
     {
         await AssertRunsAsync("""

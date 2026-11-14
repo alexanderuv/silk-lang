@@ -38,7 +38,7 @@ internal sealed partial class Parser
         // Function type: (params) -> return OR receiver.(params) -> return
         if (Check(TokenKind.OpenParen))
         {
-            return ParseFunctionTypeSyntax(null);
+            return ParseFunctionTypeSyntax(null, null);
         }
 
         // Simple type with optional type arguments
@@ -51,7 +51,17 @@ internal sealed partial class Parser
             // Check for function type with receiver: Type.() -> Return
             if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.OpenParen)
             {
-                return ParseFunctionTypeSyntax(simpleType);
+                return ParseFunctionTypeSyntax(simpleType, Advance());
+            }
+
+            // A nullable receiver, Type?.() -> Return: maximal munch reads '?.' as one
+            // token, which here is the receiver's '?' followed by the receiver's '.'.
+            if (Check(TokenKind.QuestionDot) && Peek(1).Kind == TokenKind.OpenParen && IsAttachedToPrevious())
+            {
+                var questionDot = Advance();
+                var question = new Token(TokenKind.Question, new TextSpan(questionDot.Span.Start, 1), null, questionDot.LeadingTrivia, []);
+                var dot = new Token(TokenKind.Dot, new TextSpan(questionDot.Span.Start + 1, 1), null, [], questionDot.TrailingTrivia);
+                return ParseFunctionTypeSyntax(new NullableTypeSyntax(simpleType, question), dot);
             }
 
             return simpleType;
@@ -61,13 +71,8 @@ internal sealed partial class Parser
         return new ErrorTypeSyntax(Current.Span, message, []);
     }
 
-    private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType)
+    private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
     {
-        // Skip dot if receiver type
-        Token? receiverDot = null;
-        if (receiverType is not null && Check(TokenKind.Dot))
-            receiverDot = Advance();
-
         var openParen = Advance(); // (
         var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
         var separators = ImmutableArray.CreateBuilder<Token>();

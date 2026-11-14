@@ -83,6 +83,55 @@ public sealed class ParserTypeTests
     }
 
     [Fact]
+    public void Parse_FunctionType_WithANullableReceiver()
+    {
+        // 'String?.()' lexes '?.' as one token: the receiver's '?' and its '.'.
+        var func = ParseFunction("func WithReceiver(f: String?.() -> Int) { }");
+
+        var funcType = Assert.IsType<FunctionTypeSyntax>(func.Parameters[0].Type);
+        var receiver = Assert.IsType<NullableTypeSyntax>(funcType.ReceiverType);
+        Assert.Equal("String", Assert.IsType<SimpleTypeSyntax>(receiver.ElementType).Name.Value);
+        Assert.Equal(new TextSpan(27, 1), receiver.QuestionToken.Span);
+        Assert.Equal(TokenKind.Dot, funcType.ReceiverDot!.Value.Kind);
+        Assert.Equal(new TextSpan(28, 1), funcType.ReceiverDot!.Value.Span);
+    }
+
+    [Fact]
+    public void Parse_NullableGenericType()
+    {
+        var func = ParseFunction("func F(x: List<Int>?) { }");
+
+        var nullable = Assert.IsType<NullableTypeSyntax>(func.Parameters[0].Type);
+        Assert.IsType<SimpleTypeSyntax>(nullable.ElementType);
+    }
+
+    [Fact]
+    public void Parse_FunctionType_WithANullableReturnType()
+    {
+        var func = ParseFunction("func F(f: (Int) -> Int?) { }");
+
+        var funcType = Assert.IsType<FunctionTypeSyntax>(func.Parameters[0].Type);
+        Assert.IsType<NullableTypeSyntax>(funcType.ReturnType);
+    }
+
+    [Theory]
+    // The nullable '?' touches its type: with whitespace or a comment before it, it
+    // is not part of the type and gets the ordinary errors.
+    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected CloseParen, got Question", 14)]
+    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected CloseParen, got Question", 18)]
+    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected token 'Question'", 11)]
+    public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        var first = parser.Diagnostics.First();
+        Assert.Equal(id, first.Descriptor.Id);
+        Assert.Equal(message, first.Message);
+        Assert.Equal(new TextSpan(start, 1), first.Span);
+    }
+
+    [Fact]
     public void Parse_NullableType()
     {
         var func = ParseFunction("func MaybeNull(value: String?) { }");
