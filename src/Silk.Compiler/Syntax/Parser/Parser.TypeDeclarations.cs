@@ -349,7 +349,7 @@ public sealed partial class Parser
             letOrVar = Advance();
 
         var name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "parameter");
-        var colonToken = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "parameter name");
+        var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseFullTypeSyntax();
 
         // Default value
@@ -479,7 +479,7 @@ public sealed partial class Parser
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
 
-        var colon = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "subscript parameters");
+        var colon = ExpectAfter(TokenKind.Colon, "subscript parameters");
         var returnType = ParseFullTypeSyntax();
         var accessors = ParsePropertyAccessors();
 

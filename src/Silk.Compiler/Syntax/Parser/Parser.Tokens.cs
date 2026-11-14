@@ -102,6 +102,33 @@ public sealed partial class Parser
     }
 
     /// <summary>
+    /// Expects <paramref name="kind"/> to follow <paramref name="construct"/>, reporting
+    /// <see cref="ParserDiagnostics.ExpectedTokenAfter"/> with the token's source text otherwise.
+    /// </summary>
+    private Token ExpectAfter(TokenKind kind, string construct)
+    {
+        if (Check(kind))
+            return Advance();
+
+        ReportError(ParserDiagnostics.ExpectedTokenAfter, TokenText(kind), construct);
+        return Current;
+    }
+
+    private static string TokenText(TokenKind kind) => kind switch
+    {
+        TokenKind.Colon => ":",
+        TokenKind.OpenParen => "(",
+        TokenKind.CloseParen => ")",
+        TokenKind.OpenBrace => "{",
+        TokenKind.CloseBrace => "}",
+        TokenKind.OpenBracket => "[",
+        TokenKind.CloseBracket => "]",
+        TokenKind.InKeyword => "in",
+        TokenKind.WhileKeyword => "while",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No source text is defined for this token kind."),
+    };
+
+    /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).
     /// Keywords are valid as member names after '.'.
     /// </summary>

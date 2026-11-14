@@ -23,6 +23,10 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     /// <summary>
     /// Reports a diagnostic and returns it.
     /// </summary>
+    /// <param name="descriptor">The kind of diagnostic to report.</param>
+    /// <param name="span">The source span the diagnostic applies to.</param>
+    /// <param name="args">Arguments for the descriptor's message format.</param>
+    /// <returns>The diagnostic that was added to the bag.</returns>
     public Diagnostic Report(DiagnosticDescriptor descriptor, TextSpan span, params object[] args)
     {
         var diagnostic = new Diagnostic(descriptor, span, args);

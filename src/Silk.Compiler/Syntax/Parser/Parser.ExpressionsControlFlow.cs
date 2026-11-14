@@ -188,7 +188,7 @@ public sealed partial class Parser
         if (Check(TokenKind.Identifier))
         {
             name = Advance();
-            colon = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "catch parameter name");
+            colon = ExpectAfter(TokenKind.Colon, "catch parameter name");
             exceptionType = ParseTypeSyntax();
         }
 
@@ -290,9 +290,9 @@ public sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = Expect(TokenKind.OpenBrace, ParserDiagnostics.ExpectedTokenAfter, "{", "object");
+        var openBrace = ExpectAfter(TokenKind.OpenBrace, "object");
         var members = ParseTypeMembers();
-        var closeBrace = Expect(TokenKind.CloseBrace, ParserDiagnostics.ExpectedTokenAfter, "}", "object body");
+        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "object body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -301,9 +301,9 @@ public sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        var openBracket = Expect(TokenKind.OpenBracket, ParserDiagnostics.ExpectedTokenAfter, "[", "stackalloc type");
+        var openBracket = ExpectAfter(TokenKind.OpenBracket, "stackalloc type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
-        var closeBracket = Expect(TokenKind.CloseBracket, ParserDiagnostics.ExpectedTokenAfter, "]", "stackalloc size");
+        var closeBracket = ExpectAfter(TokenKind.CloseBracket, "stackalloc size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
     }
 

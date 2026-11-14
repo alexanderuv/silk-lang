@@ -281,7 +281,7 @@ public sealed partial class Parser
             name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "parameter");
         }
 
-        var colon = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "parameter name");
+        var colon = ExpectAfter(TokenKind.Colon, "parameter name");
 
         // Check for ref/vararg after colon (e.g., a: ref T)
         if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
@@ -346,7 +346,7 @@ public sealed partial class Parser
     private TypeConstraint ParseTypeConstraint()
     {
         var typeParameter = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "type parameter");
-        var colon = Expect(TokenKind.Colon, ParserDiagnostics.ExpectedTokenAfter, ":", "type parameter");
+        var colon = ExpectAfter(TokenKind.Colon, "type parameter");
 
         // Check for class/struct constraints
         if (Check(TokenKind.ClassKeyword))

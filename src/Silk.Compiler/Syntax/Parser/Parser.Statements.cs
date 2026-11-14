@@ -201,7 +201,7 @@ public sealed partial class Parser
         if (Check(TokenKind.OpenParen))
         {
             var pattern = ParseDestructuringPattern();
-            var patternIn = Expect(TokenKind.InKeyword, ParserDiagnostics.ExpectedTokenAfter, "in", "variable");
+            var patternIn = ExpectAfter(TokenKind.InKeyword, "variable");
             var patternIterable = ParseConditionExpression();
             var patternBody = ParseBlock();
             return new ForStatement(label, atToken, forKeyword, null, pattern.Names[0], pattern,
@@ -220,7 +220,7 @@ public sealed partial class Parser
             variableType = ParseFullTypeSyntax();
         }
 
-        var inKeyword = Expect(TokenKind.InKeyword, ParserDiagnostics.ExpectedTokenAfter, "in", "variable");
+        var inKeyword = ExpectAfter(TokenKind.InKeyword, "variable");
         var iterable = ParseConditionExpression();
         var body = ParseBlock();
 
@@ -239,7 +239,7 @@ public sealed partial class Parser
             names.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable"));
         }
 
-        var closeParen = Expect(TokenKind.CloseParen, ParserDiagnostics.ExpectedTokenAfter, ")", "destructured names");
+        var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");
         return new DestructuringPattern(openParen, names.ToImmutable(), closeParen);
     }
 
@@ -256,7 +256,7 @@ public sealed partial class Parser
     {
         var doKeyword = Advance(); // do
         var body = ParseBlock();
-        var whileKeyword = Expect(TokenKind.WhileKeyword, ParserDiagnostics.ExpectedTokenAfter, "while", "do block");
+        var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "do block");
         var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
 
         return new DoWhileStatement(label, atToken, doKeyword, body, whileKeyword, condition);
