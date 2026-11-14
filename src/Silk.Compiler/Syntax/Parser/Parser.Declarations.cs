@@ -242,6 +242,9 @@ internal sealed partial class Parser
     {
         ImmutableArray<Modifier> paramModifiers = [];
 
+        // A label may come before the modifiers (to ref x: Int) or after them (ref to x: Int).
+        SkipExternalParameterLabel();
+
         // Check for parameter modifiers (ref, vararg)
         if (IsAtParameterModifier())
         {
@@ -286,17 +289,39 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports and skips an external label (an identifier or <c>_</c> before
-    /// <c>name:</c>), so the parameter still parses under its name.
+    /// Reports and skips an external label, so the parameter still parses under its name.
     /// </summary>
     private void SkipExternalParameterLabel()
     {
-        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Colon)
-        {
-            ReportError(DiagnosticDescriptors.Parser.ExternalParameterLabel);
-            Advance();
-        }
+        if (!IsAtExternalParameterLabel())
+            return;
+
+        ReportError(DiagnosticDescriptors.Parser.ExternalParameterLabel);
+        Advance();
     }
+
+    /// <summary>
+    /// Whether the current token is an external label: an identifier, <c>_</c> or
+    /// keyword (other than a parameter modifier) followed by optional parameter
+    /// modifiers and then a parameter name. The name must be followed by <c>:</c>,
+    /// or by another identifier when the colon is missing (<c>to x Int</c>).
+    /// </summary>
+    private bool IsAtExternalParameterLabel()
+    {
+        if (!Check(TokenKind.Identifier) && (!IsKeyword(Current.Kind) || IsAtParameterModifier()))
+            return false;
+
+        var offset = 1;
+        while (Peek(offset).Kind is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword)
+            offset++;
+
+        return Peek(offset).Kind == TokenKind.Identifier
+            && Peek(offset + 1).Kind is TokenKind.Colon or TokenKind.Identifier;
+    }
+
+    /// <summary>Whether a token kind is a hard or soft keyword (the contiguous keyword range of <see cref="TokenKind"/>).</summary>
+    private static bool IsKeyword(TokenKind kind) =>
+        kind is >= TokenKind.AbstractKeyword and <= TokenKind.VarargKeyword;
 
     private bool IsAtParameterModifier() =>
         Current.Kind is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword;

@@ -582,7 +582,7 @@ func Increment(counter: ref Int) {
 }
 
 var x = 5
-Increment(x)  // x is now 6
+Increment(&x)  // x is now 6
 ```
 
 ## 4.8 Properties
@@ -687,7 +687,7 @@ class Dictionary<K, V> {
 
 let dict = Dictionary<String, Int>()
 let val = dict["key"]                    // V?
-let valOrDefault = dict["key", defaultValue: 0]  // V
+let valOrDefault = dict["key", 0]  // V
 ```
 
 > **Rule 4.25:** Subscripts must have at least one parameter.
