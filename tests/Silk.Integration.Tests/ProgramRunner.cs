@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using Silk.Compiler;
+using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Integration.Tests;
@@ -50,29 +53,38 @@ internal static class ProgramRunner
             CompileTo(source, "program", outputPath);
             inspectAssembly?.Invoke(File.ReadAllBytes(outputPath));
 
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = "dotnet",
-                Arguments = $"\"{outputPath}\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            foreach (var (name, value) in environment ?? new Dictionary<string, string>())
-                startInfo.Environment[name] = value;
-
-            using var process = Process.Start(startInfo)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-            Assert.True(process.WaitForExit(30_000), "Program did not exit within 30 seconds");
-
-            return new RunResult(process.ExitCode, output.Result.Replace("\r\n", "\n"), error.Result);
+            return RunAssembly(outputPath, environment);
         }
         finally
         {
             DeleteOutputs(outputPath);
         }
+    }
+
+    /// <summary>
+    /// Runs the compiled assembly at <paramref name="assemblyPath"/> with <c>dotnet</c> and
+    /// returns its exit code and output (with <c>\n</c> line endings).
+    /// </summary>
+    public static RunResult RunAssembly(string assemblyPath, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var startInfo = new ProcessStartInfo
+            {
+            FileName = "dotnet",
+            Arguments = $"\"{assemblyPath}\"",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            startInfo.Environment[name] = value;
+
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        Assert.True(process.WaitForExit(30_000), "Program did not exit within 30 seconds");
+
+        return new RunResult(process.ExitCode, output.Result.Replace("\r\n", "\n"), error.Result);
     }
 
     /// <summary>
@@ -115,7 +127,25 @@ internal static class ProgramRunner
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
     }
 
-    private static void DeleteOutputs(string outputPath)
+    /// <summary>
+    /// Parses and binds <paramref name="source"/>, asserting there are no errors, and
+    /// returns the bound program, ready to be emitted.
+    /// </summary>
+    public static BoundProgram Bind(string source)
+    {
+        var parser = new Parser(new Lexer(SourceText.From(source)));
+        var compilationUnit = parser.Parse();
+        Assert.False(parser.Diagnostics.HasErrors, $"Parsing failed with errors: {string.Join(", ", parser.Diagnostics)}");
+
+        var program = new Binder().Bind(compilationUnit);
+        Assert.False(program.Diagnostics.HasErrors, $"Binding failed with errors: {string.Join(", ", program.Diagnostics)}");
+        return program;
+    }
+
+    /// <summary>
+    /// Deletes the assembly at <paramref name="outputPath"/> and its runtime configuration.
+    /// </summary>
+    public static void DeleteOutputs(string outputPath)
     {
         File.Delete(outputPath);
         File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
