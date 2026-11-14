@@ -155,12 +155,13 @@ internal sealed partial class Parser
     ///   <item>The next token, on the same line, starts an expression but cannot continue
     ///   one (<c>x is Int ? 1 : 2</c>): a nullable type followed by it is never valid.</item>
     ///   <item>The next token could also continue the nullable-typed expression or starts
-    ///   the next line (<c>x is Int ? -1 : 2</c>): outside any enclosing ternary's first
-    ///   branch, the text is parsed speculatively as <c>? whenTrue : whenFalse</c>, and
-    ///   reported if it parses with no errors other than nested hints; a <c>:</c> after a
-    ///   nullable-typed expression belongs to no other construct there. Inside an
-    ///   enclosing first branch the <c>:</c> may be that ternary's
-    ///   (<c>c ? x as Int? - 1 : 0</c>), so the <c>?</c> stays the marker.</item>
+    ///   the next line (<c>x is Int ? -1 : 2</c>): the text is parsed speculatively as
+    ///   <c>? whenTrue : whenFalse</c>, followed by a <c>:</c> and second branch for each
+    ///   enclosing ternary whose first branch the operand is in, and reported if that
+    ///   parses with no errors other than nested hints. The nullable reading closes the
+    ///   enclosing first branches with the same <c>:</c> tokens, so it would leave one
+    ///   <c>:</c> that belongs to no construct: <c>c ? x as Int? - 1 : 0</c> keeps the
+    ///   marker, while <c>c ? x is Int ? -1 : 2 : 3</c> is reported.</item>
     /// </list>
     /// A <c>{</c> that opens the body of an <c>if</c>, <c>while</c>, <c>for</c> or
     /// <c>when</c>, a <c>-&gt;</c> (a <c>when</c> entry) or an assignment operator after
@@ -187,19 +188,21 @@ internal sealed partial class Parser
         if (cannotContinue)
             return true;
 
-        return !ctx.IsTernaryFirstBranch && QuestionStartsTernaryBranches(ctx);
+        return QuestionStartsTernaryBranches(ctx);
     }
 
     /// <summary>
     /// True if the <c>?</c> at the current position, with what follows it, parses as a
-    /// complete ternary (<c>? whenTrue : whenFalse</c>) whose only errors are nested
+    /// complete ternary (<c>? whenTrue : whenFalse</c>), followed by a <c>:</c> and a
+    /// second branch for each of <see cref="ExpressionContext.OpenTernaryFirstBranches"/>,
+    /// with no errors other than nested
     /// <see cref="DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary"/> hints. The
     /// parse is undone either way, and its result is remembered for the position and
     /// context, so a nested operand is not speculated on again by each enclosing one.
     /// </summary>
     private bool QuestionStartsTernaryBranches(in ExpressionContext ctx)
     {
-        var key = (_position, ctx.BracketDepth, ctx.IsConditionPosition, ctx.IsTernaryFirstBranch);
+        var key = (_position, ctx.BracketDepth, ctx.IsConditionPosition, ctx.OpenTernaryFirstBranches);
         if (_ternaryBranchSpeculations.TryGetValue(key, out var known))
             return known;
 
@@ -208,6 +211,20 @@ internal sealed partial class Parser
 
         var placeholder = new ErrorExpression(new TextSpan(Current.Span.Start, 0), "", []);
         ParseTernaryExpression(placeholder, ctx);
+        var enclosing = ctx;
+        while (enclosing.IsTernaryFirstBranch)
+        {
+            enclosing = enclosing.LeavingTernaryFirstBranch();
+            if (!Check(TokenKind.Colon))
+            {
+                ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
+                break;
+            }
+
+            var colonToken = Advance();
+            ParseTernaryBranch(colonToken, (int)Precedence.Ternary - 1, enclosing);
+        }
+
         var parsed = _diagnostics.OnlySince(diagnosticCount, DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary);
 
         _position = position;

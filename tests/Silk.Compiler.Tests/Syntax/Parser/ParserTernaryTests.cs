@@ -379,6 +379,10 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = o is Int ? o is Int ? 1 : 2 : 3", 2)]
     [InlineData("func F() = c ? x is Int ? 1 : 2 : 3", 1)]
     [InlineData("func F() = o is Int ? -1 : o is Int ? -2 : 3", 2)]
+    [InlineData("func F() = c ? x is Int ? -1 : 2 : 3", 1)]
+    [InlineData("func F() = c ? x is Int ? (1) : 2 : 3", 1)]
+    [InlineData("func F() = c ? x is Int\n    ? -1 : 2 : 3", 1)]
+    [InlineData("func F() = a ? b ? x is Int ? -1 : 2 : 3 : 4", 1)]
     public void TernaryChains_OnOperandTypes_ReportEachQuestionOnce(string source, int count)
     {
         var (_, diagnostics) = ParseUnit(source);
@@ -433,6 +437,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F(x: Int, c: Bool): Int = c ? throw x as Int? - 1 : 0")]
     [InlineData("func F() { x as Int? += 1 }")]
     [InlineData("func F() { while x is Int? { G() } }")]
+    [InlineData("func F() { c ? do { G() } while o as String? + \"!\" == \"x\" : G() }")]
     [InlineData("func F() = a ? b ? c ? x as Int? - 1 : 0 : 1 : 2")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]

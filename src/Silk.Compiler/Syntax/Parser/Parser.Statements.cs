@@ -56,7 +56,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.WhileKeyword))
             return ParseWhileStatement(null, null);
         if (Check(TokenKind.DoKeyword))
-            return ParseDoWhileStatement(null, null);
+            return ParseDoWhileStatement(null, null, ExpressionContext.Default);
 
         // Parse the expression (could be target of assignment)
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
@@ -152,7 +152,7 @@ internal sealed partial class Parser
         {
             TokenKind.ForKeyword => ParseForStatement(label, atToken),
             TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
-            TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken),
+            TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken, ExpressionContext.Default),
             _ => CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind)
         };
     }
@@ -216,12 +216,14 @@ internal sealed partial class Parser
         return new WhileStatement(label, atToken, whileKeyword, condition, body);
     }
 
-    private DoWhileStatement ParseDoWhileStatement(Token? label, Token? atToken)
+    private DoWhileStatement ParseDoWhileStatement(Token? label, Token? atToken, in ExpressionContext ctx)
     {
         var doKeyword = Advance(); // do
         var body = ParseBlock();
         var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "do block");
-        var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+
+        // The condition has no closing delimiter, so it ends at an enclosing ternary's ':'.
+        var condition = ParseExpressionCore((int)Precedence.None, ctx.ToTopLevel());
 
         return new DoWhileStatement(label, atToken, doKeyword, body, whileKeyword, condition);
     }

@@ -23,7 +23,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// Results of <see cref="QuestionStartsTernaryBranches"/>, by token position and
     /// expression context.
     /// </summary>
-    private readonly Dictionary<(int Position, int BracketDepth, bool IsCondition, bool IsTernaryFirstBranch), bool> _ternaryBranchSpeculations = [];
+    private readonly Dictionary<(int Position, int BracketDepth, bool IsCondition, int OpenTernaryFirstBranches), bool> _ternaryBranchSpeculations = [];
     private bool _tokensInitialized;
 
     /// <summary>

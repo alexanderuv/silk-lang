@@ -187,7 +187,7 @@ internal sealed partial class Parser
             // Loop expressions
             TokenKind.ForKeyword => ParseForStatement(null, null),
             TokenKind.WhileKeyword => ParseWhileStatement(null, null),
-            TokenKind.DoKeyword => ParseDoWhileStatement(null, null),
+            TokenKind.DoKeyword => ParseDoWhileStatement(null, null, ctx),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
