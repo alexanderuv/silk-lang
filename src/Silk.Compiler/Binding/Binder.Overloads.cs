@@ -88,12 +88,16 @@ internal sealed partial class Binder
     /// Chooses the overload a call refers to. The applicable candidates are those whose
     /// parameters the arguments fill, by arity and argument names, and whose parameter
     /// types each argument converts to implicitly. Among them, the call refers to the one
-    /// more specific than every other (see <see cref="IsMoreSpecific"/>).
+    /// more specific than every other (see <see cref="IsMoreSpecific"/>). When several are
+    /// equally specific, those that fill no parameter from a default are preferred, and
+    /// the call refers to the only one left, or is ambiguous between those left.
     /// </summary>
     /// <remarks>
     /// A name with a single candidate always selects it, and so does a call that fits
     /// exactly one candidate by arity and names but none by type, so the call reports its
-    /// argument problems against that function.
+    /// argument problems against that function. A tie that an erroneous argument or
+    /// parameter type may cause is not broken by defaults; it fails as following from
+    /// that error.
     /// </remarks>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<FunctionSymbol> candidates,
@@ -123,7 +127,18 @@ internal sealed partial class Binder
         if (best.Count == 1)
             return new(best[0].Function, [best[0].Function]);
 
-        return new(null, [.. best.Select(static fit => fit.Function)], IsAmbiguityFromErrors(best, boundArguments));
+        // A tie an earlier error may cause is left unbroken: fixing that error could make
+        // any of the tied candidates, with or without defaults, the right one.
+        if (IsAmbiguityFromErrors(best, boundArguments))
+            return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
+
+        // On a tie, the candidates that fill no parameter from a default win.
+        if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
+            best = withoutDefaults;
+
+        return best.Count == 1
+            ? new(best[0].Function, [best[0].Function])
+            : new(null, [.. best.Select(static fit => fit.Function)]);
     }
 
     /// <summary>
@@ -255,13 +270,15 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Function">The overload the call refers to, or <see langword="null"/> when none or several fit.</param>
     /// <param name="Best">
-    /// When an overload is selected, just that overload; otherwise the applicable candidates
-    /// no other is more specific than, which the call is ambiguous between, or none when no
-    /// candidate is applicable.
+    /// When an overload is selected, just that overload; otherwise the candidates the call
+    /// is ambiguous between (the applicable candidates no other is more specific than,
+    /// narrowed to those filling no parameter from a default when there are any), or none
+    /// when no candidate is applicable.
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
-    /// ambiguity left by an erroneous argument or parameter type, or no overload fitting
+    /// ambiguity left by an erroneous argument or parameter type (decided before the tie is
+    /// broken by defaults, so such a tie is never broken), or no overload fitting
     /// only because of arguments without a value. The failure is then not reported.
     /// </param>
     private readonly record struct OverloadResolution(
@@ -276,5 +293,8 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
         public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
+
+        /// <summary>Gets whether some parameter receives no argument, and so takes its default.</summary>
+        public bool FillsFromADefault => Mapping.ArgumentForParameter.Contains(-1);
     }
 }
