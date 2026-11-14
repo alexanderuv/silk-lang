@@ -554,8 +554,8 @@ public sealed class ParserExpressionTests
         var expr = Parse("foo(name: \"John\", age: 25)");
         var call = Assert.IsType<CallExpression>(expr);
         Assert.Equal(2, call.Arguments.Count);
-        Assert.Equal("name", call.Arguments[0].Label?.Value);
-        Assert.Equal("age", call.Arguments[1].Label?.Value);
+        Assert.Equal("name", call.Arguments[0].Name?.Value);
+        Assert.Equal("age", call.Arguments[1].Name?.Value);
     }
 
     #endregion

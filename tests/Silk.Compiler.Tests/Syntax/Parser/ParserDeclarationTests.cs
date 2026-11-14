@@ -144,6 +144,10 @@ public sealed class ParserDeclarationTests
     // class primary constructor parameters
     [InlineData("class P(var named x: Int)", "named")]
     [InlineData("class P(_ x: Int)", "_")]
+    // A label before or after modifiers and let/var in a primary constructor
+    [InlineData("class P(to let x: Int)", "to")]
+    [InlineData("class P(to private let x: Int)", "to")]
+    [InlineData("class P(private let to x: Int)", "to")]
     // subscript parameters
     [InlineData("class C { subscript(at index: Int): Int { get = index } }", "at")]
     [InlineData("class C { subscript(_ index: Int): Int { get = index } }", "_")]
@@ -189,6 +193,28 @@ public sealed class ParserDeclarationTests
         AssertExternalParameterLabel(diagnostics[0], source, "to");
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedTokenAfter, diagnostics[1].Descriptor);
         Assert.Equal("Expected ':' after parameter name", diagnostics[1].Message);
+        Assert.Equal(new TextSpan(source.IndexOf("Int", StringComparison.Ordinal), 3), diagnostics[1].Span);
+    }
+
+    /// <summary>
+    /// Modifiers, declaration keywords and <c>self</c> before a parameter name are
+    /// not labels, so they never report <see cref="DiagnosticDescriptors.Parser.ExternalParameterLabel"/>.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(let x: Int) { }")]
+    [InlineData("func F(var x: Int) { }")]
+    [InlineData("func F(private x: Int) { }")]
+    [InlineData("func F(public x: Int) { }")]
+    [InlineData("func F(self x: Int) { }")]
+    [InlineData("func F(ref x: Int) { }")]
+    [InlineData("func F(vararg xs: Int) { }")]
+    [InlineData("func F(a Int) { }")]
+    [InlineData("class C(private let x: Int)")]
+    public void Parse_NonLabelBeforeParameterName_DoesNotReportExternalParameterLabel(string source)
+    {
+        var (_, diagnostics) = ParseWithDiagnostics(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.ExternalParameterLabel);
     }
 
     #endregion

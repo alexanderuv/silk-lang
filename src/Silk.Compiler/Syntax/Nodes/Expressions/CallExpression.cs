@@ -47,9 +47,10 @@ internal sealed class CallExpression(
 /// <summary>
 /// Represents an argument in a call expression.
 /// </summary>
-internal sealed class Argument(Token? label, Token? colon, Expression expression) : SyntaxNode
+internal sealed class Argument(Token? name, Token? colon, Expression expression) : SyntaxNode
 {
-    public Token? Label { get; } = label;
+    /// <summary>Gets the parameter name of a named argument (<c>name: value</c>), if any.</summary>
+    public Token? Name { get; } = name;
     public Token? Colon { get; } = colon;
     public Expression Expression { get; } = expression;
 
@@ -57,7 +58,7 @@ internal sealed class Argument(Token? label, Token? colon, Expression expression
     {
         get
         {
-            var start = Label?.Span.Start ?? Expression.Span.Start;
+            var start = Name?.Span.Start ?? Expression.Span.Start;
             return TextSpan.FromBounds(start, Expression.Span.End);
         }
     }

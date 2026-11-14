@@ -237,9 +237,9 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
 
     public override void VisitArgument(Argument node)
     {
-        if (node.Label.HasValue)
+        if (node.Name.HasValue)
         {
-            Append(node.Label.Value.Value?.ToString() ?? "");
+            Append(node.Name.Value.Value?.ToString() ?? "");
             Append(": ");
         }
         node.Expression.Accept(this);

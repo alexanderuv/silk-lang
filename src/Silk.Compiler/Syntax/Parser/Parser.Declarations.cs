@@ -301,27 +301,29 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token is an external label: an identifier, <c>_</c> or
-    /// keyword (other than a parameter modifier) followed by optional parameter
-    /// modifiers and then a parameter name. The name must be followed by <c>:</c>,
+    /// Whether the current token is an external label: an identifier, <c>_</c> or a
+    /// keyword that is not a modifier, a declaration keyword, <c>ref</c>, <c>self</c>
+    /// or <c>super</c>. It must be followed by optional modifiers, <c>let</c> or
+    /// <c>var</c>, and then a parameter name. The name must be followed by <c>:</c>,
     /// or by another identifier when the colon is missing (<c>to x Int</c>).
     /// </summary>
     private bool IsAtExternalParameterLabel()
     {
-        if (!Check(TokenKind.Identifier) && (!IsKeyword(Current.Kind) || IsAtParameterModifier()))
+        var kind = Current.Kind;
+        var isCandidate = kind == TokenKind.Identifier
+            || (IsKeywordKind(kind) && !IsModifierKeyword(kind) && !IsDeclarationKeyword(kind)
+                && kind is not (TokenKind.RefKeyword or TokenKind.SelfKeyword or TokenKind.SuperKeyword));
+        if (!isCandidate)
             return false;
 
         var offset = 1;
-        while (Peek(offset).Kind is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword)
+        while (Peek(offset).Kind is var next
+            && (IsModifierKeyword(next) || next is TokenKind.RefKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword))
             offset++;
 
         return Peek(offset).Kind == TokenKind.Identifier
             && Peek(offset + 1).Kind is TokenKind.Colon or TokenKind.Identifier;
     }
-
-    /// <summary>Whether a token kind is a hard or soft keyword (the contiguous keyword range of <see cref="TokenKind"/>).</summary>
-    private static bool IsKeyword(TokenKind kind) =>
-        kind is >= TokenKind.AbstractKeyword and <= TokenKind.VarargKeyword;
 
     private bool IsAtParameterModifier() =>
         Current.Kind is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword;

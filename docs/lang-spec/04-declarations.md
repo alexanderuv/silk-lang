@@ -402,9 +402,14 @@ func Format(
 ): String = prefix + value.ToString().PadLeft(pad, '0') + suffix
 
 Format(42, suffix: "px", pad: 4)  // "0042px"
+
+func Move(x: Int, y: Int) { }
+
+Move(x: 1, 2)   // OK: 'x' is named in its own position, so '2' fills 'y'
+Move(y: 2, 1)   // ERROR: a positional argument cannot follow a named argument that is not in its own position
 ```
 
-> **Rule 4.17:** Named arguments can appear in any order after positional arguments.
+> **Rule 4.17:** A named argument names a parameter of the called function. Positional arguments fill parameters from the left. Named arguments may appear in any order, and a positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Naming a parameter that does not exist is an error.
 
 ### Vararg Parameters
 
@@ -584,6 +589,8 @@ func Increment(counter: ref Int) {
 var x = 5
 Increment(&x)  // x is now 6
 ```
+
+The call-site marker for a `ref` argument (`&x` above) is not yet in the grammar.
 
 ## 4.8 Properties
 

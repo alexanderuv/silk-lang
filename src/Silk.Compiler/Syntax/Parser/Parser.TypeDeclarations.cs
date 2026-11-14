@@ -326,6 +326,8 @@ internal sealed partial class Parser
 
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
+        // A label may come before the modifiers and let/var (to let x: Int) or after them (let to x: Int).
+        SkipExternalParameterLabel();
         var paramModifiers = ParseModifiers();
 
         // Check for let/var (property declaration)

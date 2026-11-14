@@ -133,9 +133,14 @@ internal sealed partial class Parser
     /// Checks if the current token can be used as a name (identifier or contextual keyword).
     /// Keywords are valid as member names after '.'.
     /// </summary>
-    private bool IsNameToken() => Current.Kind is TokenKind.Identifier
-        or (>= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword) // hard keywords
-        or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);     // soft keywords
+    private bool IsNameToken() => Current.Kind == TokenKind.Identifier || IsKeywordKind(Current.Kind);
+
+    /// <summary>
+    /// Whether a token kind is a hard or soft keyword.
+    /// </summary>
+    private static bool IsKeywordKind(TokenKind kind) =>
+        kind is (>= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword) // hard keywords
+            or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);     // soft keywords
 
     /// <summary>
     /// Expects a name token (identifier or keyword) for use as a member name.
