@@ -1,7 +1,6 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
@@ -13,19 +12,52 @@ namespace Silk.Compiler;
 public sealed class Compilation
 {
     private readonly SourceText _source;
-    private readonly string _moduleName;
+    private readonly Func<BoundProgram, string, DiagnosticBag> _emit;
 
+    /// <summary>
+    /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>.
+    /// </summary>
     public Compilation(SourceText source, string moduleName)
+        : this(source, (program, outputPath) => new Emitter(program, moduleName).Emit(outputPath))
+    {
+    }
+
+    /// <summary>
+    /// Creates a compilation whose emission phase is <paramref name="emit"/>, which receives the
+    /// bound program and the output path and returns the emission diagnostics.
+    /// </summary>
+    internal Compilation(SourceText source, Func<BoundProgram, string, DiagnosticBag> emit)
     {
         _source = source;
-        _moduleName = moduleName;
+        _emit = emit;
     }
 
     /// <summary>
     /// Compiles the source to a .NET assembly at the specified path.
     /// </summary>
+    /// <remarks>
+    /// An unexpected exception thrown by any phase is reported as a single
+    /// <see cref="DiagnosticDescriptors.Internal.InternalCompilerError"/> diagnostic, and the
+    /// assembly at <paramref name="outputPath"/> is deleted. Cancellation is not caught.
+    /// </remarks>
     /// <returns>The combined diagnostics from all compilation phases.</returns>
     public DiagnosticBag Compile(string outputPath)
+    {
+        try
+        {
+            return CompilePhases(outputPath);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            DeleteOutput(outputPath);
+
+            var diagnostics = new DiagnosticBag();
+            diagnostics.Report(DiagnosticDescriptors.Internal.InternalCompilerError, default, exception.Message);
+            return diagnostics;
+        }
+    }
+
+    private DiagnosticBag CompilePhases(string outputPath)
     {
         var diagnostics = new DiagnosticBag();
 
@@ -47,9 +79,24 @@ public sealed class Compilation
             return diagnostics;
 
         // Phase 3: Emission
-        var emitter = new Emitter(boundProgram, _moduleName);
-        diagnostics.AddRange(emitter.Emit(outputPath));
+        diagnostics.AddRange(_emit(boundProgram, outputPath));
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// Deletes the assembly and its runtime configuration after a failed compilation, so that a
+    /// partial or stale assembly is never mistaken for the result.
+    /// </summary>
+    private static void DeleteOutput(string outputPath)
+    {
+        DeleteIfExists(outputPath);
+        DeleteIfExists(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+            File.Delete(path);
     }
 }
