@@ -63,6 +63,46 @@ public class DiagnosticDescriptorsTests
         Assert.Empty(duplicates);
     }
 
+    public static TheoryData<string, string> PinnedIds() => new()
+    {
+        { DiagnosticDescriptors.Lexer.InvalidCharacter.Id, "SILK0001" },
+        { DiagnosticDescriptors.Lexer.InvalidUnicodeEscape.Id, "SILK0008" },
+        { DiagnosticDescriptors.Parser.SyntaxError.Id, "SILK1001" },
+        { DiagnosticDescriptors.Binder.UndefinedIdentifier.Id, "SILK2001" },
+        { DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id, "SILK2007" },
+        { DiagnosticDescriptors.Binder.TypeMismatch.Id, "SILK2009" },
+        { DiagnosticDescriptors.Binder.DuplicateWhenValue.Id, "SILK2046" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PinnedIds))]
+    public void Registry_IdsArePinned(string actual, string expected)
+    {
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void Compiler_ConstructsDescriptorsOnlyInTheRegistry()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "Silk.slnx")))
+            dir = Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        var compilerSources = Path.Combine(dir, "src", "Silk.Compiler");
+        var registry = Path.Combine(compilerSources, "Diagnostics", "DiagnosticDescriptors.cs");
+        var offenders = Directory.EnumerateFiles(compilerSources, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && f != registry)
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(
+                File.ReadAllText(f), @"new\s+DiagnosticDescriptor\s*\(|DiagnosticDescriptor\s+\w+\s*=\s*new\s*\("))
+            .Select(f => Path.GetRelativePath(dir, f))
+            .ToList();
+
+        Assert.Empty(offenders);
+    }
+
     [Fact]
     public void Registry_EveryIdLiesInItsPhaseRange()
     {
