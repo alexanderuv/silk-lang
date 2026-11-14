@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Silk.Compiler.Diagnostics;
 
 /// <summary>
@@ -11,6 +13,7 @@ public sealed class DiagnosticDescriptor
         Id = id;
         Title = title;
         MessageFormat = messageFormat;
+        CompositeMessageFormat = CompositeFormat.Parse(messageFormat);
         Severity = severity;
     }
 
@@ -28,6 +31,11 @@ public sealed class DiagnosticDescriptor
     /// Gets the message format string.
     /// </summary>
     public string MessageFormat { get; }
+
+    /// <summary>
+    /// Gets <see cref="MessageFormat"/> parsed once, so each diagnostic's message is formatted without reparsing it.
+    /// </summary>
+    internal CompositeFormat CompositeMessageFormat { get; }
 
     /// <summary>
     /// Gets the severity of this diagnostic type.

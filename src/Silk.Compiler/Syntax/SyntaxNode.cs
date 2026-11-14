@@ -25,5 +25,5 @@ internal abstract class SyntaxNode
     /// <summary>
     /// Accepts a visitor that returns a value.
     /// </summary>
-    public abstract T Accept<T>(SyntaxNodeVisitor<T> visitor);
+    public abstract T? Accept<T>(SyntaxNodeVisitor<T> visitor);
 }

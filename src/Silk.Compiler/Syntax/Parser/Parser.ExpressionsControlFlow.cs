@@ -22,14 +22,7 @@ internal sealed partial class Parser
         {
             elseKeyword = Advance();
             // else if ...
-            if (Check(TokenKind.IfKeyword))
-            {
-                elseBranch = ParseIfExpression();
-            }
-            else
-            {
-                elseBranch = ParseBlock();
-            }
+            elseBranch = Check(TokenKind.IfKeyword) ? ParseIfExpression() : ParseBlock();
         }
 
         return new IfExpression(ifKeyword, condition, thenBranch, elseKeyword, elseBranch);
@@ -73,7 +66,7 @@ internal sealed partial class Parser
             var elseKeyword = Advance();
             var arrow = ExpectArrow();
             var body = ParseWhenBody();
-            return new WhenEntry(ImmutableArray<WhenCondition>.Empty, arrow, body, isElse: true, elseKeyword);
+            return new WhenEntry([], arrow, body, isElse: true, elseKeyword);
         }
 
         // Parse conditions (comma-separated)
@@ -92,14 +85,11 @@ internal sealed partial class Parser
         return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
     }
 
-    private bool IsArrowNext()
-    {
-        return CheckSequence(TokenKind.Minus, TokenKind.GreaterThan);
-    }
+    private bool IsArrowNext() => CheckSequence(TokenKind.Minus, TokenKind.GreaterThan);
 
     private Token ExpectArrow()
     {
-        if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        if (IsArrowNext())
         {
             var minus = Advance();
             Advance(); // >
@@ -149,7 +139,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 
-        var statement = ParseStatement()!;
+        var statement = ParseStatement();
         return statement is ExpressionStatement { Expression: not AssignmentExpression } expressionStatement
             ? expressionStatement.Expression
             : statement;
@@ -214,9 +204,9 @@ internal sealed partial class Parser
         // statement, as do the tokens that close or separate the enclosing construct.
         Expression? value = null;
         if (!IsAtEnd && !CurrentIsSoftTerminator(ctx) &&
-            !Check(TokenKind.CloseBrace) && !Check(TokenKind.Semicolon) &&
-            !Check(TokenKind.CloseParen) && !Check(TokenKind.CloseBracket) && !Check(TokenKind.Comma) &&
-            !Check(TokenKind.ElseKeyword) && !Check(TokenKind.CatchKeyword) && !Check(TokenKind.FinallyKeyword))
+            Current.Kind is not (TokenKind.CloseBrace or TokenKind.Semicolon
+                or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma
+                or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
         {
             value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
@@ -347,8 +337,8 @@ internal sealed partial class Parser
         if (Check(TokenKind.CloseBrace))
         {
             var closeBrace = Advance();
-            return new LambdaExpression(openBrace, ImmutableArray<LambdaParameter>.Empty, null,
-                new Block(openBrace, ImmutableArray<SyntaxNode>.Empty, closeBrace), closeBrace);
+            return new LambdaExpression(openBrace, [], null,
+                new Block(openBrace, [], closeBrace), closeBrace);
         }
 
         // Check for lambda with arrow
@@ -372,7 +362,7 @@ internal sealed partial class Parser
         var blockBody = new Block(openBrace, statements.ToImmutable(), closeBraceToken);
 
         // Return as lambda with implicit 'it' (no explicit parameters)
-        return new LambdaExpression(openBrace, ImmutableArray<LambdaParameter>.Empty, null, blockBody, closeBraceToken);
+        return new LambdaExpression(openBrace, [], null, blockBody, closeBraceToken);
     }
 
     private bool IsLambdaStart()

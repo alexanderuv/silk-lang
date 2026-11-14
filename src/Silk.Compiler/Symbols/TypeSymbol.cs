@@ -104,7 +104,7 @@ internal sealed class TypeSymbol : Symbol
         ToStringConversion toStringConversion,
         NumericKind numericKind,
         int bitWidth,
-        params string[] aliases)
+        params ReadOnlySpan<string> aliases)
     {
         NumericKind = numericKind;
         BitWidth = bitWidth;
@@ -112,10 +112,10 @@ internal sealed class TypeSymbol : Symbol
         ClrType = clrType;
         SignatureCode = signatureCode;
         ToStringConversion = toStringConversion;
-        Aliases = aliases;
+        Aliases = [.. aliases];
     }
 
-    private static TypeSymbol Integer(string name, Type clrType, PrimitiveTypeCode code, NumericKind kind, int bitWidth, params string[] aliases)
+    private static TypeSymbol Integer(string name, Type clrType, PrimitiveTypeCode code, NumericKind kind, int bitWidth, params ReadOnlySpan<string> aliases)
         => new(name, clrType, code, ToStringConversion.InvariantCulture, kind, bitWidth, aliases);
 
     private static TypeSymbol NonNumeric(string name, Type? clrType, PrimitiveTypeCode? signatureCode, ToStringConversion toStringConversion)
@@ -124,10 +124,10 @@ internal sealed class TypeSymbol : Symbol
     /// <summary>
     /// Gets the built-in types that are registered in the global scope.
     /// </summary>
-    public static IReadOnlyList<TypeSymbol> BuiltInTypes { get; } = new[]
-    {
+    public static IReadOnlyList<TypeSymbol> BuiltInTypes { get; } =
+    [
         Int8, Int16, Int, Long, UInt8, UInt16, UInt32, UInt64, Float, Double, Char, String, Bool, Unit,
-    };
+    ];
 
     /// <summary>
     /// Gets whether <paramref name="value"/> is representable in this integer type.
@@ -177,7 +177,7 @@ internal sealed class TypeSymbol : Symbol
     /// <summary>
     /// Gets whether this is a numeric type.
     /// </summary>
-    public bool IsNumeric => NumericKind != NumericKind.None;
+    public bool IsNumeric => NumericKind is not NumericKind.None;
 
     /// <summary>
     /// Gets whether this is a signed or unsigned integer type.

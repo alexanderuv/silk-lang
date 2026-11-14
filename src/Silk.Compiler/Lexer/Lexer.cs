@@ -1,5 +1,7 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
 
@@ -8,19 +10,18 @@ namespace Silk.Compiler.Lexer;
 /// <summary>
 /// Tokenizes Silk source code into a stream of tokens.
 /// </summary>
-internal sealed class Lexer
+/// <param name="source">The source text to tokenize.</param>
+internal sealed class Lexer(SourceText source)
 {
-    private readonly SourceText _source;
-    private readonly DiagnosticBag _diagnostics = new();
     private int _position;
 
     // Interpolation state
     private enum LexerMode { Normal, InInterpolatedString, InInterpolatedRawString, InExpression }
-    private readonly Stack<LexerMode> _modeStack = new();
+    private readonly Stack<LexerMode> _modeStack = new([LexerMode.Normal]);
     private readonly Stack<int> _braceDepthStack = new();
     private readonly Queue<Token> _pendingTokens = new();
 
-    private static readonly Dictionary<string, TokenKind> HardKeywords = new()
+    private static readonly FrozenDictionary<string, TokenKind> HardKeywords = new Dictionary<string, TokenKind>(StringComparer.Ordinal)
     {
         ["abstract"] = TokenKind.AbstractKeyword,
         ["as"] = TokenKind.AsKeyword,
@@ -75,9 +76,9 @@ internal sealed class Lexer
         ["when"] = TokenKind.WhenKeyword,
         ["where"] = TokenKind.WhereKeyword,
         ["while"] = TokenKind.WhileKeyword,
-    };
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private static readonly Dictionary<string, TokenKind> SoftKeywords = new()
+    private static readonly FrozenDictionary<string, TokenKind> SoftKeywords = new Dictionary<string, TokenKind>(StringComparer.Ordinal)
     {
         ["by"] = TokenKind.ByKeyword,
         ["extension"] = TokenKind.ExtensionKeyword,
@@ -85,31 +86,22 @@ internal sealed class Lexer
         ["infix"] = TokenKind.InfixKeyword,
         ["it"] = TokenKind.ItKeyword,
         ["vararg"] = TokenKind.VarargKeyword,
-    };
-
-    /// <summary>
-    /// Creates a new lexer for the given source text.
-    /// </summary>
-    public Lexer(SourceText source)
-    {
-        _source = source;
-        _modeStack.Push(LexerMode.Normal);
-    }
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the source text being lexed.
     /// </summary>
-    public SourceText Source => _source;
+    public SourceText Source { get; } = source;
 
     /// <summary>
     /// Gets the diagnostics collected during lexing.
     /// </summary>
-    public DiagnosticBag Diagnostics => _diagnostics;
+    public DiagnosticBag Diagnostics { get; } = new();
 
-    private char Current => _position < _source.Length ? _source[_position] : '\0';
-    private char Peek(int offset = 1) => _position + offset < _source.Length ? _source[_position + offset] : '\0';
-    private bool IsAtEnd => _position >= _source.Length;
-    private LexerMode CurrentMode => _modeStack.Count > 0 ? _modeStack.Peek() : LexerMode.Normal;
+    private char Current => _position < Source.Length ? Source[_position] : '\0';
+    private char Peek(int offset = 1) => _position + offset < Source.Length ? Source[_position + offset] : '\0';
+    private bool IsAtEnd => _position >= Source.Length;
+    private LexerMode CurrentMode => _modeStack.TryPeek(out var mode) ? mode : LexerMode.Normal;
 
     /// <summary>
     /// Tokenizes the entire source text.
@@ -133,7 +125,7 @@ internal sealed class Lexer
         if (_pendingTokens.Count > 0)
             return _pendingTokens.Dequeue();
 
-        var leadingTrivia = CurrentMode == LexerMode.Normal ? ScanTrivia(leading: true) : ImmutableArray<SyntaxTrivia>.Empty;
+        var leadingTrivia = CurrentMode == LexerMode.Normal ? ScanTrivia(leading: true) : [];
 
         var tokenStart = _position;
         var kind = TokenKind.Invalid;
@@ -178,7 +170,7 @@ internal sealed class Lexer
         }
 
         var tokenSpan = new TextSpan(tokenStart, _position - tokenStart);
-        var trailingTrivia = CurrentMode == LexerMode.Normal ? ScanTrivia(leading: false) : ImmutableArray<SyntaxTrivia>.Empty;
+        var trailingTrivia = CurrentMode == LexerMode.Normal ? ScanTrivia(leading: false) : [];
 
         return new Token(kind, tokenSpan, value, leadingTrivia, trailingTrivia);
     }
@@ -186,7 +178,7 @@ internal sealed class Lexer
     private Token ScanStringOrInterpolatedString(ImmutableArray<SyntaxTrivia> leadingTrivia = default)
     {
         if (leadingTrivia.IsDefault)
-            leadingTrivia = ImmutableArray<SyntaxTrivia>.Empty;
+            leadingTrivia = [];
 
         var start = _position;
 
@@ -198,7 +190,7 @@ internal sealed class Lexer
             {
                 _position += 3;
                 _modeStack.Push(LexerMode.InInterpolatedRawString);
-                return new Token(TokenKind.StringStart, new TextSpan(start, 3), null, leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
+                return new Token(TokenKind.StringStart, new TextSpan(start, 3), null, leadingTrivia, []);
             }
 
             _position++; // Skip the first "
@@ -212,7 +204,7 @@ internal sealed class Lexer
         _position++; // Skip opening "
         _modeStack.Push(LexerMode.InInterpolatedString);
         var startSpan = new TextSpan(start, 1);
-        return new Token(TokenKind.StringStart, startSpan, null, leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
+        return new Token(TokenKind.StringStart, startSpan, null, leadingTrivia, []);
     }
 
     /// <summary>
@@ -223,13 +215,13 @@ internal sealed class Lexer
     /// </summary>
     private bool RawStringHasInterpolation(int contentStart)
     {
-        for (var i = contentStart; i < _source.Length; i++)
+        for (var i = contentStart; i < Source.Length; i++)
         {
-            var c = _source[i];
-            if (c == '"' && i + 2 < _source.Length && _source[i + 1] == '"' && _source[i + 2] == '"')
+            var c = Source[i];
+            if (c == '"' && i + 2 < Source.Length && Source[i + 1] == '"' && Source[i + 2] == '"')
                 return false;
 
-            if (c == '$' && i + 1 < _source.Length && (IsIdentifierStart(_source[i + 1]) || _source[i + 1] == '{'))
+            if (c == '$' && i + 1 < Source.Length && (IsIdentifierStart(Source[i + 1]) || Source[i + 1] == '{'))
                 return true;
         }
 
@@ -250,16 +242,15 @@ internal sealed class Lexer
     private Token ScanInterpolatedStringContent(bool raw)
     {
         var start = _position;
-        var sb = new System.Text.StringBuilder();
+        var sb = new StringBuilder();
         var delimiterLength = raw ? 3 : 1;
 
         while (!IsAtEnd && !AtStringEnd(raw) && (raw || Current != '\n'))
         {
             if (Current == '\\' && !raw)
             {
-                var escaped = ScanEscapeSequence();
-                if (escaped.HasValue)
-                    sb.Append(escaped.Value);
+                if (ScanEscapeSequence() is { } escaped)
+                    sb.Append(escaped);
             }
             else if (Current == '$')
             {
@@ -270,18 +261,16 @@ internal sealed class Lexer
                     if (sb.Length > 0)
                     {
                         var contentSpan = new TextSpan(start, _position - start);
-                        var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(),
-                            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                        var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
 
                         // Queue the identifier token
                         _position++; // Skip $
                         var idStart = _position;
                         while (IsIdentifierPart(Current))
                             _position++;
-                        var idText = _source.Text.Substring(idStart, _position - idStart);
+                        var idText = Source.Text[idStart.._position];
                         var idSpan = new TextSpan(idStart - 1, _position - idStart + 1);
-                        _pendingTokens.Enqueue(new Token(TokenKind.InterpolatedIdentifier, idSpan, idText,
-                            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty));
+                        _pendingTokens.Enqueue(new Token(TokenKind.InterpolatedIdentifier, idSpan, idText, [], []));
 
                         return contentToken;
                     }
@@ -292,10 +281,9 @@ internal sealed class Lexer
                         var idStart = _position;
                         while (IsIdentifierPart(Current))
                             _position++;
-                        var idText = _source.Text.Substring(idStart, _position - idStart);
+                        var idText = Source.Text[idStart.._position];
                         var idSpan = new TextSpan(idStart - 1, _position - idStart + 1);
-                        return new Token(TokenKind.InterpolatedIdentifier, idSpan, idText,
-                            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                        return new Token(TokenKind.InterpolatedIdentifier, idSpan, idText, [], []);
                     }
                 }
                 else if (Peek() == '{')
@@ -304,14 +292,12 @@ internal sealed class Lexer
                     if (sb.Length > 0)
                     {
                         var contentSpan = new TextSpan(start, _position - start);
-                        var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(),
-                            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                        var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
 
                         // Queue the InterpolationStart token and switch to expression mode
                         var interpStart = _position;
                         _position += 2; // Skip ${
-                        _pendingTokens.Enqueue(new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null,
-                            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty));
+                        _pendingTokens.Enqueue(new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null, [], []));
 
                         _modeStack.Push(LexerMode.InExpression);
                         _braceDepthStack.Push(1);
@@ -325,8 +311,7 @@ internal sealed class Lexer
                         _position += 2; // Skip ${
                         _modeStack.Push(LexerMode.InExpression);
                         _braceDepthStack.Push(1);
-                        return new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null,
-                            ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                        return new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null, [], []);
                     }
                 }
                 else
@@ -347,8 +332,7 @@ internal sealed class Lexer
         if (sb.Length > 0)
         {
             var contentSpan = new TextSpan(start, _position - start);
-            var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(),
-                ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+            var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
 
             // Queue the StringEnd token
             if (AtStringEnd(raw))
@@ -357,8 +341,7 @@ internal sealed class Lexer
                 _position += delimiterLength;
                 _modeStack.Pop(); // Back to normal mode
                 var trailingTrivia = ScanTrivia(leading: false);
-                _pendingTokens.Enqueue(new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null,
-                    ImmutableArray<SyntaxTrivia>.Empty, trailingTrivia));
+                _pendingTokens.Enqueue(new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null, [], trailingTrivia));
             }
             else
             {
@@ -377,15 +360,13 @@ internal sealed class Lexer
                 _position += delimiterLength;
                 _modeStack.Pop(); // Back to normal mode
                 var trailingTrivia = ScanTrivia(leading: false);
-                return new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null,
-                    ImmutableArray<SyntaxTrivia>.Empty, trailingTrivia);
+                return new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null, [], trailingTrivia);
             }
             else
             {
                 ReportUnterminatedString(new TextSpan(start, _position - start));
                 _modeStack.Pop();
-                return new Token(TokenKind.Invalid, new TextSpan(start, 0), null,
-                    ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                return new Token(TokenKind.Invalid, new TextSpan(start, 0), null, [], []);
             }
         }
     }
@@ -401,13 +382,13 @@ internal sealed class Lexer
         {
             // Unexpected end in expression
             _modeStack.Pop();
-            if (_braceDepthStack.Count > 0) _braceDepthStack.Pop();
-            return new Token(TokenKind.EndOfFile, new TextSpan(_position, 0), null, leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
+            _braceDepthStack.TryPop(out _);
+            return new Token(TokenKind.EndOfFile, new TextSpan(_position, 0), null, leadingTrivia, []);
         }
 
         if (Current == '}')
         {
-            var depth = _braceDepthStack.Count > 0 ? _braceDepthStack.Pop() : 1;
+            var depth = _braceDepthStack.TryPop(out var open) ? open : 1;
             depth--;
             if (depth == 0)
             {
@@ -415,7 +396,7 @@ internal sealed class Lexer
                 _position++;
                 _modeStack.Pop(); // Back to InInterpolatedString
                 return new Token(TokenKind.InterpolationEnd, new TextSpan(tokenStart, 1), null,
-                    leadingTrivia, ImmutableArray<SyntaxTrivia>.Empty);
+                    leadingTrivia, []);
             }
             else
             {
@@ -428,11 +409,8 @@ internal sealed class Lexer
 
         if (Current == '{')
         {
-            if (_braceDepthStack.Count > 0)
-            {
-                var depth = _braceDepthStack.Pop();
+            if (_braceDepthStack.TryPop(out var depth))
                 _braceDepthStack.Push(depth + 1);
-            }
             _position++;
             return new Token(TokenKind.OpenBrace, new TextSpan(tokenStart, 1), null,
                 leadingTrivia, ScanTrivia(leading: false));
@@ -479,9 +457,9 @@ internal sealed class Lexer
         {
             var start = _position;
 
-            if (Current == ' ' || Current == '\t')
+            if (Current is ' ' or '\t')
             {
-                while (Current == ' ' || Current == '\t')
+                while (Current is ' ' or '\t')
                     _position++;
                 trivia.Add(new SyntaxTrivia(SyntaxTriviaKind.Whitespace, new TextSpan(start, _position - start)));
             }
@@ -560,7 +538,7 @@ internal sealed class Lexer
         while (IsIdentifierPart(Current))
             _position++;
 
-        var text = _source.Text.Substring(start, _position - start);
+        var text = Source.Text[start.._position];
 
         if (HardKeywords.TryGetValue(text, out var hardKind))
             return (hardKind, null);
@@ -581,11 +559,11 @@ internal sealed class Lexer
     {
         var start = _position;
 
-        if (Current == '0' && (Peek() == 'x' || Peek() == 'X'))
+        if (Current == '0' && Peek() is 'x' or 'X')
             return ScanRadixInteger(start, radix: 16, IsHexDigit);
 
-        if (Current == '0' && (Peek() == 'b' || Peek() == 'B'))
-            return ScanRadixInteger(start, radix: 2, c => c is '0' or '1');
+        if (Current == '0' && Peek() is 'b' or 'B')
+            return ScanRadixInteger(start, radix: 2, static c => c is '0' or '1');
 
         // Decimal integer or floating point
         ScanDigits(char.IsDigit);
@@ -601,24 +579,24 @@ internal sealed class Lexer
         }
 
         // Check for exponent
-        if (Current == 'e' || Current == 'E')
+        if (Current is 'e' or 'E')
         {
             isFloat = true;
             _position++;
-            if (Current == '+' || Current == '-')
+            if (Current is '+' or '-')
                 _position++;
             ScanDigits(char.IsDigit);
         }
 
         // Check for suffix
-        var isExplicitFloat = Current == 'f' || Current == 'F';
-        var isLong = !isExplicitFloat && (Current == 'L' || Current == 'l');
+        var isExplicitFloat = Current is 'f' or 'F';
+        var isLong = !isExplicitFloat && Current is 'L' or 'l';
         var digitsEnd = _position;
         if (isExplicitFloat || isLong)
             _position++;
 
-        var text = _source.Text.Substring(start, _position - start);
-        var digits = _source.Text.Substring(start, digitsEnd - start).Replace("_", "");
+        var text = Source.Text[start.._position];
+        var digits = Source.Text[start..digitsEnd].Replace("_", "", StringComparison.Ordinal);
 
         if (isFloat && isLong)
         {
@@ -676,13 +654,13 @@ internal sealed class Lexer
         _position += 2; // Skip 0x / 0b
         var digitsStart = _position;
         ScanDigits(isDigit);
-        var digits = _source.Text.Substring(digitsStart, _position - digitsStart).Replace("_", "");
+        var digits = Source.Text[digitsStart.._position].Replace("_", "", StringComparison.Ordinal);
 
-        var isLong = Current == 'L' || Current == 'l';
+        var isLong = Current is 'L' or 'l';
         if (isLong)
             _position++;
 
-        var text = _source.Text.Substring(start, _position - start);
+        var text = Source.Text[start.._position];
         if (digits.Length == 0)
         {
             ReportInvalidNumericLiteral(new TextSpan(start, _position - start), text);
@@ -763,7 +741,7 @@ internal sealed class Lexer
     {
         _position += 2; // Skip remaining ""
 
-        var sb = new System.Text.StringBuilder();
+        var sb = new StringBuilder();
 
         while (!IsAtEnd)
         {
@@ -802,7 +780,7 @@ internal sealed class Lexer
                 return (TokenKind.CharacterLiteral, '\0');
             }
         }
-        else if (Current != '\'' && Current != '\n' && !IsAtEnd)
+        else if (!IsAtEnd && Current is not ('\'' or '\n'))
         {
             value = Current;
             _position++;
@@ -829,7 +807,7 @@ internal sealed class Lexer
     /// </summary>
     private void SkipToClosingQuote()
     {
-        while (!IsAtEnd && Current != '\'' && Current != '\n')
+        while (!IsAtEnd && Current is not ('\'' or '\n'))
             _position++;
 
         if (Current == '\'')
@@ -843,25 +821,26 @@ internal sealed class Lexer
         if (IsAtEnd)
             return null;
 
-        char escaped;
-        switch (Current)
+        if (Current == 'u')
+            return ScanUnicodeEscape();
+
+        char? escaped = Current switch
         {
-            case '\\': escaped = '\\'; break;
-            case '"': escaped = '"'; break;
-            case '\'': escaped = '\''; break;
-            case 'n': escaped = '\n'; break;
-            case 'r': escaped = '\r'; break;
-            case 't': escaped = '\t'; break;
-            case '0': escaped = '\0'; break;
-            case 'b': escaped = '\b'; break;
-            case 'f': escaped = '\f'; break;
-            case '$': escaped = '$'; break; // Allow escaped $
-            case 'u': return ScanUnicodeEscape();
-            default:
-                ReportInvalidEscapeSequence(Current);
-                _position++;
-                return null;
-        }
+            '\\' => '\\',
+            '"' => '"',
+            '\'' => '\'',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            '0' => '\0',
+            'b' => '\b',
+            'f' => '\f',
+            '$' => '$', // Allow escaped $
+            _ => null,
+        };
+
+        if (escaped is null)
+            ReportInvalidEscapeSequence(Current);
 
         _position++;
         return escaped;
@@ -889,7 +868,7 @@ internal sealed class Lexer
             return (char)value;
 
         var span = new TextSpan(start, _position - start);
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidUnicodeEscape, span, _source.Text.Substring(start, span.Length));
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidUnicodeEscape, span, Source.GetText(span));
         return null;
     }
 
@@ -943,41 +922,41 @@ internal sealed class Lexer
     private static int HexValue(char c) => c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
 
     private static bool IsHexDigit(char c) =>
-        char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        char.IsDigit(c) || c is (>= 'a' and <= 'f') or (>= 'A' and <= 'F');
 
     // Diagnostic reporting helpers
     private void ReportInvalidCharacter()
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(_position, 1), Current);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(_position, 1), Current);
     }
 
     private void ReportUnterminatedString(TextSpan span)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedString, span);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedString, span);
     }
 
     private void ReportUnterminatedBlockComment(TextSpan span)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedBlockComment, span);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedBlockComment, span);
     }
 
     private void ReportNumericOverflow(TextSpan span, string text, string typeName)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.NumericOverflow, span, text, typeName);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.NumericOverflow, span, text, typeName);
     }
 
     private void ReportInvalidNumericLiteral(TextSpan span, string text)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidNumericLiteral, span, text);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidNumericLiteral, span, text);
     }
 
     private void ReportInvalidEscapeSequence(char c)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, new TextSpan(_position - 1, 2), c);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, new TextSpan(_position - 1, 2), c);
     }
 
     private void ReportInvalidCharacterLiteral(TextSpan span)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacterLiteral, span);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacterLiteral, span);
     }
 }

@@ -6,18 +6,13 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents the 'self' keyword expression.
 /// </summary>
-internal sealed class SelfExpression : Expression
+internal sealed class SelfExpression(Token selfKeyword) : Expression
 {
-    public SelfExpression(Token selfKeyword)
-    {
-        SelfKeyword = selfKeyword;
-    }
-
-    public Token SelfKeyword { get; }
+    public Token SelfKeyword { get; } = selfKeyword;
 
     public override TextSpan Span => SelfKeyword.Span;
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitSelfExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitSelfExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSelfExpression(this);
 }

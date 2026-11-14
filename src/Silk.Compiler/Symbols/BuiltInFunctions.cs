@@ -12,15 +12,14 @@ internal static class BuiltInFunctions
     /// </summary>
     public static readonly FunctionSymbol Print = new(
         name: "Print",
-        parameters: new[] { new ParameterSymbol("value", TypeSymbol.String, ordinal: 0) },
+        parameters: [new ParameterSymbol("value", TypeSymbol.String, ordinal: 0)],
         returnType: TypeSymbol.Unit,
         isBuiltIn: true);
+
+    private static readonly IReadOnlyList<FunctionSymbol> All = [Print];
 
     /// <summary>
     /// Gets all built-in functions.
     /// </summary>
-    public static IEnumerable<FunctionSymbol> GetAll()
-    {
-        yield return Print;
-    }
+    public static IReadOnlyList<FunctionSymbol> GetAll() => All;
 }

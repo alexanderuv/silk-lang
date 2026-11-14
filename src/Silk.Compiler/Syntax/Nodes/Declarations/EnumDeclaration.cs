@@ -10,36 +10,24 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an enum declaration.
 /// </summary>
-internal sealed class EnumDeclaration : Declaration
+internal sealed class EnumDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token enumKeyword,
+    Token name,
+    Token? colon,
+    TypeSyntax? underlyingType,
+    Token openBrace,
+    SeparatedList<EnumMember> members,
+    Token closeBrace) : Declaration
 {
-    public EnumDeclaration(
-        ImmutableArray<Modifier> modifiers,
-        Token enumKeyword,
-        Token name,
-        Token? colon,
-        TypeSyntax? underlyingType,
-        Token openBrace,
-        SeparatedList<EnumMember> members,
-        Token closeBrace)
-    {
-        Modifiers = modifiers;
-        EnumKeyword = enumKeyword;
-        Name = name;
-        Colon = colon;
-        UnderlyingType = underlyingType;
-        OpenBrace = openBrace;
-        Members = members;
-        CloseBrace = closeBrace;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token EnumKeyword { get; }
-    public Token Name { get; }
-    public Token? Colon { get; }
-    public TypeSyntax? UnderlyingType { get; }
-    public Token OpenBrace { get; }
-    public SeparatedList<EnumMember> Members { get; }
-    public Token CloseBrace { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token EnumKeyword { get; } = enumKeyword;
+    public Token Name { get; } = name;
+    public Token? Colon { get; } = colon;
+    public TypeSyntax? UnderlyingType { get; } = underlyingType;
+    public Token OpenBrace { get; } = openBrace;
+    public SeparatedList<EnumMember> Members { get; } = members;
+    public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span
     {
@@ -56,7 +44,7 @@ internal sealed class EnumDeclaration : Declaration
         {
             foreach (var mod in Modifiers)
                 yield return mod;
-            if (UnderlyingType != null)
+            if (UnderlyingType is not null)
                 yield return UnderlyingType;
             foreach (var member in Members)
                 yield return member;
@@ -64,24 +52,17 @@ internal sealed class EnumDeclaration : Declaration
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitEnumDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitEnumDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitEnumDeclaration(this);
 }
 
 /// <summary>
 /// Represents a member of an enum.
 /// </summary>
-internal sealed class EnumMember : SyntaxNode
+internal sealed class EnumMember(Token name, Token? equalsToken, Expression? value) : SyntaxNode
 {
-    public EnumMember(Token name, Token? equalsToken, Expression? value)
-    {
-        Name = name;
-        EqualsToken = equalsToken;
-        Value = value;
-    }
-
-    public Token Name { get; }
-    public Token? EqualsToken { get; }
-    public Expression? Value { get; }
+    public Token Name { get; } = name;
+    public Token? EqualsToken { get; } = equalsToken;
+    public Expression? Value { get; } = value;
 
     public override TextSpan Span
     {
@@ -96,11 +77,11 @@ internal sealed class EnumMember : SyntaxNode
     {
         get
         {
-            if (Value != null)
+            if (Value is not null)
                 yield return Value;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitEnumMember(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitEnumMember(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitEnumMember(this);
 }

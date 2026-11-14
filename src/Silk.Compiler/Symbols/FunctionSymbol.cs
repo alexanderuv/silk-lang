@@ -5,36 +5,27 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Represents a function declaration in the symbol table.
 /// </summary>
-internal sealed class FunctionSymbol : Symbol
+internal sealed class FunctionSymbol(
+    string name,
+    IReadOnlyList<ParameterSymbol> parameters,
+    TypeSymbol returnType,
+    bool isBuiltIn = false,
+    FunctionDeclaration? declaration = null) : Symbol
 {
-    public FunctionSymbol(
-        string name,
-        IReadOnlyList<ParameterSymbol> parameters,
-        TypeSymbol returnType,
-        bool isBuiltIn = false,
-        FunctionDeclaration? declaration = null)
-    {
-        Name = name;
-        Parameters = parameters;
-        ReturnType = returnType;
-        IsBuiltIn = isBuiltIn;
-        Declaration = declaration;
-    }
-
     /// <inheritdoc/>
-    public override string Name { get; }
+    public override string Name { get; } = name;
 
     /// <summary>
     /// Gets the parameters of this function.
     /// </summary>
-    public IReadOnlyList<ParameterSymbol> Parameters { get; }
+    public IReadOnlyList<ParameterSymbol> Parameters { get; } = parameters;
 
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is
     /// inferred (<see cref="IsReturnTypeInferred"/>), this is the error type until the
     /// binder has bound its body.
     /// </summary>
-    public TypeSymbol ReturnType { get; private set; }
+    public TypeSymbol ReturnType { get; private set; } = returnType;
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the
@@ -65,10 +56,10 @@ internal sealed class FunctionSymbol : Symbol
     /// <summary>
     /// Gets whether this is a built-in function.
     /// </summary>
-    public bool IsBuiltIn { get; }
+    public bool IsBuiltIn { get; } = isBuiltIn;
 
     /// <summary>
     /// Gets the syntax node for this function's declaration, if not built-in.
     /// </summary>
-    public FunctionDeclaration? Declaration { get; }
+    public FunctionDeclaration? Declaration { get; } = declaration;
 }

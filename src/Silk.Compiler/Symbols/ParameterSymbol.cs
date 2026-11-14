@@ -3,25 +3,18 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Represents a function parameter in the symbol table.
 /// </summary>
-internal sealed class ParameterSymbol : Symbol
+internal sealed class ParameterSymbol(string name, TypeSymbol type, int ordinal = 0) : Symbol
 {
-    public ParameterSymbol(string name, TypeSymbol type, int ordinal = 0)
-    {
-        Name = name;
-        Type = type;
-        Ordinal = ordinal;
-    }
-
     /// <inheritdoc/>
-    public override string Name { get; }
+    public override string Name { get; } = name;
 
     /// <summary>
     /// Gets the type of this parameter.
     /// </summary>
-    public TypeSymbol Type { get; }
+    public TypeSymbol Type { get; } = type;
 
     /// <summary>
     /// Gets the zero-based position of this parameter in the parameter list.
     /// </summary>
-    public int Ordinal { get; }
+    public int Ordinal { get; } = ordinal;
 }

@@ -9,45 +9,30 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a function declaration.
 /// </summary>
-internal sealed class FunctionDeclaration : Declaration
+internal sealed class FunctionDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token funcKeyword,
+    Token name,
+    TypeParameterList? typeParameters,
+    Token openParen,
+    SeparatedList<Parameter> parameters,
+    Token closeParen,
+    Token? colon,
+    TypeSyntax? returnType,
+    ImmutableArray<TypeConstraintClause> constraints,
+    FunctionBody? body) : Declaration
 {
-    public FunctionDeclaration(
-        ImmutableArray<Modifier> modifiers,
-        Token funcKeyword,
-        Token name,
-        TypeParameterList? typeParameters,
-        Token openParen,
-        SeparatedList<Parameter> parameters,
-        Token closeParen,
-        Token? colon,
-        TypeSyntax? returnType,
-        ImmutableArray<TypeConstraintClause> constraints,
-        FunctionBody? body)
-    {
-        Modifiers = modifiers;
-        FuncKeyword = funcKeyword;
-        Name = name;
-        TypeParameters = typeParameters;
-        OpenParen = openParen;
-        Parameters = parameters;
-        CloseParen = closeParen;
-        Colon = colon;
-        ReturnType = returnType;
-        Constraints = constraints;
-        Body = body;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token FuncKeyword { get; }
-    public Token Name { get; }
-    public TypeParameterList? TypeParameters { get; }
-    public Token OpenParen { get; }
-    public SeparatedList<Parameter> Parameters { get; }
-    public Token CloseParen { get; }
-    public Token? Colon { get; }
-    public TypeSyntax? ReturnType { get; }
-    public ImmutableArray<TypeConstraintClause> Constraints { get; }
-    public FunctionBody? Body { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token FuncKeyword { get; } = funcKeyword;
+    public Token Name { get; } = name;
+    public TypeParameterList? TypeParameters { get; } = typeParameters;
+    public Token OpenParen { get; } = openParen;
+    public SeparatedList<Parameter> Parameters { get; } = parameters;
+    public Token CloseParen { get; } = closeParen;
+    public Token? Colon { get; } = colon;
+    public TypeSyntax? ReturnType { get; } = returnType;
+    public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
+    public FunctionBody? Body { get; } = body;
 
     public override TextSpan Span
     {
@@ -67,19 +52,19 @@ internal sealed class FunctionDeclaration : Declaration
         {
             foreach (var mod in Modifiers)
                 yield return mod;
-            if (TypeParameters != null)
+            if (TypeParameters is not null)
                 yield return TypeParameters;
             foreach (var param in Parameters)
                 yield return param;
-            if (ReturnType != null)
+            if (ReturnType is not null)
                 yield return ReturnType;
             foreach (var constraint in Constraints)
                 yield return constraint;
-            if (Body != null)
+            if (Body is not null)
                 yield return Body;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitFunctionDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitFunctionDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFunctionDeclaration(this);
 }
