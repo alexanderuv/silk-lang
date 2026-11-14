@@ -51,5 +51,5 @@ internal abstract class Scope(Scope? parent = null)
     /// <summary>
     /// Gets all symbols declared directly in this scope.
     /// </summary>
-    public IEnumerable<Symbol> GetDeclaredSymbols() => _symbols.Values;
+    public IReadOnlyCollection<Symbol> GetDeclaredSymbols() => _symbols.Values;
 }
