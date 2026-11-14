@@ -65,18 +65,18 @@ public class DiagnosticDescriptorsTests
 
     public static TheoryData<string, string> PinnedIds() => new()
     {
-        { DiagnosticDescriptors.Lexer.InvalidCharacter.Id, "SILK0001" },
-        { DiagnosticDescriptors.Lexer.InvalidUnicodeEscape.Id, "SILK0008" },
-        { DiagnosticDescriptors.Parser.SyntaxError.Id, "SILK1001" },
-        { DiagnosticDescriptors.Binder.UndefinedIdentifier.Id, "SILK2001" },
-        { DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id, "SILK2007" },
-        { DiagnosticDescriptors.Binder.TypeMismatch.Id, "SILK2009" },
-        { DiagnosticDescriptors.Binder.DuplicateWhenValue.Id, "SILK2046" },
+        { "SILK0001", DiagnosticDescriptors.Lexer.InvalidCharacter.Id },
+        { "SILK0008", DiagnosticDescriptors.Lexer.InvalidUnicodeEscape.Id },
+        { "SILK1001", DiagnosticDescriptors.Parser.SyntaxError.Id },
+        { "SILK2001", DiagnosticDescriptors.Binder.UndefinedIdentifier.Id },
+        { "SILK2007", DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id },
+        { "SILK2009", DiagnosticDescriptors.Binder.TypeMismatch.Id },
+        { "SILK2046", DiagnosticDescriptors.Binder.DuplicateWhenValue.Id },
     };
 
     [Theory]
     [MemberData(nameof(PinnedIds))]
-    public void Registry_IdsArePinned(string actual, string expected)
+    public void Registry_IdsArePinned(string expected, string actual)
     {
         Assert.Equal(expected, actual);
     }
@@ -96,7 +96,8 @@ public class DiagnosticDescriptorsTests
                         && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                         && f != registry)
             .Where(f => System.Text.RegularExpressions.Regex.IsMatch(
-                File.ReadAllText(f), @"new\s+DiagnosticDescriptor\s*\(|DiagnosticDescriptor\s+\w+\s*=\s*new\s*\("))
+                File.ReadAllText(f),
+                @"""SILK\d{4}""|new\s+DiagnosticDescriptor\s*\(|DiagnosticDescriptor\s+\w+\s*(=|=>)\s*new\s*\("))
             .Select(f => Path.GetRelativePath(dir, f))
             .ToList();
 

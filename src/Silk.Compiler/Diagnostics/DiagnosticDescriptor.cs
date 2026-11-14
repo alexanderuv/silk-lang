@@ -15,7 +15,7 @@ public sealed class DiagnosticDescriptor
     }
 
     /// <summary>
-    /// Gets the diagnostic ID (e.g., "SILK0001").
+    /// Gets the diagnostic ID (e.g., <c>SILK0001</c>).
     /// </summary>
     public string Id { get; }
 
