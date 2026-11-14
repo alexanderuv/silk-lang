@@ -13,7 +13,7 @@ namespace Silk.Integration.Tests;
 /// into a symbol would be rewritten with the same values on each emit, so this test alone would
 /// still pass.
 /// </remarks>
-public class ReemitTests
+public sealed class ReemitTests
 {
     // Locals in two functions, in sibling blocks and in a loop, so slots are assigned
     // per method and per declaration.
@@ -54,7 +54,7 @@ public class ReemitTests
             Assert.Empty(new Emitter(program, "program", TargetFramework.Net10).Emit(second));
 
             Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
-            foreach (var path in new[] { first, second })
+            foreach (string path in (string[])[first, second])
             {
                 var result = RunAssembly(path);
                 Assert.Empty(result.Error);

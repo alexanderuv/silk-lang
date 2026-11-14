@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class StringTests
+public sealed class StringTests
 {
     [Fact]
     public void Template_InterpolatesIdentifiersAndExpressions()
@@ -92,18 +92,26 @@ public class StringTests
     [Fact]
     public void RawStringTemplate_InterpolatesWithoutProcessingEscapes()
     {
-        AssertRuns("""
+        AssertRuns(""""
             func Main() {
                 let name = "Silk"
-                Print(\"\"\"Hi $name, ${1 + 1}\n"quoted" ${"$"}name\"\"\")
+                Print("""Hi $name, ${1 + 1}\n"quoted" ${"$"}name""")
             }
-            """.Replace("\\\"", "\""), "Hi Silk, 2\\n\"quoted\" $name\n");
+            """", "Hi Silk, 2\\n\"quoted\" $name\n");
     }
 
     [Fact]
     public void RawStringTemplate_CanSpanLines()
     {
-        AssertRuns("func Main() {\n    let n = 2\n    Print(\"\"\"a\n$n\nb\"\"\")\n}\n", "a\n2\nb\n");
+        AssertRuns(""""
+            func Main() {
+                let n = 2
+                Print("""a
+            $n
+            b""")
+            }
+
+            """", "a\n2\nb\n");
     }
 
     [Fact]

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// <summary>
 /// The module version ID and PE timestamp are derived from the emitted image.
 /// </summary>
-public class EmitterDeterminismTests
+public sealed class EmitterDeterminismTests
 {
     [Fact]
     public void MvidAndTimestamp_AreTheSha256ContentIdOfTheImage()

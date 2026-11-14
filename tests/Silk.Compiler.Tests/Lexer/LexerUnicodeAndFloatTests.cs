@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Lexer;
 /// <c>\uXXXX</c> escapes, and floating-point literals that do not depend on the
 /// machine's culture.
 /// </summary>
-public class LexerUnicodeAndFloatTests
+public sealed class LexerUnicodeAndFloatTests
 {
     private static (List<Token> Tokens, Silk.Compiler.Lexer.Lexer Lexer) Tokenize(string text)
     {
@@ -113,6 +113,6 @@ public class LexerUnicodeAndFloatTests
         var (tokens, lexer) = Tokenize(text + " x");
 
         Assert.Equal(message, Assert.Single(lexer.Diagnostics).Message);
-        Assert.Equal(new[] { TokenKind.CharacterLiteral, TokenKind.Identifier, TokenKind.EndOfFile }, tokens.Select(t => t.Kind));
+        Assert.Equal([TokenKind.CharacterLiteral, TokenKind.Identifier, TokenKind.EndOfFile], tokens.Select(t => t.Kind));
     }
 }

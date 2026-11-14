@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>break</c> and <c>continue</c>, unlabeled and labeled, compiled and executed.
 /// </summary>
-public class BreakContinueTests
+public sealed class BreakContinueTests
 {
     [Fact]
     public void TicketExample_Runs()

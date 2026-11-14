@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Silk.Compiler;
 using Silk.Compiler.Binding;
@@ -82,15 +83,15 @@ internal static class ProgramRunner
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string>.Empty)
             startInfo.Environment[name] = value;
 
-        using var process = Process.Start(startInfo)!;
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start dotnet.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         Assert.True(process.WaitForExit(30_000), "Program did not exit within 30 seconds");
 
-        return new RunResult(process.ExitCode, output.Result.Replace("\r\n", "\n"), error.Result);
+        return new RunResult(process.ExitCode, output.Result.Replace("\r\n", "\n", StringComparison.Ordinal), error.Result);
     }
 
     /// <summary>

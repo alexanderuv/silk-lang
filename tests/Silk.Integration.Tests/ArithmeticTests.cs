@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class ArithmeticTests
+public sealed class ArithmeticTests
 {
     [Theory]
     [InlineData("1 + 2 * 3", "7")]
@@ -59,7 +59,7 @@ public class ArithmeticTests
             """);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("DivideByZeroException", result.Error);
+        Assert.Contains("DivideByZeroException", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -78,7 +78,7 @@ public class ArithmeticTests
             """);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("OverflowException", result.Error);
+        Assert.Contains("OverflowException", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]

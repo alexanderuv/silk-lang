@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// Programs whose validity depends on flow analysis, compiled and executed.
 /// </summary>
-public class FlowAnalysisTests
+public sealed class FlowAnalysisTests
 {
     [Fact]
     public void AssignmentOnBothBranches_RunsWithTheAssignedValue()

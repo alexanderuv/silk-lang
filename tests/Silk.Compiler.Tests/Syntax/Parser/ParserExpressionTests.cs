@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// <summary>
 /// Tests for expression parsing.
 /// </summary>
-public class ParserExpressionTests
+public sealed class ParserExpressionTests
 {
     private static Expression Parse(string source)
     {

@@ -7,15 +7,9 @@ namespace Silk.Compiler.Tests.Symbols;
 /// The primitive type model is the single source of truth for built-in types:
 /// the global scope and the emitter both read it.
 /// </summary>
-public class TypeModelTests
+public sealed class TypeModelTests
 {
-    public static TheoryData<string> BuiltInTypeNames()
-    {
-        var data = new TheoryData<string>();
-        foreach (var type in TypeSymbol.BuiltInTypes)
-            data.Add(type.Name);
-        return data;
-    }
+    public static TheoryData<string> BuiltInTypeNames() => new(TypeSymbol.BuiltInTypes.Select(type => type.Name));
 
     private static TypeSymbol BuiltInType(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
 

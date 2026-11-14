@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
@@ -9,7 +10,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Each parser error kind has its own descriptor; these tests pin the ID and
 /// wording reported for at least one case of every descriptor.
 /// </summary>
-public class ParserDiagnosticTests
+public sealed class ParserDiagnosticTests
 {
     private static Diagnostic SingleParserDiagnostic(string source)
     {
@@ -31,7 +32,7 @@ public class ParserDiagnosticTests
         typeof(DiagnosticDescriptors.Parser)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
-            .Select(f => (DiagnosticDescriptor)f.GetValue(null)!)
+            .Select(f => Assert.IsType<DiagnosticDescriptor>(f.GetValue(null)))
             .ToList();
 
     [Fact]
@@ -101,9 +102,10 @@ public class ParserDiagnosticTests
     [Fact]
     public void EveryDescriptor_IsCoveredByAnErrorCase()
     {
-        var covered = new[] { nameof(Error_ReportsDescriptorIdAndMessage), nameof(CascadingError_ReportsDescriptorIdAndMessageFirst) }
-            .SelectMany(name => typeof(ParserDiagnosticTests).GetMethod(name)!.GetCustomAttributes<InlineDataAttribute>())
-            .Select(a => (string)a.GetData(null!).Single()[1])
+        string[] cases = [nameof(Error_ReportsDescriptorIdAndMessage), nameof(CascadingError_ReportsDescriptorIdAndMessageFirst)];
+        var covered = cases
+            .Select(name => typeof(ParserDiagnosticTests).GetMethod(name) ?? throw new UnreachableException())
+            .SelectMany(method => method.GetCustomAttributes<InlineDataAttribute>().Select(a => (string)a.GetData(method).Single()[1]))
             .ToHashSet();
 
         Assert.All(AllDescriptors(), d => Assert.Contains(d.Id, covered));

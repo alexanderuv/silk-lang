@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class FloatAndCharTests
+public sealed class FloatAndCharTests
 {
     [Theory]
     [InlineData("1.5 + 2.25", "3.75")]

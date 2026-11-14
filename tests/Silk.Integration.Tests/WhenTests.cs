@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>when</c>, with and without a subject, compiled and executed.
 /// </summary>
-public class WhenTests
+public sealed class WhenTests
 {
     [Fact]
     public void FizzBuzz_TheV2DoneWhenProgram_Runs()

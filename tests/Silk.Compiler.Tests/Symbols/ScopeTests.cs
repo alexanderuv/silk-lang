@@ -2,9 +2,9 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Tests.Symbols;
 
-public class ScopeTests
+public sealed class ScopeTests
 {
-    private class TestScope : Scope
+    private sealed class TestScope : Scope
     {
         public TestScope(Scope? parent = null) : base(parent) { }
     }

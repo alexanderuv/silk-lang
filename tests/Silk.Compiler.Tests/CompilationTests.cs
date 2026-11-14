@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Tests.Helpers;
@@ -95,6 +96,7 @@ public sealed class CompilationTests : IDisposable
     }
 
     [UndeletableFileFact]
+    [UnsupportedOSPlatform("windows")]
     public void Compile_OutputCannotBeDeleted_StillReturnsInternalCompilerError()
     {
         File.WriteAllText(_outputPath, "earlier build");

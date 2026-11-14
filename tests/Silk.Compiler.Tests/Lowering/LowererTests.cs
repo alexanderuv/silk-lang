@@ -10,7 +10,7 @@ namespace Silk.Compiler.Tests.Lowering;
 /// <see cref="Lowerer"/> rewrites <c>when</c>, <c>for</c> over ranges, range tests,
 /// string templates and function ends into basic nodes.
 /// </summary>
-public class LowererTests
+public sealed class LowererTests
 {
     [Theory]
     [InlineData("when { true -> Print(1) }")]
@@ -99,9 +99,10 @@ public class LowererTests
         var inner = Assert.IsType<BoundBinaryExpression>(outer.Left);
         Assert.Equal(BoundBinaryOperatorKind.LogicalOr, inner.Operator.Kind);
 
-        var values = new[] { inner.Left, inner.Right, outer.Right }
+        BoundExpression[] conditions = [inner.Left, inner.Right, outer.Right];
+        var values = conditions
             .Select(c => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(c).Right).Value);
-        Assert.Equal(new object[] { 1, 2, 3 }, values);
+        Assert.Equal([1, 2, 3], values);
     }
 
     [Fact]
@@ -142,9 +143,9 @@ public class LowererTests
     public void ForRange_StoresTheBoundsAndRunsADoWhileIfTheRangeIsNotEmpty(string range, Enum entryTest)
     {
         var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ Print(i) }}"));
-        var loop = Assert.IsType<BoundForRangeStatement>(bound.MainFunction!.Body.Statements[0]);
+        var loop = Assert.IsType<BoundForRangeStatement>(MainOf(bound).Body.Statements[0]);
 
-        var block = Assert.IsType<BoundBlockStatement>(Lowerer.Lower(bound).MainFunction!.Body.Statements[0]);
+        var block = Assert.IsType<BoundBlockStatement>(MainOf(Lowerer.Lower(bound)).Body.Statements[0]);
         var variable = Assert.IsType<BoundVariableDeclaration>(block.Statements[0]);
         var end = Assert.IsType<BoundVariableDeclaration>(block.Statements[1]);
         Assert.Same(loop.Variable, variable.Variable);
@@ -217,8 +218,8 @@ public class LowererTests
         var upper = Assert.IsType<BoundBinaryExpression>(comparison.Right);
         Assert.Equal(lowerTest, lower.Operator.Kind);
         Assert.Equal(upperTest, upper.Operator.Kind);
-        Assert.Equal(new[] { stored[0], stored[1] }, new[] { lower.Left, lower.Right }.Select(e => Assert.IsType<BoundVariableExpression>(e).Variable));
-        Assert.Equal(new[] { stored[0], stored[2] }, new[] { upper.Left, upper.Right }.Select(e => Assert.IsType<BoundVariableExpression>(e).Variable));
+        Assert.Equal([stored[0], stored[1]], [VariableOf(lower.Left), VariableOf(lower.Right)]);
+        Assert.Equal([stored[0], stored[2]], [VariableOf(upper.Left), VariableOf(upper.Right)]);
     }
 
     // ---- string templates ----
@@ -267,7 +268,7 @@ public class LowererTests
     [Fact]
     public void EmptyUnitFunction_ReturnsAtOnce()
     {
-        var body = Lowerer.Lower(AssertNoDiagnostics("func Main() { }")).MainFunction!.Body.Statements;
+        var body = MainOf(Lowerer.Lower(AssertNoDiagnostics("func Main() { }"))).Body.Statements;
         Assert.IsType<BoundReturnExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(body)).Expression);
     }
 
@@ -304,14 +305,18 @@ public class LowererTests
         """;
 
     private static IReadOnlyList<BoundStatement> LowerMain(string body)
-        => Lowerer.Lower(AssertNoDiagnostics(InMain(body))).MainFunction!.Body.Statements;
+        => MainOf(Lowerer.Lower(AssertNoDiagnostics(InMain(body)))).Body.Statements;
 
     /// <summary>
     /// Lowers <paramref name="body"/> as Main's body and returns the initializer of the
     /// declaration before the final <c>return</c>.
     /// </summary>
     private static BoundExpression LowerLastInitializer(string body)
-        => Assert.IsType<BoundVariableDeclaration>(LowerMain(body)[^2]).Initializer!;
+    {
+        var declaration = Assert.IsType<BoundVariableDeclaration>(LowerMain(body)[^2]);
+        Assert.NotNull(declaration.Initializer);
+        return declaration.Initializer;
+    }
 
     /// <summary>
     /// Lowers <paramref name="body"/>, whose last statement is a <c>for</c>, and returns
@@ -323,6 +328,9 @@ public class LowererTests
         var run = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[2]).Expression);
         return Assert.IsType<BoundDoWhileStatement>(Assert.Single(Assert.IsType<BoundBlockExpression>(run.Then).Statements));
     }
+
+    private static VariableSymbol VariableOf(BoundExpression expression)
+        => Assert.IsType<BoundVariableExpression>(expression).Variable;
 
     private static void AssertIncrement(BoundStatement statement)
     {

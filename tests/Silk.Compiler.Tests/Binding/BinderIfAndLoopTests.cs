@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <c>if</c> statements, <c>while</c> and <c>do-while</c> loops: Bool conditions and
 /// block scoping.
 /// </summary>
-public class BinderIfAndLoopTests
+public sealed class BinderIfAndLoopTests
 {
     [Fact]
     public void IfStatement_BindsToUnitIfWithoutElse()

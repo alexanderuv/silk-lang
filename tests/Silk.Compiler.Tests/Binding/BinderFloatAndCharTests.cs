@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// Float, Double and Char literals and operators.
 /// </summary>
-public class BinderFloatAndCharTests
+public sealed class BinderFloatAndCharTests
 {
     [Theory]
     [InlineData("3.14", "Double", 3.14)]

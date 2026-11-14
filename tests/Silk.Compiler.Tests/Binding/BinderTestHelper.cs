@@ -47,7 +47,16 @@ internal static class BinderTestHelper
             {{body}}
             }
             """);
-        return program.MainFunction!.Body.Statements;
+        return MainOf(program).Body.Statements;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="program"/>'s <c>Main</c>, asserting that it has one.
+    /// </summary>
+    public static BoundFunction MainOf(BoundProgram program)
+    {
+        Assert.NotNull(program.MainFunction);
+        return program.MainFunction;
     }
 
     /// <summary>
@@ -57,6 +66,7 @@ internal static class BinderTestHelper
     public static BoundExpression BindLastInitializer(string body)
     {
         var declaration = Assert.IsType<BoundVariableDeclaration>(BindMainBody(body)[^1]);
-        return declaration.Initializer!;
+        Assert.NotNull(declaration.Initializer);
+        return declaration.Initializer;
     }
 }

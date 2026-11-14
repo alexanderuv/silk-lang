@@ -7,7 +7,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Integration.Tests;
 
-public class CompilationTests
+public sealed class CompilationTests
 {
     private static string GetFixturePath(string relativePath)
     {
@@ -216,8 +216,8 @@ public class CompilationTests
                     .ToArray();
             }
 
-            Assert.Equal(new[] { "s" }, names["Echo"]);
-            Assert.Equal(new[] { "label", "count", "flag" }, names["Describe"]);
+            Assert.Equal(["s"], names["Echo"]);
+            Assert.Equal(["label", "count", "flag"], names["Describe"]);
             Assert.Empty(names["Main"]);
         });
     }

@@ -4,7 +4,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class FunctionDeclarationTests
+public sealed class FunctionDeclarationTests
 {
     [Fact]
     public void ExpressionBodiedFunction_InfersItsReturnType()

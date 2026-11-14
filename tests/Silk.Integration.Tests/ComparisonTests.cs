@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class ComparisonTests
+public sealed class ComparisonTests
 {
     [Theory]
     [InlineData("1 < 2 && !false", "true")]

@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class AssignmentTests
+public sealed class AssignmentTests
 {
     [Fact]
     public void AssignmentAndCompoundAssignment_Run()

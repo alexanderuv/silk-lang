@@ -3,7 +3,7 @@ using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Tests.Symbols;
 
-public class SymbolTests
+public sealed class SymbolTests
 {
     [Fact]
     public void TypeSymbol_Int_HasCorrectName()
@@ -83,8 +83,7 @@ public class SymbolTests
     [Fact]
     public void FunctionSymbol_HasCorrectProperties()
     {
-        var parameters = new[] { new ParameterSymbol("x", TypeSymbol.Int) };
-        var function = new FunctionSymbol("Add", parameters, TypeSymbol.Int, isBuiltIn: false);
+        var function = new FunctionSymbol("Add", [new ParameterSymbol("x", TypeSymbol.Int)], TypeSymbol.Int, isBuiltIn: false);
 
         Assert.Equal("Add", function.Name);
         Assert.Single(function.Parameters);
@@ -96,7 +95,7 @@ public class SymbolTests
     [Fact]
     public void FunctionSymbol_BuiltIn_HasIsBuiltInTrue()
     {
-        var function = new FunctionSymbol("Print", Array.Empty<ParameterSymbol>(), TypeSymbol.Unit, isBuiltIn: true);
+        var function = new FunctionSymbol("Print", [], TypeSymbol.Unit, isBuiltIn: true);
 
         Assert.True(function.IsBuiltIn);
     }
@@ -123,9 +122,7 @@ public class SymbolTests
         var scope = new GlobalScope();
 
         Assert.True(scope.TryLookup("Print", out var symbol));
-        Assert.IsType<FunctionSymbol>(symbol);
-
-        var print = (FunctionSymbol)symbol!;
+        var print = Assert.IsType<FunctionSymbol>(symbol);
         Assert.True(print.IsBuiltIn);
         Assert.Single(print.Parameters);
         Assert.Same(TypeSymbol.String, print.Parameters[0].Type);

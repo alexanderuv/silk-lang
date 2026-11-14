@@ -4,7 +4,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// Integer types: literals of every width, unsigned IL forms, narrow promotion
 /// and wrap-around increments.
 /// </summary>
-public class EmitterIntegerTests
+public sealed class EmitterIntegerTests
 {
     [Theory]
     [InlineData("let x = 3000000000", "ldc.i8 3000000000")]
@@ -16,7 +16,7 @@ public class EmitterIntegerTests
     [InlineData("let x = -2147483648", "ldc.i4 -2147483648")]
     public void IntegerLiteral_LoadsItsValueAtItsWidth(string declaration, string load)
     {
-        Assert.Equal(new[] { load, "stloc.0" }, ILReader.MainBody(declaration));
+        Assert.Equal([load, "stloc.0"], ILReader.MainBody(declaration));
     }
 
     [Theory]
@@ -28,7 +28,7 @@ public class EmitterIntegerTests
     {
         var instructions = ILReader.MainBody($"let a: UInt32 = 7\nlet b: UInt32 = 2\nlet c = a {op} b");
 
-        Assert.Equal(new[] { "ldloc.0", "ldloc.1", opcode, "stloc.2" }, instructions.Skip(4));
+        Assert.Equal(["ldloc.0", "ldloc.1", opcode, "stloc.2"], instructions.Skip(4));
     }
 
     [Fact]
@@ -36,14 +36,14 @@ public class EmitterIntegerTests
     {
         var instructions = ILReader.MainBody("let a: UInt64 = 7\nlet b: UInt64 = 2\nlet c = a <= b");
 
-        Assert.Equal(new[] { "ldloc.0", "ldloc.1", "cgt.un", "ldc.i4.0", "ceq", "stloc.2" }, instructions.Skip(4));
+        Assert.Equal(["ldloc.0", "ldloc.1", "cgt.un", "ldc.i4.0", "ceq", "stloc.2"], instructions.Skip(4));
     }
 
     [Fact]
     public void NarrowArithmetic_NeedsNoConversionCode()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "ldloc.0", "add", "stloc.1" },
+            ["ldloc.0", "ldloc.0", "add", "stloc.1"],
             ILReader.MainBody("let b: Byte = 200\nlet c = b + b").Skip(2));
     }
 
@@ -51,7 +51,7 @@ public class EmitterIntegerTests
     public void LongPlusLiteral_LoadsTheLiteralAsLong()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "ldc.i8 1", "add", "stloc.1" },
+            ["ldloc.0", "ldc.i8 1", "add", "stloc.1"],
             ILReader.MainBody("let l = 5L\nlet c = l + 1").Skip(2));
     }
 
@@ -63,7 +63,7 @@ public class EmitterIntegerTests
     public void NarrowIncrement_TruncatesBackToItsType(string type, string conversion)
     {
         Assert.Equal(
-            new[] { "ldloc.0", "ldc.i4.1", "add", conversion, "stloc.0" },
+            ["ldloc.0", "ldc.i4.1", "add", conversion, "stloc.0"],
             ILReader.MainBody($"var b: {type} = 1\nb++").Skip(2));
     }
 
@@ -71,7 +71,7 @@ public class EmitterIntegerTests
     public void LongIncrement_AddsLongOne()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "ldc.i8 1", "add", "stloc.0" },
+            ["ldloc.0", "ldc.i8 1", "add", "stloc.0"],
             ILReader.MainBody("var l = 1L\nl++").Skip(2));
     }
 }

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Syntax;
 /// Invariants for <see cref="BinaryOperatorTable"/>. These tests fire at first use
 /// and are the safety net against the "added a kind, forgot a row" bug.
 /// </summary>
-public class BinaryOperatorTableTests
+public sealed class BinaryOperatorTableTests
 {
     [Fact]
     public void EveryBinaryOperatorKind_HasExactlyOneEntry()

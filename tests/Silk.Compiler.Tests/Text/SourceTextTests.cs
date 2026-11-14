@@ -2,7 +2,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Text;
 
-public class SourceTextTests
+public sealed class SourceTextTests
 {
     [Fact]
     public void From_CreatesSourceText()

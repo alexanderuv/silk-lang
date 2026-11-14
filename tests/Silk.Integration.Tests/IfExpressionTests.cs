@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>if</c> as an expression, compiled and executed.
 /// </summary>
-public class IfExpressionTests
+public sealed class IfExpressionTests
 {
     [Fact]
     public void TicketExample_Runs()

@@ -12,7 +12,7 @@ namespace Silk.Compiler.Tests.Syntax.PrettyPrinter;
 /// Tests for the PrettyPrinter - minimal parentheses and indentation.
 /// Tests T182-T183 for User Story 5.
 /// </summary>
-public class PrettyPrinterTests
+public sealed class PrettyPrinterTests
 {
     private static Expression ParseExpression(string source)
     {
@@ -89,7 +89,7 @@ public class PrettyPrinterTests
         var ast = ParseExpression("((a + b))");
         var output = Print(ast);
         // May simplify to (a + b) since outer parens are redundant
-        Assert.Contains("a + b", output);
+        Assert.Contains("a + b", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -154,9 +154,9 @@ public class PrettyPrinterTests
         var ast = ParseExpression("if true { x }");
         var output = Print(ast);
         // Should contain the structure, exact formatting may vary
-        Assert.Contains("if", output);
-        Assert.Contains("true", output);
-        Assert.Contains("x", output);
+        Assert.Contains("if", output, StringComparison.Ordinal);
+        Assert.Contains("true", output, StringComparison.Ordinal);
+        Assert.Contains("x", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,9 +164,9 @@ public class PrettyPrinterTests
     {
         var ast = ParseFunction("func Foo() { return 1 }");
         var output = Print(ast);
-        Assert.Contains("func", output);
-        Assert.Contains("Foo", output);
-        Assert.Contains("return 1", output);
+        Assert.Contains("func", output, StringComparison.Ordinal);
+        Assert.Contains("Foo", output, StringComparison.Ordinal);
+        Assert.Contains("return 1", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -182,9 +182,9 @@ public class PrettyPrinterTests
     {
         var ast = ParseExpression("if a { if b { x } }");
         var output = Print(ast);
-        Assert.Contains("if a", output);
-        Assert.Contains("if b", output);
-        Assert.Contains("x", output);
+        Assert.Contains("if a", output, StringComparison.Ordinal);
+        Assert.Contains("if b", output, StringComparison.Ordinal);
+        Assert.Contains("x", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -193,8 +193,8 @@ public class PrettyPrinterTests
         // Test a simple when expression without subject
         var ast = ParseExpression("when { else -> 0 }");
         var output = Print(ast);
-        Assert.Contains("when", output);
-        Assert.Contains("else ->", output);
+        Assert.Contains("when", output, StringComparison.Ordinal);
+        Assert.Contains("else ->", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,8 +202,8 @@ public class PrettyPrinterTests
     {
         var ast = ParseExpression("try { x } catch { 0 }");
         var output = Print(ast);
-        Assert.Contains("try", output);
-        Assert.Contains("catch", output);
+        Assert.Contains("try", output, StringComparison.Ordinal);
+        Assert.Contains("catch", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -211,8 +211,8 @@ public class PrettyPrinterTests
     {
         var ast = ParseExpression("{ x -> x * 2 }");
         var output = Print(ast);
-        Assert.Contains("x ->", output);
-        Assert.Contains("x * 2", output);
+        Assert.Contains("x ->", output, StringComparison.Ordinal);
+        Assert.Contains("x * 2", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public class PrettyPrinterTests
     {
         var ast = ParseClass("class Foo { }");
         var output = Print(ast);
-        Assert.Contains("class Foo", output);
+        Assert.Contains("class Foo", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -228,8 +228,8 @@ public class PrettyPrinterTests
     {
         var ast = ParseClass("class Foo { let x: Int }");
         var output = Print(ast);
-        Assert.Contains("class Foo", output);
-        Assert.Contains("let x: Int", output);
+        Assert.Contains("class Foo", output, StringComparison.Ordinal);
+        Assert.Contains("let x: Int", output, StringComparison.Ordinal);
     }
 
     // ========== Output Format Tests ==========

@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// <c>break</c> and <c>continue</c>, unlabeled and labeled, and <c>return@label</c>.
 /// </summary>
-public class BinderJumpTests
+public sealed class BinderJumpTests
 {
     [Fact]
     public void Break_TargetsTheInnermostLoop()

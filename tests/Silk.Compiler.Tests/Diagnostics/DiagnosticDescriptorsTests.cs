@@ -1,19 +1,20 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
 
 namespace Silk.Compiler.Tests.Diagnostics;
 
-public class DiagnosticDescriptorsTests
+public sealed class DiagnosticDescriptorsTests
 {
-    private static readonly Dictionary<string, (int Min, int Max)> PhaseRanges = new()
+    private static readonly FrozenDictionary<string, (int Min, int Max)> PhaseRanges = new Dictionary<string, (int Min, int Max)>
     {
         ["Lexer"] = (1, 999),
         ["Parser"] = (1001, 1999),
         ["Binder"] = (2001, 2999),
         ["Emitter"] = (3001, 3999),
         ["Internal"] = (9001, 9999),
-    };
+    }.ToFrozenDictionary();
 
     private static IEnumerable<(string Phase, string Name, DiagnosticDescriptor Descriptor)> AllDescriptors() =>
         typeof(DiagnosticDescriptors)
@@ -21,7 +22,7 @@ public class DiagnosticDescriptorsTests
             .SelectMany(phase => phase
                 .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
                 .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
-                .Select(f => (phase.Name, f.Name, (DiagnosticDescriptor)f.GetValue(null)!)));
+                .Select(f => (phase.Name, f.Name, Assert.IsType<DiagnosticDescriptor>(f.GetValue(null)))));
 
     [Fact]
     public void Registry_DeclaresDescriptorsForEveryReportingPhase()
@@ -87,7 +88,7 @@ public class DiagnosticDescriptorsTests
     public void Compiler_ConstructsDescriptorsOnlyInTheRegistry()
     {
         var dir = AppContext.BaseDirectory;
-        while (dir != null && !File.Exists(Path.Combine(dir, "Silk.slnx")))
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Silk.slnx")))
             dir = Directory.GetParent(dir)?.FullName;
         Assert.NotNull(dir);
 

@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class IntegerTypeTests
+public sealed class IntegerTypeTests
 {
     [Fact]
     public void V1DoneWhenProgram_PrintsExpectedOutput()

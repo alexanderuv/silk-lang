@@ -4,7 +4,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// Each implicit widening emits the matching <c>conv.*</c> opcode (or none when the
 /// value is already in its target's stack representation).
 /// </summary>
-public class EmitterConversionTests
+public sealed class EmitterConversionTests
 {
     [Theory]
     [InlineData("Int8", "Long", new[] { "conv.i8" })]
@@ -24,14 +24,14 @@ public class EmitterConversionTests
     {
         var instructions = ILReader.MainBody($"let a: {from} = {(from == "Char" ? "'a'" : from == "Float" ? "1.5f" : "1")}\nlet b: {to} = a");
 
-        Assert.Equal(new[] { "ldloc.0" }.Concat(conversion).Append("stloc.1"), instructions.Skip(2));
+        Assert.Equal(["ldloc.0", .. conversion, "stloc.1"], instructions.Skip(2));
     }
 
     [Fact]
     public void MixedOperands_ConvertTheNarrowerOperand()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "conv.r8", "ldloc.1", "add", "stloc.2" },
+            ["ldloc.0", "conv.r8", "ldloc.1", "add", "stloc.2"],
             ILReader.MainBody("let i = 1\nlet d = 2.5\nlet c = i + d").Skip(4));
     }
 }

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// Implicit numeric conversions are exactly the widenings that lose nothing; every
 /// other numeric conversion needs an explicit conversion.
 /// </summary>
-public class BinderConversionTests
+public sealed class BinderConversionTests
 {
     private static TypeSymbol Type(string name)
         => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);

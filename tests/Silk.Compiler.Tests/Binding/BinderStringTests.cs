@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// String templates and <c>String + value</c> concatenation.
 /// </summary>
-public class BinderStringTests
+public sealed class BinderStringTests
 {
     [Fact]
     public void Template_BindsTextAndInterpolatedParts()

@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>for</c> loops over integer ranges, compiled and executed.
 /// </summary>
-public class ForLoopTests
+public sealed class ForLoopTests
 {
     [Fact]
     public void TicketExample_Runs()

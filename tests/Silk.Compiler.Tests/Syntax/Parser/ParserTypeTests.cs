@@ -11,7 +11,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// <summary>
 /// Tests for type syntax parsing (T118 for User Story 2).
 /// </summary>
-public class ParserTypeTests
+public sealed class ParserTypeTests
 {
     private static CompilationUnit Parse(string source)
     {

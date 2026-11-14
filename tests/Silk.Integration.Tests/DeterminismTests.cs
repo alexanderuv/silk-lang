@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// Compiling the same source with the same module name produces the same assembly.
 /// </summary>
-public class DeterminismTests
+public sealed class DeterminismTests
 {
     private const string Greeting = """
         func Main() {

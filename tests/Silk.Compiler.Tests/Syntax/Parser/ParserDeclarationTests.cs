@@ -14,7 +14,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// <summary>
 /// Tests for declaration parsing (T111-T118 for User Story 2).
 /// </summary>
-public class ParserDeclarationTests
+public sealed class ParserDeclarationTests
 {
     private static CompilationUnit Parse(string source)
     {
@@ -108,7 +108,7 @@ public class ParserDeclarationTests
         var param = func.Parameters[0];
         Assert.True(param.HasLabel);
         Assert.True(param.IsUnlabeled);
-        Assert.Equal("_", param.Label!.Value.Value);
+        Assert.Equal("_", Assert.NotNull(param.Label).Value);
         Assert.Equal("name", param.Name.Value);
     }
 
@@ -121,12 +121,12 @@ public class ParserDeclarationTests
 
         var param1 = func.Parameters[0];
         Assert.True(param1.HasLabel);
-        Assert.Equal("x", param1.Label!.Value.Value);
+        Assert.Equal("x", Assert.NotNull(param1.Label).Value);
         Assert.Equal("to", param1.Name.Value);
 
         var param2 = func.Parameters[1];
         Assert.True(param2.HasLabel);
-        Assert.Equal("y", param2.Label!.Value.Value);
+        Assert.Equal("y", Assert.NotNull(param2.Label).Value);
         Assert.Equal("from", param2.Name.Value);
     }
 
@@ -143,7 +143,7 @@ public class ParserDeclarationTests
 
         var param2 = func.Parameters[1];
         Assert.True(param2.HasLabel);
-        Assert.Equal("with", param2.Label!.Value.Value);
+        Assert.Equal("with", Assert.NotNull(param2.Label).Value);
         Assert.Equal("value", param2.Name.Value);
     }
 
@@ -296,8 +296,8 @@ public class ParserDeclarationTests
         var constraint = clause.Constraints[0];
         Assert.Equal("T", constraint.TypeParameter.Value);
         Assert.Equal(2, constraint.TypeBounds.Length);
-        Assert.Equal("Hashable", ((SimpleTypeSyntax)constraint.TypeBounds[0]).Name.Value);
-        Assert.Equal("Comparable", ((SimpleTypeSyntax)constraint.TypeBounds[1]).Name.Value);
+        Assert.Equal("Hashable", Assert.IsType<SimpleTypeSyntax>(constraint.TypeBounds[0]).Name.Value);
+        Assert.Equal("Comparable", Assert.IsType<SimpleTypeSyntax>(constraint.TypeBounds[1]).Name.Value);
     }
 
     [Fact]
@@ -310,9 +310,9 @@ public class ParserDeclarationTests
         var clause = func.Constraints[0];
         Assert.Equal(2, clause.Constraints.Count);
         Assert.Equal("T", clause.Constraints[0].TypeParameter.Value);
-        Assert.Equal("Hashable", ((SimpleTypeSyntax)clause.Constraints[0].TypeBounds[0]).Name.Value);
+        Assert.Equal("Hashable", Assert.IsType<SimpleTypeSyntax>(clause.Constraints[0].TypeBounds[0]).Name.Value);
         Assert.Equal("U", clause.Constraints[1].TypeParameter.Value);
-        Assert.Equal("Comparable", ((SimpleTypeSyntax)clause.Constraints[1].TypeBounds[0]).Name.Value);
+        Assert.Equal("Comparable", Assert.IsType<SimpleTypeSyntax>(clause.Constraints[1].TypeBounds[0]).Name.Value);
     }
 
     [Fact]
@@ -366,8 +366,8 @@ public class ParserDeclarationTests
         var t = clause1.Constraints[0];
         Assert.Equal("T", t.TypeParameter.Value);
         Assert.Equal(2, t.TypeBounds.Length);
-        Assert.Equal("Hashable", ((SimpleTypeSyntax)t.TypeBounds[0]).Name.Value);
-        Assert.Equal("Comparable", ((SimpleTypeSyntax)t.TypeBounds[1]).Name.Value);
+        Assert.Equal("Hashable", Assert.IsType<SimpleTypeSyntax>(t.TypeBounds[0]).Name.Value);
+        Assert.Equal("Comparable", Assert.IsType<SimpleTypeSyntax>(t.TypeBounds[1]).Name.Value);
 
         var u = clause1.Constraints[1];
         Assert.Equal("U", u.TypeParameter.Value);
@@ -883,10 +883,12 @@ public class ParserDeclarationTests
     public void Parse_LetWithWhenExpressionComparison()
     {
         // This tests parsing a let declaration with a when expression that contains in-range condition
-        var source = @"let tier = when age {
-    in 0..<13 -> ""child""
-    in 13..<20 -> ""teen""
-}";
+        var source = """
+            let tier = when age {
+                in 0..<13 -> "child"
+                in 13..<20 -> "teen"
+            }
+            """;
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         var unit = parser.Parse();
@@ -942,75 +944,87 @@ public class ParserDeclarationTests
     [Fact]
     public void Parse_LoopsFile_TestForLoop()
     {
-        ParseFunction(@"func TestForLoop() {
-    for i in 0..<10 {
-        print(i)
-    }
-}");
+        ParseFunction("""
+            func TestForLoop() {
+                for i in 0..<10 {
+                    print(i)
+                }
+            }
+            """);
     }
 
     [Fact]
     public void Parse_LoopsFile_TestForWithType()
     {
-        ParseFunction(@"func TestForWithType(items: List<String>) {
-    for item: String in items {
-        process(item)
-    }
-}");
+        ParseFunction("""
+            func TestForWithType(items: List<String>) {
+                for item: String in items {
+                    process(item)
+                }
+            }
+            """);
     }
 
     [Fact]
     public void Parse_LoopsFile_TestWhileLoop()
     {
-        ParseFunction(@"func TestWhileLoop(condition: Bool) {
-    while condition {
-        doWork()
-    }
-}");
+        ParseFunction("""
+            func TestWhileLoop(condition: Bool) {
+                while condition {
+                    doWork()
+                }
+            }
+            """);
     }
 
     [Fact]
     public void Parse_LoopsFile_TestDoWhileLoop()
     {
-        ParseFunction(@"func TestDoWhileLoop(success: Bool) {
-    do {
-        attemptOperation()
-    } while !success
-}");
+        ParseFunction("""
+            func TestDoWhileLoop(success: Bool) {
+                do {
+                    attemptOperation()
+                } while !success
+            }
+            """);
     }
 
     [Fact]
     public void Parse_LoopsFile_TestLabeledLoops()
     {
-        ParseFunction(@"func TestLabeledLoops(shouldBreakAll: Bool, shouldSkipInner: Bool) {
-    outer@ for i in 0..<10 {
-        inner@ for j in 0..<10 {
-            if shouldBreakAll {
-                break@outer
+        ParseFunction("""
+            func TestLabeledLoops(shouldBreakAll: Bool, shouldSkipInner: Bool) {
+                outer@ for i in 0..<10 {
+                    inner@ for j in 0..<10 {
+                        if shouldBreakAll {
+                            break@outer
+                        }
+                        if shouldSkipInner {
+                            continue@inner
+                        }
+                        process(i, j)
+                    }
+                }
             }
-            if shouldSkipInner {
-                continue@inner
-            }
-            process(i, j)
-        }
-    }
-}");
+            """);
     }
 
     [Fact]
     public void Parse_LoopsFile_TestBreakAndContinue()
     {
-        ParseFunction(@"func TestBreakAndContinue(items: List<Item>) {
-    for item in items {
-        if item == null {
-            continue
-        }
-        if item.isTerminal {
-            break
-        }
-        process(item)
-    }
-}");
+        ParseFunction("""
+            func TestBreakAndContinue(items: List<Item>) {
+                for item in items {
+                    if item == null {
+                        continue
+                    }
+                    if item.isTerminal {
+                        break
+                    }
+                    process(item)
+                }
+            }
+            """);
     }
 
     #endregion

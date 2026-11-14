@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Binding;
 
-public class BinderCallTests
+public sealed class BinderCallTests
 {
     private static BoundProgram Bind(string source)
     {
@@ -20,10 +20,12 @@ public class BinderCallTests
     [Fact]
     public void PrintCall_ResolvesToBuiltInFunction()
     {
-        var source = @"
-func Main() {
-    Print(""Hello, World!"")
-}";
+        var source = """
+
+            func Main() {
+                Print("Hello, World!")
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -39,10 +41,12 @@ func Main() {
     [Fact]
     public void PrintCall_HasCorrectArguments()
     {
-        var source = @"
-func Main() {
-    Print(""Test"")
-}";
+        var source = """
+
+            func Main() {
+                Print("Test")
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -58,10 +62,12 @@ func Main() {
     [Fact]
     public void MainFunction_IsIdentified()
     {
-        var source = @"
-func Main() {
-    Print(""Hello"")
-}";
+        var source = """
+
+            func Main() {
+                Print("Hello")
+            }
+            """;
         var program = Bind(source);
 
         Assert.NotNull(program.MainFunction);
@@ -71,10 +77,12 @@ func Main() {
     [Fact]
     public void MainFunction_HasUnitReturnType()
     {
-        var source = @"
-func Main() {
-    Print(""Hello"")
-}";
+        var source = """
+
+            func Main() {
+                Print("Hello")
+            }
+            """;
         var program = Bind(source);
 
         Assert.NotNull(program.MainFunction);

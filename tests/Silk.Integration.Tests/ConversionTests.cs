@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class ConversionTests
+public sealed class ConversionTests
 {
     [Fact]
     public void ImplicitWidening_Runs()

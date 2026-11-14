@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Binding;
 
-public class BinderFunctionTests
+public sealed class BinderFunctionTests
 {
     private static BoundProgram Bind(string source)
     {
@@ -20,14 +20,16 @@ public class BinderFunctionTests
     [Fact]
     public void MultipleFunction_AreAllBound()
     {
-        var source = @"
-func Greet() {
-    Print(""Hi"")
-}
+        var source = """
 
-func Main() {
-    Greet()
-}";
+            func Greet() {
+                Print("Hi")
+            }
+
+            func Main() {
+                Greet()
+            }
+            """;
         var program = Bind(source);
 
         Assert.Equal(2, program.Functions.Count);
@@ -37,14 +39,16 @@ func Main() {
     [Fact]
     public void UserFunction_CanBeCalledFromMain()
     {
-        var source = @"
-func Greet() {
-    Print(""Hello"")
-}
+        var source = """
 
-func Main() {
-    Greet()
-}";
+            func Greet() {
+                Print("Hello")
+            }
+
+            func Main() {
+                Greet()
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -60,14 +64,16 @@ func Main() {
     public void ForwardReference_ResolvesToFunction()
     {
         // Greet is defined AFTER Main but called from Main
-        var source = @"
-func Main() {
-    Greet()
-}
+        var source = """
 
-func Greet() {
-    Print(""Hi"")
-}";
+            func Main() {
+                Greet()
+            }
+
+            func Greet() {
+                Print("Hi")
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -81,14 +87,16 @@ func Greet() {
     [Fact]
     public void FunctionWithParameters_BindsParameters()
     {
-        var source = @"
-func SayHello(name: String) {
-    Print(name)
-}
+        var source = """
 
-func Main() {
-    SayHello(""World"")
-}";
+            func SayHello(name: String) {
+                Print(name)
+            }
+
+            func Main() {
+                SayHello("World")
+            }
+            """;
         var program = Bind(source);
 
         var sayHello = program.Functions.FirstOrDefault(f => f.Symbol.Name == "SayHello");
@@ -101,14 +109,16 @@ func Main() {
     [Fact]
     public void ParameterReference_ResolvesToParameter()
     {
-        var source = @"
-func Greet(name: String) {
-    Print(name)
-}
+        var source = """
 
-func Main() {
-    Greet(""Test"")
-}";
+            func Greet(name: String) {
+                Print(name)
+            }
+
+            func Main() {
+                Greet("Test")
+            }
+            """;
         var program = Bind(source);
 
         var greet = program.Functions.FirstOrDefault(f => f.Symbol.Name == "Greet");

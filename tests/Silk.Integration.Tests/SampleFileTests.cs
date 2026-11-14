@@ -11,7 +11,7 @@ namespace Silk.Integration.Tests;
 /// Malformed fixtures should produce errors but not crash.
 /// Failing tests indicate parser bugs that need to be fixed.
 /// </summary>
-public class SampleFileTests
+public sealed class SampleFileTests
 {
     private static readonly string FixturesDirectory = GetFixturesDirectory();
 
@@ -19,11 +19,11 @@ public class SampleFileTests
     {
         // Navigate from test assembly location to fixtures directory
         var dir = AppContext.BaseDirectory;
-        while (dir != null && !Directory.Exists(Path.Combine(dir, "tests", "Silk.Integration.Tests", "fixtures")))
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "tests", "Silk.Integration.Tests", "fixtures")))
         {
             dir = Directory.GetParent(dir)?.FullName;
         }
-        return dir != null
+        return dir is not null
             ? Path.Combine(dir, "tests", "Silk.Integration.Tests", "fixtures")
             : throw new DirectoryNotFoundException("Could not find fixtures directory");
     }
@@ -41,8 +41,7 @@ public class SampleFileTests
 
             foreach (var file in Directory.GetFiles(dir, "*.silk"))
             {
-                var relativePath = Path.GetRelativePath(FixturesDirectory, file);
-                yield return new object[] { relativePath, file };
+                yield return [Path.GetRelativePath(FixturesDirectory, file)];
             }
         }
     }
@@ -55,17 +54,16 @@ public class SampleFileTests
 
         foreach (var file in Directory.GetFiles(malformedDir, "*.silk"))
         {
-            var relativePath = Path.GetRelativePath(FixturesDirectory, file);
-            yield return new object[] { relativePath, file };
+            yield return [Path.GetRelativePath(FixturesDirectory, file)];
         }
     }
 
     [Theory]
     [MemberData(nameof(ValidFixtureFiles))]
-    public void ValidFixture_ParsesWithoutErrors(string name, string filePath)
+    public void ValidFixture_ParsesWithoutErrors(string relativePath)
     {
         // Arrange
-        var source = File.ReadAllText(filePath);
+        var source = File.ReadAllText(Path.Combine(FixturesDirectory, relativePath));
         var lexer = new Lexer(SourceText.From(source));
         var parser = new Parser(lexer);
 
@@ -79,10 +77,10 @@ public class SampleFileTests
 
     [Theory]
     [MemberData(nameof(MalformedFixtureFiles))]
-    public void MalformedFixture_ParsesWithErrorsButDoesNotCrash(string name, string filePath)
+    public void MalformedFixture_ParsesWithErrorsButDoesNotCrash(string relativePath)
     {
         // Arrange
-        var source = File.ReadAllText(filePath);
+        var source = File.ReadAllText(Path.Combine(FixturesDirectory, relativePath));
         var lexer = new Lexer(SourceText.From(source));
         var parser = new Parser(lexer);
 

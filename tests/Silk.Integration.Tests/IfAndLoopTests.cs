@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>if</c> statements and <c>while</c> / <c>do-while</c> loops, compiled and executed.
 /// </summary>
-public class IfAndLoopTests
+public sealed class IfAndLoopTests
 {
     [Fact]
     public void TicketExample_Runs()

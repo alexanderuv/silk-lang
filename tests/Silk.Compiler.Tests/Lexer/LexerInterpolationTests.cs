@@ -3,7 +3,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Lexer;
 
-public class LexerInterpolationTests
+public sealed class LexerInterpolationTests
 {
     private static List<Token> Tokenize(string text)
     {
@@ -168,8 +168,8 @@ public class LexerInterpolationTests
         var tokens = Tokenize("\"\"\"Hi $name!\"\"\"");
 
         Assert.Equal(
-            new[] { TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolatedIdentifier,
-                    TokenKind.StringContent, TokenKind.StringEnd, TokenKind.EndOfFile },
+            [TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolatedIdentifier,
+             TokenKind.StringContent, TokenKind.StringEnd, TokenKind.EndOfFile],
             tokens.Select(t => t.Kind));
         Assert.Equal("Hi ", tokens[1].Value);
         Assert.Equal("name", tokens[2].Value);
@@ -191,9 +191,9 @@ public class LexerInterpolationTests
         var tokens = Tokenize("\"\"\"sum=${1 + 2}\"\"\"");
 
         Assert.Equal(
-            new[] { TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolationStart,
-                    TokenKind.IntegerLiteral, TokenKind.Plus, TokenKind.IntegerLiteral,
-                    TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile },
+            [TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolationStart,
+             TokenKind.IntegerLiteral, TokenKind.Plus, TokenKind.IntegerLiteral,
+             TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
             tokens.Select(t => t.Kind));
     }
 
@@ -227,8 +227,8 @@ public class LexerInterpolationTests
         var tokens = Tokenize("\"${\"\"\"a\"b\"\"\"}\"");
 
         Assert.Equal(
-            new[] { TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.RawStringLiteral,
-                    TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile },
+            [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.RawStringLiteral,
+             TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
             tokens.Select(t => t.Kind));
         Assert.Equal("a\"b", tokens[2].Value);
     }
