@@ -37,7 +37,7 @@ public class CompilationTests
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
-            Assert.Equal("Hi\n", output.Replace("\r\n", "\n"));
+            Assert.Equal("Hi\n", output);
             Assert.Empty(error);
         }
         finally
@@ -75,7 +75,7 @@ public class CompilationTests
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
-            Assert.Equal("Silk\n", output.Replace("\r\n", "\n"));
+            Assert.Equal("Silk\n", output);
             Assert.Empty(error);
         }
         finally
@@ -113,7 +113,7 @@ public class CompilationTests
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
-            Assert.Equal("Hello, World!\n", output.Replace("\r\n", "\n"));
+            Assert.Equal("Hello, World!\n", output);
             Assert.Empty(error);
         }
         finally
@@ -159,7 +159,7 @@ public class CompilationTests
 
             Assert.Empty(error);
             Assert.Equal(0, exitCode);
-            Assert.Equal(expectedOutput, output.Replace("\r\n", "\n"));
+            Assert.Equal(expectedOutput, output);
         }
         finally
         {
