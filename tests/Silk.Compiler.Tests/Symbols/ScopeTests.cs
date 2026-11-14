@@ -133,4 +133,140 @@ public sealed class ScopeTests
         Assert.Single(declaredSymbols);
         Assert.Same(childVariable, declaredSymbols[0]);
     }
+
+    private static FunctionSymbol Describe(TypeSymbol parameterType)
+        => new("Describe", [new ParameterSymbol("value", parameterType)], TypeSymbol.String);
+
+    [Fact]
+    public void LookupCandidates_NonExistingName_ReturnsEmpty()
+    {
+        var scope = new TestScope();
+
+        var candidates = scope.LookupCandidates("Describe");
+
+        Assert.Empty(candidates);
+    }
+
+    [Fact]
+    public void LookupCandidates_SingleDeclaration_ReturnsIt()
+    {
+        var scope = new TestScope();
+        var variable = new VariableSymbol("x", TypeSymbol.Int);
+        scope.TryDeclare(variable);
+
+        var candidates = scope.LookupCandidates("x");
+
+        Assert.Same(variable, Assert.Single(candidates));
+    }
+
+    [Fact]
+    public void LookupCandidates_SeveralCandidates_ReturnsAllInDeclarationOrder()
+    {
+        var scope = new TestScope();
+        var describeInt = Describe(TypeSymbol.Int);
+        var describeDouble = Describe(TypeSymbol.Double);
+        scope.AddCandidate(describeInt);
+        scope.AddCandidate(describeDouble);
+
+        var candidates = scope.LookupCandidates("Describe");
+
+        Assert.Equal<Symbol>([describeInt, describeDouble], candidates);
+    }
+
+    [Fact]
+    public void LookupCandidates_CandidatesInParentScope_ReturnsThem()
+    {
+        var parent = new TestScope();
+        var child = new TestScope(parent);
+        var describeInt = Describe(TypeSymbol.Int);
+        var describeDouble = Describe(TypeSymbol.Double);
+        parent.AddCandidate(describeInt);
+        parent.AddCandidate(describeDouble);
+
+        var candidates = child.LookupCandidates("Describe");
+
+        Assert.Equal<Symbol>([describeInt, describeDouble], candidates);
+    }
+
+    [Fact]
+    public void LookupCandidates_InnerLevelDeclaresName_ReturnsOnlyInnerCandidates()
+    {
+        var parent = new TestScope();
+        var child = new TestScope(parent);
+        parent.AddCandidate(Describe(TypeSymbol.Int));
+        parent.AddCandidate(Describe(TypeSymbol.Double));
+        var inner = Describe(TypeSymbol.String);
+        child.AddCandidate(inner);
+
+        var candidates = child.LookupCandidates("Describe");
+
+        Assert.Same(inner, Assert.Single(candidates));
+    }
+
+    [Fact]
+    public void LookupLocalCandidates_CandidatesOnlyInParentScope_ReturnsEmpty()
+    {
+        var parent = new TestScope();
+        var child = new TestScope(parent);
+        parent.AddCandidate(Describe(TypeSymbol.Int));
+
+        var candidates = child.LookupLocalCandidates("Describe");
+
+        Assert.Empty(candidates);
+    }
+
+    [Fact]
+    public void LookupLocalCandidates_SeveralCandidates_ReturnsAll()
+    {
+        var scope = new TestScope();
+        var describeInt = Describe(TypeSymbol.Int);
+        var describeDouble = Describe(TypeSymbol.Double);
+        scope.AddCandidate(describeInt);
+        scope.AddCandidate(describeDouble);
+
+        var candidates = scope.LookupLocalCandidates("Describe");
+
+        Assert.Equal<Symbol>([describeInt, describeDouble], candidates);
+    }
+
+    [Fact]
+    public void TryDeclare_NameAlreadyHasCandidates_ReturnsFalse()
+    {
+        var scope = new TestScope();
+        var describeInt = Describe(TypeSymbol.Int);
+        scope.AddCandidate(describeInt);
+
+        var result = scope.TryDeclare(Describe(TypeSymbol.Double));
+
+        Assert.False(result);
+        Assert.Same(describeInt, Assert.Single(scope.LookupCandidates("Describe")));
+    }
+
+    [Fact]
+    public void TryLookup_SeveralCandidates_ReturnsFirstDeclared()
+    {
+        var scope = new TestScope();
+        var describeInt = Describe(TypeSymbol.Int);
+        scope.AddCandidate(describeInt);
+        scope.AddCandidate(Describe(TypeSymbol.Double));
+
+        var result = scope.TryLookup("Describe", out var found);
+
+        Assert.True(result);
+        Assert.Same(describeInt, found);
+    }
+
+    [Fact]
+    public void GetDeclaredSymbols_SeveralCandidates_ReturnsEach()
+    {
+        var scope = new TestScope();
+        var describeInt = Describe(TypeSymbol.Int);
+        var describeDouble = Describe(TypeSymbol.Double);
+        scope.AddCandidate(describeInt);
+        scope.AddCandidate(describeDouble);
+
+        var declaredSymbols = scope.GetDeclaredSymbols();
+
+        Assert.Equal([describeInt, describeDouble], declaredSymbols);
+    }
 }
