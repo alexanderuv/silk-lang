@@ -72,8 +72,6 @@ public sealed class ParserDiagnosticTests
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got IfKeyword")]
-    // SILK1016 ExternalParameterLabel
-    [InlineData("func F(to x: Int) { }", "SILK1016", "External parameter labels are not supported; arguments are named by the parameter name")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);

@@ -242,9 +242,6 @@ internal sealed partial class Parser
     {
         ImmutableArray<Modifier> paramModifiers = [];
 
-        // A label may come before the modifiers (to ref x: Int) or after them (ref to x: Int).
-        SkipExternalParameterLabel(inPrimaryConstructor: false);
-
         // Check for parameter modifiers (ref, vararg)
         if (IsAtParameterModifier())
         {
@@ -257,7 +254,6 @@ internal sealed partial class Parser
             paramModifiers = modBuilder.ToImmutable();
         }
 
-        SkipExternalParameterLabel(inPrimaryConstructor: false);
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         var colon = ExpectAfter(TokenKind.Colon, "parameter name");
@@ -286,50 +282,6 @@ internal sealed partial class Parser
         }
 
         return new Parameter(paramModifiers, name, colon, type, equalsToken, defaultValue);
-    }
-
-    /// <summary>
-    /// Reports and skips an external label, so the parameter still parses under its name.
-    /// </summary>
-    /// <param name="inPrimaryConstructor">
-    /// Whether the parameter belongs to a primary constructor, where any modifier and
-    /// <c>let</c> or <c>var</c> may stand between a label and the name. Elsewhere only
-    /// the parameter modifiers <c>ref</c>, <c>vararg</c> and <c>mutating</c> may.
-    /// </param>
-    private void SkipExternalParameterLabel(bool inPrimaryConstructor)
-    {
-        if (!IsAtExternalParameterLabel(inPrimaryConstructor))
-            return;
-
-        ReportError(DiagnosticDescriptors.Parser.ExternalParameterLabel);
-        Advance();
-    }
-
-    /// <summary>
-    /// Whether the current token is an external label: an identifier, <c>_</c> or a
-    /// keyword that is not a modifier, a declaration keyword, <c>ref</c>, <c>self</c>
-    /// or <c>super</c>. It must be followed by the modifiers that
-    /// <paramref name="inPrimaryConstructor"/> allows, and then a parameter name.
-    /// The name must be followed by <c>:</c>, or by another identifier when the
-    /// colon is missing (<c>to x Int</c>).
-    /// </summary>
-    private bool IsAtExternalParameterLabel(bool inPrimaryConstructor)
-    {
-        var kind = Current.Kind;
-        var isCandidate = kind == TokenKind.Identifier
-            || (IsKeywordKind(kind) && !IsModifierKeyword(kind) && !IsDeclarationKeyword(kind)
-                && kind is not (TokenKind.RefKeyword or TokenKind.SelfKeyword or TokenKind.SuperKeyword));
-        if (!isCandidate)
-            return false;
-
-        var offset = 1;
-        while (Peek(offset).Kind is var next
-            && (next is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword
-                || (inPrimaryConstructor && (IsModifierKeyword(next) || next is TokenKind.LetKeyword or TokenKind.VarKeyword))))
-            offset++;
-
-        return Peek(offset).Kind == TokenKind.Identifier
-            && Peek(offset + 1).Kind is TokenKind.Colon or TokenKind.Identifier;
     }
 
     private bool IsAtParameterModifier() =>

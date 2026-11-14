@@ -54,13 +54,13 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - String templates (including raw strings), `String + value` concatenation, and one culture-invariant value-to-string conversion shared with `Print`.
   - `if`/`else` and `when` (with or without a subject; values, `in`/`!in` ranges, `Bool` exhaustiveness) as statements and as expressions, with branch-type unification; `while`, `do-while`, overflow-safe `for` over integer ranges, and labeled `break`/`continue`. Each block is a scope.
   - Flow analysis: reachability (missing returns, unreachable-code warnings), definite assignment, and single assignment of `let`.
-- **V3 (functions)** is nearly complete; its done-when program runs. Open: levelled lookup between built-ins and user functions (#100) and dropping the external-parameter-label diagnostic (#112).
-  - Parameters are `name: Type`; external labels are gone. Calls take positional arguments, then named ones in any order, evaluated in source order.
+- **V3 (functions)** is nearly complete; its done-when program runs. Open: levelled lookup between built-ins and user functions (#100).
+  - Parameters are `name: Type`; there are no external labels, so a label before the name is an ordinary syntax error. Calls take positional arguments, then named ones in any order, evaluated in source order.
   - Default arguments may be any expression, including earlier parameters. Each function with defaults gets a `$default` stub that computes them, so changing a default reaches callers without recompiling them. Constant defaults are also optional parameters C# can omit.
   - Overloads differ in parameter types. A call chooses by arity, defaults and argument names, then argument types, then specificity (an exact match beats a widening), and on a tie prefers the overload that fills no parameter from a default; otherwise it is ambiguous.
 - **Diagnostics:** report real `line:col` positions. Anything outside V1–V3 is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 2041, all passing.
-- **Next:** finish V3 (#100, #112), then V4 (consuming .NET). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Tests:** 2007, all passing.
+- **Next:** finish V3 (#100), then V4 (consuming .NET). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 
