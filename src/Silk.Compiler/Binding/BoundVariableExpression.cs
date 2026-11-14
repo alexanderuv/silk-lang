@@ -14,7 +14,10 @@ public sealed class BoundVariableExpression : BoundExpression
         Variable = variable;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
 
     /// <summary>
     /// Gets the variable being referenced.

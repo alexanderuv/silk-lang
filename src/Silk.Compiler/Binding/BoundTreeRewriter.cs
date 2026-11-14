@@ -1,0 +1,220 @@
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Rewrites a bound tree bottom-up. Each method rewrites the node's children and
+/// returns the node itself when none of them changed, or a copy with the rewritten
+/// children otherwise, so only the path from the root to a change is rebuilt. A
+/// pass overrides the node types it replaces.
+/// </summary>
+/// <remarks>
+/// A statement must be rewritten to a statement and an expression to an
+/// expression. A loop body must stay a <see cref="BoundBlockStatement"/>.
+/// </remarks>
+public abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
+{
+    /// <summary>
+    /// Rewrites <paramref name="node"/>, which must stay a statement.
+    /// </summary>
+    public BoundStatement RewriteStatement(BoundStatement node) => (BoundStatement)Visit(node);
+
+    /// <summary>
+    /// Rewrites <paramref name="node"/>, which must stay an expression.
+    /// </summary>
+    public BoundExpression RewriteExpression(BoundExpression node) => (BoundExpression)Visit(node);
+
+    /// <summary>
+    /// Rewrites <paramref name="node"/>, which must stay a block statement.
+    /// </summary>
+    public BoundBlockStatement RewriteBlock(BoundBlockStatement node) => (BoundBlockStatement)Visit(node);
+
+    /// <summary>
+    /// Rewrites <paramref name="node"/> if there is one.
+    /// </summary>
+    protected BoundExpression? RewriteOptional(BoundExpression? node)
+        => node is null ? null : RewriteExpression(node);
+
+    /// <summary>
+    /// Rewrites each node of <paramref name="nodes"/>, returning the list itself when
+    /// none of them changed.
+    /// </summary>
+    protected IReadOnlyList<T> RewriteList<T>(IReadOnlyList<T> nodes)
+        where T : BoundNode
+    {
+        List<T>? rewritten = null;
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = (T)Visit(nodes[i]);
+            if (rewritten is null && node != nodes[i])
+            {
+                rewritten = new List<T>(nodes.Count);
+                for (var j = 0; j < i; j++)
+                    rewritten.Add(nodes[j]);
+            }
+
+            rewritten?.Add(node);
+        }
+
+        return rewritten ?? nodes;
+    }
+
+    // ---- Statements ----
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitBlockStatement(BoundBlockStatement node)
+    {
+        var statements = RewriteList(node.Statements);
+        return statements == node.Statements ? node : new BoundBlockStatement(node.Syntax, statements);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitExpressionStatement(BoundExpressionStatement node)
+    {
+        var expression = RewriteExpression(node.Expression);
+        return expression == node.Expression ? node : new BoundExpressionStatement(node.Syntax, expression);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitVariableDeclaration(BoundVariableDeclaration node)
+    {
+        var initializer = RewriteOptional(node.Initializer);
+        return initializer == node.Initializer ? node : new BoundVariableDeclaration(node.Syntax, node.Variable, initializer);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitAssignmentStatement(BoundAssignmentStatement node)
+    {
+        var value = RewriteExpression(node.Value);
+        return value == node.Value ? node : new BoundAssignmentStatement(node.Syntax, node.Variable, value);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitWhileStatement(BoundWhileStatement node)
+    {
+        var condition = RewriteExpression(node.Condition);
+        var body = RewriteBlock(node.Body);
+        return condition == node.Condition && body == node.Body
+            ? node
+            : new BoundWhileStatement(node.Syntax, node.Target, condition, body);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitDoWhileStatement(BoundDoWhileStatement node)
+    {
+        var body = RewriteBlock(node.Body);
+        var condition = RewriteExpression(node.Condition);
+        return body == node.Body && condition == node.Condition
+            ? node
+            : new BoundDoWhileStatement(node.Syntax, node.Target, body, condition);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitForRangeStatement(BoundForRangeStatement node)
+    {
+        var lower = RewriteExpression(node.Lower);
+        var upper = RewriteExpression(node.Upper);
+        var body = RewriteBlock(node.Body);
+        return lower == node.Lower && upper == node.Upper && body == node.Body
+            ? node
+            : new BoundForRangeStatement(node.Syntax, node.Target, node.Variable, lower, upper, node.IsInclusive, body);
+    }
+
+    // ---- Expressions ----
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitLiteralExpression(BoundLiteralExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitVariableExpression(BoundVariableExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitParameterExpression(BoundParameterExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
+    {
+        var arguments = RewriteList(node.Arguments);
+        return arguments == node.Arguments ? node : new BoundCallExpression(node.Syntax, node.Function, arguments);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitUnaryExpression(BoundUnaryExpression node)
+    {
+        var operand = RewriteExpression(node.Operand);
+        return operand == node.Operand ? node : new BoundUnaryExpression(node.Syntax, node.Operator, operand);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
+    {
+        var left = RewriteExpression(node.Left);
+        var right = RewriteExpression(node.Right);
+        return left == node.Left && right == node.Right
+            ? node
+            : new BoundBinaryExpression(node.Syntax, left, node.Operator, right);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitIncrementExpression(BoundIncrementExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitStringTemplateExpression(BoundStringTemplateExpression node)
+    {
+        var parts = RewriteList(node.Parts);
+        return parts == node.Parts ? node : new BoundStringTemplateExpression(node.Syntax, parts);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitConversionExpression(BoundConversionExpression node)
+    {
+        var operand = RewriteExpression(node.Operand);
+        return operand == node.Operand ? node : new BoundConversionExpression(operand, node.Type);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitIfExpression(BoundIfExpression node)
+    {
+        var condition = RewriteExpression(node.Condition);
+        var then = RewriteExpression(node.Then);
+        var @else = RewriteOptional(node.Else);
+        return condition == node.Condition && then == node.Then && @else == node.Else
+            ? node
+            : new BoundIfExpression(node.Syntax, condition, then, @else, node.Type);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitBlockExpression(BoundBlockExpression node)
+    {
+        var statements = RewriteList(node.Statements);
+        var value = RewriteOptional(node.Value);
+        return statements == node.Statements && value == node.Value
+            ? node
+            : new BoundBlockExpression(node.Syntax, statements, value);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitRangeTestExpression(BoundRangeTestExpression node)
+    {
+        var value = RewriteExpression(node.Value);
+        var lower = RewriteExpression(node.Lower);
+        var upper = RewriteExpression(node.Upper);
+        return value == node.Value && lower == node.Lower && upper == node.Upper
+            ? node
+            : new BoundRangeTestExpression(node.Syntax, value, lower, upper, node.IsInclusive, node.IsNegated);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitReturnExpression(BoundReturnExpression node)
+    {
+        var value = RewriteOptional(node.Value);
+        return value == node.Value ? node : new BoundReturnExpression(node.Syntax, value);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitBreakExpression(BoundBreakExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitContinueExpression(BoundContinueExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node) => node;
+}

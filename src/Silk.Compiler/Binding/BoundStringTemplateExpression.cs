@@ -15,7 +15,10 @@ public sealed class BoundStringTemplateExpression : BoundExpression
         Parts = parts;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitStringTemplateExpression(this);
 
     /// <summary>
     /// Gets the parts in order: string literals for the text between interpolations,

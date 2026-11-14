@@ -26,7 +26,10 @@ public sealed class BoundRangeTestExpression : BoundExpression
         IsNegated = isNegated;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitRangeTestExpression(this);
 
     /// <summary>
     /// Gets the value being tested.

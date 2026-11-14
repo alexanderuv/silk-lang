@@ -15,6 +15,9 @@ public sealed class BoundBlockStatement : BoundStatement
 
     public override SyntaxNode? Syntax { get; }
 
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBlockStatement(this);
+
     /// <summary>
     /// Gets the statements in this block.
     /// </summary>

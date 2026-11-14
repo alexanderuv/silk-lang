@@ -14,7 +14,10 @@ public sealed class BoundBreakExpression : BoundExpression
         Target = target;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBreakExpression(this);
 
     /// <summary>
     /// Gets the loop to leave.
@@ -38,7 +41,10 @@ public sealed class BoundContinueExpression : BoundExpression
         Target = target;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitContinueExpression(this);
 
     /// <summary>
     /// Gets the loop to continue.

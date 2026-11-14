@@ -16,7 +16,10 @@ public sealed class BoundParameterExpression : BoundExpression
         Parameter = parameter;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitParameterExpression(this);
 
     /// <summary>
     /// Gets the parameter being referenced.

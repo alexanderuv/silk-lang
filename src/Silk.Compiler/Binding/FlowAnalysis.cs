@@ -21,9 +21,10 @@ namespace Silk.Compiler.Binding;
 /// Branches split the state and join it again afterwards. A loop can be left through
 /// its condition or a <c>break</c>, and its head is reached from its entry, the end of
 /// its body, or a <c>continue</c>; it is walked repeatedly, without reporting, until
-/// the state at its head stops changing, and then once more to report.
+/// the state at its head stops changing, and then once more to report. Nodes that
+/// neither read, assign nor jump are walked by <see cref="BoundTreeWalker"/>.
 /// </remarks>
-internal sealed class FlowAnalysis
+internal sealed class FlowAnalysis : BoundTreeWalker
 {
     private readonly DiagnosticBag _diagnostics;
     private State _state = State.Start();
@@ -47,7 +48,7 @@ internal sealed class FlowAnalysis
     public static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
     {
         var analysis = new FlowAnalysis(diagnostics);
-        analysis.VisitSequence(body.Statements, value: null);
+        analysis.Visit(body);
         return analysis._state.IsReachable;
     }
 
@@ -64,13 +65,13 @@ internal sealed class FlowAnalysis
         foreach (var statement in statements)
         {
             mayReport = ReportIfUnreachable(statement.Syntax?.Span, mayReport);
-            VisitStatement(statement);
+            Visit(statement);
         }
 
-        if (value != null)
+        if (value is not null)
         {
             ReportIfUnreachable(value.Syntax?.Span, mayReport);
-            VisitExpression(value);
+            Visit(value);
         }
     }
 
@@ -83,81 +84,70 @@ internal sealed class FlowAnalysis
         return false;
     }
 
-    private void VisitStatement(BoundStatement statement)
+    protected internal override object? VisitBlockStatement(BoundBlockStatement node)
     {
-        switch (statement)
-        {
-            case BoundExpressionStatement s:
-                VisitExpression(s.Expression);
-                break;
-            case BoundVariableDeclaration s:
-                if (s.Initializer != null)
-                    VisitExpression(s.Initializer);
-                _state.Declare(s.Variable, assigned: s.Initializer != null);
-                break;
-            case BoundAssignmentStatement s:
-                VisitExpression(s.Value);
-                Assign(s.Variable, s.Syntax is AssignmentExpression a ? a.Target.Span : s.Syntax!.Span);
-                break;
-            case BoundBlockStatement s:
-                VisitSequence(s.Statements, value: null);
-                break;
-            case BoundWhileStatement s:
-                VisitWhile(s);
-                break;
-            case BoundDoWhileStatement s:
-                VisitDoWhile(s);
-                break;
-            case BoundForRangeStatement s:
-                VisitFor(s);
-                break;
-            default:
-                throw new InvalidOperationException($"Unknown bound statement '{statement.GetType().Name}'.");
-        }
+        VisitSequence(node.Statements, value: null);
+        return null;
     }
 
-    private void VisitWhile(BoundWhileStatement loop)
+    protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
+    {
+        base.VisitVariableDeclaration(node);
+        _state.Declare(node.Variable, assigned: node.Initializer is not null);
+        return null;
+    }
+
+    protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
+    {
+        base.VisitAssignmentStatement(node);
+        Assign(node.Variable, node.Syntax is AssignmentExpression a ? a.Target.Span : node.Syntax.Span);
+        return null;
+    }
+
+    protected internal override object? VisitWhileStatement(BoundWhileStatement loop)
     {
         var head = FindLoopHead(state =>
         {
             _state = state;
-            VisitExpression(loop.Condition);
+            Visit(loop.Condition);
             return VisitLoopBody(loop.Target, loop.Body);
         });
 
         _state = head;
-        _breaks[loop.Target] = new List<State>();
-        VisitExpression(loop.Condition);
+        _breaks[loop.Target] = [];
+        Visit(loop.Condition);
 
         // `while true` only ends through a break.
         var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state.Clone();
         VisitLoopBody(loop.Target, loop.Body);
         _state = JoinBreaks(loop.Target, conditionFalse);
+        return null;
     }
 
-    private void VisitDoWhile(BoundDoWhileStatement loop)
+    protected internal override object? VisitDoWhileStatement(BoundDoWhileStatement loop)
     {
         var head = FindLoopHead(state =>
         {
             _state = state;
             _state = VisitLoopBody(loop.Target, loop.Body);
-            VisitExpression(loop.Condition);
+            Visit(loop.Condition);
             return IsConstant(loop.Condition, false) ? State.Unreachable() : _state;
         });
 
         _state = head;
-        _breaks[loop.Target] = new List<State>();
+        _breaks[loop.Target] = [];
         _state = VisitLoopBody(loop.Target, loop.Body);
-        VisitExpression(loop.Condition);
+        Visit(loop.Condition);
 
         var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state;
         _state = JoinBreaks(loop.Target, conditionFalse);
+        return null;
     }
 
-    private void VisitFor(BoundForRangeStatement loop)
+    protected internal override object? VisitForRangeStatement(BoundForRangeStatement loop)
     {
-        VisitExpression(loop.Lower);
-        VisitExpression(loop.Upper);
+        Visit(loop.Lower);
+        Visit(loop.Upper);
 
         var head = FindLoopHead(state =>
         {
@@ -167,12 +157,13 @@ internal sealed class FlowAnalysis
         });
 
         _state = head.Clone();
-        _breaks[loop.Target] = new List<State>();
+        _breaks[loop.Target] = [];
         _state.Declare(loop.Variable, assigned: true);
         VisitLoopBody(loop.Target, loop.Body);
 
         // The range may be empty, so the body may not run at all.
         _state = JoinBreaks(loop.Target, head);
+        return null;
     }
 
     /// <summary>
@@ -181,8 +172,8 @@ internal sealed class FlowAnalysis
     /// </summary>
     private State VisitLoopBody(LoopTarget target, BoundStatement body)
     {
-        _continues[target] = new List<State>();
-        VisitStatement(body);
+        _continues[target] = [];
+        Visit(body);
         return _continues[target].Aggregate(_state, State.Join);
     }
 
@@ -201,7 +192,7 @@ internal sealed class FlowAnalysis
         if (_state.IsReachable)
         {
             if (!jumps.TryGetValue(target, out var states))
-                jumps[target] = states = new List<State>();
+                jumps[target] = states = [];
             states.Add(_state);
         }
 
@@ -238,91 +229,70 @@ internal sealed class FlowAnalysis
 
     // ---- Expressions ----
 
-    private void VisitExpression(BoundExpression expression)
+    protected internal override object? VisitVariableExpression(BoundVariableExpression node)
     {
-        switch (expression)
-        {
-            case BoundLiteralExpression or BoundParameterExpression or BoundErrorExpression:
-                break;
-            case BoundVariableExpression e:
-                Read(e.Variable, e.Syntax!.Span);
-                break;
-            case BoundIncrementExpression e:
-                Read(e.Variable, e.Syntax!.Span);
-                break;
-            case BoundUnaryExpression e:
-                VisitExpression(e.Operand);
-                break;
-            case BoundConversionExpression e:
-                VisitExpression(e.Operand);
-                break;
-            case BoundBinaryExpression e:
-                VisitBinary(e);
-                break;
-            case BoundCallExpression e:
-                foreach (var argument in e.Arguments)
-                    VisitExpression(argument);
-                break;
-            case BoundStringTemplateExpression e:
-                foreach (var part in e.Parts)
-                    VisitExpression(part);
-                break;
-            case BoundRangeTestExpression e:
-                VisitExpression(e.Value);
-                VisitExpression(e.Lower);
-                VisitExpression(e.Upper);
-                break;
-            case BoundIfExpression e:
-                VisitIf(e);
-                break;
-            case BoundBlockExpression e:
-                VisitSequence(e.Statements, e.Value);
-                break;
-            case BoundReturnExpression e:
-                if (e.Value != null)
-                    VisitExpression(e.Value);
-                _state = State.Unreachable();
-                break;
-            case BoundBreakExpression e:
-                Jump(_breaks, e.Target);
-                break;
-            case BoundContinueExpression e:
-                Jump(_continues, e.Target);
-                break;
-            default:
-                throw new InvalidOperationException($"Unknown bound expression '{expression.GetType().Name}'.");
-        }
+        Read(node.Variable, node.Syntax.Span);
+        return null;
     }
 
-    private void VisitBinary(BoundBinaryExpression binary)
+    protected internal override object? VisitIncrementExpression(BoundIncrementExpression node)
     {
-        VisitExpression(binary.Left);
+        Read(node.Variable, node.Syntax.Span);
+        return null;
+    }
 
+    protected internal override object? VisitBlockExpression(BoundBlockExpression node)
+    {
+        VisitSequence(node.Statements, node.Value);
+        return null;
+    }
+
+    protected internal override object? VisitReturnExpression(BoundReturnExpression node)
+    {
+        base.VisitReturnExpression(node);
+        _state = State.Unreachable();
+        return null;
+    }
+
+    protected internal override object? VisitBreakExpression(BoundBreakExpression node)
+    {
+        Jump(_breaks, node.Target);
+        return null;
+    }
+
+    protected internal override object? VisitContinueExpression(BoundContinueExpression node)
+    {
+        Jump(_continues, node.Target);
+        return null;
+    }
+
+    protected internal override object? VisitBinaryExpression(BoundBinaryExpression binary)
+    {
         // The right operand of && and || only runs on some paths.
-        if (binary.Operator.Kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
-        {
-            var skipped = _state.Clone();
-            VisitExpression(binary.Right);
-            _state = State.Join(skipped, _state);
-            return;
-        }
+        if (binary.Operator.Kind is not (BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr))
+            return base.VisitBinaryExpression(binary);
 
-        VisitExpression(binary.Right);
+        Visit(binary.Left);
+        var skipped = _state.Clone();
+        Visit(binary.Right);
+        _state = State.Join(skipped, _state);
+        return null;
     }
 
-    private void VisitIf(BoundIfExpression ifExpression)
+    protected internal override object? VisitIfExpression(BoundIfExpression ifExpression)
     {
-        VisitExpression(ifExpression.Condition);
+        Visit(ifExpression.Condition);
         var conditionFalse = _state.Clone();
 
-        VisitExpression(ifExpression.Then);
+        Visit(ifExpression.Then);
         var afterThen = _state;
 
         _state = conditionFalse;
-        if (ifExpression.Else != null)
-            VisitExpression(ifExpression.Else);
+        if (ifExpression.Else is not null)
+            Visit(ifExpression.Else);
 
         _state = State.Join(afterThen, _state);
+        return null;
     }
 
     // ---- Variables ----

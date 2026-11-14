@@ -18,7 +18,10 @@ public sealed class BoundIncrementExpression : BoundExpression
         Operator = op;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
 
     /// <summary>
     /// Gets the variable being incremented or decremented.

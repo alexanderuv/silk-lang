@@ -16,7 +16,10 @@ public sealed class BoundBinaryExpression : BoundExpression
         Right = right;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBinaryExpression(this);
 
     /// <summary>
     /// Gets the left operand, already of the operator's left type.

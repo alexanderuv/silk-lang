@@ -16,7 +16,10 @@ public sealed class BoundAssignmentStatement : BoundStatement
         Value = value;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitAssignmentStatement(this);
 
     /// <summary>
     /// Gets the variable being assigned to.

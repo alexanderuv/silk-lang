@@ -15,7 +15,10 @@ public sealed class BoundVariableDeclaration : BoundStatement
         Initializer = initializer;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableDeclaration(this);
 
     /// <summary>
     /// Gets the declared variable.

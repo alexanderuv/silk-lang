@@ -16,7 +16,10 @@ public sealed class BoundLiteralExpression : BoundExpression
         AdaptsToTargetType = adaptsToTargetType;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitLiteralExpression(this);
 
     /// <summary>
     /// Gets the literal value.
