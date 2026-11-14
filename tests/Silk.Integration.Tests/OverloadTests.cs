@@ -85,6 +85,38 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task OverloadChosenByType_ThroughReorderedNamedArguments_EvaluatesThemInSourceOrder()
+    {
+        await AssertRunsAsync("""
+            func Tag(text: String): String {
+                Print("eval $text")
+                return text
+            }
+
+            func Number(value: Int): Int {
+                Print("eval $value")
+                return value
+            }
+
+            func Show(a: String, b: Int): String = "SI $a $b"
+            func Show(a: Int, b: String): String = "IS $a $b"
+
+            func Main() {
+                Print(Show(b: Tag("x"), a: Number(1)))
+                Print(Show(b: Number(2), a: Tag("y")))
+            }
+            """, """
+            eval x
+            eval 1
+            IS 1 x
+            eval 2
+            eval y
+            SI y 2
+
+            """);
+    }
+
+    [Fact]
     public void AmbiguousCall_ListsTheEquallySpecificCandidates()
     {
         var (diagnostics, source) = CompileWithErrors("""
