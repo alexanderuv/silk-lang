@@ -6,7 +6,7 @@ namespace Silk.Compiler.Diagnostics;
 public enum DiagnosticSeverity
 {
     /// <summary>
-    /// A diagnostic meant for tooling rather than the user. The compiler reports none of this severity.
+    /// The lowest severity, below <see cref="Info"/>. The compiler reports none of this severity.
     /// </summary>
     Hidden,
 

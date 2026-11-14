@@ -48,7 +48,7 @@ public sealed class Compilation
     /// </summary>
     /// <remarks>
     /// An unexpected exception thrown by any phase is reported as a single
-    /// <see cref="DiagnosticDescriptors.Internal.InternalCompilerError"/> diagnostic, and the
+    /// <c>SILK9001</c> (internal compiler error) diagnostic, and the
     /// assembly at <paramref name="outputPath"/> is deleted. Cancellation is not caught.
     /// </remarks>
     /// <returns>The combined diagnostics from all compilation phases.</returns>
