@@ -334,7 +334,7 @@ internal sealed partial class Binder
         var function = context.Function;
 
         // A default value is evaluated for the caller, outside the function body.
-        if (context.IsInDefaultValue)
+        if (context.DefaultOf is not null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnInDefaultValue, syntax.Span);
             return new BoundErrorExpression(syntax);

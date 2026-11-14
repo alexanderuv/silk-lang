@@ -176,6 +176,20 @@ public sealed class BinderDefaultArgumentTests
     }
 
     [Fact]
+    public void LocalInADefault_ShadowsALaterParameterOfTheSameName()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int = if true { let b = 7; b } else { 0 }, b: Int = a): Int = a + b
+            func Main() { }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+        var value = Assert.IsType<BoundIfExpression>(Function(program, "F").Defaults[0]);
+        var block = Assert.IsType<BoundBlockExpression>(value.Then);
+        Assert.IsType<BoundVariableExpression>(block.Value);
+    }
+
+    [Fact]
     public void DefaultReferringToALaterParameter_InsideABlock_IsReported()
     {
         AssertSingleError("""
