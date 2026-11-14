@@ -1,4 +1,3 @@
-using Silk.Cli;
 using Silk.Compiler;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
@@ -154,5 +153,24 @@ public sealed class ProgramTests : IDisposable
         var lines = stdout.ToString().Split(Environment.NewLine);
         Assert.Equal("Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]", lines[0]);
         Assert.Contains("  --target <framework>       Target framework: net10.0 (default: net10.0)", lines);
+    }
+
+    [Fact]
+    public void Run_Help_PrintsCompleteUsageWithPlatformLineEndings()
+    {
+        var stdout = new StringWriter();
+
+        Program.Run(["--help"], stdout, new StringWriter(), (_, _, _, _) => new DiagnosticBag());
+
+        var expected = """
+            Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]
+
+            Options:
+              -o, --output <path>        Specify output assembly path
+              --target <framework>       Target framework: net10.0 (default: net10.0)
+              -h, --help                 Show this help message
+
+            """.ReplaceLineEndings();
+        Assert.Equal(expected, stdout.ToString());
     }
 }
