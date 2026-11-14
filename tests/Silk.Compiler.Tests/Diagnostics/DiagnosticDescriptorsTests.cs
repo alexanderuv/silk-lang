@@ -67,7 +67,8 @@ public class DiagnosticDescriptorsTests
     {
         { "SILK0001", DiagnosticDescriptors.Lexer.InvalidCharacter.Id },
         { "SILK0008", DiagnosticDescriptors.Lexer.InvalidUnicodeEscape.Id },
-        { "SILK1001", DiagnosticDescriptors.Parser.SyntaxError.Id },
+        { "SILK1001", DiagnosticDescriptors.Parser.ExpectedToken.Id },
+        { "SILK1015", DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel.Id },
         { "SILK2001", DiagnosticDescriptors.Binder.UndefinedIdentifier.Id },
         { "SILK2007", DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id },
         { "SILK2009", DiagnosticDescriptors.Binder.TypeMismatch.Id },

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
 
@@ -82,14 +83,50 @@ public sealed partial class Parser
         return false;
     }
 
-    private Token Expect(TokenKind kind, string? message = null)
+    private Token Expect(TokenKind kind)
     {
         if (Check(kind))
             return Advance();
 
-        ReportError(message ?? $"Expected {kind}, got {Current.Kind}");
+        ReportError(DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
         return Current;
     }
+
+    private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params object[] args)
+    {
+        if (Check(kind))
+            return Advance();
+
+        ReportError(descriptor, args);
+        return Current;
+    }
+
+    /// <summary>
+    /// Expects <paramref name="kind"/> to follow <paramref name="construct"/>, reporting
+    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's source text otherwise.
+    /// </summary>
+    private Token ExpectAfter(TokenKind kind, string construct)
+    {
+        if (Check(kind))
+            return Advance();
+
+        ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
+        return Current;
+    }
+
+    private static string TokenText(TokenKind kind) => kind switch
+    {
+        TokenKind.Colon => ":",
+        TokenKind.OpenParen => "(",
+        TokenKind.CloseParen => ")",
+        TokenKind.OpenBrace => "{",
+        TokenKind.CloseBrace => "}",
+        TokenKind.OpenBracket => "[",
+        TokenKind.CloseBracket => "]",
+        TokenKind.InKeyword => "in",
+        TokenKind.WhileKeyword => "while",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No source text is defined for this token kind."),
+    };
 
     /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).
@@ -113,12 +150,12 @@ public sealed partial class Parser
     /// <summary>
     /// Expects a name token (identifier or keyword) for use as a member name.
     /// </summary>
-    private Token ExpectName(string message)
+    private Token ExpectName(DiagnosticDescriptor descriptor, params object[] args)
     {
         if (IsNameToken())
             return Advance();
 
-        ReportError(message);
+        ReportError(descriptor, args);
         return Current;
     }
 

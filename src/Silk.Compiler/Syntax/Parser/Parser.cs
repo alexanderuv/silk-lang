@@ -58,14 +58,17 @@ public sealed partial class Parser
         _tokensInitialized = true;
     }
 
-    private void ReportError(string message)
+    /// <summary>
+    /// Reports a parser diagnostic at the current token and returns its formatted message.
+    /// </summary>
+    private string ReportError(DiagnosticDescriptor descriptor, params object[] args)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Parser.SyntaxError, Current.Span, message);
+        return _diagnostics.Report(descriptor, Current.Span, args).Message;
     }
 
-    private ErrorExpression CreateErrorExpression(string message)
+    private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params object[] args)
     {
-        ReportError(message);
+        var message = ReportError(descriptor, args);
         var token = Advance();
         return new ErrorExpression(token.Span, message, ImmutableArray.Create(token));
     }

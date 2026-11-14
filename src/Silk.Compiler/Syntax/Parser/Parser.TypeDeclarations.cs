@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -13,7 +14,7 @@ public sealed partial class Parser
     private ClassDeclaration ParseClassDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var classKeyword = Advance(); // class
-        var name = Expect(TokenKind.Identifier, "Expected class name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "class");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -53,7 +54,7 @@ public sealed partial class Parser
     private StructDeclaration ParseStructDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var structKeyword = Advance(); // struct
-        var name = Expect(TokenKind.Identifier, "Expected struct name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "struct");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -93,7 +94,7 @@ public sealed partial class Parser
     private InterfaceDeclaration ParseInterfaceDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var interfaceKeyword = Advance(); // interface
-        var name = Expect(TokenKind.Identifier, "Expected interface name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "interface");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -133,7 +134,7 @@ public sealed partial class Parser
     private ObjectDeclaration ParseObjectDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var objectKeyword = Advance(); // object
-        var name = Expect(TokenKind.Identifier, "Expected object name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "object");
 
         // Delegation specifiers
         Token? colon = null;
@@ -195,7 +196,7 @@ public sealed partial class Parser
     private EnumDeclaration ParseEnumDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var enumKeyword = Advance(); // enum
-        var name = Expect(TokenKind.Identifier, "Expected enum name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "enum");
 
         // Underlying type (optional)
         Token? colon = null;
@@ -226,7 +227,7 @@ public sealed partial class Parser
 
     private EnumMember ParseEnumMember()
     {
-        var name = Expect(TokenKind.Identifier, "Expected enum member name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "enum member");
 
         Token? equalsToken = null;
         Expression? value = null;
@@ -242,7 +243,7 @@ public sealed partial class Parser
     private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var keyword = Advance(); // let or var
-        var name = Expect(TokenKind.Identifier, "Expected property name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "property");
 
         // Type annotation (optional)
         Token? colon = null;
@@ -348,8 +349,8 @@ public sealed partial class Parser
         if (Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword))
             letOrVar = Advance();
 
-        var name = Expect(TokenKind.Identifier, "Expected parameter name");
-        var colonToken = Expect(TokenKind.Colon, "Expected ':' after parameter name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+        var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseFullTypeSyntax();
 
         // Default value
@@ -429,7 +430,7 @@ public sealed partial class Parser
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LocalKeyword when Peek(1).Kind == TokenKind.StructKeyword => ParseLocalStruct(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration("Expected member declaration"),
+            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             _ => null
         };
     }
@@ -479,7 +480,7 @@ public sealed partial class Parser
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
 
-        var colon = Expect(TokenKind.Colon, "Expected ':' after subscript parameters");
+        var colon = ExpectAfter(TokenKind.Colon, "subscript parameters");
         var returnType = ParseFullTypeSyntax();
         var accessors = ParsePropertyAccessors();
 

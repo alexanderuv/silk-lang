@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
@@ -56,7 +57,7 @@ public sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 Advance();
             else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
-                ReportError("Consecutive 'when' entries on a line must be separated by ';' or a newline");
+                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
@@ -104,7 +105,7 @@ public sealed partial class Parser
             Advance(); // >
             return minus;
         }
-        ReportError("Expected '->'");
+        ReportError(DiagnosticDescriptors.Parser.ExpectedArrow);
         return Current;
     }
 
@@ -188,7 +189,7 @@ public sealed partial class Parser
         if (Check(TokenKind.Identifier))
         {
             name = Advance();
-            colon = Expect(TokenKind.Colon, "Expected ':' after catch parameter name");
+            colon = ExpectAfter(TokenKind.Colon, "catch parameter name");
             exceptionType = ParseTypeSyntax();
         }
 
@@ -206,7 +207,7 @@ public sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, "Expected label name after '@'");
+            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         // The value is optional. A newline ends a bare `return`, like any other
@@ -234,7 +235,7 @@ public sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, "Expected label name after '@'");
+            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new BreakExpression(breakKeyword, atToken, label);
@@ -251,7 +252,7 @@ public sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, "Expected label name after '@'");
+            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new ContinueExpression(continueKeyword, atToken, label);
@@ -290,9 +291,9 @@ public sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = Expect(TokenKind.OpenBrace, "Expected '{' after object");
+        var openBrace = ExpectAfter(TokenKind.OpenBrace, "object");
         var members = ParseTypeMembers();
-        var closeBrace = Expect(TokenKind.CloseBrace, "Expected '}' after object body");
+        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "object body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -301,9 +302,9 @@ public sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        var openBracket = Expect(TokenKind.OpenBracket, "Expected '[' after stackalloc type");
+        var openBracket = ExpectAfter(TokenKind.OpenBracket, "stackalloc type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
-        var closeBracket = Expect(TokenKind.CloseBracket, "Expected ']' after stackalloc size");
+        var closeBracket = ExpectAfter(TokenKind.CloseBracket, "stackalloc size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
     }
 
@@ -323,7 +324,7 @@ public sealed partial class Parser
         while (Check(TokenKind.Dot))
         {
             var dot = Advance();
-            var member = Expect(TokenKind.Identifier, "Expected member name after '.' in key path");
+            var member = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedKeyPathMember);
             components.Add(new KeyPathComponent(dot, member));
         }
 
@@ -484,7 +485,7 @@ public sealed partial class Parser
 
     private LambdaParameter ParseLambdaParameter()
     {
-        var name = Expect(TokenKind.Identifier, "Expected parameter name");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         Token? colon = null;
         TypeSyntax? type = null;
