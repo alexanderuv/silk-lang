@@ -88,7 +88,7 @@ internal readonly struct ExpressionContext
     public ExpressionContext EnteringBrackets() => new(BracketDepth + 1, IsConditionPosition);
 
     /// <summary>
-    /// Returns the top-level state (<see cref="Default"/>), keeping
+    /// Returns a context with no open brackets and outside condition position, keeping
     /// <see cref="OpenTernaryFirstBranches"/>: for the operand of <c>return</c> or
     /// <c>throw</c> and the condition of <c>do … while</c>, which start afresh but have
     /// no closing delimiter, so they still end at an enclosing ternary's <c>:</c>.
