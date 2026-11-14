@@ -17,12 +17,12 @@ public class BoundTreeVisitorTests
     /// </summary>
     private const string EveryNodeProgram = """
         func Twice(n: Int): Int {
-            return -n * 2
+            return -(n * 2)
         }
         func Main() {
             var x = 0
-            let y: Long = x
-            x = Twice(x)
+            let y: Long = x + 1
+            x = Twice(x + 1)
             while x < 3 { x++ }
             do { x = x + 1 } while false
             for i in 1...3 {
@@ -124,6 +124,57 @@ public class BoundTreeVisitorTests
         Assert.Equal(body.Statements.Count, rewritten.Statements.Count);
     }
 
+    [Fact]
+    public void Rewriter_ThatReplacesEveryLiteral_RebuildsEachNodeAboveOneWithAllItsFields()
+    {
+        var program = AssertNoDiagnostics(EveryNodeProgram);
+
+        foreach (var function in program.Functions)
+        {
+            var rewritten = new LiteralCopier().Visit(function.Body);
+            AssertRebuiltAboveLiterals(function.Body, rewritten);
+        }
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="rewritten"/> is a copy of <paramref name="original"/>
+    /// with every literal replaced: a node is a new instance exactly when a literal is
+    /// at or below it, and every other property, syntax included, is unchanged.
+    /// Returns whether a literal is at or below <paramref name="original"/>.
+    /// </summary>
+    private static bool AssertRebuiltAboveLiterals(BoundNode original, BoundNode rewritten)
+    {
+        Assert.Equal(original.GetType(), rewritten.GetType());
+        var hasLiteral = original is BoundLiteralExpression;
+
+        foreach (var property in PropertiesInDeclarationOrder(original))
+        {
+            var before = property.GetValue(original);
+            var after = property.GetValue(rewritten);
+            switch (before)
+            {
+                case BoundNode child:
+                    hasLiteral |= AssertRebuiltAboveLiterals(child, Assert.IsAssignableFrom<BoundNode>(after));
+                    break;
+                case IEnumerable<BoundNode> children:
+                    var newChildren = Assert.IsAssignableFrom<IEnumerable<BoundNode>>(after).ToList();
+                    Assert.Equal(children.Count(), newChildren.Count);
+                    foreach (var (child, newChild) in children.Zip(newChildren))
+                        hasLiteral |= AssertRebuiltAboveLiterals(child, newChild);
+                    break;
+                default:
+                    Assert.Equal(before, after);
+                    break;
+            }
+        }
+
+        if (hasLiteral)
+            Assert.NotSame(original, rewritten);
+        else
+            Assert.Same(original, rewritten);
+        return hasLiteral;
+    }
+
     /// <summary>
     /// Every bound node under <paramref name="root"/>, root included, in pre-order,
     /// found by reflection over the nodes' properties rather than by a visitor.
@@ -131,7 +182,7 @@ public class BoundTreeVisitorTests
     private static List<BoundNode> Descendants(BoundNode root)
     {
         List<BoundNode> nodes = [root];
-        foreach (var property in root.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        foreach (var property in PropertiesInDeclarationOrder(root))
         {
             if (property.Name == nameof(BoundNode.Syntax))
                 continue;
@@ -151,6 +202,13 @@ public class BoundTreeVisitorTests
         return nodes;
     }
 
+    /// <summary>
+    /// The public instance properties of <paramref name="node"/> in declaration order,
+    /// which for every bound node lists its children in evaluation order.
+    /// </summary>
+    private static IEnumerable<PropertyInfo> PropertiesInDeclarationOrder(BoundNode node)
+        => node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).OrderBy(p => p.MetadataToken);
+
     private static IEnumerable<Type> ConcreteNodeTypes()
         => typeof(BoundNode).Assembly.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(BoundNode)) && !t.IsAbstract);
@@ -162,7 +220,7 @@ public class BoundTreeVisitorTests
     {
         public List<BoundNode> Visited { get; } = [];
 
-        public override object? Visit(BoundNode node)
+        protected internal override object? Visit(BoundNode node)
         {
             Visited.Add(node);
             return base.Visit(node);
@@ -171,6 +229,15 @@ public class BoundTreeVisitorTests
 
     private sealed class IdentityRewriter : BoundTreeRewriter
     {
+    }
+
+    /// <summary>
+    /// Replaces every literal with a new literal of the same value and type.
+    /// </summary>
+    private sealed class LiteralCopier : BoundTreeRewriter
+    {
+        protected internal override BoundNode VisitLiteralExpression(BoundLiteralExpression node)
+            => new BoundLiteralExpression(node.Syntax, node.Value, node.Type, node.AdaptsToTargetType);
     }
 
     /// <summary>

@@ -47,7 +47,7 @@ public sealed partial class Binder
                 if (targetType.CanRepresent(value))
                     return AdaptLiteral(literal, targetType);
 
-                _diagnostics.Report(DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, literal.Syntax!.Span, value, targetType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, literal.Syntax.Span, value, targetType.Name);
                 return new BoundErrorExpression(literal.Syntax);
             }
 
@@ -110,7 +110,7 @@ public sealed partial class Binder
     /// </summary>
     private BoundExpression ConvertBranches(BoundExpression expression, TypeSymbol targetType) => expression switch
     {
-        BoundIfExpression e => new BoundIfExpression(e.Syntax!, e.Condition,
+        BoundIfExpression e => new BoundIfExpression(e.Syntax, e.Condition,
             BindConversion(e.Then, targetType), BindConversion(e.Else!, targetType), targetType),
         BoundBlockExpression e => new BoundBlockExpression(e.Syntax, e.Statements, BindConversion(e.Value!, targetType)),
         _ => throw new InvalidOperationException($"Unexpected conditional '{expression.GetType().Name}'."),
@@ -132,7 +132,7 @@ public sealed partial class Binder
     private static BoundLiteralExpression AdaptLiteral(BoundLiteralExpression literal, TypeSymbol type)
     {
         var value = Convert.ChangeType(Convert.ToInt64(literal.Value), type.ClrType!, System.Globalization.CultureInfo.InvariantCulture);
-        return new BoundLiteralExpression(literal.Syntax!, value, type);
+        return new BoundLiteralExpression(literal.Syntax, value, type);
     }
 
     /// <summary>

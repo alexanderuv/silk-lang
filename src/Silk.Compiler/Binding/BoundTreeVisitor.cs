@@ -16,7 +16,7 @@ public abstract class BoundTreeVisitor<TResult>
     /// <summary>
     /// Visits <paramref name="node"/> with the method for its type.
     /// </summary>
-    public virtual TResult Visit(BoundNode node) => node.Accept(this);
+    protected internal virtual TResult Visit(BoundNode node) => node.Accept(this);
 
     // ---- Statements ----
 

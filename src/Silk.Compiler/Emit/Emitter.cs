@@ -627,7 +627,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         _il.Branch(ILOpCode.Brfalse, elseLabel);
         Visit(ifExpression.Then);
 
-        if (ifExpression.Else == null)
+        if (ifExpression.Else is null)
         {
             MarkLabel(elseLabel);
             return;
@@ -646,7 +646,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         foreach (var statement in block.Statements)
             Visit(statement);
 
-        if (block.Value != null)
+        if (block.Value is not null)
             Visit(block.Value);
     }
 

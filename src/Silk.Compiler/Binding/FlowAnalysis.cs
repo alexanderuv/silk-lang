@@ -68,7 +68,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
             Visit(statement);
         }
 
-        if (value != null)
+        if (value is not null)
         {
             ReportIfUnreachable(value.Syntax?.Span, mayReport);
             Visit(value);
@@ -114,7 +114,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         });
 
         _state = head;
-        _breaks[loop.Target] = new List<State>();
+        _breaks[loop.Target] = [];
         Visit(loop.Condition);
 
         // `while true` only ends through a break.
@@ -135,7 +135,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         });
 
         _state = head;
-        _breaks[loop.Target] = new List<State>();
+        _breaks[loop.Target] = [];
         _state = VisitLoopBody(loop.Target, loop.Body);
         Visit(loop.Condition);
 
@@ -157,7 +157,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         });
 
         _state = head.Clone();
-        _breaks[loop.Target] = new List<State>();
+        _breaks[loop.Target] = [];
         _state.Declare(loop.Variable, assigned: true);
         VisitLoopBody(loop.Target, loop.Body);
 
@@ -172,7 +172,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
     /// </summary>
     private State VisitLoopBody(LoopTarget target, BoundStatement body)
     {
-        _continues[target] = new List<State>();
+        _continues[target] = [];
         Visit(body);
         return _continues[target].Aggregate(_state, State.Join);
     }
@@ -192,7 +192,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         if (_state.IsReachable)
         {
             if (!jumps.TryGetValue(target, out var states))
-                jumps[target] = states = new List<State>();
+                jumps[target] = states = [];
             states.Add(_state);
         }
 
@@ -288,7 +288,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         var afterThen = _state;
 
         _state = conditionFalse;
-        if (ifExpression.Else != null)
+        if (ifExpression.Else is not null)
             Visit(ifExpression.Else);
 
         _state = State.Join(afterThen, _state);
