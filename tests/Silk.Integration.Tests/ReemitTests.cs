@@ -6,6 +6,12 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// Emitting does not change the bound program, so one program can be emitted more than once.
 /// </summary>
+/// <remarks>
+/// This checks the observable behavior. The guard against emitter state moving back into
+/// symbols is <c>SymbolTests.VariableSymbol_HasNoSettableProperties</c>: emitter state written
+/// into a symbol would be rewritten with the same values on each emit, so this test alone would
+/// still pass.
+/// </remarks>
 public class ReemitTests
 {
     // Locals in two functions, in sibling blocks and in a loop, so slots are assigned

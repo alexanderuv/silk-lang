@@ -2,8 +2,6 @@ using System.Diagnostics;
 using Silk.Compiler;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Integration.Tests;
@@ -68,7 +66,7 @@ internal static class ProgramRunner
     public static RunResult RunAssembly(string assemblyPath, IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo
-            {
+        {
             FileName = "dotnet",
             Arguments = $"\"{assemblyPath}\"",
             RedirectStandardOutput = true,
@@ -128,18 +126,21 @@ internal static class ProgramRunner
     }
 
     /// <summary>
-    /// Parses and binds <paramref name="source"/>, asserting there are no errors, and
-    /// returns the bound program, ready to be emitted.
+    /// Runs every phase of <see cref="Compilation"/> before emission on <paramref name="source"/>,
+    /// asserting there are no errors, and returns the bound program that would be emitted.
     /// </summary>
     public static BoundProgram Bind(string source)
     {
-        var parser = new Parser(new Lexer(SourceText.From(source)));
-        var compilationUnit = parser.Parse();
-        Assert.False(parser.Diagnostics.HasErrors, $"Parsing failed with errors: {string.Join(", ", parser.Diagnostics)}");
+        BoundProgram? bound = null;
+        var diagnostics = new Compilation(SourceText.From(source), (program, _) =>
+        {
+            bound = program;
+            return new DiagnosticBag();
+        }).Compile(Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll"));
 
-        var program = new Binder().Bind(compilationUnit);
-        Assert.False(program.Diagnostics.HasErrors, $"Binding failed with errors: {string.Join(", ", program.Diagnostics)}");
-        return program;
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        Assert.NotNull(bound);
+        return bound;
     }
 
     /// <summary>

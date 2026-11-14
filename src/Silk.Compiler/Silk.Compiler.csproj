@@ -13,6 +13,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Silk.Compiler.Tests" />
     <InternalsVisibleTo Include="Silk.Cli.Tests" />
+    <InternalsVisibleTo Include="Silk.Integration.Tests" />
   </ItemGroup>
 
 </Project>
