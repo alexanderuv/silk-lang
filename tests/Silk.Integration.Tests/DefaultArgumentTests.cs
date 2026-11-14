@@ -317,6 +317,80 @@ public sealed class DefaultArgumentTests
         Assert.Equal((1, 45), source.GetLineAndColumn(diagnostic.Span.Start));
     }
 
+    [Fact]
+    public async Task DefaultReferringToAnEarlierParameter_UsesThatParametersValue()
+    {
+        await AssertRunsAsync("""
+            func Box(width: Int, height: Int = width): Int = width * height
+
+            func Main() {
+                Print(Box(3))
+                Print(Box(3, 4))
+                Print(Box(height: 5, width: 2))
+            }
+            """, """
+            9
+            12
+            10
+
+            """);
+    }
+
+    [Fact]
+    public async Task DefaultDependingOnAnotherDefault_UsesTheResolvedValue()
+    {
+        await AssertRunsAsync("""
+            func Range(start: Int, end: Int = start + 10, step: Int = (end - start) / 5): String = "$start..$end by $step"
+
+            func Main() {
+                Print(Range(0))
+                Print(Range(0, 20))
+                Print(Range(0, step: 1))
+                Print(Range(5, 15, 2))
+            }
+            """, """
+            0..10 by 2
+            0..20 by 4
+            0..10 by 1
+            5..15 by 2
+
+            """);
+    }
+
+    [Fact]
+    public async Task OverloadsWithDefaultsReferringToEarlierParameters_EachUseTheirOwnDefault()
+    {
+        await AssertRunsAsync("""
+            func F(a: Int, b: Int = a * 2): Int = a + b
+            func F(a: String, b: String = a + "!"): String = a + b
+
+            func Main() {
+                Print(F(3))
+                Print(F("x"))
+            }
+            """, """
+            9
+            xx!
+
+            """);
+    }
+
+    [Fact]
+    public void DefaultReferringToALaterParameter_ProducesNoAssembly()
+    {
+        var (diagnostics, source) = CompileWithErrors("""
+            func Box(width: Int = height, height: Int): Int = width * height
+            func Main() {
+                Print(Box(height: 2))
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, diagnostic.Descriptor);
+        Assert.Equal("The default value of 'width' can refer only to parameters declared before it, not to 'height'", diagnostic.Message);
+        Assert.Equal((1, 23), source.GetLineAndColumn(diagnostic.Span.Start));
+    }
+
     private static MethodInfo Method(Type program, string name)
         => program.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException($"No method '{name}'.");
