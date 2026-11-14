@@ -306,11 +306,11 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         var tested = node.IsExhaustive ? node.Entries.Count - 1 : node.Entries.Count;
         var elseBody = node.IsExhaustive ? node.Entries[^1].Body : node.Else;
 
-        if (node.Subject is not null)
+        if (node is { Subject: { } subject, SubjectVariable: { } subjectVariable })
         {
             var mayReport = _state.IsReachable;
-            Visit(node.Subject);
-            _state.Declare(node.SubjectVariable!, assigned: true);
+            Visit(subject);
+            _state.Declare(subjectVariable, assigned: true);
 
             // Nothing after a subject that never completes runs.
             var rest = tested > 0 ? node.Entries[0].Syntax : elseBody is null ? node.Syntax : elseBody.Syntax;
@@ -371,7 +371,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         _state.MaybeAssigned.Add(variable);
     }
 
-    private void Report(DiagnosticDescriptor descriptor, TextSpan span, params object[] arguments)
+    private void Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> arguments)
     {
         if (_reporting)
             _diagnostics.Report(descriptor, span, arguments);
@@ -382,27 +382,20 @@ internal sealed class FlowAnalysis : BoundTreeWalker
     /// locals are assigned on every path to it (<see cref="Assigned"/>) or on at
     /// least one (<see cref="MaybeAssigned"/>).
     /// </summary>
-    private sealed class State
+    private sealed class State(bool isReachable, HashSet<VariableSymbol> assigned, HashSet<VariableSymbol> maybeAssigned)
     {
-        private State(bool isReachable, HashSet<VariableSymbol> assigned, HashSet<VariableSymbol> maybeAssigned)
-        {
-            IsReachable = isReachable;
-            Assigned = assigned;
-            MaybeAssigned = maybeAssigned;
-        }
+        public bool IsReachable { get; } = isReachable;
 
-        public bool IsReachable { get; }
+        public HashSet<VariableSymbol> Assigned { get; } = assigned;
 
-        public HashSet<VariableSymbol> Assigned { get; }
+        public HashSet<VariableSymbol> MaybeAssigned { get; } = maybeAssigned;
 
-        public HashSet<VariableSymbol> MaybeAssigned { get; }
-
-        public static State Start() => new(true, new(), new());
+        public static State Start() => new(true, [], []);
 
         /// <summary>
         /// The state after a jump. It joins as the identity: no path arrives from it.
         /// </summary>
-        public static State Unreachable() => new(false, new(), new());
+        public static State Unreachable() => new(false, [], []);
 
         public State Clone() => new(IsReachable, new(Assigned), new(MaybeAssigned));
 

@@ -9,8 +9,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundWhenEntry(
     SyntaxNode syntax,
     IReadOnlyList<BoundExpression> conditions,
-    BoundExpression body)
-    : BoundNode
+    BoundExpression body) : BoundNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

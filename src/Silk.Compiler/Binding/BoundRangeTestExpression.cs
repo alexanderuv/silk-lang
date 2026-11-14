@@ -17,8 +17,7 @@ internal sealed class BoundRangeTestExpression(
     BoundExpression lower,
     BoundExpression upper,
     bool isInclusive,
-    bool isNegated)
-    : BoundExpression
+    bool isNegated) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

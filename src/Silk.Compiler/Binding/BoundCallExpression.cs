@@ -9,8 +9,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundCallExpression(
     SyntaxNode syntax,
     FunctionSymbol function,
-    IReadOnlyList<BoundExpression> arguments)
-    : BoundExpression
+    IReadOnlyList<BoundExpression> arguments) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

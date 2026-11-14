@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -17,10 +18,10 @@ internal sealed partial class Binder
     private readonly GlobalScope _globalScope = new();
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions and so the emitted method rows.
-    private readonly List<FunctionSymbol> _declaredFunctions = new();
+    private readonly List<FunctionSymbol> _declaredFunctions = [];
     private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
-    private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
+    private readonly HashSet<FunctionSymbol> _functionsBeingBound = [];
 
     /// <summary>
     /// Binds a compilation unit to produce a bound program.
@@ -30,7 +31,7 @@ internal sealed partial class Binder
         if (compilationUnit is not CompilationUnit unit)
         {
             return new BoundProgram(
-                functions: Array.Empty<BoundFunction>(),
+                functions: [],
                 mainFunction: null,
                 diagnostics: _diagnostics,
                 globalScope: _globalScope);
@@ -51,7 +52,7 @@ internal sealed partial class Binder
 
         // Pass 2: Bind function bodies, in declaration order. A body may already have
         // been bound on demand to infer its return type for an earlier caller.
-        var boundFunctions = new List<BoundFunction>();
+        List<BoundFunction> boundFunctions = [];
         BoundFunction? mainFunction = null;
 
         foreach (var symbol in _declaredFunctions)
@@ -65,13 +66,13 @@ internal sealed partial class Binder
             }
         }
 
-        if (mainFunction == null)
+        if (mainFunction is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
         else
         {
-            CheckEntryPoint(mainFunction.Symbol);
+            CheckEntryPoint(mainFunction.Symbol, _functionDeclarations[mainFunction.Symbol]);
         }
 
         return new BoundProgram(
@@ -110,8 +111,8 @@ internal sealed partial class Binder
 
     private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters)
     {
-        var result = new List<ParameterSymbol>();
-        var seen = new HashSet<string>();
+        List<ParameterSymbol> result = [];
+        HashSet<string> seen = [];
         var ordinal = 0;
 
         foreach (var param in parameters)
@@ -130,12 +131,7 @@ internal sealed partial class Binder
     }
 
     private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax)
-    {
-        if (typeSyntax == null)
-            return TypeSymbol.Unit;
-
-        return BindType(typeSyntax);
-    }
+        => typeSyntax is null ? TypeSymbol.Unit : BindType(typeSyntax);
 
     /// <summary>
     /// Binds a type annotation. Returns <see cref="TypeSymbol.Error"/> only after
@@ -176,10 +172,8 @@ internal sealed partial class Binder
     /// Validates the entry point: no parameters, and a <c>Unit</c> or <c>Int</c>
     /// return type (an <c>Int</c> becomes the process exit code).
     /// </summary>
-    private void CheckEntryPoint(FunctionSymbol main)
+    private void CheckEntryPoint(FunctionSymbol main, FunctionDeclaration declaration)
     {
-        var declaration = main.Declaration!;
-
         if (declaration.Parameters.Count > 0)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MainHasParameters, declaration.Parameters[0].Span);
 
@@ -220,7 +214,7 @@ internal sealed partial class Binder
         var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, functionScope));
         _functionsBeingBound.Remove(symbol);
 
-        return new BoundFunction(symbol, symbol.Parameters.ToList(), boundBody);
+        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody);
     }
 
     private BoundBlockStatement BindFunctionBodyStatements(FunctionDeclaration declaration, BindingContext context)
@@ -241,7 +235,7 @@ internal sealed partial class Binder
             BoundStatement statement = expression.Type == TypeSymbol.Unit || expression.Type == TypeSymbol.Nothing
                 ? new BoundExpressionStatement(exprBody, expression)
                 : new BoundExpressionStatement(exprBody, new BoundReturnExpression(exprBody, expression));
-            body = new BoundBlockStatement(exprBody, new[] { statement });
+            body = new BoundBlockStatement(exprBody, [statement]);
         }
         else
         {
@@ -249,7 +243,7 @@ internal sealed partial class Binder
             // so a local cannot shadow a parameter.
             body = declaration.Body is BlockFunctionBody blockBody
                 ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block, context))
-                : new BoundBlockStatement(null, Array.Empty<BoundStatement>());
+                : new BoundBlockStatement(null, []);
         }
 
         // A non-Unit function must not be able to fall off its end.
@@ -280,24 +274,22 @@ internal sealed partial class Binder
         if (syntax is ExpressionStatement { Expression: WhileStatement or DoWhileStatement or ForStatement } wrapper)
             syntax = wrapper.Expression;
 
-        switch (syntax)
+        return syntax switch
         {
-            case ExpressionStatement { Expression: AssignmentExpression assignment }:
-                return BindAssignmentStatement(assignment, context);
-            case ExpressionStatement exprStmt:
-                return BindExpressionStatement(exprStmt, context);
-            case PropertyDeclaration propDecl:
-                return BindVariableDeclaration(propDecl, context);
-            case WhileStatement whileStatement:
-                return BindWhileStatement(whileStatement, context);
-            case DoWhileStatement doWhileStatement:
-                return BindDoWhileStatement(doWhileStatement, context);
-            case ForStatement forStatement:
-                return BindForStatement(forStatement, context);
-            default:
-                ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
-                return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
-        }
+            ExpressionStatement { Expression: AssignmentExpression assignment } => BindAssignmentStatement(assignment, context),
+            ExpressionStatement exprStmt => BindExpressionStatement(exprStmt, context),
+            PropertyDeclaration propDecl => BindVariableDeclaration(propDecl, context),
+            WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
+            DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
+            ForStatement forStatement => BindForStatement(forStatement, context),
+            _ => BindUnsupportedStatement(syntax),
+        };
+    }
+
+    private BoundExpressionStatement BindUnsupportedStatement(SyntaxNode syntax)
+    {
+        ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
+        return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 
     private BoundExpression BindReturnExpression(ReturnExpression syntax, BindingContext context)
@@ -305,7 +297,7 @@ internal sealed partial class Binder
         var function = context.Function;
 
         // Returning to a label only means something once there are lambdas.
-        if (syntax.Label != null)
+        if (syntax.Label is not null)
         {
             ReportUnsupported(syntax.Span, "A labeled return ('return@label')");
             return new BoundErrorExpression(syntax);
@@ -319,7 +311,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (syntax.Value == null)
+        if (syntax.Value is null)
         {
             if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
             {
@@ -338,16 +330,16 @@ internal sealed partial class Binder
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
 
-        var declaredType = syntax.Type != null ? BindType(syntax.Type) : null;
+        var declaredType = syntax.Type is not null ? BindType(syntax.Type) : null;
 
         BoundExpression? boundInitializer = null;
         TypeSymbol type;
 
-        if (syntax.Initializer != null)
+        if (syntax.Initializer is not null)
         {
             boundInitializer = BindExpression(syntax.Initializer, context);
 
-            if (declaredType != null)
+            if (declaredType is not null)
             {
                 boundInitializer = BindConversion(boundInitializer, declaredType);
                 type = declaredType;
@@ -357,7 +349,7 @@ internal sealed partial class Binder
                 type = CheckHasValue(boundInitializer) ? boundInitializer.Type : TypeSymbol.Error;
             }
         }
-        else if (declaredType != null)
+        else if (declaredType is not null)
         {
             type = declaredType;
         }
@@ -367,7 +359,7 @@ internal sealed partial class Binder
             type = TypeSymbol.Error;
         }
 
-        var variable = new VariableSymbol(name, type, isMutable, hasInitializer: syntax.Initializer != null);
+        var variable = new VariableSymbol(name, type, isMutable, hasInitializer: syntax.Initializer is not null);
 
         if (!context.Scope.TryDeclare(variable))
         {
@@ -510,7 +502,7 @@ internal sealed partial class Binder
 
         var promoted = syntax.Kind == UnaryOperatorKind.Not ? operand : PromoteUnaryOperand(operand);
         var op = OperatorTable.LookupUnary(syntax.Kind, promoted.Type);
-        if (op == null)
+        if (op is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
                 OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
@@ -549,7 +541,7 @@ internal sealed partial class Binder
 
         var (convertedLeft, convertedRight) = ConvertOperands(left, right);
         var op = OperatorTable.LookupBinary(kind, convertedLeft.Type, convertedRight.Type);
-        if (op == null)
+        if (op is null)
         {
             // When the operator exists for each operand's own (promoted) type, the
             // problem is the mix of types rather than the operator.
@@ -580,7 +572,7 @@ internal sealed partial class Binder
     private static bool IsDefinedFor(BinaryOperatorKind kind, TypeSymbol type)
     {
         var operandType = type.IsNarrowInteger ? TypeSymbol.Int : type;
-        return OperatorTable.LookupBinary(kind, operandType, operandType) != null;
+        return OperatorTable.LookupBinary(kind, operandType, operandType) is not null;
     }
 
     private BoundStatement BindAssignmentStatement(AssignmentExpression syntax, BindingContext context)
@@ -588,7 +580,7 @@ internal sealed partial class Binder
         var variable = BindAssignmentTarget(syntax.Target, context, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
         var value = BindExpression(syntax.Value, context);
 
-        if (syntax.Kind != AssignmentOperatorKind.Assign && variable != null)
+        if (syntax.Kind != AssignmentOperatorKind.Assign && variable is not null)
         {
             // `x op= e` means `x = x op e`.
             var operatorSpan = SpanOf(syntax.OperatorTokens);
@@ -597,7 +589,7 @@ internal sealed partial class Binder
                 new BoundVariableExpression(syntax.Target, variable), value);
         }
 
-        if (variable == null)
+        if (variable is null)
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
 
         value = BindConversion(value, variable.Type);
@@ -617,7 +609,7 @@ internal sealed partial class Binder
         AssignmentOperatorKind.MultiplyAssign => BinaryOperatorKind.Multiply,
         AssignmentOperatorKind.DivideAssign => BinaryOperatorKind.Divide,
         AssignmentOperatorKind.ModuloAssign => BinaryOperatorKind.Modulo,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        _ => throw new UnreachableException($"'{kind}' is not a compound assignment."),
     };
 
     /// <summary>
@@ -661,11 +653,11 @@ internal sealed partial class Binder
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context)
     {
         var variable = BindAssignmentTarget(syntax.Operand, context);
-        if (variable == null || variable.Type == TypeSymbol.Error)
+        if (variable is null || variable.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
         var op = OperatorTable.LookupUnary(syntax.Kind, variable.Type);
-        if (op == null)
+        if (op is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
                 OperatorTable.Spelling(syntax.Kind), variable.Type.Name);
@@ -677,7 +669,7 @@ internal sealed partial class Binder
 
     private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax, BindingContext context)
     {
-        var parts = new List<BoundExpression>();
+        List<BoundExpression> parts = [];
         var hasErrors = false;
 
         foreach (var part in syntax.Parts)
@@ -705,20 +697,16 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
 
-        if (context.Scope.TryLookup(name, out var symbol))
+        switch (context.Scope.TryLookup(name, out var symbol) ? symbol : null)
         {
-            if (symbol is VariableSymbol variable)
-            {
+            case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
-            }
-            else if (symbol is ParameterSymbol parameter)
-            {
+            case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
-            }
+            default:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
+                return new BoundErrorExpression(syntax);
         }
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
-        return new BoundErrorExpression(syntax);
     }
 
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
@@ -730,7 +718,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (syntax.TrailingLambda != null)
+        if (syntax.TrailingLambda is not null)
         {
             ReportUnsupported(syntax.TrailingLambda.Span, "A trailing lambda");
             return new BoundErrorExpression(syntax);
@@ -759,12 +747,7 @@ internal sealed partial class Binder
         }
 
         // Bind arguments
-        var boundArguments = new List<BoundExpression>();
-        foreach (var arg in syntax.Arguments)
-        {
-            var boundArg = BindExpression(arg.Expression, context);
-            boundArguments.Add(boundArg);
-        }
+        List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
 
         if (boundArguments.Count != function.Parameters.Count)
         {
@@ -825,15 +808,9 @@ internal sealed partial class Binder
 /// <summary>
 /// Scope for a function containing parameters and local variables.
 /// </summary>
-internal sealed class FunctionScope : Scope
-{
-    public FunctionScope(Scope parent) : base(parent) { }
-}
+internal sealed class FunctionScope(Scope parent) : Scope(parent);
 
 /// <summary>
 /// Scope for the locals of a nested block: a branch or a loop body.
 /// </summary>
-internal sealed class BlockScope : Scope
-{
-    public BlockScope(Scope parent) : base(parent) { }
-}
+internal sealed class BlockScope(Scope parent) : Scope(parent);

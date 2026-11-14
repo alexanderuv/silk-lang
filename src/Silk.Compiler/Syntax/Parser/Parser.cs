@@ -52,7 +52,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// Reports a parser diagnostic at the current token and returns its formatted message.
     /// </summary>
     private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => _diagnostics.Report(descriptor, Current.Span, args.ToArray()).Message;
+        => _diagnostics.Report(descriptor, Current.Span, args).Message;
 
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {

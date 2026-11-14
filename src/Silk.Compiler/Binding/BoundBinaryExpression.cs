@@ -10,8 +10,7 @@ internal sealed class BoundBinaryExpression(
     SyntaxNode syntax,
     BoundExpression left,
     BoundBinaryOperator op,
-    BoundExpression right)
-    : BoundExpression
+    BoundExpression right) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

@@ -9,8 +9,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundVariableDeclaration(
     SyntaxNode syntax,
     VariableSymbol variable,
-    BoundExpression? initializer)
-    : BoundStatement
+    BoundExpression? initializer) : BoundStatement
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

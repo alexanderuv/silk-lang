@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
@@ -14,8 +15,8 @@ namespace Silk.Compiler.Binding;
 /// </remarks>
 internal static class OperatorTable
 {
-    private static readonly Dictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator> BinaryOperators = BuildBinaryOperators();
-    private static readonly Dictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> UnaryOperators = BuildUnaryOperators();
+    private static readonly FrozenDictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator> BinaryOperators = BuildBinaryOperators();
+    private static readonly FrozenDictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> UnaryOperators = BuildUnaryOperators();
 
     /// <summary>
     /// Finds the binary operator <paramref name="kind"/> for the operand types, or
@@ -52,7 +53,7 @@ internal static class OperatorTable
     private static IEnumerable<TypeSymbol> ArithmeticTypes
         => TypeSymbol.BuiltInTypes.Where(t => t.IsNumeric && !t.IsNarrowInteger);
 
-    private static Dictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator> BuildBinaryOperators()
+    private static FrozenDictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator> BuildBinaryOperators()
     {
         var table = new Dictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator>();
 
@@ -97,10 +98,10 @@ internal static class OperatorTable
         Add(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
         Add(BinaryOperatorKind.Or, BoundBinaryOperatorKind.LogicalOr, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
 
-        return table;
+        return table.ToFrozenDictionary();
     }
 
-    private static Dictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> BuildUnaryOperators()
+    private static FrozenDictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> BuildUnaryOperators()
     {
         var table = new Dictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator>();
 
@@ -128,6 +129,6 @@ internal static class OperatorTable
             Add(UnaryOperatorKind.PostfixDecrement, BoundUnaryOperatorKind.Decrement, type, type);
         }
 
-        return table;
+        return table.ToFrozenDictionary();
     }
 }

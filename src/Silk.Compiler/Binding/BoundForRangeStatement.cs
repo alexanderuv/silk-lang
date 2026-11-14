@@ -19,8 +19,7 @@ internal sealed class BoundForRangeStatement(
     BoundExpression lower,
     BoundExpression upper,
     bool isInclusive,
-    BoundBlockStatement body)
-    : BoundStatement
+    BoundBlockStatement body) : BoundStatement
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

@@ -9,8 +9,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundUnaryExpression(
     SyntaxNode syntax,
     BoundUnaryOperator op,
-    BoundExpression operand)
-    : BoundExpression
+    BoundExpression operand) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

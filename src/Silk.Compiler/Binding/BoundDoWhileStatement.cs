@@ -10,8 +10,7 @@ internal sealed class BoundDoWhileStatement(
     SyntaxNode syntax,
     LoopTarget target,
     BoundBlockStatement body,
-    BoundExpression condition)
-    : BoundStatement
+    BoundExpression condition) : BoundStatement
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

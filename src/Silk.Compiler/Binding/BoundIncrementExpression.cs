@@ -12,8 +12,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundIncrementExpression(
     SyntaxNode syntax,
     VariableSymbol variable,
-    BoundUnaryOperator op)
-    : BoundExpression
+    BoundUnaryOperator op) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

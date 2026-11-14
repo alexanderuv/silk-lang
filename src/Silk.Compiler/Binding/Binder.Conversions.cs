@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -63,7 +64,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
                 type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType));
         }
-        else if (reportTypeMismatch != null)
+        else if (reportTypeMismatch is not null)
         {
             reportTypeMismatch();
         }
@@ -110,10 +111,10 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression ConvertBranches(BoundExpression expression, TypeSymbol targetType) => expression switch
     {
-        BoundIfExpression e => new BoundIfExpression(e.Syntax, e.Condition,
-            BindConversion(e.Then, targetType), BindConversion(e.Else!, targetType), targetType),
-        BoundBlockExpression e => new BoundBlockExpression(e.Syntax, e.Statements, BindConversion(e.Value!, targetType)),
-        _ => throw new InvalidOperationException($"Unexpected conditional '{expression.GetType().Name}'."),
+        BoundIfExpression { Else: { } @else } e => new BoundIfExpression(e.Syntax, e.Condition,
+            BindConversion(e.Then, targetType), BindConversion(@else, targetType), targetType),
+        BoundBlockExpression { Value: { } value } e => new BoundBlockExpression(e.Syntax, e.Statements, BindConversion(value, targetType)),
+        _ => throw new UnreachableException($"Unexpected conditional '{expression.GetType().Name}'."),
     };
 
     /// <summary>
@@ -131,7 +132,8 @@ internal sealed partial class Binder
     /// </summary>
     private static BoundLiteralExpression AdaptLiteral(BoundLiteralExpression literal, TypeSymbol type)
     {
-        var value = Convert.ChangeType(Convert.ToInt64(literal.Value), type.ClrType!, System.Globalization.CultureInfo.InvariantCulture);
+        var clrType = type.ClrType ?? throw new UnreachableException($"'{type.Name}' has no CLR type.");
+        var value = Convert.ChangeType(Convert.ToInt64(literal.Value), clrType, System.Globalization.CultureInfo.InvariantCulture);
         return new BoundLiteralExpression(literal.Syntax, value, type);
     }
 

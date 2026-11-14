@@ -20,8 +20,7 @@ internal sealed class BoundWhenExpression(
     IReadOnlyList<BoundWhenEntry> entries,
     BoundExpression? @else,
     bool isExhaustive,
-    TypeSymbol type)
-    : BoundExpression
+    TypeSymbol type) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

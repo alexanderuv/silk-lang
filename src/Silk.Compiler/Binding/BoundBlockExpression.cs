@@ -12,8 +12,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundBlockExpression(
     SyntaxNode? syntax,
     IReadOnlyList<BoundStatement> statements,
-    BoundExpression? value)
-    : BoundExpression
+    BoundExpression? value) : BoundExpression
 {
     public override SyntaxNode? Syntax { get; } = syntax;
 

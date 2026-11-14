@@ -13,8 +13,7 @@ internal sealed class BoundIfExpression(
     BoundExpression condition,
     BoundExpression then,
     BoundExpression? @else,
-    TypeSymbol type)
-    : BoundExpression
+    TypeSymbol type) : BoundExpression
 {
     public override SyntaxNode Syntax { get; } = syntax;
 

@@ -51,7 +51,7 @@ internal sealed partial class Binder
         var condition = BindCondition(syntax.Condition, context);
         var then = BindValueBranch(syntax.ThenBranch, context);
 
-        if (syntax.ElseBranch == null)
+        if (syntax.ElseBranch is null)
         {
             if (then.Type.HasValue)
             {
@@ -63,7 +63,7 @@ internal sealed partial class Binder
         }
 
         var @else = BindValueBranch(syntax.ElseBranch, context);
-        var (type, branches) = UnifyBranches(syntax.IfKeyword.Span, "if", new[] { then, @else });
+        var (type, branches) = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else]);
         return type == TypeSymbol.Error
             ? new BoundErrorExpression(syntax)
             : new BoundIfExpression(syntax, condition, branches[0], branches[1], type);
@@ -89,14 +89,14 @@ internal sealed partial class Binder
     private BoundBlockExpression BindValueBlock(Block block, BindingContext context)
     {
         var syntaxStatements = block.Statements;
-        var hasValue = syntaxStatements.Length > 0 && syntaxStatements[^1] is ExpressionStatement
+        var valueSyntax = syntaxStatements is [.., ExpressionStatement
         {
-            Expression: not (AssignmentExpression or WhileStatement or DoWhileStatement or ForStatement)
-        };
+            Expression: not (AssignmentExpression or WhileStatement or DoWhileStatement or ForStatement) and var trailing
+        }] ? trailing : null;
 
-        var count = hasValue ? syntaxStatements.Length - 1 : syntaxStatements.Length;
+        var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
         var statements = syntaxStatements.Take(count).Select(statement => BindStatement(statement, context)).ToList();
-        var value = hasValue ? BindExpression(((ExpressionStatement)syntaxStatements[^1]).Expression, context) : null;
+        var value = valueSyntax is null ? null : BindExpression(valueSyntax, context);
         return new BoundBlockExpression(block, statements, value);
     }
 
@@ -138,7 +138,7 @@ internal sealed partial class Binder
         // Prefer the type of a branch that isn't an adaptable literal.
         var candidates = values.OrderBy(v => IsAdaptableLiteral(v) ? 1 : 0).Select(v => v.Type).Distinct();
         var type = candidates.FirstOrDefault(t => values.All(v => CanConvert(v, t)));
-        if (type == null)
+        if (type is null)
         {
             var first = values[0].Type;
             var other = values.First(v => !CanConvert(v, first)).Type;
@@ -161,8 +161,8 @@ internal sealed partial class Binder
     {
         Block block => new(block, BindStatements(block, context.WithBlockScope()), value: null),
         Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => new(expression,
-            new[] { new BoundExpressionStatement(expression, BindStatementExpression(expression, context.WithBlockScope())) }, value: null),
-        _ => new(syntax, new[] { BindStatement(syntax, context.WithBlockScope()) }, value: null),
+            [new BoundExpressionStatement(expression, BindStatementExpression(expression, context.WithBlockScope()))], value: null),
+        _ => new(syntax, [BindStatement(syntax, context.WithBlockScope())], value: null),
     };
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax, BindingContext context)
@@ -204,13 +204,13 @@ internal sealed partial class Binder
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)
     {
         var target = ResolveJump(syntax, "break", syntax.Label, context);
-        return target == null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
+        return target is null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
     }
 
     private BoundExpression BindContinueExpression(ContinueExpression syntax, BindingContext context)
     {
         var target = ResolveJump(syntax, "continue", syntax.Label, context);
-        return target == null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
+        return target is null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
     }
 
     /// <summary>
@@ -230,7 +230,7 @@ internal sealed partial class Binder
 
         var name = LabelName(labelToken);
         var target = context.Loops.FirstOrDefault(loop => loop.Name == name);
-        if (target == null)
+        if (target is null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
         return target;
     }
@@ -240,7 +240,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundStatement BindForStatement(ForStatement syntax, BindingContext context)
     {
-        if (syntax.Destructuring != null)
+        if (syntax.Destructuring is not null)
         {
             ReportUnsupported(syntax.Destructuring.Span, "Destructuring in a 'for' loop");
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
@@ -256,8 +256,7 @@ internal sealed partial class Binder
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
-        var annotatedType = syntax.VariableType == null ? null : BindType(syntax.VariableType);
-        var (lower, upper, elementType) = BindRangeBounds(range, annotatedType, syntax.VariableType?.Span, context);
+        var (lower, upper, elementType) = BindRangeBounds(range, syntax.VariableType, context);
 
         // The loop variable is scoped to the loop, outside the body's own scope, so
         // the body may shadow it.
@@ -271,21 +270,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the bounds of a range and finds its element type: <paramref name="annotatedType"/>
-    /// if given, otherwise the type of a bound the other converts to implicitly (an
-    /// unsuffixed literal adapts to the other bound). The element type must be an integer.
+    /// Binds the bounds of a range and finds its element type: the type of
+    /// <paramref name="annotation"/> if given, otherwise the type of a bound the other
+    /// converts to implicitly (an unsuffixed literal adapts to the other bound). The
+    /// element type must be an integer.
     /// </summary>
     private (BoundExpression Lower, BoundExpression Upper, TypeSymbol ElementType) BindRangeBounds(
-        RangeExpression range, TypeSymbol? annotatedType, Text.TextSpan? annotationSpan, BindingContext context)
+        RangeExpression range, Syntax.Nodes.Types.TypeSyntax? annotation, BindingContext context)
     {
+        // The annotation is bound before the bounds, so its diagnostics come first.
+        var annotatedType = annotation is null ? null : BindType(annotation);
         var lower = BindExpression(range.Start, context);
         var upper = BindExpression(range.End, context);
 
-        if (annotatedType != null)
+        if (annotation is not null && annotatedType is not null)
         {
             if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotationSpan!.Value, annotatedType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotation.Span, annotatedType.Name);
                 return (lower, upper, TypeSymbol.Error);
             }
 
