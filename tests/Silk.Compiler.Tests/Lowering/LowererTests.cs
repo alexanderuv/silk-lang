@@ -442,6 +442,25 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void ReorderedCallSkippingADefault_SpillsAnArgumentThatReturns_IntoATemporaryOfTheParametersType()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(LowerCallStatement(Defaulted + """
+            func F(): Int {
+                Four(c: return 0, a: X())
+            }
+            func Main() { }
+            """, "F"));
+
+        var spill = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        Assert.IsType<BoundReturnExpression>(spill.Initializer);
+        Assert.Equal("Int", spill.Variable.Type.Name);
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.Equal([0, 2], call.ParameterForArgument);
+        Assert.Equal("X", CalleeOf(call.Arguments[0]));
+        Assert.Same(spill.Variable, VariableOf(call.Arguments[1]));
+    }
+
+    [Fact]
     public void ReorderedCall_ThatEndsUpFillingTheLeadingParameters_NeedsNoMap()
     {
         var call = Assert.IsType<BoundCallExpression>(LowerCallStatement(Defaulted + """

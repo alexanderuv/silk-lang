@@ -11,7 +11,8 @@ namespace Silk.Compiler.Binding;
 /// <param name="arguments">The bound arguments, in source order.</param>
 /// <param name="parameterForArgument">
 /// For each argument, the index of the parameter it fills, or <see langword="null"/>
-/// when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>.
+/// when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>. A map that does
+/// is stored as <see langword="null"/>.
 /// </param>
 /// <remarks>
 /// A parameter that no argument fills takes its default.
@@ -44,7 +45,8 @@ internal sealed class BoundCallExpression(
     /// Gets, for each argument, the index of the parameter it fills, or
     /// <see langword="null"/> when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>.
     /// </summary>
-    public IReadOnlyList<int>? ParameterForArgument { get; } = parameterForArgument;
+    public IReadOnlyList<int>? ParameterForArgument { get; } =
+        FillsLeadingParameters(parameterForArgument) ? null : parameterForArgument;
 
     /// <summary>
     /// Gets whether each argument fills a later parameter than the argument before it,
@@ -62,6 +64,20 @@ internal sealed class BoundCallExpression(
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Function.ReturnType;
+
+    private static bool FillsLeadingParameters(IReadOnlyList<int>? parameterForArgument)
+    {
+        if (parameterForArgument is null)
+            return true;
+
+        for (var i = 0; i < parameterForArgument.Count; i++)
+        {
+            if (parameterForArgument[i] != i)
+                return false;
+        }
+
+        return true;
+    }
 
     private static bool IsIncreasing(IReadOnlyList<int>? parameterForArgument)
     {

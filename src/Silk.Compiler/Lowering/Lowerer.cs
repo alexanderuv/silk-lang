@@ -197,23 +197,21 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Lowers a call whose arguments are out of parameter order to one that passes them
     /// in parameter order while still evaluating them in source order; the parameters
-    /// they skip still take their defaults. An argument can
-    /// be evaluated where its parameter is passed only if every argument before it in
-    /// source order has run by then; the others are stored in locals first:
+    /// they skip still take their defaults. An argument can be evaluated where its
+    /// parameter is passed only if every argument before it in source order has run by
+    /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
     /// A literal has no effect to order, so it always stays in place.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
         var arguments = RewriteList(node.Arguments);
-        if (node.IsInParameterOrder)
+        if (node.IsInParameterOrder || node.ParameterForArgument is not { } parameterForArgument)
         {
             return arguments == node.Arguments
                 ? node
                 : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument);
         }
-
-        var parameterForArgument = node.ParameterForArgument!;
 
         // The arguments that stay in place run after every stored one, so they are the
         // longest run at the end of the source, ignoring literals, whose parameters are
@@ -270,9 +268,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             }
         }
 
-        // The arguments fill the leading parameters when the last one fills the parameter at its own position.
-        var fillsLeadingParameters = passedParameters[^1] == passedParameters.Count - 1;
-        var call = new BoundCallExpression(syntax, node.Function, passed, fillsLeadingParameters ? null : passedParameters);
+        var call = new BoundCallExpression(syntax, node.Function, passed, passedParameters);
         return declarations.Count == 0 ? call : new BoundBlockExpression(syntax, declarations, call);
     }
 

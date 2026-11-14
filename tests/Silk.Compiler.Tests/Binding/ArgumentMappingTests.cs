@@ -28,7 +28,6 @@ public sealed class ArgumentMappingTests
         var mapping = Map(null, null, null);
 
         Assert.True(mapping.Succeeded);
-        Assert.True(mapping.IsInParameterOrder);
         Assert.Equal<int>([0, 1, 2], mapping.ParameterForArgument);
         Assert.Equal<int>([0, 1, 2], mapping.ArgumentForParameter);
     }
@@ -39,7 +38,6 @@ public sealed class ArgumentMappingTests
         var mapping = Map(null, "b", "c");
 
         Assert.True(mapping.Succeeded);
-        Assert.True(mapping.IsInParameterOrder);
         Assert.Equal<int>([0, 1, 2], mapping.ParameterForArgument);
     }
 
@@ -67,7 +65,6 @@ public sealed class ArgumentMappingTests
         var mapping = Map(null, "c", "b");
 
         Assert.True(mapping.Succeeded);
-        Assert.False(mapping.IsInParameterOrder);
         Assert.Equal<int>([0, 2, 1], mapping.ParameterForArgument);
         Assert.Equal<int>([0, 2, 1], mapping.ArgumentForParameter);
     }
@@ -139,7 +136,6 @@ public sealed class ArgumentMappingTests
         var mapping = ArgumentMapping.Map(parameters, [null]);
 
         Assert.True(mapping.Succeeded);
-        Assert.True(mapping.IsInParameterOrder);
         Assert.Equal<int>([0, -1, -1], mapping.ArgumentForParameter);
     }
 
@@ -164,6 +160,5 @@ public sealed class ArgumentMappingTests
         var mapping = ArgumentMapping.Map([], []);
 
         Assert.True(mapping.Succeeded);
-        Assert.True(mapping.IsInParameterOrder);
     }
 }

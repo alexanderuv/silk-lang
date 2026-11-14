@@ -832,8 +832,7 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return new BoundErrorExpression(syntax);
 
-        return new BoundCallExpression(syntax, function, boundArguments,
-            mapping.IsInParameterOrder ? null : mapping.ParameterForArgument);
+        return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument);
     }
 
     /// <summary>
