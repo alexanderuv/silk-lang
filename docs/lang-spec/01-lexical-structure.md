@@ -154,7 +154,7 @@ Soft keywords have special meaning only in certain contexts:
 \                               // KeyPath prefix
 ```
 
-`?.`, `?:` and `?[`, and the `?` of a nullable type (`Int?`), are written without a space. A `?` set apart by whitespace is the ternary's ([rule 5.9.6](05-expressions.md#ternary-expression)).
+`?.`, `?:`, `?[` and `as?`, and the `?` of a nullable type (`Int?`), are written without a space. A `?` set apart by whitespace is the ternary's ([rule 5.9.6](05-expressions.md#ternary-expression)).
 
 ### Punctuation
 

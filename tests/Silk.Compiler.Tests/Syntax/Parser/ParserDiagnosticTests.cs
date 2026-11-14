@@ -74,6 +74,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got IfKeyword")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
+    // SILK1018 SpacedQuestion
+    [InlineData("func F(s: String ?): Int = 1", "SILK1018", "'?' must be written right after the type, without a space")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);

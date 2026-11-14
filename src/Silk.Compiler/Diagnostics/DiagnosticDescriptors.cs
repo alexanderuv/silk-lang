@@ -194,6 +194,16 @@ internal static class DiagnosticDescriptors
             title: "Expected ternary branch",
             messageFormat: "Expected an expression after '{0}' in a ternary",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// The <c>?</c> of a nullable type or of <c>as?</c> is set apart by whitespace.
+        /// Argument: what the <c>?</c> follows.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SpacedQuestion = new(
+            id: "SILK1018",
+            title: "'?' written with a space",
+            messageFormat: "'?' must be written right after {0}, without a space",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

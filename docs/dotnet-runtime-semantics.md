@@ -361,7 +361,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 
 ### 10.1 Evaluation Stack and Exception Regions
 
-- At every branch merge point, the evaluation stack must have the same depth and compatible types on every incoming path. `if` and `when` expressions merge their branch values there.
+- At every branch merge point, the evaluation stack must have the same depth and compatible types on every incoming path. `if`, ternary and `when` expressions merge their branch values there; a ternary emits exactly like an `if` expression.
 - `ret` requires a stack that holds only the return value, and a loop's exit and continue labels expect the depth the loop started at. A `return`, `break` or `continue` nested in an expression (`100 + if c { 1 } else { return -1 }`) therefore first pops the operands that enclosing expressions have pushed. The emitter tracks that depth while it emits operands.
 - Every branch target and every conditional fall-through must land on an instruction, even in code that never runs. A non-`Unit` method whose end is unreachable (it ends in an `if` whose branches all return, or in `do { } while true`) still ends with `ldnull; throw`, so nothing can fall off the end of the method.
 - **The stack must be empty when entering a `try` block**, and only `leave` (not `br` or `ret`) can exit a protected region. Silk's `try` is an expression, so its value must be stored in a local inside each block and loaded after the `leave` target (see [Appendix A](#try-expression)).

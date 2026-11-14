@@ -575,7 +575,12 @@ internal sealed partial class Parser
         var asKeyword = Advance(); // as
         Token? questionToken = null;
         if (Check(TokenKind.Question))
+        {
+            // 'as?' is one operator; a spaced '?' is still taken as its '?', reported once.
+            if (!IsAttachedToPrevious())
+                ReportError(DiagnosticDescriptors.Parser.SpacedQuestion, "'as'");
             questionToken = Advance(); // ?
+        }
 
         var type = ParseTypeSyntax();
         return new AsExpression(expression, asKeyword, questionToken, type);

@@ -374,7 +374,7 @@ let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
 
 > **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`, but a line may not start with `?`: as with other operators, an operator at the start of a line does not continue the previous line.
 
-> **Rule 5.9.6:** The `?` of a ternary stands alone. `?:`, `?.` and `?[` are written without a space and are the Elvis operator, safe call and safe index, so `a ? : b` is a ternary missing its first branch, not Elvis. A nullable type's `?` is written attached to the type (`Int?`), so a free-standing `?` after a type, as in `x as Int ? a : b`, starts a ternary.
+> **Rule 5.9.6:** The `?` of a ternary stands alone. `?:`, `?.` and `?[` are written without a space and are the Elvis operator, safe call and safe index, so `a ? : b` is a ternary missing its first branch, not Elvis. The `?` of a nullable type (`Int?`) and of `as?` is also written attached; writing it with a space is an error. So a free-standing `?` after the type of a cast, as in `x as Int ? a : b`, starts a ternary.
 
 ### When Expression
 

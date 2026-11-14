@@ -23,10 +23,13 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, dot, right);
         }
 
-        // Handle nullable types (T?). The '?' is written attached to the type, so a
-        // free-standing '?' after a type (`x as T ? a : b`) starts a ternary.
-        if (Check(TokenKind.Question) && IsAttachedToPrevious())
+        // Handle nullable types (T?). The '?' is written attached to the type. A
+        // declared type is never followed by a ternary, so a spaced '?' is still the
+        // nullable marker, reported once.
+        if (Check(TokenKind.Question))
         {
+            if (!IsAttachedToPrevious())
+                ReportError(DiagnosticDescriptors.Parser.SpacedQuestion, "the type");
             var questionToken = Advance();
             type = new NullableTypeSyntax(type, questionToken);
         }

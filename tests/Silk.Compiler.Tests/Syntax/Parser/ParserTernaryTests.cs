@@ -172,14 +172,52 @@ public sealed class ParserTernaryTests
         Assert.Null(cast.QuestionToken);
     }
 
-    [Fact]
-    public void SpacedQuestion_AfterADeclaredType_IsNotANullableMarker()
+    [Theory]
+    // A nullable type's '?' and the '?' of 'as?' are written attached.
+    [InlineData("func F() { let x: Int ? = 1 }", "'?' must be written right after the type, without a space", 22)]
+    [InlineData("func F(s: String ?): Int = 1", "'?' must be written right after the type, without a space", 17)]
+    [InlineData("func F() = s as ? String", "'?' must be written right after 'as', without a space", 16)]
+    public void SpacedQuestion_InATypeOrCast_IsReportedOnce(string source, string expectedMessage, int start)
     {
-        // A nullable type's '?' is attached: 'Int ?' is not 'Int?'.
-        var (_, diagnostics) = ParseUnit("func F() { let x: Int ? = 1 }");
+        var (_, diagnostics) = ParseUnit(source);
 
-        Assert.NotEmpty(diagnostics);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1018", diagnostic.Descriptor.Id);
+        Assert.Equal(expectedMessage, diagnostic.Message);
+        Assert.Equal(new TextSpan(start, 1), diagnostic.Span);
     }
+
+    [Fact]
+    public void SpacedQuestion_InADeclaredType_IsStillNullable()
+    {
+        var (unit, _) = ParseUnit("func F() { let x: Int ? = 1 }");
+
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        var statement = Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements);
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<PropertyDeclaration>(statement).Type);
+    }
+
+    [Theory]
+    // A spaced '? [' or '? .' is a ternary's '?', not a safe index or safe call.
+    [InlineData("c ? [x] : y")]
+    [InlineData("c ? .b : y")]
+    public void SpacedQuestion_BeforeBracketOrDot_StartsATernary(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var expression = parser.ParseExpression();
+
+        var nodes = Descendants(expression).ToList();
+        Assert.Contains(nodes, node => node is TernaryExpression { WhenTrue: ErrorExpression });
+        Assert.DoesNotContain(nodes, node => node is IndexExpression { QuestionToken: not null });
+        Assert.DoesNotContain(nodes, node => node is MemberAccessExpression { QuestionToken: not null });
+        var diagnostic = parser.Diagnostics.First();
+        Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
+        Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
+    }
+
+    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
+        => node.Children.SelectMany(Descendants).Prepend(node);
 
     [Fact]
     public void NullableType_NextToATernaryInitializer()
