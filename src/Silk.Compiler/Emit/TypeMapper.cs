@@ -4,27 +4,15 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Maps Silk types to .NET types and metadata signatures by reading the
+/// Encodes Silk types as metadata signatures by reading the
 /// primitive type model on <see cref="TypeSymbol"/>.
 /// </summary>
 /// <remarks>
 /// Error-typed symbols must never reach emission (binding errors stop the
-/// pipeline first), so every mapping throws for them.
+/// pipeline first), so every encoding throws for them.
 /// </remarks>
 public static class TypeMapper
 {
-    /// <summary>
-    /// Gets the .NET type corresponding to a Silk type.
-    /// </summary>
-    public static Type GetClrType(TypeSymbol type)
-        => type.ClrType ?? throw new ArgumentException($"Unknown type: {type.Name}", nameof(type));
-
-    /// <summary>
-    /// Gets the type name string used in metadata for a Silk type.
-    /// </summary>
-    public static string GetTypeName(TypeSymbol type)
-        => GetClrType(type).FullName!;
-
     /// <summary>
     /// Encodes <paramref name="type"/> as a signature type (a parameter, local or field type).
     /// </summary>
