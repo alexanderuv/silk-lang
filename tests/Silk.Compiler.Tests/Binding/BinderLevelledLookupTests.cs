@@ -301,7 +301,7 @@ public sealed class BinderLevelledLookupTests
     }
 
     [Fact]
-    public void ErroneousVariable_SharingTheName_ReportsOnlyItsOwnError()
+    public void ErroneousVariable_WithNoFunctionOfItsName_ReportsOnlyItsOwnError()
     {
         AssertSingleError("""
             func Main() {
@@ -312,7 +312,7 @@ public sealed class BinderLevelledLookupTests
     }
 
     [Fact]
-    public void ErroneousParameter_SharingTheName_ReportsOnlyItsOwnError()
+    public void ErroneousParameter_WithNoFunctionOfItsName_ReportsOnlyItsOwnError()
     {
         AssertSingleError("""
             func Show(x: Nope) {

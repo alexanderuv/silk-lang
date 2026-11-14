@@ -537,11 +537,13 @@ Print(1)         // the top-level Print(value: Int); prints "int: 1"
 Print("text")    // the built-in Print; prints "text"
 Print(2.5)       // the built-in Print: a Double does not convert to Int
 
-let Print = 3
-Print("hi")      // the built-in Print: an Int cannot be called, so the variable hides nothing
+func Main() {
+    let Print = 3
+    Print("hi")  // the built-in Print: an Int cannot be called, so the variable hides nothing
+}
 ```
 
-> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together. A local variable or parameter that shares the name is a candidate at its own level only when the call fits it, so one whose value cannot be called hides no function. A call of a name that only such a variable or parameter has is an error.
+> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together. A local variable or parameter that shares the name is a candidate at its own level only when the call fits it, so one whose value cannot be called hides no function. A call of a name that no function has, only a variable or parameter whose value cannot be called, is an error.
 
 ### Vararg Parameters
 
