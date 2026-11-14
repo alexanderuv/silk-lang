@@ -45,10 +45,17 @@ internal readonly struct ExpressionContext
     /// </summary>
     public bool IsConditionPosition { get; }
 
-    private ExpressionContext(int bracketDepth, bool isConditionPosition)
+    /// <summary>
+    /// True when parsing the first branch of a ternary, outside any brackets opened
+    /// within it, where a <c>:</c> may close that branch.
+    /// </summary>
+    public bool IsTernaryFirstBranch { get; }
+
+    private ExpressionContext(int bracketDepth, bool isConditionPosition, bool isTernaryFirstBranch = false)
     {
         BracketDepth = bracketDepth;
         IsConditionPosition = isConditionPosition;
+        IsTernaryFirstBranch = isTernaryFirstBranch;
     }
 
     /// <summary>
@@ -60,12 +67,18 @@ internal readonly struct ExpressionContext
     /// <summary>
     /// Returns a context with <see cref="IsConditionPosition"/> set to true.
     /// </summary>
-    public ExpressionContext AsCondition() => new(BracketDepth, isConditionPosition: true);
+    public ExpressionContext AsCondition() => new(BracketDepth, isConditionPosition: true, IsTernaryFirstBranch);
 
     /// <summary>
-    /// Returns a context with <see cref="BracketDepth"/> incremented by one.
+    /// Returns a context with <see cref="BracketDepth"/> incremented by one, outside
+    /// any ternary's first branch.
     /// </summary>
     public ExpressionContext EnteringBrackets() => new(BracketDepth + 1, IsConditionPosition);
+
+    /// <summary>
+    /// Returns a context with <see cref="IsTernaryFirstBranch"/> set to true.
+    /// </summary>
+    public ExpressionContext InTernaryFirstBranch() => new(BracketDepth, IsConditionPosition, isTernaryFirstBranch: true);
 
     /// <summary>
     /// Soft-terminator suppression rule: a newline does not terminate the

@@ -148,21 +148,32 @@ internal sealed partial class Parser
 
     /// <summary>
     /// True if the <c>?</c> at the current position, with what follows it, parses as a
-    /// complete ternary (<c>? whenTrue : whenFalse</c>) without errors. The parse is
-    /// undone either way. After a nullable type that text can never be valid: an
-    /// expression followed by a <c>:</c> that belongs to no enclosing construct.
+    /// complete ternary (<c>? whenTrue : whenFalse</c>) whose only errors are further
+    /// <see cref="DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary"/> hints, and,
+    /// inside an enclosing ternary's first branch, is followed by that ternary's
+    /// <c>:</c>. Otherwise the <c>?</c> is read as the nullable marker, so in
+    /// <c>c ? o as String? + "!" : "none"</c> the <c>:</c> stays the enclosing
+    /// ternary's. The parse is undone either way, and its result is remembered for
+    /// the position and context, so nested operands are not re-parsed exponentially.
     /// </summary>
     private bool QuestionStartsTernaryBranches(in ExpressionContext ctx)
     {
+        var key = (_position, ctx.BracketDepth, ctx.IsConditionPosition, ctx.IsTernaryFirstBranch);
+        if (_ternaryBranchSpeculations.TryGetValue(key, out var known))
+            return known;
+
         var position = _position;
         var diagnosticCount = _diagnostics.Count;
 
         var placeholder = new ErrorExpression(new TextSpan(Current.Span.Start, 0), "", []);
         ParseTernaryExpression(placeholder, ctx);
-        var parsed = _diagnostics.Count == diagnosticCount;
+        var parsed = _diagnostics.Skip(diagnosticCount)
+                .All(d => d.Descriptor == DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary)
+            && (!ctx.IsTernaryFirstBranch || Check(TokenKind.Colon));
 
         _position = position;
         _diagnostics.Truncate(diagnosticCount);
+        _ternaryBranchSpeculations[key] = parsed;
         return parsed;
     }
 

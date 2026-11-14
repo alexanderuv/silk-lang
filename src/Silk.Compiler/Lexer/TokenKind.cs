@@ -105,7 +105,7 @@ internal enum TokenKind
     Question,       // ?
     QuestionDot,    // ?.
     QuestionColon,  // ?:
-    QuestionOpenBracket, // ?[
+    QuestionOpenBracket, // ?[ (safe index)
     Dot,            // .
     Backslash,      // \
     Tilde,          // ~

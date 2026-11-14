@@ -363,7 +363,7 @@ internal sealed partial class Parser
     private TernaryExpression ParseTernaryExpression(Expression condition, in ExpressionContext ctx)
     {
         var questionToken = Advance(); // ?
-        var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
+        var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx.InTernaryFirstBranch());
 
         if (!Check(TokenKind.Colon))
         {

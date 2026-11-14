@@ -372,6 +372,35 @@ public sealed class ParserTernaryTests
     }
 
     [Theory]
+    // Each '?' of a chain or nesting of unparenthesized is/as conditions is reported
+    // once, with nothing else.
+    [InlineData("func F() = o is Int ? 1 : o is Int ? 2 : 3", 2)]
+    [InlineData("func F() = o is Int ? o is Int ? 1 : 2 : 3", 2)]
+    [InlineData("func F() = c ? x is Int ? 1 : 2 : 3", 1)]
+    public void TernaryChains_OnOperandTypes_ReportEachQuestionOnce(string source, int count)
+    {
+        var (_, diagnostics) = ParseUnit(source);
+
+        Assert.Equal(count, diagnostics.Count);
+        Assert.All(diagnostics, d => Assert.Equal("SILK1018", d.Descriptor.Id));
+    }
+
+    [Fact]
+    public void DeeplyNestedOperandTypes_ParseInLinearTime()
+    {
+        // Each 'x is Int?' sits in a ternary's first branch; without remembering
+        // speculative parses, every level would double the work.
+        const int depth = 200;
+        var source = "func F() = " + string.Concat(Enumerable.Repeat("c ? x is Int? : ", depth)) + "false";
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var (_, diagnostics) = ParseUnit(source);
+
+        Assert.Empty(diagnostics);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"Parsing took {stopwatch.Elapsed}.");
+    }
+
+    [Theory]
     // A nullable type operand followed by what may validly come next is not reported.
     [InlineData("func F() {\n    let y = x as Int?\n    G()\n    let z: Int = 1\n}")]
     [InlineData("func F() {\n    let y = x as Int?\n    let z: Int = 1\n}")]
@@ -380,6 +409,9 @@ public sealed class ParserTernaryTests
     [InlineData("func F() {\n    let y = x is Int?\n    try { G() } catch e: Exception { H() }\n}")]
     [InlineData("func F() {\n    let y = x as Int?\n    c ? a : b ? d : e\n}")]
     [InlineData("func F() {\n    let y = x as Int?\n    ? a : b\n}")]
+    [InlineData("func F() = G(c ? o as String? + \"!\" : \"none\")")]
+    [InlineData("func F() = c ? x as Int? - 1 : 0")]
+    [InlineData("func F() = c ? a ? b : x as Int? - 1 : 0")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
     [InlineData("func F() = x as Int?!!")]
