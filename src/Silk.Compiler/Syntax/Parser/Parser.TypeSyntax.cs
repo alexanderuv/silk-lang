@@ -125,6 +125,26 @@ internal sealed partial class Parser
         return new TypeArgumentList(lessThan, args, greaterThan);
     }
 
+    /// <summary>
+    /// Parses the type operand of <c>is</c> or <c>as</c>. A <c>?</c> attached to the
+    /// type makes it nullable (<c>x as Int?</c>), unless it is itself attached to a
+    /// following <c>:</c>, <c>.</c> or <c>[</c> and so spells <c>?:</c>, <c>?.</c> or
+    /// <c>?[</c>. A spaced <c>?</c> is left to start a ternary (<c>x as Int ? a : b</c>).
+    /// </summary>
+    private TypeSyntax ParseOperandType()
+    {
+        var type = ParseTypeSyntax();
+        if (Check(TokenKind.Question) && IsAttachedToPrevious()
+            && !IsQuestionAttachedTo(TokenKind.Colon)
+            && !IsQuestionAttachedTo(TokenKind.Dot)
+            && !IsQuestionAttachedTo(TokenKind.OpenBracket))
+        {
+            type = new NullableTypeSyntax(type, Advance());
+        }
+
+        return type;
+    }
+
     private TypeSyntax ParseTypeSyntax()
     {
         // Simple type parsing for now

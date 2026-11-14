@@ -566,7 +566,7 @@ internal sealed partial class Parser
             bangToken = Advance(); // !
 
         var isKeyword = Advance(); // is
-        var type = ParseTypeSyntax();
+        var type = ParseOperandType();
         return new IsExpression(expression, bangToken, isKeyword, type);
     }
 
@@ -582,7 +582,7 @@ internal sealed partial class Parser
             questionToken = Advance(); // ?
         }
 
-        var type = ParseTypeSyntax();
+        var type = ParseOperandType();
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 

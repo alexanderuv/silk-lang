@@ -262,6 +262,67 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
+    public void Cast_ToAnAttachedNullableType_IsNotATernary()
+    {
+        var cast = Assert.IsType<AsExpression>(Parse("x as Int?"));
+
+        Assert.IsType<NullableTypeSyntax>(cast.Type);
+    }
+
+    [Fact]
+    public void TypeCheck_AgainstAnAttachedNullableType_IsNotATernary()
+    {
+        var isExpression = Assert.IsType<IsExpression>(Parse("x is Int?"));
+
+        Assert.IsType<NullableTypeSyntax>(isExpression.Type);
+    }
+
+    [Fact]
+    public void Elvis_AfterANullableCast_AppliesToTheCast()
+    {
+        // x as Int? ?: y is (x as Int?) ?: y
+        var elvis = Assert.IsType<BinaryExpression>(Parse("x as Int? ?: y"));
+
+        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(elvis.Left).Type);
+    }
+
+    [Fact]
+    public void NullableCast_ThenATernaryQuestion_IsATernary()
+    {
+        // x as Int? ? a : b: the attached '?' is the type's, the spaced one the ternary's
+        var ternary = Assert.IsType<TernaryExpression>(Parse("x as Int? ? a : b"));
+
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(ternary.Condition).Type);
+    }
+
+    [Fact]
+    public void Cast_ToAnAttachedNullableType_FollowedByBranches_IsNotATernary()
+    {
+        // x as Int? a : b: the '?' belongs to the type, so 'a : b' is left over
+        var (unit, diagnostics) = ParseUnit("func F() = x as Int? a : b");
+
+        Assert.NotEmpty(diagnostics);
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        var body = Assert.IsType<ExpressionFunctionBody>(function.Body);
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(body.Expression).Type);
+    }
+
+    [Fact]
+    public void LineStartingWithQuestion_DoesNotContinueTheTernary()
+    {
+        // Under the line-continuation rule, a '?' at the start of a line ends the previous line.
+        var (unit, diagnostics) = ParseUnit("func F() {\n    let y = c\n    ? 10 : 20\n}");
+
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        var declaration = Assert.IsType<PropertyDeclaration>(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements[0]);
+        Assert.IsType<IdentifierExpression>(declaration.Initializer);
+        var diagnostic = diagnostics.First();
+        Assert.Equal("Unexpected token 'Question'", diagnostic.Message);
+        Assert.Equal(new TextSpan(29, 1), diagnostic.Span);
+    }
+
+    [Fact]
     public void Ternary_ContinuesAcrossLines_AfterTheQuestionAndBeforeTheColon()
     {
         var statements = ParseBody("let x = c ?\n    1\n    : 2");

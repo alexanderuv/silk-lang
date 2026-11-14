@@ -273,7 +273,7 @@ qualifiedType = simpleType { "." simpleType } ;
 
 simpleType = IDENTIFIER [ typeArguments ] ;
 
-nullableType = typeReference "?" ;
+nullableType = typeReference "?" ;   (* "?" attached to the type, with no space *)
 
 functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;
 
