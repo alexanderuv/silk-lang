@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
@@ -91,10 +92,13 @@ public sealed class Emitter
             flags: default,
             hashAlgorithm: AssemblyHashAlgorithm.None);
 
+        // The MVID is a placeholder until the image is serialized; it is then
+        // patched with an ID derived from the image's content.
+        var mvid = _metadata.ReserveGuid();
         var moduleHandle = _metadata.AddModule(
             generation: 0,
             _metadata.GetOrAddString(_moduleName + ".dll"),
-            _metadata.GetOrAddGuid(Guid.NewGuid()),
+            mvid.Handle,
             encId: default,
             encBaseId: default);
 
@@ -136,11 +140,13 @@ public sealed class Emitter
             metadataRootBuilder: new MetadataRootBuilder(_metadata),
             ilStream: _ilBuilder,
             entryPoint: entryPointHandle ?? default,
-            flags: CorFlags.ILOnly);
+            flags: CorFlags.ILOnly,
+            deterministicIdProvider: ContentIdFromHash);
 
-        // Write the PE to a blob
+        // Write the PE to a blob; the content ID also sets the PE header timestamp
         var peBlob = new BlobBuilder();
-        peBuilder.Serialize(peBlob);
+        var contentId = peBuilder.Serialize(peBlob);
+        new BlobWriter(mvid.Content).WriteGuid(contentId.Guid);
 
         // Write to file
         using var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write);
@@ -150,6 +156,19 @@ public sealed class Emitter
         WriteRuntimeConfig(outputPath);
 
         return _diagnostics;
+    }
+
+    /// <summary>
+    /// Derives the module version ID and PE timestamp from a SHA-256 hash of the image,
+    /// so the same input always produces the same bytes.
+    /// </summary>
+    private static BlobContentId ContentIdFromHash(IEnumerable<Blob> content)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var blob in content)
+            hash.AppendData(blob.GetBytes());
+
+        return BlobContentId.FromHash(hash.GetHashAndReset());
     }
 
     private void DefineAssemblyReferences()

@@ -25,32 +25,39 @@ internal static class ILReader
         .ToDictionary(op => op.Value);
 
     /// <summary>
-    /// Compiles <paramref name="source"/> (which must have no errors) and returns the
-    /// instructions of the method named <paramref name="methodName"/>.
+    /// Compiles <paramref name="source"/> (which must have no errors) as module
+    /// <paramref name="moduleName"/> and returns the bytes of the emitted assembly.
     /// </summary>
-    public static IReadOnlyList<string> Instructions(string source, string methodName = "Main")
+    public static byte[] CompileToBytes(string source, string moduleName = "il")
     {
         var outputPath = Path.Combine(Path.GetTempPath(), $"il_{Guid.NewGuid():N}.dll");
         try
         {
-            var diagnostics = new Compilation(SourceText.From(source), "il").Compile(outputPath);
+            var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(outputPath);
             Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-
-            using var stream = File.OpenRead(outputPath);
-            using var pe = new PEReader(stream);
-            var reader = pe.GetMetadataReader();
-
-            var method = reader.MethodDefinitions
-                .Select(reader.GetMethodDefinition)
-                .Single(m => reader.GetString(m.Name) == methodName);
-            var body = pe.GetMethodBody(method.RelativeVirtualAddress);
-            return Decode(reader, body.GetILBytes()!);
+            return File.ReadAllBytes(outputPath);
         }
         finally
         {
             File.Delete(outputPath);
             File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
         }
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> (which must have no errors) and returns the
+    /// instructions of the method named <paramref name="methodName"/>.
+    /// </summary>
+    public static IReadOnlyList<string> Instructions(string source, string methodName = "Main")
+    {
+        using var pe = new PEReader(new MemoryStream(CompileToBytes(source)));
+        var reader = pe.GetMetadataReader();
+
+        var method = reader.MethodDefinitions
+            .Select(reader.GetMethodDefinition)
+            .Single(m => reader.GetString(m.Name) == methodName);
+        var body = pe.GetMethodBody(method.RelativeVirtualAddress);
+        return Decode(reader, body.GetILBytes()!);
     }
 
     /// <summary>
