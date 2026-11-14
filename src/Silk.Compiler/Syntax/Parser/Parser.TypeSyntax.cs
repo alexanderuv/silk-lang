@@ -134,10 +134,7 @@ internal sealed partial class Parser
     private TypeSyntax ParseOperandType()
     {
         var type = ParseTypeSyntax();
-        if (Check(TokenKind.Question) && IsAttachedToPrevious()
-            && !IsQuestionAttachedTo(TokenKind.Colon)
-            && !IsQuestionAttachedTo(TokenKind.Dot)
-            && !IsQuestionAttachedTo(TokenKind.OpenBracket))
+        if (IsAttachedToPrevious() && IsQuestionNotAttachedToFollowing())
         {
             type = new NullableTypeSyntax(type, Advance());
         }

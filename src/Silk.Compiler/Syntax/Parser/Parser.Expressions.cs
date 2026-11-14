@@ -70,7 +70,7 @@ internal sealed partial class Parser
         // A ternary '?' cannot start a statement either, so one at the start of a
         // line is read as continuing the line and reported once (ParseTernaryExpression).
         if (CurrentIsSoftTerminator(ctx))
-            return IsTernaryQuestion() ? (int)Precedence.Ternary : 0;
+            return IsQuestionNotAttachedToFollowing() ? (int)Precedence.Ternary : 0;
 
         // Non-binary infix dispatch — checked before the binary-operator table
         // so that operator sequences sharing prefixes with binary operators
@@ -96,9 +96,9 @@ internal sealed partial class Parser
         // a free-standing '?' starts a ternary.
         if (kind == TokenKind.Question)
         {
-            if (IsQuestionAttachedTo(TokenKind.Dot) || IsQuestionAttachedTo(TokenKind.OpenBracket))
-                return (int)Precedence.Call;
-            return IsQuestionAttachedTo(TokenKind.Colon) ? (int)Precedence.Elvis : (int)Precedence.Ternary;
+            if (IsQuestionNotAttachedToFollowing())
+                return (int)Precedence.Ternary;
+            return IsQuestionAttachedTo(TokenKind.Colon) ? (int)Precedence.Elvis : (int)Precedence.Call;
         }
 
         // Member access (single dot, after the ranges above are checked via the matcher)
@@ -392,16 +392,6 @@ internal sealed partial class Parser
         var whenFalse = ParseTernaryBranch(colonToken, (int)Precedence.Ternary - 1, ctx);
         return new TernaryExpression(condition, questionToken, whenTrue, colonToken, whenFalse);
     }
-
-    /// <summary>
-    /// True if the current token is a free-standing <c>?</c>, which starts a ternary,
-    /// rather than the start of <c>?:</c>, <c>?.</c> or <c>?[</c>.
-    /// </summary>
-    private bool IsTernaryQuestion() =>
-        Check(TokenKind.Question)
-        && !IsQuestionAttachedTo(TokenKind.Colon)
-        && !IsQuestionAttachedTo(TokenKind.Dot)
-        && !IsQuestionAttachedTo(TokenKind.OpenBracket);
 
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {

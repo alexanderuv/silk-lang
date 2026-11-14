@@ -88,6 +88,17 @@ internal sealed partial class Parser
     private bool IsQuestionAttachedTo(TokenKind next) =>
         CheckSequence(TokenKind.Question, next) && Current.Span.End == Peek(1).Span.Start;
 
+    /// <summary>
+    /// True if the current token is a <c>?</c> that is not attached to a following
+    /// <c>:</c>, <c>.</c> or <c>[</c>, so it does not spell <c>?:</c>, <c>?.</c> or
+    /// <c>?[</c>. Only the token after the <c>?</c> is considered.
+    /// </summary>
+    private bool IsQuestionNotAttachedToFollowing() =>
+        Check(TokenKind.Question)
+        && !IsQuestionAttachedTo(TokenKind.Colon)
+        && !IsQuestionAttachedTo(TokenKind.Dot)
+        && !IsQuestionAttachedTo(TokenKind.OpenBracket);
+
     private bool Match(TokenKind kind)
     {
         if (Check(kind))
