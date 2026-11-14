@@ -523,6 +523,29 @@ internal static class DiagnosticDescriptors
             title: "Missing argument",
             messageFormat: "No argument for parameter '{0}' of '{1}'",
             severity: DiagnosticSeverity.Error);
+
+        // SILK2051-SILK2053 are taken by the default-argument diagnostics (#101).
+
+        /// <summary>Overload with the same parameter types as an earlier declaration.</summary>
+        public static readonly DiagnosticDescriptor DuplicateOverload = new(
+            id: "SILK2054",
+            title: "Duplicate overload",
+            messageFormat: "Function '{0}' is already declared; overloads must differ in parameter types",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>No overload accepts the arguments of a call.</summary>
+        public static readonly DiagnosticDescriptor NoMatchingOverload = new(
+            id: "SILK2055",
+            title: "No matching overload",
+            messageFormat: "No overload of '{0}' accepts these arguments",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Several overloads accept the arguments of a call.</summary>
+        public static readonly DiagnosticDescriptor AmbiguousCall = new(
+            id: "SILK2056",
+            title: "Ambiguous call",
+            messageFormat: "The call to '{0}' is ambiguous between {1} overloads",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
