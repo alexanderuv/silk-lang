@@ -201,11 +201,12 @@ internal sealed partial class Parser
         }
 
         // The value is optional. A newline ends a bare `return`, like any other
-        // statement, as do the tokens that close or separate the enclosing construct.
+        // statement, as do the tokens that close or separate the enclosing construct,
+        // including the ':' after a ternary's first branch (`c ? return : 1`).
         Expression? value = null;
         if (!IsAtEnd && !CurrentIsSoftTerminator(ctx) &&
             Current.Kind is not (TokenKind.CloseBrace or TokenKind.Semicolon
-                or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma
+                or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
                 or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
         {
             value = ParseExpressionCore((int)Precedence.None, ctx.ToTopLevel());

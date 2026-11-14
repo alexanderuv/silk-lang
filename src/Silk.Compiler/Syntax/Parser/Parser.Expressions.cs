@@ -157,7 +157,7 @@ internal sealed partial class Parser
         // Check for labeled statement first: identifier @ for/while/do
         if (kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At)
         {
-            return ParseLabeledStatement();
+            return ParseLabeledStatement(ctx);
         }
 
         // A token added here must also be added to CanStartExpression.
@@ -363,15 +363,19 @@ internal sealed partial class Parser
     private TernaryExpression ParseTernaryExpression(Expression condition, in ExpressionContext ctx)
     {
         var questionToken = Advance(); // ?
+        var firstBranchMissing = !CanStartExpression(Current.Kind);
         var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx.InTernaryFirstBranch());
 
         if (!Check(TokenKind.Colon))
         {
-            // Report the missing ':' alone. An expression on the same line where the
-            // ':' belongs is taken as the second branch, so it is not reported again.
-            var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
+            // Report the missing ':' alone, unless the first branch is already reported
+            // missing. An expression on the same line where the ':' belongs is taken as
+            // the second branch, so it is not reported again.
+            var message = firstBranchMissing
+                ? ((ErrorExpression)whenTrue).Message
+                : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
             var found = Current;
-            Expression second = CanStartExpression(found.Kind) && !IsAtStartOfLine()
+            Expression second = !firstBranchMissing && CanStartExpression(found.Kind) && !IsAtStartOfLine()
                 ? ParseExpressionCore((int)Precedence.Ternary - 1, ctx)
                 : new ErrorExpression(new TextSpan(found.Span.Start, 0), message, []);
             return new TernaryExpression(condition, questionToken, whenTrue, found, second);

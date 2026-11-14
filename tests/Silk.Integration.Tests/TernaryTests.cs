@@ -124,6 +124,22 @@ public sealed class TernaryTests
     }
 
     [Fact]
+    public async Task BareReturnBranch_LeavesAUnitFunction()
+    {
+        await AssertRunsAsync("""
+            func Show(c: Bool) {
+                let r: Int = c ? return : 1
+                Print(r)
+            }
+
+            func Main() {
+                Show(true)
+                Show(false)
+            }
+            """, "1\n");
+    }
+
+    [Fact]
     public async Task ReturningBranch_LeavesTheFunction()
     {
         await AssertRunsAsync("""

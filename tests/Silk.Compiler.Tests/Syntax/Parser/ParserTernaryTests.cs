@@ -154,6 +154,16 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
+    public void BareReturn_IsAFirstBranch()
+    {
+        var statement = Assert.IsType<PropertyDeclaration>(Assert.Single(ParseBody("let r: Int = c ? return : 1")));
+
+        var ternary = Assert.IsType<TernaryExpression>(statement.Initializer);
+        Assert.Null(Assert.IsType<ReturnExpression>(ternary.WhenTrue).Value);
+        Assert.IsType<LiteralExpression>(ternary.WhenFalse);
+    }
+
+    [Fact]
     public void QuestionDot_IsASafeCall()
     {
         var member = Assert.IsType<MemberAccessExpression>(Parse("a?.b"));
@@ -438,6 +448,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F() { x as Int? += 1 }")]
     [InlineData("func F() { while x is Int? { G() } }")]
     [InlineData("func F() { c ? do { G() } while o as String? + \"!\" == \"x\" : G() }")]
+    [InlineData("func F() { c ? l@ do { G() } while o as String? + \"!\" == \"x\" : G() }")]
     [InlineData("func F() = a ? b ? c ? x as Int? - 1 : 0 : 1 : 2")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
@@ -494,6 +505,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F(c: Bool) = c ? : 2")]
     [InlineData("func F(c: Bool) = c ? 1 :")]
     [InlineData("func F(c: Bool) = c ? 1 2")]
+    [InlineData("func F(c: Bool) = c ?")]
     public void Error_IsReportedOnce(string source)
     {
         var (_, diagnostics) = ParseUnit(source);

@@ -143,7 +143,7 @@ internal sealed partial class Parser
             or TokenKind.MutatingKeyword or TokenKind.VarargKeyword
             or TokenKind.LocalKeyword;
 
-    private Expression ParseLabeledStatement()
+    private Expression ParseLabeledStatement(in ExpressionContext ctx)
     {
         var label = Advance(); // identifier
         var atToken = Advance(); // @
@@ -152,7 +152,7 @@ internal sealed partial class Parser
         {
             TokenKind.ForKeyword => ParseForStatement(label, atToken),
             TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
-            TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken, ExpressionContext.Default),
+            TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken, ctx),
             _ => CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind)
         };
     }
