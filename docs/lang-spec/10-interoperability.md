@@ -199,7 +199,7 @@ Program.Greet("World", "Hi", "today");              // "Hi, World! (today)"
 
 C# writes the default into each of its calls, so a C# caller sees a changed literal default only when it is recompiled. Silk callers always evaluate the default at the time of the call (rule 4.16.3).
 
-> **Rule 10.5.1:** A parameter whose default is a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required.
+> **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required.
 
 ### Visibility Mapping
 

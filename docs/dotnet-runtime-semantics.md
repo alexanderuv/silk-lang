@@ -452,7 +452,7 @@ GIVEN:
 
 C# never calls `F$default`. Instead, `F` exposes its literal defaults (spec 10.5) in metadata, the way C# emits its own optional parameters:
 
-- A parameter with a literal default has the `[opt]` flag (`Optional | HasDefault`) and a Constant row holding the value as the parameter's CLR type. A literal default is a literal, a negated numeric literal, or a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` or `1.5f` for a `Double`. The binder exposes the value as `BoundExpression.ConstantValue`.
+- A parameter with a literal default has the `[opt]` flag (`Optional | HasDefault`) and a Constant row holding the value as the parameter's CLR type. A literal default is a literal, a negated numeric literal, or a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` or `1.5f` for a `Double`.
 - Any other default, such as an operator expression or a call, leaves the parameter without `[opt]` or a constant. C# callers must pass that argument.
 - `F$default`'s parameters are never optional.
 

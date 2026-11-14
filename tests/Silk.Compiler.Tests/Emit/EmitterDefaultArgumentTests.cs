@@ -148,7 +148,7 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
-    public void ConstantDefaults_AreOptional_WithTheirValue_ForEveryPrimitiveType()
+    public void LiteralDefaults_AreOptional_WithTheirValue_ForEveryPrimitiveType()
     {
         var parameters = Parameters("""
             func F(
@@ -177,7 +177,7 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
-    public void NonConstantDefaults_AndParametersWithoutDefaults_AreNotOptional()
+    public void NonLiteralDefaults_AndParametersWithoutDefaults_AreNotOptional()
     {
         var parameters = Parameters("""
             func G(): Int = 1

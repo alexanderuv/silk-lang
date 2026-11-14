@@ -118,7 +118,7 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
-    public void ConstantDefaults_AreOptionalWithTheirValue_AsCSharpSeesThem()
+    public void LiteralDefaults_AreOptionalWithTheirValue_AsCSharpSeesThem()
     {
         WithLoadedProgram("""
             func F(
@@ -147,7 +147,7 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
-    public void OmittedConstantDefaults_AreFilledInByTheCaller_FromMetadata()
+    public void OmittedLiteralDefaults_AreFilledInByTheCaller_FromMetadata()
     {
         WithLoadedProgram("""
             func Greet(name: String, greeting: String = "Hello", times: Int = 2): String = "$greeting, $name! x$times"
@@ -163,7 +163,7 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
-    public void NonConstantDefaults_AreRequiredInCSharp()
+    public void NonLiteralDefaults_AreRequiredInCSharp()
     {
         WithLoadedProgram("""
             func Two(): Int = 2
