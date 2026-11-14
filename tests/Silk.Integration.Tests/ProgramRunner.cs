@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Runtime.Loader;
 using Silk.Compiler;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
@@ -37,6 +38,26 @@ internal static class ProgramRunner
         finally
         {
             DeleteOutputs(outputPath);
+        }
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> as <see cref="CompileToBytes"/> does, loads the
+    /// assembly into a collectible load context, and passes its <c>Program</c> type to
+    /// <paramref name="inspect"/>, the way another .NET language sees it. The context is
+    /// unloaded afterwards.
+    /// </summary>
+    public static void WithLoadedProgram(string source, Action<Type> inspect)
+    {
+        var context = new AssemblyLoadContext("silk-program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(CompileToBytes(source)));
+            inspect(assembly.GetType("Program", throwOnError: true)!);
+        }
+        finally
+        {
+            context.Unload();
         }
     }
 

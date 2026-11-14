@@ -25,6 +25,9 @@ internal sealed class BoundLiteralExpression(
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
 
+    /// <inheritdoc/>
+    public override object? ConstantValue => Value;
+
     /// <summary>
     /// Gets whether this is an integer literal without a suffix (possibly negated),
     /// whose type adapts to the integer type expected by its context when the value

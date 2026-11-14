@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.Loader;
 using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
@@ -121,54 +120,60 @@ public sealed class DefaultArgumentTests
     [Fact]
     public void ConstantDefaults_AreOptionalWithTheirValue_AsCSharpSeesThem()
     {
-        var parameters = LoadMethod("""
+        WithLoadedProgram("""
             func F(
                 a: Int = -1, b: Long = 2L, c: Double = 0.5, d: Bool = true, e: Char = 'z', f: UInt8 = 255,
                 g: Float = 1.5f, h: String = "s", i: Int8 = -8, j: Int16 = -16, k: UInt16 = 16, l: UInt32 = 32,
-                m: UInt64 = 64, n: Double = 2
-            ): String = "$a $b $c $d $e $f $g $h $i $j $k $l $m $n"
+                m: UInt64 = 64, n: Double = 2, o: Double = -0.5, p: Long = 'a'
+            ): String = "$a $b $c $d $e $f $g $h $i $j $k $l $m $n $o $p"
 
             func Main() { }
-            """, "F").GetParameters();
-
-        Assert.Equal(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"], parameters.Select(static p => p.Name));
-        Assert.All(parameters, static parameter =>
+            """, program =>
         {
-            Assert.True(parameter.IsOptional);
-            Assert.True(parameter.HasDefaultValue);
+            var parameters = Method(program, "F").GetParameters();
+
+            Assert.Equal(
+                ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"],
+                parameters.Select(static parameter => parameter.Name));
+            Assert.All(parameters, static parameter =>
+            {
+                Assert.True(parameter.IsOptional);
+                Assert.True(parameter.HasDefaultValue);
+            });
+            Assert.Equal(
+                [-1, 2L, 0.5, true, 'z', (byte)255, 1.5f, "s", (sbyte)-8, (short)-16, (ushort)16, 32u, 64ul, 2.0, -0.5, 97L],
+                parameters.Select(static parameter => parameter.DefaultValue));
         });
-        Assert.Equal(
-            [-1, 2L, 0.5, true, 'z', (byte)255, 1.5f, "s", (sbyte)-8, (short)-16, (ushort)16, 32u, 64ul, 2.0],
-            parameters.Select(static parameter => parameter.DefaultValue));
     }
 
     [Fact]
     public void OmittedConstantDefaults_AreFilledInByTheCaller_FromMetadata()
     {
-        var greet = LoadMethod("""
+        WithLoadedProgram("""
             func Greet(name: String, greeting: String = "Hello", times: Int = 2): String = "$greeting, $name! x$times"
             func Main() { }
-            """, "Greet");
+            """, program =>
+        {
+            var greet = Method(program, "Greet");
 
-        // Type.Missing asks reflection to pass the parameter's metadata default, as C# does at compile time.
-        Assert.Equal("Hello, Alice! x2", greet.Invoke(null, ["Alice", Type.Missing, Type.Missing]));
-        Assert.Equal("Hi, Bob! x2", greet.Invoke(null, ["Bob", "Hi", Type.Missing]));
+            // Type.Missing asks reflection to pass the parameter's metadata default, as C# does at compile time.
+            Assert.Equal("Hello, Alice! x2", greet.Invoke(null, ["Alice", Type.Missing, Type.Missing]));
+            Assert.Equal("Hi, Bob! x2", greet.Invoke(null, ["Bob", "Hi", Type.Missing]));
+        });
     }
 
     [Fact]
     public void NonConstantDefaults_AreRequiredInCSharp()
     {
-        var parameters = LoadMethod("""
+        WithLoadedProgram("""
             func Two(): Int = 2
             func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}"): Int = a
             func Main() { }
-            """, "F").GetParameters();
-
-        Assert.All(parameters, static parameter =>
-        {
-            Assert.False(parameter.IsOptional);
-            Assert.False(parameter.HasDefaultValue);
-        });
+            """, program => Assert.All(Method(program, "F").GetParameters(), static parameter =>
+            {
+                Assert.False(parameter.IsOptional);
+                Assert.False(parameter.HasDefaultValue);
+            }));
     }
 
     [Fact]
@@ -186,16 +191,7 @@ public sealed class DefaultArgumentTests
         Assert.Equal((1, 45), source.GetLineAndColumn(diagnostic.Span.Start));
     }
 
-    /// <summary>
-    /// Compiles <paramref name="source"/>, loads the assembly into a collectible load
-    /// context, and returns the public static method <paramref name="name"/> of its
-    /// <c>Program</c> type.
-    /// </summary>
-    private static MethodInfo LoadMethod(string source, string name)
-    {
-        var context = new AssemblyLoadContext(name, isCollectible: true);
-        var assembly = context.LoadFromStream(new MemoryStream(CompileToBytes(source)));
-        return assembly.GetType("Program", throwOnError: true)!.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
+    private static MethodInfo Method(Type program, string name)
+        => program.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException($"No method '{name}'.");
-    }
 }

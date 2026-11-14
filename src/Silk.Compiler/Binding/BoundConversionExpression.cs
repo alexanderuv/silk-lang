@@ -1,3 +1,4 @@
+using System.Globalization;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -22,4 +23,14 @@ internal sealed class BoundConversionExpression(BoundExpression operand, TypeSym
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Every implicit conversion to a numeric type widens, so converting the operand's
+    /// constant gives exactly the value the conversion computes at run time.
+    /// </remarks>
+    public override object? ConstantValue
+        => Type is { IsNumeric: true, ClrType: { } clrType } && Operand.ConstantValue is { } constant
+            ? Convert.ChangeType(constant, clrType, CultureInfo.InvariantCulture)
+            : null;
 }
