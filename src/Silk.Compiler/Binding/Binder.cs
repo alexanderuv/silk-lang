@@ -14,24 +14,13 @@ namespace Silk.Compiler.Binding;
 public sealed partial class Binder
 {
     private readonly DiagnosticBag _diagnostics = new();
-    private readonly GlobalScope _globalScope;
-    private Scope _scope;
+    private readonly GlobalScope _globalScope = new();
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = new();
     private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     private readonly HashSet<FunctionSymbol> _functionsBeingBound = new();
-    private FunctionSymbol? _currentFunction;
-
-    // The loops enclosing the code being bound, innermost last.
-    private List<LoopTarget> _loops = new();
-
-    public Binder()
-    {
-        _globalScope = new GlobalScope();
-        _scope = _globalScope;
-    }
 
     /// <summary>
     /// Binds a compilation unit to produce a bound program.
@@ -218,40 +207,29 @@ public sealed partial class Binder
 
     private BoundFunction BindFunctionBody(FunctionSymbol symbol, FunctionDeclaration declaration)
     {
-        // Bodies can be bound on demand from inside another body (to infer a return
-        // type), so save and restore the enclosing function's state.
-        var functionScope = new FunctionScope(_globalScope);
-        var previousScope = _scope;
-        var previousFunction = _currentFunction;
-        var previousLoops = _loops;
-        _scope = functionScope;
-        _currentFunction = symbol;
-        _loops = new List<LoopTarget>();
-        _functionsBeingBound.Add(symbol);
-
         // Add parameters to scope (duplicates were reported in BindParameters)
+        var functionScope = new FunctionScope(_globalScope);
         foreach (var param in symbol.Parameters)
         {
             functionScope.TryDeclare(param);
         }
 
-        // Bind the body
-        var boundBody = BindFunctionBodyStatements(symbol, declaration);
-
+        // A body can be bound on demand from inside another body (to infer a return
+        // type), so it starts from a context of its own, not the caller's.
+        _functionsBeingBound.Add(symbol);
+        var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, functionScope));
         _functionsBeingBound.Remove(symbol);
-        _scope = previousScope;
-        _currentFunction = previousFunction;
-        _loops = previousLoops;
 
         return new BoundFunction(symbol, symbol.Parameters.ToList(), boundBody);
     }
 
-    private BoundBlockStatement BindFunctionBodyStatements(FunctionSymbol symbol, FunctionDeclaration declaration)
+    private BoundBlockStatement BindFunctionBodyStatements(FunctionDeclaration declaration, BindingContext context)
     {
+        var symbol = context.Function;
         BoundBlockStatement body;
         if (declaration.Body is ExpressionFunctionBody exprBody)
         {
-            var expression = BindExpression(exprBody.Expression);
+            var expression = BindExpression(exprBody.Expression, context);
 
             if (symbol.IsReturnTypeInferred)
                 symbol.SetInferredReturnType(expression.Type);
@@ -270,7 +248,7 @@ public sealed partial class Binder
             // The body's top-level block shares the function scope with the parameters,
             // so a local cannot shadow a parameter.
             body = declaration.Body is BlockFunctionBody blockBody
-                ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block))
+                ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block, context))
                 : new BoundBlockStatement(null, Array.Empty<BoundStatement>());
         }
 
@@ -287,33 +265,16 @@ public sealed partial class Binder
     /// Binds a nested block (a branch or loop body) in a new scope, so its locals
     /// are not visible after it and may shadow outer ones (rules 6.24–6.26).
     /// </summary>
-    private BoundBlockStatement BindBlock(Block block)
-        => new(block, InNewScope(() => BindStatements(block)));
+    private BoundBlockStatement BindBlock(Block block, BindingContext context)
+        => new(block, BindStatements(block, context.WithBlockScope()));
 
     /// <summary>
-    /// Binds the statements of <paramref name="block"/> in the current scope.
+    /// Binds the statements of <paramref name="block"/> in the scope of <paramref name="context"/>.
     /// </summary>
-    private List<BoundStatement> BindStatements(Block block)
-        => block.Statements.Select(BindStatement).ToList();
+    private List<BoundStatement> BindStatements(Block block, BindingContext context)
+        => block.Statements.Select(statement => BindStatement(statement, context)).ToList();
 
-    /// <summary>
-    /// Runs <paramref name="bind"/> with a new block scope nested in the current one.
-    /// </summary>
-    private T InNewScope<T>(Func<T> bind)
-    {
-        var previous = _scope;
-        _scope = new BlockScope(previous);
-        try
-        {
-            return bind();
-        }
-        finally
-        {
-            _scope = previous;
-        }
-    }
-
-    private BoundStatement BindStatement(SyntaxNode syntax)
+    private BoundStatement BindStatement(SyntaxNode syntax, BindingContext context)
     {
         // A labeled loop is parsed as an expression statement.
         if (syntax is ExpressionStatement { Expression: WhileStatement or DoWhileStatement or ForStatement } wrapper)
@@ -322,26 +283,26 @@ public sealed partial class Binder
         switch (syntax)
         {
             case ExpressionStatement { Expression: AssignmentExpression assignment }:
-                return BindAssignmentStatement(assignment);
+                return BindAssignmentStatement(assignment, context);
             case ExpressionStatement exprStmt:
-                return BindExpressionStatement(exprStmt);
+                return BindExpressionStatement(exprStmt, context);
             case PropertyDeclaration propDecl:
-                return BindVariableDeclaration(propDecl);
+                return BindVariableDeclaration(propDecl, context);
             case WhileStatement whileStatement:
-                return BindWhileStatement(whileStatement);
+                return BindWhileStatement(whileStatement, context);
             case DoWhileStatement doWhileStatement:
-                return BindDoWhileStatement(doWhileStatement);
+                return BindDoWhileStatement(doWhileStatement, context);
             case ForStatement forStatement:
-                return BindForStatement(forStatement);
+                return BindForStatement(forStatement, context);
             default:
                 ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
                 return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
     }
 
-    private BoundExpression BindReturnExpression(ReturnExpression syntax)
+    private BoundExpression BindReturnExpression(ReturnExpression syntax, BindingContext context)
     {
-        var function = _currentFunction!;
+        var function = context.Function;
 
         // Returning to a label only means something once there are lambdas.
         if (syntax.Label != null)
@@ -368,11 +329,11 @@ public sealed partial class Binder
             return new BoundReturnExpression(syntax, null);
         }
 
-        var value = BindConversion(BindExpression(syntax.Value), function.ReturnType);
+        var value = BindConversion(BindExpression(syntax.Value, context), function.ReturnType);
         return new BoundReturnExpression(syntax, value);
     }
 
-    private BoundVariableDeclaration BindVariableDeclaration(PropertyDeclaration syntax)
+    private BoundVariableDeclaration BindVariableDeclaration(PropertyDeclaration syntax, BindingContext context)
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
@@ -384,7 +345,7 @@ public sealed partial class Binder
 
         if (syntax.Initializer != null)
         {
-            boundInitializer = BindExpression(syntax.Initializer);
+            boundInitializer = BindExpression(syntax.Initializer, context);
 
             if (declaredType != null)
             {
@@ -408,7 +369,7 @@ public sealed partial class Binder
 
         var variable = new VariableSymbol(name, type, isMutable, hasInitializer: syntax.Initializer != null);
 
-        if (!_scope.TryDeclare(variable))
+        if (!context.Scope.TryDeclare(variable))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, syntax.Name.Span, name);
         }
@@ -416,36 +377,36 @@ public sealed partial class Binder
         return new BoundVariableDeclaration(syntax, variable, boundInitializer);
     }
 
-    private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax)
-        => new(syntax, BindStatementExpression(syntax.Expression));
+    private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
+        => new(syntax, BindStatementExpression(syntax.Expression, context));
 
     /// <summary>
     /// Binds an expression whose value is discarded. <c>if</c> and <c>when</c> are then
     /// statements: their branches need no value and need not unify.
     /// </summary>
-    private BoundExpression BindStatementExpression(Expression syntax) => syntax switch
+    private BoundExpression BindStatementExpression(Expression syntax, BindingContext context) => syntax switch
     {
-        IfExpression ifExpression => BindIfStatement(ifExpression),
-        WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: false),
-        _ => BindExpression(syntax),
+        IfExpression ifExpression => BindIfStatement(ifExpression, context),
+        WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: false, context),
+        _ => BindExpression(syntax, context),
     };
 
-    private BoundExpression BindExpression(Expression syntax)
+    private BoundExpression BindExpression(Expression syntax, BindingContext context)
     {
         return syntax switch
         {
             LiteralExpression literal => BindLiteralExpression(literal),
-            InterpolatedStringExpression template => BindStringTemplate(template),
-            IdentifierExpression identifier => BindIdentifierExpression(identifier),
-            CallExpression call => BindCallExpression(call),
-            ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression),
-            UnaryExpression unary => BindUnaryExpression(unary),
-            BinaryExpression binary => BindBinaryExpression(binary),
-            ReturnExpression returnExpression => BindReturnExpression(returnExpression),
-            IfExpression ifExpression => BindIfExpression(ifExpression),
-            WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: true),
-            BreakExpression breakExpression => BindBreakExpression(breakExpression),
-            ContinueExpression continueExpression => BindContinueExpression(continueExpression),
+            InterpolatedStringExpression template => BindStringTemplate(template, context),
+            IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
+            CallExpression call => BindCallExpression(call, context),
+            ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression, context),
+            UnaryExpression unary => BindUnaryExpression(unary, context),
+            BinaryExpression binary => BindBinaryExpression(binary, context),
+            ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
+            IfExpression ifExpression => BindIfExpression(ifExpression, context),
+            WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: true, context),
+            BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
+            ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
             RangeExpression range => BindRangeValue(range),
             _ => BindUnsupportedExpression(syntax)
         };
@@ -501,12 +462,12 @@ public sealed partial class Binder
         }
     }
 
-    private BoundExpression BindUnaryExpression(UnaryExpression syntax)
+    private BoundExpression BindUnaryExpression(UnaryExpression syntax, BindingContext context)
     {
         if (syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement
             or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement)
         {
-            return BindIncrementExpression(syntax);
+            return BindIncrementExpression(syntax, context);
         }
 
         if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus or UnaryOperatorKind.Not))
@@ -525,7 +486,7 @@ public sealed partial class Binder
                 : new BoundLiteralExpression(syntax, long.MinValue, TypeSymbol.Long);
         }
 
-        var operand = BindExpression(syntax.Operand);
+        var operand = BindExpression(syntax.Operand, context);
         if (operand.Type == TypeSymbol.Error || !CheckHasValue(operand))
             return new BoundErrorExpression(syntax);
 
@@ -559,10 +520,10 @@ public sealed partial class Binder
         return new BoundUnaryExpression(syntax, op, promoted);
     }
 
-    private BoundExpression BindBinaryExpression(BinaryExpression syntax)
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
     {
-        var left = BindExpression(syntax.Left);
-        var right = BindExpression(syntax.Right);
+        var left = BindExpression(syntax.Left, context);
+        var right = BindExpression(syntax.Right, context);
         var kind = syntax.Operator.Kind;
         return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
     }
@@ -622,10 +583,10 @@ public sealed partial class Binder
         return OperatorTable.LookupBinary(kind, operandType, operandType) != null;
     }
 
-    private BoundStatement BindAssignmentStatement(AssignmentExpression syntax)
+    private BoundStatement BindAssignmentStatement(AssignmentExpression syntax, BindingContext context)
     {
-        var variable = BindAssignmentTarget(syntax.Target, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
-        var value = BindExpression(syntax.Value);
+        var variable = BindAssignmentTarget(syntax.Target, context, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
+        var value = BindExpression(syntax.Value, context);
 
         if (syntax.Kind != AssignmentOperatorKind.Assign && variable != null)
         {
@@ -665,7 +626,7 @@ public sealed partial class Binder
     /// a <c>let</c> declared without an initializer; flow analysis checks that such a
     /// <c>let</c> is assigned only once. Returns <see langword="null"/> after reporting otherwise.
     /// </summary>
-    private VariableSymbol? BindAssignmentTarget(Expression target, bool allowDeferredLet = false)
+    private VariableSymbol? BindAssignmentTarget(Expression target, BindingContext context, bool allowDeferredLet = false)
     {
         if (target is not IdentifierExpression identifier)
         {
@@ -673,7 +634,7 @@ public sealed partial class Binder
             return null;
         }
 
-        switch (_scope.TryLookup(identifier.Name, out var symbol) ? symbol : null)
+        switch (context.Scope.TryLookup(identifier.Name, out var symbol) ? symbol : null)
         {
             case VariableSymbol { IsMutable: true } variable:
                 return variable;
@@ -697,9 +658,9 @@ public sealed partial class Binder
         }
     }
 
-    private BoundExpression BindIncrementExpression(UnaryExpression syntax)
+    private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context)
     {
-        var variable = BindAssignmentTarget(syntax.Operand);
+        var variable = BindAssignmentTarget(syntax.Operand, context);
         if (variable == null || variable.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
@@ -714,7 +675,7 @@ public sealed partial class Binder
         return new BoundIncrementExpression(syntax, variable, op);
     }
 
-    private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax)
+    private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax, BindingContext context)
     {
         var parts = new List<BoundExpression>();
         var hasErrors = false;
@@ -728,7 +689,7 @@ public sealed partial class Binder
                     break;
 
                 case InterpolatedStringInterpolation interpolation:
-                    var value = BindExpression(interpolation.Expression);
+                    var value = BindExpression(interpolation.Expression, context);
                     hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
                     parts.Add(value);
                     break;
@@ -740,11 +701,11 @@ public sealed partial class Binder
             : new BoundStringTemplateExpression(syntax, parts);
     }
 
-    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax)
+    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
     {
         var name = syntax.Name;
 
-        if (_scope.TryLookup(name, out var symbol))
+        if (context.Scope.TryLookup(name, out var symbol))
         {
             if (symbol is VariableSymbol variable)
             {
@@ -760,7 +721,7 @@ public sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundExpression BindCallExpression(CallExpression syntax)
+    private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
         // Only calls to top-level functions by name are supported so far.
         if (syntax.Callee is not IdentifierExpression identifier)
@@ -778,7 +739,7 @@ public sealed partial class Binder
         var functionName = identifier.Name;
 
         // Look up the function
-        if (!_scope.TryLookup(functionName, out var symbol) || symbol is not FunctionSymbol function)
+        if (!context.Scope.TryLookup(functionName, out var symbol) || symbol is not FunctionSymbol function)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
             return new BoundErrorExpression(syntax);
@@ -801,7 +762,7 @@ public sealed partial class Binder
         var boundArguments = new List<BoundExpression>();
         foreach (var arg in syntax.Arguments)
         {
-            var boundArg = BindExpression(arg.Expression);
+            var boundArg = BindExpression(arg.Expression, context);
             boundArguments.Add(boundArg);
         }
 

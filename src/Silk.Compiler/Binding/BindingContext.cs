@@ -1,0 +1,35 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Symbols;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// What the binder knows at one position in a function body: the scope names resolve
+/// in, the function being bound and the loops around the position. Entering a block
+/// or a loop makes a new context from the enclosing one; nothing is restored on leaving.
+/// </summary>
+/// <param name="Scope">The innermost scope at this position, where names are looked up and locals declared.</param>
+/// <param name="Function">The function whose body is being bound, the target of <c>return</c>.</param>
+/// <param name="Loops">The loops enclosing this position in the function, innermost first.</param>
+internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
+{
+    /// <summary>
+    /// Creates the context at the start of <paramref name="function"/>'s body: its
+    /// <paramref name="scope"/>, where its parameters are declared, and no enclosing loop.
+    /// </summary>
+    /// <param name="function">The function whose body is bound.</param>
+    /// <param name="scope">The function scope, holding the parameters.</param>
+    public static BindingContext ForFunction(FunctionSymbol function, FunctionScope scope)
+        => new(scope, function, ImmutableStack<LoopTarget>.Empty);
+
+    /// <summary>
+    /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.
+    /// </summary>
+    public BindingContext WithBlockScope() => this with { Scope = new BlockScope(Scope) };
+
+    /// <summary>
+    /// Creates the context of a loop body, with <paramref name="loop"/> as the innermost loop.
+    /// </summary>
+    /// <param name="loop">The jump target of the loop being entered.</param>
+    public BindingContext InLoop(LoopTarget loop) => this with { Loops = Loops.Push(loop) };
+}

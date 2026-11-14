@@ -273,4 +273,53 @@ public class BinderJumpTests
             """);
         Assert.NotNull(program);
     }
+
+    [Fact]
+    public void CallBindingCalleeOnDemand_KeepsTheCallersLoopsAndScope()
+    {
+        // B is bound on demand, from inside A's loop, to infer its return type.
+        var program = AssertNoDiagnostics("""
+            func A() {
+                let before = 1
+                outer@ while true {
+                    let inside = 2
+                    let b = B()
+                    Print(before + inside + b)
+                    if b > 0 { continue }
+                    break@outer
+                }
+            }
+            func B() = 3
+            func Main() { }
+            """);
+        var a = program.Functions.Single(f => f.Symbol.Name == "A");
+        var loop = Assert.IsType<BoundWhileStatement>(a.Body.Statements[1]);
+        var statements = loop.Body.Statements;
+
+        var print = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statements[2]).Expression);
+        Assert.Equal(TypeSymbol.Int, print.Arguments[0].Type);
+
+        var @if = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(statements[3]).Expression);
+        var then = Assert.IsType<BoundBlockExpression>(@if.Then);
+        var @continue = Assert.IsType<BoundContinueExpression>(Assert.IsType<BoundExpressionStatement>(then.Statements[0]).Expression);
+        Assert.Same(loop.Target, @continue.Target);
+
+        var @break = Assert.IsType<BoundBreakExpression>(Assert.IsType<BoundExpressionStatement>(statements[4]).Expression);
+        Assert.Same(loop.Target, @break.Target);
+    }
+
+    [Fact]
+    public void JumpInCalleeBoundOnDemand_DoesNotTargetTheCallersLoop()
+    {
+        var d = AssertSingleError("""
+            func A() {
+                while true {
+                    Print(B())
+                }
+            }
+            func B() = when { true -> 1; else -> break }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.JumpOutsideLoop, 6, 38);
+        Assert.Equal("'break' can only be used inside a loop", d.Message);
+    }
 }
