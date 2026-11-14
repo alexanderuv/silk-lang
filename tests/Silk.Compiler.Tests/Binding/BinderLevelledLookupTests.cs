@@ -233,4 +233,26 @@ public sealed class BinderLevelledLookupTests
 
         Assert.Equal("'Print' is a parameter of type 'Int' and cannot be called", diagnostic.Message);
     }
+
+    [Fact]
+    public void ErroneousVariable_SharingTheName_ReportsOnlyItsOwnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x = nope
+                x(1)
+            }
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 13);
+    }
+
+    [Fact]
+    public void ErroneousParameter_SharingTheName_ReportsOnlyItsOwnError()
+    {
+        AssertSingleError("""
+            func Show(x: Nope) {
+                x(1)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UndefinedType, 1, 14);
+    }
 }

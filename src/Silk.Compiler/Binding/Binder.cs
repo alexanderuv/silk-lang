@@ -787,14 +787,17 @@ internal sealed partial class Binder
         var levels = LookupFunctionLevels(context.Scope, functionName);
         if (levels.IsEmpty)
         {
-            // A variable or parameter of the name hides every function of it.
+            // A variable or parameter of the name hides every function of it. One whose
+            // type failed to bind has already been reported.
             switch (context.Scope.TryLookup(functionName, out var hiding) ? hiding : null)
             {
-                case VariableSymbol variable:
+                case VariableSymbol variable when variable.Type != TypeSymbol.Error:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "variable", variable.Type.Name);
                     break;
-                case ParameterSymbol parameter:
+                case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "parameter", parameter.Type.Name);
+                    break;
+                case VariableSymbol or ParameterSymbol:
                     break;
                 default:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
