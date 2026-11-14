@@ -67,10 +67,8 @@ internal sealed partial class Parser
         //   a      becomes two statements ('a', then '+b').
         //   + b
         // Suppressed inside '(' / '[' so multi-line argument lists work.
-        // A ternary '?' cannot start a statement either, so one at the start of a
-        // line is read as continuing the line and reported once (ParseTernaryExpression).
         if (CurrentIsSoftTerminator(ctx))
-            return IsQuestionNotAttachedToFollowing() ? (int)Precedence.Ternary : 0;
+            return 0;
 
         // Non-binary infix dispatch — checked before the binary-operator table
         // so that operator sequences sharing prefixes with binary operators
@@ -92,14 +90,10 @@ internal sealed partial class Parser
         if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword)) return (int)Precedence.TypeCheck;  // !is
         if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword)) return (int)Precedence.Containment; // !in
 
-        // '?' attached to '.', '[' or ':' is a safe call, a safe index or Elvis;
-        // a free-standing '?' starts a ternary.
+        // The lexer forms '?.', '?:' and '?[' as single tokens, so a lone '?' always
+        // starts a ternary.
         if (kind == TokenKind.Question)
-        {
-            if (IsQuestionNotAttachedToFollowing())
-                return (int)Precedence.Ternary;
-            return IsQuestionAttachedTo(TokenKind.Colon) ? (int)Precedence.Elvis : (int)Precedence.Call;
-        }
+            return (int)Precedence.Ternary;
 
         // Member access (single dot, after the ranges above are checked via the matcher)
         // Handled below after the matcher so range operators (which start with `.`) match first.
@@ -114,7 +108,8 @@ internal sealed partial class Parser
         // Handling it here would make `if a { b }` parse incorrectly.
         return kind switch
         {
-            TokenKind.Dot or TokenKind.OpenParen or TokenKind.OpenBracket => (int)Precedence.Call,
+            TokenKind.Dot or TokenKind.QuestionDot or TokenKind.OpenParen
+                or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => (int)Precedence.Call,
             TokenKind.IsKeyword => (int)Precedence.TypeCheck,
             TokenKind.AsKeyword => (int)Precedence.TypeCast,
             TokenKind.InKeyword => (int)Precedence.Containment,
@@ -317,17 +312,8 @@ internal sealed partial class Parser
         if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
             return ParseInExpression(left, negated: true, ctx);
 
-        // Safe member access / index, Elvis, or a ternary
         if (kind == TokenKind.Question)
-        {
-            if (IsQuestionAttachedTo(TokenKind.Dot))
-                return ParseSafeMemberAccess(left, ctx);
-            if (IsQuestionAttachedTo(TokenKind.OpenBracket))
-                return ParseSafeIndexExpression(left, ctx);
-            if (IsQuestionAttachedTo(TokenKind.Colon))
-                return ParseBinaryExpression(left, BinaryOperatorTable.ByKind[BinaryOperatorKind.Elvis], ctx);
             return ParseTernaryExpression(left, ctx);
-        }
 
         // Range operators (build RangeExpression, not BinaryExpression)
         if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
@@ -339,12 +325,12 @@ internal sealed partial class Parser
         // table-driven binary operators.
         return kind switch
         {
-            TokenKind.Dot => ParseMemberAccess(left, ctx),
+            TokenKind.Dot or TokenKind.QuestionDot => ParseMemberAccess(left, ctx),
             TokenKind.IsKeyword => ParseIsExpression(left, negated: false),
             TokenKind.AsKeyword => ParseAsExpression(left),
             TokenKind.InKeyword => ParseInExpression(left, negated: false, ctx),
             TokenKind.OpenParen => ParseCallExpression(left, ctx),
-            TokenKind.OpenBracket => ParseIndexExpression(left, ctx),
+            TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => ParseIndexExpression(left, ctx),
             _ when BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info)
                 => ParseBinaryExpression(left, info, ctx),
             _ => left,
@@ -374,9 +360,6 @@ internal sealed partial class Parser
     /// </summary>
     private TernaryExpression ParseTernaryExpression(Expression condition, in ExpressionContext ctx)
     {
-        if (CurrentIsSoftTerminator(ctx))
-            ReportError(DiagnosticDescriptors.Parser.TernaryQuestionStartsLine);
-
         var questionToken = Advance(); // ?
         var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
 
@@ -434,29 +417,11 @@ internal sealed partial class Parser
 
     private Expression ParseMemberAccess(Expression target, in ExpressionContext ctx)
     {
-        var dotToken = Advance(); // .
+        var operatorToken = Advance(); // . or ?.
         var memberName = ExpectName(DiagnosticDescriptors.Parser.ExpectedName, "member");
-        var result = new MemberAccessExpression(target, dotToken, null, memberName);
+        var result = new MemberAccessExpression(target, operatorToken, memberName);
 
-        // Check for trailing lambda: obj.method { ... }
-        // Suppressed in top-level condition position (if/while/for/when), but lifted
-        // inside brackets where the enclosing '(' already disambiguates the body.
-        if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
-        {
-            return ParseTrailingLambdaCall(result);
-        }
-
-        return result;
-    }
-
-    private Expression ParseSafeMemberAccess(Expression target, in ExpressionContext ctx)
-    {
-        var questionToken = Advance(); // ?
-        var dotToken = Advance(); // .
-        var memberName = ExpectName(DiagnosticDescriptors.Parser.ExpectedName, "member");
-        var result = new MemberAccessExpression(target, dotToken, questionToken, memberName);
-
-        // Check for trailing lambda: obj?.method { ... }
+        // Check for trailing lambda: obj.method { ... } or obj?.method { ... }
         // Suppressed in top-level condition position (if/while/for/when), but lifted
         // inside brackets where the enclosing '(' already disambiguates the body.
         if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
@@ -505,21 +470,11 @@ internal sealed partial class Parser
 
     private Expression ParseIndexExpression(Expression target, in ExpressionContext ctx)
     {
-        var openBracket = Advance(); // [
+        var openBracket = Advance(); // [ or ?[
         var inner = ctx.EnteringBrackets();
         var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
         var closeBracket = Expect(TokenKind.CloseBracket);
-        return new IndexExpression(target, null, openBracket, arguments, closeBracket);
-    }
-
-    private Expression ParseSafeIndexExpression(Expression target, in ExpressionContext ctx)
-    {
-        var questionToken = Advance(); // ?
-        var openBracket = Advance(); // [
-        var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
-        var closeBracket = Expect(TokenKind.CloseBracket);
-        return new IndexExpression(target, questionToken, openBracket, arguments, closeBracket);
+        return new IndexExpression(target, openBracket, arguments, closeBracket);
     }
 
     private SeparatedList<Argument> ParseArgumentList(TokenKind endToken, in ExpressionContext ctx)
@@ -571,7 +526,7 @@ internal sealed partial class Parser
             bangToken = Advance(); // !
 
         var isKeyword = Advance(); // is
-        var type = ParseOperandType();
+        var type = ParseOperandType(negated ? "!is" : "is");
         return new IsExpression(expression, bangToken, isKeyword, type);
     }
 
@@ -580,14 +535,9 @@ internal sealed partial class Parser
         var asKeyword = Advance(); // as
         Token? questionToken = null;
         if (Check(TokenKind.Question))
-        {
-            // 'as?' is one operator; a spaced '?' is still taken as its '?', reported once.
-            if (!IsAttachedToPrevious())
-                ReportError(DiagnosticDescriptors.Parser.SpacedQuestion, "'as'");
             questionToken = Advance(); // ?
-        }
 
-        var type = ParseOperandType();
+        var type = ParseOperandType(questionToken is null ? "as" : "as?");
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 

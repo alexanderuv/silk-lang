@@ -108,6 +108,22 @@ public sealed class TernaryTests
     }
 
     [Fact]
+    public async Task Spacing_DoesNotChangeTheTernary()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let a = false
+                let b = 1
+                let c = 2
+                Print(a?b:c)
+                Print(a ?b : c)
+                Print(a? b : c)
+                Print(!a?b:c)
+            }
+            """, "2\n2\n2\n1\n");
+    }
+
+    [Fact]
     public async Task ReturningBranch_LeavesTheFunction()
     {
         await AssertRunsAsync("""

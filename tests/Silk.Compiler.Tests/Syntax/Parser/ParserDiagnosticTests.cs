@@ -74,10 +74,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got IfKeyword")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
-    // SILK1018 SpacedQuestion
-    [InlineData("func F(s: String ?): Int = 1", "SILK1018", "'?' must be written right after the type, without a space")]
-    // SILK1019 TernaryQuestionStartsLine
-    [InlineData("func F(c: Bool) = c\n    ? 1 : 2", "SILK1019", "A line cannot start with '?'; put the '?' at the end of the previous line")]
+    // SILK1018 NullableMarkerBeforeTernary
+    [InlineData("func F() = x as Int ? 1 : 2", "SILK1018", "A '?' after the type in 'as' makes the type nullable; to use the 'as' expression as a ternary condition, put it in parentheses")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);

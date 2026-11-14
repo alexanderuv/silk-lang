@@ -196,20 +196,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The <c>?</c> of a nullable type or of <c>as?</c> is set apart by whitespace.
-        /// Argument: what the <c>?</c> follows.
+        /// A <c>?</c> after the type of <c>is</c> or <c>as</c> is followed by ternary
+        /// branches; the <c>?</c> makes the type nullable, so the ternary needs
+        /// parentheses. Argument: the operator (<c>as</c>, <c>as?</c>, <c>is</c>, <c>!is</c>).
         /// </summary>
-        public static readonly DiagnosticDescriptor SpacedQuestion = new(
+        public static readonly DiagnosticDescriptor NullableMarkerBeforeTernary = new(
             id: "SILK1018",
-            title: "'?' written with a space",
-            messageFormat: "'?' must be written right after {0}, without a space",
-            severity: DiagnosticSeverity.Error);
-
-        /// <summary>A ternary's <c>?</c> starts a line.</summary>
-        public static readonly DiagnosticDescriptor TernaryQuestionStartsLine = new(
-            id: "SILK1019",
-            title: "Ternary '?' starts a line",
-            messageFormat: "A line cannot start with '?'; put the '?' at the end of the previous line",
+            title: "Ternary on an 'is' or 'as' result needs parentheses",
+            messageFormat: "A '?' after the type in '{0}' makes the type nullable; to use the '{0}' expression as a ternary condition, put it in parentheses",
             severity: DiagnosticSeverity.Error);
     }
 

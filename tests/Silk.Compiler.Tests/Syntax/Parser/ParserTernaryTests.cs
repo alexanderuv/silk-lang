@@ -134,14 +134,55 @@ public sealed class ParserTernaryTests
         var ternary = Assert.IsType<TernaryExpression>(Parse("c ? a?.b : d"));
 
         var member = Assert.IsType<MemberAccessExpression>(ternary.WhenTrue);
-        Assert.NotNull(member.QuestionToken);
+        Assert.True(member.IsSafeNavigation);
+        Assert.Equal("a", Name(member.Target));
+    }
+
+    [Theory]
+    // A lone '?' token starts a ternary however it is spaced.
+    [InlineData("a?b:c")]
+    [InlineData("a ? b : c")]
+    [InlineData("a ?b : c")]
+    [InlineData("a? b : c")]
+    public void LoneQuestion_StartsATernary_HoweverItIsSpaced(string source)
+    {
+        var ternary = Assert.IsType<TernaryExpression>(Parse(source));
+
+        Assert.Equal("a", Name(ternary.Condition));
+        Assert.Equal("b", Name(ternary.WhenTrue));
+        Assert.Equal("c", Name(ternary.WhenFalse));
+    }
+
+    [Fact]
+    public void QuestionDot_IsASafeCall()
+    {
+        var member = Assert.IsType<MemberAccessExpression>(Parse("a?.b"));
+
+        Assert.True(member.IsSafeNavigation);
         Assert.Equal("a", Name(member.Target));
     }
 
     [Fact]
-    public void SpacedQuestionColon_IsATernaryMissingItsFirstBranch_NotElvis()
+    public void QuestionColon_IsElvis()
     {
-        // '?:' is written without a space; 'a ? : b' is a ternary with no first branch.
+        var elvis = Assert.IsType<BinaryExpression>(Parse("a?:b"));
+
+        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
+    }
+
+    [Fact]
+    public void QuestionBracket_IsASafeIndex()
+    {
+        var index = Assert.IsType<IndexExpression>(Parse("a?[i]"));
+
+        Assert.True(index.IsSafeNavigation);
+        Assert.Equal("a", Name(index.Target));
+    }
+
+    [Fact]
+    public void SeparatedQuestionAndColon_AreATernaryMissingItsFirstBranch()
+    {
+        // '? :' is two tokens, not the '?:' token.
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("a ? : b")));
 
         var ternary = Assert.IsType<TernaryExpression>(parser.ParseExpression());
@@ -152,65 +193,16 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
-    public void TypeCheck_FollowedByQuestion_IsATernary()
+    public void BranchStartingWithABracket_IsNotASafeIndex()
     {
-        // x is Int ? a : b: the '?' after the type starts a ternary
-        var ternary = Assert.IsType<TernaryExpression>(Parse("x is Int ? a : b"));
+        // 'c ? [1] : [2]' lexes '?' then '[', so it is a ternary, not 'c?[1]'. List
+        // literals are not parsed yet, so its branches are reported as missing.
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("c ? [1] : [2]")));
 
-        var isExpression = Assert.IsType<IsExpression>(ternary.Condition);
-        Assert.IsType<SimpleTypeSyntax>(isExpression.Type);
-    }
+        var nodes = Descendants(parser.ParseExpression()).ToList();
 
-    [Fact]
-    public void Cast_FollowedByASpacedQuestion_IsATernary()
-    {
-        // x as Int ? a : b: a '?' set apart from the type starts a ternary
-        var ternary = Assert.IsType<TernaryExpression>(Parse("x as Int ? a : b"));
-
-        var cast = Assert.IsType<AsExpression>(ternary.Condition);
-        Assert.IsType<SimpleTypeSyntax>(cast.Type);
-        Assert.Null(cast.QuestionToken);
-    }
-
-    [Theory]
-    // A nullable type's '?' and the '?' of 'as?' are written attached.
-    [InlineData("func F() { let x: Int ? = 1 }", "'?' must be written right after the type, without a space", 22)]
-    [InlineData("func F(s: String ?): Int = 1", "'?' must be written right after the type, without a space", 17)]
-    [InlineData("func F() = s as ? String", "'?' must be written right after 'as', without a space", 16)]
-    public void SpacedQuestion_InATypeOrCast_IsReportedOnce(string source, string expectedMessage, int start)
-    {
-        var (_, diagnostics) = ParseUnit(source);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1018", diagnostic.Descriptor.Id);
-        Assert.Equal(expectedMessage, diagnostic.Message);
-        Assert.Equal(new TextSpan(start, 1), diagnostic.Span);
-    }
-
-    [Fact]
-    public void SpacedQuestion_InADeclaredType_IsStillNullable()
-    {
-        var (unit, _) = ParseUnit("func F() { let x: Int ? = 1 }");
-
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        var statement = Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements);
-        Assert.IsType<NullableTypeSyntax>(Assert.IsType<PropertyDeclaration>(statement).Type);
-    }
-
-    [Theory]
-    // A spaced '? [' or '? .' is a ternary's '?', not a safe index or safe call.
-    [InlineData("c ? [x] : y")]
-    [InlineData("c ? .b : y")]
-    public void SpacedQuestion_BeforeBracketOrDot_StartsATernary(string source)
-    {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
-
-        var expression = parser.ParseExpression();
-
-        var nodes = Descendants(expression).ToList();
-        Assert.Contains(nodes, node => node is TernaryExpression { WhenTrue: ErrorExpression });
-        Assert.DoesNotContain(nodes, node => node is IndexExpression { QuestionToken: not null });
-        Assert.DoesNotContain(nodes, node => node is MemberAccessExpression { QuestionToken: not null });
+        Assert.Contains(nodes, node => node is TernaryExpression);
+        Assert.DoesNotContain(nodes, node => node is IndexExpression { IsSafeNavigation: true });
         var diagnostic = parser.Diagnostics.First();
         Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
         Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
@@ -261,20 +253,32 @@ public sealed class ParserTernaryTests
         Assert.IsType<Block>(ifExpression.ThenBranch);
     }
 
-    [Fact]
-    public void Cast_ToAnAttachedNullableType_IsNotATernary()
+    [Theory]
+    [InlineData("x as Int?")]
+    [InlineData("x as Int ?")]
+    public void Cast_ToANullableType_TakesTheQuestion(string source)
     {
-        var cast = Assert.IsType<AsExpression>(Parse("x as Int?"));
+        var cast = Assert.IsType<AsExpression>(Parse(source));
 
         Assert.IsType<NullableTypeSyntax>(cast.Type);
     }
 
     [Fact]
-    public void TypeCheck_AgainstAnAttachedNullableType_IsNotATernary()
+    public void TypeCheck_AgainstANullableType_TakesTheQuestion()
     {
         var isExpression = Assert.IsType<IsExpression>(Parse("x is Int?"));
 
         Assert.IsType<NullableTypeSyntax>(isExpression.Type);
+    }
+
+    [Fact]
+    public void QuestionColon_AfterACastType_IsElvisOverTheCast()
+    {
+        // 'x as Int?: 0' lexes '?:', so it is (x as Int) ?: 0.
+        var elvis = Assert.IsType<BinaryExpression>(Parse("x as Int?: 0"));
+
+        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(elvis.Left).Type);
     }
 
     [Fact]
@@ -290,75 +294,50 @@ public sealed class ParserTernaryTests
     [Fact]
     public void NullableCast_ThenATernaryQuestion_IsATernary()
     {
-        // x as Int? ? a : b: the attached '?' is the type's, the spaced one the ternary's
+        // x as Int? ? a : b: the first '?' is the type's, the second the ternary's
         var ternary = Assert.IsType<TernaryExpression>(Parse("x as Int? ? a : b"));
 
         Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(ternary.Condition).Type);
     }
 
     [Fact]
-    public void Cast_ToAnAttachedNullableType_FollowedByBranches_IsNotATernary()
+    public void ParenthesizedCast_IsATernaryCondition()
     {
-        // x as Int? a : b: the '?' belongs to the type, so 'a : b' is left over
-        var (unit, diagnostics) = ParseUnit("func F() = x as Int? a : b");
+        var ternary = Assert.IsType<TernaryExpression>(Parse("(x as Int) ? a : b"));
 
-        var diagnostic = diagnostics.First();
-        Assert.Equal("Unexpected token 'Identifier'", diagnostic.Message);
-        Assert.Equal(new TextSpan(21, 1), diagnostic.Span);
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        var body = Assert.IsType<ExpressionFunctionBody>(function.Body);
-        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(body.Expression).Type);
+        var cast = Assert.IsType<AsExpression>(Assert.IsType<ParenthesizedExpression>(ternary.Condition).Expression);
+        Assert.IsType<SimpleTypeSyntax>(cast.Type);
     }
 
     [Fact]
-    public void LineStartingWithQuestion_IsReportedOnce_AndRecoveredAsTheTernary()
+    public void NullableCast_InATernaryBranch_IsNotReported()
     {
-        var (unit, diagnostics) = ParseUnit("func F() {\n    let y = c\n    ? 10 : 20\n}");
+        var ternary = Assert.IsType<TernaryExpression>(Parse("c ? x as Int? : y"));
 
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1019", diagnostic.Descriptor.Id);
-        Assert.Equal("A line cannot start with '?'; put the '?' at the end of the previous line", diagnostic.Message);
-        Assert.Equal(new TextSpan(29, 1), diagnostic.Span);
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        var declaration = Assert.IsType<PropertyDeclaration>(Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements));
-        Assert.IsType<TernaryExpression>(declaration.Initializer);
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(ternary.WhenTrue).Type);
     }
 
     [Theory]
-    // A '?' attached both to the type and to a following ':', '.' or '[' spells
-    // '?:', '?.' or '?[', so the type stays non-nullable.
-    [InlineData("x as Int?: y")]
-    [InlineData("x is Int?: y")]
-    public void AttachedElvis_AfterAnOperandType_IsElvisOverANonNullableType(string source)
+    // A '?' after the type of 'is' or 'as' makes it nullable, so ternary branches after
+    // it are reported once, suggesting parentheses, and parsed as the ternary.
+    [InlineData("func F() = x as Int ? a : b", "as", 20)]
+    [InlineData("func F() = x as? Int ? a : b", "as?", 21)]
+    [InlineData("func F() = x is Int ? a : b", "is", 20)]
+    [InlineData("func F() = x !is Int ? a : b", "!is", 21)]
+    [InlineData("func F() = x as Int? a : b", "as", 19)]
+    public void TernaryBranches_AfterAnOperandType_SuggestParentheses(string source, string operatorText, int start)
     {
-        var elvis = Assert.IsType<BinaryExpression>(Parse(source));
+        var (unit, diagnostics) = ParseUnit(source);
 
-        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
-        var type = elvis.Left switch
-        {
-            AsExpression cast => cast.Type,
-            IsExpression check => check.Type,
-            _ => throw new Xunit.Sdk.XunitException($"Unexpected left operand {elvis.Left.GetType().Name}"),
-        };
-        Assert.IsType<SimpleTypeSyntax>(type);
-    }
-
-    [Fact]
-    public void AttachedSafeCall_AfterACastType_IsASafeCallOnTheCast()
-    {
-        var member = Assert.IsType<MemberAccessExpression>(Parse("x as Int?.foo"));
-
-        Assert.NotNull(member.QuestionToken);
-        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(member.Target).Type);
-    }
-
-    [Fact]
-    public void AttachedSafeIndex_AfterACastType_IsASafeIndexOnTheCast()
-    {
-        var index = Assert.IsType<IndexExpression>(Parse("x as Int?[0]"));
-
-        Assert.NotNull(index.QuestionToken);
-        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(index.Target).Type);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1018", diagnostic.Descriptor.Id);
+        Assert.Equal(
+            $"A '?' after the type in '{operatorText}' makes the type nullable; to use the '{operatorText}' expression as a ternary condition, put it in parentheses",
+            diagnostic.Message);
+        Assert.Equal(new TextSpan(start, 1), diagnostic.Span);
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
+        Assert.Equal("a", Name(ternary.WhenTrue));
     }
 
     [Fact]

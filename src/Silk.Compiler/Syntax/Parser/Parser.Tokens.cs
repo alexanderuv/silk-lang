@@ -37,16 +37,24 @@ internal sealed partial class Parser
     /// (it breaks at the first newline), and any extra newlines spill into the
     /// LEADING trivia of the next token, so we must check both sides.
     /// </summary>
-    private bool IsAtStartOfLine()
+    private bool IsAtStartOfLine() => IsTokenAtStartOfLine(_position);
+
+    /// <summary>
+    /// True if there is a newline between the token at <paramref name="index"/> and the
+    /// one before it (see <see cref="IsAtStartOfLine"/>).
+    /// </summary>
+    private bool IsTokenAtStartOfLine(int index)
     {
-        foreach (var trivia in Current.LeadingTrivia)
+        if (index >= _tokens.Count)
+            return false;
+        foreach (var trivia in _tokens[index].LeadingTrivia)
         {
             if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                 return true;
         }
-        if (_position > 0)
+        if (index > 0)
         {
-            foreach (var trivia in _tokens[_position - 1].TrailingTrivia)
+            foreach (var trivia in _tokens[index - 1].TrailingTrivia)
             {
                 if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                     return true;
@@ -73,31 +81,6 @@ internal sealed partial class Parser
         }
         return true;
     }
-
-    /// <summary>
-    /// True if the current token touches the previous one, with no trivia between them.
-    /// </summary>
-    private bool IsAttachedToPrevious() =>
-        _position > 0 && _tokens[_position - 1].Span.End == Current.Span.Start;
-
-    /// <summary>
-    /// True if the current token is a <c>?</c> immediately followed, with no trivia
-    /// between them, by <paramref name="next"/>: the compound tokens <c>?.</c>,
-    /// <c>?[</c> and <c>?:</c> are written without spaces.
-    /// </summary>
-    private bool IsQuestionAttachedTo(TokenKind next) =>
-        CheckSequence(TokenKind.Question, next) && Current.Span.End == Peek(1).Span.Start;
-
-    /// <summary>
-    /// True if the current token is a <c>?</c> that is not attached to a following
-    /// <c>:</c>, <c>.</c> or <c>[</c>, so it does not spell <c>?:</c>, <c>?.</c> or
-    /// <c>?[</c>. Only the token after the <c>?</c> is considered.
-    /// </summary>
-    private bool IsQuestionNotAttachedToFollowing() =>
-        Check(TokenKind.Question)
-        && !IsQuestionAttachedTo(TokenKind.Colon)
-        && !IsQuestionAttachedTo(TokenKind.Dot)
-        && !IsQuestionAttachedTo(TokenKind.OpenBracket);
 
     private bool Match(TokenKind kind)
     {

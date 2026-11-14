@@ -23,13 +23,9 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, dot, right);
         }
 
-        // Handle nullable types (T?). The '?' is written attached to the type. A
-        // declared type is never followed by a ternary, so a spaced '?' is still the
-        // nullable marker, reported once.
+        // Handle nullable types (T?)
         if (Check(TokenKind.Question))
         {
-            if (!IsAttachedToPrevious())
-                ReportError(DiagnosticDescriptors.Parser.SpacedQuestion, "the type");
             var questionToken = Advance();
             type = new NullableTypeSyntax(type, questionToken);
         }
@@ -126,20 +122,68 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the type operand of <c>is</c> or <c>as</c>. A <c>?</c> attached to the
-    /// type makes it nullable (<c>x as Int?</c>), unless it is itself attached to a
-    /// following <c>:</c>, <c>.</c> or <c>[</c> and so spells <c>?:</c>, <c>?.</c> or
-    /// <c>?[</c>. A spaced <c>?</c> is left to start a ternary (<c>x as Int ? a : b</c>).
+    /// Parses the type operand of <c>is</c> or <c>as</c>. A <c>?</c> after the type
+    /// always makes it nullable (<c>x as Int?</c>), so a ternary on the result needs
+    /// parentheses: <c>(x as Int) ? a : b</c>. When the <c>?</c> is followed by what
+    /// can only be ternary branches (<c>x as Int ? a : b</c>), that is reported once
+    /// and the <c>?</c> is left to start the ternary, so parsing recovers.
     /// </summary>
-    private TypeSyntax ParseOperandType()
+    /// <param name="operatorText">The operator, for the diagnostic: <c>as</c>, <c>as?</c>, <c>is</c> or <c>!is</c>.</param>
+    private TypeSyntax ParseOperandType(string operatorText)
     {
         var type = ParseTypeSyntax();
-        if (IsAttachedToPrevious() && IsQuestionNotAttachedToFollowing())
+        if (!Check(TokenKind.Question))
+            return type;
+
+        if (QuestionIsFollowedByTernaryBranches())
         {
-            type = new NullableTypeSyntax(type, Advance());
+            ReportError(DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary, operatorText);
+            return type;
         }
 
-        return type;
+        return new NullableTypeSyntax(type, Advance());
+    }
+
+    /// <summary>
+    /// True if the <c>?</c> at the current position is followed, on the same line, by a
+    /// token that can start an expression but not continue one, and then by a <c>:</c>
+    /// outside any brackets: text that cannot parse after a nullable type and reads as
+    /// the branches of a ternary.
+    /// </summary>
+    private bool QuestionIsFollowedByTernaryBranches()
+    {
+        var next = Peek(1);
+        if (IsTokenAtStartOfLine(_position + 1)
+            || !CanStartExpression(next.Kind)
+            || next.Kind is TokenKind.OpenBrace or TokenKind.OpenParen
+                or TokenKind.Plus or TokenKind.Minus or TokenKind.Bang)
+        {
+            return false;
+        }
+
+        var depth = 0;
+        for (var index = _position + 1; index < _tokens.Count; index++)
+        {
+            if (index > _position + 1 && IsTokenAtStartOfLine(index))
+                return false;
+
+            switch (_tokens[index].Kind)
+            {
+                case TokenKind.Colon when depth == 0:
+                    return true;
+                case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace:
+                    depth++;
+                    break;
+                case TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace:
+                    if (--depth < 0)
+                        return false;
+                    break;
+                case TokenKind.Comma or TokenKind.Semicolon or TokenKind.Question or TokenKind.EndOfFile when depth == 0:
+                    return false;
+            }
+        }
+
+        return false;
     }
 
     private TypeSyntax ParseTypeSyntax()

@@ -8,15 +8,15 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// </summary>
 internal sealed class MemberAccessExpression(
     Expression target,
-    Token dotToken,
-    Token? questionToken,
+    Token operatorToken,
     Token memberName) : Expression
 {
     public Expression Target { get; } = target;
-    public Token DotToken { get; } = dotToken;
-    public Token? QuestionToken { get; } = questionToken;
+
+    /// <summary>Gets the <c>.</c> or <c>?.</c> token.</summary>
+    public Token OperatorToken { get; } = operatorToken;
     public Token MemberName { get; } = memberName;
-    public bool IsSafeNavigation => QuestionToken.HasValue;
+    public bool IsSafeNavigation => OperatorToken.Kind == TokenKind.QuestionDot;
     public string Name => MemberName.Value as string ?? string.Empty;
 
     public override TextSpan Span => TextSpan.FromBounds(Target.Span.Start, MemberName.Span.End);

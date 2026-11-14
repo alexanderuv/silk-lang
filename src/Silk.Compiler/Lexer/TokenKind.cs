@@ -103,6 +103,9 @@ internal enum TokenKind
     Pipe,           // |
     Bang,           // !
     Question,       // ?
+    QuestionDot,    // ?.
+    QuestionColon,  // ?:
+    QuestionOpenBracket, // ?[
     Dot,            // .
     Backslash,      // \
     Tilde,          // ~

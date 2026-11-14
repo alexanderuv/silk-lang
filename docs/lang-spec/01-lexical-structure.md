@@ -145,7 +145,7 @@ Soft keywords have special meaning only in certain contexts:
 =    ==   !=   ===  !==         // Assignment and equality
 <    >    <=   >=               // Comparison
 &&   ||   !                     // Logical
-?.   ?:   !!   ?                // Null safety
+?.   ?:   ?[   !!   ?           // Null safety
 ?    :                          // Ternary (c ? a : b)
 ++   --                         // Increment/decrement
 +=   -=   *=   /=   %=          // Compound assignment
@@ -154,7 +154,7 @@ Soft keywords have special meaning only in certain contexts:
 \                               // KeyPath prefix
 ```
 
-`?.`, `?:`, `?[` and `as?`, and the `?` of a nullable type (`Int?`), are written without a space. A `?` set apart by whitespace is the ternary's ([rule 5.9.6](05-expressions.md#ternary-expression)).
+`?.`, `?:` and `?[` are single tokens, formed by maximal munch: a `?` directly followed by `.`, `:` or `[` is read as one token, so `a?.b` holds `?.` and `a ? .b` holds `?` and `.`. Any other `?` is a token of its own: the nullable marker after a type, or the start of a ternary in an expression ([rules 5.9.6 and 5.9.7](05-expressions.md#ternary-expression)).
 
 ### Punctuation
 

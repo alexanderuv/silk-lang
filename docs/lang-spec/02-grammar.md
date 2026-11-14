@@ -273,7 +273,7 @@ qualifiedType = simpleType { "." simpleType } ;
 
 simpleType = IDENTIFIER [ typeArguments ] ;
 
-nullableType = typeReference "?" ;   (* "?" attached to the type, with no space *)
+nullableType = typeReference "?" ;
 
 functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;
 
@@ -428,7 +428,7 @@ arguments = argument { "," argument } ;
 
 argument = [ IDENTIFIER ":" ] expression ;
 
-indexingSuffix = "[" expression { "," expression } "]" ;
+indexingSuffix = ( "[" | "?[" ) expression { "," expression } "]" ;
 
 navigationSuffix = memberAccessOperator IDENTIFIER
                  | memberAccessOperator "init"      (* constructor reference *)

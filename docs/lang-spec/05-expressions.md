@@ -372,9 +372,11 @@ let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
 
 > **Rule 5.9.4:** The type of a ternary follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch, a branch of type `Nothing` fits any type, and `Int` and `String` are an error.
 
-> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`, but a line may not start with `?`: put the `?` at the end of the previous line.
+> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`.
 
-> **Rule 5.9.6:** The `?` of a ternary stands alone. `?:`, `?.` and `?[` are written without a space and are the Elvis operator, safe call and safe index, so `a ? : b` is a ternary missing its first branch, not Elvis. The `?` of a nullable type (`Int?`) and of `as?` is also written attached; writing it with a space is an error. So after the type of a cast or type check, an attached `?` makes the type nullable (`x as Int?`, `x as Int? ?: 0`), unless that `?` is also attached to a following `:`, `.` or `[`, where it spells `?:`, `?.` or `?[` (`x as Int?: 0` is Elvis over `x as Int`); and a free-standing `?`, as in `x as Int ? a : b`, starts a ternary.
+> **Rule 5.9.6:** `?.`, `?:` and `?[` are single tokens, formed by maximal munch ([1.6](01-lexical-structure.md#16-operators-and-punctuation)). In an expression, a lone `?` token always starts a ternary, however it is spaced: `a?b:c`, `a ?b : c` and `a ? b : c` are the same ternary, while `a?:b` is Elvis and `a?.b` a safe call. Separated characters are separate tokens, so `a ? : b` is a ternary missing its first branch and `c ? [1] : [2]` is a ternary, not a safe index.
+
+> **Rule 5.9.7:** In a type, including the type after `as`, `as?` and `is`, a trailing `?` is always the nullable marker: `x as Int?` and `x as Int ?` both cast to `Int?`, and `x as Int?: 0` is `(x as Int) ?: 0` because `?:` is one token. A ternary on the result of `as` or `is` therefore needs parentheses: `(x as Int) ? a : b`. Writing `x as Int ? a : b` is an error that suggests them.
 
 ### When Expression
 

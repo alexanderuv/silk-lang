@@ -77,7 +77,7 @@ internal static class BinaryOperatorTable
             Make(BinaryOperatorKind.RangeExclusive,     Precedence.Range,          Associativity.Left,  "..<", TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan),
 
             // Elvis (right-associative)
-            Make(BinaryOperatorKind.Elvis,              Precedence.Elvis,          Associativity.Right, "?:",  TokenKind.Question, TokenKind.Colon),
+            Make(BinaryOperatorKind.Elvis,              Precedence.Elvis,          Associativity.Right, "?:",  TokenKind.QuestionColon),
         ];
 
         // Sort by token-sequence length descending so the matcher's linear scan

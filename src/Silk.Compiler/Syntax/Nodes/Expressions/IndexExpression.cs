@@ -8,17 +8,17 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// </summary>
 internal sealed class IndexExpression(
     Expression target,
-    Token? questionToken,
     Token openBracket,
     SeparatedList<Argument> arguments,
     Token closeBracket) : Expression
 {
     public Expression Target { get; } = target;
-    public Token? QuestionToken { get; } = questionToken;
+
+    /// <summary>Gets the <c>[</c> or <c>?[</c> token.</summary>
     public Token OpenBracket { get; } = openBracket;
     public SeparatedList<Argument> Arguments { get; } = arguments;
     public Token CloseBracket { get; } = closeBracket;
-    public bool IsSafeNavigation => QuestionToken.HasValue;
+    public bool IsSafeNavigation => OpenBracket.Kind == TokenKind.QuestionOpenBracket;
 
     public override TextSpan Span => TextSpan.FromBounds(Target.Span.Start, CloseBracket.Span.End);
 

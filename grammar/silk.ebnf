@@ -478,7 +478,7 @@ simpleType
     ;
 
 nullableType
-    = typeReference "?"      (* "?" attached to the type, with no space *)
+    = typeReference "?"
     ;
 
 functionType
@@ -564,11 +564,11 @@ expression
     ;
 
 (* Precedence 2: Ternary conditional. Right-associative:
-   a ? b : c ? d : e groups as a ? b : (c ? d : e). The "?" stands alone: "?:",
-   "?." and "?[" are written without a space and are other operators, and the
-   "?" of "as?" and of a nullableType is attached, so in x as Int ? a : b the
-   free-standing "?" starts a ternary. A "?" attached on both sides, as in
-   x as Int?: 0, spells "?:" (or "?.", "?["). A line may not start with "?". *)
+   a ? b : c ? d : e groups as a ? b : (c ? d : e). "?.", "?:" and "?[" are
+   single tokens, formed by maximal munch, so the ternary's "?" is a lone "?"
+   token: a?b:c is a ternary, a?:b is Elvis. A "?" after a type, including the
+   type of "as", "as?" and "is", is always the nullableType marker, so a ternary
+   on such an expression needs parentheses: (x as Int) ? a : b. *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;
@@ -691,7 +691,7 @@ argument
     ;
 
 indexingSuffix
-    = "[" expression { "," expression } "]"
+    = ( "[" | "?[" ) expression { "," expression } "]"
     ;
 
 navigationSuffix
