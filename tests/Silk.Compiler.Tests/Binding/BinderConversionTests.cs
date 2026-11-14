@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -160,7 +161,7 @@ public class BinderConversionTests
             """);
 
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.ExplicitConversionRequired.Id, d.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.ExplicitConversionRequired.Id, d.Descriptor.Id);
         Assert.Equal($"Cannot implicitly convert type '{from}' to '{to}' because {reason}; an explicit conversion is required", d.Message);
     }
 
@@ -176,7 +177,7 @@ public class BinderConversionTests
                 let b: {{right}} = 2
                 let c = a + b
             }
-            """, BindingDiagnostics.OperandsRequireExplicitConversion, 4, 15);
+            """, DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, 4, 15);
         Assert.Equal(
             $"Operator '+' cannot be applied to operands of type '{left}' and '{right}' because neither converts to the other without losing data; convert one operand explicitly",
             d.Message);
@@ -190,7 +191,7 @@ public class BinderConversionTests
                 let l: Long = 1
                 let c = l + 1.5
             }
-            """, BindingDiagnostics.OperandsRequireExplicitConversion, 3, 15);
+            """, DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, 3, 15);
     }
 
     [Fact]
@@ -203,7 +204,7 @@ public class BinderConversionTests
                 let l = 5L
                 TakesInt(l)
             }
-            """, BindingDiagnostics.ExplicitConversionRequired, 5, 14);
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 5, 14);
     }
 
     [Fact]
@@ -214,6 +215,6 @@ public class BinderConversionTests
                 var i = 1
                 i += 2L
             }
-            """, BindingDiagnostics.ExplicitConversionRequired, 3, 5);
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 5);
     }
 }

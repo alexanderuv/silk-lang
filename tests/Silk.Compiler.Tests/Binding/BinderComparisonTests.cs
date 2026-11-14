@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -56,7 +57,7 @@ public class BinderComparisonTests
             func Main() {
                 let x = 1 == "1"
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 15);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 15);
         Assert.Equal("Operator '==' cannot be applied to operands of type 'Int' and 'String'", d.Message);
     }
 
@@ -67,7 +68,7 @@ public class BinderComparisonTests
             func Main() {
                 let x = 1 < true
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 15);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 15);
         Assert.Equal("Operator '<' cannot be applied to operands of type 'Int' and 'Bool'", d.Message);
     }
 
@@ -78,7 +79,7 @@ public class BinderComparisonTests
             func Main() {
                 let x = true < false
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 18);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 18);
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public class BinderComparisonTests
             func Main() {
                 let x = !5
             }
-            """, BindingDiagnostics.UndefinedUnaryOperator, 2, 13);
+            """, DiagnosticDescriptors.Binder.UndefinedUnaryOperator, 2, 13);
         Assert.Equal("Operator '!' cannot be applied to an operand of type 'Int'", d.Message);
     }
 
@@ -99,7 +100,7 @@ public class BinderComparisonTests
             func Main() {
                 let x = 1 && 2
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 15);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 15);
     }
 
     [Theory]
@@ -111,7 +112,7 @@ public class BinderComparisonTests
             func Main() {
                 let x = 1 {{op}} 1
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 15);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 15);
         Assert.Equal($"Operator '{op}' cannot be applied to operands of type 'Int' and 'Int'", d.Message);
     }
 }

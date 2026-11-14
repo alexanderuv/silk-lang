@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Internal;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -248,7 +249,7 @@ public sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => CreateErrorExpression(ParserDiagnostics.UnexpectedToken, kind)
+            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.UnexpectedToken, kind)
         };
     }
 
@@ -466,7 +467,7 @@ public sealed partial class Parser
     private Expression ParseMemberAccess(Expression target, in ExpressionContext ctx)
     {
         var dotToken = Advance(); // .
-        var memberName = ExpectName(ParserDiagnostics.ExpectedName, "member");
+        var memberName = ExpectName(DiagnosticDescriptors.Parser.ExpectedName, "member");
         var result = new MemberAccessExpression(target, dotToken, null, memberName);
 
         // Check for trailing lambda: obj.method { ... }
@@ -484,7 +485,7 @@ public sealed partial class Parser
     {
         var questionToken = Advance(); // ?
         var dotToken = Advance(); // .
-        var memberName = ExpectName(ParserDiagnostics.ExpectedName, "member");
+        var memberName = ExpectName(DiagnosticDescriptors.Parser.ExpectedName, "member");
         var result = new MemberAccessExpression(target, dotToken, questionToken, memberName);
 
         // Check for trailing lambda: obj?.method { ... }

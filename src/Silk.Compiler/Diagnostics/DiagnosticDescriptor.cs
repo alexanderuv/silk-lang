@@ -2,10 +2,11 @@ namespace Silk.Compiler.Diagnostics;
 
 /// <summary>
 /// Describes a type of diagnostic with its code, message format, and severity.
+/// Every instance is declared in <see cref="DiagnosticDescriptors"/>.
 /// </summary>
 public sealed class DiagnosticDescriptor
 {
-    public DiagnosticDescriptor(string id, string title, string messageFormat, DiagnosticSeverity severity)
+    internal DiagnosticDescriptor(string id, string title, string messageFormat, DiagnosticSeverity severity)
     {
         Id = id;
         Title = title;
@@ -14,7 +15,7 @@ public sealed class DiagnosticDescriptor
     }
 
     /// <summary>
-    /// Gets the diagnostic ID (e.g., "SILK001").
+    /// Gets the diagnostic ID (e.g., <c>SILK0001</c>).
     /// </summary>
     public string Id { get; }
 

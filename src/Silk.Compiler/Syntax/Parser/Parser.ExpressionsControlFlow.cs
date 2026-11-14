@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
@@ -56,7 +57,7 @@ public sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 Advance();
             else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
-                ReportError(ParserDiagnostics.MissingSeparator, "'when' entries");
+                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
@@ -104,7 +105,7 @@ public sealed partial class Parser
             Advance(); // >
             return minus;
         }
-        ReportError(ParserDiagnostics.ExpectedArrow);
+        ReportError(DiagnosticDescriptors.Parser.ExpectedArrow);
         return Current;
     }
 
@@ -206,7 +207,7 @@ public sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedLabelName);
+            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         // The value is optional. A newline ends a bare `return`, like any other
@@ -234,7 +235,7 @@ public sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedLabelName);
+            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new BreakExpression(breakKeyword, atToken, label);
@@ -251,7 +252,7 @@ public sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedLabelName);
+            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new ContinueExpression(continueKeyword, atToken, label);
@@ -323,7 +324,7 @@ public sealed partial class Parser
         while (Check(TokenKind.Dot))
         {
             var dot = Advance();
-            var member = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedKeyPathMember);
+            var member = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedKeyPathMember);
             components.Add(new KeyPathComponent(dot, member));
         }
 
@@ -484,7 +485,7 @@ public sealed partial class Parser
 
     private LambdaParameter ParseLambdaParameter()
     {
-        var name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "parameter");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         Token? colon = null;
         TypeSyntax? type = null;

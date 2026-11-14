@@ -79,7 +79,7 @@ internal sealed class FlowAnalysis
         if (!mayReport || _state.IsReachable || span is null)
             return mayReport;
 
-        Report(BindingDiagnostics.UnreachableCode, span.Value);
+        Report(DiagnosticDescriptors.Binder.UnreachableCode, span.Value);
         return false;
     }
 
@@ -332,7 +332,7 @@ internal sealed class FlowAnalysis
         if (!_state.IsReachable || _state.Assigned.Contains(variable))
             return;
 
-        Report(BindingDiagnostics.UnassignedVariable, span, variable.Name);
+        Report(DiagnosticDescriptors.Binder.UnassignedVariable, span, variable.Name);
 
         // Report each variable once per path.
         _state.Assigned.Add(variable);
@@ -341,7 +341,7 @@ internal sealed class FlowAnalysis
     private void Assign(VariableSymbol variable, TextSpan span)
     {
         if (_state.IsReachable && !variable.IsMutable && _state.MaybeAssigned.Contains(variable))
-            Report(BindingDiagnostics.LetAlreadyAssigned, span, variable.Name);
+            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, variable.Name);
 
         _state.Assigned.Add(variable);
         _state.MaybeAssigned.Add(variable);

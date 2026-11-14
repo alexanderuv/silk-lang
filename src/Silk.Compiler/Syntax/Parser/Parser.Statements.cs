@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
@@ -28,7 +29,7 @@ public sealed partial class Parser
             }
             else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
             {
-                ReportError(ParserDiagnostics.MissingSeparator, "statements");
+                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
             }
 
             // Defensive: if ParseStatement made no progress, advance to avoid an
@@ -189,7 +190,7 @@ public sealed partial class Parser
             TokenKind.ForKeyword => ParseForStatement(label, atToken),
             TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
             TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken),
-            _ => CreateErrorExpression(ParserDiagnostics.ExpectedLoopAfterLabel, Current.Kind)
+            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind)
         };
     }
 
@@ -210,7 +211,7 @@ public sealed partial class Parser
 
         // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
         Token? bindingKeyword = Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword) ? Advance() : null;
-        var variableName = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable");
+        var variableName = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable");
 
         Token? colon = null;
         TypeSyntax? variableType = null;
@@ -232,11 +233,11 @@ public sealed partial class Parser
     {
         var openParen = Advance(); // (
         var names = ImmutableArray.CreateBuilder<Token>();
-        names.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable"));
+        names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
             Advance(); // ,
-            names.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "variable"));
+            names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
         var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");

@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -66,7 +67,7 @@ public class BinderAssignmentTests
                 let x = 1
                 x = 2
             }
-            """, BindingDiagnostics.CannotAssignToLet, 3, 5);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLet, 3, 5);
         Assert.Equal("Cannot assign to 'x' because it is declared with 'let'; declare it with 'var' to allow changes", d.Message);
     }
 
@@ -78,7 +79,7 @@ public class BinderAssignmentTests
                 let x = 1
                 x += 2
             }
-            """, BindingDiagnostics.CannotAssignToLet, 3, 5);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLet, 3, 5);
     }
 
     [Fact]
@@ -91,7 +92,7 @@ public class BinderAssignmentTests
             func Main() {
                 F(1)
             }
-            """, BindingDiagnostics.CannotAssignToParameter, 2, 5);
+            """, DiagnosticDescriptors.Binder.CannotAssignToParameter, 2, 5);
         Assert.Equal("Cannot assign to parameter 'a'; parameters are read-only", d.Message);
     }
 
@@ -103,7 +104,7 @@ public class BinderAssignmentTests
                 var x = 1
                 x = "s"
             }
-            """, BindingDiagnostics.TypeMismatch, 3, 9);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 3, 9);
         Assert.Equal("Cannot convert type 'String' to 'Int'", d.Message);
     }
 
@@ -115,7 +116,7 @@ public class BinderAssignmentTests
                 var b = true
                 b += 1
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 3, 7);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 3, 7);
         Assert.Equal("Operator '+=' cannot be applied to operands of type 'Bool' and 'Int'", d.Message);
     }
 
@@ -127,7 +128,7 @@ public class BinderAssignmentTests
                 var b = true
                 b++
             }
-            """, BindingDiagnostics.UndefinedUnaryOperator, 3, 6);
+            """, DiagnosticDescriptors.Binder.UndefinedUnaryOperator, 3, 6);
         Assert.Equal("Operator '++' cannot be applied to an operand of type 'Bool'", d.Message);
     }
 
@@ -139,7 +140,7 @@ public class BinderAssignmentTests
                 let i = 0
                 ++i
             }
-            """, BindingDiagnostics.CannotAssignToLet, 3, 7);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLet, 3, 7);
     }
 
     [Fact]
@@ -152,7 +153,7 @@ public class BinderAssignmentTests
             func Main() {
                 F(1)
             }
-            """, BindingDiagnostics.CannotAssignToParameter, 2, 5);
+            """, DiagnosticDescriptors.Binder.CannotAssignToParameter, 2, 5);
     }
 
     [Fact]
@@ -163,7 +164,7 @@ public class BinderAssignmentTests
             func Main() {
                 Five() = 2
             }
-            """, BindingDiagnostics.InvalidAssignmentTarget, 3, 5);
+            """, DiagnosticDescriptors.Binder.InvalidAssignmentTarget, 3, 5);
         Assert.Equal("Only a 'var' local variable can be assigned, incremented or decremented", d.Message);
     }
 
@@ -174,6 +175,6 @@ public class BinderAssignmentTests
             func Main() {
                 let x = 5++
             }
-            """, BindingDiagnostics.InvalidAssignmentTarget, 2, 13);
+            """, DiagnosticDescriptors.Binder.InvalidAssignmentTarget, 2, 13);
     }
 }

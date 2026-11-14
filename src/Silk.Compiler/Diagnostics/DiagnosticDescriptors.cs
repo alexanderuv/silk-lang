@@ -1,0 +1,489 @@
+namespace Silk.Compiler.Diagnostics;
+
+/// <summary>
+/// The registry of every diagnostic the compiler reports. Each nested class holds the
+/// descriptors of one compiler phase, and each phase owns a range of IDs:
+/// <list type="table">
+/// <item><term><c>SILK0001</c>-<c>SILK0999</c></term><description>Lexer</description></item>
+/// <item><term><c>SILK1001</c>-<c>SILK1999</c></term><description>Parser</description></item>
+/// <item><term><c>SILK2001</c>-<c>SILK2999</c></term><description>Binder</description></item>
+/// <item><term><c>SILK3001</c>-<c>SILK3999</c></term><description>Emitter</description></item>
+/// <item><term><c>SILK9001</c>-<c>SILK9999</c></term><description>Internal compiler errors</description></item>
+/// </list>
+/// A new descriptor takes the next free ID in its phase's range; an ID is never reused.
+/// </summary>
+public static class DiagnosticDescriptors
+{
+    /// <summary>
+    /// Diagnostics reported while lexing (<c>SILK0001</c>-<c>SILK0999</c>).
+    /// </summary>
+    public static class Lexer
+    {
+        /// <summary>Invalid character.</summary>
+        public static readonly DiagnosticDescriptor InvalidCharacter = new(
+            id: "SILK0001",
+            title: "Invalid character",
+            messageFormat: "Invalid character '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Unterminated string.</summary>
+        public static readonly DiagnosticDescriptor UnterminatedString = new(
+            id: "SILK0002",
+            title: "Unterminated string",
+            messageFormat: "Unterminated string literal",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Unterminated comment.</summary>
+        public static readonly DiagnosticDescriptor UnterminatedBlockComment = new(
+            id: "SILK0003",
+            title: "Unterminated comment",
+            messageFormat: "Unterminated block comment",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Numeric literal out of range.</summary>
+        public static readonly DiagnosticDescriptor NumericOverflow = new(
+            id: "SILK0004",
+            title: "Numeric literal out of range",
+            messageFormat: "Numeric literal '{0}' is out of range for type '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Invalid escape.</summary>
+        public static readonly DiagnosticDescriptor InvalidEscapeSequence = new(
+            id: "SILK0005",
+            title: "Invalid escape",
+            messageFormat: "Invalid escape sequence '\\{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Invalid character literal.</summary>
+        public static readonly DiagnosticDescriptor InvalidCharacterLiteral = new(
+            id: "SILK0006",
+            title: "Invalid character literal",
+            messageFormat: "Invalid character literal",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Invalid numeric literal.</summary>
+        public static readonly DiagnosticDescriptor InvalidNumericLiteral = new(
+            id: "SILK0007",
+            title: "Invalid numeric literal",
+            messageFormat: "Invalid numeric literal '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Invalid Unicode escape.</summary>
+        public static readonly DiagnosticDescriptor InvalidUnicodeEscape = new(
+            id: "SILK0008",
+            title: "Invalid Unicode escape",
+            messageFormat: "Invalid Unicode escape sequence '{0}'; expected exactly four hexadecimal digits",
+            severity: DiagnosticSeverity.Error);
+    }
+
+    /// <summary>
+    /// Diagnostics reported while parsing (<c>SILK1001</c>-<c>SILK1999</c>).
+    /// </summary>
+    public static class Parser
+    {
+        /// <summary>A required token is missing. Arguments: expected token kind, actual token kind.</summary>
+        public static readonly DiagnosticDescriptor ExpectedToken = new(
+            id: "SILK1001",
+            title: "Expected token",
+            messageFormat: "Expected {0}, got {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A token cannot start a declaration or expression here. Argument: token kind.</summary>
+        public static readonly DiagnosticDescriptor UnexpectedToken = new(
+            id: "SILK1002",
+            title: "Unexpected token",
+            messageFormat: "Unexpected token '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type is required. Argument: actual token kind.</summary>
+        public static readonly DiagnosticDescriptor ExpectedType = new(
+            id: "SILK1003",
+            title: "Expected type",
+            messageFormat: "Expected type, got {0}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A parenthesized list of several types is not followed by <c>-&gt;</c>.</summary>
+        public static readonly DiagnosticDescriptor ExpectedFunctionTypeArrow = new(
+            id: "SILK1004",
+            title: "Expected '->' for function type",
+            messageFormat: "Expected '->' for function type",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>when</c> entry or lambda is missing its <c>-&gt;</c>.</summary>
+        public static readonly DiagnosticDescriptor ExpectedArrow = new(
+            id: "SILK1005",
+            title: "Expected '->'",
+            messageFormat: "Expected '->'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Two items share a line without a separator. Argument: what the items are.</summary>
+        public static readonly DiagnosticDescriptor MissingSeparator = new(
+            id: "SILK1006",
+            title: "Missing separator",
+            messageFormat: "Consecutive {0} on a line must be separated by ';' or a newline",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A declaration or reference is missing its name. Argument: what is being named.</summary>
+        public static readonly DiagnosticDescriptor ExpectedName = new(
+            id: "SILK1007",
+            title: "Expected name",
+            messageFormat: "Expected {0} name",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>@</c> is not followed by a label name.</summary>
+        public static readonly DiagnosticDescriptor ExpectedLabelName = new(
+            id: "SILK1008",
+            title: "Expected label name",
+            messageFormat: "Expected label name after '@'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>.</c> in a key path is not followed by a member name.</summary>
+        public static readonly DiagnosticDescriptor ExpectedKeyPathMember = new(
+            id: "SILK1009",
+            title: "Expected key path member",
+            messageFormat: "Expected member name after '.' in key path",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A qualified name does not start with an identifier.</summary>
+        public static readonly DiagnosticDescriptor ExpectedIdentifier = new(
+            id: "SILK1010",
+            title: "Expected identifier",
+            messageFormat: "Expected identifier",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>.</c> in a qualified name is not followed by an identifier.</summary>
+        public static readonly DiagnosticDescriptor ExpectedIdentifierAfterDot = new(
+            id: "SILK1011",
+            title: "Expected identifier after '.'",
+            messageFormat: "Expected identifier after '.'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A construct is not followed by the token that completes it. Arguments: token text, preceding construct.</summary>
+        public static readonly DiagnosticDescriptor ExpectedTokenAfter = new(
+            id: "SILK1012",
+            title: "Expected token after construct",
+            messageFormat: "Expected '{0}' after {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Top-level modifiers are not followed by a declaration.</summary>
+        public static readonly DiagnosticDescriptor ExpectedDeclarationAfterModifiers = new(
+            id: "SILK1013",
+            title: "Expected declaration",
+            messageFormat: "Expected declaration after modifiers",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Member modifiers inside a type body are not followed by a member declaration.</summary>
+        public static readonly DiagnosticDescriptor ExpectedMemberDeclaration = new(
+            id: "SILK1014",
+            title: "Expected member declaration",
+            messageFormat: "Expected member declaration",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A label is not followed by a loop. Argument: actual token kind.</summary>
+        public static readonly DiagnosticDescriptor ExpectedLoopAfterLabel = new(
+            id: "SILK1015",
+            title: "Expected loop after label",
+            messageFormat: "Expected 'for', 'while', or 'do' after label, got {0}",
+            severity: DiagnosticSeverity.Error);
+    }
+
+    /// <summary>
+    /// Diagnostics reported while binding and flow analysis (<c>SILK2001</c>-<c>SILK2999</c>).
+    /// </summary>
+    public static class Binder
+    {
+        /// <summary>Undefined identifier.</summary>
+        public static readonly DiagnosticDescriptor UndefinedIdentifier = new(
+            id: "SILK2001",
+            title: "Undefined identifier",
+            messageFormat: "The name '{0}' does not exist in the current context",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Undefined function.</summary>
+        public static readonly DiagnosticDescriptor UndefinedFunction = new(
+            id: "SILK2002",
+            title: "Undefined function",
+            messageFormat: "The function '{0}' does not exist",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Duplicate symbol.</summary>
+        public static readonly DiagnosticDescriptor DuplicateSymbol = new(
+            id: "SILK2003",
+            title: "Duplicate symbol",
+            messageFormat: "A symbol named '{0}' is already defined in this scope",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Missing Main function.</summary>
+        public static readonly DiagnosticDescriptor MissingMainFunction = new(
+            id: "SILK2004",
+            title: "Missing Main function",
+            messageFormat: "Program does not contain a 'Main' function suitable for an entry point",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Unsupported expression.</summary>
+        public static readonly DiagnosticDescriptor UnsupportedExpression = new(
+            id: "SILK2005",
+            title: "Unsupported expression",
+            messageFormat: "Expressions of kind '{0}' are not yet supported by the compiler",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Wrong number of arguments.</summary>
+        public static readonly DiagnosticDescriptor WrongArgumentCount = new(
+            id: "SILK2006",
+            title: "Wrong number of arguments",
+            messageFormat: "Function '{0}' expects {1} argument(s) but was given {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Argument type mismatch.</summary>
+        public static readonly DiagnosticDescriptor ArgumentTypeMismatch = new(
+            id: "SILK2007",
+            title: "Argument type mismatch",
+            messageFormat: "Argument {0} of '{1}': cannot convert type '{2}' to '{3}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Type mismatch.</summary>
+        public static readonly DiagnosticDescriptor TypeMismatch = new(
+            id: "SILK2009",
+            title: "Type mismatch",
+            messageFormat: "Cannot convert type '{0}' to '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Missing return value.</summary>
+        public static readonly DiagnosticDescriptor MissingReturnValue = new(
+            id: "SILK2010",
+            title: "Missing return value",
+            messageFormat: "Function '{0}' must return a value of type '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Integer literal out of range.</summary>
+        public static readonly DiagnosticDescriptor IntegerLiteralOutOfRange = new(
+            id: "SILK2012",
+            title: "Integer literal out of range",
+            messageFormat: "Integer literal '{0}' is out of range for type '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Undefined type.</summary>
+        public static readonly DiagnosticDescriptor UndefinedType = new(
+            id: "SILK2014",
+            title: "Undefined type",
+            messageFormat: "The type '{0}' could not be found",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Unsupported construct.</summary>
+        public static readonly DiagnosticDescriptor UnsupportedConstruct = new(
+            id: "SILK2015",
+            title: "Unsupported construct",
+            messageFormat: "{0} is not yet supported by the compiler",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Expression has no value.</summary>
+        public static readonly DiagnosticDescriptor ExpressionHasNoValue = new(
+            id: "SILK2016",
+            title: "Expression has no value",
+            messageFormat: "An expression of type '{0}' does not produce a value",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Missing variable type.</summary>
+        public static readonly DiagnosticDescriptor MissingVariableType = new(
+            id: "SILK2017",
+            title: "Missing variable type",
+            messageFormat: "Variable '{0}' must have a type annotation or an initializer",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Main has parameters.</summary>
+        public static readonly DiagnosticDescriptor MainHasParameters = new(
+            id: "SILK2018",
+            title: "Main has parameters",
+            messageFormat: "The entry point 'Main' must not declare parameters",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Main has an invalid return type.</summary>
+        public static readonly DiagnosticDescriptor MainInvalidReturnType = new(
+            id: "SILK2019",
+            title: "Main has an invalid return type",
+            messageFormat: "The entry point 'Main' must return 'Unit' or 'Int', not '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Undefined binary operator.</summary>
+        public static readonly DiagnosticDescriptor UndefinedBinaryOperator = new(
+            id: "SILK2020",
+            title: "Undefined binary operator",
+            messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Undefined unary operator.</summary>
+        public static readonly DiagnosticDescriptor UndefinedUnaryOperator = new(
+            id: "SILK2021",
+            title: "Undefined unary operator",
+            messageFormat: "Operator '{0}' cannot be applied to an operand of type '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Cannot assign to a 'let' local.</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToLet = new(
+            id: "SILK2022",
+            title: "Cannot assign to a 'let' local",
+            messageFormat: "Cannot assign to '{0}' because it is declared with 'let'; declare it with 'var' to allow changes",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Cannot assign to a parameter.</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToParameter = new(
+            id: "SILK2023",
+            title: "Cannot assign to a parameter",
+            messageFormat: "Cannot assign to parameter '{0}'; parameters are read-only",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Invalid assignment target.</summary>
+        public static readonly DiagnosticDescriptor InvalidAssignmentTarget = new(
+            id: "SILK2024",
+            title: "Invalid assignment target",
+            messageFormat: "Only a 'var' local variable can be assigned, incremented or decremented",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Explicit conversion required.</summary>
+        public static readonly DiagnosticDescriptor ExplicitConversionRequired = new(
+            id: "SILK2026",
+            title: "Explicit conversion required",
+            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; an explicit conversion is required",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Operands require an explicit conversion.</summary>
+        public static readonly DiagnosticDescriptor OperandsRequireExplicitConversion = new(
+            id: "SILK2027",
+            title: "Operands require an explicit conversion",
+            messageFormat: "Operator '{0}' cannot be applied to operands of type '{1}' and '{2}' because {3}; convert one operand explicitly",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Return type cannot be inferred.</summary>
+        public static readonly DiagnosticDescriptor ReturnTypeCannotBeInferred = new(
+            id: "SILK2028",
+            title: "Return type cannot be inferred",
+            messageFormat: "The return type of '{0}' cannot be inferred because its body depends on it; add a return type annotation",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Condition must be Bool.</summary>
+        public static readonly DiagnosticDescriptor ConditionMustBeBool = new(
+            id: "SILK2029",
+            title: "Condition must be Bool",
+            messageFormat: "A condition must be of type 'Bool', not '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Use of unassigned variable.</summary>
+        public static readonly DiagnosticDescriptor UnassignedVariable = new(
+            id: "SILK2030",
+            title: "Use of unassigned variable",
+            messageFormat: "Variable '{0}' must be assigned before it is used",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>'let' may already be assigned.</summary>
+        public static readonly DiagnosticDescriptor LetAlreadyAssigned = new(
+            id: "SILK2031",
+            title: "'let' may already be assigned",
+            messageFormat: "Cannot assign to '{0}' because it is declared with 'let' and may already have been assigned",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Unreachable code.</summary>
+        public static readonly DiagnosticDescriptor UnreachableCode = new(
+            id: "SILK2032",
+            title: "Unreachable code",
+            messageFormat: "Unreachable code",
+            severity: DiagnosticSeverity.Warning);
+
+        /// <summary>'if' expression without 'else'.</summary>
+        public static readonly DiagnosticDescriptor IfExpressionMissingElse = new(
+            id: "SILK2033",
+            title: "'if' expression without 'else'",
+            messageFormat: "'if' must have an 'else' branch when its value is used",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Incompatible branch types.</summary>
+        public static readonly DiagnosticDescriptor IncompatibleBranchTypes = new(
+            id: "SILK2034",
+            title: "Incompatible branch types",
+            messageFormat: "The branches of '{0}' have incompatible types '{1}' and '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Keyword on a loop variable.</summary>
+        public static readonly DiagnosticDescriptor LoopVariableKeyword = new(
+            id: "SILK2035",
+            title: "Keyword on a loop variable",
+            messageFormat: "'{0}' is not allowed on a loop variable; loop variables are always immutable",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Cannot assign to a loop variable.</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToLoopVariable = new(
+            id: "SILK2036",
+            title: "Cannot assign to a loop variable",
+            messageFormat: "Cannot assign to loop variable '{0}'; loop variables are immutable",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Range bounds must be integers.</summary>
+        public static readonly DiagnosticDescriptor RangeBoundsMustBeIntegers = new(
+            id: "SILK2037",
+            title: "Range bounds must be integers",
+            messageFormat: "The bounds of a range must be integers, not '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Incompatible range bounds.</summary>
+        public static readonly DiagnosticDescriptor IncompatibleRangeBounds = new(
+            id: "SILK2038",
+            title: "Incompatible range bounds",
+            messageFormat: "The bounds of a range have incompatible types '{0}' and '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Jump outside a loop.</summary>
+        public static readonly DiagnosticDescriptor JumpOutsideLoop = new(
+            id: "SILK2039",
+            title: "Jump outside a loop",
+            messageFormat: "'{0}' can only be used inside a loop",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Unknown loop label.</summary>
+        public static readonly DiagnosticDescriptor UnknownLoopLabel = new(
+            id: "SILK2040",
+            title: "Unknown loop label",
+            messageFormat: "There is no enclosing loop labeled '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Duplicate loop label.</summary>
+        public static readonly DiagnosticDescriptor DuplicateLoopLabel = new(
+            id: "SILK2041",
+            title: "Duplicate loop label",
+            messageFormat: "The label '{0}' is already used by an enclosing loop",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>'when' expression without 'else'.</summary>
+        public static readonly DiagnosticDescriptor WhenExpressionMissingElse = new(
+            id: "SILK2042",
+            title: "'when' expression without 'else'",
+            messageFormat: "'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>'else' is not the last 'when' entry.</summary>
+        public static readonly DiagnosticDescriptor WhenElseNotLast = new(
+            id: "SILK2043",
+            title: "'else' is not the last 'when' entry",
+            messageFormat: "'else' must be the last entry of 'when'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>'when' condition needs a subject.</summary>
+        public static readonly DiagnosticDescriptor WhenConditionNeedsSubject = new(
+            id: "SILK2044",
+            title: "'when' condition needs a subject",
+            messageFormat: "An '{0}' condition needs a 'when' subject to test",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Subject cannot be tested against the range.</summary>
+        public static readonly DiagnosticDescriptor SubjectNotInRangeType = new(
+            id: "SILK2045",
+            title: "Subject cannot be tested against the range",
+            messageFormat: "A subject of type '{0}' cannot be tested against a range of '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Duplicate 'when' value.</summary>
+        public static readonly DiagnosticDescriptor DuplicateWhenValue = new(
+            id: "SILK2046",
+            title: "Duplicate 'when' value",
+            messageFormat: "'{0}' is already covered by an earlier 'when' entry",
+            severity: DiagnosticSeverity.Warning);
+    }
+}

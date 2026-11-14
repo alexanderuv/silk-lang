@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
@@ -81,7 +82,7 @@ public class BinderArithmeticTests
             func Main() {
                 let x = true + 1
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 18);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 18);
         Assert.Equal("Operator '+' cannot be applied to operands of type 'Bool' and 'Int'", d.Message);
     }
 
@@ -92,7 +93,7 @@ public class BinderArithmeticTests
             func Main() {
                 let x = "a" - 1
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 17);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 17);
         Assert.Equal("Operator '-' cannot be applied to operands of type 'String' and 'Int'", d.Message);
     }
 
@@ -103,7 +104,7 @@ public class BinderArithmeticTests
             func Main() {
                 let x = -true
             }
-            """, BindingDiagnostics.UndefinedUnaryOperator, 2, 13);
+            """, DiagnosticDescriptors.Binder.UndefinedUnaryOperator, 2, 13);
         Assert.Equal("Operator '-' cannot be applied to an operand of type 'Bool'", d.Message);
     }
 
@@ -114,7 +115,7 @@ public class BinderArithmeticTests
             func Main() {
                 let x = nope + 1
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 2, 13);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 13);
     }
 
     [Fact]
@@ -124,7 +125,7 @@ public class BinderArithmeticTests
             func Main() {
                 let x = Print("a") + 1
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 13);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 13);
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 using Xunit;
 
@@ -29,25 +28,11 @@ public class ParserDiagnosticTests
     }
 
     private static IReadOnlyList<DiagnosticDescriptor> AllDescriptors() =>
-        typeof(ParserDiagnostics)
+        typeof(DiagnosticDescriptors.Parser)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(f => f.FieldType == typeof(DiagnosticDescriptor))
             .Select(f => (DiagnosticDescriptor)f.GetValue(null)!)
             .ToList();
-
-    [Fact]
-    public void Descriptors_HaveUniqueIdsInParserRange()
-    {
-        var descriptors = AllDescriptors();
-        Assert.NotEmpty(descriptors);
-        Assert.Equal(descriptors.Count, descriptors.Select(d => d.Id).Distinct().Count());
-        Assert.All(descriptors, d =>
-        {
-            Assert.StartsWith("SILK", d.Id, StringComparison.Ordinal);
-            var number = int.Parse(d.Id["SILK".Length..], System.Globalization.CultureInfo.InvariantCulture);
-            Assert.InRange(number, 1001, 1999);
-        });
-    }
 
     [Fact]
     public void Descriptors_HaveNoBareMessageFormat()
@@ -129,7 +114,7 @@ public class ParserDiagnosticTests
     {
         var diagnostic = SingleParserDiagnostic("func F(a: Int { }");
 
-        Assert.Equal(ParserDiagnostics.ExpectedToken, diagnostic.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
         Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
     }
 }

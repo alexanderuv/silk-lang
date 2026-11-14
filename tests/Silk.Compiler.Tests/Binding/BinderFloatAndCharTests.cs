@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -66,7 +67,7 @@ public class BinderFloatAndCharTests
             func Main() {
                 let f: Float = 3.14
             }
-            """, BindingDiagnostics.ExplicitConversionRequired, 2, 20);
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 2, 20);
         Assert.Equal(
             "Cannot implicitly convert type 'Double' to 'Float' because the conversion could lose data; an explicit conversion is required",
             d.Message);
@@ -79,7 +80,7 @@ public class BinderFloatAndCharTests
             func Main() {
                 let c = 'a' + 1
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 17);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 17);
         Assert.Equal("Operator '+' cannot be applied to operands of type 'Char' and 'Int'", d.Message);
     }
 
@@ -90,7 +91,7 @@ public class BinderFloatAndCharTests
             func Main() {
                 let c = -'a'
             }
-            """, BindingDiagnostics.UndefinedUnaryOperator, 2, 13);
+            """, DiagnosticDescriptors.Binder.UndefinedUnaryOperator, 2, 13);
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public class BinderFloatAndCharTests
                 var c = 'a'
                 c++
             }
-            """, BindingDiagnostics.UndefinedUnaryOperator, 3, 6);
+            """, DiagnosticDescriptors.Binder.UndefinedUnaryOperator, 3, 6);
     }
 
     [Fact]
@@ -111,6 +112,6 @@ public class BinderFloatAndCharTests
             func Main() {
                 let c = 'a' == "a"
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 17);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 17);
     }
 }

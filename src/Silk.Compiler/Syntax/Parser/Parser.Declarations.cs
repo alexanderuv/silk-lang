@@ -45,12 +45,12 @@ public sealed partial class Parser
         var parts = ImmutableArray.CreateBuilder<Token>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        parts.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedIdentifier));
+        parts.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedIdentifier));
 
         while (Check(TokenKind.Dot))
         {
             separators.Add(Advance()); // .
-            parts.Add(Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedIdentifierAfterDot));
+            parts.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot));
         }
 
         return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
@@ -85,7 +85,7 @@ public sealed partial class Parser
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(ParserDiagnostics.ExpectedDeclarationAfterModifiers),
+            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
             _ => SkipUnknownToken()
         };
     }
@@ -95,7 +95,7 @@ public sealed partial class Parser
         // Report error and skip unknown tokens to prevent infinite loops
         if (!IsAtEnd)
         {
-            ReportError(ParserDiagnostics.UnexpectedToken, Current.Kind);
+            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
             Advance();
         }
         return null;
@@ -158,7 +158,7 @@ public sealed partial class Parser
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
     {
         var funcKeyword = Advance(); // func
-        var name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "function");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "function");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -227,7 +227,7 @@ public sealed partial class Parser
         else if (Check(TokenKind.OutKeyword))
             outKeyword = Advance();
 
-        var name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "type parameter");
+        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
         return new TypeParameter(inKeyword, outKeyword, name);
     }
 
@@ -278,7 +278,7 @@ public sealed partial class Parser
         else
         {
             // Handle missing identifier
-            name = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "parameter");
+            name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
         }
 
         var colon = ExpectAfter(TokenKind.Colon, "parameter name");
@@ -345,7 +345,7 @@ public sealed partial class Parser
     /// </summary>
     private TypeConstraint ParseTypeConstraint()
     {
-        var typeParameter = Expect(TokenKind.Identifier, ParserDiagnostics.ExpectedName, "type parameter");
+        var typeParameter = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
         var colon = ExpectAfter(TokenKind.Colon, "type parameter");
 
         // Check for class/struct constraints

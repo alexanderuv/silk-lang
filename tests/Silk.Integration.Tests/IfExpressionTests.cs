@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -174,7 +175,7 @@ public class IfExpressionTests
             }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(BindingDiagnostics.IfExpressionMissingElse.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.IfExpressionMissingElse.Id, diagnostic.Descriptor.Id);
         Assert.Equal((2, 13), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 }

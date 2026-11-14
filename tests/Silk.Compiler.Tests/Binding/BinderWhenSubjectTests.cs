@@ -115,7 +115,7 @@ public class BinderWhenSubjectTests
                     "two" -> Print(2)
                 }
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 4, 9);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 4, 9);
         Assert.Equal("Operator '==' cannot be applied to operands of type 'Int' and 'String'", d.Message);
     }
 
@@ -129,7 +129,7 @@ public class BinderWhenSubjectTests
                     in 1.0...2.0 -> Print(2)
                 }
             }
-            """, BindingDiagnostics.RangeBoundsMustBeIntegers, 4, 12);
+            """, DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, 4, 12);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class BinderWhenSubjectTests
                     in 1...3 -> Print(2)
                 }
             }
-            """, BindingDiagnostics.SubjectNotInRangeType, 4, 9);
+            """, DiagnosticDescriptors.Binder.SubjectNotInRangeType, 4, 9);
         Assert.Equal("A subject of type 'String' cannot be tested against a range of 'Int'", d.Message);
     }
 
@@ -157,7 +157,7 @@ public class BinderWhenSubjectTests
                     in m -> Print(2)
                 }
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 5, 12);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 5, 12);
     }
 
     [Theory]
@@ -172,7 +172,7 @@ public class BinderWhenSubjectTests
                     {{condition}} -> Print(2)
                 }
             }
-            """, BindingDiagnostics.UnsupportedConstruct, line, column);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, line, column);
         Assert.Equal("A type test ('is' or '!is') in 'when' is not yet supported by the compiler", d.Message);
     }
 
@@ -186,7 +186,7 @@ public class BinderWhenSubjectTests
                     1 -> "one"
                 }
             }
-            """, BindingDiagnostics.WhenExpressionMissingElse, 3, 13);
+            """, DiagnosticDescriptors.Binder.WhenExpressionMissingElse, 3, 13);
     }
 
     // ---- Bool exhaustiveness ----
@@ -212,7 +212,7 @@ public class BinderWhenSubjectTests
                 let flag = true
                 let v = when flag { true -> "yes" }
             }
-            """, BindingDiagnostics.WhenExpressionMissingElse, 3, 13);
+            """, DiagnosticDescriptors.Binder.WhenExpressionMissingElse, 3, 13);
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public class BinderWhenSubjectTests
                 Print(label)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 7, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 7, 11);
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public class BinderWhenSubjectTests
             }
             """);
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.DuplicateWhenValue, d.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Binder.DuplicateWhenValue, d.Descriptor);
         Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
         Assert.Equal("'true' is already covered by an earlier 'when' entry", d.Message);
         Assert.Equal((5, 9), text.GetLineAndColumn(d.Span.Start));
@@ -301,6 +301,6 @@ public class BinderWhenSubjectTests
                     else -> Print(2)
                 }
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 10);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 10);
     }
 }

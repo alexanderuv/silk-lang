@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -56,7 +57,7 @@ public sealed partial class Parser
             return simpleType;
         }
 
-        var message = ReportError(ParserDiagnostics.ExpectedType, Current.Kind);
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
         return new ErrorTypeSyntax(Current.Span, message, ImmutableArray<Token>.Empty);
     }
 
@@ -91,7 +92,7 @@ public sealed partial class Parser
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
             }
-            var message = ReportError(ParserDiagnostics.ExpectedFunctionTypeArrow);
+            var message = ReportError(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
             // Return error type
             return new ErrorTypeSyntax(
                 TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
@@ -129,7 +130,7 @@ public sealed partial class Parser
             return new SimpleTypeSyntax(name, null);
         }
 
-        var message = ReportError(ParserDiagnostics.ExpectedType, Current.Kind);
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
         return new ErrorTypeSyntax(Current.Span, message, ImmutableArray<Token>.Empty);
     }
 

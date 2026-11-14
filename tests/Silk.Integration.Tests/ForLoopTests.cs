@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -213,7 +214,7 @@ public class ForLoopTests
             }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(BindingDiagnostics.LoopVariableKeyword.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.LoopVariableKeyword.Id, diagnostic.Descriptor.Id);
         Assert.Equal((2, 9), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 
@@ -226,7 +227,7 @@ public class ForLoopTests
             }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(BindingDiagnostics.CannotAssignToLoopVariable.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.CannotAssignToLoopVariable.Id, diagnostic.Descriptor.Id);
         Assert.Equal((2, 22), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 }

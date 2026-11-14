@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -66,7 +67,7 @@ public class BinderIfAndLoopTests
             func Main() {
                 {{statement}}
             }
-            """, BindingDiagnostics.ConditionMustBeBool, line, column);
+            """, DiagnosticDescriptors.Binder.ConditionMustBeBool, line, column);
         Assert.Equal("A condition must be of type 'Bool', not 'Int'", d.Message);
     }
 
@@ -77,7 +78,7 @@ public class BinderIfAndLoopTests
             func Main() {
                 if "yes" { }
             }
-            """, BindingDiagnostics.ConditionMustBeBool, 2, 8);
+            """, DiagnosticDescriptors.Binder.ConditionMustBeBool, 2, 8);
         Assert.Equal("A condition must be of type 'Bool', not 'String'", d.Message);
     }
 
@@ -91,7 +92,7 @@ public class BinderIfAndLoopTests
                 }
                 Print(inner)
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 5, 11);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 5, 11);
         Assert.Equal("The name 'inner' does not exist in the current context", d.Message);
     }
 
@@ -105,7 +106,7 @@ public class BinderIfAndLoopTests
                 }
                 Print(inner)
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 5, 11);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 5, 11);
     }
 
     [Fact]
@@ -117,7 +118,7 @@ public class BinderIfAndLoopTests
                     let done = true
                 } while !done
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 4, 14);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 4, 14);
     }
 
     [Fact]
@@ -155,7 +156,7 @@ public class BinderIfAndLoopTests
                     let y = 2
                 }
             }
-            """, BindingDiagnostics.DuplicateSymbol, 4, 13);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 4, 13);
     }
 
     [Fact]

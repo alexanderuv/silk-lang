@@ -93,7 +93,7 @@ public class BinderDiagnosticTests
             func Main() {
                 let x = { 1 }
             }
-            """, BindingDiagnostics.UnsupportedExpression, 2, 13);
+            """, DiagnosticDescriptors.Binder.UnsupportedExpression, 2, 13);
         Assert.Equal("Expressions of kind 'LambdaExpression' are not yet supported by the compiler", d.Message);
     }
 
@@ -107,7 +107,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Print(Greet())
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 5, 11);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 5, 11);
         Assert.Contains("Unit", d.Message);
     }
 
@@ -123,7 +123,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
         Assert.Contains("'F'", d.Message);
         Assert.Contains("'Int'", d.Message);
     }
@@ -137,7 +137,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.TypeMismatch, 2, 12);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 2, 12);
         Assert.Contains("'String'", d.Message);
         Assert.Contains("'Int'", d.Message);
     }
@@ -185,7 +185,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.MissingReturnValue, 2, 5);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 2, 5);
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public class BinderDiagnosticTests
             func Main() {
                 return 1
             }
-            """, BindingDiagnostics.TypeMismatch, 2, 12);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 2, 12);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.TypeMismatch, 1, 17);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 1, 17);
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Print("a", "b")
             }
-            """, BindingDiagnostics.WrongArgumentCount, 2, 5);
+            """, DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
         Assert.Contains("'Print'", d.Message);
         Assert.Contains("1", d.Message);
         Assert.Contains("2", d.Message);
@@ -252,7 +252,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Print()
             }
-            """, BindingDiagnostics.WrongArgumentCount, 2, 5);
+            """, DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Greet()
             }
-            """, BindingDiagnostics.WrongArgumentCount, 5, 5);
+            """, DiagnosticDescriptors.Binder.WrongArgumentCount, 5, 5);
     }
 
     [Fact]
@@ -278,7 +278,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Greet("a", "b")
             }
-            """, BindingDiagnostics.ArgumentTypeMismatch, 5, 16);
+            """, DiagnosticDescriptors.Binder.ArgumentTypeMismatch, 5, 16);
         Assert.Contains("'String'", d.Message);
         Assert.Contains("'Int'", d.Message);
     }
@@ -292,7 +292,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Nope.Call()
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 2, 5);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
     }
 
     [Fact]
@@ -305,7 +305,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Greet() { Print("y") }
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 5, 13);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 5, 13);
     }
 
     [Fact]
@@ -316,7 +316,7 @@ public class BinderDiagnosticTests
                 func Inner() { }
             }
             """);
-        Assert.Contains(program.Diagnostics, d => d.Descriptor == BindingDiagnostics.UnsupportedConstruct);
+        Assert.Contains(program.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Binder.UnsupportedConstruct);
     }
 
     // ---- Bug 6: duplicates ----
@@ -334,7 +334,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Greet()
             }
-            """, BindingDiagnostics.DuplicateSymbol, 4, 6);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 4, 6);
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public class BinderDiagnosticTests
             func Main() {
                 Print("x")
             }
-            """, BindingDiagnostics.DuplicateSymbol, 1, 6);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 1, 6);
     }
 
     [Fact]
@@ -358,7 +358,7 @@ public class BinderDiagnosticTests
                 let x = 2
                 Print(x)
             }
-            """, BindingDiagnostics.DuplicateSymbol, 3, 9);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 3, 9);
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F(1)
             }
-            """, BindingDiagnostics.DuplicateSymbol, 2, 9);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 2, 9);
     }
 
     [Fact]
@@ -383,7 +383,7 @@ public class BinderDiagnosticTests
             func Main() {
                 F(1, 2)
             }
-            """, BindingDiagnostics.DuplicateSymbol, 1, 16);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 1, 16);
     }
 
     // ---- Bug 8: integer literal range ----
@@ -407,7 +407,7 @@ public class BinderDiagnosticTests
             func Main() {
                 let x: Int = "s"
             }
-            """, BindingDiagnostics.TypeMismatch, 2, 18);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 2, 18);
         Assert.Contains("'String'", d.Message);
         Assert.Contains("'Int'", d.Message);
     }
@@ -437,7 +437,7 @@ public class BinderDiagnosticTests
             func Main() {
                 let x = Greet()
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 5, 13);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 5, 13);
     }
 
     [Fact]
@@ -447,7 +447,7 @@ public class BinderDiagnosticTests
             func Main() {
                 let x
             }
-            """, BindingDiagnostics.MissingVariableType, 2, 9);
+            """, DiagnosticDescriptors.Binder.MissingVariableType, 2, 9);
     }
 
     // ---- Related: unknown types, missing Main ----
@@ -460,7 +460,7 @@ public class BinderDiagnosticTests
             }
             func Main() {
             }
-            """, BindingDiagnostics.UndefinedType, 1, 11);
+            """, DiagnosticDescriptors.Binder.UndefinedType, 1, 11);
         Assert.Contains("'Foo'", d.Message);
     }
 
@@ -471,7 +471,7 @@ public class BinderDiagnosticTests
             func Main() {
                 let x: Foo = 1
             }
-            """, BindingDiagnostics.UndefinedType, 2, 12);
+            """, DiagnosticDescriptors.Binder.UndefinedType, 2, 12);
     }
 
     [Fact]
@@ -484,6 +484,6 @@ public class BinderDiagnosticTests
             """);
 
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.MissingMainFunction.Id, d.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.MissingMainFunction.Id, d.Descriptor.Id);
     }
 }

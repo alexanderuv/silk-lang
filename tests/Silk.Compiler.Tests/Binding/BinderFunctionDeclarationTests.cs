@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -66,7 +67,7 @@ public class BinderFunctionDeclarationTests
             func Main() {
                 let x: Int = Name()
             }
-            """, BindingDiagnostics.TypeMismatch, 3, 18);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 3, 18);
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public class BinderFunctionDeclarationTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.TypeMismatch, 1, 18);
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 1, 18);
         Assert.Equal("Cannot convert type 'String' to 'Bool'", d.Message);
     }
 
@@ -89,7 +90,7 @@ public class BinderFunctionDeclarationTests
             func Main() {
                 F()
             }
-            """, BindingDiagnostics.ReturnTypeCannotBeInferred, 1, 12);
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, 1, 12);
         Assert.Equal(
             "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
             d.Message);
@@ -114,7 +115,7 @@ public class BinderFunctionDeclarationTests
         var d = AssertSingleError("""
             func Main(x: Int) {
             }
-            """, BindingDiagnostics.MainHasParameters, 1, 11);
+            """, DiagnosticDescriptors.Binder.MainHasParameters, 1, 11);
         Assert.Equal("The entry point 'Main' must not declare parameters", d.Message);
     }
 
@@ -125,7 +126,7 @@ public class BinderFunctionDeclarationTests
             func Main(): String {
                 return "x"
             }
-            """, BindingDiagnostics.MainInvalidReturnType, 1, 14);
+            """, DiagnosticDescriptors.Binder.MainInvalidReturnType, 1, 14);
         Assert.Equal("The entry point 'Main' must return 'Unit' or 'Int', not 'String'", d.Message);
     }
 
@@ -134,7 +135,7 @@ public class BinderFunctionDeclarationTests
     {
         AssertSingleError("""
             func Main() = "x"
-            """, BindingDiagnostics.MainInvalidReturnType, 1, 6);
+            """, DiagnosticDescriptors.Binder.MainInvalidReturnType, 1, 6);
     }
 
     [Fact]

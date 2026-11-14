@@ -75,7 +75,7 @@ public sealed partial class Binder
 
         if (mainFunction == null)
         {
-            _diagnostics.Report(BindingDiagnostics.MissingMainFunction, new Text.TextSpan(0, 0));
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
         else
         {
@@ -107,7 +107,7 @@ public sealed partial class Binder
 
         if (!_globalScope.TryDeclare(functionSymbol))
         {
-            _diagnostics.Report(BindingDiagnostics.DuplicateSymbol, declaration.Name.Span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, declaration.Name.Span, name);
         }
         else
         {
@@ -126,7 +126,7 @@ public sealed partial class Binder
             var name = param.Name.Value as string ?? "";
             if (!seen.Add(name))
             {
-                _diagnostics.Report(BindingDiagnostics.DuplicateSymbol, param.Name.Span, name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, param.Name.Span, name);
             }
 
             var type = BindType(param.Type);
@@ -170,7 +170,7 @@ public sealed partial class Binder
                     return TypeSymbol.Error;
                 }
 
-                _diagnostics.Report(BindingDiagnostics.UndefinedType, simple.Span, name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, simple.Span, name);
                 return TypeSymbol.Error;
 
             default:
@@ -188,13 +188,13 @@ public sealed partial class Binder
         var declaration = main.Declaration!;
 
         if (declaration.Parameters.Count > 0)
-            _diagnostics.Report(BindingDiagnostics.MainHasParameters, declaration.Parameters[0].Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MainHasParameters, declaration.Parameters[0].Span);
 
         var returnType = main.ReturnType;
         if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Int && returnType != TypeSymbol.Error)
         {
             var span = declaration.ReturnType?.Span ?? declaration.Name.Span;
-            _diagnostics.Report(BindingDiagnostics.MainInvalidReturnType, span, returnType.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MainInvalidReturnType, span, returnType.Name);
         }
     }
 
@@ -274,7 +274,7 @@ public sealed partial class Binder
         var endIsReachable = FlowAnalysis.Analyze(body, _diagnostics);
         var returnType = symbol.ReturnType;
         if (endIsReachable && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
-            _diagnostics.Report(BindingDiagnostics.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
 
         return body;
     }
@@ -350,7 +350,7 @@ public sealed partial class Binder
         // that body has no type to convert its value to.
         if (function.IsReturnTypeInferred)
         {
-            _diagnostics.Report(BindingDiagnostics.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
             return new BoundErrorExpression(syntax);
         }
 
@@ -358,7 +358,7 @@ public sealed partial class Binder
         {
             if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
             {
-                _diagnostics.Report(BindingDiagnostics.MissingReturnValue, syntax.Span, function.Name, function.ReturnType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.Name, function.ReturnType.Name);
             }
 
             return new BoundReturnExpression(syntax, null);
@@ -398,7 +398,7 @@ public sealed partial class Binder
         }
         else
         {
-            _diagnostics.Report(BindingDiagnostics.MissingVariableType, syntax.Name.Span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingVariableType, syntax.Name.Span, name);
             type = TypeSymbol.Error;
         }
 
@@ -406,7 +406,7 @@ public sealed partial class Binder
 
         if (!_scope.TryDeclare(variable))
         {
-            _diagnostics.Report(BindingDiagnostics.DuplicateSymbol, syntax.Name.Span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, syntax.Name.Span, name);
         }
 
         return new BoundVariableDeclaration(syntax, variable, boundInitializer);
@@ -453,7 +453,7 @@ public sealed partial class Binder
         // BoundErrorExpression and the resulting assembly would fail CLR
         // verification at runtime. Reporting here turns it into a clean compile
         // error until the binder grows real support for the expression kind.
-        _diagnostics.Report(BindingDiagnostics.UnsupportedExpression, syntax.Span, syntax.GetType().Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedExpression, syntax.Span, syntax.GetType().Name);
         return new BoundErrorExpression(syntax);
     }
 
@@ -470,7 +470,7 @@ public sealed partial class Binder
             case LiteralKind.Integer or LiteralKind.Long when syntax.Value is ulong tooLarge:
                 // Integer literals are signed; only `-9223372036854775808` (folded in
                 // BindUnaryExpression) may have a magnitude above Long.MaxValue.
-                _diagnostics.Report(BindingDiagnostics.IntegerLiteralOutOfRange, syntax.Span, tooLarge, TypeSymbol.Long.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, syntax.Span, tooLarge, TypeSymbol.Long.Name);
                 return new BoundErrorExpression(syntax);
 
             case LiteralKind.Float when syntax.Value is float floatValue:
@@ -547,7 +547,7 @@ public sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, promoted.Type);
         if (op == null)
         {
-            _diagnostics.Report(BindingDiagnostics.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
                 OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
             return new BoundErrorExpression(syntax);
         }
@@ -593,12 +593,12 @@ public sealed partial class Binder
             if (leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
                 IsDefinedFor(kind, leftType) && IsDefinedFor(kind, rightType))
             {
-                _diagnostics.Report(BindingDiagnostics.OperandsRequireExplicitConversion, operatorSpan,
+                _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
                     spelling, left.Type.Name, right.Type.Name, Conversions.WhyNoCommonType(leftType, rightType));
             }
             else
             {
-                _diagnostics.Report(BindingDiagnostics.UndefinedBinaryOperator, operatorSpan,
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan,
                     spelling, left.Type.Name, right.Type.Name);
             }
 
@@ -665,7 +665,7 @@ public sealed partial class Binder
     {
         if (target is not IdentifierExpression identifier)
         {
-            _diagnostics.Report(BindingDiagnostics.InvalidAssignmentTarget, target.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
             return null;
         }
 
@@ -674,21 +674,21 @@ public sealed partial class Binder
             case VariableSymbol { IsMutable: true } variable:
                 return variable;
             case VariableSymbol { IsLoopVariable: true } variable:
-                _diagnostics.Report(BindingDiagnostics.CannotAssignToLoopVariable, target.Span, variable.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLoopVariable, target.Span, variable.Name);
                 return null;
             case VariableSymbol { HasInitializer: false } variable when allowDeferredLet:
                 return variable;
             case VariableSymbol variable:
-                _diagnostics.Report(BindingDiagnostics.CannotAssignToLet, target.Span, variable.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, target.Span, variable.Name);
                 return null;
             case ParameterSymbol parameter:
-                _diagnostics.Report(BindingDiagnostics.CannotAssignToParameter, target.Span, parameter.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, target.Span, parameter.Name);
                 return null;
             case null:
-                _diagnostics.Report(BindingDiagnostics.UndefinedIdentifier, target.Span, identifier.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, target.Span, identifier.Name);
                 return null;
             default:
-                _diagnostics.Report(BindingDiagnostics.InvalidAssignmentTarget, target.Span);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
                 return null;
         }
     }
@@ -702,7 +702,7 @@ public sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, variable.Type);
         if (op == null)
         {
-            _diagnostics.Report(BindingDiagnostics.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
                 OperatorTable.Spelling(syntax.Kind), variable.Type.Name);
             return new BoundErrorExpression(syntax);
         }
@@ -752,7 +752,7 @@ public sealed partial class Binder
             }
         }
 
-        _diagnostics.Report(BindingDiagnostics.UndefinedIdentifier, syntax.Span, name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
         return new BoundErrorExpression(syntax);
     }
 
@@ -776,7 +776,7 @@ public sealed partial class Binder
         // Look up the function
         if (!_scope.TryLookup(functionName, out var symbol) || symbol is not FunctionSymbol function)
         {
-            _diagnostics.Report(BindingDiagnostics.UndefinedFunction, identifier.Span, functionName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
             return new BoundErrorExpression(syntax);
         }
 
@@ -786,7 +786,7 @@ public sealed partial class Binder
             // body is still being bound depends on itself and cannot be inferred.
             if (_functionsBeingBound.Contains(function))
             {
-                _diagnostics.Report(BindingDiagnostics.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
                 return new BoundErrorExpression(syntax);
             }
 
@@ -803,7 +803,7 @@ public sealed partial class Binder
 
         if (boundArguments.Count != function.Parameters.Count)
         {
-            _diagnostics.Report(BindingDiagnostics.WrongArgumentCount, syntax.Span,
+            _diagnostics.Report(DiagnosticDescriptors.Binder.WrongArgumentCount, syntax.Span,
                 function.Name, function.Parameters.Count, boundArguments.Count);
             return new BoundErrorExpression(syntax);
         }
@@ -833,7 +833,7 @@ public sealed partial class Binder
     {
         var parameterType = function.Parameters[index].Type;
         return BindConversion(argument, parameterType, () =>
-            _diagnostics.Report(BindingDiagnostics.ArgumentTypeMismatch, argument.Syntax!.Span,
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
                 index + 1, function.Name, argument.Type.Name, parameterType.Name));
     }
 
@@ -847,13 +847,13 @@ public sealed partial class Binder
         if (expression.Type != TypeSymbol.Unit && expression.Type != TypeSymbol.Nothing)
             return true;
 
-        _diagnostics.Report(BindingDiagnostics.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
         return false;
     }
 
     private void ReportUnsupported(Text.TextSpan span, string what)
     {
-        _diagnostics.Report(BindingDiagnostics.UnsupportedConstruct, span, what);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, what);
     }
 }
 

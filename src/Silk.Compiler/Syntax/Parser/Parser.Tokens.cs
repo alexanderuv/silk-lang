@@ -88,7 +88,7 @@ public sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(ParserDiagnostics.ExpectedToken, kind, Current.Kind);
+        ReportError(DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
         return Current;
     }
 
@@ -103,14 +103,14 @@ public sealed partial class Parser
 
     /// <summary>
     /// Expects <paramref name="kind"/> to follow <paramref name="construct"/>, reporting
-    /// <see cref="ParserDiagnostics.ExpectedTokenAfter"/> with the token's source text otherwise.
+    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's source text otherwise.
     /// </summary>
     private Token ExpectAfter(TokenKind kind, string construct)
     {
         if (Check(kind))
             return Advance();
 
-        ReportError(ParserDiagnostics.ExpectedTokenAfter, TokenText(kind), construct);
+        ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
         return Current;
     }
 

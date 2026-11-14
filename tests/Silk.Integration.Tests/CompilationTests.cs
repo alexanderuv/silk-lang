@@ -268,33 +268,33 @@ public class CompilationTests
 
     [Fact]
     public void MissingReturn_FailsToCompile()
-        => AssertFixtureFails("missing-return.silk", BindingDiagnostics.MissingReturnValue, 1, 6);
+        => AssertFixtureFails("missing-return.silk", DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
 
     [Fact]
     public void PrintTooManyArguments_FailsToCompile()
-        => AssertFixtureFails("print-too-many-args.silk", BindingDiagnostics.WrongArgumentCount, 2, 5);
+        => AssertFixtureFails("print-too-many-args.silk", DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
 
     [Fact]
     public void MemberCall_FailsToCompile()
-        => AssertFixtureFails("member-call.silk", BindingDiagnostics.UnsupportedConstruct, 2, 5);
+        => AssertFixtureFails("member-call.silk", DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
 
     [Fact]
     public void DuplicateLocal_FailsToCompile()
-        => AssertFixtureFails("duplicate-local.silk", BindingDiagnostics.DuplicateSymbol, 3, 9);
+        => AssertFixtureFails("duplicate-local.silk", DiagnosticDescriptors.Binder.DuplicateSymbol, 3, 9);
 
     [Fact]
     public void IntOverflow_FailsToCompile()
-        => AssertFixtureFails("int-overflow.silk", BindingDiagnostics.IntegerLiteralOutOfRange, 2, 19);
+        => AssertFixtureFails("int-overflow.silk", DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, 2, 19);
 
     [Fact]
     public void LocalTypeMismatch_FailsToCompile()
-        => AssertFixtureFails("local-type-mismatch.silk", BindingDiagnostics.TypeMismatch, 2, 18);
+        => AssertFixtureFails("local-type-mismatch.silk", DiagnosticDescriptors.Binder.TypeMismatch, 2, 18);
 
     [Fact]
     public void MissingMain_FailsToCompile()
-        => AssertFixtureFails("missing-main.silk", BindingDiagnostics.MissingMainFunction, 1, 1);
+        => AssertFixtureFails("missing-main.silk", DiagnosticDescriptors.Binder.MissingMainFunction, 1, 1);
 
     [Fact]
     public void UndefinedVariable_ReportsRealLocation()
-        => AssertFixtureFails("undefined-variable.silk", BindingDiagnostics.UndefinedIdentifier, 2, 11);
+        => AssertFixtureFails("undefined-variable.silk", DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 11);
 }

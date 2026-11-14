@@ -889,7 +889,7 @@ public sealed class Lexer
             return (char)value;
 
         var span = new TextSpan(start, _position - start);
-        _diagnostics.Report(InvalidUnicodeEscapeDescriptor, span, _source.Text.Substring(start, span.Length));
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidUnicodeEscape, span, _source.Text.Substring(start, span.Length));
         return null;
     }
 
@@ -946,62 +946,38 @@ public sealed class Lexer
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
     // Diagnostic reporting helpers
-    private static readonly DiagnosticDescriptor InvalidCharacterDescriptor = new(
-        "SILK0001", "Invalid character", "Invalid character '{0}'", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor UnterminatedStringDescriptor = new(
-        "SILK0002", "Unterminated string", "Unterminated string literal", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor UnterminatedBlockCommentDescriptor = new(
-        "SILK0003", "Unterminated comment", "Unterminated block comment", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor NumericOverflowDescriptor = new(
-        "SILK0004", "Numeric literal out of range", "Numeric literal '{0}' is out of range for type '{1}'", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor InvalidEscapeSequenceDescriptor = new(
-        "SILK0005", "Invalid escape", "Invalid escape sequence '\\{0}'", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor InvalidCharacterLiteralDescriptor = new(
-        "SILK0006", "Invalid character literal", "Invalid character literal", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor InvalidUnicodeEscapeDescriptor = new(
-        "SILK0008", "Invalid Unicode escape", "Invalid Unicode escape sequence '{0}'; expected exactly four hexadecimal digits", DiagnosticSeverity.Error);
-
-    private static readonly DiagnosticDescriptor InvalidNumericLiteralDescriptor = new(
-        "SILK0007", "Invalid numeric literal", "Invalid numeric literal '{0}'", DiagnosticSeverity.Error);
-
     private void ReportInvalidCharacter()
     {
-        _diagnostics.Report(InvalidCharacterDescriptor, new TextSpan(_position, 1), Current);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(_position, 1), Current);
     }
 
     private void ReportUnterminatedString(TextSpan span)
     {
-        _diagnostics.Report(UnterminatedStringDescriptor, span);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedString, span);
     }
 
     private void ReportUnterminatedBlockComment(TextSpan span)
     {
-        _diagnostics.Report(UnterminatedBlockCommentDescriptor, span);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedBlockComment, span);
     }
 
     private void ReportNumericOverflow(TextSpan span, string text, string typeName)
     {
-        _diagnostics.Report(NumericOverflowDescriptor, span, text, typeName);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.NumericOverflow, span, text, typeName);
     }
 
     private void ReportInvalidNumericLiteral(TextSpan span, string text)
     {
-        _diagnostics.Report(InvalidNumericLiteralDescriptor, span, text);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidNumericLiteral, span, text);
     }
 
     private void ReportInvalidEscapeSequence(char c)
     {
-        _diagnostics.Report(InvalidEscapeSequenceDescriptor, new TextSpan(_position - 1, 2), c);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, new TextSpan(_position - 1, 2), c);
     }
 
     private void ReportInvalidCharacterLiteral(TextSpan span)
     {
-        _diagnostics.Report(InvalidCharacterLiteralDescriptor, span);
+        _diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacterLiteral, span);
     }
 }
