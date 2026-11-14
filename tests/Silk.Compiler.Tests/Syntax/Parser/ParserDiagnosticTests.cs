@@ -76,6 +76,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
     // SILK1018 SpacedQuestion
     [InlineData("func F(s: String ?): Int = 1", "SILK1018", "'?' must be written right after the type, without a space")]
+    // SILK1019 TernaryQuestionStartsLine
+    [InlineData("func F(c: Bool) = c\n    ? 1 : 2", "SILK1019", "A line cannot start with '?'; put the '?' at the end of the previous line")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);

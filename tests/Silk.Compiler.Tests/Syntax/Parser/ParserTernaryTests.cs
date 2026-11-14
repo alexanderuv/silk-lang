@@ -302,24 +302,63 @@ public sealed class ParserTernaryTests
         // x as Int? a : b: the '?' belongs to the type, so 'a : b' is left over
         var (unit, diagnostics) = ParseUnit("func F() = x as Int? a : b");
 
-        Assert.NotEmpty(diagnostics);
+        var diagnostic = diagnostics.First();
+        Assert.Equal("Unexpected token 'Identifier'", diagnostic.Message);
+        Assert.Equal(new TextSpan(21, 1), diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
         var body = Assert.IsType<ExpressionFunctionBody>(function.Body);
         Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(body.Expression).Type);
     }
 
     [Fact]
-    public void LineStartingWithQuestion_DoesNotContinueTheTernary()
+    public void LineStartingWithQuestion_IsReportedOnce_AndRecoveredAsTheTernary()
     {
-        // Under the line-continuation rule, a '?' at the start of a line ends the previous line.
         var (unit, diagnostics) = ParseUnit("func F() {\n    let y = c\n    ? 10 : 20\n}");
 
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        var declaration = Assert.IsType<PropertyDeclaration>(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements[0]);
-        Assert.IsType<IdentifierExpression>(declaration.Initializer);
-        var diagnostic = diagnostics.First();
-        Assert.Equal("Unexpected token 'Question'", diagnostic.Message);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1019", diagnostic.Descriptor.Id);
+        Assert.Equal("A line cannot start with '?'; put the '?' at the end of the previous line", diagnostic.Message);
         Assert.Equal(new TextSpan(29, 1), diagnostic.Span);
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        var declaration = Assert.IsType<PropertyDeclaration>(Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements));
+        Assert.IsType<TernaryExpression>(declaration.Initializer);
+    }
+
+    [Theory]
+    // A '?' attached both to the type and to a following ':', '.' or '[' spells
+    // '?:', '?.' or '?[', so the type stays non-nullable.
+    [InlineData("x as Int?: y")]
+    [InlineData("x is Int?: y")]
+    public void AttachedElvis_AfterAnOperandType_IsElvisOverANonNullableType(string source)
+    {
+        var elvis = Assert.IsType<BinaryExpression>(Parse(source));
+
+        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
+        var type = elvis.Left switch
+        {
+            AsExpression cast => cast.Type,
+            IsExpression check => check.Type,
+            _ => throw new Xunit.Sdk.XunitException($"Unexpected left operand {elvis.Left.GetType().Name}"),
+        };
+        Assert.IsType<SimpleTypeSyntax>(type);
+    }
+
+    [Fact]
+    public void AttachedSafeCall_AfterACastType_IsASafeCallOnTheCast()
+    {
+        var member = Assert.IsType<MemberAccessExpression>(Parse("x as Int?.foo"));
+
+        Assert.NotNull(member.QuestionToken);
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(member.Target).Type);
+    }
+
+    [Fact]
+    public void AttachedSafeIndex_AfterACastType_IsASafeIndexOnTheCast()
+    {
+        var index = Assert.IsType<IndexExpression>(Parse("x as Int?[0]"));
+
+        Assert.NotNull(index.QuestionToken);
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(index.Target).Type);
     }
 
     [Fact]

@@ -567,7 +567,8 @@ expression
    a ? b : c ? d : e groups as a ? b : (c ? d : e). The "?" stands alone: "?:",
    "?." and "?[" are written without a space and are other operators, and the
    "?" of "as?" and of a nullableType is attached, so in x as Int ? a : b the
-   free-standing "?" starts a ternary. *)
+   free-standing "?" starts a ternary. A "?" attached on both sides, as in
+   x as Int?: 0, spells "?:" (or "?.", "?["). A line may not start with "?". *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;

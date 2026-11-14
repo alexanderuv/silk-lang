@@ -204,6 +204,13 @@ internal static class DiagnosticDescriptors
             title: "'?' written with a space",
             messageFormat: "'?' must be written right after {0}, without a space",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A ternary's <c>?</c> starts a line.</summary>
+        public static readonly DiagnosticDescriptor TernaryQuestionStartsLine = new(
+            id: "SILK1019",
+            title: "Ternary '?' starts a line",
+            messageFormat: "A line cannot start with '?'; put the '?' at the end of the previous line",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

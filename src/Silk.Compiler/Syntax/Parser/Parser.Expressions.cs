@@ -67,8 +67,10 @@ internal sealed partial class Parser
         //   a      becomes two statements ('a', then '+b').
         //   + b
         // Suppressed inside '(' / '[' so multi-line argument lists work.
+        // A ternary '?' cannot start a statement either, so one at the start of a
+        // line is read as continuing the line and reported once (ParseTernaryExpression).
         if (CurrentIsSoftTerminator(ctx))
-            return 0;
+            return IsTernaryQuestion() ? (int)Precedence.Ternary : 0;
 
         // Non-binary infix dispatch — checked before the binary-operator table
         // so that operator sequences sharing prefixes with binary operators
@@ -372,6 +374,9 @@ internal sealed partial class Parser
     /// </summary>
     private TernaryExpression ParseTernaryExpression(Expression condition, in ExpressionContext ctx)
     {
+        if (CurrentIsSoftTerminator(ctx))
+            ReportError(DiagnosticDescriptors.Parser.TernaryQuestionStartsLine);
+
         var questionToken = Advance(); // ?
         var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
 
@@ -387,6 +392,16 @@ internal sealed partial class Parser
         var whenFalse = ParseTernaryBranch(colonToken, (int)Precedence.Ternary - 1, ctx);
         return new TernaryExpression(condition, questionToken, whenTrue, colonToken, whenFalse);
     }
+
+    /// <summary>
+    /// True if the current token is a free-standing <c>?</c>, which starts a ternary,
+    /// rather than the start of <c>?:</c>, <c>?.</c> or <c>?[</c>.
+    /// </summary>
+    private bool IsTernaryQuestion() =>
+        Check(TokenKind.Question)
+        && !IsQuestionAttachedTo(TokenKind.Colon)
+        && !IsQuestionAttachedTo(TokenKind.Dot)
+        && !IsQuestionAttachedTo(TokenKind.OpenBracket);
 
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
