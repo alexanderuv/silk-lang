@@ -59,6 +59,24 @@ public class BinderFunctionDeclarationTests
         Assert.Same(TypeSymbol.String, ReturnTypeOf(program, "A"));
     }
 
+    // ---- Function order ----
+
+    [Fact]
+    public void Functions_AreInSourceOrder_WhenALaterFunctionIsBoundOnDemandFirst()
+    {
+        var program = AssertNoDiagnostics("""
+            func A() = C()
+            func B() = 2
+            func C() = D()
+            func D() = 4
+            func Main() = Print(A())
+            """);
+
+        Assert.Equal(
+            new[] { "A", "B", "C", "D", "Main" },
+            program.Functions.Select(f => f.Symbol.Name));
+    }
+
     [Fact]
     public void InferredReturnType_IsCheckedAtCallSites()
     {

@@ -34,7 +34,7 @@ public class TypeModelTests
     [MemberData(nameof(BuiltInTypes))]
     public void EveryBuiltInType_MapsToAClrType(TypeSymbol type)
     {
-        Assert.NotNull(TypeMapper.GetClrType(type));
+        Assert.NotNull(type.ClrType);
     }
 
     [Fact]
