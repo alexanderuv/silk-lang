@@ -50,7 +50,8 @@ internal sealed class StackTrackingEncoder
 
     /// <summary>
     /// The number of values on the stack before the next instruction. In unreachable
-    /// code, the values pushed since it became unreachable.
+    /// code, the depth assumed for <c>maxstack</c>: it starts from an empty stack, or at a
+    /// label from the deepest branch to it, and never drops below 0.
     /// </summary>
     public int Depth { get; private set; }
 
@@ -60,7 +61,8 @@ internal sealed class StackTrackingEncoder
     public int MaxDepth { get; private set; }
 
     /// <summary>
-    /// Whether the next instruction can run: control falls through to it or a branch targets it.
+    /// Whether the next instruction can run: control falls through to it or a branch in
+    /// reachable code targets it.
     /// </summary>
     public bool IsReachable { get; private set; } = true;
 
