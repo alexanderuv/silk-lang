@@ -88,7 +88,9 @@ internal sealed partial class Binder
     /// Chooses the overload a call refers to. The applicable candidates are those whose
     /// parameters the arguments fill, by arity and argument names, and whose parameter
     /// types each argument converts to implicitly. Among them, the call refers to the one
-    /// more specific than every other (see <see cref="IsMoreSpecific"/>).
+    /// more specific than every other (see <see cref="IsMoreSpecific"/>). When several are
+    /// equally specific, those that fill no parameter from a default are preferred, and
+    /// the call refers to the only one left, or is ambiguous between those left.
     /// </summary>
     /// <remarks>
     /// A name with a single candidate always selects it, and so does a call that fits
@@ -120,6 +122,11 @@ internal sealed partial class Binder
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
         var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments))).ToList();
+
+        // On a tie, the candidates that fill no parameter from a default win.
+        if (best.Count > 1 && best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
+            best = withoutDefaults;
+
         if (best.Count == 1)
             return new(best[0].Function, [best[0].Function]);
 
@@ -255,9 +262,10 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Function">The overload the call refers to, or <see langword="null"/> when none or several fit.</param>
     /// <param name="Best">
-    /// When an overload is selected, just that overload; otherwise the applicable candidates
-    /// no other is more specific than, which the call is ambiguous between, or none when no
-    /// candidate is applicable.
+    /// When an overload is selected, just that overload; otherwise the candidates the call
+    /// is ambiguous between (the applicable candidates no other is more specific than,
+    /// narrowed to those filling no parameter from a default when there are any), or none
+    /// when no candidate is applicable.
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
@@ -276,5 +284,8 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
         public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
+
+        /// <summary>Gets whether some parameter receives no argument, and so takes its default.</summary>
+        public bool FillsFromADefault => Mapping.ArgumentForParameter.Contains(-1);
     }
 }

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Silk.Compiler.Diagnostics;
@@ -193,6 +194,96 @@ public sealed class OverloadTests
             3 g
 
             """);
+    }
+
+    [Fact]
+    public async Task V3DoneWhenProgram_PrintsExpectedOutput()
+    {
+        // The program from #4, with Factorial's 'if' written with the braces the grammar requires.
+        await AssertRunsAsync("""
+            func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
+
+            func Describe(value: Int): String = "Int $value"
+            func Describe(value: Double): String = "Double $value"
+
+            func Factorial(n: Int): Int = if n <= 1 { 1 } else { n * Factorial(n - 1) }
+
+            func Main() {
+                Print(Greet("Alice"))
+                Print(Greet("Bob", greeting: "Hi"))
+                Print(Describe(2))
+                Print(Describe(2.5))
+                Print(Factorial(5))
+            }
+            """, "Hello, Alice!\nHi, Bob!\nInt 2\nDouble 2.5\n120\n");
+    }
+
+    [Fact]
+    public async Task CallTiedWithAnOverloadThatFillsADefault_RunsTheOverloadWithoutDefaults()
+    {
+        await AssertRunsAsync("""
+            func Pad(width: Int = 1): String = "one $width"
+            func Pad(width: Int, fill: Int = 0): String = "two $width $fill"
+
+            func Main() {
+                Print(Pad())
+                Print(Pad(2))
+                Print(Pad(3, 4))
+                Print(Pad(width: 5, fill: 6))
+                Print(Pad(fill: 7, width: 8))
+            }
+            """, """
+            one 1
+            one 2
+            two 3 4
+            two 5 6
+            two 8 7
+
+            """);
+    }
+
+    [Fact]
+    public void OverloadsWithDefaults_HaveDistinctStubs_EachCallingItsOwnOverload()
+    {
+        WithLoadedProgram("""
+            func Measure(value: Int, unit: String = "kg"): String = "Int $value $unit"
+            func Measure(value: Double, unit: String = "l"): String = "Double $value $unit"
+            func Measure(value: Int, unit: String, digits: Int = 2): String = "Digits $value $unit $digits"
+
+            func Main() { }
+            """, program =>
+        {
+            var stubs = program.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(static method => method.Name == "Measure$default")
+                .ToDictionary(static method => string.Join(", ", method.GetParameters().Select(static p => p.ParameterType.Name)));
+
+            Assert.Equal(
+                ["Int32, String, Int32", "Double, String, Int32", "Int32, String, Int32, Int32"],
+                stubs.Keys);
+            Assert.Equal("Int 1 kg", stubs["Int32, String, Int32"].Invoke(null, [1, null, 0b10]));
+            Assert.Equal("Double 2.5 l", stubs["Double, String, Int32"].Invoke(null, [2.5, null, 0b10]));
+            Assert.Equal("Digits 3 g 2", stubs["Int32, String, Int32, Int32"].Invoke(null, [3, "g", 0, 0b100]));
+        });
+    }
+
+    [Fact]
+    public void CallTiedBetweenOverloadsThatBothFillADefault_ProducesNoAssembly()
+    {
+        var (diagnostics, source) = CompileWithErrors("""
+            func Pad(width: Int, fill: Int = 0): String = "fill"
+            func Pad(width: Int, label: String = ""): String = "label"
+            func Main() {
+                Print(Pad(1))
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+        Assert.Equal("""
+            prog.silk:4:11: error: The call to 'Pad' is ambiguous between 2 overloads
+            prog.silk:1:6: note: Candidate: Pad(width: Int, fill: Int)
+            prog.silk:2:6: note: Candidate: Pad(width: Int, label: String)
+            """, DiagnosticFormatter.Format(diagnostic, source, "prog.silk"));
     }
 
     [Fact]

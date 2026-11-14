@@ -96,6 +96,39 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
+    public void OverloadsWithDefaults_OfDifferentArity_EachHaveTheirOwnStub()
+    {
+        var methods = ILReader.MethodSignatures("""
+            func Pad(width: Int = 1) { }
+            func Pad(width: Int, fill: Int = 0) { }
+            func Main() { }
+            """);
+
+        Assert.Equal(
+        [
+            "Pad(width)",
+            "Pad$default(width, $mask0)",
+            "Pad(width, fill)",
+            "Pad$default(width, fill, $mask0)",
+            "Main()",
+        ], methods);
+    }
+
+    [Fact]
+    public void CallTiedWithAnOverloadThatFillsADefault_CallsTheOverloadWithoutDefaults_Directly()
+    {
+        var il = ILReader.Instructions("""
+            func Pad(width: Int, fill: Int = 0) { }
+            func Pad(width: Int) { }
+            func Main() {
+                Pad(3)
+            }
+            """);
+
+        Assert.Equal(["ldc.i4.3", "call Pad(width)", "ret"], il);
+    }
+
+    [Fact]
     public void CallPassingEveryArgument_CallsTheFunctionDirectly()
     {
         var il = ILReader.Instructions(Greet + """
