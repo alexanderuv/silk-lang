@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
@@ -34,6 +36,21 @@ public sealed class EmitterTests
             if (File.Exists(outputPath))
                 File.Delete(outputPath);
         }
+    }
+
+    [Fact]
+    public void FirstTypeDefinition_IsTheModuleType_SoProgramIsVisibleToOtherLanguages()
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes("func Main() { }")));
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(
+            [("", "<Module>"), ("", "Program")],
+            reader.TypeDefinitions.Select(reader.GetTypeDefinition)
+                .Select(type => (reader.GetString(type.Namespace), reader.GetString(type.Name))));
+        var module = reader.GetTypeDefinition(reader.TypeDefinitions.First());
+        Assert.Empty(module.GetMethods());
+        Assert.True(module.BaseType.IsNil);
     }
 
     [Theory]

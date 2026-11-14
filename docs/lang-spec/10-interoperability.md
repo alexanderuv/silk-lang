@@ -175,6 +175,24 @@ int sum = calc.Add(2, 3);  // 5
 string greeting = Program.Greet("World");
 ```
 
+### Default Parameters
+
+A default that is a compile-time constant is visible to C#: the parameter is optional, and C# callers may omit its argument. A compile-time constant is a literal of a primitive type (`Int8` through `UInt64`, `Float`, `Double`, `Bool`, `Char` or `String`), a negated numeric literal, or such a literal converted implicitly to the parameter's type. Any other default, including `1 + 2`, a call or a string template, is not visible to C#, and C# callers must pass that argument.
+
+```silk
+func Greet(name: String, greeting: String = "Hello", stamp: String = Now()): String =
+    "$greeting, $name! ($stamp)"
+```
+
+```csharp
+Program.Greet("World", stamp: "today");             // "Hello, World! (today)"
+Program.Greet("World", "Hi", "today");              // "Hi, World! (today)"
+```
+
+C# writes a constant default into each of its calls, so a C# caller sees a changed constant default only when it is recompiled. Silk callers always evaluate the default at the time of the call (rule 4.16.3).
+
+> **Rule 10.5.1:** A parameter whose default is a compile-time constant is optional to .NET callers, with that constant as its default value. Any other parameter is required.
+
 ### Visibility Mapping
 
 | Silk | .NET |

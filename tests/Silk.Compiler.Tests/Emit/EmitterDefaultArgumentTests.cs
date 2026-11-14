@@ -147,6 +147,89 @@ public sealed class EmitterDefaultArgumentTests
         Assert.Equal("CompilerGeneratedAttribute", reader.GetString(type.Name));
     }
 
+    [Fact]
+    public void ConstantDefaults_AreOptional_WithTheirValue_ForEveryPrimitiveType()
+    {
+        var parameters = Parameters("""
+            func F(
+                a: Int = -1, b: Long = 2L, c: Double = 0.5, d: Bool = true, e: Char = 'z', f: UInt8 = 255,
+                g: Float = 1.5f, h: String = "s", i: Int8 = -8, j: Int16 = -16, k: UInt16 = 16, l: UInt32 = 32,
+                m: UInt64 = 64
+            ) { }
+            func Main() { }
+            """, "F");
+
+        Assert.All(parameters, parameter => Assert.Equal(ParameterAttributes.Optional | ParameterAttributes.HasDefault, parameter.Attributes));
+        Assert.Equal(
+            [-1, 2L, 0.5, true, 'z', (byte)255, 1.5f, "s", (sbyte)-8, (short)-16, (ushort)16, 32u, 64ul],
+            parameters.Select(static parameter => parameter.Constant));
+    }
+
+    [Fact]
+    public void LiteralDefaultsConvertedToTheParameterType_AreConstantsOfThatType()
+    {
+        var parameters = Parameters("""
+            func F(a: Long = 5, b: Double = 1.5f, c: Int = 'a', d: Double = 3, e: UInt8 = 0) { }
+            func Main() { }
+            """, "F");
+
+        Assert.Equal([5L, 1.5, 97, 3.0, (byte)0], parameters.Select(static parameter => parameter.Constant));
+    }
+
+    [Fact]
+    public void NonConstantDefaults_AndParametersWithoutDefaults_AreNotOptional()
+    {
+        var parameters = Parameters("""
+            func G(): Int = 1
+            func F(a: Int, b: Int = 1 + 2, c: String = "n${1}", d: Int = G(), e: Int = if true { 1 } else { 2 }) { }
+            func Main() { }
+            """, "F");
+
+        Assert.All(parameters, parameter =>
+        {
+            Assert.Equal(ParameterAttributes.None, parameter.Attributes);
+            Assert.Null(parameter.Constant);
+        });
+    }
+
+    [Fact]
+    public void StubParameters_AreNotOptional()
+    {
+        var parameters = Parameters(Greet + "func Main() { }", "Greet$default");
+
+        Assert.All(parameters, parameter =>
+        {
+            Assert.Equal(ParameterAttributes.None, parameter.Attributes);
+            Assert.Null(parameter.Constant);
+        });
+    }
+
+    /// <summary>
+    /// Reads the Param rows of method <paramref name="methodName"/>, with each one's
+    /// constant value, or <see langword="null"/> when it has none.
+    /// </summary>
+    private static List<(ParameterAttributes Attributes, object? Constant)> Parameters(string source, string methodName)
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));
+        var reader = pe.GetMetadataReader();
+        var method = reader.MethodDefinitions.Select(reader.GetMethodDefinition)
+            .Single(method => reader.GetString(method.Name) == methodName);
+
+        return
+        [
+            .. method.GetParameters().Select(reader.GetParameter).Select(parameter =>
+            {
+                if (parameter.GetDefaultValue() is { IsNil: false } handle)
+                {
+                    var constant = reader.GetConstant(handle);
+                    return (parameter.Attributes, reader.GetBlobReader(constant.Value).ReadConstant(constant.TypeCode));
+                }
+
+                return (parameter.Attributes, (object?)null);
+            }),
+        ];
+    }
+
     private static List<string> MethodNames(string source)
     {
         using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));

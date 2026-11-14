@@ -450,6 +450,22 @@ GIVEN:
 }
 ```
 
+C# never calls `F$default`. Instead, `F` exposes its constant defaults in metadata, the way C# emits its own optional parameters:
+
+- A parameter whose default is a constant has the `[opt]` flag (`Optional | HasDefault`) and a Constant row holding the value as the parameter's CLR type. A constant is a literal, including a negated numeric literal, or a literal that converts implicitly to the parameter type, such as `'a'` for an `Int` or `1.5f` for a `Double`. A default that refers to another parameter is never a constant.
+- Any other default, such as `1 + 2` or `Now()`, leaves the parameter without `[opt]` or a constant. C# callers must pass that argument.
+- `F$default`'s parameters are never optional.
+
+A C# caller that omits an `[opt]` argument compiles the constant into its own call. Changing a constant default therefore reaches C# callers only when they are recompiled, while Silk callers see it at once.
+
+```
+.method public static hidebysig string Greet(string name, [opt] string greeting)
+{
+    .param [2] = "Hello"
+    ...
+}
+```
+
 ---
 
 ## 11. Silk Design Decisions
