@@ -197,10 +197,12 @@ public sealed class ParserDeclarationTests
     }
 
     /// <summary>
-    /// Modifiers, declaration keywords, <c>self</c> and <c>super</c> before a parameter name are
-    /// not labels, so they never report <see cref="DiagnosticDescriptors.Parser.ExternalParameterLabel"/>.
+    /// Tokens before a parameter name that are not labels (modifiers, declaration keywords,
+    /// <c>ref</c>, <c>self</c>, <c>super</c>, or a name missing its colon) never report
+    /// <see cref="DiagnosticDescriptors.Parser.ExternalParameterLabel"/>.
     /// </summary>
     [Theory]
+    // A modifier, declaration keyword, ref, self or super in label position
     [InlineData("func F(let x: Int) { }")]
     [InlineData("func F(var x: Int) { }")]
     [InlineData("func F(private x: Int) { }")]
