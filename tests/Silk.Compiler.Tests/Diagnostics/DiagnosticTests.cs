@@ -8,11 +8,11 @@ public class DiagnosticTests
     [Fact]
     public void DiagnosticDescriptor_HasCorrectProperties()
     {
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test Title", "Test message: {0}", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.InvalidCharacter;
 
-        Assert.Equal("TEST001", descriptor.Id);
-        Assert.Equal("Test Title", descriptor.Title);
-        Assert.Equal("Test message: {0}", descriptor.MessageFormat);
+        Assert.Equal("SILK0001", descriptor.Id);
+        Assert.Equal("Invalid character", descriptor.Title);
+        Assert.Equal("Invalid character '{0}'", descriptor.MessageFormat);
         Assert.Equal(DiagnosticSeverity.Error, descriptor.Severity);
     }
 
@@ -29,7 +29,7 @@ public class DiagnosticTests
     public void DiagnosticBag_ReportAddsError()
     {
         var bag = new DiagnosticBag();
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Message", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.UnterminatedString;
 
         bag.Report(descriptor, new TextSpan(0, 1));
 
@@ -41,9 +41,9 @@ public class DiagnosticTests
     public void DiagnosticBag_WarningDoesNotCountAsError()
     {
         var bag = new DiagnosticBag();
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Message", DiagnosticSeverity.Warning);
+        var descriptor = DiagnosticDescriptors.Binder.DuplicateWhenValue;
 
-        bag.Report(descriptor, new TextSpan(0, 1));
+        bag.Report(descriptor, new TextSpan(0, 1), "1");
 
         Assert.Equal(1, bag.Count);
         Assert.False(bag.HasErrors);
@@ -52,19 +52,19 @@ public class DiagnosticTests
     [Fact]
     public void Diagnostic_FormatsMessage()
     {
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Value is {0}", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.InvalidCharacter;
         var bag = new DiagnosticBag();
 
-        bag.Report(descriptor, new TextSpan(0, 1), 42);
+        bag.Report(descriptor, new TextSpan(0, 1), '#');
 
         var diagnostic = bag.First();
-        Assert.Equal("Value is 42", diagnostic.Message);
+        Assert.Equal("Invalid character '#'", diagnostic.Message);
     }
 
     [Fact]
     public void Diagnostic_HasCorrectSpan()
     {
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Message", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.UnterminatedString;
         var bag = new DiagnosticBag();
         var span = new TextSpan(10, 5);
 
@@ -80,7 +80,7 @@ public class DiagnosticTests
     {
         var bag1 = new DiagnosticBag();
         var bag2 = new DiagnosticBag();
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Message", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.UnterminatedString;
 
         bag1.Report(descriptor, new TextSpan(0, 1));
         bag2.Report(descriptor, new TextSpan(5, 1));
@@ -94,7 +94,7 @@ public class DiagnosticTests
     public void DiagnosticBag_IsEnumerable()
     {
         var bag = new DiagnosticBag();
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Message", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.UnterminatedString;
 
         bag.Report(descriptor, new TextSpan(0, 1));
         bag.Report(descriptor, new TextSpan(5, 1));
@@ -106,7 +106,7 @@ public class DiagnosticTests
     [Fact]
     public void Diagnostic_ToStringIncludesIdAndMessage()
     {
-        var descriptor = new DiagnosticDescriptor("TEST001", "Test", "Test message", DiagnosticSeverity.Error);
+        var descriptor = DiagnosticDescriptors.Lexer.UnterminatedString;
         var bag = new DiagnosticBag();
 
         bag.Report(descriptor, new TextSpan(0, 1));
@@ -114,7 +114,7 @@ public class DiagnosticTests
         var diagnostic = bag.First();
         var str = diagnostic.ToString();
 
-        Assert.Contains("TEST001", str);
-        Assert.Contains("Test message", str);
+        Assert.Contains("SILK0002", str);
+        Assert.Contains("Unterminated string literal", str);
     }
 }

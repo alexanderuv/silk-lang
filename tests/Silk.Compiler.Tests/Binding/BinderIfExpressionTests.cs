@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -112,7 +113,7 @@ public class BinderIfExpressionTests
             func Main() {
                 let v = if true { 1 }
             }
-            """, BindingDiagnostics.IfExpressionMissingElse, 2, 13);
+            """, DiagnosticDescriptors.Binder.IfExpressionMissingElse, 2, 13);
         Assert.Equal("'if' must have an 'else' branch when its value is used", d.Message);
     }
 
@@ -123,7 +124,7 @@ public class BinderIfExpressionTests
             func Main() {
                 let v = if true { 1 } else { "one" }
             }
-            """, BindingDiagnostics.IncompatibleBranchTypes, 2, 13);
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 2, 13);
         Assert.Equal("The branches of 'if' have incompatible types 'Int' and 'String'", d.Message);
     }
 
@@ -136,7 +137,7 @@ public class BinderIfExpressionTests
                 let b: Int = 2
                 let v = if true { a } else { b }
             }
-            """, BindingDiagnostics.IncompatibleBranchTypes, 4, 13);
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 4, 13);
     }
 
     [Fact]
@@ -146,7 +147,7 @@ public class BinderIfExpressionTests
             func Main() {
                 let v = if true { 1 } else { Print(2) }
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 34);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 34);
         Assert.Equal("An expression of type 'Unit' does not produce a value", d.Message);
     }
 
@@ -157,7 +158,7 @@ public class BinderIfExpressionTests
             func Main() {
                 let v = if true { let y = 1 } else { 2 }
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 21);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 21);
     }
 
     [Fact]
@@ -167,7 +168,7 @@ public class BinderIfExpressionTests
             func Main() {
                 let v = if true { Print(1) } else { Print(2) }
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 13);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 13);
     }
 
     [Fact]
@@ -177,7 +178,7 @@ public class BinderIfExpressionTests
             func Main() {
                 let v = if 1 { 1 } else { 2 }
             }
-            """, BindingDiagnostics.ConditionMustBeBool, 2, 16);
+            """, DiagnosticDescriptors.Binder.ConditionMustBeBool, 2, 16);
     }
 
     [Fact]
@@ -188,7 +189,7 @@ public class BinderIfExpressionTests
                 let v = if true { let y = 1
                     y } else { y }
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 3, 20);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 3, 20);
     }
 
     [Fact]

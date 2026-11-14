@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -44,7 +45,7 @@ public class BinderStringTests
             func Main() {
                 let s = 5 + "x"
             }
-            """, BindingDiagnostics.UndefinedBinaryOperator, 2, 15);
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 15);
         Assert.Equal("Operator '+' cannot be applied to operands of type 'Int' and 'String'", d.Message);
     }
 
@@ -55,7 +56,7 @@ public class BinderStringTests
             func Main() {
                 let s = "x=${Print("a")}"
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 18);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 18);
     }
 
     [Fact]
@@ -65,7 +66,7 @@ public class BinderStringTests
             func Main() {
                 let s = "x=" + Print("a")
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 20);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 20);
     }
 
     [Fact]
@@ -75,6 +76,6 @@ public class BinderStringTests
             func Main() {
                 let s = "x=$nope"
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 2, 16);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 16);
     }
 }

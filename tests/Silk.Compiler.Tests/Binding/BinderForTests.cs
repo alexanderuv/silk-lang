@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -70,7 +71,7 @@ public class BinderForTests
             func Main() {
                 for {{keyword}} i in 1...3 { }
             }
-            """, BindingDiagnostics.LoopVariableKeyword, 2, 9);
+            """, DiagnosticDescriptors.Binder.LoopVariableKeyword, 2, 9);
         Assert.Equal($"'{keyword}' is not allowed on a loop variable; loop variables are always immutable", d.Message);
     }
 
@@ -83,7 +84,7 @@ public class BinderForTests
                     i = 5
                 }
             }
-            """, BindingDiagnostics.CannotAssignToLoopVariable, 3, 9);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLoopVariable, 3, 9);
         Assert.Equal("Cannot assign to loop variable 'i'; loop variables are immutable", d.Message);
     }
 
@@ -96,7 +97,7 @@ public class BinderForTests
                     i++
                 }
             }
-            """, BindingDiagnostics.CannotAssignToLoopVariable, 3, 9);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLoopVariable, 3, 9);
     }
 
     [Fact]
@@ -107,7 +108,7 @@ public class BinderForTests
                 for i in 1...3 { }
                 Print(i)
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 3, 11);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 3, 11);
     }
 
     [Fact]
@@ -117,7 +118,7 @@ public class BinderForTests
             func Main() {
                 for i in 1...i { }
             }
-            """, BindingDiagnostics.UndefinedIdentifier, 2, 18);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 18);
     }
 
     [Fact]
@@ -143,7 +144,7 @@ public class BinderForTests
             func Main() {
                 {{loop}}
             }
-            """, BindingDiagnostics.RangeBoundsMustBeIntegers, line, column);
+            """, DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, line, column);
         Assert.Equal($"The bounds of a range must be integers, not '{type}'", d.Message);
     }
 
@@ -154,7 +155,7 @@ public class BinderForTests
             func Main() {
                 for x: Double in 1...2 { }
             }
-            """, BindingDiagnostics.RangeBoundsMustBeIntegers, 2, 12);
+            """, DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, 2, 12);
     }
 
     [Fact]
@@ -166,7 +167,7 @@ public class BinderForTests
                 let b: UInt32 = 5
                 for x in a...b { }
             }
-            """, BindingDiagnostics.IncompatibleRangeBounds, 4, 14);
+            """, DiagnosticDescriptors.Binder.IncompatibleRangeBounds, 4, 14);
         Assert.Equal("The bounds of a range have incompatible types 'Int' and 'UInt32'", d.Message);
     }
 
@@ -177,7 +178,7 @@ public class BinderForTests
             func Main() {
                 let r = 1...5
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 2, 13);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 13);
         Assert.Equal("A range used as a value is not yet supported by the compiler", d.Message);
     }
 
@@ -188,7 +189,7 @@ public class BinderForTests
             func Main() {
                 for (a, b) in 1...5 { }
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 2, 9);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 9);
         Assert.Equal("Destructuring in a 'for' loop is not yet supported by the compiler", d.Message);
     }
 
@@ -200,7 +201,7 @@ public class BinderForTests
                 let s = "abc"
                 for c in s { }
             }
-            """, BindingDiagnostics.UnsupportedConstruct, 3, 14);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 14);
         Assert.Equal("A 'for' loop over anything but a range is not yet supported by the compiler", d.Message);
     }
 
@@ -213,7 +214,7 @@ public class BinderForTests
                 for i in 1...3 { x = i }
                 Print(x)
             }
-            """, BindingDiagnostics.UnassignedVariable, 4, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 11);
     }
 
     [Fact]
@@ -224,7 +225,7 @@ public class BinderForTests
                 let x: Int
                 for i in 1...3 { x = i }
             }
-            """, BindingDiagnostics.LetAlreadyAssigned, 3, 22);
+            """, DiagnosticDescriptors.Binder.LetAlreadyAssigned, 3, 22);
     }
 
     [Fact]
@@ -235,6 +236,6 @@ public class BinderForTests
                 for i in 1...3 { return i }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 }

@@ -58,12 +58,9 @@ public sealed partial class Parser
         _tokensInitialized = true;
     }
 
-    private static readonly DiagnosticDescriptor SyntaxErrorDescriptor = new(
-        "SILK1001", "Syntax error", "{0}", DiagnosticSeverity.Error);
-
     private void ReportError(string message)
     {
-        _diagnostics.Report(SyntaxErrorDescriptor, Current.Span, message);
+        _diagnostics.Report(DiagnosticDescriptors.Parser.SyntaxError, Current.Span, message);
     }
 
     private ErrorExpression CreateErrorExpression(string message)

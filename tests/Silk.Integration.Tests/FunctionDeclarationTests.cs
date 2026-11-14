@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -49,7 +50,7 @@ public class FunctionDeclarationTests
             func Main(x: Int) {
             }
             """);
-        Assert.Contains(diagnostics, d => d.Descriptor.Id == BindingDiagnostics.MainHasParameters.Id);
+        Assert.Contains(diagnostics, d => d.Descriptor.Id == DiagnosticDescriptors.Binder.MainHasParameters.Id);
     }
 
     [Fact]
@@ -60,6 +61,6 @@ public class FunctionDeclarationTests
                 return "x"
             }
             """);
-        Assert.Contains(diagnostics, d => d.Descriptor.Id == BindingDiagnostics.MainInvalidReturnType.Id);
+        Assert.Contains(diagnostics, d => d.Descriptor.Id == DiagnosticDescriptors.Binder.MainInvalidReturnType.Id);
     }
 }

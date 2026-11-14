@@ -38,7 +38,7 @@ public class BinderFlowAnalysisTests
             func Main() {
                 Print(return)
             }
-            """, BindingDiagnostics.ExpressionHasNoValue, 2, 11);
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 11);
         Assert.Equal("An expression of type 'Nothing' does not produce a value", d.Message);
     }
 
@@ -50,7 +50,7 @@ public class BinderFlowAnalysisTests
                 while true { }
             }
             func Main() { }
-            """, BindingDiagnostics.UnsupportedConstruct, 1, 14);
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 14);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class BinderFlowAnalysisTests
         AssertSingleError("""
             func F() = return 1
             func Main() { }
-            """, BindingDiagnostics.ReturnTypeCannotBeInferred, 1, 12);
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, 1, 12);
     }
 
     // ---- Missing return ----
@@ -94,7 +94,7 @@ public class BinderFlowAnalysisTests
                 if c { return 1 }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
         Assert.Equal("Function 'F' must return a value of type 'Int'", d.Message);
     }
 
@@ -106,7 +106,7 @@ public class BinderFlowAnalysisTests
                 if c { Print(1) } else { return 2 }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public class BinderFlowAnalysisTests
                 }
             }
             func Main() { }
-            """, BindingDiagnostics.MissingReturnValue, 1, 6);
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class BinderFlowAnalysisTests
             }
             """);
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.UnreachableCode, d.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
         Assert.Equal("Unreachable code", d.Message);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
@@ -193,7 +193,7 @@ public class BinderFlowAnalysisTests
             func Main() { }
             """);
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.UnreachableCode, d.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
 
@@ -207,7 +207,7 @@ public class BinderFlowAnalysisTests
             }
             """);
         var d = Assert.Single(program.Diagnostics);
-        Assert.Equal(BindingDiagnostics.UnreachableCode, d.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
 
@@ -221,7 +221,7 @@ public class BinderFlowAnalysisTests
                 var x: Int
                 Print(x)
             }
-            """, BindingDiagnostics.UnassignedVariable, 3, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, 11);
         Assert.Equal("Variable 'x' must be assigned before it is used", d.Message);
     }
 
@@ -233,7 +233,7 @@ public class BinderFlowAnalysisTests
                 let x: Int
                 Print(x + 1)
             }
-            """, BindingDiagnostics.UnassignedVariable, 3, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, 11);
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public class BinderFlowAnalysisTests
                 Print(x)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 4, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 11);
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class BinderFlowAnalysisTests
                 Print(x)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 4, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 11);
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public class BinderFlowAnalysisTests
                 Print(x)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 4, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 11);
     }
 
     [Fact]
@@ -326,7 +326,7 @@ public class BinderFlowAnalysisTests
                 }
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 4, 15);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 15);
     }
 
     [Fact]
@@ -337,7 +337,7 @@ public class BinderFlowAnalysisTests
                 var x: Int
                 x++
             }
-            """, BindingDiagnostics.UnassignedVariable, 3, 5);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, 5);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public class BinderFlowAnalysisTests
                 var x: Int
                 x += 1
             }
-            """, BindingDiagnostics.UnassignedVariable, 3, 5);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, 5);
     }
 
     [Fact]
@@ -375,7 +375,7 @@ public class BinderFlowAnalysisTests
                 Print(x)
             }
             func Main() { }
-            """, BindingDiagnostics.UnassignedVariable, 4, 11);
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 11);
     }
 
     // ---- let assigned once ----
@@ -402,7 +402,7 @@ public class BinderFlowAnalysisTests
                 x = 1
                 x = 2
             }
-            """, BindingDiagnostics.LetAlreadyAssigned, 4, 5);
+            """, DiagnosticDescriptors.Binder.LetAlreadyAssigned, 4, 5);
         Assert.Equal("Cannot assign to 'x' because it is declared with 'let' and may already have been assigned", d.Message);
     }
 
@@ -416,7 +416,7 @@ public class BinderFlowAnalysisTests
                 x = 2
             }
             func Main() { }
-            """, BindingDiagnostics.LetAlreadyAssigned, 4, 5);
+            """, DiagnosticDescriptors.Binder.LetAlreadyAssigned, 4, 5);
     }
 
     [Fact]
@@ -428,7 +428,7 @@ public class BinderFlowAnalysisTests
                 while c { x = 1 }
             }
             func Main() { }
-            """, BindingDiagnostics.LetAlreadyAssigned, 3, 15);
+            """, DiagnosticDescriptors.Binder.LetAlreadyAssigned, 3, 15);
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public class BinderFlowAnalysisTests
                 let x = 1
                 x = 2
             }
-            """, BindingDiagnostics.CannotAssignToLet, 3, 5);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLet, 3, 5);
     }
 
     [Fact]
@@ -465,6 +465,6 @@ public class BinderFlowAnalysisTests
                 let x: Int
                 x += 1
             }
-            """, BindingDiagnostics.CannotAssignToLet, 3, 5);
+            """, DiagnosticDescriptors.Binder.CannotAssignToLet, 3, 5);
     }
 }

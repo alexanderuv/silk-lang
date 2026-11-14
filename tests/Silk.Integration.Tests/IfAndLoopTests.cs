@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -181,7 +182,7 @@ public class IfAndLoopTests
             }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(BindingDiagnostics.UndefinedIdentifier.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier.Id, diagnostic.Descriptor.Id);
         Assert.Equal((5, 11), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 
@@ -195,7 +196,7 @@ public class IfAndLoopTests
             }
             """);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(BindingDiagnostics.ConditionMustBeBool.Id, diagnostic.Descriptor.Id);
+        Assert.Equal(DiagnosticDescriptors.Binder.ConditionMustBeBool.Id, diagnostic.Descriptor.Id);
         Assert.Equal((3, 11), text.GetLineAndColumn(diagnostic.Span.Start));
     }
 }
