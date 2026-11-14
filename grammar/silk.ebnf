@@ -324,7 +324,10 @@ block
 (* Statements within a block (and at top level) are separated by an explicit ';'
    OR by a NEWLINE. Swift-style asymmetric continuation: an expression continues
    onto the next line if and only if the previous line ended with a token that
-   demands a right-hand side (binary infix operator, '.', etc.). NEWLINEs inside
+   demands a right-hand side (binary infix operator, '.', etc.). The ternary is
+   the exception: a line starting with a lone '?' continues the expression as a
+   ternary, and a line starting with ':' continues an open ternary, since no
+   statement starts with either. NEWLINEs inside
    '(' or '[' are suppressed so multi-line argument lists / array literals work.
    The lexer preserves NEWLINEs as leading EndOfLine trivia on the following
    token; the parser inspects that trivia to apply the rule. *)
@@ -477,10 +480,13 @@ simpleType
     = IDENTIFIER [ typeArguments ]
     ;
 
+(* The "?" touches its type (rule 5.9.7): Int?. *)
 nullableType
     = typeReference "?"
     ;
 
+(* In a nullable receiver, String?.() -> Int, the "?." token is the receiver's
+   "?" followed by its "." (rule 5.9.7). *)
 functionType
     = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type
     ;
@@ -560,20 +566,31 @@ variableDeclaration
    ============================================================================ *)
 
 expression
-    = disjunction
+    = ternaryExpression
     ;
 
-(* Precedence 3: Logical OR *)
+(* Precedence 2: Ternary conditional. Right-associative:
+   a ? b : c ? d : e groups as a ? b : (c ? d : e). "?.", "?:" and "?[" are
+   single tokens, formed by maximal munch, so the ternary's "?" is a lone "?"
+   token: a?b:c is a ternary, a?:b is Elvis. The nullableType "?" touches its
+   type, so after the type of "as", "as?" or "is" a "?" with whitespace before it
+   starts a ternary: x as Int? casts to Int?, x as Int ? a : b is a ternary
+   (rule 5.9.7). The ternary may break its line before or after "?" and ":". *)
+ternaryExpression
+    = disjunction [ "?" expression ":" ternaryExpression ]
+    ;
+
+(* Precedence 4: Logical OR *)
 disjunction
     = conjunction { "||" conjunction }
     ;
 
-(* Precedence 4: Logical AND *)
+(* Precedence 5: Logical AND *)
 conjunction
     = equality { "&&" equality }
     ;
 
-(* Precedence 5: Equality *)
+(* Precedence 6: Equality *)
 equality
     = comparison { equalityOperator comparison }
     ;
@@ -582,7 +599,7 @@ equalityOperator
     = "==" | "!=" | "===" | "!=="
     ;
 
-(* Precedence 6: Comparison *)
+(* Precedence 7: Comparison *)
 comparison
     = infixOperation { comparisonOperator infixOperation }
     ;
@@ -591,7 +608,7 @@ comparisonOperator
     = "<" | ">" | "<=" | ">="
     ;
 
-(* Precedence 7-8: Infix operations (in, is) *)
+(* Precedence 8-9: Infix operations (in, is) *)
 infixOperation
     = elvisExpression { infixOperator elvisExpression }
     ;
@@ -601,12 +618,12 @@ infixOperator
     | IDENTIFIER   (* user-defined infix functions *)
     ;
 
-(* Precedence 2: Elvis operator *)
+(* Precedence 3: Elvis operator *)
 elvisExpression
     = rangeExpression { "?:" rangeExpression }
     ;
 
-(* Precedence 9: Range *)
+(* Precedence 10: Range *)
 rangeExpression
     = additiveExpression { rangeOperator additiveExpression }
     ;
@@ -615,7 +632,7 @@ rangeOperator
     = "..." | "..<"
     ;
 
-(* Precedence 10: Additive *)
+(* Precedence 11: Additive *)
 additiveExpression
     = multiplicativeExpression { additiveOperator multiplicativeExpression }
     ;
@@ -624,7 +641,7 @@ additiveOperator
     = "+" | "-"
     ;
 
-(* Precedence 11: Multiplicative *)
+(* Precedence 12: Multiplicative *)
 multiplicativeExpression
     = asExpression { multiplicativeOperator asExpression }
     ;
@@ -633,7 +650,7 @@ multiplicativeOperator
     = "*" | "/" | "%"
     ;
 
-(* Precedence 12: Type cast *)
+(* Precedence 13: Type cast *)
 asExpression
     = prefixUnaryExpression { asOperator type }
     ;
@@ -642,7 +659,7 @@ asOperator
     = "as" | "as?"
     ;
 
-(* Precedence 13: Prefix unary *)
+(* Precedence 14: Prefix unary *)
 prefixUnaryExpression
     = { prefixUnaryOperator } postfixUnaryExpression
     ;
@@ -651,7 +668,7 @@ prefixUnaryOperator
     = "+" | "-" | "!" | "++" | "--"
     ;
 
-(* Precedence 14-15: Postfix unary *)
+(* Precedence 15-16: Postfix unary *)
 postfixUnaryExpression
     = primaryExpression { postfixUnarySuffix }
     ;
@@ -681,7 +698,7 @@ argument
     ;
 
 indexingSuffix
-    = "[" expression { "," expression } "]"
+    = ( "[" | "?[" ) expression { "," expression } "]"
     ;
 
 navigationSuffix
@@ -971,20 +988,21 @@ Soft Keywords (contextual):
 
    | Precedence | Operators                          | Associativity |
    |------------|------------------------------------|---------------|
-   | 15         | () [] . ?. !!                      | Left          |
-   | 14         | ++ -- (postfix)                    | Left          |
-   | 13         | ! - + (unary) ++ -- (prefix)       | Right         |
-   | 12         | as as?                             | Left          |
-   | 11         | * / %                              | Left          |
-   | 10         | + -                                | Left          |
-   | 9          | ... ..<                            | Left          |
-   | 8          | in !in                             | Left          |
-   | 7          | is !is                             | Left          |
-   | 6          | < > <= >=                          | Left          |
-   | 5          | == != === !==                      | Left          |
-   | 4          | &&                                 | Left          |
-   | 3          | ||                                 | Left          |
-   | 2          | ?:                                 | Right         |
+   | 16         | () [] ?[] . ?. !!                  | Left          |
+   | 15         | ++ -- (postfix)                    | Left          |
+   | 14         | ! - + (unary) ++ -- (prefix)       | Right         |
+   | 13         | as as?                             | Left          |
+   | 12         | * / %                              | Left          |
+   | 11         | + -                                | Left          |
+   | 10         | ... ..<                            | Left          |
+   | 9          | in !in                             | Left          |
+   | 8          | is !is                             | Left          |
+   | 7          | < > <= >=                          | Left          |
+   | 6          | == != === !==                      | Left          |
+   | 5          | &&                                 | Left          |
+   | 4          | ||                                 | Left          |
+   | 3          | ?:                                 | Right         |
+   | 2          | ? : (ternary)                      | Right         |
    | 1          | = += -= *= /= %=                   | Right         |
 
    ============================================================================ *)

@@ -451,6 +451,7 @@ internal sealed partial class Binder
             BinaryExpression binary => BindBinaryExpression(binary, context),
             ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
             IfExpression ifExpression => BindIfExpression(ifExpression, context),
+            TernaryExpression ternary => BindTernary(ternary, context),
             WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: true, context),
             BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
             ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),

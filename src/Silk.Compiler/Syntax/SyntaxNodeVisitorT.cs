@@ -25,6 +25,7 @@ internal abstract class SyntaxNodeVisitor<T>
     public virtual T? VisitUnaryExpression(UnaryExpression node) => DefaultVisit(node);
     public virtual T? VisitParenthesizedExpression(ParenthesizedExpression node) => DefaultVisit(node);
     public virtual T? VisitIfExpression(IfExpression node) => DefaultVisit(node);
+    public virtual T? VisitTernaryExpression(TernaryExpression node) => DefaultVisit(node);
     public virtual T? VisitWhenExpression(WhenExpression node) => DefaultVisit(node);
     public virtual T? VisitWhenEntry(WhenEntry node) => DefaultVisit(node);
     public virtual T? VisitExpressionWhenCondition(ExpressionWhenCondition node) => DefaultVisit(node);

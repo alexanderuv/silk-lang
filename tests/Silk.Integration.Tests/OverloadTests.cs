@@ -199,14 +199,14 @@ public sealed class OverloadTests
     [Fact]
     public async Task V3DoneWhenProgram_PrintsExpectedOutput()
     {
-        // The program from #4, with braces around Factorial's 'if' branches, which the grammar requires.
+        // The program from #4, exactly as written there.
         await AssertRunsAsync("""
             func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
 
             func Describe(value: Int): String = "Int $value"
             func Describe(value: Double): String = "Double $value"
 
-            func Factorial(n: Int): Int = if (n <= 1) { 1 } else { n * Factorial(n - 1) }
+            func Factorial(n: Int): Int = n <= 1 ? 1 : n * Factorial(n - 1)
 
             func Main() {
                 Print(Greet("Alice"))

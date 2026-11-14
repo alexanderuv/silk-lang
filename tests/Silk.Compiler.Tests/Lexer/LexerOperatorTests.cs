@@ -58,6 +58,45 @@ public sealed class LexerOperatorTests
         Assert.Equal(TokenKind.EndOfFile, tokens[1].Kind);
     }
 
+    [Theory]
+    [InlineData("?.", TokenKind.QuestionDot)]
+    [InlineData("?:", TokenKind.QuestionColon)]
+    [InlineData("?[", TokenKind.QuestionOpenBracket)]
+    public void QuestionCompound_IsOneToken(string op, Enum expectedKind)
+    {
+        var tokens = Tokenize(op);
+
+        Assert.Equal(2, tokens.Count);
+        Assert.Equal(expectedKind, tokens[0].Kind);
+        Assert.Equal(new TextSpan(0, 2), tokens[0].Span);
+    }
+
+    [Theory]
+    [InlineData("? .", TokenKind.Dot)]
+    [InlineData("? :", TokenKind.Colon)]
+    [InlineData("? [", TokenKind.OpenBracket)]
+    public void QuestionAndASeparatedCharacter_AreTwoTokens(string text, Enum secondKind)
+    {
+        var tokens = Tokenize(text);
+
+        Assert.Equal(3, tokens.Count);
+        Assert.Equal(TokenKind.Question, tokens[0].Kind);
+        Assert.Equal(secondKind, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void QuestionCompounds_AreFormedByMaximalMunch()
+    {
+        // 'a?b:c' has no compound; 'a?.b?:c?[i]' has three.
+        Assert.Equal(
+            [TokenKind.Identifier, TokenKind.Question, TokenKind.Identifier, TokenKind.Colon, TokenKind.Identifier, TokenKind.EndOfFile],
+            Tokenize("a?b:c").Select(t => t.Kind));
+        Assert.Equal(
+            [TokenKind.Identifier, TokenKind.QuestionDot, TokenKind.Identifier, TokenKind.QuestionColon, TokenKind.Identifier,
+             TokenKind.QuestionOpenBracket, TokenKind.Identifier, TokenKind.CloseBracket, TokenKind.EndOfFile],
+            Tokenize("a?.b?:c?[i]").Select(t => t.Kind));
+    }
+
     [Fact]
     public void ConsecutiveOperators_AreIndividualTokens()
     {

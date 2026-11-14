@@ -111,11 +111,37 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
         PrintWithParensIfNeeded(node.Right, info.Precedence, isLeftChild: false, node.Operator.Kind);
     }
 
+    public override void VisitTernaryExpression(TernaryExpression node)
+    {
+        // The ternary binds looser than every binary operator and is right-associative,
+        // so only a ternary in condition position needs parentheses.
+        if (node.Condition is TernaryExpression)
+        {
+            Append("(");
+            node.Condition.Accept(this);
+            Append(")");
+        }
+        else
+        {
+            node.Condition.Accept(this);
+        }
+
+        Append(" ? ");
+        node.WhenTrue.Accept(this);
+        Append(" : ");
+        node.WhenFalse.Accept(this);
+    }
+
     private void PrintWithParensIfNeeded(Expression expr, Precedence parentPrecedence, bool isLeftChild, BinaryOperatorKind parentOp)
     {
         var needsParens = false;
 
-        if (expr is BinaryExpression binary)
+        if (expr is TernaryExpression)
+        {
+            // Every binary operator, and a ternary's condition, binds tighter.
+            needsParens = true;
+        }
+        else if (expr is BinaryExpression binary)
         {
             var childPrecedence = BinaryOperatorTable.ByKind[binary.Operator.Kind].Precedence;
 

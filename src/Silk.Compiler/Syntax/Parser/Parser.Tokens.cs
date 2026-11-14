@@ -64,6 +64,13 @@ internal sealed partial class Parser
     private bool CurrentIsSoftTerminator(in ExpressionContext ctx) =>
         !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
 
+    /// <summary>
+    /// True if the current token is written against the previous one, with no
+    /// whitespace or comment between them.
+    /// </summary>
+    private bool IsAttachedToPrevious() =>
+        _position > 0 && _tokens[_position - 1].Span.End == Current.Span.Start;
+
     private bool CheckSequence(params ReadOnlySpan<TokenKind> kinds)
     {
         for (var i = 0; i < kinds.Length; i++)

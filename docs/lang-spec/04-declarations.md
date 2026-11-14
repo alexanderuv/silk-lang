@@ -576,10 +576,10 @@ func String.AddExclamation(): String = self + "!"
 "Hello".AddExclamation()  // "Hello!"
 
 // Generic extension function
-func List<T>.SecondOrNull<T>(): T? = if (Count >= 2) self[1] else null
+func List<T>.SecondOrNull<T>(): T? = Count >= 2 ? self[1] : null
 
 // Extension on nullable type
-func String?.OrEmpty(): String = self ?? ""
+func String?.OrEmpty(): String = self ?: ""
 ```
 
 > **Rule 4.20:** Extension functions do not actually modify the extended class.

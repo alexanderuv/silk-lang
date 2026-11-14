@@ -23,8 +23,8 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, dot, right);
         }
 
-        // Handle nullable types (T?)
-        if (Check(TokenKind.Question))
+        // Handle nullable types (T?): the '?' is written against the type.
+        if (Check(TokenKind.Question) && IsAttachedToPrevious())
         {
             var questionToken = Advance();
             type = new NullableTypeSyntax(type, questionToken);
@@ -38,7 +38,7 @@ internal sealed partial class Parser
         // Function type: (params) -> return OR receiver.(params) -> return
         if (Check(TokenKind.OpenParen))
         {
-            return ParseFunctionTypeSyntax(null);
+            return ParseFunctionTypeSyntax(null, null);
         }
 
         // Simple type with optional type arguments
@@ -51,7 +51,17 @@ internal sealed partial class Parser
             // Check for function type with receiver: Type.() -> Return
             if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.OpenParen)
             {
-                return ParseFunctionTypeSyntax(simpleType);
+                return ParseFunctionTypeSyntax(simpleType, Advance());
+            }
+
+            // A nullable receiver, Type?.() -> Return: maximal munch reads '?.' as one
+            // token, which here is the receiver's '?' followed by the receiver's '.'.
+            if (Check(TokenKind.QuestionDot) && Peek(1).Kind == TokenKind.OpenParen && IsAttachedToPrevious())
+            {
+                var questionDot = Advance();
+                var question = new Token(TokenKind.Question, new TextSpan(questionDot.Span.Start, 1), null, questionDot.LeadingTrivia, []);
+                var dot = new Token(TokenKind.Dot, new TextSpan(questionDot.Span.Start + 1, 1), null, [], questionDot.TrailingTrivia);
+                return ParseFunctionTypeSyntax(new NullableTypeSyntax(simpleType, question), dot);
             }
 
             return simpleType;
@@ -61,13 +71,8 @@ internal sealed partial class Parser
         return new ErrorTypeSyntax(Current.Span, message, []);
     }
 
-    private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType)
+    private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
     {
-        // Skip dot if receiver type
-        Token? receiverDot = null;
-        if (receiverType is not null && Check(TokenKind.Dot))
-            receiverDot = Advance();
-
         var openParen = Advance(); // (
         var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
         var separators = ImmutableArray.CreateBuilder<Token>();
@@ -119,6 +124,20 @@ internal sealed partial class Parser
         var greaterThan = Expect(TokenKind.GreaterThan);
 
         return new TypeArgumentList(lessThan, args, greaterThan);
+    }
+
+    /// <summary>
+    /// Parses the type operand of <c>is</c> or <c>as</c>. As in any type, a <c>?</c>
+    /// written against the type makes it nullable (<c>x as Int?</c>); a <c>?</c> with
+    /// whitespace before it is left to start a ternary (<c>x as Int ? a : b</c>).
+    /// </summary>
+    private TypeSyntax ParseOperandType()
+    {
+        var type = ParseTypeSyntax();
+        if (Check(TokenKind.Question) && IsAttachedToPrevious())
+            type = new NullableTypeSyntax(type, Advance());
+
+        return type;
     }
 
     private TypeSyntax ParseTypeSyntax()
