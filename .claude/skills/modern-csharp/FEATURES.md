@@ -1,6 +1,6 @@
 # C# 13/14 syntax
 
-Every example compiles on `net10.0`.
+Every example compiles on `net10.0` in context.
 
 ```csharp
 // Extension members (C# 14): properties, static members and operators, not just methods.
@@ -32,6 +32,7 @@ int i = words.IndexOf("b");                         // words is string[]
 bool hit = "a;b".ContainsAny(separators);           // separators is SearchValues<char>
 
 // Lambda parameter modifiers without types (C# 14).
+delegate bool TryParse<T>(string text, out T result);
 TryParse<int> parse = (text, out result) => int.TryParse(text, out result);
 
 // nameof with unbound generics (C# 14).

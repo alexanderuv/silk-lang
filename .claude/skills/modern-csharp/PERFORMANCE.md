@@ -6,13 +6,13 @@ Profile first, then benchmark the hot path (BenchmarkDotNet with `[MemoryDiagnos
 
 - **Stack allocation.** Small fixed-size arrays and delegates that don't escape are stack-allocated. Escaping means being stored in a field, returned, captured, or passed to a method that isn't inlined. Keep scratch arrays local and helpers inlinable. Closure objects are still heap-allocated, so use `static` lambdas on hot paths.
 - **`sealed` types** let the JIT devirtualize calls and make type checks cheap.
-- **Small `readonly` structs** passed by value stay in registers.
-- **Loops.** Simple counted loops over a span or array (`i < span.Length`) drop bounds checks and unroll. Array enumeration through `IEnumerable<T>` is now devirtualized, but the concrete array or span is still the cheapest.
+- **Small structs** (a few primitive fields) passed by value are promoted to registers.
+- **Loops.** Simple counted loops over a span or array (`i < span.Length`) drop bounds checks. Array enumeration through `IEnumerable<T>` is now devirtualized, but the concrete array or span is still the cheapest.
 
 ## Idioms
 
 ```csharp
-// Split and slice spans, with no strings allocated.
+// Split and slice a ReadOnlySpan<char> line, with no strings allocated.
 foreach (Range r in line.Split(','))
     if (!line[r].Trim().IsEmpty) count++;
 
@@ -51,5 +51,5 @@ lookup.TryGetValue(line[r], out var n);
 | API | Since |
 | --- | --- |
 | `FrozenDictionary` / `FrozenSet`, `SearchValues<char>`, `TimeProvider`, `Random.Shared.Shuffle` / `GetItems`, `ThrowIfNegative` / `ThrowIfZero` | .NET 8 |
-| `Lock`, `SearchValues<string>`, `GetAlternateLookup`, `OrderedDictionary<K,V>`, `Task.WhenEach`, `CountBy` / `AggregateBy` / `Index`, `Base64Url`, `Convert.ToHexStringLower`, `Guid.CreateVersion7`, `MemoryExtensions.Split` | .NET 9 |
-| `LeftJoin` / `RightJoin` / `Shuffle` / `Enumerable.Sequence`, built-in `AsyncEnumerable`, `OrderedDictionary.TryAdd(k, v, out index)`, `CompareOptions.NumericOrdering`, UTF-8 `Convert.FromHexString(ReadOnlySpan<byte>)`, `JsonSerializerOptions.Strict`, async `ZipFile` / `ZipArchive` APIs | .NET 10 |
+| `SearchValues<string>`, `GetAlternateLookup`, `OrderedDictionary<K,V>`, `Task.WhenEach`, `CountBy` / `AggregateBy` / `Index`, `Base64Url`, `Convert.ToHexStringLower`, `Guid.CreateVersion7`, `MemoryExtensions.Split` | .NET 9 |
+| `LeftJoin` / `RightJoin` / `Shuffle` / `Enumerable.Sequence`, built-in `AsyncEnumerable` | .NET 10 |
