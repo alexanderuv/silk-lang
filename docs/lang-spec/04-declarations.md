@@ -363,7 +363,7 @@ func Main(): Int {
 }
 ```
 
-> **Rule 4.15.1:** `Main` takes no parameters and returns `Unit` or `Int`. An `Int` return value becomes the process exit code.
+> **Rule 4.15.1:** `Main` takes no parameters and returns `Unit` or `Int`. An `Int` return value becomes the process exit code. When `Main` is overloaded, the overload without parameters is the entry point and the others are ordinary functions.
 
 ### Parameters
 
@@ -434,6 +434,26 @@ Move(y: 2, 1)   // ERROR: a positional argument cannot follow a named argument t
 ```
 
 > **Rule 4.17:** A named argument names a parameter of the called function. Positional arguments fill parameters from the left. Named arguments may appear in any order, and a positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Naming a parameter that does not exist is an error.
+
+### Overloads
+
+Several top-level functions can share a name when their parameter types differ. Each is its own .NET method, and all of them have that name:
+
+```silk
+func Describe(value: Int): String = "one: $value"
+func Describe(value: Int, unit: String): String = "two: $value $unit"
+func Describe(count: Long): String = "count: $count"
+
+Describe(2, "kg")      // Describe(value: Int, unit: String): the only one taking two arguments
+Describe(count: 3)     // Describe(count: Long): the only one with a parameter named 'count'
+Describe(value: 1)     // Describe(value: Int)
+
+func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(value: Int)
+```
+
+> **Rule 4.17.1:** Overloads must differ in their parameter types. A declaration whose parameter types match an earlier overload's is an error, even when its parameter names or return type differ.
+
+> **Rule 4.17.2:** A call chooses the overload whose parameters its arguments fill, as Rule 4.17 matches them: by the number of arguments, where only a parameter with a default may be left without one, and by the name of every named argument. When no overload fits, or more than one does, the call is an error that lists the candidates.
 
 ### Vararg Parameters
 

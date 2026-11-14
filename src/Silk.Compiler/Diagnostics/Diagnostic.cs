@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Silk.Compiler.Text;
 
@@ -10,10 +11,15 @@ public sealed class Diagnostic
 {
     private readonly object[] _messageArgs;
 
-    internal Diagnostic(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> messageArgs)
+    internal Diagnostic(
+        DiagnosticDescriptor descriptor,
+        TextSpan span,
+        ImmutableArray<DiagnosticNote> notes,
+        params ReadOnlySpan<object> messageArgs)
     {
         Descriptor = descriptor;
         Span = span;
+        Notes = notes;
         _messageArgs = [.. messageArgs];
     }
 
@@ -26,6 +32,11 @@ public sealed class Diagnostic
     /// Gets the location span of this diagnostic.
     /// </summary>
     public TextSpan Span { get; }
+
+    /// <summary>
+    /// Gets the secondary locations this diagnostic refers to, in the order they are reported.
+    /// </summary>
+    public ImmutableArray<DiagnosticNote> Notes { get; }
 
     /// <summary>
     /// Gets the formatted message.

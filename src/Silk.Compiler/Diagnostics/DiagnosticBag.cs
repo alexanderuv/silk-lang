@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Immutable;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Diagnostics;
@@ -28,8 +29,23 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     /// <param name="args">Arguments for the descriptor's message format.</param>
     /// <returns>The diagnostic that was added to the bag.</returns>
     internal Diagnostic Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
+        => Report(descriptor, span, notes: [], args);
+
+    /// <summary>
+    /// Reports a diagnostic that points at further locations, and returns it.
+    /// </summary>
+    /// <param name="descriptor">The kind of diagnostic to report.</param>
+    /// <param name="span">The source span the diagnostic applies to.</param>
+    /// <param name="notes">The secondary locations the diagnostic refers to.</param>
+    /// <param name="args">Arguments for the descriptor's message format.</param>
+    /// <returns>The diagnostic that was added to the bag.</returns>
+    internal Diagnostic Report(
+        DiagnosticDescriptor descriptor,
+        TextSpan span,
+        ImmutableArray<DiagnosticNote> notes,
+        params ReadOnlySpan<object> args)
     {
-        var diagnostic = new Diagnostic(descriptor, span, args);
+        var diagnostic = new Diagnostic(descriptor, span, notes, args);
         _diagnostics.Add(diagnostic);
         return diagnostic;
     }
