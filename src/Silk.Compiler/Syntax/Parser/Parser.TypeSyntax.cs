@@ -149,14 +149,21 @@ internal sealed partial class Parser
     /// branches of a ternary: a token that starts an expression and cannot continue
     /// the nullable-typed <c>is</c>/<c>as</c> expression, then a <c>:</c> outside any
     /// brackets, on the same line or on a following line that starts with it. The
-    /// result of <c>is</c> or <c>as T?</c> takes no arithmetic, negation or call, so
-    /// this never matches a valid program.
+    /// result of <c>is</c> or <c>as T?</c> takes no arithmetic, negation or call, and
+    /// the statements that may start the next line with a <c>:</c> outside brackets
+    /// (a <c>for</c> loop with a typed variable, labelled or not, an object literal
+    /// with a supertype, and a <c>try</c> whose <c>catch</c> names a typed variable)
+    /// are excluded, so this does not match a valid program.
     /// </summary>
     private bool QuestionIsFollowedByTernaryBranches()
     {
         var next = Peek(1);
-        if (!CanStartExpression(next.Kind) || next.Kind == TokenKind.OpenBrace)
+        if (!CanStartExpression(next.Kind)
+            || next.Kind is TokenKind.OpenBrace or TokenKind.ForKeyword or TokenKind.ObjectKeyword
+            || next.Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.At)
+        {
             return false;
+        }
 
         // What may validly follow a nullable type operand: '->' (a 'when' entry),
         // '!=', '!!', '!is' and '!in'.
@@ -184,7 +191,8 @@ internal sealed partial class Parser
                     if (--depth < 0)
                         return false;
                     break;
-                case TokenKind.Comma or TokenKind.Semicolon or TokenKind.Question or TokenKind.EndOfFile when depth == 0:
+                case TokenKind.Comma or TokenKind.Semicolon or TokenKind.Question
+                    or TokenKind.CatchKeyword or TokenKind.EndOfFile when depth == 0:
                     return false;
             }
         }

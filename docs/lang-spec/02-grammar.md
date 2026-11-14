@@ -538,7 +538,7 @@ stackallocExpression = "stackalloc" "[" expression "]" type
 
 | Precedence | Operators | Associativity |
 |------------|-----------|---------------|
-| 16 | `()` `[]` `.` `?.` `!!` | Left |
+| 16 | `()` `[]` `?[]` `.` `?.` `!!` | Left |
 | 15 | `++` `--` (postfix) | Left |
 | 14 | `!` `-` `+` (unary) `++` `--` (prefix) | Right |
 | 13 | `as` `as?` | Left |

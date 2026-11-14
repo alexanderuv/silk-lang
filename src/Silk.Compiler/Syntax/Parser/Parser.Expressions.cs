@@ -67,8 +67,10 @@ internal sealed partial class Parser
         //   a      becomes two statements ('a', then '+b').
         //   + b
         // Suppressed inside '(' / '[' so multi-line argument lists work.
+        // No statement starts with a lone '?', so one at the start of a line
+        // continues the expression as a ternary, as a ':' on a new line does.
         if (CurrentIsSoftTerminator(ctx))
-            return 0;
+            return kind == TokenKind.Question ? (int)Precedence.Ternary : 0;
 
         // Non-binary infix dispatch — checked before the binary-operator table
         // so that operator sequences sharing prefixes with binary operators

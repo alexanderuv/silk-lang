@@ -372,11 +372,11 @@ let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
 
 > **Rule 5.9.4:** The type of a ternary follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch, a branch of type `Nothing` fits any type, and `Int` and `String` are an error.
 
-> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`.
+> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may break its line before or after `?` and before or after `:`; no statement starts with `?` or `:`, so a line starting with either continues the ternary.
 
 > **Rule 5.9.6:** `?.`, `?:` and `?[` are single tokens, formed by maximal munch ([1.6](01-lexical-structure.md#16-operators-and-punctuation)). In an expression, a lone `?` token always starts a ternary, however it is spaced: `a?b:c`, `a ?b : c` and `a ? b : c` are the same ternary, while `a?:b` is Elvis and `a?.b` a safe call. Separated characters are separate tokens, so `a ? : b` is a ternary missing its first branch and `c ? [1] : [2]` is a ternary, not a safe index.
 
-> **Rule 5.9.7:** In a type, including the type after `as`, `as?` and `is`, a trailing `?` is always the nullable marker: `x as Int?` and `x as Int ?` both cast to `Int?`, and `x as Int?: 0` is `(x as Int) ?: 0` because `?:` is one token. A ternary on the result of `as` or `is` therefore needs parentheses: `(x as Int) ? a : b`. Writing `x as Int ? a : b` is an error that suggests them. Likewise, after a type a `?.` token is the nullable marker followed by `.`, as in the nullable receiver `func String?.OrEmpty()`.
+> **Rule 5.9.7:** In a type, including the type after `as`, `as?` and `is`, a trailing `?` is always the nullable marker: `x as Int?` and `x as Int ?` both cast to `Int?`, and `x as Int?: 0` is `(x as Int) ?: 0` because `?:` is one token. A ternary on the result of `as` or `is` therefore needs parentheses: `(x as Int) ? a : b`. Writing `x as Int ? a : b` is an error that suggests them. The same holds for `?.` and `?[` after the type of `as` or `is`: `x as Int?.ToString()` is `(x as Int)?.ToString()`. Only in a receiver type is a `?.` token the nullable marker followed by `.`, as in `func String?.OrEmpty()`.
 
 ### When Expression
 

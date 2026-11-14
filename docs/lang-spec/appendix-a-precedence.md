@@ -9,7 +9,7 @@ This appendix provides the complete operator precedence table for Silk, from hig
 | 16 | Postfix | `++` `--` | Left | Postfix increment/decrement |
 | 16 | Postfix | `!!` | Left | Not-null assertion |
 | 16 | Member access | `.` `?.` | Left | Member, safe call |
-| 16 | Call/Index | `()` `[]` | Left | Function call, indexing |
+| 16 | Call/Index | `()` `[]` `?[]` | Left | Function call, indexing, safe index |
 | 15 | (reserved) | | | |
 | 14 | Prefix | `+` `-` `!` | Right | Unary plus, minus, not |
 | 14 | Prefix | `++` `--` | Right | Prefix increment/decrement |

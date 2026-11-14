@@ -282,6 +282,26 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
+    public void QuestionDot_AfterACastType_IsASafeCallOnTheCast()
+    {
+        // 'x as Int?.ToString()' lexes '?.', so it is (x as Int)?.ToString().
+        var call = Assert.IsType<CallExpression>(Parse("x as Int?.ToString()"));
+
+        var member = Assert.IsType<MemberAccessExpression>(call.Callee);
+        Assert.True(member.IsSafeNavigation);
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(member.Target).Type);
+    }
+
+    [Fact]
+    public void QuestionBracket_AfterACastType_IsASafeIndexOnTheCast()
+    {
+        var index = Assert.IsType<IndexExpression>(Parse("x as Int?[0]"));
+
+        Assert.True(index.IsSafeNavigation);
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(index.Target).Type);
+    }
+
+    [Fact]
     public void Elvis_AfterANullableCast_AppliesToTheCast()
     {
         // x as Int? ?: y is (x as Int?) ?: y
@@ -331,6 +351,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = x is Int ? +a : b", "is", 20)]
     [InlineData("func F() = x is Int ? a\n    : b", "is", 20)]
     [InlineData("func F() = x is Int ?\n    a : b", "is", 20)]
+    [InlineData("func F() = x is Int\n    ? a : b", "is", 24)]
     public void TernaryBranches_AfterAnOperandType_SuggestParentheses(string source, string operatorText, int start)
     {
         var (unit, diagnostics) = ParseUnit(source);
@@ -351,6 +372,9 @@ public sealed class ParserTernaryTests
     // A nullable type operand followed by what may validly come next is not reported.
     [InlineData("func F() {\n    let y = x as Int?\n    G()\n    let z: Int = 1\n}")]
     [InlineData("func F() {\n    let y = x as Int?\n    let z: Int = 1\n}")]
+    [InlineData("func F() {\n    let y = x is Int?\n    for i: Int in 1...2 { }\n}")]
+    [InlineData("func F() {\n    let y = x is Int?\n    outer@ for i: Int in 1...2 { }\n}")]
+    [InlineData("func F() {\n    let y = x is Int?\n    try { G() } catch e: Exception { H() }\n}")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
     [InlineData("func F() = x as Int?!!")]
@@ -371,6 +395,16 @@ public sealed class ParserTernaryTests
 
         var declaration = Assert.IsType<PropertyDeclaration>(Assert.Single(statements));
         Assert.IsType<TernaryExpression>(declaration.Initializer);
+    }
+
+    [Fact]
+    public void Ternary_ContinuesOntoALineStartingWithTheQuestion()
+    {
+        var statements = ParseBody("let x = c\n    ? 1\n    : 2\nPrint(x)");
+
+        var declaration = Assert.IsType<PropertyDeclaration>(statements[0]);
+        Assert.IsType<TernaryExpression>(declaration.Initializer);
+        Assert.Equal(2, statements.Count);
     }
 
     [Theory]
