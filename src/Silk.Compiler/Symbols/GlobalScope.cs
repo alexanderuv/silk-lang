@@ -5,7 +5,7 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal sealed class GlobalScope : Scope
 {
-    public GlobalScope() : base(null)
+    public GlobalScope() : base(parent: null)
     {
         RegisterBuiltIns();
     }
@@ -19,10 +19,7 @@ internal sealed class GlobalScope : Scope
                 TryDeclare(alias, type);
         }
 
-        // Register built-in functions
         foreach (var function in BuiltInFunctions.GetAll())
-        {
             TryDeclare(function);
-        }
     }
 }
