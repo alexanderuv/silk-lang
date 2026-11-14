@@ -15,7 +15,10 @@ public sealed class BoundUnaryExpression : BoundExpression
         Operand = operand;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitUnaryExpression(this);
 
     /// <summary>
     /// Gets the resolved operator.

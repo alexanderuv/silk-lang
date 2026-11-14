@@ -19,7 +19,10 @@ public sealed class BoundIfExpression : BoundExpression
         Type = type;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIfExpression(this);
 
     /// <summary>
     /// Gets the condition, of type <c>Bool</c>.

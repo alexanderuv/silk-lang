@@ -15,7 +15,10 @@ public sealed class BoundCallExpression : BoundExpression
         Arguments = arguments;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitCallExpression(this);
 
     /// <summary>
     /// Gets the function being called.

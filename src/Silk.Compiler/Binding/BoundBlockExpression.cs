@@ -20,6 +20,9 @@ public sealed class BoundBlockExpression : BoundExpression
 
     public override SyntaxNode? Syntax { get; }
 
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBlockExpression(this);
+
     /// <summary>
     /// Gets the statements that run before the value is computed.
     /// </summary>

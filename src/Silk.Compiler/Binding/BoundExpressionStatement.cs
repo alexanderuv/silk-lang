@@ -13,7 +13,10 @@ public sealed class BoundExpressionStatement : BoundStatement
         Expression = expression;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitExpressionStatement(this);
 
     /// <summary>
     /// Gets the expression in this statement.

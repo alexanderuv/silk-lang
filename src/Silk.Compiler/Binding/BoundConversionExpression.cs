@@ -18,6 +18,9 @@ public sealed class BoundConversionExpression : BoundExpression
 
     public override SyntaxNode? Syntax => Operand.Syntax;
 
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitConversionExpression(this);
+
     /// <summary>
     /// Gets the expression being converted.
     /// </summary>

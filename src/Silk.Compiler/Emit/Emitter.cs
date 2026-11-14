@@ -12,7 +12,7 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// Emits IL code from a bound program to produce a .NET assembly.
 /// </summary>
-public sealed class Emitter
+public sealed class Emitter : BoundTreeVisitor<object?>
 {
     /// <summary>
     /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
@@ -354,7 +354,7 @@ public sealed class Emitter
     private void EmitExpressionAbove(int valuesBelow, BoundExpression expression)
     {
         _stackDepth += valuesBelow;
-        EmitExpression(expression);
+        Visit(expression);
         _stackDepth -= valuesBelow;
     }
 
@@ -371,7 +371,7 @@ public sealed class Emitter
         {
             var depth = _stackDepth;
             _stackDepth = 0;
-            EmitExpression(ret.Value);
+            Visit(ret.Value);
             _stackDepth = depth;
         }
 
@@ -425,50 +425,190 @@ public sealed class Emitter
     /// </summary>
     private int SlotOf(VariableSymbol variable) => _localSlots[variable];
 
+    // ---- Visitor: one method per bound node type ----
+
+    /// <inheritdoc/>
+    protected internal override object? VisitBlockStatement(BoundBlockStatement node)
+    {
+        EmitBlockStatement(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitExpressionStatement(BoundExpressionStatement node)
+    {
+        if (node.Expression is BoundIncrementExpression increment)
+        {
+            EmitIncrement(increment, valueUsed: false);
+            return null;
+        }
+
+        Visit(node.Expression);
+        if (node.Expression.Type.HasValue)
+            _il.OpCode(ILOpCode.Pop);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
+    {
+        DeclareLocal(node.Variable);
+        if (node.Initializer != null)
+        {
+            Visit(node.Initializer);
+            _il.StoreLocal(SlotOf(node.Variable));
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
+    {
+        Visit(node.Value);
+        _il.StoreLocal(SlotOf(node.Variable));
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitWhileStatement(BoundWhileStatement node)
+    {
+        EmitWhile(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitDoWhileStatement(BoundDoWhileStatement node)
+    {
+        EmitDoWhile(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitForRangeStatement(BoundForRangeStatement node)
+    {
+        EmitForRange(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitLiteralExpression(BoundLiteralExpression node)
+    {
+        EmitLiteral(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitVariableExpression(BoundVariableExpression node)
+    {
+        _il.LoadLocal(SlotOf(node.Variable));
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitParameterExpression(BoundParameterExpression node)
+    {
+        // Functions are static, so argument 0 is the first parameter.
+        _il.LoadArgument(node.Parameter.Ordinal);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitCallExpression(BoundCallExpression node)
+    {
+        EmitCall(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitUnaryExpression(BoundUnaryExpression node)
+    {
+        EmitUnary(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitBinaryExpression(BoundBinaryExpression node)
+    {
+        EmitBinary(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitIncrementExpression(BoundIncrementExpression node)
+    {
+        EmitIncrement(node, valueUsed: true);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitStringTemplateExpression(BoundStringTemplateExpression node)
+    {
+        EmitStringTemplate(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitConversionExpression(BoundConversionExpression node)
+    {
+        Visit(node.Operand);
+        EmitNumericConversion(node.Operand.Type, node.Type);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitIfExpression(BoundIfExpression node)
+    {
+        EmitIf(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitBlockExpression(BoundBlockExpression node)
+    {
+        EmitBlockExpression(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitRangeTestExpression(BoundRangeTestExpression node)
+    {
+        EmitRangeTest(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitReturnExpression(BoundReturnExpression node)
+    {
+        EmitReturn(node);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitBreakExpression(BoundBreakExpression node)
+    {
+        EmitJump(node.Target, isBreak: true);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitContinueExpression(BoundContinueExpression node)
+    {
+        EmitJump(node.Target, isBreak: false);
+        return null;
+    }
+
+    /// <summary>
+    /// Never called: the pipeline does not reach the emitter when binding reported errors.
+    /// </summary>
+    protected internal override object? VisitErrorExpression(BoundErrorExpression node)
+        => throw new InvalidOperationException("Cannot emit an expression that failed to bind.");
+
     private void EmitBlockStatement(BoundBlockStatement block)
     {
         foreach (var statement in block.Statements)
         {
-            EmitStatement(statement);
-        }
-    }
-
-    private void EmitStatement(BoundStatement statement)
-    {
-        switch (statement)
-        {
-            case BoundExpressionStatement { Expression: BoundIncrementExpression increment }:
-                EmitIncrement(increment, valueUsed: false);
-                break;
-            case BoundExpressionStatement exprStmt:
-                EmitExpression(exprStmt.Expression);
-                if (exprStmt.Expression.Type.HasValue)
-                    _il.OpCode(ILOpCode.Pop);
-                break;
-            case BoundAssignmentStatement assignment:
-                EmitExpression(assignment.Value);
-                _il.StoreLocal(SlotOf(assignment.Variable));
-                break;
-            case BoundVariableDeclaration varDecl:
-                DeclareLocal(varDecl.Variable);
-                if (varDecl.Initializer != null)
-                {
-                    EmitExpression(varDecl.Initializer);
-                    _il.StoreLocal(SlotOf(varDecl.Variable));
-                }
-                break;
-            case BoundWhileStatement loop:
-                EmitWhile(loop);
-                break;
-            case BoundDoWhileStatement loop:
-                EmitDoWhile(loop);
-                break;
-            case BoundForRangeStatement loop:
-                EmitForRange(loop);
-                break;
-            default:
-                throw new InvalidOperationException(
-                    $"Cannot emit bound statement of kind '{statement.GetType().Name}'.");
+            Visit(statement);
         }
     }
 
@@ -482,9 +622,9 @@ public sealed class Emitter
         var elseLabel = _il.DefineLabel();
         var end = _il.DefineLabel();
 
-        EmitExpression(ifExpression.Condition);
+        Visit(ifExpression.Condition);
         _il.Branch(ILOpCode.Brfalse, elseLabel);
-        EmitExpression(ifExpression.Then);
+        Visit(ifExpression.Then);
 
         if (ifExpression.Else == null)
         {
@@ -496,17 +636,17 @@ public sealed class Emitter
         if (ifExpression.Then.Type != TypeSymbol.Nothing)
             _il.Branch(ILOpCode.Br, end);
         MarkLabel(elseLabel);
-        EmitExpression(ifExpression.Else);
+        Visit(ifExpression.Else);
         MarkLabel(end);
     }
 
     private void EmitBlockExpression(BoundBlockExpression block)
     {
         foreach (var statement in block.Statements)
-            EmitStatement(statement);
+            Visit(statement);
 
         if (block.Value != null)
-            EmitExpression(block.Value);
+            Visit(block.Value);
     }
 
     /// <summary>
@@ -517,7 +657,7 @@ public sealed class Emitter
         var (end, condition) = DefineLoopLabels(loop.Target);
 
         MarkLabel(condition);
-        EmitExpression(loop.Condition);
+        Visit(loop.Condition);
         _il.Branch(ILOpCode.Brfalse, end);
         EmitBlockStatement(loop.Body);
         _il.Branch(ILOpCode.Br, condition);
@@ -545,10 +685,10 @@ public sealed class Emitter
         var top = _il.DefineLabel();
         var (exit, step) = DefineLoopLabels(loop.Target);
 
-        EmitExpression(loop.Lower);
+        Visit(loop.Lower);
         DeclareLocal(loop.Variable);
         _il.StoreLocal(SlotOf(loop.Variable));
-        EmitExpression(loop.Upper);
+        Visit(loop.Upper);
         var end = AllocateTemporary(type);
         _il.StoreLocal(end);
 
@@ -594,11 +734,11 @@ public sealed class Emitter
         var value = AllocateTemporary(type);
         var lower = AllocateTemporary(type);
         var upper = AllocateTemporary(type);
-        EmitExpression(test.Value);
+        Visit(test.Value);
         _il.StoreLocal(value);
-        EmitExpression(test.Lower);
+        Visit(test.Lower);
         _il.StoreLocal(lower);
-        EmitExpression(test.Upper);
+        Visit(test.Upper);
         _il.StoreLocal(upper);
 
         _il.LoadLocal(value);
@@ -646,73 +786,14 @@ public sealed class Emitter
         MarkLabel(top);
         EmitBlockStatement(loop.Body);
         MarkLabel(condition);
-        EmitExpression(loop.Condition);
+        Visit(loop.Condition);
         _il.Branch(ILOpCode.Brtrue, top);
         MarkLabel(end);
     }
 
-    private void EmitExpression(BoundExpression expression)
-    {
-        switch (expression)
-        {
-            case BoundLiteralExpression literal:
-                EmitLiteral(literal);
-                break;
-            case BoundVariableExpression variable:
-                _il.LoadLocal(SlotOf(variable.Variable));
-                break;
-            case BoundParameterExpression parameter:
-                // Functions are static, so argument 0 is the first parameter.
-                _il.LoadArgument(parameter.Parameter.Ordinal);
-                break;
-            case BoundCallExpression call:
-                EmitCall(call);
-                break;
-            case BoundUnaryExpression unary:
-                EmitUnary(unary);
-                break;
-            case BoundBinaryExpression binary:
-                EmitBinary(binary);
-                break;
-            case BoundIncrementExpression increment:
-                EmitIncrement(increment, valueUsed: true);
-                break;
-            case BoundStringTemplateExpression template:
-                EmitStringTemplate(template);
-                break;
-            case BoundConversionExpression conversion:
-                EmitExpression(conversion.Operand);
-                EmitNumericConversion(conversion.Operand.Type, conversion.Type);
-                break;
-            case BoundIfExpression ifExpression:
-                EmitIf(ifExpression);
-                break;
-            case BoundBlockExpression block:
-                EmitBlockExpression(block);
-                break;
-            case BoundReturnExpression ret:
-                EmitReturn(ret);
-                break;
-            case BoundRangeTestExpression test:
-                EmitRangeTest(test);
-                break;
-            case BoundBreakExpression jump:
-                EmitJump(jump.Target, isBreak: true);
-                break;
-            case BoundContinueExpression jump:
-                EmitJump(jump.Target, isBreak: false);
-                break;
-            default:
-                // Includes BoundErrorExpression: the pipeline must not reach the
-                // emitter when binding reported errors.
-                throw new InvalidOperationException(
-                    $"Cannot emit bound expression of kind '{expression.GetType().Name}'.");
-        }
-    }
-
     private void EmitUnary(BoundUnaryExpression unary)
     {
-        EmitExpression(unary.Operand);
+        Visit(unary.Operand);
 
         switch (unary.Operator.Kind)
         {
@@ -824,7 +905,7 @@ public sealed class Emitter
             return;
         }
 
-        EmitExpression(binary.Left);
+        Visit(binary.Left);
         EmitExpressionAbove(1, binary.Right);
 
         // Unsigned operands use the .un forms. For floating-point operands, <= and >=
@@ -901,9 +982,9 @@ public sealed class Emitter
         var decided = _il.DefineLabel();
         var end = _il.DefineLabel();
 
-        EmitExpression(binary.Left);
+        Visit(binary.Left);
         _il.Branch(isAnd ? ILOpCode.Brfalse : ILOpCode.Brtrue, decided);
-        EmitExpression(binary.Right);
+        Visit(binary.Right);
         _il.Branch(ILOpCode.Br, end);
         MarkLabel(decided);
         _il.LoadConstantI4(isAnd ? 0 : 1);
@@ -1031,7 +1112,7 @@ public sealed class Emitter
             // Print(value) is Console.WriteLine(String) of the value's text, so it
             // agrees with every other value-to-string conversion.
             var argument = call.Arguments[0];
-            EmitExpression(argument);
+            Visit(argument);
             EmitValueToString(argument.Type);
             _il.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
                 returnType => returnType.Void(),

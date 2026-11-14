@@ -15,7 +15,10 @@ public sealed class BoundWhileStatement : BoundStatement
         Body = body;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitWhileStatement(this);
 
     /// <summary>
     /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.

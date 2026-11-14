@@ -15,7 +15,10 @@ public sealed class BoundReturnExpression : BoundExpression
         Value = value;
     }
 
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode Syntax { get; }
+
+    /// <inheritdoc/>
+    public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitReturnExpression(this);
 
     /// <summary>
     /// Gets the returned value, already of the function's return type, or
