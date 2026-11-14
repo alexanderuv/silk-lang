@@ -784,7 +784,7 @@ internal sealed partial class Binder
     private bool MapArguments(CallExpression syntax, FunctionSymbol function)
     {
         var arguments = syntax.Arguments;
-        string?[] names = [.. arguments.Select(argument => argument.Label?.Value as string)];
+        string?[] names = [.. arguments.Select(argument => argument.Name?.Value as string)];
         var mapping = ArgumentMapping.Map(function.Parameters, names);
 
         // An argument that fits no parameter was usually meant for one reported missing,
@@ -797,7 +797,7 @@ internal sealed partial class Binder
             {
                 case ArgumentMappingErrorKind.UnknownName:
                     var named = arguments[error.ArgumentIndex];
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Label?.Span ?? named.Span,
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Name?.Span ?? named.Span,
                         function.Name, names[error.ArgumentIndex] ?? "");
                     break;
                 case ArgumentMappingErrorKind.ParameterAlreadyGiven:

@@ -124,7 +124,7 @@ structParameters
     ;
 
 structParameter
-    = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ]
+    = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
     ;
 
 interfaceTypes
@@ -166,7 +166,7 @@ classParameters
     ;
 
 classParameter
-    = [ modifiers ] [ "let" | "var" ] [ parameterLabel ] IDENTIFIER ":" type [ "=" expression ]
+    = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
     ;
 
 delegationSpecifiers
@@ -297,25 +297,19 @@ parameters
     ;
 
 (* Parameter syntax:
-     name: Type              - label equals name (default)
-     label name: Type        - external label differs from internal name
-     _ name: Type            - no external label (positional argument)
+     name: Type              - parameter (arguments are named by the parameter name)
      name: ref Type          - pass by reference
      name: mutating Type     - allows calling mutating methods
 
-   Semantically, every parameter has a label. When omitted, label defaults to name. *)
+   There are no external parameter labels: `label name: Type` and `_ name: Type`
+   are parse errors. *)
 parameter
-    = [ parameterModifier ] [ parameterLabel ] IDENTIFIER ":" [ typeModifier ] type [ "=" expression ]
+    = [ parameterModifier ] IDENTIFIER ":" [ typeModifier ] type [ "=" expression ]
     ;
 
 typeModifier
     = "ref"                     (* pass by reference *)
     | "mutating"                (* allows calling mutating methods on parameter *)
-    ;
-
-parameterLabel
-    = IDENTIFIER                (* external label differs from internal name *)
-    | "_"                       (* no external label - positional only *)
     ;
 
 functionBody
@@ -683,7 +677,7 @@ arguments
     ;
 
 argument
-    = [ IDENTIFIER ":" ] expression      (* label: value syntax for labeled arguments *)
+    = [ IDENTIFIER ":" ] expression      (* name: value syntax for named arguments *)
     ;
 
 indexingSuffix

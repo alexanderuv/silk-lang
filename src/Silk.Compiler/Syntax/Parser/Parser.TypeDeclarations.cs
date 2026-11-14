@@ -326,6 +326,8 @@ internal sealed partial class Parser
 
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
+        // A label may come before the modifiers and let/var (to let x: Int) or after them (let to x: Int).
+        SkipExternalParameterLabel(inPrimaryConstructor: true);
         var paramModifiers = ParseModifiers();
 
         // Check for let/var (property declaration)
@@ -333,6 +335,7 @@ internal sealed partial class Parser
         if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword)
             letOrVar = Advance();
 
+        SkipExternalParameterLabel(inPrimaryConstructor: true);
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
         var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseFullTypeSyntax();

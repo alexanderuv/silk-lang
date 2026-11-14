@@ -11,7 +11,6 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// </summary>
 internal sealed class Parameter(
     ImmutableArray<Modifier> modifiers,
-    Token? label,
     Token name,
     Token colon,
     TypeSyntax type,
@@ -19,21 +18,17 @@ internal sealed class Parameter(
     Expression? defaultValue) : SyntaxNode
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
-    public Token? Label { get; } = label;
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;
     public TypeSyntax Type { get; } = type;
     public Token? EqualsToken { get; } = equalsToken;
     public Expression? DefaultValue { get; } = defaultValue;
 
-    public bool HasLabel => Label.HasValue;
-    public bool IsUnlabeled => Label is { Value: "_" };
-
     public override TextSpan Span
     {
         get
         {
-            var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : Label?.Span.Start ?? Name.Span.Start;
+            var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : Name.Span.Start;
             var end = DefaultValue?.Span.End ?? Type.Span.End;
             return TextSpan.FromBounds(start, end);
         }

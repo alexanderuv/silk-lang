@@ -144,8 +144,8 @@ person?.Name          // Safe access (returns null if person is null)
 
 ```silk
 function(arg1, arg2)              // Positional arguments
-function(label: value)            // Labeled argument
-function(arg1, label: value)      // Mixed
+function(name: value)             // Named argument
+function(arg1, name: value)       // Mixed
 function { lambda }               // Trailing lambda
 function(arg) { lambda }          // Argument + trailing lambda
 ```

@@ -365,61 +365,51 @@ func Main(): Int {
 
 > **Rule 4.15.1:** `Main` takes no parameters and returns `Unit` or `Int`. An `Int` return value becomes the process exit code.
 
-### Parameter Labels
+### Parameters
 
-Parameters can have separate external labels and internal names, following Swift's conventions:
+A parameter is written `name: Type`. An argument is passed by position, or by the parameter's name:
 
 ```silk
-// External label "to", internal name "recipient"
-func Send(to recipient: String, message: String) {
+func Send(recipient: String, message: String) {
     Print("Sending '$message' to $recipient")
 }
 
-Send(to: "Alice", message: "Hello")  // Uses external labels
-
-// Underscore omits the external label (positional argument)
-func Greet(_ name: String) {
-    Print("Hello, $name!")
-}
-
-Greet("Bob")  // No label required
-
-// When label equals name, write it once (default)
-func Process(value: Int) = value * 2
-
-Process(value: 42)  // Label is "value"
+Send("Alice", "Hello")                       // Positional
+Send(recipient: "Alice", message: "Hello")   // Named by the parameter names
 ```
 
-> **Rule 4.16:** Parameters have three forms:
-> - `label internalName: Type` — external label differs from internal name
-> - `_ name: Type` — no external label (positional only)
-> - `name: Type` — label equals internal name
+> **Rule 4.16:** A parameter is `name: Type`, wherever parameters appear: functions, `init`, primary constructors and subscripts. There are no external parameter labels; writing `label name: Type` or `_ name: Type` is an error. A named argument uses the parameter name.
 
 ### Default Parameters
 
 ```silk
-func Greet(_ name: String, with greeting: String = "Hello"): String {
+func Greet(name: String, greeting: String = "Hello"): String {
     return "$greeting, $name!"
 }
 
 Greet("Alice")                       // "Hello, Alice!"
-Greet("Alice", with: "Hi")           // "Hi, Alice!"
+Greet("Alice", greeting: "Hi")       // "Hi, Alice!"
 ```
 
-### Labeled Arguments
+### Named Arguments
 
 ```silk
 func Format(
-    _ value: Int,
+    value: Int,
     prefix: String = "",
     suffix: String = "",
     pad: Int = 0
 ): String = prefix + value.ToString().PadLeft(pad, '0') + suffix
 
 Format(42, suffix: "px", pad: 4)  // "0042px"
+
+func Move(x: Int, y: Int) { }
+
+Move(x: 1, 2)   // OK: 'x' is named in its own position, so '2' fills 'y'
+Move(y: 2, 1)   // ERROR: a positional argument cannot follow a named argument that is not in its own position
 ```
 
-> **Rule 4.17:** Labeled arguments can appear in any order after positional arguments.
+> **Rule 4.17:** A named argument names a parameter of the called function. Positional arguments fill parameters from the left. Named arguments may appear in any order, and a positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Naming a parameter that does not exist is an error.
 
 ### Vararg Parameters
 
@@ -440,7 +430,7 @@ Sum(0, *array, 4)      // Mixed
 
 > **Rule 4.18:** At most one parameter may be `vararg`.
 
-> **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must use labeled syntax.
+> **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must be named.
 
 ### Extension Functions
 
@@ -597,8 +587,10 @@ func Increment(counter: ref Int) {
 }
 
 var x = 5
-Increment(ref: x)  // x is now 6
+Increment(&x)  // x is now 6
 ```
+
+The call-site marker for a `ref` argument (`&x` above) is not yet in the grammar.
 
 ## 4.8 Properties
 
@@ -697,12 +689,12 @@ Types can define multiple subscripts with different parameter types:
 ```silk
 class Dictionary<K, V> {
     subscript(key: K) -> V? { ... }
-    subscript(key: K, default defaultValue: V) -> V { ... }
+    subscript(key: K, defaultValue: V) -> V { ... }
 }
 
 let dict = Dictionary<String, Int>()
 let val = dict["key"]                    // V?
-let valOrDefault = dict["key", default: 0]  // V
+let valOrDefault = dict["key", 0]        // V
 ```
 
 > **Rule 4.25:** Subscripts must have at least one parameter.

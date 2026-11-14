@@ -38,8 +38,7 @@ Silk adopts proven language constructs from Kotlin and Swift, adapted for .NET s
 - When expressions (pattern matching)
 - Lambda expressions and higher-order functions
 - String templates
-- Default and labeled arguments
-- Argument labels (Swift-style, maps to parameter name for interop)
+- Default and named arguments
 - Destructuring declarations
 - Operator overloading
 
@@ -74,7 +73,6 @@ Silk is not a clone of any single language, but rather a synthesis of ideas from
 - Trailing closure syntax
 - Strong emphasis on optionals and safe unwrapping
 - Computed properties with explicit `get`/`set`
-- Argument labels for call-site clarity
 
 ### Comparison with Source Languages
 
