@@ -19,6 +19,8 @@ namespace Silk.Compiler.Lowering;
 /// <item><c>for</c> over a range into a counting <c>do-while</c> that never overflows;</item>
 /// <item>a range test into comparisons of its operands, each evaluated once;</item>
 /// <item>a string template into <c>String + value</c> concatenations;</item>
+/// <item>a call whose named arguments are out of parameter order into one that passes
+/// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -190,6 +192,70 @@ internal sealed class Lowerer : BoundTreeRewriter
         foreach (var part in parts.Skip(1))
             text = Binary(node.Syntax, BinaryOperatorKind.Add, text, part);
         return text;
+    }
+
+    /// <summary>
+    /// Lowers a call whose arguments are out of parameter order to one that passes them
+    /// in parameter order while still evaluating them in source order. An argument can
+    /// be evaluated where its parameter is passed only if every argument before it in
+    /// source order has run by then; the others are stored in locals first:
+    /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
+    /// A literal has no effect to order, so it always stays in place.
+    /// </summary>
+    protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
+    {
+        var arguments = RewriteList(node.Arguments);
+        if (node.ParameterForArgument is not { } parameterForArgument)
+        {
+            return arguments == node.Arguments
+                ? node
+                : new BoundCallExpression(node.Syntax, node.Function, arguments);
+        }
+
+        // The arguments that stay in place run after every stored one, so they are the
+        // longest run at the end of the source whose parameters are in order.
+        var inPlace = new bool[arguments.Count];
+        var firstInPlaceParameter = int.MaxValue;
+        for (var i = arguments.Count - 1; i >= 0; i--)
+        {
+            if (arguments[i] is BoundLiteralExpression)
+            {
+                inPlace[i] = true;
+            }
+            else if (parameterForArgument[i] < firstInPlaceParameter)
+            {
+                inPlace[i] = true;
+                firstInPlaceParameter = parameterForArgument[i];
+            }
+            else
+            {
+                // Every effect before a stored argument must run before it, so it is stored too.
+                firstInPlaceParameter = int.MinValue;
+            }
+        }
+
+        var syntax = node.Syntax;
+        var parameters = node.Function.Parameters;
+        var declarations = new List<BoundStatement>();
+        var passed = new BoundExpression[arguments.Count];
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var index = parameterForArgument[i];
+            if (inPlace[i])
+            {
+                passed[index] = arguments[i];
+                continue;
+            }
+
+            var parameter = parameters[index];
+            // The local has the parameter's type, which an argument of type Nothing lacks.
+            var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
+            declarations.Add(new BoundVariableDeclaration(arguments[i].Syntax ?? syntax, variable, arguments[i]));
+            passed[index] = new BoundVariableExpression(syntax, variable);
+        }
+
+        var call = new BoundCallExpression(syntax, node.Function, passed);
+        return declarations.Count == 0 ? call : new BoundBlockExpression(syntax, declarations, call);
     }
 
     /// <summary>

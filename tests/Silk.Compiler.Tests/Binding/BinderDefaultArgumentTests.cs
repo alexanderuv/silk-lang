@@ -205,6 +205,32 @@ public sealed class BinderDefaultArgumentTests
     }
 
     [Fact]
+    public void ReorderedNamedArguments_ThatSkipADefaultedParameter_AreNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
+            func Main() {
+                F(c: 5, a: 1)
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "c: 5");
+
+        Assert.Equal("Skipping a defaulted parameter with a named argument is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void ReorderedNamedArguments_LeavingTrailingDefaults_Bind()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
+            func Main() {
+                F(b: 5, a: 1)
+            }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+    }
+
+    [Fact]
     public void DefaultErrors_AreReportedOnce_HoweverOftenTheFunctionIsCalled()
     {
         var (program, _) = Bind("""

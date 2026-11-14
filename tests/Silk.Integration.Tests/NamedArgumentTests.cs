@@ -30,6 +30,70 @@ public sealed class NamedArgumentTests
             """);
     }
 
+    private const string Traced = """
+        func Text(tag: String, value: String): String {
+            Print("evaluate $tag")
+            return value
+        }
+
+        func Number(tag: String, value: Int): Int {
+            Print("evaluate $tag")
+            return value
+        }
+
+        """;
+
+    [Fact]
+    public async Task ReorderedNamedArguments_BindToTheirParameters_AndRunInSourceOrder()
+    {
+        await AssertRunsAsync(Traced + """
+            func Describe(label: String, count: Int, unit: String = "pieces"): String = "$label: $count $unit"
+
+            func Main() {
+                Print(Describe(unit: Text("unit", "kg"), count: Number("count", 3), label: Text("label", "Apples")))
+                Print(Describe(count: Number("count", 5), label: Text("label", "Pears")))
+                Print(Describe("Plums", unit: Text("unit", "g"), count: 7))
+            }
+            """, """
+            evaluate unit
+            evaluate count
+            evaluate label
+            Apples: 3 kg
+            evaluate count
+            evaluate label
+            Pears: 5 pieces
+            evaluate unit
+            Plums: 7 g
+
+            """);
+    }
+
+    [Fact]
+    public async Task ReorderedArgumentThatReturns_StopsTheArgumentsAfterIt()
+    {
+        await AssertRunsAsync(Traced + """
+            func Pair(first: Int, second: Int): Int = first - second
+
+            func Early(): Int {
+                Pair(second: Number("second", 1), first: return 7)
+            }
+
+            func Late(): Int {
+                Pair(second: return 8, first: Number("first", 1))
+            }
+
+            func Main() {
+                Print(Early())
+                Print(Late())
+            }
+            """, """
+            evaluate second
+            7
+            8
+
+            """);
+    }
+
     [Fact]
     public void UnknownArgumentName_ProducesNoAssembly()
     {

@@ -1189,6 +1189,9 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         if (call.Function.IsBuiltIn)
             throw new UnreachableException($"Unknown built-in function '{call.Function.Name}'.");
 
+        if (!call.IsInParameterOrder)
+            throw new UnreachableException($"A call to '{call.Function.Name}' with arguments out of parameter order is not expected after lowering.");
+
         for (var i = 0; i < call.Arguments.Count; i++)
             Visit(call.Arguments[i]);
 

@@ -24,6 +24,7 @@ public sealed class BoundTreeVisitorTests
         func Sign(n: Int): Int {
             if n < 0 { return -1 } else { return 1 }
         }
+        func Pair(a: Int, b: Int): Int = a - b
         func Main() {
             var x = 0
             let y: Long = x + 1
@@ -40,6 +41,7 @@ public sealed class BoundTreeVisitorTests
             }
             Print(label)
             Print(y)
+            Print(Pair(b: 1, a: x))
         }
         """;
 

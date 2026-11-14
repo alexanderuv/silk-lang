@@ -174,15 +174,62 @@ public sealed class BinderNamedArgumentTests
     }
 
     [Fact]
-    public void NamedArgumentsOutOfParameterOrder_AreNotYetSupported()
+    public void ReorderedNamedArguments_KeepSourceOrder_AndMapToTheirParameters()
+    {
+        var (program, _) = Bind(Greet + """
+            func Main() {
+                Print(Greet(greeting: "Hi", name: "Bob"))
+            }
+            """);
+
+        var call = GreetCallInMain(program);
+        Assert.Equal(["Hi", "Bob"], call.Arguments.Select(argument => Assert.IsType<BoundLiteralExpression>(argument).Value));
+        Assert.Equal([1, 0], call.ParameterForArgument);
+        Assert.False(call.IsInParameterOrder);
+    }
+
+    [Fact]
+    public void ArgumentsInParameterOrder_HaveNoParameterMap()
+    {
+        var (program, _) = Bind(Greet + """
+            func Main() {
+                Print(Greet(name: "Bob", greeting: "Hi"))
+            }
+            """);
+
+        var call = GreetCallInMain(program);
+        Assert.True(call.IsInParameterOrder);
+        Assert.Null(call.ParameterForArgument);
+    }
+
+    [Fact]
+    public void ReorderedNamedArgument_IsConvertedToItsParametersType()
+    {
+        var (program, _) = Bind("""
+            func F(a: Long, b: String): String = "$a $b"
+            func Main() {
+                Print(F(b: "x", a: 1))
+            }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+        var main = Assert.IsType<BoundFunction>(program.MainFunction);
+        var print = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]).Expression);
+        var call = Assert.IsType<BoundCallExpression>(print.Arguments[0]);
+        Assert.Equal("Long", call.Arguments[1].Type.Name);
+        Assert.Equal("String", call.Arguments[0].Type.Name);
+    }
+
+    [Fact]
+    public void ReorderedNamedArgumentTypeMismatch_NamesItsParameter()
     {
         var d = AssertSingleError(Greet + """
             func Main() {
-                Greet(greeting: "Hi", name: "Bob")
+                Greet(greeting: 1, name: "Bob")
             }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "greeting: \"Hi\"");
+            """, DiagnosticDescriptors.Binder.ArgumentTypeMismatch, "1");
 
-        Assert.Equal("A named argument out of parameter order is not yet supported by the compiler", d.Message);
+        Assert.Equal("Argument for parameter 'greeting' of 'Greet': cannot convert type 'Int' to 'String'", d.Message);
     }
 
     [Fact]
