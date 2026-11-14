@@ -1,26 +1,23 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// Base class for scopes in the symbol table.
 /// </summary>
-internal abstract class Scope
+internal abstract class Scope(Scope? parent = null)
 {
-    private readonly Dictionary<string, Symbol> _symbols = new();
-
-    protected Scope(Scope? parent = null)
-    {
-        Parent = parent;
-    }
+    private readonly Dictionary<string, Symbol> _symbols = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the parent scope, or null if this is the global scope.
     /// </summary>
-    public Scope? Parent { get; }
+    public Scope? Parent { get; } = parent;
 
     /// <summary>
     /// Attempts to look up a symbol by name in this scope or parent scopes.
     /// </summary>
-    public bool TryLookup(string name, out Symbol? symbol)
+    public bool TryLookup(string name, [NotNullWhen(true)] out Symbol? symbol)
     {
         if (_symbols.TryGetValue(name, out symbol))
             return true;
@@ -35,10 +32,8 @@ internal abstract class Scope
     /// <summary>
     /// Attempts to look up a symbol by name only in this scope (not parent scopes).
     /// </summary>
-    public bool TryLookupLocal(string name, out Symbol? symbol)
-    {
-        return _symbols.TryGetValue(name, out symbol);
-    }
+    public bool TryLookupLocal(string name, [NotNullWhen(true)] out Symbol? symbol)
+        => _symbols.TryGetValue(name, out symbol);
 
     /// <summary>
     /// Attempts to declare a symbol in this scope.
@@ -51,17 +46,10 @@ internal abstract class Scope
     /// which may differ from the symbol's own name (e.g. a type alias).
     /// Returns false if a symbol with the same name already exists.
     /// </summary>
-    protected bool TryDeclare(string name, Symbol symbol)
-    {
-        if (_symbols.ContainsKey(name))
-            return false;
-
-        _symbols[name] = symbol;
-        return true;
-    }
+    protected bool TryDeclare(string name, Symbol symbol) => _symbols.TryAdd(name, symbol);
 
     /// <summary>
     /// Gets all symbols declared directly in this scope.
     /// </summary>
-    public IEnumerable<Symbol> GetDeclaredSymbols() => _symbols.Values;
+    public IReadOnlyCollection<Symbol> GetDeclaredSymbols() => _symbols.Values;
 }
