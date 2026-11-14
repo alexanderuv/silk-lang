@@ -25,9 +25,31 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     internal const int MaxConcatArguments = 4;
 
     /// <summary>
+    /// The suffix of the name of a function's stub that fills in its default values.
+    /// </summary>
+    internal const string DefaultStubSuffix = "$default";
+
+    /// <summary>
+    /// The number of parameters each <c>Int</c> mask of a <c>$default</c> stub covers.
+    /// </summary>
+    private const int ParametersPerMask = 32;
+
+    /// <summary>
+    /// The attributes of every emitted function. A <c>$default</c> stub shares them, so
+    /// it has the accessibility of its function.
+    /// </summary>
+    private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+
+    /// <summary>
     /// The public key token of the framework assemblies (the ECMA key), which every target shares.
     /// </summary>
     private static readonly byte[] FrameworkPublicKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
+
+    /// <summary>
+    /// The value blob of a custom attribute without arguments: the prolog and a count of
+    /// zero named arguments.
+    /// </summary>
+    private static readonly byte[] AttributeValueWithoutArguments = [0x01, 0x00, 0x00, 0x00];
 
     private readonly BoundProgram _program = program;
     private readonly string _moduleName = moduleName;
@@ -57,8 +79,13 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     private TypeReferenceHandle _stringTypeRef;
     private TypeReferenceHandle _objectTypeRef;
 
-    // Method handles for user-defined functions
+    // Method handles for user-defined functions, and for the $default stub of each
+    // function with defaults
     private readonly Dictionary<FunctionSymbol, MethodDefinitionHandle> _methodHandles = new();
+    private readonly Dictionary<FunctionSymbol, MethodDefinitionHandle> _defaultStubHandles = new();
+
+    // The constructor of [CompilerGenerated], referenced on first use
+    private MemberReferenceHandle _compilerGeneratedConstructor;
 
     // TypeRef and MemberRef rows for external types and methods, created on first use
     private readonly Dictionary<(AssemblyReferenceHandle Assembly, string Namespace, string Name), TypeReferenceHandle> _typeReferences = new();
@@ -114,23 +141,32 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
             fieldList: MetadataTokens.FieldDefinitionHandle(1),
             methodList: MetadataTokens.MethodDefinitionHandle(1));
 
-        // First pass: create method handles (for forward references)
+        // First pass: create method handles (for forward references). A function's
+        // $default stub is the method right after it.
         var methodIndex = 1;
         foreach (var function in _program.Functions)
         {
-            var handle = MetadataTokens.MethodDefinitionHandle(methodIndex++);
-            _methodHandles[function.Symbol] = handle;
+            _methodHandles[function.Symbol] = MetadataTokens.MethodDefinitionHandle(methodIndex++);
+            if (function.Symbol.HasDefaults)
+                _defaultStubHandles[function.Symbol] = MetadataTokens.MethodDefinitionHandle(methodIndex++);
         }
 
-        // Second pass: emit method bodies and definitions
+        // Second pass: emit method bodies and definitions, in the same order
         MethodDefinitionHandle? entryPointHandle = null;
 
         foreach (var function in _program.Functions)
         {
             var handle = EmitMethod(function);
+            Debug.Assert(handle == _methodHandles[function.Symbol], "Methods are defined in the order their handles were given.");
             if (function == _program.MainFunction)
             {
                 entryPointHandle = handle;
+            }
+
+            if (function.Symbol.HasDefaults)
+            {
+                var stub = EmitDefaultStub(function);
+                Debug.Assert(stub == _defaultStubHandles[function.Symbol], "A function's stub is defined right after it.");
             }
         }
 
@@ -255,26 +291,114 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     }
 
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
+        => AddMethod(
+            function.Symbol.Name,
+            [.. function.Parameters.Select(static parameter => (parameter.Name, parameter.Type))],
+            function.Symbol.ReturnType,
+            () => EmitBlockStatement(function.Body));
+
+    /// <summary>
+    /// Emits <c>F$default</c> for a function <c>F</c> with defaults: it takes <c>F</c>'s
+    /// parameters and then one <c>Int</c> mask per 32 parameters, where bit <c>i % 32</c>
+    /// of mask <c>i / 32</c> is set when parameter <c>i</c> was omitted. It computes the
+    /// default of each omitted parameter, in parameter order, into that parameter, and
+    /// then calls <c>F</c>. Callers that omit an argument pass the type's zero value for it.
+    /// </summary>
+    private MethodDefinitionHandle EmitDefaultStub(BoundFunction function)
+    {
+        var symbol = function.Symbol;
+        var count = function.Parameters.Count;
+        List<(string Name, TypeSymbol Type)> parameters = [.. function.Parameters.Select(static parameter => (parameter.Name, parameter.Type))];
+        for (var mask = 0; mask < MaskCount(count); mask++)
+            parameters.Add(($"$mask{mask}", TypeSymbol.Int));
+
+        var handle = AddMethod(symbol.Name + DefaultStubSuffix, parameters, symbol.ReturnType, () =>
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (function.Defaults[i] is not { } value)
+                    continue;
+
+                var given = IL.DefineLabel();
+                IL.LoadArgument(count + i / ParametersPerMask);
+                IL.LoadConstantI4(MaskBit(i));
+                IL.OpCode(ILOpCode.And);
+                IL.Branch(ILOpCode.Brfalse, given);
+                Visit(value);
+                IL.StoreArgument(i);
+                IL.MarkLabel(given);
+            }
+
+            for (var i = 0; i < count; i++)
+                IL.LoadArgument(i);
+            IL.Call(new CallTarget(_methodHandles[symbol], count, TypeMapper.ReturnsValue(symbol.ReturnType)));
+            IL.OpCode(ILOpCode.Ret);
+        });
+
+        _metadata.AddCustomAttribute(handle, GetCompilerGeneratedConstructor(), _metadata.GetOrAddBlob(AttributeValueWithoutArguments));
+        return handle;
+    }
+
+    /// <summary>
+    /// The number of <c>Int</c> masks a <c>$default</c> stub takes for <paramref name="parameterCount"/> parameters.
+    /// </summary>
+    private static int MaskCount(int parameterCount) => (parameterCount + ParametersPerMask - 1) / ParametersPerMask;
+
+    /// <summary>
+    /// The bit that marks parameter <paramref name="ordinal"/> as omitted, within its mask.
+    /// </summary>
+    private static int MaskBit(int ordinal) => 1 << (ordinal % ParametersPerMask);
+
+    /// <summary>
+    /// Returns the constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>,
+    /// adding its MemberRef row on first use.
+    /// </summary>
+    private MemberReferenceHandle GetCompilerGeneratedConstructor()
+    {
+        if (_compilerGeneratedConstructor.IsNil)
+        {
+            var type = GetTypeReference(_systemRuntimeRef, "System.Runtime.CompilerServices", "CompilerGeneratedAttribute");
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature)
+                .MethodSignature(isInstanceMethod: true)
+                .Parameters(0, static returnType => returnType.Void(), static _ => { });
+            _compilerGeneratedConstructor = _metadata.AddMemberReference(
+                type, _metadata.GetOrAddString(".ctor"), _metadata.GetOrAddBlob(signature));
+        }
+
+        return _compilerGeneratedConstructor;
+    }
+
+    /// <summary>
+    /// Adds a static method named <paramref name="name"/> to the program type, with a
+    /// body written by <paramref name="emitBody"/>, and its Param rows, so parameter
+    /// names are visible to other .NET languages.
+    /// </summary>
+    private MethodDefinitionHandle AddMethod(
+        string name,
+        IReadOnlyList<(string Name, TypeSymbol Type)> parameters,
+        TypeSymbol returnType,
+        Action emitBody)
     {
         // Build method signature
         var signatureBuilder = new BlobBuilder();
         new BlobEncoder(signatureBuilder)
             .MethodSignature()
-            .Parameters(function.Parameters.Count,
-                returnType => TypeMapper.EncodeReturn(returnType, function.Symbol.ReturnType),
-                parameters =>
+            .Parameters(parameters.Count,
+                returnTypeEncoder => TypeMapper.EncodeReturn(returnTypeEncoder, returnType),
+                parametersEncoder =>
                 {
-                    foreach (var param in function.Parameters)
-                        TypeMapper.Encode(parameters.AddParameter().Type(), param.Type);
+                    foreach (var parameter in parameters)
+                        TypeMapper.Encode(parametersEncoder.AddParameter().Type(), parameter.Type);
                 });
 
         // Emit IL. Locals get their slots as their declarations are emitted.
-        _methodBody = new StackTrackingEncoder(TypeMapper.ReturnsValue(function.Symbol.ReturnType));
+        _methodBody = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
         _locals.Clear();
         _localSlots.Clear();
         _loops.Clear();
 
-        EmitBlockStatement(function.Body);
+        emitBody();
 
         // Build locals signature, ordered by local index
         StandaloneSignatureHandle localsSignature = default;
@@ -296,19 +420,19 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         // A method's parameter list starts at the next Param row; rows for each
         // method are contiguous because methods are emitted in definition order.
         var firstParameter = MetadataTokens.ParameterHandle(_metadata.GetRowCount(TableIndex.Param) + 1);
-        foreach (var param in function.Parameters)
+        for (var i = 0; i < parameters.Count; i++)
         {
             _metadata.AddParameter(
                 attributes: ParameterAttributes.None,
-                name: _metadata.GetOrAddString(param.Name),
-                sequenceNumber: param.Ordinal + 1);
+                name: _metadata.GetOrAddString(parameters[i].Name),
+                sequenceNumber: i + 1);
         }
 
         // Add method definition
         var methodHandle = _metadata.AddMethodDefinition(
-            attributes: MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+            attributes: FunctionAttributes,
             implAttributes: MethodImplAttributes.IL | MethodImplAttributes.Managed,
-            name: _metadata.GetOrAddString(function.Symbol.Name),
+            name: _metadata.GetOrAddString(name),
             signature: _metadata.GetOrAddBlob(signatureBuilder),
             bodyOffset: bodyOffset,
             parameterList: firstParameter);
@@ -1051,10 +1175,72 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         for (var i = 0; i < call.Arguments.Count; i++)
             Visit(call.Arguments[i]);
 
+        var returnsValue = TypeMapper.ReturnsValue(call.Function.ReturnType);
+        if (call.UsesDefaults)
+        {
+            EmitCallThroughDefaultStub(call, returnsValue);
+            return;
+        }
+
         if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
             throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
-        IL.Call(new CallTarget(methodHandle, call.Arguments.Count, TypeMapper.ReturnsValue(call.Function.ReturnType)));
+        IL.Call(new CallTarget(methodHandle, call.Arguments.Count, returnsValue));
+    }
+
+    /// <summary>
+    /// Finishes a call, whose arguments are on the stack, that leaves the parameters after
+    /// them to their defaults: it passes the zero value of each such parameter and the
+    /// masks that mark them, and calls the function's <c>$default</c> stub.
+    /// </summary>
+    private void EmitCallThroughDefaultStub(BoundCallExpression call, bool returnsValue)
+    {
+        if (!_defaultStubHandles.TryGetValue(call.Function, out var stubHandle))
+            throw new UnreachableException($"No '{DefaultStubSuffix}' stub for function '{call.Function.Name}'.");
+
+        var parameters = call.Function.Parameters;
+        var masks = new int[MaskCount(parameters.Count)];
+        for (var i = call.Arguments.Count; i < parameters.Count; i++)
+        {
+            EmitZeroValue(parameters[i].Type);
+            masks[i / ParametersPerMask] |= MaskBit(i);
+        }
+
+        foreach (var mask in masks)
+            IL.LoadConstantI4(mask);
+
+        IL.Call(new CallTarget(stubHandle, parameters.Count + masks.Length, returnsValue));
+    }
+
+    /// <summary>
+    /// Pushes the zero value of <paramref name="type"/>: <c>null</c> for a reference
+    /// type, and all bits zero otherwise.
+    /// </summary>
+    private void EmitZeroValue(TypeSymbol type)
+    {
+        switch (type.SignatureCode)
+        {
+            case PrimitiveTypeCode.String:
+                IL.OpCode(ILOpCode.Ldnull);
+                break;
+            case PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64:
+                IL.LoadConstantI8(0);
+                break;
+            case PrimitiveTypeCode.Single:
+                IL.LoadConstantR4(0);
+                break;
+            case PrimitiveTypeCode.Double:
+                IL.LoadConstantR8(0);
+                break;
+            case PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Char
+                or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte
+                or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16
+                or PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32:
+                IL.LoadConstantI4(0);
+                break;
+            default:
+                throw new UnreachableException($"Type '{type.Name}' has no zero value to pass.");
+        }
     }
 
     /// <summary>

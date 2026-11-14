@@ -90,7 +90,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
                 or ILOpCode.Conv_i8 or ILOpCode.Conv_u8 or ILOpCode.Conv_r4 or ILOpCode.Conv_r8 or ILOpCode.Conv_r_un:
                 Adjust(pop: 1, push: 1);
                 break;
-            case ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul
+            case ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.And
                 or ILOpCode.Div or ILOpCode.Div_un or ILOpCode.Rem or ILOpCode.Rem_un
                 or ILOpCode.Ceq or ILOpCode.Clt or ILOpCode.Clt_un or ILOpCode.Cgt or ILOpCode.Cgt_un:
                 Adjust(pop: 2, push: 1);
@@ -180,6 +180,15 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     {
         Adjust(pop: 0, push: 1);
         _encoder.LoadArgument(index);
+    }
+
+    /// <summary>
+    /// Pops a value into the argument at <paramref name="index"/>.
+    /// </summary>
+    public void StoreArgument(int index)
+    {
+        Adjust(pop: 1, push: 0);
+        _encoder.StoreArgument(index);
     }
 
     /// <summary>

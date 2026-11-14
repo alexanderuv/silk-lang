@@ -423,6 +423,33 @@ C# and VB recognize an indexer only when the declaring type has `[DefaultMember(
 
 The same source and module name always produce the same bytes. The module version ID (MVID) and the PE header timestamp are not random or clock-based: the emitter reserves the MVID, serializes the image, and then derives both from a SHA-256 hash of the image (`BlobContentId.FromHash`), patching the MVID in place. The timestamp's high bit is set, marking it as not a real time.
 
+### 10.10 Default Arguments
+
+Silk represents default arguments the way Kotlin does on the JVM. The defaults live in the callee, so changing a default reaches existing callers without recompiling them.
+
+- A function `F` with defaults is emitted unchanged.
+- The method right after it is `F$default`. It has the same accessibility as `F` and carries `[CompilerGenerated]`. Its parameters are those of `F`, followed by one `int` mask per 32 parameters (`$mask0`, `$mask1`, …). Bit `i % 32` of mask `i / 32` is set when the caller omitted parameter `i`.
+- The stub works through the parameters in order. For each parameter whose bit is set, it evaluates that parameter's default and stores the result into the parameter with `starg`. Then it calls `F` with all of its parameters.
+- A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. A caller that passes every argument calls `F` directly.
+
+```
+.method public static hidebysig string 'Greet$default'(string name, string greeting, int32 '$mask0')
+    .custom instance void [System.Runtime]System.Runtime.CompilerServices.CompilerGeneratedAttribute::.ctor()
+{
+    ldarg.2
+    ldc.i4.2              // bit 1: greeting omitted
+    and
+    brfalse GIVEN
+    ldstr "Hello"
+    starg.s greeting
+GIVEN:
+    ldarg.0
+    ldarg.1
+    call string Greet(string, string)
+    ret
+}
+```
+
 ---
 
 ## 11. Silk Design Decisions
