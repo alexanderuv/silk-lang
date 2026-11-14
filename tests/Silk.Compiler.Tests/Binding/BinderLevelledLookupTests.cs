@@ -139,13 +139,36 @@ public sealed class BinderLevelledLookupTests
     [Fact]
     public void Call_WithAnUndefinedArgument_ReportsOnlyThatAndDoesNotFallBack()
     {
-        AssertSingleError("""
+        var (program, _) = Bind("""
             func Print(value: Int) { }
             func Print(value: String) { }
             func Main() {
                 Print(missing)
             }
-            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 4, 11);
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
+        // The user level is ambiguous for an erroneous argument; falling back would have
+        // bound a call to the built-in.
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[0]);
+        Assert.IsType<BoundErrorExpression>(statement.Expression);
+    }
+
+    [Fact]
+    public void DefaultValue_ReferringToAnEarlierParameter_ResolvesThroughTheLevels()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: Int): String = "int"
+            func Label(value: Int, text: String = Print(value), other: Unit = Print(text)) { }
+            func Main() { }
+            """);
+
+        var label = program.Functions.Single(f => f.Symbol.Name == "Label");
+        var first = Assert.IsType<BoundCallExpression>(label.Defaults[1]);
+        var second = Assert.IsType<BoundCallExpression>(label.Defaults[2]);
+        Assert.False(first.Function.IsBuiltIn);
+        Assert.Same(BuiltInFunctions.Print, second.Function);
     }
 
     [Fact]
