@@ -431,6 +431,7 @@ Silk represents default arguments the way Kotlin does on the JVM. The defaults l
 - The method right after it is `F$default`. It has the same accessibility as `F` and carries `[CompilerGenerated]`. Its parameters are those of `F`, followed by one `int` mask per 32 parameters (`$mask0`, `$mask1`, …). Bit `i % 32` of mask `i / 32` is set when the caller omitted parameter `i`.
 - The stub works through the parameters in order. For each parameter whose bit is set, it evaluates that parameter's default and stores the result into the parameter with `starg`. Then it calls `F` with all of its parameters.
 - A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. A caller that passes every argument calls `F` directly.
+- An omitted parameter may sit anywhere in the list, when a named argument skips it: `F(1, c: 5)` for `F(a, b = …, c = …)` passes `1`, the zero value for `b` and `5`, with only `b`'s bit set.
 - Each overload of `F` that has defaults gets its own `F$default`, right after that overload. Like the overloads themselves, the stubs differ only in their parameters: the overload's parameters followed by the masks. A call goes through the stub of the overload it resolves to.
 
 ```
@@ -474,6 +475,7 @@ IL passes arguments in parameter order, but Silk evaluates them in source order 
 - An argument stays in place, evaluated where its parameter is passed, when every argument written before it has already run by then. These are the longest run of arguments at the end of the call, ignoring literals, whose parameters are in order.
 - Every other argument is evaluated in source order into a local of its parameter's type, before the call's first in-place argument.
 - A literal has no effect to order, so it always stays in place.
+- A parameter that no argument fills is passed as a zero value with its mask bit set, between the arguments around it (section 10.10). It runs no code at the call site, so it does not change which arguments stay in place.
 
 `Pair(second: X(), first: Y())` stores `X()` and passes `Y()` in place:
 

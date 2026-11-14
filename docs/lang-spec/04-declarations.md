@@ -426,6 +426,8 @@ func Format(
 ): String = prefix + value.ToString().PadLeft(pad, '0') + suffix
 
 Format(42, suffix: "px", pad: 4)  // "0042px"
+Format(42, pad: 4)                // "0042": 'prefix' and 'suffix' take their defaults
+Format(pad: 4, value: 42)         // "0042": named arguments skip defaults in any order
 
 func Move(x: Int, y: Int) { }
 

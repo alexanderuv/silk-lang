@@ -399,6 +399,62 @@ public sealed class LowererTests
         Assert.IsType<BoundIfExpression>(Assert.IsType<BoundCallExpression>(block.Value).Arguments[0]);
     }
 
+    // ---- named arguments that skip defaulted parameters ----
+
+    private const string Defaulted = """
+        func Four(a: Int, b: Int = 2, c: Int = 3, d: Int = 4): Int = a + b + c + d
+        func X(): Int = 1
+        func Y(): Int = 2
+        func Z(): Int = 3
+
+        """;
+
+    [Fact]
+    public void CallSkippingADefault_InParameterOrder_IsLeftAsItIs()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerCallStatement(Defaulted + """
+            func Main() {
+                Four(X(), c: Y())
+            }
+            """));
+
+        Assert.Equal([0, 2], call.ParameterForArgument);
+        Assert.Equal(["X", "Y"], call.Arguments.Select(CalleeOf));
+    }
+
+    [Fact]
+    public void ReorderedCallSkippingADefault_PassesItsArgumentsInParameterOrder_KeepingTheGaps()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(LowerCallStatement(Defaulted + """
+            func Main() {
+                Four(d: X(), a: Y(), c: Z())
+            }
+            """));
+
+        var spill = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        Assert.Equal("X", CalleeOf(spill.Initializer));
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.True(call.IsInParameterOrder);
+        Assert.Equal([0, 2, 3], call.ParameterForArgument);
+        Assert.Equal("Y", CalleeOf(call.Arguments[0]));
+        Assert.Equal("Z", CalleeOf(call.Arguments[1]));
+        Assert.Same(spill.Variable, VariableOf(call.Arguments[2]));
+    }
+
+    [Fact]
+    public void ReorderedCall_ThatEndsUpFillingTheLeadingParameters_NeedsNoMap()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerCallStatement(Defaulted + """
+            func Main() {
+                Four(b: 5, a: X())
+            }
+            """));
+
+        Assert.Null(call.ParameterForArgument);
+        Assert.Equal("X", CalleeOf(call.Arguments[0]));
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value);
+    }
+
     /// <summary>
     /// Lowers a function whose only statement is <paramref name="call"/>, a call to
     /// <c>Three</c> with reordered arguments, and returns the block it becomes.

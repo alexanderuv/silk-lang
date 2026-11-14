@@ -1192,15 +1192,15 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         if (!call.IsInParameterOrder)
             throw new UnreachableException($"A call to '{call.Function.Name}' with arguments out of parameter order is not expected after lowering.");
 
-        for (var i = 0; i < call.Arguments.Count; i++)
-            Visit(call.Arguments[i]);
-
         var returnsValue = TypeMapper.ReturnsValue(call.Function.ReturnType);
         if (call.UsesDefaults)
         {
             EmitCallThroughDefaultStub(call, returnsValue);
             return;
         }
+
+        for (var i = 0; i < call.Arguments.Count; i++)
+            Visit(call.Arguments[i]);
 
         if (!_methodHandles.TryGetValue(call.Function, out var methodHandle))
             throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
@@ -1209,9 +1209,10 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     }
 
     /// <summary>
-    /// Finishes a call, whose arguments are on the stack, that leaves the parameters after
-    /// them to their defaults: it passes the zero value of each such parameter and the
-    /// masks that mark them, and calls the function's <c>$default</c> stub.
+    /// Emits a call that leaves parameters to their defaults: it passes, in parameter
+    /// order, each argument where the call has one and the zero value of the parameter
+    /// where it does not, then the masks that mark the parameters without an argument,
+    /// and calls the function's <c>$default</c> stub.
     /// </summary>
     private void EmitCallThroughDefaultStub(BoundCallExpression call, bool returnsValue)
     {
@@ -1219,9 +1220,18 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
             throw new UnreachableException($"No '{DefaultStubSuffix}' stub for function '{call.Function.Name}'.");
 
         var parameters = call.Function.Parameters;
+        var arguments = call.Arguments;
         var masks = new int[MaskCount(parameters.Count)];
-        for (var i = call.Arguments.Count; i < parameters.Count; i++)
+        var next = 0;
+        for (var i = 0; i < parameters.Count; i++)
         {
+            // The arguments are in parameter order, so the next one fills this parameter or a later one.
+            if (next < arguments.Count && (call.ParameterForArgument?[next] ?? next) == i)
+            {
+                Visit(arguments[next++]);
+                continue;
+            }
+
             EmitZeroValue(parameters[i].Type);
             masks[i / ParametersPerMask] |= MaskBit(i);
         }
