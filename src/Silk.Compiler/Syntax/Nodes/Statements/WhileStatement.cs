@@ -7,22 +7,18 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents a while loop statement (while condition { ... }).
 /// </summary>
-internal sealed class WhileStatement : Expression
+internal sealed class WhileStatement(
+    Token? label,
+    Token? atToken,
+    Token whileKeyword,
+    Expression condition,
+    Block body) : Expression
 {
-    public WhileStatement(Token? label, Token? atToken, Token whileKeyword, Expression condition, Block body)
-    {
-        Label = label;
-        AtToken = atToken;
-        WhileKeyword = whileKeyword;
-        Condition = condition;
-        Body = body;
-    }
-
-    public Token? Label { get; }
-    public Token? AtToken { get; }
-    public Token WhileKeyword { get; }
-    public Expression Condition { get; }
-    public Block Body { get; }
+    public Token? Label { get; } = label;
+    public Token? AtToken { get; } = atToken;
+    public Token WhileKeyword { get; } = whileKeyword;
+    public Expression Condition { get; } = condition;
+    public Block Body { get; } = body;
 
     public override TextSpan Span
     {
@@ -43,5 +39,5 @@ internal sealed class WhileStatement : Expression
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitWhileStatement(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitWhileStatement(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhileStatement(this);
 }

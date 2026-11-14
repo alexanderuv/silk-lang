@@ -58,14 +58,14 @@ internal sealed partial class Parser
         }
 
         var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
-        return new ErrorTypeSyntax(Current.Span, message, ImmutableArray<Token>.Empty);
+        return new ErrorTypeSyntax(Current.Span, message, []);
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType)
     {
         // Skip dot if receiver type
         Token? receiverDot = null;
-        if (receiverType != null && Check(TokenKind.Dot))
+        if (receiverType is not null && Check(TokenKind.Dot))
             receiverDot = Advance();
 
         var openParen = Advance(); // (
@@ -88,7 +88,7 @@ internal sealed partial class Parser
         if (!CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
         {
             // It's a parenthesized type, not a function type
-            if (paramTypes.Count == 1 && receiverType == null)
+            if (paramTypes.Count == 1 && receiverType is null)
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
             }
@@ -97,7 +97,7 @@ internal sealed partial class Parser
             return new ErrorTypeSyntax(
                 TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
                 message,
-                ImmutableArray<Token>.Empty);
+                []);
         }
 
         var arrowMinus = Advance(); // -
@@ -131,7 +131,7 @@ internal sealed partial class Parser
         }
 
         var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
-        return new ErrorTypeSyntax(Current.Span, message, ImmutableArray<Token>.Empty);
+        return new ErrorTypeSyntax(Current.Span, message, []);
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

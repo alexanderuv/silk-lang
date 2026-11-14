@@ -6,22 +6,15 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a parenthesized type (for grouping).
 /// </summary>
-internal sealed class ParenthesizedTypeSyntax : TypeSyntax
+internal sealed class ParenthesizedTypeSyntax(Token openParen, TypeSyntax innerType, Token closeParen) : TypeSyntax
 {
-    public ParenthesizedTypeSyntax(Token openParen, TypeSyntax innerType, Token closeParen)
-    {
-        OpenParen = openParen;
-        InnerType = innerType;
-        CloseParen = closeParen;
-    }
-
-    public Token OpenParen { get; }
-    public TypeSyntax InnerType { get; }
-    public Token CloseParen { get; }
+    public Token OpenParen { get; } = openParen;
+    public TypeSyntax InnerType { get; } = innerType;
+    public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { InnerType };
+    public override IEnumerable<SyntaxNode> Children => [InnerType];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitParenthesizedTypeSyntax(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitParenthesizedTypeSyntax(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitParenthesizedTypeSyntax(this);
 }

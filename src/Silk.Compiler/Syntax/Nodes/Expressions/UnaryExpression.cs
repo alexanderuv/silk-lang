@@ -7,20 +7,16 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a unary operation (e.g., -x, !y, x++).
 /// </summary>
-internal sealed class UnaryExpression : Expression
+internal sealed class UnaryExpression(
+    UnaryOperatorKind kind,
+    Expression operand,
+    ImmutableArray<Token> operatorTokens,
+    bool isPostfix) : Expression
 {
-    public UnaryExpression(UnaryOperatorKind kind, Expression operand, ImmutableArray<Token> operatorTokens, bool isPostfix)
-    {
-        Kind = kind;
-        Operand = operand;
-        OperatorTokens = operatorTokens;
-        IsPostfix = isPostfix;
-    }
-
-    public UnaryOperatorKind Kind { get; }
-    public Expression Operand { get; }
-    public ImmutableArray<Token> OperatorTokens { get; }
-    public bool IsPostfix { get; }
+    public UnaryOperatorKind Kind { get; } = kind;
+    public Expression Operand { get; } = operand;
+    public ImmutableArray<Token> OperatorTokens { get; } = operatorTokens;
+    public bool IsPostfix { get; } = isPostfix;
     public bool IsPrefix => !IsPostfix;
 
     public override TextSpan Span
@@ -33,8 +29,8 @@ internal sealed class UnaryExpression : Expression
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Operand };
+    public override IEnumerable<SyntaxNode> Children => [Operand];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitUnaryExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitUnaryExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitUnaryExpression(this);
 }

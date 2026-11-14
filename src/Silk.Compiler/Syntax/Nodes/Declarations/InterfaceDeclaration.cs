@@ -9,42 +9,28 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an interface declaration.
 /// </summary>
-internal sealed class InterfaceDeclaration : Declaration
+internal sealed class InterfaceDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token interfaceKeyword,
+    Token name,
+    TypeParameterList? typeParameters,
+    Token? colon,
+    SeparatedList<TypeSyntax> baseInterfaces,
+    ImmutableArray<TypeConstraintClause> constraints,
+    Token? openBrace,
+    ImmutableArray<SyntaxNode> members,
+    Token? closeBrace) : Declaration
 {
-    public InterfaceDeclaration(
-        ImmutableArray<Modifier> modifiers,
-        Token interfaceKeyword,
-        Token name,
-        TypeParameterList? typeParameters,
-        Token? colon,
-        SeparatedList<TypeSyntax> baseInterfaces,
-        ImmutableArray<TypeConstraintClause> constraints,
-        Token? openBrace,
-        ImmutableArray<SyntaxNode> members,
-        Token? closeBrace)
-    {
-        Modifiers = modifiers;
-        InterfaceKeyword = interfaceKeyword;
-        Name = name;
-        TypeParameters = typeParameters;
-        Colon = colon;
-        BaseInterfaces = baseInterfaces;
-        Constraints = constraints;
-        OpenBrace = openBrace;
-        Members = members;
-        CloseBrace = closeBrace;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token InterfaceKeyword { get; }
-    public Token Name { get; }
-    public TypeParameterList? TypeParameters { get; }
-    public Token? Colon { get; }
-    public SeparatedList<TypeSyntax> BaseInterfaces { get; }
-    public ImmutableArray<TypeConstraintClause> Constraints { get; }
-    public Token? OpenBrace { get; }
-    public ImmutableArray<SyntaxNode> Members { get; }
-    public Token? CloseBrace { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token InterfaceKeyword { get; } = interfaceKeyword;
+    public Token Name { get; } = name;
+    public TypeParameterList? TypeParameters { get; } = typeParameters;
+    public Token? Colon { get; } = colon;
+    public SeparatedList<TypeSyntax> BaseInterfaces { get; } = baseInterfaces;
+    public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
+    public Token? OpenBrace { get; } = openBrace;
+    public ImmutableArray<SyntaxNode> Members { get; } = members;
+    public Token? CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span
     {
@@ -65,7 +51,7 @@ internal sealed class InterfaceDeclaration : Declaration
         {
             foreach (var mod in Modifiers)
                 yield return mod;
-            if (TypeParameters != null)
+            if (TypeParameters is not null)
                 yield return TypeParameters;
             foreach (var iface in BaseInterfaces)
                 yield return iface;
@@ -77,5 +63,5 @@ internal sealed class InterfaceDeclaration : Declaration
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterfaceDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitInterfaceDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDeclaration(this);
 }

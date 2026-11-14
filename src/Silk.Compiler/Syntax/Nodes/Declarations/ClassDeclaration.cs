@@ -8,45 +8,30 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a class declaration.
 /// </summary>
-internal sealed class ClassDeclaration : Declaration
+internal sealed class ClassDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token classKeyword,
+    Token name,
+    TypeParameterList? typeParameters,
+    PrimaryConstructor? primaryConstructor,
+    Token? colon,
+    SeparatedList<DelegationSpecifier> delegationSpecifiers,
+    ImmutableArray<TypeConstraintClause> constraints,
+    Token? openBrace,
+    ImmutableArray<SyntaxNode> members,
+    Token? closeBrace) : Declaration
 {
-    public ClassDeclaration(
-        ImmutableArray<Modifier> modifiers,
-        Token classKeyword,
-        Token name,
-        TypeParameterList? typeParameters,
-        PrimaryConstructor? primaryConstructor,
-        Token? colon,
-        SeparatedList<DelegationSpecifier> delegationSpecifiers,
-        ImmutableArray<TypeConstraintClause> constraints,
-        Token? openBrace,
-        ImmutableArray<SyntaxNode> members,
-        Token? closeBrace)
-    {
-        Modifiers = modifiers;
-        ClassKeyword = classKeyword;
-        Name = name;
-        TypeParameters = typeParameters;
-        PrimaryConstructor = primaryConstructor;
-        Colon = colon;
-        DelegationSpecifiers = delegationSpecifiers;
-        Constraints = constraints;
-        OpenBrace = openBrace;
-        Members = members;
-        CloseBrace = closeBrace;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token ClassKeyword { get; }
-    public Token Name { get; }
-    public TypeParameterList? TypeParameters { get; }
-    public PrimaryConstructor? PrimaryConstructor { get; }
-    public Token? Colon { get; }
-    public SeparatedList<DelegationSpecifier> DelegationSpecifiers { get; }
-    public ImmutableArray<TypeConstraintClause> Constraints { get; }
-    public Token? OpenBrace { get; }
-    public ImmutableArray<SyntaxNode> Members { get; }
-    public Token? CloseBrace { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token ClassKeyword { get; } = classKeyword;
+    public Token Name { get; } = name;
+    public TypeParameterList? TypeParameters { get; } = typeParameters;
+    public PrimaryConstructor? PrimaryConstructor { get; } = primaryConstructor;
+    public Token? Colon { get; } = colon;
+    public SeparatedList<DelegationSpecifier> DelegationSpecifiers { get; } = delegationSpecifiers;
+    public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
+    public Token? OpenBrace { get; } = openBrace;
+    public ImmutableArray<SyntaxNode> Members { get; } = members;
+    public Token? CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span
     {
@@ -67,9 +52,9 @@ internal sealed class ClassDeclaration : Declaration
         {
             foreach (var mod in Modifiers)
                 yield return mod;
-            if (TypeParameters != null)
+            if (TypeParameters is not null)
                 yield return TypeParameters;
-            if (PrimaryConstructor != null)
+            if (PrimaryConstructor is not null)
                 yield return PrimaryConstructor;
             foreach (var spec in DelegationSpecifiers)
                 yield return spec;
@@ -81,5 +66,5 @@ internal sealed class ClassDeclaration : Declaration
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitClassDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitClassDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitClassDeclaration(this);
 }

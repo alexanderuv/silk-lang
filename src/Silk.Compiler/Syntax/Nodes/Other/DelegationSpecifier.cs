@@ -15,20 +15,16 @@ internal abstract class DelegationSpecifier : SyntaxNode
 /// <summary>
 /// Represents a constructor delegation to a base class.
 /// </summary>
-internal sealed class ConstructorDelegation : DelegationSpecifier
+internal sealed class ConstructorDelegation(
+    TypeSyntax type,
+    Token openParen,
+    SeparatedList<Argument> arguments,
+    Token closeParen) : DelegationSpecifier
 {
-    public ConstructorDelegation(TypeSyntax type, Token openParen, SeparatedList<Argument> arguments, Token closeParen)
-    {
-        Type = type;
-        OpenParen = openParen;
-        Arguments = arguments;
-        CloseParen = closeParen;
-    }
-
-    public TypeSyntax Type { get; }
-    public Token OpenParen { get; }
-    public SeparatedList<Argument> Arguments { get; }
-    public Token CloseParen { get; }
+    public TypeSyntax Type { get; } = type;
+    public Token OpenParen { get; } = openParen;
+    public SeparatedList<Argument> Arguments { get; } = arguments;
+    public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(Type.Span.Start, CloseParen.Span.End);
 
@@ -43,24 +39,20 @@ internal sealed class ConstructorDelegation : DelegationSpecifier
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitConstructorDelegation(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitConstructorDelegation(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitConstructorDelegation(this);
 }
 
 /// <summary>
 /// Represents an interface delegation (e.g., : Comparable by field).
 /// </summary>
-internal sealed class InterfaceDelegation : DelegationSpecifier
+internal sealed class InterfaceDelegation(
+    TypeSyntax type,
+    Token? byKeyword,
+    Expression? delegateTarget) : DelegationSpecifier
 {
-    public InterfaceDelegation(TypeSyntax type, Token? byKeyword, Expression? delegateTarget)
-    {
-        Type = type;
-        ByKeyword = byKeyword;
-        DelegateTarget = delegateTarget;
-    }
-
-    public TypeSyntax Type { get; }
-    public Token? ByKeyword { get; }
-    public Expression? DelegateTarget { get; }
+    public TypeSyntax Type { get; } = type;
+    public Token? ByKeyword { get; } = byKeyword;
+    public Expression? DelegateTarget { get; } = delegateTarget;
 
     public override TextSpan Span
     {
@@ -76,11 +68,11 @@ internal sealed class InterfaceDelegation : DelegationSpecifier
         get
         {
             yield return Type;
-            if (DelegateTarget != null)
+            if (DelegateTarget is not null)
                 yield return DelegateTarget;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterfaceDelegation(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitInterfaceDelegation(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDelegation(this);
 }

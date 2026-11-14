@@ -7,25 +7,21 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a range expression (e.g., 1...10, 0..&lt;n).
 /// </summary>
-internal sealed class RangeExpression : Expression
+internal sealed class RangeExpression(
+    Expression start,
+    ImmutableArray<Token> operatorTokens,
+    bool isExclusive,
+    Expression end) : Expression
 {
-    public RangeExpression(Expression start, ImmutableArray<Token> operatorTokens, bool isExclusive, Expression end)
-    {
-        Start = start;
-        OperatorTokens = operatorTokens;
-        IsExclusive = isExclusive;
-        End = end;
-    }
-
-    public Expression Start { get; }
-    public ImmutableArray<Token> OperatorTokens { get; }
-    public bool IsExclusive { get; }
+    public Expression Start { get; } = start;
+    public ImmutableArray<Token> OperatorTokens { get; } = operatorTokens;
+    public bool IsExclusive { get; } = isExclusive;
     public bool IsInclusive => !IsExclusive;
-    public Expression End { get; }
+    public Expression End { get; } = end;
 
     public override TextSpan Span => TextSpan.FromBounds(Start.Span.Start, End.Span.End);
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Start, End };
+    public override IEnumerable<SyntaxNode> Children => [Start, End];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitRangeExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitRangeExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitRangeExpression(this);
 }

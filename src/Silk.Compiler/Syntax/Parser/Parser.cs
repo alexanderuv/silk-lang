@@ -11,21 +11,14 @@ namespace Silk.Compiler.Syntax;
 /// Uses recursive descent for declarations and Pratt parsing for expressions.
 /// Implementation is split across <c>Parser.*.cs</c> partials by topic.
 /// </summary>
-internal sealed partial class Parser
+/// <param name="lexer">The lexer that supplies the tokens to parse.</param>
+internal sealed partial class Parser(Lexer.Lexer lexer)
 {
-    private readonly Lexer.Lexer _lexer;
-    private readonly List<Token> _tokens = new();
+    private readonly Lexer.Lexer _lexer = lexer;
+    private readonly List<Token> _tokens = [];
     private readonly DiagnosticBag _diagnostics = new();
     private int _position;
     private bool _tokensInitialized;
-
-    /// <summary>
-    /// Creates a new parser for the given lexer.
-    /// </summary>
-    public Parser(Lexer.Lexer lexer)
-    {
-        _lexer = lexer;
-    }
 
     /// <summary>
     /// Gets the diagnostics collected during parsing.
@@ -49,10 +42,7 @@ internal sealed partial class Parser
         if (_tokensInitialized)
             return;
 
-        foreach (var token in _lexer.Tokenize())
-        {
-            _tokens.Add(token);
-        }
+        _tokens.AddRange(_lexer.Tokenize());
 
         _diagnostics.AddRange(_lexer.Diagnostics);
         _tokensInitialized = true;
@@ -61,15 +51,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Reports a parser diagnostic at the current token and returns its formatted message.
     /// </summary>
-    private string ReportError(DiagnosticDescriptor descriptor, params object[] args)
-    {
-        return _diagnostics.Report(descriptor, Current.Span, args).Message;
-    }
+    private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+        => _diagnostics.Report(descriptor, Current.Span, args.ToArray()).Message;
 
-    private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params object[] args)
+    private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var message = ReportError(descriptor, args);
         var token = Advance();
-        return new ErrorExpression(token.Span, message, ImmutableArray.Create(token));
+        return new ErrorExpression(token.Span, message, [token]);
     }
 }

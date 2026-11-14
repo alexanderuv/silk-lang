@@ -7,16 +7,10 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a simple type reference (e.g., Int, String, List&lt;T&gt;).
 /// </summary>
-internal sealed class SimpleTypeSyntax : TypeSyntax
+internal sealed class SimpleTypeSyntax(Token name, TypeArgumentList? typeArguments) : TypeSyntax
 {
-    public SimpleTypeSyntax(Token name, TypeArgumentList? typeArguments)
-    {
-        Name = name;
-        TypeArguments = typeArguments;
-    }
-
-    public Token Name { get; }
-    public TypeArgumentList? TypeArguments { get; }
+    public Token Name { get; } = name;
+    public TypeArgumentList? TypeArguments { get; } = typeArguments;
 
     public override TextSpan Span
     {
@@ -31,11 +25,11 @@ internal sealed class SimpleTypeSyntax : TypeSyntax
     {
         get
         {
-            if (TypeArguments != null)
+            if (TypeArguments is not null)
                 yield return TypeArguments;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitSimpleTypeSyntax(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitSimpleTypeSyntax(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSimpleTypeSyntax(this);
 }
