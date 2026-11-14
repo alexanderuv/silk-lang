@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -28,30 +29,33 @@ internal sealed partial class Binder
         for (var i = 0; i < entries.Length - 1; i++)
         {
             if (entries[i].IsElse)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenElseNotLast, entries[i].ElseKeyword!.Value.Span);
+            {
+                var elseKeyword = entries[i].ElseKeyword ?? throw new UnreachableException("An else entry has an else keyword.");
+                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenElseNotLast, elseKeyword.Span);
+            }
         }
 
         // The subject is evaluated once, into a local that the conditions test.
         BoundExpression? subjectValue = null;
         VariableSymbol? subjectVariable = null;
         BoundVariableExpression? subject = null;
-        if (syntax.Subject != null)
+        if (syntax.Subject is not null)
         {
             subjectValue = BindExpression(syntax.Subject, context);
             subjectVariable = new VariableSymbol("<subject>", CheckHasValue(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
         }
 
-        var tests = new List<(WhenEntry Entry, IReadOnlyList<BoundExpression> Conditions)>();
-        var bodies = new List<BoundExpression>();
+        List<(WhenEntry Entry, IReadOnlyList<BoundExpression> Conditions)> tests = [];
+        List<BoundExpression> bodies = [];
         BoundExpression? elseBody = null;
-        var coveredBools = new HashSet<bool>();
+        HashSet<bool> coveredBools = [];
 
         foreach (var entry in entries)
         {
             var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools, context);
             var body = isUsedAsValue ? BindValueBranch(entry.Body, context) : BindStatementBranch(entry.Body, context);
-            if (conditions == null)
+            if (conditions is null)
             {
                 elseBody = body;
                 continue;
@@ -63,25 +67,25 @@ internal sealed partial class Binder
 
         // A Bool subject tested against both true and false is covered whatever its
         // value, so if every earlier entry fails the last one must match.
-        var isExhaustive = elseBody == null && tests.Count > 0 && coveredBools.Count == 2;
+        var isExhaustive = elseBody is null && tests.Count > 0 && coveredBools.Count == 2;
 
         var type = TypeSymbol.Unit;
         if (isUsedAsValue)
         {
-            if (elseBody == null && !isExhaustive)
+            if (elseBody is null && !isExhaustive)
             {
                 // Only an exhaustive Bool subject can do without else (rule 5.10).
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
                 return new BoundErrorExpression(syntax);
             }
 
-            var branches = elseBody == null ? bodies : [.. bodies, elseBody];
+            var branches = elseBody is null ? bodies : [.. bodies, elseBody];
             (type, var unified) = UnifyBranches(syntax.WhenKeyword.Span, "when", branches);
             if (type == TypeSymbol.Error)
                 return new BoundErrorExpression(syntax);
 
-            bodies = unified.Take(bodies.Count).ToList();
-            if (elseBody != null)
+            bodies = [.. unified.Take(bodies.Count)];
+            if (elseBody is not null)
                 elseBody = unified[^1];
         }
 
@@ -101,7 +105,7 @@ internal sealed partial class Binder
     /// <param name="context">The context at the <c>when</c>.</param>
     private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundVariableExpression? subject, HashSet<bool> coveredBools, BindingContext context)
         => entry.Conditions
-            .Select(condition => subject == null
+            .Select(condition => subject is null
                 ? BindWhenCondition(condition, context)
                 : BindSubjectCondition(condition, new BoundVariableExpression(subject.Syntax, subject.Variable), coveredBools, context))
             .ToList();
@@ -122,7 +126,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenConditionNeedsSubject, e.Span, e.IsNegated ? "!is" : "is");
                 return new BoundErrorExpression(e);
             default:
-                throw new InvalidOperationException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
+                throw new UnreachableException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
         }
     }
 
@@ -153,7 +157,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(e);
 
             default:
-                throw new InvalidOperationException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
+                throw new UnreachableException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
         }
     }
 

@@ -13,27 +13,16 @@ namespace Silk.Compiler.Binding;
 /// The lowerer rewrites it into a chain of <see cref="BoundIfExpression"/>s, so it
 /// never reaches the emitter.
 /// </remarks>
-internal sealed class BoundWhenExpression : BoundExpression
+internal sealed class BoundWhenExpression(
+    SyntaxNode syntax,
+    BoundExpression? subject,
+    VariableSymbol? subjectVariable,
+    IReadOnlyList<BoundWhenEntry> entries,
+    BoundExpression? @else,
+    bool isExhaustive,
+    TypeSymbol type) : BoundExpression
 {
-    public BoundWhenExpression(
-        SyntaxNode syntax,
-        BoundExpression? subject,
-        VariableSymbol? subjectVariable,
-        IReadOnlyList<BoundWhenEntry> entries,
-        BoundExpression? @else,
-        bool isExhaustive,
-        TypeSymbol type)
-    {
-        Syntax = syntax;
-        Subject = subject;
-        SubjectVariable = subjectVariable;
-        Entries = entries;
-        Else = @else;
-        IsExhaustive = isExhaustive;
-        Type = type;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitWhenExpression(this);
@@ -41,34 +30,34 @@ internal sealed class BoundWhenExpression : BoundExpression
     /// <summary>
     /// Gets the subject's value, or <see langword="null"/> for a <c>when</c> without a subject.
     /// </summary>
-    public BoundExpression? Subject { get; }
+    public BoundExpression? Subject { get; } = subject;
 
     /// <summary>
     /// Gets the local that holds the subject's value, which the entries' conditions
     /// read, or <see langword="null"/> for a <c>when</c> without a subject.
     /// </summary>
-    public VariableSymbol? SubjectVariable { get; }
+    public VariableSymbol? SubjectVariable { get; } = subjectVariable;
 
     /// <summary>
     /// Gets the entries other than <c>else</c>, in source order.
     /// </summary>
-    public IReadOnlyList<BoundWhenEntry> Entries { get; }
+    public IReadOnlyList<BoundWhenEntry> Entries { get; } = entries;
 
     /// <summary>
     /// Gets the body of the <c>else</c> entry, or <see langword="null"/> if there is none.
     /// </summary>
-    public BoundExpression? Else { get; }
+    public BoundExpression? Else { get; } = @else;
 
     /// <summary>
     /// Gets whether the entries cover every value of a <c>Bool</c> subject without an
     /// <c>else</c>. Then the last entry matches whenever it is reached, so it acts as
     /// the <c>else</c> and its conditions are not tested.
     /// </summary>
-    public bool IsExhaustive { get; }
+    public bool IsExhaustive { get; } = isExhaustive;
 
     /// <summary>
     /// Gets the type: <c>Unit</c> for a statement, the unification of the bodies'
     /// types for an expression.
     /// </summary>
-    public override TypeSymbol Type { get; }
+    public override TypeSymbol Type { get; } = type;
 }

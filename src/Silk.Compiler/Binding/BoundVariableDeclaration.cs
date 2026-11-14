@@ -6,16 +6,12 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound variable declaration statement.
 /// </summary>
-internal sealed class BoundVariableDeclaration : BoundStatement
+internal sealed class BoundVariableDeclaration(
+    SyntaxNode syntax,
+    VariableSymbol variable,
+    BoundExpression? initializer) : BoundStatement
 {
-    public BoundVariableDeclaration(SyntaxNode syntax, VariableSymbol variable, BoundExpression? initializer)
-    {
-        Syntax = syntax;
-        Variable = variable;
-        Initializer = initializer;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableDeclaration(this);
@@ -23,10 +19,10 @@ internal sealed class BoundVariableDeclaration : BoundStatement
     /// <summary>
     /// Gets the declared variable.
     /// </summary>
-    public VariableSymbol Variable { get; }
+    public VariableSymbol Variable { get; } = variable;
 
     /// <summary>
     /// Gets the initializer expression, if any.
     /// </summary>
-    public BoundExpression? Initializer { get; }
+    public BoundExpression? Initializer { get; } = initializer;
 }

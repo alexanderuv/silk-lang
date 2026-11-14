@@ -9,16 +9,12 @@ namespace Silk.Compiler.Binding;
 /// trailing value (a statement branch, or one that ends in a declaration or
 /// assignment) has type <c>Unit</c>.
 /// </summary>
-internal sealed class BoundBlockExpression : BoundExpression
+internal sealed class BoundBlockExpression(
+    SyntaxNode? syntax,
+    IReadOnlyList<BoundStatement> statements,
+    BoundExpression? value) : BoundExpression
 {
-    public BoundBlockExpression(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements, BoundExpression? value)
-    {
-        Syntax = syntax;
-        Statements = statements;
-        Value = value;
-    }
-
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode? Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBlockExpression(this);
@@ -26,13 +22,13 @@ internal sealed class BoundBlockExpression : BoundExpression
     /// <summary>
     /// Gets the statements that run before the value is computed.
     /// </summary>
-    public IReadOnlyList<BoundStatement> Statements { get; }
+    public IReadOnlyList<BoundStatement> Statements { get; } = statements;
 
     /// <summary>
     /// Gets the trailing expression whose value is the block's value, or
     /// <see langword="null"/> if the block has no value.
     /// </summary>
-    public BoundExpression? Value { get; }
+    public BoundExpression? Value { get; } = value;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Value?.Type ?? TypeSymbol.Unit;

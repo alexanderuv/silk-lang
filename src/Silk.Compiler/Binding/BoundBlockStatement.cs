@@ -5,15 +5,9 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound block statement containing multiple statements.
 /// </summary>
-internal sealed class BoundBlockStatement : BoundStatement
+internal sealed class BoundBlockStatement(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements) : BoundStatement
 {
-    public BoundBlockStatement(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
-    {
-        Syntax = syntax;
-        Statements = statements;
-    }
-
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode? Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBlockStatement(this);
@@ -21,5 +15,5 @@ internal sealed class BoundBlockStatement : BoundStatement
     /// <summary>
     /// Gets the statements in this block.
     /// </summary>
-    public IReadOnlyList<BoundStatement> Statements { get; }
+    public IReadOnlyList<BoundStatement> Statements { get; } = statements;
 }

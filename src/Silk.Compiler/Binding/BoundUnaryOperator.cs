@@ -28,33 +28,29 @@ internal enum BoundUnaryOperatorKind
 /// A unary operator resolved for a specific operand type: one entry of the
 /// <see cref="OperatorTable"/>.
 /// </summary>
-internal sealed class BoundUnaryOperator
+internal sealed class BoundUnaryOperator(
+    UnaryOperatorKind syntaxKind,
+    BoundUnaryOperatorKind kind,
+    TypeSymbol operandType,
+    TypeSymbol resultType)
 {
-    internal BoundUnaryOperator(UnaryOperatorKind syntaxKind, BoundUnaryOperatorKind kind, TypeSymbol operandType, TypeSymbol resultType)
-    {
-        SyntaxKind = syntaxKind;
-        Kind = kind;
-        OperandType = operandType;
-        ResultType = resultType;
-    }
-
     /// <summary>
     /// Gets the operator as written in source.
     /// </summary>
-    public UnaryOperatorKind SyntaxKind { get; }
+    public UnaryOperatorKind SyntaxKind { get; } = syntaxKind;
 
     /// <summary>
     /// Gets what the operator does.
     /// </summary>
-    public BoundUnaryOperatorKind Kind { get; }
+    public BoundUnaryOperatorKind Kind { get; } = kind;
 
     /// <summary>
     /// Gets the type the operand is converted to before the operator applies.
     /// </summary>
-    public TypeSymbol OperandType { get; }
+    public TypeSymbol OperandType { get; } = operandType;
 
     /// <summary>
     /// Gets the type of the result.
     /// </summary>
-    public TypeSymbol ResultType { get; }
+    public TypeSymbol ResultType { get; } = resultType;
 }

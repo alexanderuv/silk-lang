@@ -6,17 +6,13 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound literal expression. <see cref="Value"/> has the CLR type of <see cref="Type"/>.
 /// </summary>
-internal sealed class BoundLiteralExpression : BoundExpression
+internal sealed class BoundLiteralExpression(
+    SyntaxNode syntax,
+    object value,
+    TypeSymbol type,
+    bool adaptsToTargetType = false) : BoundExpression
 {
-    public BoundLiteralExpression(SyntaxNode syntax, object value, TypeSymbol type, bool adaptsToTargetType = false)
-    {
-        Syntax = syntax;
-        Value = value;
-        Type = type;
-        AdaptsToTargetType = adaptsToTargetType;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitLiteralExpression(this);
@@ -24,15 +20,15 @@ internal sealed class BoundLiteralExpression : BoundExpression
     /// <summary>
     /// Gets the literal value.
     /// </summary>
-    public object Value { get; }
+    public object Value { get; } = value;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; }
+    public override TypeSymbol Type { get; } = type;
 
     /// <summary>
     /// Gets whether this is an integer literal without a suffix (possibly negated),
     /// whose type adapts to the integer type expected by its context when the value
     /// fits, e.g. <c>let b: Byte = 255</c>.
     /// </summary>
-    public bool AdaptsToTargetType { get; }
+    public bool AdaptsToTargetType { get; } = adaptsToTargetType;
 }

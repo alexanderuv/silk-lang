@@ -7,15 +7,9 @@ namespace Silk.Compiler.Binding;
 /// <c>return</c> or <c>return value</c>. It never completes normally, so its type
 /// is <c>Nothing</c> (rule 5.13) and it may appear wherever a value is expected.
 /// </summary>
-internal sealed class BoundReturnExpression : BoundExpression
+internal sealed class BoundReturnExpression(SyntaxNode syntax, BoundExpression? value) : BoundExpression
 {
-    public BoundReturnExpression(SyntaxNode syntax, BoundExpression? value)
-    {
-        Syntax = syntax;
-        Value = value;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitReturnExpression(this);
@@ -24,7 +18,7 @@ internal sealed class BoundReturnExpression : BoundExpression
     /// Gets the returned value, already of the function's return type, or
     /// <see langword="null"/> in a <c>Unit</c> function.
     /// </summary>
-    public BoundExpression? Value { get; }
+    public BoundExpression? Value { get; } = value;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Nothing;

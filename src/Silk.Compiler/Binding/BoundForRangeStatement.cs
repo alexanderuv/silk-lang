@@ -12,27 +12,16 @@ namespace Silk.Compiler.Binding;
 /// The lowerer rewrites it into a counting <see cref="BoundDoWhileStatement"/>, so it
 /// never reaches the emitter.
 /// </remarks>
-internal sealed class BoundForRangeStatement : BoundStatement
+internal sealed class BoundForRangeStatement(
+    SyntaxNode syntax,
+    LoopTarget target,
+    VariableSymbol variable,
+    BoundExpression lower,
+    BoundExpression upper,
+    bool isInclusive,
+    BoundBlockStatement body) : BoundStatement
 {
-    public BoundForRangeStatement(
-        SyntaxNode syntax,
-        LoopTarget target,
-        VariableSymbol variable,
-        BoundExpression lower,
-        BoundExpression upper,
-        bool isInclusive,
-        BoundBlockStatement body)
-    {
-        Syntax = syntax;
-        Target = target;
-        Variable = variable;
-        Lower = lower;
-        Upper = upper;
-        IsInclusive = isInclusive;
-        Body = body;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitForRangeStatement(this);
@@ -40,31 +29,31 @@ internal sealed class BoundForRangeStatement : BoundStatement
     /// <summary>
     /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
     /// </summary>
-    public LoopTarget Target { get; }
+    public LoopTarget Target { get; } = target;
 
     /// <summary>
     /// Gets the immutable loop variable, of the range's element type.
     /// </summary>
-    public VariableSymbol Variable { get; }
+    public VariableSymbol Variable { get; } = variable;
 
     /// <summary>
     /// Gets the first value of the range, of the element type.
     /// </summary>
-    public BoundExpression Lower { get; }
+    public BoundExpression Lower { get; } = lower;
 
     /// <summary>
     /// Gets the range's end, of the element type: its last value if
     /// <see cref="IsInclusive"/>, otherwise the first value past it.
     /// </summary>
-    public BoundExpression Upper { get; }
+    public BoundExpression Upper { get; } = upper;
 
     /// <summary>
     /// Gets whether the range includes <see cref="Upper"/> (<c>...</c>) or not (<c>..&lt;</c>).
     /// </summary>
-    public bool IsInclusive { get; }
+    public bool IsInclusive { get; } = isInclusive;
 
     /// <summary>
     /// Gets the loop body.
     /// </summary>
-    public BoundBlockStatement Body { get; }
+    public BoundBlockStatement Body { get; } = body;
 }

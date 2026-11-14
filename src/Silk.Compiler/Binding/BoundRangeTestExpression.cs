@@ -11,25 +11,15 @@ namespace Silk.Compiler.Binding;
 /// <remarks>
 /// The lowerer rewrites it into comparisons of locals, so it never reaches the emitter.
 /// </remarks>
-internal sealed class BoundRangeTestExpression : BoundExpression
+internal sealed class BoundRangeTestExpression(
+    SyntaxNode syntax,
+    BoundExpression value,
+    BoundExpression lower,
+    BoundExpression upper,
+    bool isInclusive,
+    bool isNegated) : BoundExpression
 {
-    public BoundRangeTestExpression(
-        SyntaxNode syntax,
-        BoundExpression value,
-        BoundExpression lower,
-        BoundExpression upper,
-        bool isInclusive,
-        bool isNegated)
-    {
-        Syntax = syntax;
-        Value = value;
-        Lower = lower;
-        Upper = upper;
-        IsInclusive = isInclusive;
-        IsNegated = isNegated;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitRangeTestExpression(this);
@@ -37,28 +27,28 @@ internal sealed class BoundRangeTestExpression : BoundExpression
     /// <summary>
     /// Gets the value being tested.
     /// </summary>
-    public BoundExpression Value { get; }
+    public BoundExpression Value { get; } = value;
 
     /// <summary>
     /// Gets the range's first value.
     /// </summary>
-    public BoundExpression Lower { get; }
+    public BoundExpression Lower { get; } = lower;
 
     /// <summary>
     /// Gets the range's end: its last value if <see cref="IsInclusive"/>, otherwise
     /// the first value past it.
     /// </summary>
-    public BoundExpression Upper { get; }
+    public BoundExpression Upper { get; } = upper;
 
     /// <summary>
     /// Gets whether the range includes <see cref="Upper"/>.
     /// </summary>
-    public bool IsInclusive { get; }
+    public bool IsInclusive { get; } = isInclusive;
 
     /// <summary>
     /// Gets whether the test is negated (<c>!in</c>).
     /// </summary>
-    public bool IsNegated { get; }
+    public bool IsNegated { get; } = isNegated;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Bool;

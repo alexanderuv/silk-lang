@@ -49,44 +49,35 @@ internal enum BoundBinaryOperatorKind
 /// A binary operator resolved for specific operand types: one entry of the
 /// <see cref="OperatorTable"/>.
 /// </summary>
-internal sealed class BoundBinaryOperator
+internal sealed class BoundBinaryOperator(
+    BinaryOperatorKind syntaxKind,
+    BoundBinaryOperatorKind kind,
+    TypeSymbol leftType,
+    TypeSymbol rightType,
+    TypeSymbol resultType)
 {
-    internal BoundBinaryOperator(
-        BinaryOperatorKind syntaxKind,
-        BoundBinaryOperatorKind kind,
-        TypeSymbol leftType,
-        TypeSymbol rightType,
-        TypeSymbol resultType)
-    {
-        SyntaxKind = syntaxKind;
-        Kind = kind;
-        LeftType = leftType;
-        RightType = rightType;
-        ResultType = resultType;
-    }
-
     /// <summary>
     /// Gets the operator as written in source.
     /// </summary>
-    public BinaryOperatorKind SyntaxKind { get; }
+    public BinaryOperatorKind SyntaxKind { get; } = syntaxKind;
 
     /// <summary>
     /// Gets what the operator does.
     /// </summary>
-    public BoundBinaryOperatorKind Kind { get; }
+    public BoundBinaryOperatorKind Kind { get; } = kind;
 
     /// <summary>
     /// Gets the type the left operand is converted to before the operator applies.
     /// </summary>
-    public TypeSymbol LeftType { get; }
+    public TypeSymbol LeftType { get; } = leftType;
 
     /// <summary>
     /// Gets the type the right operand is converted to before the operator applies.
     /// </summary>
-    public TypeSymbol RightType { get; }
+    public TypeSymbol RightType { get; } = rightType;
 
     /// <summary>
     /// Gets the type of the result.
     /// </summary>
-    public TypeSymbol ResultType { get; }
+    public TypeSymbol ResultType { get; } = resultType;
 }

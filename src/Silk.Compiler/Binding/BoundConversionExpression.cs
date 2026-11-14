@@ -8,14 +8,8 @@ namespace Silk.Compiler.Binding;
 /// inserted by the binder. It never loses information: it is a widening
 /// conversion, or the promotion of an 8- or 16-bit integer operand to <c>Int</c>.
 /// </summary>
-internal sealed class BoundConversionExpression : BoundExpression
+internal sealed class BoundConversionExpression(BoundExpression operand, TypeSymbol type) : BoundExpression
 {
-    public BoundConversionExpression(BoundExpression operand, TypeSymbol type)
-    {
-        Operand = operand;
-        Type = type;
-    }
-
     public override SyntaxNode? Syntax => Operand.Syntax;
 
     /// <inheritdoc/>
@@ -24,8 +18,8 @@ internal sealed class BoundConversionExpression : BoundExpression
     /// <summary>
     /// Gets the expression being converted.
     /// </summary>
-    public BoundExpression Operand { get; }
+    public BoundExpression Operand { get; } = operand;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; }
+    public override TypeSymbol Type { get; } = type;
 }

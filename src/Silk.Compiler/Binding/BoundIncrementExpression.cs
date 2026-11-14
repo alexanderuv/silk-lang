@@ -9,16 +9,12 @@ namespace Silk.Compiler.Binding;
 /// variable keeps its type, wrapping around on overflow. As an expression, the
 /// prefix forms yield the new value and the postfix forms the old one.
 /// </summary>
-internal sealed class BoundIncrementExpression : BoundExpression
+internal sealed class BoundIncrementExpression(
+    SyntaxNode syntax,
+    VariableSymbol variable,
+    BoundUnaryOperator op) : BoundExpression
 {
-    public BoundIncrementExpression(SyntaxNode syntax, VariableSymbol variable, BoundUnaryOperator op)
-    {
-        Syntax = syntax;
-        Variable = variable;
-        Operator = op;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
@@ -26,12 +22,12 @@ internal sealed class BoundIncrementExpression : BoundExpression
     /// <summary>
     /// Gets the variable being incremented or decremented.
     /// </summary>
-    public VariableSymbol Variable { get; }
+    public VariableSymbol Variable { get; } = variable;
 
     /// <summary>
     /// Gets the resolved increment or decrement operator.
     /// </summary>
-    public BoundUnaryOperator Operator { get; }
+    public BoundUnaryOperator Operator { get; } = op;
 
     /// <summary>
     /// Gets whether the expression yields the new value (prefix) rather than the old one.
