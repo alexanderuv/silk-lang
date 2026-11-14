@@ -69,12 +69,9 @@ public sealed class CompilationTests : IDisposable
         Assert.False(File.Exists(_outputPath));
     }
 
-    [Fact]
+    [UndeletableFileFact]
     public void Compile_OutputCannotBeDeleted_StillReturnsInternalCompilerError()
     {
-        if (OperatingSystem.IsWindows())
-            return; // Read-only directories do not block deletion on Windows.
-
         File.WriteAllText(_outputPath, "earlier build");
         File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
@@ -83,6 +80,7 @@ public sealed class CompilationTests : IDisposable
 
             var diagnostic = Assert.Single(diagnostics);
             Assert.Same(DiagnosticDescriptors.Internal.InternalCompilerError, diagnostic.Descriptor);
+            Assert.True(File.Exists(_outputPath), "The output was deleted, so the failing-deletion path was not exercised");
         }
         finally
         {
@@ -105,5 +103,20 @@ public sealed class CompilationTests : IDisposable
 
         Assert.False(diagnostics.HasErrors, string.Join(", ", diagnostics));
         Assert.True(File.Exists(_outputPath));
+    }
+}
+
+/// <summary>
+/// A fact that runs only where a read-only directory stops its files from being deleted: on Unix,
+/// as a user other than root.
+/// </summary>
+internal sealed class UndeletableFileFactAttribute : FactAttribute
+{
+    public UndeletableFileFactAttribute()
+    {
+        if (OperatingSystem.IsWindows())
+            Skip = "A read-only directory does not stop deletion on Windows.";
+        else if (Environment.UserName == "root")
+            Skip = "A read-only directory does not stop root from deleting.";
     }
 }
