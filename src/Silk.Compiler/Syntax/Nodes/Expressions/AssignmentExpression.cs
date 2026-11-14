@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an assignment expression (e.g., x = 1, y += 2).
 /// </summary>
-public sealed class AssignmentExpression : Expression
+internal sealed class AssignmentExpression : Expression
 {
     public AssignmentExpression(Expression target, ImmutableArray<Token> operatorTokens, AssignmentOperatorKind kind, Expression value)
     {

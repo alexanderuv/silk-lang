@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an if expression (e.g., if x > 0 { x } else { -x }).
 /// </summary>
-public sealed class IfExpression : Expression
+internal sealed class IfExpression : Expression
 {
     public IfExpression(Token ifKeyword, Expression condition, SyntaxNode thenBranch, Token? elseKeyword, SyntaxNode? elseBranch)
     {

@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// A parenthesized list of names that a value is destructured into, as in
 /// <c>for (key, value) in pairs</c>.
 /// </summary>
-public sealed class DestructuringPattern : SyntaxNode
+internal sealed class DestructuringPattern : SyntaxNode
 {
     public DestructuringPattern(Token openParen, ImmutableArray<Token> names, Token closeParen)
     {

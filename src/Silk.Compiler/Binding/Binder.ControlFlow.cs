@@ -10,7 +10,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Conditionals and loops.
 /// </summary>
-public sealed partial class Binder
+internal sealed partial class Binder
 {
     /// <summary>
     /// Binds the condition of <c>if</c>, <c>while</c>, <c>do-while</c> or <c>when</c>,

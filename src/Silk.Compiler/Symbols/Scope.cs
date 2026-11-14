@@ -3,7 +3,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Base class for scopes in the symbol table.
 /// </summary>
-public abstract class Scope
+internal abstract class Scope
 {
     private readonly Dictionary<string, Symbol> _symbols = new();
 

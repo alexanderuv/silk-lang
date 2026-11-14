@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an initializer (constructor) declaration.
 /// </summary>
-public sealed class InitializerDeclaration : Declaration
+internal sealed class InitializerDeclaration : Declaration
 {
     public InitializerDeclaration(
         ImmutableArray<Modifier> modifiers,
@@ -69,7 +69,7 @@ public sealed class InitializerDeclaration : Declaration
 /// <summary>
 /// Represents a delegation to self or super initializer.
 /// </summary>
-public sealed class InitializerDelegation : SyntaxNode
+internal sealed class InitializerDelegation : SyntaxNode
 {
     public InitializerDelegation(Token colon, Token target, Token openParen, SeparatedList<Expressions.Argument> arguments, Token closeParen)
     {

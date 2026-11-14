@@ -8,14 +8,14 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Base class for delegation specifiers in class/struct declarations.
 /// </summary>
-public abstract class DelegationSpecifier : SyntaxNode
+internal abstract class DelegationSpecifier : SyntaxNode
 {
 }
 
 /// <summary>
 /// Represents a constructor delegation to a base class.
 /// </summary>
-public sealed class ConstructorDelegation : DelegationSpecifier
+internal sealed class ConstructorDelegation : DelegationSpecifier
 {
     public ConstructorDelegation(TypeSyntax type, Token openParen, SeparatedList<Argument> arguments, Token closeParen)
     {
@@ -49,7 +49,7 @@ public sealed class ConstructorDelegation : DelegationSpecifier
 /// <summary>
 /// Represents an interface delegation (e.g., : Comparable by field).
 /// </summary>
-public sealed class InterfaceDelegation : DelegationSpecifier
+internal sealed class InterfaceDelegation : DelegationSpecifier
 {
     public InterfaceDelegation(TypeSyntax type, Token? byKeyword, Expression? delegateTarget)
     {

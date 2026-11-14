@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a function type (e.g., (Int, Int) -> Int).
 /// </summary>
-public sealed class FunctionTypeSyntax : TypeSyntax
+internal sealed class FunctionTypeSyntax : TypeSyntax
 {
     public FunctionTypeSyntax(
         TypeSyntax? receiverType,

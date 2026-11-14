@@ -5,7 +5,7 @@ namespace Silk.Compiler.Syntax;
 /// <summary>
 /// Base class for all syntax nodes in the AST.
 /// </summary>
-public abstract class SyntaxNode
+internal abstract class SyntaxNode
 {
     /// <summary>
     /// Gets the span of source text this node covers.

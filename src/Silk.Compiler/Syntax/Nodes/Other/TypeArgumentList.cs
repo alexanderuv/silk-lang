@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a list of type arguments (e.g., &lt;Int, String&gt;).
 /// </summary>
-public sealed class TypeArgumentList : SyntaxNode
+internal sealed class TypeArgumentList : SyntaxNode
 {
     public TypeArgumentList(Token lessThan, SeparatedList<TypeSyntax> arguments, Token greaterThan)
     {

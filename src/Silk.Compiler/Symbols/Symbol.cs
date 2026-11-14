@@ -3,7 +3,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Base class for all symbols in the symbol table.
 /// </summary>
-public abstract class Symbol
+internal abstract class Symbol
 {
     /// <summary>
     /// Gets the name of this symbol.

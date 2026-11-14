@@ -5,7 +5,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Represents a function declaration in the symbol table.
 /// </summary>
-public sealed class FunctionSymbol : Symbol
+internal sealed class FunctionSymbol : Symbol
 {
     public FunctionSymbol(
         string name,

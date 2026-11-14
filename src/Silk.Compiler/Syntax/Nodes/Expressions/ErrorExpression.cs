@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an error in expression parsing.
 /// </summary>
-public sealed class ErrorExpression : Expression
+internal sealed class ErrorExpression : Expression
 {
     public ErrorExpression(TextSpan span, string message, ImmutableArray<Token> skippedTokens)
     {

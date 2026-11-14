@@ -6,7 +6,7 @@ namespace Silk.Compiler.Lexer;
 /// <summary>
 /// Represents a lexical token with its kind, span, value, and trivia.
 /// </summary>
-public readonly struct Token
+internal readonly struct Token
 {
     public Token(
         TokenKind kind,

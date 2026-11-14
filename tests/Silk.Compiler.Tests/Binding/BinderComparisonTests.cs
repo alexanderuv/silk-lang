@@ -23,7 +23,7 @@ public class BinderComparisonTests
     [InlineData("\"a\" != \"b\"", BoundBinaryOperatorKind.StringNotEqual)]
     [InlineData("true && false", BoundBinaryOperatorKind.LogicalAnd)]
     [InlineData("true || false", BoundBinaryOperatorKind.LogicalOr)]
-    public void Operator_ResolvesToBoolResult(string expression, BoundBinaryOperatorKind expected)
+    public void Operator_ResolvesToBoolResult(string expression, Enum expected)
     {
         var binary = Assert.IsType<BoundBinaryExpression>(BindLastInitializer($"let x = {expression}"));
 

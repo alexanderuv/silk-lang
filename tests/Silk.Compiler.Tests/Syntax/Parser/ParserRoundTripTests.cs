@@ -367,8 +367,9 @@ public class ParserRoundTripTests
     /// </summary>
     [Theory]
     [MemberData(nameof(AllBinaryOperatorEntries))]
-    public void RoundTrip_OperatorTableEntry(BinaryOperatorKind kind)
+    public void RoundTrip_OperatorTableEntry(Enum operatorKind)
     {
+        var kind = (BinaryOperatorKind)operatorKind;
         var info = BinaryOperatorTable.ByKind[kind];
         var source = $"a {info.Spelling} b";
 

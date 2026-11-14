@@ -10,7 +10,7 @@ namespace Silk.Compiler.Syntax;
 /// Precedence values reflect the Silk language specification (see
 /// <c>grammar/silk.ebnf</c>) — changes are language-version changes, not API changes.
 /// </remarks>
-public enum Precedence
+internal enum Precedence
 {
     /// <summary>No precedence; used as the floor when starting expression parsing.</summary>
     None = 0,

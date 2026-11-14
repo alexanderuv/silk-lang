@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a prefix unary operator applied to an operand.
 /// </summary>
-public sealed class BoundUnaryExpression : BoundExpression
+internal sealed class BoundUnaryExpression : BoundExpression
 {
     public BoundUnaryExpression(SyntaxNode syntax, BoundUnaryOperator op, BoundExpression operand)
     {

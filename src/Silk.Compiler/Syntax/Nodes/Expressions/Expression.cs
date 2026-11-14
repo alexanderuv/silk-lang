@@ -5,6 +5,6 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Base class for all expression nodes.
 /// </summary>
-public abstract class Expression : SyntaxNode
+internal abstract class Expression : SyntaxNode
 {
 }

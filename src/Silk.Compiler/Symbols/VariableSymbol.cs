@@ -3,7 +3,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Represents a local variable in the symbol table.
 /// </summary>
-public sealed class VariableSymbol : Symbol
+internal sealed class VariableSymbol : Symbol
 {
     public VariableSymbol(string name, TypeSymbol type, bool isMutable = false, bool hasInitializer = true, bool isLoopVariable = false)
     {

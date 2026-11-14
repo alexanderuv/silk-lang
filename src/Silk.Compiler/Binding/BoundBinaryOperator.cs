@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 /// What a resolved binary operator does, which decides how it is emitted. The
 /// operand type refines it (e.g. unsigned division emits <c>div.un</c>).
 /// </summary>
-public enum BoundBinaryOperatorKind
+internal enum BoundBinaryOperatorKind
 {
     Addition,
     Subtraction,
@@ -49,7 +49,7 @@ public enum BoundBinaryOperatorKind
 /// A binary operator resolved for specific operand types: one entry of the
 /// <see cref="OperatorTable"/>.
 /// </summary>
-public sealed class BoundBinaryOperator
+internal sealed class BoundBinaryOperator
 {
     internal BoundBinaryOperator(
         BinaryOperatorKind syntaxKind,

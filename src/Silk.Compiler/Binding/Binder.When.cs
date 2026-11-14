@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// are tested in order, up to the first match, and the bodies unify like the
 /// branches of an <c>if</c> expression.
 /// </summary>
-public sealed partial class Binder
+internal sealed partial class Binder
 {
     /// <summary>
     /// Binds a <c>when</c> as an <c>if</c> chain. <c>when { c1, c2 -> a; c3 -> b; else -> e }</c>

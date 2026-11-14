@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a binary operator applied to two operands.
 /// </summary>
-public sealed class BoundBinaryExpression : BoundExpression
+internal sealed class BoundBinaryExpression : BoundExpression
 {
     public BoundBinaryExpression(SyntaxNode syntax, BoundExpression left, BoundBinaryOperator op, BoundExpression right)
     {

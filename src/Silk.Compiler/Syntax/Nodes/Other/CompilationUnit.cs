@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a complete compilation unit (source file).
 /// </summary>
-public sealed class CompilationUnit : SyntaxNode
+internal sealed class CompilationUnit : SyntaxNode
 {
     public CompilationUnit(
         NamespaceDirective? namespaceDirective,

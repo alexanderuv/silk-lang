@@ -12,7 +12,7 @@ namespace Silk.Compiler.Diagnostics;
 /// </list>
 /// A new descriptor takes the next free ID in its phase's range; an ID is never reused.
 /// </summary>
-public static class DiagnosticDescriptors
+internal static class DiagnosticDescriptors
 {
     /// <summary>
     /// Diagnostics reported while lexing (<c>SILK0001</c>-<c>SILK0999</c>).

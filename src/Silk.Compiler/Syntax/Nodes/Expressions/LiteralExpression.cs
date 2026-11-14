@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a literal value (integer, string, boolean, null, etc.).
 /// </summary>
-public sealed class LiteralExpression : Expression
+internal sealed class LiteralExpression : Expression
 {
     public LiteralExpression(Token token, LiteralKind kind, object? value)
     {

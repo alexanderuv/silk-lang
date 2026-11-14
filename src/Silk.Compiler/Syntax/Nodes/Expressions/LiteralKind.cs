@@ -3,7 +3,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Kinds of literal values.
 /// </summary>
-public enum LiteralKind
+internal enum LiteralKind
 {
     Integer,
     Long,

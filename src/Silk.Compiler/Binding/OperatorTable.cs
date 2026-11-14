@@ -12,7 +12,7 @@ namespace Silk.Compiler.Binding;
 /// conversions, so the table only lists operators over exact types. Adding an
 /// operator or a type means adding entries here, not new binder code paths.
 /// </remarks>
-public static class OperatorTable
+internal static class OperatorTable
 {
     private static readonly Dictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator> BinaryOperators = BuildBinaryOperators();
     private static readonly Dictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> UnaryOperators = BuildUnaryOperators();

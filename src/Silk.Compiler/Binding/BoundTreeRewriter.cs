@@ -10,7 +10,7 @@ namespace Silk.Compiler.Binding;
 /// A statement must be rewritten to a statement and an expression to an
 /// expression. A loop body must stay a <see cref="BoundBlockStatement"/>.
 /// </remarks>
-public abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
+internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
 {
     /// <summary>
     /// Rewrites <paramref name="node"/>, which must stay a statement.

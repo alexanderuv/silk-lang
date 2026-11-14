@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a namespace directive (e.g., namespace Foo.Bar).
 /// </summary>
-public sealed class NamespaceDirective : SyntaxNode
+internal sealed class NamespaceDirective : SyntaxNode
 {
     public NamespaceDirective(Token namespaceKeyword, QualifiedName name)
     {

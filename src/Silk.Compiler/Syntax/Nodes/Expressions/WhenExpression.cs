@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a when expression (pattern matching).
 /// </summary>
-public sealed class WhenExpression : Expression
+internal sealed class WhenExpression : Expression
 {
     public WhenExpression(Token whenKeyword, Expression? subject, Token openBrace, ImmutableArray<WhenEntry> entries, Token closeBrace)
     {
@@ -44,7 +44,7 @@ public sealed class WhenExpression : Expression
 /// <summary>
 /// Represents a single entry in a when expression.
 /// </summary>
-public sealed class WhenEntry : SyntaxNode
+internal sealed class WhenEntry : SyntaxNode
 {
     public WhenEntry(ImmutableArray<WhenCondition> conditions, Token arrow, SyntaxNode body, bool isElse, Token? elseKeyword)
     {

@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents an error expression used for error recovery during binding.
 /// </summary>
-public sealed class BoundErrorExpression : BoundExpression
+internal sealed class BoundErrorExpression : BoundExpression
 {
     public BoundErrorExpression(SyntaxNode? syntax)
     {

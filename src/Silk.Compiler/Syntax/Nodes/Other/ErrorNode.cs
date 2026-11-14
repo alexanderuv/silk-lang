@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a general error node for error recovery.
 /// </summary>
-public sealed class ErrorNode : SyntaxNode
+internal sealed class ErrorNode : SyntaxNode
 {
     public ErrorNode(TextSpan span, string message, ImmutableArray<SyntaxNode> partialChildren, ImmutableArray<Token> skippedTokens)
     {

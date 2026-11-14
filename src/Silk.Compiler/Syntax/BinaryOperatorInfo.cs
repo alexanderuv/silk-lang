@@ -11,7 +11,7 @@ namespace Silk.Compiler.Syntax;
 /// Instances are immutable. Look entries up by kind via
 /// <see cref="BinaryOperatorTable.ByKind"/>.
 /// </remarks>
-public sealed record BinaryOperatorInfo
+internal sealed record BinaryOperatorInfo
 {
     /// <summary>
     /// Constructs an entry. Used internally by <see cref="BinaryOperatorTable"/>;

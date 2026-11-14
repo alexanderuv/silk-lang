@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a subscript declaration.
 /// </summary>
-public sealed class SubscriptDeclaration : Declaration
+internal sealed class SubscriptDeclaration : Declaration
 {
     public SubscriptDeclaration(
         ImmutableArray<Modifier> modifiers,

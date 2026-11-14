@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// are evaluated once, in order, before the first iteration, and the loop variable
 /// takes each value of the range in increasing order without ever overflowing.
 /// </summary>
-public sealed class BoundForRangeStatement : BoundStatement
+internal sealed class BoundForRangeStatement : BoundStatement
 {
     public BoundForRangeStatement(
         SyntaxNode syntax,

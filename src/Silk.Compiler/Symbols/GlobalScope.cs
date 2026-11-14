@@ -3,7 +3,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// The top-level scope containing built-in types and functions.
 /// </summary>
-public sealed class GlobalScope : Scope
+internal sealed class GlobalScope : Scope
 {
     public GlobalScope() : base(null)
     {

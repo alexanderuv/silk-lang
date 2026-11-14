@@ -27,7 +27,7 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     /// <param name="span">The source span the diagnostic applies to.</param>
     /// <param name="args">Arguments for the descriptor's message format.</param>
     /// <returns>The diagnostic that was added to the bag.</returns>
-    public Diagnostic Report(DiagnosticDescriptor descriptor, TextSpan span, params object[] args)
+    internal Diagnostic Report(DiagnosticDescriptor descriptor, TextSpan span, params object[] args)
     {
         var diagnostic = new Diagnostic(descriptor, span, args);
         _diagnostics.Add(diagnostic);
@@ -37,11 +37,14 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     /// <summary>
     /// Adds all diagnostics from another bag.
     /// </summary>
-    public void AddRange(DiagnosticBag other)
+    internal void AddRange(DiagnosticBag other)
     {
         _diagnostics.AddRange(other._diagnostics);
     }
 
+    /// <summary>
+    /// Returns an enumerator over the diagnostics in the order they were reported.
+    /// </summary>
     public IEnumerator<Diagnostic> GetEnumerator() => _diagnostics.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a simple type reference (e.g., Int, String, List&lt;T&gt;).
 /// </summary>
-public sealed class SimpleTypeSyntax : TypeSyntax
+internal sealed class SimpleTypeSyntax : TypeSyntax
 {
     public SimpleTypeSyntax(Token name, TypeArgumentList? typeArguments)
     {

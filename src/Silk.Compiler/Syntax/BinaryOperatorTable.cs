@@ -25,7 +25,7 @@ namespace Silk.Compiler.Syntax;
 /// communicated in language release notes — not compiler API change logs.
 /// </para>
 /// </remarks>
-public static class BinaryOperatorTable
+internal static class BinaryOperatorTable
 {
     private static readonly ImmutableArray<BinaryOperatorInfo> _entries = BuildEntries();
     private static readonly ImmutableDictionary<BinaryOperatorKind, BinaryOperatorInfo> _byKind = BuildByKind(_entries);

@@ -66,7 +66,7 @@ public class LexerKeywordTests
     [InlineData("when", TokenKind.WhenKeyword)]
     [InlineData("where", TokenKind.WhereKeyword)]
     [InlineData("while", TokenKind.WhileKeyword)]
-    public void HardKeyword_IsRecognized(string keyword, TokenKind expectedKind)
+    public void HardKeyword_IsRecognized(string keyword, Enum expectedKind)
     {
         var tokens = Tokenize(keyword);
 
@@ -82,7 +82,7 @@ public class LexerKeywordTests
     [InlineData("infix", TokenKind.InfixKeyword)]
     [InlineData("it", TokenKind.ItKeyword)]
     [InlineData("vararg", TokenKind.VarargKeyword)]
-    public void SoftKeyword_IsRecognizedAsKeyword(string keyword, TokenKind expectedKind)
+    public void SoftKeyword_IsRecognizedAsKeyword(string keyword, Enum expectedKind)
     {
         var tokens = Tokenize(keyword);
 

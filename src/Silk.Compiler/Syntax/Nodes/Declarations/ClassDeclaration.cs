@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a class declaration.
 /// </summary>
-public sealed class ClassDeclaration : Declaration
+internal sealed class ClassDeclaration : Declaration
 {
     public ClassDeclaration(
         ImmutableArray<Modifier> modifiers,

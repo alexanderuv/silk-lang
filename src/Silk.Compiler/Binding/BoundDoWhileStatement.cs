@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// A <c>do-while</c> loop: the body runs once, then again for as long as the
 /// condition, tested after each iteration, holds.
 /// </summary>
-public sealed class BoundDoWhileStatement : BoundStatement
+internal sealed class BoundDoWhileStatement : BoundStatement
 {
     public BoundDoWhileStatement(SyntaxNode syntax, LoopTarget target, BoundBlockStatement body, BoundExpression condition)
     {

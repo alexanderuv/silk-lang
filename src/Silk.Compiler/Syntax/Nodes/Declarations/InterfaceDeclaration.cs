@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an interface declaration.
 /// </summary>
-public sealed class InterfaceDeclaration : Declaration
+internal sealed class InterfaceDeclaration : Declaration
 {
     public InterfaceDeclaration(
         ImmutableArray<Modifier> modifiers,

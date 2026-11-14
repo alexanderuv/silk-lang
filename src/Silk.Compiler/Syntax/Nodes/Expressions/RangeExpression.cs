@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a range expression (e.g., 1...10, 0..&lt;n).
 /// </summary>
-public sealed class RangeExpression : Expression
+internal sealed class RangeExpression : Expression
 {
     public RangeExpression(Expression start, ImmutableArray<Token> operatorTokens, bool isExclusive, Expression end)
     {

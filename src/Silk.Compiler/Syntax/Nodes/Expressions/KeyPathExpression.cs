@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a key path expression (e.g., \Person.name).
 /// </summary>
-public sealed class KeyPathExpression : Expression
+internal sealed class KeyPathExpression : Expression
 {
     public KeyPathExpression(Token backslash, TypeSyntax? type, ImmutableArray<KeyPathComponent> components)
     {
@@ -48,7 +48,7 @@ public sealed class KeyPathExpression : Expression
 /// <summary>
 /// Represents a component in a key path.
 /// </summary>
-public sealed class KeyPathComponent : SyntaxNode
+internal sealed class KeyPathComponent : SyntaxNode
 {
     public KeyPathComponent(Token dot, Token member)
     {

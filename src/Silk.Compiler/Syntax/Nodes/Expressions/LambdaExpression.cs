@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a lambda expression.
 /// </summary>
-public sealed class LambdaExpression : Expression
+internal sealed class LambdaExpression : Expression
 {
     public LambdaExpression(
         Token openBrace,
@@ -49,7 +49,7 @@ public sealed class LambdaExpression : Expression
 /// <summary>
 /// Represents a parameter in a lambda expression.
 /// </summary>
-public sealed class LambdaParameter : SyntaxNode
+internal sealed class LambdaParameter : SyntaxNode
 {
     public LambdaParameter(Token name, Token? colon, TypeSyntax? type)
     {
