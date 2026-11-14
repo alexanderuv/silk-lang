@@ -78,18 +78,24 @@ internal sealed partial class Parser
         _ => false,
     };
 
+    /// <summary>
+    /// The assignment operator at the current token and the number of tokens that spell it.
+    /// Call only where <see cref="IsAssignmentOperator"/> holds.
+    /// </summary>
+    private (AssignmentOperatorKind Kind, int TokenCount) CurrentAssignmentOperator() => Current.Kind switch
+    {
+        TokenKind.Equals => (AssignmentOperatorKind.Assign, 1),
+        TokenKind.Plus => (AssignmentOperatorKind.AddAssign, 2),
+        TokenKind.Minus => (AssignmentOperatorKind.SubtractAssign, 2),
+        TokenKind.Star => (AssignmentOperatorKind.MultiplyAssign, 2),
+        TokenKind.Slash => (AssignmentOperatorKind.DivideAssign, 2),
+        TokenKind.Percent => (AssignmentOperatorKind.ModuloAssign, 2),
+        _ => throw new UnreachableException("IsAssignmentOperator admits only these token kinds."),
+    };
+
     private ExpressionStatement ParseAssignmentStatement(Expression target)
     {
-        var (opKind, tokenCount) = Current.Kind switch
-        {
-            TokenKind.Equals => (AssignmentOperatorKind.Assign, 1),
-            TokenKind.Plus => (AssignmentOperatorKind.AddAssign, 2),
-            TokenKind.Minus => (AssignmentOperatorKind.SubtractAssign, 2),
-            TokenKind.Star => (AssignmentOperatorKind.MultiplyAssign, 2),
-            TokenKind.Slash => (AssignmentOperatorKind.DivideAssign, 2),
-            TokenKind.Percent => (AssignmentOperatorKind.ModuloAssign, 2),
-            _ => throw new UnreachableException("IsAssignmentOperator admits only these token kinds."),
-        };
+        var (opKind, tokenCount) = CurrentAssignmentOperator();
 
         var tokens = AdvanceTokens(tokenCount);
 
@@ -167,7 +173,7 @@ internal sealed partial class Parser
         }
 
         // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
-        Token? bindingKeyword = Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword) ? Advance() : null;
+        Token? bindingKeyword = Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword ? Advance() : null;
         var variableName = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable");
 
         Token? colon = null;

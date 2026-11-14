@@ -330,7 +330,7 @@ internal sealed partial class Parser
 
         // Check for let/var (property declaration)
         Token? letOrVar = null;
-        if (Check(TokenKind.LetKeyword) || Check(TokenKind.VarKeyword))
+        if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword)
             letOrVar = Advance();
 
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");

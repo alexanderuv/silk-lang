@@ -27,7 +27,7 @@ internal sealed class Parameter(
     public Expression? DefaultValue { get; } = defaultValue;
 
     public bool HasLabel => Label.HasValue;
-    public bool IsUnlabeled => Label.HasValue && Label.Value.Value as string == "_";
+    public bool IsUnlabeled => Label is { Value: "_" };
 
     public override TextSpan Span
     {

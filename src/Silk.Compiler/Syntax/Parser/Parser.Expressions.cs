@@ -76,13 +76,9 @@ internal sealed partial class Parser
 
         // Assignment operators are statements, not expressions: return 0 so that
         // expression parsing terminates and the statement-level dispatch picks them up.
-        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
-            return 0; // bare = (let == and === fall through to the matcher)
-        if (CheckSequence(TokenKind.Plus, TokenKind.Equals)) return 0;     // +=
-        if (CheckSequence(TokenKind.Minus, TokenKind.Equals)) return 0;    // -=
-        if (CheckSequence(TokenKind.Star, TokenKind.Equals)) return 0;     // *=
-        if (CheckSequence(TokenKind.Slash, TokenKind.Equals)) return 0;    // /=
-        if (CheckSequence(TokenKind.Percent, TokenKind.Equals)) return 0;  // %=
+        // (== and === are not assignments; they fall through to the matcher.)
+        if (IsAssignmentOperator())
+            return 0;
         if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan)) return 0; // -> (arrow, not subtract)
 
         // Postfix unary
@@ -105,19 +101,18 @@ internal sealed partial class Parser
         if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
             return (int)info.Precedence;
 
-        // Single-token, non-binary infix forms
-        if (kind == TokenKind.Dot) return (int)Precedence.Call;       // .
-        if (kind == TokenKind.IsKeyword) return (int)Precedence.TypeCheck;
-        if (kind == TokenKind.AsKeyword) return (int)Precedence.TypeCast;
-        if (kind == TokenKind.InKeyword) return (int)Precedence.Containment;
-        if (kind == TokenKind.OpenParen) return (int)Precedence.Call;
-        if (kind == TokenKind.OpenBracket) return (int)Precedence.Call;
-
+        // Single-token, non-binary infix forms.
         // Note: We DON'T include OpenBrace here because trailing lambda
         // should only be parsed after explicit calls or member access.
         // Handling it here would make `if a { b }` parse incorrectly.
-
-        return 0;
+        return kind switch
+        {
+            TokenKind.Dot or TokenKind.OpenParen or TokenKind.OpenBracket => (int)Precedence.Call,
+            TokenKind.IsKeyword => (int)Precedence.TypeCheck,
+            TokenKind.AsKeyword => (int)Precedence.TypeCast,
+            TokenKind.InKeyword => (int)Precedence.Containment,
+            _ => 0,
+        };
     }
 
     private Expression ParsePrefixExpression(in ExpressionContext ctx) => Current.Kind switch
@@ -294,18 +289,11 @@ internal sealed partial class Parser
         // correctly (e.g. ++ is postfix, not Add followed by unary +).
 
         // Compound and simple assignments (statements, not binary expressions).
-        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
-            return ParseAssignmentExpression(left, AssignmentOperatorKind.Assign, 1, ctx);
-        if (CheckSequence(TokenKind.Plus, TokenKind.Equals))
-            return ParseAssignmentExpression(left, AssignmentOperatorKind.AddAssign, 2, ctx);
-        if (CheckSequence(TokenKind.Minus, TokenKind.Equals))
-            return ParseAssignmentExpression(left, AssignmentOperatorKind.SubtractAssign, 2, ctx);
-        if (CheckSequence(TokenKind.Star, TokenKind.Equals))
-            return ParseAssignmentExpression(left, AssignmentOperatorKind.MultiplyAssign, 2, ctx);
-        if (CheckSequence(TokenKind.Slash, TokenKind.Equals))
-            return ParseAssignmentExpression(left, AssignmentOperatorKind.DivideAssign, 2, ctx);
-        if (CheckSequence(TokenKind.Percent, TokenKind.Equals))
-            return ParseAssignmentExpression(left, AssignmentOperatorKind.ModuloAssign, 2, ctx);
+        if (IsAssignmentOperator())
+        {
+            var (assignmentKind, tokenCount) = CurrentAssignmentOperator();
+            return ParseAssignmentExpression(left, assignmentKind, tokenCount, ctx);
+        }
 
         // Postfix unary
         if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
@@ -333,29 +321,20 @@ internal sealed partial class Parser
         if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan))
             return ParseRangeExpression(left, inclusive: false, ctx);
 
-        // Member access
-        if (kind == TokenKind.Dot)
-            return ParseMemberAccess(left, ctx);
-
-        // Type / containment ops
-        if (kind == TokenKind.IsKeyword)
-            return ParseIsExpression(left, negated: false);
-        if (kind == TokenKind.AsKeyword)
-            return ParseAsExpression(left);
-        if (kind == TokenKind.InKeyword)
-            return ParseInExpression(left, negated: false, ctx);
-
-        // Call and index
-        if (kind == TokenKind.OpenParen)
-            return ParseCallExpression(left, ctx);
-        if (kind == TokenKind.OpenBracket)
-            return ParseIndexExpression(left, ctx);
-
-        // Binary operators (table-driven)
-        if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
-            return ParseBinaryExpression(left, info, ctx);
-
-        return left;
+        // Member access, type / containment ops, call and index; otherwise the
+        // table-driven binary operators.
+        return kind switch
+        {
+            TokenKind.Dot => ParseMemberAccess(left, ctx),
+            TokenKind.IsKeyword => ParseIsExpression(left, negated: false),
+            TokenKind.AsKeyword => ParseAsExpression(left),
+            TokenKind.InKeyword => ParseInExpression(left, negated: false, ctx),
+            TokenKind.OpenParen => ParseCallExpression(left, ctx),
+            TokenKind.OpenBracket => ParseIndexExpression(left, ctx),
+            _ when BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info)
+                => ParseBinaryExpression(left, info, ctx),
+            _ => left,
+        };
     }
 
     private Expression ParseBinaryExpression(Expression left, BinaryOperatorInfo info, in ExpressionContext ctx)
