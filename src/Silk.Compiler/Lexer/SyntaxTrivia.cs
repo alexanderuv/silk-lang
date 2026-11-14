@@ -5,7 +5,7 @@ namespace Silk.Compiler.Lexer;
 /// <summary>
 /// Represents non-semantic syntax elements like whitespace and comments.
 /// </summary>
-public readonly struct SyntaxTrivia
+internal readonly struct SyntaxTrivia
 {
     public SyntaxTrivia(SyntaxTriviaKind kind, TextSpan span)
     {

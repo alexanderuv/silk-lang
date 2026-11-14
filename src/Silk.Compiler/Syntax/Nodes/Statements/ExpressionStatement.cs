@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents an expression used as a statement.
 /// </summary>
-public sealed class ExpressionStatement : Statement
+internal sealed class ExpressionStatement : Statement
 {
     public ExpressionStatement(Expression expression, Token? semicolon)
     {

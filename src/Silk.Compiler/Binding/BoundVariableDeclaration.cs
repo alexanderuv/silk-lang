@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound variable declaration statement.
 /// </summary>
-public sealed class BoundVariableDeclaration : BoundStatement
+internal sealed class BoundVariableDeclaration : BoundStatement
 {
     public BoundVariableDeclaration(SyntaxNode syntax, VariableSymbol variable, BoundExpression? initializer)
     {

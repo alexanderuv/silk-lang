@@ -3,7 +3,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Kinds of unary operators.
 /// </summary>
-public enum UnaryOperatorKind
+internal enum UnaryOperatorKind
 {
     // Prefix operators
     Plus,              // +x

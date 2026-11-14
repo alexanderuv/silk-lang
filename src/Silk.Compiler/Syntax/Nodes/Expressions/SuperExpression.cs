@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents the 'super' keyword expression.
 /// </summary>
-public sealed class SuperExpression : Expression
+internal sealed class SuperExpression : Expression
 {
     public SuperExpression(Token superKeyword)
     {

@@ -29,7 +29,7 @@ public class LexerOperatorTests
     [InlineData("\\", TokenKind.Backslash)]
     [InlineData("~", TokenKind.Tilde)]
     [InlineData("^", TokenKind.Caret)]
-    public void SingleCharOperator_IsRecognized(string op, TokenKind expectedKind)
+    public void SingleCharOperator_IsRecognized(string op, Enum expectedKind)
     {
         var tokens = Tokenize(op);
 
@@ -49,7 +49,7 @@ public class LexerOperatorTests
     [InlineData(":", TokenKind.Colon)]
     [InlineData(";", TokenKind.Semicolon)]
     [InlineData("@", TokenKind.At)]
-    public void Punctuation_IsRecognized(string punct, TokenKind expectedKind)
+    public void Punctuation_IsRecognized(string punct, Enum expectedKind)
     {
         var tokens = Tokenize(punct);
 

@@ -5,7 +5,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a binary operation (e.g., a + b, x &amp;&amp; y).
 /// </summary>
-public sealed class BinaryExpression : Expression
+internal sealed class BinaryExpression : Expression
 {
     public BinaryExpression(Expression left, BinaryOperator @operator, Expression right)
     {

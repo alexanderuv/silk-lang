@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a type parameter in a generic declaration.
 /// </summary>
-public sealed class TypeParameter : SyntaxNode
+internal sealed class TypeParameter : SyntaxNode
 {
     public TypeParameter(Token? inKeyword, Token? outKeyword, Token name)
     {

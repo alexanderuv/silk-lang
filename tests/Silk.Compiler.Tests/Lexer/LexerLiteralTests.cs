@@ -176,7 +176,7 @@ public class LexerLiteralTests
     [Theory]
     [InlineData("18446744073709551615", TokenKind.IntegerLiteral)]
     [InlineData("9223372036854775808L", TokenKind.LongLiteral)]
-    public void IntegerAboveLongRange_IsLeftForTheBinderToReport(string text, TokenKind kind)
+    public void IntegerAboveLongRange_IsLeftForTheBinderToReport(string text, Enum kind)
     {
         // Within 64 bits, the binder reports the range error so that it can also fold
         // `-9223372036854775808` and so later binding errors are not hidden.

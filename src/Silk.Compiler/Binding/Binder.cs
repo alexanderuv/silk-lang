@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Performs semantic analysis on the syntax tree to produce a bound tree.
 /// </summary>
-public sealed partial class Binder
+internal sealed partial class Binder
 {
     private readonly DiagnosticBag _diagnostics = new();
     private readonly GlobalScope _globalScope = new();
@@ -825,7 +825,7 @@ public sealed partial class Binder
 /// <summary>
 /// Scope for a function containing parameters and local variables.
 /// </summary>
-public sealed class FunctionScope : Scope
+internal sealed class FunctionScope : Scope
 {
     public FunctionScope(Scope parent) : base(parent) { }
 }
@@ -833,7 +833,7 @@ public sealed class FunctionScope : Scope
 /// <summary>
 /// Scope for the locals of a nested block: a branch or a loop body.
 /// </summary>
-public sealed class BlockScope : Scope
+internal sealed class BlockScope : Scope
 {
     public BlockScope(Scope parent) : base(parent) { }
 }

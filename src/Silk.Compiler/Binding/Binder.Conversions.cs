@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// Implicit conversions: where a value of one type is used as another (locals,
 /// assignments, arguments, returns), and the operand conversions of operators.
 /// </summary>
-public sealed partial class Binder
+internal sealed partial class Binder
 {
     /// <summary>
     /// Converts <paramref name="expression"/> to <paramref name="targetType"/> if an

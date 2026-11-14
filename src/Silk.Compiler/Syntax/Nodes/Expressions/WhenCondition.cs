@@ -7,14 +7,14 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Base class for when condition types.
 /// </summary>
-public abstract class WhenCondition : SyntaxNode
+internal abstract class WhenCondition : SyntaxNode
 {
 }
 
 /// <summary>
 /// A when condition that is an expression (e.g., when { x > 0 -> ... }).
 /// </summary>
-public sealed class ExpressionWhenCondition : WhenCondition
+internal sealed class ExpressionWhenCondition : WhenCondition
 {
     public ExpressionWhenCondition(Expression expression)
     {
@@ -33,7 +33,7 @@ public sealed class ExpressionWhenCondition : WhenCondition
 /// <summary>
 /// A when condition using 'in' (e.g., when (x) { in 1..10 -> ... }).
 /// </summary>
-public sealed class InWhenCondition : WhenCondition
+internal sealed class InWhenCondition : WhenCondition
 {
     public InWhenCondition(Token? bangToken, Token inKeyword, Expression range)
     {
@@ -65,7 +65,7 @@ public sealed class InWhenCondition : WhenCondition
 /// <summary>
 /// A when condition using 'is' (e.g., when (x) { is String -> ... }).
 /// </summary>
-public sealed class IsWhenCondition : WhenCondition
+internal sealed class IsWhenCondition : WhenCondition
 {
     public IsWhenCondition(Token? bangToken, Token isKeyword, TypeSyntax type)
     {

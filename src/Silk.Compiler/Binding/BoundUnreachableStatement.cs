@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// CLR still requires an instruction wherever a branch or a conditional fall-through
 /// may land. The binder never produces it.
 /// </summary>
-public sealed class BoundUnreachableStatement : BoundStatement
+internal sealed class BoundUnreachableStatement : BoundStatement
 {
     public BoundUnreachableStatement(SyntaxNode? syntax)
     {

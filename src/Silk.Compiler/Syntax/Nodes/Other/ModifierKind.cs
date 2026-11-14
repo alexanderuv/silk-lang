@@ -3,7 +3,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Kinds of declaration modifiers.
 /// </summary>
-public enum ModifierKind
+internal enum ModifierKind
 {
     // Access modifiers
     Public,

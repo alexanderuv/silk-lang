@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// <remarks>
 /// The lowerer rewrites it into comparisons of locals, so it never reaches the emitter.
 /// </remarks>
-public sealed class BoundRangeTestExpression : BoundExpression
+internal sealed class BoundRangeTestExpression : BoundExpression
 {
     public BoundRangeTestExpression(
         SyntaxNode syntax,

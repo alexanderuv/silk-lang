@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// Represents a for loop statement (<c>for i in collection { ... }</c>,
 /// <c>for i: Long in 1...n { ... }</c> or <c>for (key, value) in pairs { ... }</c>).
 /// </summary>
-public sealed class ForStatement : Expression
+internal sealed class ForStatement : Expression
 {
     public ForStatement(
         Token? label,

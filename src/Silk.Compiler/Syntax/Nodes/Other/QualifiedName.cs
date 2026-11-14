@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a qualified name (e.g., Foo.Bar.Baz).
 /// </summary>
-public sealed class QualifiedName : SyntaxNode
+internal sealed class QualifiedName : SyntaxNode
 {
     public QualifiedName(ImmutableArray<Token> parts, ImmutableArray<Token> separators)
     {

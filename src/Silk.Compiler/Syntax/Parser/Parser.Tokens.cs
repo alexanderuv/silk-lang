@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     private Token Current => Peek(0);
     private bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;

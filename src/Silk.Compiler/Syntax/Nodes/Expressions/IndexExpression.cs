@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents indexer access (e.g., a[0], a?[0]).
 /// </summary>
-public sealed class IndexExpression : Expression
+internal sealed class IndexExpression : Expression
 {
     public IndexExpression(Expression target, Token? questionToken, Token openBracket, SeparatedList<Argument> arguments, Token closeBracket)
     {

@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 /// overrides only the node types it cares about, and calls the base method where
 /// it still wants the node's children visited.
 /// </summary>
-public abstract class BoundTreeWalker : BoundTreeVisitor<object?>
+internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
 {
     /// <summary>
     /// Visits each node of <paramref name="nodes"/> in order.

@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents an error in type syntax parsing.
 /// </summary>
-public sealed class ErrorTypeSyntax : TypeSyntax
+internal sealed class ErrorTypeSyntax : TypeSyntax
 {
     public ErrorTypeSyntax(TextSpan span, string message, ImmutableArray<Token> skippedTokens)
     {

@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// The lowerer rewrites it into <c>String + value</c> concatenations, so it never
 /// reaches the emitter.
 /// </remarks>
-public sealed class BoundStringTemplateExpression : BoundExpression
+internal sealed class BoundStringTemplateExpression : BoundExpression
 {
     public BoundStringTemplateExpression(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {

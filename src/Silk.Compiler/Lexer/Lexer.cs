@@ -8,7 +8,7 @@ namespace Silk.Compiler.Lexer;
 /// <summary>
 /// Tokenizes Silk source code into a stream of tokens.
 /// </summary>
-public sealed class Lexer
+internal sealed class Lexer
 {
     private readonly SourceText _source;
     private readonly DiagnosticBag _diagnostics = new();

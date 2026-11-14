@@ -12,7 +12,7 @@ namespace Silk.Compiler.Binding;
 /// The lowerer rewrites it into a counting <see cref="BoundDoWhileStatement"/>, so it
 /// never reaches the emitter.
 /// </remarks>
-public sealed class BoundForRangeStatement : BoundStatement
+internal sealed class BoundForRangeStatement : BoundStatement
 {
     public BoundForRangeStatement(
         SyntaxNode syntax,

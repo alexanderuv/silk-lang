@@ -20,7 +20,8 @@ internal static class ProgramRunner
 
     /// <summary>
     /// Compiles <paramref name="source"/> as module <paramref name="moduleName"/>,
-    /// asserting there are no errors, and returns the bytes of the emitted assembly.
+    /// asserting there are no errors and that the emitted assembly passes ILVerify,
+    /// and returns the bytes of the emitted assembly.
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "program")
     {
@@ -28,7 +29,9 @@ internal static class ProgramRunner
         try
         {
             CompileTo(source, moduleName, outputPath);
-            return File.ReadAllBytes(outputPath);
+            var assembly = File.ReadAllBytes(outputPath);
+            IlVerifier.AssertVerifies(assembly);
+            return assembly;
         }
         finally
         {
@@ -37,8 +40,9 @@ internal static class ProgramRunner
     }
 
     /// <summary>
-    /// Compiles <paramref name="source"/>, asserting there are no errors, runs it with
-    /// <c>dotnet</c>, and returns its exit code and output (with <c>\n</c> line endings).
+    /// Compiles <paramref name="source"/>, asserting there are no errors and that the
+    /// emitted assembly passes ILVerify, runs it with <c>dotnet</c>, and returns its exit
+    /// code and output (with <c>\n</c> line endings).
     /// <paramref name="inspectAssembly"/>, if given, receives the bytes of the assembly
     /// that is run, before it runs.
     /// </summary>
@@ -62,11 +66,13 @@ internal static class ProgramRunner
     }
 
     /// <summary>
-    /// Runs the compiled assembly at <paramref name="assemblyPath"/> with <c>dotnet</c> and
-    /// returns its exit code and output (with <c>\n</c> line endings).
+    /// Asserts that the compiled assembly at <paramref name="assemblyPath"/> passes ILVerify,
+    /// runs it with <c>dotnet</c> and returns its exit code and output (with <c>\n</c> line endings).
     /// </summary>
     public static RunResult RunAssembly(string assemblyPath, IReadOnlyDictionary<string, string>? environment = null)
     {
+        IlVerifier.AssertVerifies(assemblyPath);
+
         var startInfo = new ProcessStartInfo
         {
             FileName = "dotnet",

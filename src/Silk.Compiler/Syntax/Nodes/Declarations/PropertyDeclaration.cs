@@ -10,7 +10,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a property declaration (let/var).
 /// </summary>
-public sealed class PropertyDeclaration : Declaration
+internal sealed class PropertyDeclaration : Declaration
 {
     public PropertyDeclaration(
         ImmutableArray<Modifier> modifiers,
@@ -75,7 +75,7 @@ public sealed class PropertyDeclaration : Declaration
 /// <summary>
 /// Represents property accessors (get/set).
 /// </summary>
-public sealed class PropertyAccessors : SyntaxNode
+internal sealed class PropertyAccessors : SyntaxNode
 {
     public PropertyAccessors(Token openBrace, PropertyAccessor? getter, PropertyAccessor? setter, Token closeBrace)
     {
@@ -110,7 +110,7 @@ public sealed class PropertyAccessors : SyntaxNode
 /// <summary>
 /// Represents a single property accessor (get or set).
 /// </summary>
-public sealed class PropertyAccessor : SyntaxNode
+internal sealed class PropertyAccessor : SyntaxNode
 {
     public PropertyAccessor(ImmutableArray<Modifier> modifiers, Token keyword, FunctionBody? body)
     {

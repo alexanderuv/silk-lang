@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a qualified type reference (e.g., Module.Type).
 /// </summary>
-public sealed class QualifiedTypeSyntax : TypeSyntax
+internal sealed class QualifiedTypeSyntax : TypeSyntax
 {
     public QualifiedTypeSyntax(TypeSyntax left, Token dot, SimpleTypeSyntax right)
     {

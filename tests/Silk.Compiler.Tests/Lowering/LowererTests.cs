@@ -139,7 +139,7 @@ public class LowererTests
     [Theory]
     [InlineData("...", BoundBinaryOperatorKind.LessThanOrEqual)]
     [InlineData("..<", BoundBinaryOperatorKind.LessThan)]
-    public void ForRange_StoresTheBoundsAndRunsADoWhileIfTheRangeIsNotEmpty(string range, BoundBinaryOperatorKind entryTest)
+    public void ForRange_StoresTheBoundsAndRunsADoWhileIfTheRangeIsNotEmpty(string range, Enum entryTest)
     {
         var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ Print(i) }}"));
         var loop = Assert.IsType<BoundForRangeStatement>(bound.MainFunction!.Body.Statements[0]);
@@ -201,7 +201,7 @@ public class LowererTests
     [InlineData("!in 1...5", BoundBinaryOperatorKind.LogicalOr, BoundBinaryOperatorKind.LessThan, BoundBinaryOperatorKind.GreaterThan)]
     [InlineData("!in 1..<5", BoundBinaryOperatorKind.LogicalOr, BoundBinaryOperatorKind.LessThan, BoundBinaryOperatorKind.GreaterThanOrEqual)]
     public void RangeTest_StoresEachOperandOnceThenComparesThem(
-        string condition, BoundBinaryOperatorKind join, BoundBinaryOperatorKind lowerTest, BoundBinaryOperatorKind upperTest)
+        string condition, Enum join, Enum lowerTest, Enum upperTest)
     {
         var block = Assert.IsType<BoundBlockExpression>(LowerLastInitializer($"let n = 3\nlet b = when n {{ {condition} -> true; else -> false }}"));
         var chain = Assert.IsType<BoundIfExpression>(block.Value);

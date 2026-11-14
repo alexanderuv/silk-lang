@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// An entry of a <see cref="BoundWhenExpression"/> other than <c>else</c>: its
 /// conditions, tested in order until one holds, and the body that runs if one does.
 /// </summary>
-public sealed class BoundWhenEntry : BoundNode
+internal sealed class BoundWhenEntry : BoundNode
 {
     public BoundWhenEntry(SyntaxNode syntax, IReadOnlyList<BoundExpression> conditions, BoundExpression body)
     {

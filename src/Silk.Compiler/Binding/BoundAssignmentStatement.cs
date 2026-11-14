@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 /// Stores a value in a <c>var</c> local. Assignments are statements, not expressions.
 /// Compound assignments (<c>x += e</c>) are bound as <c>x = x + e</c>.
 /// </summary>
-public sealed class BoundAssignmentStatement : BoundStatement
+internal sealed class BoundAssignmentStatement : BoundStatement
 {
     public BoundAssignmentStatement(SyntaxNode syntax, VariableSymbol variable, BoundExpression value)
     {

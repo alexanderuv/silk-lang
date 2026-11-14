@@ -22,7 +22,7 @@ namespace Silk.Compiler.Lowering;
 /// </list>
 /// Every rewrite evaluates the operands it keeps exactly once, in source order.
 /// </remarks>
-public sealed class Lowerer : BoundTreeRewriter
+internal sealed class Lowerer : BoundTreeRewriter
 {
     private Lowerer()
     {

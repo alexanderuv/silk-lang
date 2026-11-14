@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents the result of binding an entire compilation unit.
 /// </summary>
-public sealed class BoundProgram
+internal sealed class BoundProgram
 {
     public BoundProgram(
         IReadOnlyList<BoundFunction> functions,

@@ -1,0 +1,149 @@
+using System.Reflection.Metadata;
+using Silk.Compiler.Emit;
+
+namespace Silk.Compiler.Tests.Emit;
+
+/// <summary>
+/// The encoder tracks the stack depth of each instruction it writes, and rejects
+/// sequences that would make the method invalid.
+/// </summary>
+public class StackTrackingEncoderTests
+{
+    [Fact]
+    public void MaxDepth_IsThePeakDepth()
+    {
+        var il = new StackTrackingEncoder(returnsValue: true);
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+        il.LoadConstantI4(3);
+        il.OpCode(ILOpCode.Add);
+        il.OpCode(ILOpCode.Add);
+        il.OpCode(ILOpCode.Ret);
+
+        Assert.Equal(3, il.MaxDepth);
+    }
+
+    [Fact]
+    public void Call_PopsItsArgumentsAndPushesItsResult()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+        il.Call(new CallTarget(default(MethodDefinitionHandle), ParameterCount: 2, ReturnsValue: true));
+
+        Assert.Equal(1, il.Depth);
+        Assert.Equal(2, il.MaxDepth);
+    }
+
+    [Fact]
+    public void Label_TakesTheDepthRecordedAtTheBranchToIt()
+    {
+        var il = new StackTrackingEncoder(returnsValue: true);
+        var end = il.DefineLabel();
+        il.LoadConstantI4(1);
+        il.Branch(ILOpCode.Br, end);
+        Assert.False(il.IsReachable);
+
+        il.MarkLabel(end);
+
+        Assert.True(il.IsReachable);
+        Assert.Equal(1, il.Depth);
+    }
+
+    [Fact]
+    public void UnreachableCode_CountsFromAnEmptyStackAndNeverBelowIt()
+    {
+        var il = new StackTrackingEncoder(returnsValue: true);
+        il.LoadConstantI4(1);
+        il.OpCode(ILOpCode.Ret);
+        il.OpCode(ILOpCode.Add);
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(1);
+
+        Assert.False(il.IsReachable);
+        Assert.Equal(3, il.Depth);
+        Assert.Equal(3, il.MaxDepth);
+    }
+
+    [Fact]
+    public void LabelInUnreachableCode_TakesTheDeepestUnreachableBranchToIt()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var label = il.DefineLabel();
+        il.OpCode(ILOpCode.Ret);
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+        il.Branch(ILOpCode.Br, label);
+
+        il.MarkLabel(label);
+
+        Assert.False(il.IsReachable);
+        Assert.Equal(2, il.Depth);
+    }
+
+    [Fact]
+    public void PoppingAnEmptyStack_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.OpCode(ILOpCode.Pop));
+        Assert.Equal("The instruction at IL offset 0 pops 1 value(s), but the stack holds 0.", error.Message);
+    }
+
+    [Fact]
+    public void RetWithValuesBelowTheReturnValue_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: true);
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.OpCode(ILOpCode.Ret));
+        Assert.Equal("'ret' at IL offset 2 leaves 2 value(s) on the stack, but the method returns one.", error.Message);
+    }
+
+    [Fact]
+    public void RetWithAValueFromAVoidMethod_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadConstantI4(1);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.OpCode(ILOpCode.Ret));
+        Assert.Equal("'ret' at IL offset 1 leaves 1 value(s) on the stack, but the method returns none.", error.Message);
+    }
+
+    [Fact]
+    public void PathsReachingALabelAtDifferentDepths_Throw()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var end = il.DefineLabel();
+        il.LoadConstantI4(1);
+        il.Branch(ILOpCode.Brfalse, end);
+        il.LoadConstantI4(2);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.MarkLabel(end));
+        Assert.Equal("A path reaches a label at IL offset 7 with 1 value(s) on the stack, but another reaches it with 0.", error.Message);
+    }
+
+    [Fact]
+    public void BranchBackToALabelInUnreachableCode_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var skip = il.DefineLabel();
+        var dead = il.DefineLabel();
+        il.Branch(ILOpCode.Br, skip);
+        il.MarkLabel(dead);
+        il.MarkLabel(skip);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.Branch(ILOpCode.Br, dead));
+        Assert.Equal("A branch at IL offset 5 jumps back to a label in code that was emitted as unreachable.", error.Message);
+    }
+
+    [Fact]
+    public void OpCodeWithUnknownStackEffect_Throws()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.OpCode(ILOpCode.Ldlen));
+        Assert.Equal("The stack effect of 'Ldlen' is not known.", error.Message);
+    }
+}

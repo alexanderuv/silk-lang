@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 /// trailing value (a statement branch, or one that ends in a declaration or
 /// assignment) has type <c>Unit</c>.
 /// </summary>
-public sealed class BoundBlockExpression : BoundExpression
+internal sealed class BoundBlockExpression : BoundExpression
 {
     public BoundBlockExpression(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements, BoundExpression? value)
     {

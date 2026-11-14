@@ -11,7 +11,7 @@ namespace Silk.Compiler.Emit;
 /// Error-typed symbols must never reach emission (binding errors stop the
 /// pipeline first), so every encoding throws for them.
 /// </remarks>
-public static class TypeMapper
+internal static class TypeMapper
 {
     /// <summary>
     /// Encodes <paramref name="type"/> as a signature type (a parameter, local or field type).
@@ -28,9 +28,15 @@ public static class TypeMapper
     /// </summary>
     public static void EncodeReturn(ReturnTypeEncoder encoder, TypeSymbol type)
     {
-        if (type == TypeSymbol.Unit)
+        if (!ReturnsValue(type))
             encoder.Void();
         else
             Encode(encoder.Type(), type);
     }
+
+    /// <summary>
+    /// Whether a method returning <paramref name="type"/> returns a value, rather than
+    /// <c>void</c> (for <c>Unit</c>).
+    /// </summary>
+    public static bool ReturnsValue(TypeSymbol type) => type != TypeSymbol.Unit;
 }

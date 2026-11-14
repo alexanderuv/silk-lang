@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a function parameter.
 /// </summary>
-public sealed class Parameter : SyntaxNode
+internal sealed class Parameter : SyntaxNode
 {
     public Parameter(
         ImmutableArray<Modifier> modifiers,

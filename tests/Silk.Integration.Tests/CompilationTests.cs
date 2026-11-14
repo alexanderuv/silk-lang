@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Silk.Compiler;
@@ -13,29 +12,6 @@ public class CompilationTests
     private static string GetFixturePath(string relativePath)
     {
         return Path.Combine(AppContext.BaseDirectory, "fixtures", "e2e", relativePath);
-    }
-
-    private static (int exitCode, string output, string error) RunAssembly(string dllPath)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = "dotnet",
-            Arguments = dllPath,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        using var process = new Process { StartInfo = startInfo };
-        process.Start();
-
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-
-        process.WaitForExit(5000);
-
-        return (process.ExitCode, output, error);
     }
 
     [Fact]
@@ -57,11 +33,11 @@ public class CompilationTests
             Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
             // Act - Run the assembly
-            var (exitCode, output, error) = RunAssembly(outputPath);
+            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
-            Assert.Equal("Hi\n", output.Replace("\r\n", "\n"));
+            Assert.Equal("Hi\n", output);
             Assert.Empty(error);
         }
         finally
@@ -95,11 +71,11 @@ public class CompilationTests
             Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
             // Act - Run the assembly
-            var (exitCode, output, error) = RunAssembly(outputPath);
+            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
-            Assert.Equal("Silk\n", output.Replace("\r\n", "\n"));
+            Assert.Equal("Silk\n", output);
             Assert.Empty(error);
         }
         finally
@@ -133,11 +109,11 @@ public class CompilationTests
             Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
             // Act - Run the assembly
-            var (exitCode, output, error) = RunAssembly(outputPath);
+            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
-            Assert.Equal("Hello, World!\n", output.Replace("\r\n", "\n"));
+            Assert.Equal("Hello, World!\n", output);
             Assert.Empty(error);
         }
         finally
@@ -179,11 +155,11 @@ public class CompilationTests
 
             inspectAssembly?.Invoke(outputPath);
 
-            var (exitCode, output, error) = RunAssembly(outputPath);
+            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
 
             Assert.Empty(error);
             Assert.Equal(0, exitCode);
-            Assert.Equal(expectedOutput, output.Replace("\r\n", "\n"));
+            Assert.Equal(expectedOutput, output);
         }
         finally
         {

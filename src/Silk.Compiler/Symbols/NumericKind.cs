@@ -4,7 +4,7 @@ namespace Silk.Compiler.Symbols;
 /// The numeric classification of a type, which drives operator resolution,
 /// conversions, and the choice of signed, unsigned or floating-point IL.
 /// </summary>
-public enum NumericKind
+internal enum NumericKind
 {
     /// <summary>Not a numeric type.</summary>
     None,

@@ -10,7 +10,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an enum declaration.
 /// </summary>
-public sealed class EnumDeclaration : Declaration
+internal sealed class EnumDeclaration : Declaration
 {
     public EnumDeclaration(
         ImmutableArray<Modifier> modifiers,
@@ -70,7 +70,7 @@ public sealed class EnumDeclaration : Declaration
 /// <summary>
 /// Represents a member of an enum.
 /// </summary>
-public sealed class EnumMember : SyntaxNode
+internal sealed class EnumMember : SyntaxNode
 {
     public EnumMember(Token name, Token? equalsToken, Expression? value)
     {

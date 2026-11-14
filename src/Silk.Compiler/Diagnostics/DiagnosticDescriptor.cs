@@ -2,7 +2,7 @@ namespace Silk.Compiler.Diagnostics;
 
 /// <summary>
 /// Describes a type of diagnostic with its code, message format, and severity.
-/// Every instance is declared in <see cref="DiagnosticDescriptors"/>.
+/// Every instance is declared by the compiler; a consumer tells diagnostics apart by <see cref="Id"/>.
 /// </summary>
 public sealed class DiagnosticDescriptor
 {

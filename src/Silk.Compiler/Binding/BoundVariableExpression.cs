@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound variable reference expression.
 /// </summary>
-public sealed class BoundVariableExpression : BoundExpression
+internal sealed class BoundVariableExpression : BoundExpression
 {
     public BoundVariableExpression(SyntaxNode syntax, VariableSymbol variable)
     {

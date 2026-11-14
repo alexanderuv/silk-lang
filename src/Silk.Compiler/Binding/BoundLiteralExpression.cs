@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound literal expression. <see cref="Value"/> has the CLR type of <see cref="Type"/>.
 /// </summary>
-public sealed class BoundLiteralExpression : BoundExpression
+internal sealed class BoundLiteralExpression : BoundExpression
 {
     public BoundLiteralExpression(SyntaxNode syntax, object value, TypeSymbol type, bool adaptsToTargetType = false)
     {

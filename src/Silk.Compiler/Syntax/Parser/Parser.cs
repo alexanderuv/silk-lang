@@ -11,7 +11,7 @@ namespace Silk.Compiler.Syntax;
 /// Uses recursive descent for declarations and Pratt parsing for expressions.
 /// Implementation is split across <c>Parser.*.cs</c> partials by topic.
 /// </summary>
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     private readonly Lexer.Lexer _lexer;
     private readonly List<Token> _tokens = new();

@@ -12,7 +12,7 @@ namespace Silk.Compiler.Symbols;
 /// primitive type means adding an entry here (plus binder rules for its literals
 /// and operators); the emitter looks everything else up from the model.
 /// </remarks>
-public sealed class TypeSymbol : Symbol
+internal sealed class TypeSymbol : Symbol
 {
     /// <summary>
     /// The 8-bit signed integer type (<c>System.SByte</c>).

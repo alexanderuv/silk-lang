@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents a block of statements.
 /// </summary>
-public sealed class Block : SyntaxNode
+internal sealed class Block : SyntaxNode
 {
     public Block(Token openBrace, ImmutableArray<SyntaxNode> statements, Token closeBrace)
     {

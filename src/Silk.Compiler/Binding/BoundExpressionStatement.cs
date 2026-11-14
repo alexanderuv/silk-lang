@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound expression statement.
 /// </summary>
-public sealed class BoundExpressionStatement : BoundStatement
+internal sealed class BoundExpressionStatement : BoundStatement
 {
     public BoundExpressionStatement(SyntaxNode syntax, BoundExpression expression)
     {

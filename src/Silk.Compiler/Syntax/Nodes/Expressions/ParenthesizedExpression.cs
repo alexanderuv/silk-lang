@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a parenthesized expression.
 /// </summary>
-public sealed class ParenthesizedExpression : Expression
+internal sealed class ParenthesizedExpression : Expression
 {
     public ParenthesizedExpression(Token openParen, Expression expression, Token closeParen)
     {

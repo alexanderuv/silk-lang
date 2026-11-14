@@ -29,7 +29,7 @@ public class BinderFloatAndCharTests
     [InlineData("Double", "%", BoundBinaryOperatorKind.Remainder)]
     [InlineData("Float", "*", BoundBinaryOperatorKind.Multiplication)]
     [InlineData("Float", "/", BoundBinaryOperatorKind.Division)]
-    public void FloatingPointArithmetic_KeepsTheType(string type, string op, BoundBinaryOperatorKind kind)
+    public void FloatingPointArithmetic_KeepsTheType(string type, string op, Enum kind)
     {
         var literal = type == "Float" ? "1.5f" : "1.5";
         var binary = Assert.IsType<BoundBinaryExpression>(BindLastInitializer($"let a = {literal}\nlet c = a {op} a"));
@@ -44,7 +44,7 @@ public class BinderFloatAndCharTests
     [InlineData("'a' == 'b'", BoundBinaryOperatorKind.Equal)]
     [InlineData("'a' != 'b'", BoundBinaryOperatorKind.NotEqual)]
     [InlineData("1.5 <= 2.5", BoundBinaryOperatorKind.LessThanOrEqual)]
-    public void CharAndFloatingPointComparison_ProducesBool(string expression, BoundBinaryOperatorKind kind)
+    public void CharAndFloatingPointComparison_ProducesBool(string expression, Enum kind)
     {
         var binary = Assert.IsType<BoundBinaryExpression>(BindLastInitializer($"let c = {expression}"));
 

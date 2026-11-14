@@ -10,7 +10,7 @@ namespace Silk.Compiler.Binding;
 /// <c>when</c>: the entries' conditions are tested in order, up to the first match,
 /// and the bodies unify like the branches of an <c>if</c> expression.
 /// </summary>
-public sealed partial class Binder
+internal sealed partial class Binder
 {
     /// <summary>
     /// Binds a <c>when</c> as a <see cref="BoundWhenExpression"/>, which the lowerer

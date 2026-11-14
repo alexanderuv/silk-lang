@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a stackalloc expression.
 /// </summary>
-public sealed class StackallocExpression : Expression
+internal sealed class StackallocExpression : Expression
 {
     public StackallocExpression(Token stackallocKeyword, TypeSyntax type, Token openBracket, Expression size, Token closeBracket)
     {

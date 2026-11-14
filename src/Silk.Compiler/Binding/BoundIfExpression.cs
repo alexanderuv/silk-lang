@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// <c>Unit</c> and <see cref="Else"/> is optional; as an expression both branches
 /// are present and its type is the unification of their types.
 /// </summary>
-public sealed class BoundIfExpression : BoundExpression
+internal sealed class BoundIfExpression : BoundExpression
 {
     public BoundIfExpression(SyntaxNode syntax, BoundExpression condition, BoundExpression then, BoundExpression? @else, TypeSymbol type)
     {

@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents a do-while loop statement (do { ... } while condition).
 /// </summary>
-public sealed class DoWhileStatement : Expression
+internal sealed class DoWhileStatement : Expression
 {
     public DoWhileStatement(Token? label, Token? atToken, Token doKeyword, Block body, Token whileKeyword, Expression condition)
     {

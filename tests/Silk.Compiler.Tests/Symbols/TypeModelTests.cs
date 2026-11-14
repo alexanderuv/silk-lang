@@ -9,18 +9,21 @@ namespace Silk.Compiler.Tests.Symbols;
 /// </summary>
 public class TypeModelTests
 {
-    public static TheoryData<TypeSymbol> BuiltInTypes()
+    public static TheoryData<string> BuiltInTypeNames()
     {
-        var data = new TheoryData<TypeSymbol>();
+        var data = new TheoryData<string>();
         foreach (var type in TypeSymbol.BuiltInTypes)
-            data.Add(type);
+            data.Add(type.Name);
         return data;
     }
 
+    private static TypeSymbol BuiltInType(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
+
     [Theory]
-    [MemberData(nameof(BuiltInTypes))]
-    public void GlobalScope_RegistersEveryBuiltInTypeUnderItsNameAndAliases(TypeSymbol type)
+    [MemberData(nameof(BuiltInTypeNames))]
+    public void GlobalScope_RegistersEveryBuiltInTypeUnderItsNameAndAliases(string typeName)
     {
+        var type = BuiltInType(typeName);
         var scope = new GlobalScope();
 
         foreach (var name in type.Aliases.Prepend(type.Name))
@@ -31,10 +34,10 @@ public class TypeModelTests
     }
 
     [Theory]
-    [MemberData(nameof(BuiltInTypes))]
-    public void EveryBuiltInType_MapsToAClrType(TypeSymbol type)
+    [MemberData(nameof(BuiltInTypeNames))]
+    public void EveryBuiltInType_MapsToAClrType(string typeName)
     {
-        Assert.NotNull(type.ClrType);
+        Assert.NotNull(BuiltInType(typeName).ClrType);
     }
 
     [Fact]

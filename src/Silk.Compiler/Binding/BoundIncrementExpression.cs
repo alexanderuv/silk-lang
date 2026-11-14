@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 /// variable keeps its type, wrapping around on overflow. As an expression, the
 /// prefix forms yield the new value and the postfix forms the old one.
 /// </summary>
-public sealed class BoundIncrementExpression : BoundExpression
+internal sealed class BoundIncrementExpression : BoundExpression
 {
     public BoundIncrementExpression(SyntaxNode syntax, VariableSymbol variable, BoundUnaryOperator op)
     {

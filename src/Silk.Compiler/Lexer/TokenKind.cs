@@ -3,7 +3,7 @@ namespace Silk.Compiler.Lexer;
 /// <summary>
 /// All possible token types in the Silk language.
 /// </summary>
-public enum TokenKind
+internal enum TokenKind
 {
     // Special
     Invalid,

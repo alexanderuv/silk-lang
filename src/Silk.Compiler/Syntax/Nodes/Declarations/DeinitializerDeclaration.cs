@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a deinitializer (destructor) declaration.
 /// </summary>
-public sealed class DeinitializerDeclaration : Declaration
+internal sealed class DeinitializerDeclaration : Declaration
 {
     public DeinitializerDeclaration(Token deinitKeyword, Block body)
     {

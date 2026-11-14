@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an object literal expression.
 /// </summary>
-public sealed class ObjectLiteralExpression : Expression
+internal sealed class ObjectLiteralExpression : Expression
 {
     public ObjectLiteralExpression(
         Token objectKeyword,

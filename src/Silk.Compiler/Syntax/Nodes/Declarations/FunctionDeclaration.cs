@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a function declaration.
 /// </summary>
-public sealed class FunctionDeclaration : Declaration
+internal sealed class FunctionDeclaration : Declaration
 {
     public FunctionDeclaration(
         ImmutableArray<Modifier> modifiers,

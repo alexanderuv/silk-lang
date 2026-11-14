@@ -13,7 +13,7 @@ namespace Silk.Compiler.Binding;
 /// The lowerer rewrites it into a chain of <see cref="BoundIfExpression"/>s, so it
 /// never reaches the emitter.
 /// </remarks>
-public sealed class BoundWhenExpression : BoundExpression
+internal sealed class BoundWhenExpression : BoundExpression
 {
     public BoundWhenExpression(
         SyntaxNode syntax,

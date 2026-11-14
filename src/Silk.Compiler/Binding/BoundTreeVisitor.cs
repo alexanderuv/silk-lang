@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// derive from <see cref="BoundTreeWalker"/> or <see cref="BoundTreeRewriter"/> instead.
 /// </remarks>
 /// <typeparam name="TResult">The result of visiting a node.</typeparam>
-public abstract class BoundTreeVisitor<TResult>
+internal abstract class BoundTreeVisitor<TResult>
 {
     /// <summary>
     /// Visits <paramref name="node"/> with the method for its type.
