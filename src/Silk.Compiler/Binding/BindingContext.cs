@@ -19,6 +19,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <c>return</c> from the function, and it sees only the parameters before its own.
     /// </summary>
     public ParameterSymbol? DefaultOf { get; private init; }
+
     /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
     /// <paramref name="scope"/>, where its parameters are declared, and no enclosing loop.
