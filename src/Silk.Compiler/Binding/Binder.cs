@@ -780,14 +780,27 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var resolution = ResolveOverload(candidates, syntax.Arguments);
+        // Arguments are bound in source order, even when they cannot be matched to
+        // parameters, and before the overload is chosen, which depends on their types.
+        List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
+
+        var resolution = ResolveOverload(candidates, syntax.Arguments, boundArguments);
         if (resolution.Function is not { } function)
         {
-            // Arguments are bound for their own diagnostics, which come before the call's.
-            foreach (var argument in syntax.Arguments)
-                BindExpression(argument.Expression, context);
+            // An argument without a value fits no overload, and says why better than the
+            // call's own error, which is reported only when something else fails too.
+            if (resolution.Best.IsEmpty)
+            {
+                foreach (var argument in boundArguments)
+                {
+                    if (argument.Type == TypeSymbol.Unit)
+                        CheckHasValue(argument);
+                }
+            }
 
-            ReportOverloadResolutionFailure(identifier, candidates, resolution.Applicable);
+            if (!resolution.FollowsFromErrors)
+                ReportOverloadResolutionFailure(identifier, candidates, resolution.Best);
+
             return new BoundErrorExpression(syntax);
         }
 
@@ -807,9 +820,6 @@ internal sealed partial class Binder
 
             GetOrBindFunction(function);
         }
-
-        // Arguments are bound in source order, even when they cannot be matched to parameters.
-        List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
 
         if (MapArguments(syntax, function) is not { } mapping)
             return new BoundErrorExpression(syntax);
