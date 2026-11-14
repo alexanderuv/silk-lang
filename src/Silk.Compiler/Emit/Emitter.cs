@@ -300,11 +300,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
         }
 
         // Encode method body
-        var bodyOffset = _methodBodyStream.AddMethodBody(
-            _il.Encoder,
-            maxStack: _il.MaxDepth,
-            localVariablesSignature: localsSignature,
-            attributes: MethodBodyAttributes.InitLocals);
+        var bodyOffset = _il.AddMethodBody(_methodBodyStream, localsSignature);
 
         // Add Param rows so parameter names are visible to other .NET languages.
         // A method's parameter list starts at the next Param row; rows for each

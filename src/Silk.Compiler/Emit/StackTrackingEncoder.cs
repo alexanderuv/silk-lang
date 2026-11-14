@@ -11,9 +11,14 @@ namespace Silk.Compiler.Emit;
 /// <remarks>
 /// <para>
 /// After an instruction that never falls through (<c>br</c>, <c>ret</c>, <c>throw</c>)
-/// the code that follows is unreachable until a label that a branch already targets;
-/// that label's depth is the depth recorded at the branch. Unreachable code does not
-/// change the depth or the peak: the runtime never runs it.
+/// the code that follows is unreachable until a label that a branch from reachable code
+/// already targets; that label's depth is the depth recorded at the branch.
+/// </para>
+/// <para>
+/// The emitter still writes unreachable code (after a nested <c>return</c>, say), and
+/// <c>maxstack</c> must cover it too (ECMA-335 III.1.7.5): it starts from an empty stack,
+/// or at a label from the deepest branch to it, and a pop from an empty stack leaves it
+/// empty, since such code may consume values that a reachable path would have pushed.
 /// </para>
 /// <para>
 /// A depth that would go negative, a <c>ret</c> with anything on the stack besides the
@@ -25,7 +30,8 @@ internal sealed class StackTrackingEncoder
 {
     private readonly bool _returnsValue;
     private readonly Dictionary<LabelHandle, int> _labelDepths = new();
-    private readonly HashSet<LabelHandle> _markedLabels = new();
+    private readonly Dictionary<LabelHandle, int> _unreachableLabelDepths = new();
+    private readonly HashSet<LabelHandle> _markedLabels = [];
     private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
 
     /// <summary>
@@ -38,23 +44,18 @@ internal sealed class StackTrackingEncoder
     }
 
     /// <summary>
-    /// The instructions written so far, for encoding the method body.
-    /// </summary>
-    public InstructionEncoder Encoder => _encoder;
-
-    /// <summary>
     /// The offset of the next instruction.
     /// </summary>
     public int Offset => _encoder.Offset;
 
     /// <summary>
     /// The number of values on the stack before the next instruction. In unreachable
-    /// code, the depth just before the code became unreachable.
+    /// code, the values pushed since it became unreachable.
     /// </summary>
     public int Depth { get; private set; }
 
     /// <summary>
-    /// The largest depth any reachable instruction leaves on the stack.
+    /// The largest depth any instruction leaves on the stack.
     /// </summary>
     public int MaxDepth { get; private set; }
 
@@ -73,12 +74,11 @@ internal sealed class StackTrackingEncoder
             case ILOpCode.Ret:
                 Check(!IsReachable || Depth == (_returnsValue ? 1 : 0),
                     $"'ret' at IL offset {Offset} leaves {Depth} value(s) on the stack, but the method returns {(_returnsValue ? "one" : "none")}.");
-                Adjust(pop: Depth, push: 0);
-                IsReachable = false;
+                EndReachability();
                 break;
             case ILOpCode.Throw:
                 Adjust(pop: 1, push: 0);
-                IsReachable = false;
+                EndReachability();
                 break;
             case ILOpCode.Ldnull:
                 Adjust(pop: 0, push: 1);
@@ -218,8 +218,10 @@ internal sealed class StackTrackingEncoder
         Adjust(pop, push: 0);
         if (IsReachable)
             RecordLabelDepth(label);
+        else
+            _unreachableLabelDepths[label] = Math.Max(Depth, _unreachableLabelDepths.GetValueOrDefault(label));
         if (unconditional)
-            IsReachable = false;
+            EndReachability();
 
         _encoder.Branch(code, label);
     }
@@ -238,6 +240,10 @@ internal sealed class StackTrackingEncoder
         {
             Depth = depth;
             IsReachable = true;
+        }
+        else if (_unreachableLabelDepths.TryGetValue(label, out var unreachableDepth))
+        {
+            Depth = Math.Max(Depth, unreachableDepth);
         }
 
         _markedLabels.Add(label);
@@ -262,14 +268,41 @@ internal sealed class StackTrackingEncoder
         _labelDepths[label] = Depth;
     }
 
+    /// <summary>
+    /// Writes the method body to <paramref name="stream"/>, with the peak depth as its
+    /// <c>maxstack</c>, and returns the body's offset in the stream.
+    /// </summary>
+    public int AddMethodBody(MethodBodyStreamEncoder stream, StandaloneSignatureHandle localVariablesSignature)
+        => stream.AddMethodBody(
+            _encoder,
+            maxStack: MaxDepth,
+            localVariablesSignature: localVariablesSignature,
+            attributes: MethodBodyAttributes.InitLocals);
+
+    /// <summary>
+    /// Marks the code after an instruction that never falls through as unreachable,
+    /// starting from an empty stack.
+    /// </summary>
+    private void EndReachability()
+    {
+        IsReachable = false;
+        Depth = 0;
+    }
+
     private void Adjust(int pop, int push)
     {
-        if (!IsReachable)
-            return;
+        if (IsReachable)
+        {
+            Check(Depth >= pop,
+                $"The instruction at IL offset {Offset} pops {pop} value(s), but the stack holds {Depth}.");
+            Depth -= pop;
+        }
+        else
+        {
+            Depth = Math.Max(Depth - pop, 0);
+        }
 
-        Check(Depth >= pop,
-            $"The instruction at IL offset {Offset} pops {pop} value(s), but the stack holds {Depth}.");
-        Depth += push - pop;
+        Depth += push;
         MaxDepth = Math.Max(MaxDepth, Depth);
     }
 

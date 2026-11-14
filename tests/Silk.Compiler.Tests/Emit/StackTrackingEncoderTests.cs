@@ -51,7 +51,7 @@ public class StackTrackingEncoderTests
     }
 
     [Fact]
-    public void UnreachableCode_DoesNotChangeTheDepth()
+    public void UnreachableCode_CountsFromAnEmptyStackAndNeverBelowIt()
     {
         var il = new StackTrackingEncoder(returnsValue: true);
         il.LoadConstantI4(1);
@@ -60,8 +60,25 @@ public class StackTrackingEncoderTests
         il.LoadConstantI4(1);
         il.LoadConstantI4(1);
 
-        Assert.Equal(0, il.Depth);
-        Assert.Equal(1, il.MaxDepth);
+        Assert.False(il.IsReachable);
+        Assert.Equal(3, il.Depth);
+        Assert.Equal(3, il.MaxDepth);
+    }
+
+    [Fact]
+    public void LabelInUnreachableCode_TakesTheDeepestUnreachableBranchToIt()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var label = il.DefineLabel();
+        il.OpCode(ILOpCode.Ret);
+        il.LoadConstantI4(1);
+        il.LoadConstantI4(2);
+        il.Branch(ILOpCode.Br, label);
+
+        il.MarkLabel(label);
+
+        Assert.False(il.IsReachable);
+        Assert.Equal(2, il.Depth);
     }
 
     [Fact]

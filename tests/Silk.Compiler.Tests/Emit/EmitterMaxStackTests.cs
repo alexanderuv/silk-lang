@@ -57,6 +57,21 @@ public class EmitterMaxStackTests
     }
 
     [Fact]
+    public void UnreachableCode_IsCounted()
+    {
+        // ldc.i4.1 ret | 1 2 3 4 5 call call stloc ldloc ret
+        Assert.Equal(5, ILReader.MaxStack("""
+            func G(a: Int, b: Int, c: Int): Int = a
+            func F(): Int {
+                return 1
+                let x = G(1, 2, G(3, 4, 5))
+                return x
+            }
+            func Main() { }
+            """, "F"));
+    }
+
+    [Fact]
     public void Loop_NeedsNoMoreThanItsDeepestExpression()
     {
         Assert.Equal(2, ILReader.MaxStack("""
