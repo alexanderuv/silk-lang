@@ -565,6 +565,13 @@ internal static class DiagnosticDescriptors
             title: "Ambiguous call",
             messageFormat: "The call to '{0}' is ambiguous between {1} overloads",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>Default value refers to its own parameter or a later one.</summary>
+        public static readonly DiagnosticDescriptor DefaultRefersToLaterParameter = new(
+            id: "SILK2057",
+            title: "Default value refers to a later parameter",
+            messageFormat: "The default value of '{0}' can refer only to parameters declared before it, not to '{1}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

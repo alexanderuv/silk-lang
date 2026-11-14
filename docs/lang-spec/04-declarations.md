@@ -409,11 +409,27 @@ Show(Tag("a"))      // prints "eval a", "eval b", "eval c"
 Show(Tag("x"), "y") // prints "eval x", "eval c"
 ```
 
+A default may refer to the parameters declared before it. It sees their values for this call, whether passed by the caller or taken from their own defaults. Referring to the parameter itself or to a later one is an error:
+
+```silk
+func Box(width: Int, height: Int = width): Int = width * height
+
+func Range(start: Int, end: Int = start + 10, step: Int = (end - start) / 5): String = "$start..$end by $step"
+
+Box(3)              // 9: 'height' takes the value of 'width'
+Range(0)            // "0..10 by 2": 'step' uses the default of 'end'
+Range(0, 20)        // "0..20 by 4"
+
+func Bad(width: Int = height, height: Int) { }   // error: 'height' is declared after 'width'
+```
+
 > **Rule 4.16.1:** A default value must convert implicitly to the parameter's type.
 >
 > **Rule 4.16.2:** A call may omit the argument of any parameter that has a default; every parameter without a default still needs an argument.
 >
 > **Rule 4.16.3:** Each call that omits an argument evaluates that parameter's default anew, after the passed arguments, in parameter order.
+>
+> **Rule 4.16.4:** A default value may refer only to the parameters declared before its own, and sees their values for the same call.
 
 ### Named Arguments
 

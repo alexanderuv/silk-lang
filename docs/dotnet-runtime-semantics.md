@@ -430,6 +430,7 @@ Silk represents default arguments the way Kotlin does on the JVM. The defaults l
 - A function `F` with defaults is emitted unchanged.
 - The method right after it is `F$default`. It has the same accessibility as `F` and carries `[CompilerGenerated]`. Its parameters are those of `F`, followed by one `int` mask per 32 parameters (`$mask0`, `$mask1`, …). Bit `i % 32` of mask `i / 32` is set when the caller omitted parameter `i`.
 - The stub works through the parameters in order. For each parameter whose bit is set, it evaluates that parameter's default and stores the result into the parameter with `starg`. Then it calls `F` with all of its parameters.
+- A default that refers to an earlier parameter loads it with `ldarg`. Because the stub stores each computed default before it moves on, the earlier parameter already holds its final value, whether the caller passed it or the stub computed it.
 - A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. A caller that passes every argument calls `F` directly.
 - When a named argument skips a parameter, the omitted parameter may sit anywhere in the list: `F(1, c: 5)` for `F(a, b = …, c = …)` passes `1`, the zero value for `b` and `5`, with only `b`'s bit set.
 - Each overload of `F` that has defaults gets its own `F$default`, right after that overload. Like the overloads themselves, the stubs differ only in their parameters: the overload's parameters followed by the masks. A call goes through the stub of the overload it resolves to.
@@ -455,7 +456,7 @@ GIVEN:
 C# never calls `F$default`. Instead, `F` exposes its literal defaults (spec 10.5) in metadata, the way C# emits its own optional parameters:
 
 - A parameter with a literal default has the `[opt]` flag (`Optional | HasDefault`) and a Constant row holding the value as the parameter's CLR type. A literal default is a literal, a negated numeric literal, or a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` or `1.5f` for a `Double`.
-- Any other default, such as an operator expression or a call, leaves the parameter without `[opt]` or a constant. C# callers must pass that argument.
+- Any other default, such as an operator expression, a call or a reference to a parameter, leaves the parameter without `[opt]` or a constant. C# callers must pass that argument.
 - `F$default`'s parameters are never optional.
 
 A C# caller that omits an `[opt]` argument compiles the value into its own call. Changing a literal default therefore reaches C# callers only when they are recompiled, while Silk callers see it at once.
