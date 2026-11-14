@@ -100,9 +100,9 @@ public sealed class ParserDeclarationTests
     #region T112: A Label Before a Parameter Name Is a Syntax Error
 
     /// <summary>
-    /// Silk has no external parameter labels, so in <c>to x: Int</c> the label <c>to</c>
-    /// (or <c>_</c>) parses as the parameter name and the parser reports its ordinary
-    /// missing-colon error on <c>x</c>. Only the first diagnostic is pinned, since the
+    /// Silk has no external parameter labels, so in <c>label x: Int</c> the label parses
+    /// as the parameter name and the parser reports its ordinary missing-colon error on
+    /// <c>x</c>. Only the first diagnostic is pinned, since the
     /// errors recovery reports after it are out of scope here.
     /// </summary>
     [Theory]
