@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -60,7 +61,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             return body;
 
         var syntax = body.Syntax ?? function.Symbol.Declaration
-            ?? throw new InvalidOperationException($"Function '{function.Symbol.Name}' has no syntax.");
+            ?? throw new UnreachableException($"Function '{function.Symbol.Name}' has no syntax.");
         BoundStatement end = function.Symbol.ReturnType == TypeSymbol.Unit
             ? new BoundExpressionStatement(syntax, new BoundReturnExpression(syntax, value: null))
             : new BoundUnreachableStatement(syntax);
@@ -90,7 +91,9 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (subject is null)
             return chain;
 
-        var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, node.SubjectVariable!, subject);
+        var variable = node.SubjectVariable
+            ?? throw new UnreachableException("A 'when' with a subject has a subject variable.");
+        var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject);
         return new BoundBlockExpression(node.Syntax, [declaration], chain);
     }
 
@@ -118,7 +121,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         var end = new VariableSymbol("<end>", variable.Type);
 
         var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
-            ?? throw new InvalidOperationException($"No increment for '{variable.Type.Name}'.");
+            ?? throw new UnreachableException($"No increment for '{variable.Type.Name}'.");
         BoundStatement step = new BoundExpressionStatement(syntax, new BoundIncrementExpression(syntax, variable, increment));
         BoundExpression next = node.IsInclusive
             ? Binary(syntax, BinaryOperatorKind.And,
@@ -206,7 +209,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         var op = OperatorTable.LookupBinary(kind, left.Type, right.Type)
-            ?? throw new InvalidOperationException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");
+            ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");
         return new BoundBinaryExpression(syntax, left, op, right);
     }
 }

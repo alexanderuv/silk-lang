@@ -26,22 +26,16 @@ namespace Silk.Compiler.Emit;
 /// that would make the method invalid, so they throw.
 /// </para>
 /// </remarks>
-internal sealed class StackTrackingEncoder
+/// <param name="returnsValue">
+/// Whether the method's <c>ret</c> leaves a return value on the stack.
+/// </param>
+internal sealed class StackTrackingEncoder(bool returnsValue)
 {
-    private readonly bool _returnsValue;
+    private readonly bool _returnsValue = returnsValue;
     private readonly Dictionary<LabelHandle, int> _labelDepths = new();
     private readonly Dictionary<LabelHandle, int> _unreachableLabelDepths = new();
     private readonly HashSet<LabelHandle> _markedLabels = [];
     private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
-
-    /// <summary>
-    /// Creates an encoder for a method whose <c>ret</c> leaves a return value on the
-    /// stack when <paramref name="returnsValue"/> is true.
-    /// </summary>
-    public StackTrackingEncoder(bool returnsValue)
-    {
-        _returnsValue = returnsValue;
-    }
 
     /// <summary>
     /// The offset of the next instruction.
