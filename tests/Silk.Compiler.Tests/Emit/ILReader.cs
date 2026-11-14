@@ -145,19 +145,20 @@ internal static class ILReader
 
     /// <summary>
     /// Renders a method by its name, followed by its parameter names when other methods
-    /// share that name (overloads), so a call shows which overload it targets.
+    /// of its type share that name (overloads), so a call shows which overload it targets.
     /// </summary>
     private static string MethodDefinitionName(MetadataReader reader, MethodDefinitionHandle handle)
     {
         var method = reader.GetMethodDefinition(handle);
         var name = reader.GetString(method.Name);
-        var sharesItsName = reader.MethodDefinitions.Count(other => reader.GetString(reader.GetMethodDefinition(other).Name) == name) > 1;
-        if (!sharesItsName)
-            return name;
-
-        var parameters = method.GetParameters().Select(p => reader.GetString(reader.GetParameter(p).Name));
-        return $"{name}({string.Join(", ", parameters)})";
+        var isOverloaded = reader.GetTypeDefinition(method.GetDeclaringType()).GetMethods()
+            .Count(other => reader.GetString(reader.GetMethodDefinition(other).Name) == name) > 1;
+        return isOverloaded ? Signature(reader, method) : name;
     }
+
+    /// <summary>Renders <c>Name(param, names)</c>.</summary>
+    private static string Signature(MetadataReader reader, MethodDefinition method)
+        => $"{reader.GetString(method.Name)}({string.Join(", ", method.GetParameters().Select(p => reader.GetString(reader.GetParameter(p).Name)))})";
 
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the
@@ -167,11 +168,7 @@ internal static class ILReader
     {
         using var pe = new PEReader(new MemoryStream(CompileToBytes(source)));
         var reader = pe.GetMetadataReader();
-        return
-        [
-            .. reader.MethodDefinitions.Select(reader.GetMethodDefinition).Select(method =>
-                $"{reader.GetString(method.Name)}({string.Join(", ", method.GetParameters().Select(p => reader.GetString(reader.GetParameter(p).Name)))})"),
-        ];
+        return [.. reader.MethodDefinitions.Select(reader.GetMethodDefinition).Select(method => Signature(reader, method))];
     }
 
     private static string MemberReferenceName(MetadataReader reader, MemberReference member)
