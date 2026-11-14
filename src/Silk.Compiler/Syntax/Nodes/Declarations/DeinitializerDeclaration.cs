@@ -7,20 +7,14 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a deinitializer (destructor) declaration.
 /// </summary>
-internal sealed class DeinitializerDeclaration : Declaration
+internal sealed class DeinitializerDeclaration(Token deinitKeyword, Block body) : Declaration
 {
-    public DeinitializerDeclaration(Token deinitKeyword, Block body)
-    {
-        DeinitKeyword = deinitKeyword;
-        Body = body;
-    }
-
-    public Token DeinitKeyword { get; }
-    public Block Body { get; }
+    public Token DeinitKeyword { get; } = deinitKeyword;
+    public Block Body { get; } = body;
 
     public override TextSpan Span => TextSpan.FromBounds(DeinitKeyword.Span.Start, Body.Span.End);
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Body };
+    public override IEnumerable<SyntaxNode> Children => [Body];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitDeinitializerDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitDeinitializerDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDeinitializerDeclaration(this);
 }

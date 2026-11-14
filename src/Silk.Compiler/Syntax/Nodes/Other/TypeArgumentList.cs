@@ -7,23 +7,19 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a list of type arguments (e.g., &lt;Int, String&gt;).
 /// </summary>
-internal sealed class TypeArgumentList : SyntaxNode
+internal sealed class TypeArgumentList(
+    Token lessThan,
+    SeparatedList<TypeSyntax> arguments,
+    Token greaterThan) : SyntaxNode
 {
-    public TypeArgumentList(Token lessThan, SeparatedList<TypeSyntax> arguments, Token greaterThan)
-    {
-        LessThan = lessThan;
-        Arguments = arguments;
-        GreaterThan = greaterThan;
-    }
-
-    public Token LessThan { get; }
-    public SeparatedList<TypeSyntax> Arguments { get; }
-    public Token GreaterThan { get; }
+    public Token LessThan { get; } = lessThan;
+    public SeparatedList<TypeSyntax> Arguments { get; } = arguments;
+    public Token GreaterThan { get; } = greaterThan;
 
     public override TextSpan Span => TextSpan.FromBounds(LessThan.Span.Start, GreaterThan.Span.End);
 
     public override IEnumerable<SyntaxNode> Children => Arguments;
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeArgumentList(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitTypeArgumentList(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeArgumentList(this);
 }

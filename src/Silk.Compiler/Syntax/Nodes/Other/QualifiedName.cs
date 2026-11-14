@@ -7,18 +7,12 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a qualified name (e.g., Foo.Bar.Baz).
 /// </summary>
-internal sealed class QualifiedName : SyntaxNode
+internal sealed class QualifiedName(ImmutableArray<Token> parts, ImmutableArray<Token> separators) : SyntaxNode
 {
-    public QualifiedName(ImmutableArray<Token> parts, ImmutableArray<Token> separators)
-    {
-        Parts = parts;
-        Separators = separators;
-    }
+    public ImmutableArray<Token> Parts { get; } = parts;
+    public ImmutableArray<Token> Separators { get; } = separators;
 
-    public ImmutableArray<Token> Parts { get; }
-    public ImmutableArray<Token> Separators { get; }
-
-    public string FullName => string.Join(".", Parts.Select(p => p.Value as string ?? string.Empty));
+    public string FullName => string.Join('.', Parts.Select(p => p.Value as string ?? string.Empty));
 
     public override TextSpan Span
     {
@@ -30,8 +24,8 @@ internal sealed class QualifiedName : SyntaxNode
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitQualifiedName(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitQualifiedName(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitQualifiedName(this);
 }

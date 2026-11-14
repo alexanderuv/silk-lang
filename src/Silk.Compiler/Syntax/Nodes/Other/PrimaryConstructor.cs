@@ -9,57 +9,42 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a primary constructor on a class or struct.
 /// </summary>
-internal sealed class PrimaryConstructor : SyntaxNode
+internal sealed class PrimaryConstructor(
+    Token openParen,
+    SeparatedList<PrimaryConstructorParameter> parameters,
+    Token closeParen) : SyntaxNode
 {
-    public PrimaryConstructor(Token openParen, SeparatedList<PrimaryConstructorParameter> parameters, Token closeParen)
-    {
-        OpenParen = openParen;
-        Parameters = parameters;
-        CloseParen = closeParen;
-    }
-
-    public Token OpenParen { get; }
-    public SeparatedList<PrimaryConstructorParameter> Parameters { get; }
-    public Token CloseParen { get; }
+    public Token OpenParen { get; } = openParen;
+    public SeparatedList<PrimaryConstructorParameter> Parameters { get; } = parameters;
+    public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
     public override IEnumerable<SyntaxNode> Children => Parameters;
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPrimaryConstructor(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitPrimaryConstructor(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructor(this);
 }
 
 /// <summary>
 /// Represents a parameter in a primary constructor.
 /// </summary>
-internal sealed class PrimaryConstructorParameter : SyntaxNode
+internal sealed class PrimaryConstructorParameter(
+    ImmutableArray<Modifier> modifiers,
+    Token? letOrVar,
+    Token name,
+    Token colon,
+    TypeSyntax type,
+    Token? equalsToken,
+    Expression? defaultValue) : SyntaxNode
 {
-    public PrimaryConstructorParameter(
-        ImmutableArray<Modifier> modifiers,
-        Token? letOrVar,
-        Token name,
-        Token colon,
-        TypeSyntax type,
-        Token? equalsToken,
-        Expression? defaultValue)
-    {
-        Modifiers = modifiers;
-        LetOrVar = letOrVar;
-        Name = name;
-        Colon = colon;
-        Type = type;
-        EqualsToken = equalsToken;
-        DefaultValue = defaultValue;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token? LetOrVar { get; }
-    public Token Name { get; }
-    public Token Colon { get; }
-    public TypeSyntax Type { get; }
-    public Token? EqualsToken { get; }
-    public Expression? DefaultValue { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token? LetOrVar { get; } = letOrVar;
+    public Token Name { get; } = name;
+    public Token Colon { get; } = colon;
+    public TypeSyntax Type { get; } = type;
+    public Token? EqualsToken { get; } = equalsToken;
+    public Expression? DefaultValue { get; } = defaultValue;
 
     public bool IsProperty => LetOrVar.HasValue;
     public bool IsLet => LetOrVar?.Kind == TokenKind.LetKeyword;
@@ -82,11 +67,11 @@ internal sealed class PrimaryConstructorParameter : SyntaxNode
             foreach (var mod in Modifiers)
                 yield return mod;
             yield return Type;
-            if (DefaultValue != null)
+            if (DefaultValue is not null)
                 yield return DefaultValue;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPrimaryConstructorParameter(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitPrimaryConstructorParameter(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructorParameter(this);
 }

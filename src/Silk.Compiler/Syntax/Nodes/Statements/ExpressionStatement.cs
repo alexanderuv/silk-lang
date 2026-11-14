@@ -7,16 +7,10 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents an expression used as a statement.
 /// </summary>
-internal sealed class ExpressionStatement : Statement
+internal sealed class ExpressionStatement(Expression expression, Token? semicolon) : Statement
 {
-    public ExpressionStatement(Expression expression, Token? semicolon)
-    {
-        Expression = expression;
-        Semicolon = semicolon;
-    }
-
-    public Expression Expression { get; }
-    public Token? Semicolon { get; }
+    public Expression Expression { get; } = expression;
+    public Token? Semicolon { get; } = semicolon;
 
     public override TextSpan Span
     {
@@ -27,8 +21,8 @@ internal sealed class ExpressionStatement : Statement
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Expression };
+    public override IEnumerable<SyntaxNode> Children => [Expression];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitExpressionStatement(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitExpressionStatement(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExpressionStatement(this);
 }

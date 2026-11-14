@@ -9,16 +9,10 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// Represents a type constraints clause (e.g., where T: Comparable, U: Hashable).
 /// Grammar: typeConstraints = "where" typeConstraint { "," typeConstraint } ;
 /// </summary>
-internal sealed class TypeConstraintClause : SyntaxNode
+internal sealed class TypeConstraintClause(Token whereKeyword, SeparatedList<TypeConstraint> constraints) : SyntaxNode
 {
-    public TypeConstraintClause(Token whereKeyword, SeparatedList<TypeConstraint> constraints)
-    {
-        WhereKeyword = whereKeyword;
-        Constraints = constraints;
-    }
-
-    public Token WhereKeyword { get; }
-    public SeparatedList<TypeConstraint> Constraints { get; }
+    public Token WhereKeyword { get; } = whereKeyword;
+    public SeparatedList<TypeConstraint> Constraints { get; } = constraints;
 
     // For backwards compatibility - returns the first constraint's type parameter
     public Token TypeParameter => Constraints.Count > 0 ? Constraints[0].TypeParameter : default;
@@ -35,7 +29,7 @@ internal sealed class TypeConstraintClause : SyntaxNode
     public override IEnumerable<SyntaxNode> Children => Constraints;
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeConstraintClause(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitTypeConstraintClause(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeConstraintClause(this);
 }
 
 /// <summary>
@@ -43,25 +37,21 @@ internal sealed class TypeConstraintClause : SyntaxNode
 /// Grammar: typeConstraint = IDENTIFIER ":" typeBound ;
 ///          typeBound = type { "&amp;" type } ;
 /// </summary>
-internal sealed class TypeConstraint : SyntaxNode
+internal sealed class TypeConstraint(
+    Token typeParameter,
+    Token colon,
+    ImmutableArray<TypeSyntax> typeBounds,
+    ImmutableArray<Token> ampersands,
+    Token? classKeyword,
+    Token? structKeyword) : SyntaxNode
 {
-    public TypeConstraint(Token typeParameter, Token colon, ImmutableArray<TypeSyntax> typeBounds, ImmutableArray<Token> ampersands, Token? classKeyword, Token? structKeyword)
-    {
-        TypeParameter = typeParameter;
-        Colon = colon;
-        TypeBounds = typeBounds;
-        Ampersands = ampersands;
-        ClassKeyword = classKeyword;
-        StructKeyword = structKeyword;
-    }
-
-    public Token TypeParameter { get; }
-    public Token Colon { get; }
+    public Token TypeParameter { get; } = typeParameter;
+    public Token Colon { get; } = colon;
     /// <summary>Type bounds separated by &amp; (e.g., Comparable &amp; Hashable)</summary>
-    public ImmutableArray<TypeSyntax> TypeBounds { get; }
-    public ImmutableArray<Token> Ampersands { get; }
-    public Token? ClassKeyword { get; }
-    public Token? StructKeyword { get; }
+    public ImmutableArray<TypeSyntax> TypeBounds { get; } = typeBounds;
+    public ImmutableArray<Token> Ampersands { get; } = ampersands;
+    public Token? ClassKeyword { get; } = classKeyword;
+    public Token? StructKeyword { get; } = structKeyword;
 
     public bool IsClassConstraint => ClassKeyword.HasValue;
     public bool IsStructConstraint => StructKeyword.HasValue;
@@ -84,5 +74,5 @@ internal sealed class TypeConstraint : SyntaxNode
     public override IEnumerable<SyntaxNode> Children => TypeBounds;
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeConstraint(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitTypeConstraint(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeConstraint(this);
 }

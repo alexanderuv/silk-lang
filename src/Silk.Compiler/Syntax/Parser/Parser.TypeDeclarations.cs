@@ -24,8 +24,7 @@ internal sealed partial class Parser
 
         // Delegation specifiers (inheritance)
         Token? colon = null;
-        var delegationSpecifiers = new SeparatedList<DelegationSpecifier>(
-            ImmutableArray<DelegationSpecifier>.Empty, ImmutableArray<Token>.Empty);
+        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
@@ -37,7 +36,7 @@ internal sealed partial class Parser
 
         // Body (optional)
         Token? openBrace = null;
-        var members = ImmutableArray<SyntaxNode>.Empty;
+        ImmutableArray<SyntaxNode> members = [];
         Token? closeBrace = null;
         if (Check(TokenKind.OpenBrace))
         {
@@ -64,8 +63,7 @@ internal sealed partial class Parser
 
         // Delegation specifiers (interfaces)
         Token? colon = null;
-        var delegationSpecifiers = new SeparatedList<DelegationSpecifier>(
-            ImmutableArray<DelegationSpecifier>.Empty, ImmutableArray<Token>.Empty);
+        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
@@ -77,7 +75,7 @@ internal sealed partial class Parser
 
         // Body (optional)
         Token? openBrace = null;
-        var members = ImmutableArray<SyntaxNode>.Empty;
+        ImmutableArray<SyntaxNode> members = [];
         Token? closeBrace = null;
         if (Check(TokenKind.OpenBrace))
         {
@@ -101,8 +99,7 @@ internal sealed partial class Parser
 
         // Base interfaces
         Token? colon = null;
-        var baseInterfaces = new SeparatedList<TypeSyntax>(
-            ImmutableArray<TypeSyntax>.Empty, ImmutableArray<Token>.Empty);
+        var baseInterfaces = SeparatedList<TypeSyntax>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
@@ -117,7 +114,7 @@ internal sealed partial class Parser
 
         // Body (optional)
         Token? openBrace = null;
-        var members = ImmutableArray<SyntaxNode>.Empty;
+        ImmutableArray<SyntaxNode> members = [];
         Token? closeBrace = null;
         if (Check(TokenKind.OpenBrace))
         {
@@ -138,8 +135,7 @@ internal sealed partial class Parser
 
         // Delegation specifiers
         Token? colon = null;
-        var delegationSpecifiers = new SeparatedList<DelegationSpecifier>(
-            ImmutableArray<DelegationSpecifier>.Empty, ImmutableArray<Token>.Empty);
+        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
@@ -148,7 +144,7 @@ internal sealed partial class Parser
 
         // Body (optional)
         Token? openBrace = null;
-        var members = ImmutableArray<SyntaxNode>.Empty;
+        ImmutableArray<SyntaxNode> members = [];
         Token? closeBrace = null;
         if (Check(TokenKind.OpenBrace))
         {
@@ -169,8 +165,7 @@ internal sealed partial class Parser
 
         // Conformances (interfaces to implement)
         Token? colon = null;
-        var conformances = new SeparatedList<TypeSyntax>(
-            ImmutableArray<TypeSyntax>.Empty, ImmutableArray<Token>.Empty);
+        var conformances = SeparatedList<TypeSyntax>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
@@ -220,7 +215,7 @@ internal sealed partial class Parser
     private SeparatedList<EnumMember> ParseEnumMembers()
     {
         if (Check(TokenKind.CloseBrace))
-            return new SeparatedList<EnumMember>(ImmutableArray<EnumMember>.Empty, ImmutableArray<Token>.Empty);
+            return SeparatedList<EnumMember>.Empty;
 
         return ParseSeparatedList(ParseEnumMember, TokenKind.Comma, TokenKind.CloseBrace);
     }
@@ -265,7 +260,7 @@ internal sealed partial class Parser
 
         // Property accessors (optional)
         PropertyAccessors? accessors = null;
-        if (Check(TokenKind.OpenBrace) && (Peek(1).Kind == TokenKind.GetKeyword || Peek(1).Kind == TokenKind.SetKeyword))
+        if (Check(TokenKind.OpenBrace) && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
         {
             accessors = ParsePropertyAccessors();
         }
@@ -324,25 +319,14 @@ internal sealed partial class Parser
     private SeparatedList<PrimaryConstructorParameter> ParsePrimaryConstructorParameterList()
     {
         if (Check(TokenKind.CloseParen))
-            return new SeparatedList<PrimaryConstructorParameter>(
-                ImmutableArray<PrimaryConstructorParameter>.Empty, ImmutableArray<Token>.Empty);
+            return SeparatedList<PrimaryConstructorParameter>.Empty;
 
         return ParseSeparatedList(ParsePrimaryConstructorParameter, TokenKind.Comma, TokenKind.CloseParen);
     }
 
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
-        var paramModifiers = ImmutableArray<Modifier>.Empty;
-
-        // Check for modifiers
-        if (TryParseModifier(out var mod))
-        {
-            var modBuilder = ImmutableArray.CreateBuilder<Modifier>();
-            modBuilder.Add(mod);
-            while (TryParseModifier(out mod))
-                modBuilder.Add(mod);
-            paramModifiers = modBuilder.ToImmutable();
-        }
+        var paramModifiers = ParseModifiers();
 
         // Check for let/var (property declaration)
         Token? letOrVar = null;
@@ -405,7 +389,7 @@ internal sealed partial class Parser
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             var member = ParseTypeMember();
-            if (member != null)
+            if (member is not null)
                 members.Add(member);
             else if (!IsAtEnd && !Check(TokenKind.CloseBrace))
                 Advance(); // Skip unknown token

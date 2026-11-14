@@ -7,22 +7,15 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a literal value (integer, string, boolean, null, etc.).
 /// </summary>
-internal sealed class LiteralExpression : Expression
+internal sealed class LiteralExpression(Token token, LiteralKind kind, object? value) : Expression
 {
-    public LiteralExpression(Token token, LiteralKind kind, object? value)
-    {
-        Token = token;
-        Kind = kind;
-        Value = value;
-    }
-
-    public Token Token { get; }
-    public LiteralKind Kind { get; }
-    public object? Value { get; }
+    public Token Token { get; } = token;
+    public LiteralKind Kind { get; } = kind;
+    public object? Value { get; } = value;
 
     public override TextSpan Span => Token.Span;
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLiteralExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitLiteralExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLiteralExpression(this);
 }

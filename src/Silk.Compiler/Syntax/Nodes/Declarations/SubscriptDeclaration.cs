@@ -9,36 +9,24 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a subscript declaration.
 /// </summary>
-internal sealed class SubscriptDeclaration : Declaration
+internal sealed class SubscriptDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token subscriptKeyword,
+    Token openParen,
+    SeparatedList<Parameter> parameters,
+    Token closeParen,
+    Token colon,
+    TypeSyntax returnType,
+    PropertyAccessors accessors) : Declaration
 {
-    public SubscriptDeclaration(
-        ImmutableArray<Modifier> modifiers,
-        Token subscriptKeyword,
-        Token openParen,
-        SeparatedList<Parameter> parameters,
-        Token closeParen,
-        Token colon,
-        TypeSyntax returnType,
-        PropertyAccessors accessors)
-    {
-        Modifiers = modifiers;
-        SubscriptKeyword = subscriptKeyword;
-        OpenParen = openParen;
-        Parameters = parameters;
-        CloseParen = closeParen;
-        Colon = colon;
-        ReturnType = returnType;
-        Accessors = accessors;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token SubscriptKeyword { get; }
-    public Token OpenParen { get; }
-    public SeparatedList<Parameter> Parameters { get; }
-    public Token CloseParen { get; }
-    public Token Colon { get; }
-    public TypeSyntax ReturnType { get; }
-    public PropertyAccessors Accessors { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token SubscriptKeyword { get; } = subscriptKeyword;
+    public Token OpenParen { get; } = openParen;
+    public SeparatedList<Parameter> Parameters { get; } = parameters;
+    public Token CloseParen { get; } = closeParen;
+    public Token Colon { get; } = colon;
+    public TypeSyntax ReturnType { get; } = returnType;
+    public PropertyAccessors Accessors { get; } = accessors;
 
     public override TextSpan Span
     {
@@ -63,5 +51,5 @@ internal sealed class SubscriptDeclaration : Declaration
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitSubscriptDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitSubscriptDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSubscriptDeclaration(this);
 }

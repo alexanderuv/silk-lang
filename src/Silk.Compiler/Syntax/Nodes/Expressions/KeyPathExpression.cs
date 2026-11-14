@@ -8,18 +8,14 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a key path expression (e.g., \Person.name).
 /// </summary>
-internal sealed class KeyPathExpression : Expression
+internal sealed class KeyPathExpression(
+    Token backslash,
+    TypeSyntax? type,
+    ImmutableArray<KeyPathComponent> components) : Expression
 {
-    public KeyPathExpression(Token backslash, TypeSyntax? type, ImmutableArray<KeyPathComponent> components)
-    {
-        Backslash = backslash;
-        Type = type;
-        Components = components;
-    }
-
-    public Token Backslash { get; }
-    public TypeSyntax? Type { get; }
-    public ImmutableArray<KeyPathComponent> Components { get; }
+    public Token Backslash { get; } = backslash;
+    public TypeSyntax? Type { get; } = type;
+    public ImmutableArray<KeyPathComponent> Components { get; } = components;
 
     public override TextSpan Span
     {
@@ -34,7 +30,7 @@ internal sealed class KeyPathExpression : Expression
     {
         get
         {
-            if (Type != null)
+            if (Type is not null)
                 yield return Type;
             foreach (var component in Components)
                 yield return component;
@@ -42,26 +38,20 @@ internal sealed class KeyPathExpression : Expression
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitKeyPathExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitKeyPathExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitKeyPathExpression(this);
 }
 
 /// <summary>
 /// Represents a component in a key path.
 /// </summary>
-internal sealed class KeyPathComponent : SyntaxNode
+internal sealed class KeyPathComponent(Token dot, Token member) : SyntaxNode
 {
-    public KeyPathComponent(Token dot, Token member)
-    {
-        Dot = dot;
-        Member = member;
-    }
-
-    public Token Dot { get; }
-    public Token Member { get; }
+    public Token Dot { get; } = dot;
+    public Token Member { get; } = member;
 
     public override TextSpan Span => TextSpan.FromBounds(Dot.Span.Start, Member.Span.End);
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitKeyPathComponent(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitKeyPathComponent(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitKeyPathComponent(this);
 }

@@ -14,37 +14,25 @@ internal abstract class WhenCondition : SyntaxNode
 /// <summary>
 /// A when condition that is an expression (e.g., when { x > 0 -> ... }).
 /// </summary>
-internal sealed class ExpressionWhenCondition : WhenCondition
+internal sealed class ExpressionWhenCondition(Expression expression) : WhenCondition
 {
-    public ExpressionWhenCondition(Expression expression)
-    {
-        Expression = expression;
-    }
-
-    public Expression Expression { get; }
+    public Expression Expression { get; } = expression;
 
     public override TextSpan Span => Expression.Span;
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Expression };
+    public override IEnumerable<SyntaxNode> Children => [Expression];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitExpressionWhenCondition(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitExpressionWhenCondition(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExpressionWhenCondition(this);
 }
 
 /// <summary>
 /// A when condition using 'in' (e.g., when (x) { in 1..10 -> ... }).
 /// </summary>
-internal sealed class InWhenCondition : WhenCondition
+internal sealed class InWhenCondition(Token? bangToken, Token inKeyword, Expression range) : WhenCondition
 {
-    public InWhenCondition(Token? bangToken, Token inKeyword, Expression range)
-    {
-        BangToken = bangToken;
-        InKeyword = inKeyword;
-        Range = range;
-    }
-
-    public Token? BangToken { get; }
-    public Token InKeyword { get; }
-    public Expression Range { get; }
+    public Token? BangToken { get; } = bangToken;
+    public Token InKeyword { get; } = inKeyword;
+    public Expression Range { get; } = range;
     public bool IsNegated => BangToken.HasValue;
 
     public override TextSpan Span
@@ -56,27 +44,20 @@ internal sealed class InWhenCondition : WhenCondition
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Range };
+    public override IEnumerable<SyntaxNode> Children => [Range];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInWhenCondition(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitInWhenCondition(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInWhenCondition(this);
 }
 
 /// <summary>
 /// A when condition using 'is' (e.g., when (x) { is String -> ... }).
 /// </summary>
-internal sealed class IsWhenCondition : WhenCondition
+internal sealed class IsWhenCondition(Token? bangToken, Token isKeyword, TypeSyntax type) : WhenCondition
 {
-    public IsWhenCondition(Token? bangToken, Token isKeyword, TypeSyntax type)
-    {
-        BangToken = bangToken;
-        IsKeyword = isKeyword;
-        Type = type;
-    }
-
-    public Token? BangToken { get; }
-    public Token IsKeyword { get; }
-    public TypeSyntax Type { get; }
+    public Token? BangToken { get; } = bangToken;
+    public Token IsKeyword { get; } = isKeyword;
+    public TypeSyntax Type { get; } = type;
     public bool IsNegated => BangToken.HasValue;
 
     public override TextSpan Span
@@ -88,8 +69,8 @@ internal sealed class IsWhenCondition : WhenCondition
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Type };
+    public override IEnumerable<SyntaxNode> Children => [Type];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIsWhenCondition(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitIsWhenCondition(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIsWhenCondition(this);
 }

@@ -8,27 +8,18 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a lambda expression.
 /// </summary>
-internal sealed class LambdaExpression : Expression
+internal sealed class LambdaExpression(
+    Token openBrace,
+    ImmutableArray<LambdaParameter> parameters,
+    Token? arrowToken,
+    SyntaxNode body,
+    Token closeBrace) : Expression
 {
-    public LambdaExpression(
-        Token openBrace,
-        ImmutableArray<LambdaParameter> parameters,
-        Token? arrowToken,
-        SyntaxNode body,
-        Token closeBrace)
-    {
-        OpenBrace = openBrace;
-        Parameters = parameters;
-        ArrowToken = arrowToken;
-        Body = body;
-        CloseBrace = closeBrace;
-    }
-
-    public Token OpenBrace { get; }
-    public ImmutableArray<LambdaParameter> Parameters { get; }
-    public Token? ArrowToken { get; }
-    public SyntaxNode Body { get; }
-    public Token CloseBrace { get; }
+    public Token OpenBrace { get; } = openBrace;
+    public ImmutableArray<LambdaParameter> Parameters { get; } = parameters;
+    public Token? ArrowToken { get; } = arrowToken;
+    public SyntaxNode Body { get; } = body;
+    public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
 
@@ -43,24 +34,17 @@ internal sealed class LambdaExpression : Expression
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLambdaExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitLambdaExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLambdaExpression(this);
 }
 
 /// <summary>
 /// Represents a parameter in a lambda expression.
 /// </summary>
-internal sealed class LambdaParameter : SyntaxNode
+internal sealed class LambdaParameter(Token name, Token? colon, TypeSyntax? type) : SyntaxNode
 {
-    public LambdaParameter(Token name, Token? colon, TypeSyntax? type)
-    {
-        Name = name;
-        Colon = colon;
-        Type = type;
-    }
-
-    public Token Name { get; }
-    public Token? Colon { get; }
-    public TypeSyntax? Type { get; }
+    public Token Name { get; } = name;
+    public Token? Colon { get; } = colon;
+    public TypeSyntax? Type { get; } = type;
 
     public override TextSpan Span
     {
@@ -75,11 +59,11 @@ internal sealed class LambdaParameter : SyntaxNode
     {
         get
         {
-            if (Type != null)
+            if (Type is not null)
                 yield return Type;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLambdaParameter(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitLambdaParameter(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLambdaParameter(this);
 }

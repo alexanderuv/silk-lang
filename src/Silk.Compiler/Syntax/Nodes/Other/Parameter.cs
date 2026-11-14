@@ -9,33 +9,22 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a function parameter.
 /// </summary>
-internal sealed class Parameter : SyntaxNode
+internal sealed class Parameter(
+    ImmutableArray<Modifier> modifiers,
+    Token? label,
+    Token name,
+    Token colon,
+    TypeSyntax type,
+    Token? equalsToken,
+    Expression? defaultValue) : SyntaxNode
 {
-    public Parameter(
-        ImmutableArray<Modifier> modifiers,
-        Token? label,
-        Token name,
-        Token colon,
-        TypeSyntax type,
-        Token? equalsToken,
-        Expression? defaultValue)
-    {
-        Modifiers = modifiers;
-        Label = label;
-        Name = name;
-        Colon = colon;
-        Type = type;
-        EqualsToken = equalsToken;
-        DefaultValue = defaultValue;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token? Label { get; }
-    public Token Name { get; }
-    public Token Colon { get; }
-    public TypeSyntax Type { get; }
-    public Token? EqualsToken { get; }
-    public Expression? DefaultValue { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token? Label { get; } = label;
+    public Token Name { get; } = name;
+    public Token Colon { get; } = colon;
+    public TypeSyntax Type { get; } = type;
+    public Token? EqualsToken { get; } = equalsToken;
+    public Expression? DefaultValue { get; } = defaultValue;
 
     public bool HasLabel => Label.HasValue;
     public bool IsUnlabeled => Label.HasValue && Label.Value.Value as string == "_";
@@ -57,11 +46,11 @@ internal sealed class Parameter : SyntaxNode
             foreach (var mod in Modifiers)
                 yield return mod;
             yield return Type;
-            if (DefaultValue != null)
+            if (DefaultValue is not null)
                 yield return DefaultValue;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitParameter(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitParameter(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitParameter(this);
 }

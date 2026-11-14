@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -17,9 +18,7 @@ internal sealed partial class Parser
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             var positionBefore = _position;
-            var statement = ParseStatement();
-            if (statement != null)
-                statements.Add(statement);
+            statements.Add(ParseStatement());
 
             // Statement terminator: explicit ';', a newline before the next token,
             // or end of block. Two statements on one line without ';' is an error.
@@ -42,12 +41,13 @@ internal sealed partial class Parser
         return new Block(openBrace, statements.ToImmutable(), closeBrace);
     }
 
-    private SyntaxNode? ParseStatement()
+    private SyntaxNode ParseStatement()
     {
         // Check for declarations (let, var, func, class, struct, etc.)
         if (IsAtDeclarationStart())
         {
-            return ParseDeclaration();
+            return ParseDeclaration()
+                ?? throw new UnreachableException("A declaration start always parses as a declaration.");
         }
 
         // Check for loop statements
@@ -70,69 +70,33 @@ internal sealed partial class Parser
         return new ExpressionStatement(expr, null);
     }
 
-    private bool IsAssignmentOperator()
+    private bool IsAssignmentOperator() => Current.Kind switch
     {
-        var kind = Current.Kind;
-        if (kind == TokenKind.Equals && !CheckSequence(TokenKind.Equals, TokenKind.Equals))
-            return true; // = but not == or ===
-        if (kind == TokenKind.Plus && CheckSequence(TokenKind.Plus, TokenKind.Equals))
-            return true; // +=
-        if (kind == TokenKind.Minus && CheckSequence(TokenKind.Minus, TokenKind.Equals))
-            return true; // -=
-        if (kind == TokenKind.Star && CheckSequence(TokenKind.Star, TokenKind.Equals))
-            return true; // *=
-        if (kind == TokenKind.Slash && CheckSequence(TokenKind.Slash, TokenKind.Equals))
-            return true; // /=
-        if (kind == TokenKind.Percent && CheckSequence(TokenKind.Percent, TokenKind.Equals))
-            return true; // %=
-        return false;
-    }
+        TokenKind.Equals => !CheckSequence(TokenKind.Equals, TokenKind.Equals), // = but not == or ===
+        TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent
+            => Peek(1).Kind == TokenKind.Equals, // +=, -=, *=, /=, %=
+        _ => false,
+    };
 
     private ExpressionStatement ParseAssignmentStatement(Expression target)
     {
-        var kind = Current.Kind;
-        AssignmentOperatorKind opKind;
-        int tokenCount;
+        var (opKind, tokenCount) = Current.Kind switch
+        {
+            TokenKind.Equals => (AssignmentOperatorKind.Assign, 1),
+            TokenKind.Plus => (AssignmentOperatorKind.AddAssign, 2),
+            TokenKind.Minus => (AssignmentOperatorKind.SubtractAssign, 2),
+            TokenKind.Star => (AssignmentOperatorKind.MultiplyAssign, 2),
+            TokenKind.Slash => (AssignmentOperatorKind.DivideAssign, 2),
+            TokenKind.Percent => (AssignmentOperatorKind.ModuloAssign, 2),
+            _ => throw new UnreachableException("IsAssignmentOperator admits only these token kinds."),
+        };
 
-        if (kind == TokenKind.Equals)
-        {
-            opKind = AssignmentOperatorKind.Assign;
-            tokenCount = 1;
-        }
-        else if (kind == TokenKind.Plus)
-        {
-            opKind = AssignmentOperatorKind.AddAssign;
-            tokenCount = 2;
-        }
-        else if (kind == TokenKind.Minus)
-        {
-            opKind = AssignmentOperatorKind.SubtractAssign;
-            tokenCount = 2;
-        }
-        else if (kind == TokenKind.Star)
-        {
-            opKind = AssignmentOperatorKind.MultiplyAssign;
-            tokenCount = 2;
-        }
-        else if (kind == TokenKind.Slash)
-        {
-            opKind = AssignmentOperatorKind.DivideAssign;
-            tokenCount = 2;
-        }
-        else // Percent
-        {
-            opKind = AssignmentOperatorKind.ModuloAssign;
-            tokenCount = 2;
-        }
-
-        var tokens = ImmutableArray.CreateBuilder<Token>(tokenCount);
-        for (var i = 0; i < tokenCount; i++)
-            tokens.Add(Advance());
+        var tokens = AdvanceTokens(tokenCount);
 
         // Parse the value (assignments are NOT expressions, so value cannot be another assignment)
         var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
 
-        var assignment = new AssignmentExpression(target, tokens.ToImmutable(), opKind, value);
+        var assignment = new AssignmentExpression(target, tokens, opKind, value);
         return new ExpressionStatement(assignment, null);
     }
 
@@ -141,12 +105,8 @@ internal sealed partial class Parser
         var kind = Current.Kind;
 
         // Direct declaration keywords
-        if (kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
-            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
-            or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword)
-        {
+        if (IsDeclarationKeyword(kind))
             return true;
-        }
 
         // Check for modifier followed by declaration
         if (IsModifierKeyword(kind))
@@ -156,21 +116,19 @@ internal sealed partial class Parser
             while (pos < _tokens.Count && IsModifierKeyword(_tokens[pos].Kind))
                 pos++;
             if (pos < _tokens.Count)
-            {
-                var afterModifiers = _tokens[pos].Kind;
-                return afterModifiers is TokenKind.LetKeyword or TokenKind.VarKeyword
-                    or TokenKind.FuncKeyword or TokenKind.ClassKeyword or TokenKind.StructKeyword
-                    or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword
-                    or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
-            }
+                return IsDeclarationKeyword(_tokens[pos].Kind);
         }
 
         return false;
     }
 
-    private bool IsModifierKeyword(TokenKind kind)
-    {
-        return kind is TokenKind.PublicKeyword or TokenKind.PrivateKeyword
+    private static bool IsDeclarationKeyword(TokenKind kind) =>
+        kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
+            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
+            or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
+
+    private static bool IsModifierKeyword(TokenKind kind) =>
+        kind is TokenKind.PublicKeyword or TokenKind.PrivateKeyword
             or TokenKind.ProtectedKeyword or TokenKind.InternalKeyword
             or TokenKind.OpenKeyword or TokenKind.FinalKeyword
             or TokenKind.AbstractKeyword or TokenKind.OverrideKeyword
@@ -178,7 +136,6 @@ internal sealed partial class Parser
             or TokenKind.OperatorKeyword or TokenKind.InfixKeyword
             or TokenKind.MutatingKeyword or TokenKind.VarargKeyword
             or TokenKind.LocalKeyword;
-    }
 
     private Expression ParseLabeledStatement()
     {
