@@ -116,20 +116,18 @@ public sealed class Lowerer : BoundTreeRewriter
         var syntax = node.Syntax;
         var variable = node.Variable;
         var end = new VariableSymbol("<end>", variable.Type);
-        var current = new BoundVariableExpression(syntax, variable);
-        var last = new BoundVariableExpression(syntax, end);
 
         var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
             ?? throw new InvalidOperationException($"No increment for '{variable.Type.Name}'.");
         BoundStatement step = new BoundExpressionStatement(syntax, new BoundIncrementExpression(syntax, variable, increment));
         BoundExpression next = node.IsInclusive
             ? Binary(syntax, BinaryOperatorKind.And,
-                Binary(syntax, BinaryOperatorKind.NotEquals, current, last),
+                Compare(syntax, BinaryOperatorKind.NotEquals, variable, end),
                 new BoundBlockExpression(syntax, [step], new BoundLiteralExpression(syntax, true, TypeSymbol.Bool)))
-            : new BoundBlockExpression(syntax, [step], Binary(syntax, BinaryOperatorKind.LessThan, current, last));
+            : new BoundBlockExpression(syntax, [step], Compare(syntax, BinaryOperatorKind.LessThan, variable, end));
         var loop = new BoundDoWhileStatement(syntax, node.Target, body, next);
 
-        var isNotEmpty = Binary(syntax, node.IsInclusive ? BinaryOperatorKind.LessThanOrEqual : BinaryOperatorKind.LessThan, current, last);
+        var isNotEmpty = Compare(syntax, node.IsInclusive ? BinaryOperatorKind.LessThanOrEqual : BinaryOperatorKind.LessThan, variable, end);
         var run = new BoundIfExpression(syntax, isNotEmpty, new BoundBlockExpression(syntax, [loop], value: null), @else: null, TypeSymbol.Unit);
 
         return new BoundBlockStatement(syntax,
@@ -150,11 +148,11 @@ public sealed class Lowerer : BoundTreeRewriter
     {
         var syntax = node.Syntax;
         var declarations = new List<BoundStatement>(3);
-        BoundExpression Store(string name, BoundExpression operand)
+        VariableSymbol Store(string name, BoundExpression operand)
         {
             var variable = new VariableSymbol(name, operand.Type);
             declarations.Add(new BoundVariableDeclaration(syntax, variable, RewriteExpression(operand)));
-            return new BoundVariableExpression(syntax, variable);
+            return variable;
         }
 
         var value = Store("<value>", node.Value);
@@ -163,11 +161,11 @@ public sealed class Lowerer : BoundTreeRewriter
 
         BoundExpression test = node.IsNegated
             ? Binary(syntax, BinaryOperatorKind.Or,
-                Binary(syntax, BinaryOperatorKind.LessThan, value, lower),
-                Binary(syntax, node.IsInclusive ? BinaryOperatorKind.GreaterThan : BinaryOperatorKind.GreaterThanOrEqual, value, upper))
+                Compare(syntax, BinaryOperatorKind.LessThan, value, lower),
+                Compare(syntax, node.IsInclusive ? BinaryOperatorKind.GreaterThan : BinaryOperatorKind.GreaterThanOrEqual, value, upper))
             : Binary(syntax, BinaryOperatorKind.And,
-                Binary(syntax, BinaryOperatorKind.GreaterThanOrEqual, value, lower),
-                Binary(syntax, node.IsInclusive ? BinaryOperatorKind.LessThanOrEqual : BinaryOperatorKind.LessThan, value, upper));
+                Compare(syntax, BinaryOperatorKind.GreaterThanOrEqual, value, lower),
+                Compare(syntax, node.IsInclusive ? BinaryOperatorKind.LessThanOrEqual : BinaryOperatorKind.LessThan, value, upper));
         return new BoundBlockExpression(syntax, declarations, test);
     }
 
@@ -188,6 +186,12 @@ public sealed class Lowerer : BoundTreeRewriter
             text = Binary(node.Syntax, BinaryOperatorKind.Add, text, part);
         return text;
     }
+
+    /// <summary>
+    /// Compares two locals, each read by a node of its own, so the lowered tree shares no node.
+    /// </summary>
+    private static BoundBinaryExpression Compare(SyntaxNode syntax, BinaryOperatorKind kind, VariableSymbol left, VariableSymbol right)
+        => Binary(syntax, kind, new BoundVariableExpression(syntax, left), new BoundVariableExpression(syntax, right));
 
     /// <summary>
     /// Builds a binary operator from the operator table. Narrow integers are compared

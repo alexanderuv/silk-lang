@@ -34,7 +34,7 @@ public sealed partial class Binder
         // The subject is evaluated once, into a local that the conditions test.
         BoundExpression? subjectValue = null;
         VariableSymbol? subjectVariable = null;
-        BoundExpression? subject = null;
+        BoundVariableExpression? subject = null;
         if (syntax.Subject != null)
         {
             subjectValue = BindExpression(syntax.Subject, context);
@@ -93,14 +93,17 @@ public sealed partial class Binder
     /// Binds the conditions of an entry, in order.
     /// </summary>
     /// <param name="entry">The entry whose conditions to bind.</param>
-    /// <param name="subject">The subject's local, or <see langword="null"/> for a subjectless <c>when</c>.</param>
+    /// <param name="subject">
+    /// A read of the subject's local, or <see langword="null"/> for a subjectless <c>when</c>.
+    /// Each condition gets a read of its own, so no node appears twice in the tree.
+    /// </param>
     /// <param name="coveredBools">The <c>Bool</c> values earlier conditions compared the subject with.</param>
     /// <param name="context">The context at the <c>when</c>.</param>
-    private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools, BindingContext context)
+    private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundVariableExpression? subject, HashSet<bool> coveredBools, BindingContext context)
         => entry.Conditions
             .Select(condition => subject == null
                 ? BindWhenCondition(condition, context)
-                : BindSubjectCondition(condition, subject, coveredBools, context))
+                : BindSubjectCondition(condition, new BoundVariableExpression(subject.Syntax, subject.Variable), coveredBools, context))
             .ToList();
 
     /// <summary>

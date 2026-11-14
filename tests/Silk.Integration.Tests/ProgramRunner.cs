@@ -140,7 +140,7 @@ internal static class ProgramRunner
     /// Runs every phase of <see cref="Compilation"/> before emission on <paramref name="source"/>,
     /// asserting there are no errors, and returns the lowered program that would be emitted.
     /// </summary>
-    public static BoundProgram Bind(string source)
+    public static BoundProgram Lower(string source)
     {
         BoundProgram? bound = null;
         var diagnostics = new Compilation(SourceText.From(source), (program, _) =>

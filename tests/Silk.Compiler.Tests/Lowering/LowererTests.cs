@@ -29,6 +29,18 @@ public class LowererTests
     }
 
     [Fact]
+    public void LoweredTree_SharesNoNode()
+    {
+        var lowered = Lowerer.Lower(AssertNoDiagnostics(InMain("""
+            for i in 1...3 { Print(when i { in 1...2 -> "low"; !in 0..<9 -> "far"; else -> "high" }) }
+            for j in 1..<3 { }
+            """)));
+
+        var nodes = LoweredTree.Nodes(lowered);
+        Assert.Equal(nodes.Count, nodes.Distinct(ReferenceEqualityComparer.Instance).Count());
+    }
+
+    [Fact]
     public void Lower_KeepsTheProgramsFunctionsAndMain()
     {
         var bound = AssertNoDiagnostics("""
