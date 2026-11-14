@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -746,15 +747,11 @@ internal sealed partial class Binder
             GetOrBindFunction(function);
         }
 
-        // Bind arguments
+        // Arguments are bound in source order, even when they cannot be matched to parameters.
         List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
 
-        if (boundArguments.Count != function.Parameters.Count)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.WrongArgumentCount, syntax.Span,
-                function.Name, function.Parameters.Count, boundArguments.Count);
+        if (!MapArguments(syntax, function))
             return new BoundErrorExpression(syntax);
-        }
 
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
@@ -766,7 +763,8 @@ internal sealed partial class Binder
             }
             else
             {
-                boundArguments[i] = BindArgumentConversion(function, i, boundArguments[i]);
+                // MapArguments accepts only arguments in parameter order, so argument i fills parameter i.
+                boundArguments[i] = BindArgumentConversion(function.Parameters[i], function, boundArguments[i]);
                 argumentsOk &= boundArguments[i] is not BoundErrorExpression;
             }
         }
@@ -777,12 +775,77 @@ internal sealed partial class Binder
         return new BoundCallExpression(syntax, function, boundArguments);
     }
 
-    private BoundExpression BindArgumentConversion(FunctionSymbol function, int index, BoundExpression argument)
+    /// <summary>
+    /// Matches the arguments of <paramref name="syntax"/> to the parameters of
+    /// <paramref name="function"/>, reporting each argument that does not fit. Returns
+    /// whether they all fit in parameter order, so the bound arguments, in source order,
+    /// are also in parameter order.
+    /// </summary>
+    private bool MapArguments(CallExpression syntax, FunctionSymbol function)
     {
-        var parameterType = function.Parameters[index].Type;
+        var arguments = syntax.Arguments;
+        string?[] names = [.. arguments.Select(argument => argument.Label?.Value as string)];
+        var mapping = ArgumentMapping.Map(function.Parameters, names);
+
+        // An argument that fits no parameter was usually meant for one reported missing,
+        // so missing arguments are reported only when every argument fits.
+        var argumentsFit = mapping.Errors.All(error => error.Kind == ArgumentMappingErrorKind.MissingArgument);
+
+        foreach (var error in mapping.Errors)
+        {
+            switch (error.Kind)
+            {
+                case ArgumentMappingErrorKind.UnknownName:
+                    var named = arguments[error.ArgumentIndex];
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Label?.Span ?? named.Span,
+                        function.Name, names[error.ArgumentIndex] ?? "");
+                    break;
+                case ArgumentMappingErrorKind.ParameterAlreadyGiven:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ParameterAlreadyGiven, arguments[error.ArgumentIndex].Span,
+                        function.Parameters[error.ParameterIndex].Name, function.Name);
+                    break;
+                case ArgumentMappingErrorKind.PositionalAfterMisplacedNamed:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.PositionalArgumentAfterMisplacedNamed,
+                        arguments[error.ArgumentIndex].Span);
+                    break;
+                case ArgumentMappingErrorKind.TooMany:
+                    // The report covers every extra positional argument.
+                    var lastExtra = Array.FindLastIndex(names, name => name is null);
+                    var extras = TextSpan.FromBounds(arguments[error.ArgumentIndex].Span.Start, arguments[lastExtra].Span.End);
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.TooManyArguments, extras,
+                        function.Name, function.Parameters.Count);
+                    break;
+                case ArgumentMappingErrorKind.MissingArgument when !argumentsFit:
+                    break;
+                case ArgumentMappingErrorKind.MissingArgument:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, syntax.CloseParen.Span,
+                        function.Parameters[error.ParameterIndex].Name, function.Name);
+                    break;
+                default:
+                    throw new UnreachableException();
+            }
+        }
+
+        if (!mapping.Succeeded)
+            return false;
+
+        // Reordered named arguments must still be evaluated in source order, which needs
+        // temporaries the binder does not create yet.
+        if (mapping.FirstArgumentOutOfOrder is var misplaced and >= 0)
+        {
+            ReportUnsupported(arguments[misplaced].Span, "A named argument out of parameter order");
+            return false;
+        }
+
+        return true;
+    }
+
+    private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
+    {
+        var parameterType = parameter.Type;
         return BindConversion(argument, parameterType, () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                index + 1, function.Name, argument.Type.Name, parameterType.Name));
+                parameter.Name, function.Name, argument.Type.Name, parameterType.Name));
     }
 
     /// <summary>
