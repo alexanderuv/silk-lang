@@ -1,3 +1,4 @@
+using System.Reflection;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Tests.Symbols;
@@ -52,18 +53,22 @@ public class SymbolTests
         Assert.Equal("count", variable.Name);
         Assert.Same(TypeSymbol.Int, variable.Type);
         Assert.True(variable.IsMutable);
-        Assert.Equal(0, variable.LocalIndex);
     }
 
     [Fact]
-    public void VariableSymbol_LocalIndex_CanBeSet()
+    public void VariableSymbol_HasNoSettableProperties()
     {
-        var variable = new VariableSymbol("x", TypeSymbol.Int);
+        // Symbols are not modified after binding; the emitter keeps its own state.
+        var settable = typeof(VariableSymbol)
+            .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(property => property.SetMethod is { } setter && !IsInitOnly(setter))
+            .Select(property => property.Name);
 
-        variable.LocalIndex = 5;
-
-        Assert.Equal(5, variable.LocalIndex);
+        Assert.Empty(settable);
     }
+
+    private static bool IsInitOnly(MethodInfo setter) =>
+        setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(System.Runtime.CompilerServices.IsExternalInit));
 
     [Fact]
     public void ParameterSymbol_HasCorrectProperties()

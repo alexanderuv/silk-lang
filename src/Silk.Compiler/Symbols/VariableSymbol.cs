@@ -37,9 +37,4 @@ public sealed class VariableSymbol : Symbol
     /// Gets whether this is the (immutable) variable of a <c>for</c> loop.
     /// </summary>
     public bool IsLoopVariable { get; }
-
-    /// <summary>
-    /// Gets or sets the local variable index for IL emission.
-    /// </summary>
-    public int LocalIndex { get; set; }
 }

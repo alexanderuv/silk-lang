@@ -27,9 +27,11 @@ public sealed class Emitter
     private BlobBuilder _ilBuilder = null!;
     private MethodBodyStreamEncoder _methodBodyStream;
 
-    // IL for the method currently being emitted, and the types of its locals by slot
+    // IL for the method currently being emitted, the types of its locals by slot,
+    // and the slot of each of its variables
     private InstructionEncoder _il;
     private readonly List<TypeSymbol> _locals = new();
+    private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
     // The number of values enclosing expressions have left on the evaluation stack
     // below the expression being emitted. A jump out of the expression pops them.
@@ -262,6 +264,7 @@ public sealed class Emitter
         // their slots as their declarations are emitted.
         _il = new InstructionEncoder(new BlobBuilder(), new ControlFlowBuilder());
         _locals.Clear();
+        _localSlots.Clear();
         _stackDepth = 0;
         _lastLabelOffset = -1;
         _loops.Clear();
@@ -408,14 +411,19 @@ public sealed class Emitter
     }
 
     /// <summary>
-    /// Gives <paramref name="variable"/> the next IL slot (<see cref="VariableSymbol.LocalIndex"/>).
+    /// Gives <paramref name="variable"/> the next IL slot of the current method.
     /// Every declaration gets its own slot, so locals of sibling blocks never share one.
     /// </summary>
     private void DeclareLocal(VariableSymbol variable)
     {
-        variable.LocalIndex = _locals.Count;
+        _localSlots.Add(variable, _locals.Count);
         _locals.Add(variable.Type);
     }
+
+    /// <summary>
+    /// The IL slot <see cref="DeclareLocal"/> gave <paramref name="variable"/> in the current method.
+    /// </summary>
+    private int SlotOf(VariableSymbol variable) => _localSlots[variable];
 
     private void EmitBlockStatement(BoundBlockStatement block)
     {
@@ -439,14 +447,14 @@ public sealed class Emitter
                 break;
             case BoundAssignmentStatement assignment:
                 EmitExpression(assignment.Value);
-                _il.StoreLocal(assignment.Variable.LocalIndex);
+                _il.StoreLocal(SlotOf(assignment.Variable));
                 break;
             case BoundVariableDeclaration varDecl:
                 DeclareLocal(varDecl.Variable);
                 if (varDecl.Initializer != null)
                 {
                     EmitExpression(varDecl.Initializer);
-                    _il.StoreLocal(varDecl.Variable.LocalIndex);
+                    _il.StoreLocal(SlotOf(varDecl.Variable));
                 }
                 break;
             case BoundWhileStatement loop:
@@ -539,12 +547,12 @@ public sealed class Emitter
 
         EmitExpression(loop.Lower);
         DeclareLocal(loop.Variable);
-        _il.StoreLocal(loop.Variable.LocalIndex);
+        _il.StoreLocal(SlotOf(loop.Variable));
         EmitExpression(loop.Upper);
         var end = AllocateTemporary(type);
         _il.StoreLocal(end);
 
-        _il.LoadLocal(loop.Variable.LocalIndex);
+        _il.LoadLocal(SlotOf(loop.Variable));
         _il.LoadLocal(end);
         BranchIfPastEnd(loop.IsInclusive, unsigned, exit);
 
@@ -555,7 +563,7 @@ public sealed class Emitter
         MarkLabel(step);
         if (loop.IsInclusive)
         {
-            _il.LoadLocal(loop.Variable.LocalIndex);
+            _il.LoadLocal(SlotOf(loop.Variable));
             _il.LoadLocal(end);
             _il.Branch(ILOpCode.Beq, exit);
             EmitStepLoopVariable(loop.Variable);
@@ -564,7 +572,7 @@ public sealed class Emitter
         else
         {
             EmitStepLoopVariable(loop.Variable);
-            _il.LoadLocal(loop.Variable.LocalIndex);
+            _il.LoadLocal(SlotOf(loop.Variable));
             _il.LoadLocal(end);
             _il.Branch(unsigned ? ILOpCode.Blt_un : ILOpCode.Blt, top);
         }
@@ -619,11 +627,11 @@ public sealed class Emitter
 
     private void EmitStepLoopVariable(VariableSymbol variable)
     {
-        _il.LoadLocal(variable.LocalIndex);
+        _il.LoadLocal(SlotOf(variable));
         EmitOne(variable.Type);
         _il.OpCode(ILOpCode.Add);
         EmitWrapToType(variable.Type);
-        _il.StoreLocal(variable.LocalIndex);
+        _il.StoreLocal(SlotOf(variable));
     }
 
     /// <summary>
@@ -651,7 +659,7 @@ public sealed class Emitter
                 EmitLiteral(literal);
                 break;
             case BoundVariableExpression variable:
-                _il.LoadLocal(variable.Variable.LocalIndex);
+                _il.LoadLocal(SlotOf(variable.Variable));
                 break;
             case BoundParameterExpression parameter:
                 // Functions are static, so argument 0 is the first parameter.
@@ -729,7 +737,7 @@ public sealed class Emitter
     {
         var type = increment.Variable.Type;
 
-        _il.LoadLocal(increment.Variable.LocalIndex);
+        _il.LoadLocal(SlotOf(increment.Variable));
         if (valueUsed && !increment.IsPrefix)
             _il.OpCode(ILOpCode.Dup);
 
@@ -739,7 +747,7 @@ public sealed class Emitter
 
         if (valueUsed && increment.IsPrefix)
             _il.OpCode(ILOpCode.Dup);
-        _il.StoreLocal(increment.Variable.LocalIndex);
+        _il.StoreLocal(SlotOf(increment.Variable));
     }
 
     /// <summary>
