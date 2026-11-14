@@ -358,6 +358,24 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
+    public async Task OverloadsWithDefaultsReferringToEarlierParameters_EachUseTheirOwnDefault()
+    {
+        await AssertRunsAsync("""
+            func F(a: Int, b: Int = a * 2): Int = a + b
+            func F(a: String, b: String = a + "!"): String = a + b
+
+            func Main() {
+                Print(F(3))
+                Print(F("x"))
+            }
+            """, """
+            9
+            xx!
+
+            """);
+    }
+
+    [Fact]
     public void DefaultReferringToALaterParameter_ProducesNoAssembly()
     {
         var (diagnostics, source) = CompileWithErrors("""
