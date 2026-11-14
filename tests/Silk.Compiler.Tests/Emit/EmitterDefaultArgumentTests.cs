@@ -277,6 +277,52 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
+    public void Stub_ComputesADefaultFromAnEarlierParameter()
+    {
+        var il = ILReader.Instructions("""
+            func Box(width: Int, height: Int = width): Int = width * height
+            func Main() { }
+            """, "Box$default");
+
+        Assert.Equal(
+        [
+            "ldarg.2", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "starg.s 1",
+            "ldarg.0", "ldarg.1", "call Box", "ret",
+        ], il);
+    }
+
+    [Fact]
+    public void Stub_ComputesADefaultFromAnEarlierDefault_AfterThatDefaultIsStored()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int, b: Int = a + 1, c: Int = b * 2): Int = c
+            func Main() { }
+            """, "F$default");
+
+        Assert.Equal(
+        [
+            "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "ldc.i4.1", "add", "starg.s 1",
+            "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldarg.1", "ldc.i4.2", "mul", "starg.s 2",
+            "ldarg.0", "ldarg.1", "ldarg.2", "call F", "ret",
+        ], il);
+    }
+
+    [Fact]
+    public void DefaultsReferringToAParameter_AreNotOptional_EvenWhenConvertedLikeALiteral()
+    {
+        var parameters = Parameters("""
+            func F(a: Int, b: Int = a, c: Long = a) { }
+            func Main() { }
+            """, "F");
+
+        Assert.All(parameters, parameter =>
+        {
+            Assert.Equal(ParameterAttributes.None, parameter.Attributes);
+            Assert.Null(parameter.Constant);
+        });
+    }
+
+    [Fact]
     public void StubParameters_AreNotOptional()
     {
         var parameters = Parameters(Greet + "func Main() { }", "Greet$default");

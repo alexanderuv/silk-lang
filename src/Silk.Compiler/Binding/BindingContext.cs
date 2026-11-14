@@ -14,10 +14,11 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
-    /// Gets whether this position is inside a parameter's default value, which is not
-    /// part of the body: it cannot <c>return</c> from the function.
+    /// Gets the parameter whose default value this position is inside, or
+    /// <see langword="null"/> in the body. A default is not part of the body: it cannot
+    /// <c>return</c> from the function, and it sees only the parameters before its own.
     /// </summary>
-    public bool IsInDefaultValue { get; private init; }
+    public ParameterSymbol? DefaultOf { get; private init; }
 
     /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
@@ -29,13 +30,15 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
         => new(scope, function, ImmutableStack<LoopTarget>.Empty);
 
     /// <summary>
-    /// Creates the context of a default value of one of <paramref name="function"/>'s
-    /// parameters, in <paramref name="scope"/>, where the parameters are declared.
+    /// Creates the context of the default value of <paramref name="parameter"/>, one of
+    /// <paramref name="function"/>'s parameters, in <paramref name="scope"/>, where the
+    /// parameters are declared.
     /// </summary>
     /// <param name="function">The function whose parameter has the default.</param>
+    /// <param name="parameter">The parameter whose default is bound.</param>
     /// <param name="scope">The scope the default is bound in, holding the parameters.</param>
-    public static BindingContext ForDefaultValue(FunctionSymbol function, FunctionScope scope)
-        => new(scope, function, ImmutableStack<LoopTarget>.Empty) { IsInDefaultValue = true };
+    public static BindingContext ForDefaultValue(FunctionSymbol function, ParameterSymbol parameter, FunctionScope scope)
+        => new(scope, function, ImmutableStack<LoopTarget>.Empty) { DefaultOf = parameter };
 
     /// <summary>
     /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.

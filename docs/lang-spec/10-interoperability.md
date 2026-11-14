@@ -183,7 +183,7 @@ A literal default is visible to C#: the parameter is optional, and C# callers ma
 - a negated numeric literal, such as `-1` or `-0.5`;
 - such a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` parameter (97) or `1.5f` for a `Double` parameter.
 
-Any other default, such as an operator expression, a call or a string template, is not visible to C#, and C# callers must pass that argument.
+Any other default, such as an operator expression, a call, a string template or a reference to an earlier parameter, is not visible to C#, and C# callers must pass that argument.
 
 ```silk
 func Now(): String = "now"

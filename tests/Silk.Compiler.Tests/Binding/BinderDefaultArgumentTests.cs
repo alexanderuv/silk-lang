@@ -129,14 +129,73 @@ public sealed class BinderDefaultArgumentTests
     }
 
     [Fact]
-    public void DefaultReferringToAParameter_IsNotYetSupported()
+    public void DefaultReferringToAnEarlierParameter_BindsToThatParameter()
     {
-        var d = AssertSingleError("""
+        var (program, _) = Bind("""
             func Box(width: Int, height: Int = width): Int = width * height
             func Main() { }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "width");
+            """);
 
-        Assert.Equal("A default value that refers to a parameter is not yet supported by the compiler", d.Message);
+        Assert.Empty(program.Diagnostics);
+        var box = Function(program, "Box");
+        var reference = Assert.IsType<BoundParameterExpression>(box.Defaults[1]);
+        Assert.Same(box.Symbol.Parameters[0], reference.Parameter);
+    }
+
+    [Fact]
+    public void DefaultReferringToAnEarlierDefaultedParameter_BindsToThatParameter()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int, b: Int = a + 1, c: Int = a + b): Int = c
+            func Main() { }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+    }
+
+    [Fact]
+    public void DefaultReferringToALaterParameter_IsReported()
+    {
+        var d = AssertSingleError("""
+            func Box(width: Int = height, height: Int): Int = width * height
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, "height");
+
+        Assert.Equal("The default value of 'width' can refer only to parameters declared before it, not to 'height'", d.Message);
+    }
+
+    [Fact]
+    public void DefaultReferringToItsOwnParameter_IsReported()
+    {
+        var d = AssertSingleError("""
+            func F(a: Int, b: Int = a + b): Int = b
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, "b");
+
+        Assert.Equal("The default value of 'b' can refer only to parameters declared before it, not to 'b'", d.Message);
+    }
+
+    [Fact]
+    public void LocalInADefault_ShadowsALaterParameterOfTheSameName()
+    {
+        var (program, _) = Bind("""
+            func F(a: Int = if true { let b = 7; b } else { 0 }, b: Int = a): Int = a + b
+            func Main() { }
+            """);
+
+        Assert.Empty(program.Diagnostics);
+        var value = Assert.IsType<BoundIfExpression>(Function(program, "F").Defaults[0]);
+        var block = Assert.IsType<BoundBlockExpression>(value.Then);
+        Assert.IsType<BoundVariableExpression>(block.Value);
+    }
+
+    [Fact]
+    public void DefaultReferringToALaterParameter_InsideABlock_IsReported()
+    {
+        AssertSingleError("""
+            func F(a: Int = if true { c } else { 0 }, c: Int = 1): Int = a
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, "c");
     }
 
     [Fact]

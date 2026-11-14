@@ -252,7 +252,7 @@ internal sealed partial class Binder
 
             // Each default gets a scope of its own, so nothing one declares reaches another.
             var parameter = symbol.Parameters[i];
-            var bound = BindExpression(syntax, BindingContext.ForDefaultValue(symbol, DeclareParameters(symbol)));
+            var bound = BindExpression(syntax, BindingContext.ForDefaultValue(symbol, parameter, DeclareParameters(symbol)));
             var value = BindConversion(bound, parameter.Type, () =>
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span,
                     parameter.Name, symbol.Name, bound.Type.Name, parameter.Type.Name));
@@ -345,7 +345,7 @@ internal sealed partial class Binder
         var function = context.Function;
 
         // A default value is evaluated for the caller, outside the function body.
-        if (context.IsInDefaultValue)
+        if (context.DefaultOf is not null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnInDefaultValue, syntax.Span);
             return new BoundErrorExpression(syntax);
@@ -756,8 +756,9 @@ internal sealed partial class Binder
         {
             case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
-            case ParameterSymbol when context.IsInDefaultValue:
-                ReportUnsupported(syntax.Span, "A default value that refers to a parameter");
+            // A default is computed in parameter order, so only earlier parameters hold their values.
+            case ParameterSymbol parameter when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, syntax.Span, owner.Name, parameter.Name);
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
