@@ -51,6 +51,21 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task OverloadedMain_RunsTheParameterlessOverload()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                Print(Main(code: 7))
+            }
+
+            func Main(code: Int): String = "code $code"
+            """, """
+            code 7
+
+            """);
+    }
+
+    [Fact]
     public void NoMatchingOverload_ProducesNoAssembly()
     {
         var (diagnostics, source) = CompileWithErrors("""

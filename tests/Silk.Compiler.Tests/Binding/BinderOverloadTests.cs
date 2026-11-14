@@ -98,16 +98,29 @@ public sealed class BinderOverloadTests
             func Main() { }
             """);
 
-        Assert.All(program.Diagnostics, d => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedType, d.Descriptor));
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.UndefinedType],
+            program.Diagnostics.Select(d => d.Descriptor));
+        Assert.Equal(2, program.Functions.Count(f => f.Symbol.Name == "Show"));
     }
 
     [Fact]
-    public void Main_WithAnOverload_TheParameterlessOneIsTheEntryPoint()
+    public void Function_NamedLikeAType_ReportsDuplicateSymbol()
     {
-        var program = AssertNoDiagnostics("""
-            func Main(code: Int) { }
+        var diagnostic = AssertSingleError("""
+            func Int(value: Int) { }
             func Main() { }
-            """);
+            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 1, 6);
+
+        Assert.Contains("'Int'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("func Main(code: Int) { }\nfunc Main() { }")]
+    [InlineData("func Main() { }\nfunc Main(code: Int) { }")]
+    public void Main_WithAnOverload_TheParameterlessOneIsTheEntryPoint(string source)
+    {
+        var program = AssertNoDiagnostics(source);
 
         Assert.Empty(MainOf(program).Symbol.Parameters);
     }
