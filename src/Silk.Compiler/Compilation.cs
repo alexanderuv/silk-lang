@@ -15,10 +15,21 @@ public sealed class Compilation
     private readonly Func<BoundProgram, string, DiagnosticBag> _emit;
 
     /// <summary>
-    /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>.
+    /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>,
+    /// with <see cref="CompilationOptions.Default"/> options.
     /// </summary>
     public Compilation(SourceText source, string moduleName)
-        : this(source, (program, outputPath) => new Emitter(program, moduleName).Emit(outputPath))
+        : this(source, moduleName, CompilationOptions.Default)
+    {
+    }
+
+    /// <summary>
+    /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>,
+    /// shaped by <paramref name="options"/>.
+    /// </summary>
+    public Compilation(SourceText source, string moduleName, CompilationOptions options)
+        : this(source, (program, outputPath) =>
+            new Emitter(program, moduleName, options.TargetFramework).Emit(outputPath))
     {
     }
 

@@ -20,8 +20,14 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     /// </summary>
     private const int MaxConcatArguments = 4;
 
+    /// <summary>
+    /// The public key token of the framework assemblies (the ECMA key), which every target shares.
+    /// </summary>
+    private static readonly byte[] FrameworkPublicKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
+
     private readonly BoundProgram _program;
     private readonly string _moduleName;
+    private readonly TargetFramework _target;
     private readonly DiagnosticBag _diagnostics = new();
 
     private MetadataBuilder _metadata = null!;
@@ -60,10 +66,15 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     private readonly Dictionary<(AssemblyReferenceHandle Assembly, string Namespace, string Name), TypeReferenceHandle> _typeReferences = new();
     private readonly Dictionary<(TypeReferenceHandle Parent, string Name, BlobHandle Signature), MemberReferenceHandle> _memberReferences = new();
 
-    public Emitter(BoundProgram program, string moduleName)
+    /// <summary>
+    /// Creates an emitter that writes <paramref name="program"/> as an assembly named
+    /// <paramref name="moduleName"/> for <paramref name="target"/>.
+    /// </summary>
+    public Emitter(BoundProgram program, string moduleName, TargetFramework target)
     {
         _program = program;
         _moduleName = moduleName;
+        _target = target;
     }
 
     /// <summary>
@@ -176,24 +187,22 @@ public sealed class Emitter : BoundTreeVisitor<object?>
 
     private void DefineAssemblyReferences()
     {
-        // Reference System.Runtime (for Object, Console.WriteLine)
-        _systemRuntimeRef = _metadata.AddAssemblyReference(
-            name: _metadata.GetOrAddString("System.Runtime"),
-            version: new Version(10, 0, 0, 0),
-            culture: default,
-            publicKeyOrToken: _metadata.GetOrAddBlob(new byte[] { 0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a }),
-            flags: default,
-            hashValue: default);
-
-        // Reference System.Console (for Console.WriteLine)
-        _systemConsoleRef = _metadata.AddAssemblyReference(
-            name: _metadata.GetOrAddString("System.Console"),
-            version: new Version(10, 0, 0, 0),
-            culture: default,
-            publicKeyOrToken: _metadata.GetOrAddBlob(new byte[] { 0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a }),
-            flags: default,
-            hashValue: default);
+        // System.Runtime holds Object and String; System.Console holds Console
+        _systemRuntimeRef = AddFrameworkAssemblyReference("System.Runtime");
+        _systemConsoleRef = AddFrameworkAssemblyReference("System.Console");
     }
+
+    /// <summary>
+    /// Adds a reference to the framework assembly <paramref name="name"/> at the target's version.
+    /// </summary>
+    private AssemblyReferenceHandle AddFrameworkAssemblyReference(string name) =>
+        _metadata.AddAssemblyReference(
+            name: _metadata.GetOrAddString(name),
+            version: _target.ReferenceAssemblyVersion,
+            culture: default,
+            publicKeyOrToken: _metadata.GetOrAddBlob(FrameworkPublicKeyToken),
+            flags: default,
+            hashValue: default);
 
     private void DefineTypeReferences()
     {
@@ -1188,13 +1197,13 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     private void WriteRuntimeConfig(string dllPath)
     {
         var runtimeConfigPath = Path.ChangeExtension(dllPath, ".runtimeconfig.json");
-        var content = """
+        var content = $$"""
 {
   "runtimeOptions": {
-    "tfm": "net10.0",
+    "tfm": "{{_target.Moniker}}",
     "framework": {
-      "name": "Microsoft.NETCore.App",
-      "version": "10.0.0"
+      "name": "{{_target.RuntimeFrameworkName}}",
+      "version": "{{_target.RuntimeFrameworkVersion}}"
     }
   }
 }

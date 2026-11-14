@@ -8,19 +8,19 @@ public class Program
 {
     public static int Main(string[] args) =>
         Run(args, Console.Out, Console.Error,
-            (source, moduleName, outputPath) => new Compilation(source, moduleName).Compile(outputPath));
+            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(outputPath));
 
     /// <summary>
     /// Runs the command line <paramref name="args"/>, writing to <paramref name="stdout"/> and
     /// <paramref name="stderr"/>. <paramref name="compile"/> compiles a source into a module at an
-    /// output path and returns its diagnostics.
+    /// output path with the given options and returns its diagnostics.
     /// </summary>
     /// <returns>The process exit code.</returns>
     internal static int Run(
         string[] args,
         TextWriter stdout,
         TextWriter stderr,
-        Func<SourceText, string, string, DiagnosticBag> compile)
+        Func<SourceText, string, string, CompilationOptions, DiagnosticBag> compile)
     {
         if (args.Length == 0)
         {
@@ -30,6 +30,7 @@ public class Program
 
         string? sourcePath = null;
         string? outputPath = null;
+        var target = CompilationOptions.Default.TargetFramework;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -43,6 +44,22 @@ public class Program
                     return 1;
                 }
                 outputPath = args[++i];
+            }
+            else if (arg == "--target")
+            {
+                if (i + 1 >= args.Length)
+                {
+                    stderr.WriteLine($"Error: --target requires an argument. Valid targets: {ValidTargets}");
+                    return 1;
+                }
+
+                var moniker = args[++i];
+                if (!TargetFramework.TryParse(moniker, out var parsed))
+                {
+                    stderr.WriteLine($"Error: Unknown target '{moniker}'. Valid targets: {ValidTargets}");
+                    return 1;
+                }
+                target = parsed;
             }
             else if (arg == "-h" || arg == "--help")
             {
@@ -98,7 +115,7 @@ public class Program
         var moduleName = Path.GetFileNameWithoutExtension(outputPath);
 
         // Compile
-        var diagnostics = compile(sourceText, moduleName, outputPath);
+        var diagnostics = compile(sourceText, moduleName, outputPath, new CompilationOptions(target));
 
         // Report diagnostics
         if (diagnostics.Count > 0)
@@ -119,12 +136,18 @@ public class Program
         return 0;
     }
 
+    /// <summary>
+    /// The monikers <c>--target</c> accepts, comma-separated.
+    /// </summary>
+    private static string ValidTargets => string.Join(", ", TargetFramework.All.Select(t => t.Moniker));
+
     private static void PrintUsage(TextWriter stdout)
     {
-        stdout.WriteLine("Usage: silk <source.silk> [-o <output.dll>]");
+        stdout.WriteLine("Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]");
         stdout.WriteLine();
         stdout.WriteLine("Options:");
-        stdout.WriteLine("  -o, --output <path>    Specify output assembly path");
-        stdout.WriteLine("  -h, --help             Show this help message");
+        stdout.WriteLine("  -o, --output <path>        Specify output assembly path");
+        stdout.WriteLine($"  --target <framework>       Target framework: {ValidTargets} (default: {CompilationOptions.Default.TargetFramework.Moniker})");
+        stdout.WriteLine("  -h, --help                 Show this help message");
     }
 }
