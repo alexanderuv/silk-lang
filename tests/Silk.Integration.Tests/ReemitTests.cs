@@ -43,9 +43,9 @@ public class ReemitTests
         """;
 
     [Fact]
-    public void SameBoundProgram_EmittedTwice_BothRun()
+    public void SameLoweredProgram_EmittedTwice_BothRun()
     {
-        var program = Bind(Source);
+        var program = Lower(Source);
         var first = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
         var second = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
         try

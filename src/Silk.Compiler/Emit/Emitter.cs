@@ -18,7 +18,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     /// <summary>
     /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
     /// </summary>
-    private const int MaxConcatArguments = 4;
+    internal const int MaxConcatArguments = 4;
 
     /// <summary>
     /// The public key token of the framework assemblies (the ECMA key), which every target shares.
@@ -40,10 +40,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     private StackTrackingEncoder _il = null!;
     private readonly List<TypeSymbol> _locals = new();
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
-
-    // The IL offset of the most recently marked label, to tell whether a branch
-    // may target the end of the method.
-    private int _lastLabelOffset = -1;
 
     // Where break and continue go for each loop being emitted, and the stack depth
     // at the loop, which a jump from inside an expression must restore.
@@ -280,11 +276,9 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(function.Symbol.ReturnType));
         _locals.Clear();
         _localSlots.Clear();
-        _lastLabelOffset = -1;
         _loops.Clear();
 
         EmitBlockStatement(function.Body);
-        EmitEpilogue(function);
 
         // Build locals signature, ordered by local index
         StandaloneSignatureHandle localsSignature = default;
@@ -327,37 +321,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Ends the method body unless its last instruction is a <c>ret</c> that no branch
-    /// skips. A <c>Unit</c> function may fall off its end, so it gets a final <c>ret</c>.
-    /// Flow analysis guarantees that no other function can, but the CLR still requires
-    /// every branch and every conditional fall-through (say, past a final
-    /// <c>do { } while true</c>) to land on an instruction, so it gets one that never runs.
-    /// </summary>
-    private void EmitEpilogue(BoundFunction function)
-    {
-        var statements = function.Body.Statements;
-        var endsInReturn = statements.Count > 0 && statements[^1] is BoundExpressionStatement { Expression: BoundReturnExpression };
-        if (endsInReturn && _lastLabelOffset != _il.Offset)
-            return;
-
-        if (function.Symbol.ReturnType == TypeSymbol.Unit)
-        {
-            _il.OpCode(ILOpCode.Ret);
-        }
-        else
-        {
-            _il.OpCode(ILOpCode.Ldnull);
-            _il.OpCode(ILOpCode.Throw);
-        }
-    }
-
-    private void MarkLabel(LabelHandle label)
-    {
-        _il.MarkLabel(label);
-        _lastLabelOffset = _il.Offset;
-    }
-
-    /// <summary>
     /// Emits <c>return</c>. The values enclosing expressions left on the stack are
     /// dropped first, since <c>ret</c> requires a stack holding only the return value.
     /// </summary>
@@ -370,15 +333,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             Visit(ret.Value);
 
         _il.OpCode(ILOpCode.Ret);
-    }
-
-    /// <summary>
-    /// Allocates a local slot for a value the compiler keeps, such as a range's end.
-    /// </summary>
-    private int AllocateTemporary(TypeSymbol type)
-    {
-        _locals.Add(type);
-        return _locals.Count - 1;
     }
 
     /// <summary>
@@ -479,9 +433,11 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitForRangeStatement(BoundForRangeStatement node)
+    protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node)
     {
-        EmitForRange(node);
+        // An instruction for branches and fall-throughs to land on; it never runs.
+        _il.OpCode(ILOpCode.Ldnull);
+        _il.OpCode(ILOpCode.Throw);
         return null;
     }
 
@@ -536,13 +492,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitStringTemplateExpression(BoundStringTemplateExpression node)
-    {
-        EmitStringTemplate(node);
-        return null;
-    }
-
-    /// <inheritdoc/>
     protected internal override object? VisitConversionExpression(BoundConversionExpression node)
     {
         Visit(node.Operand);
@@ -561,13 +510,6 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     protected internal override object? VisitBlockExpression(BoundBlockExpression node)
     {
         EmitBlockExpression(node);
-        return null;
-    }
-
-    /// <inheritdoc/>
-    protected internal override object? VisitRangeTestExpression(BoundRangeTestExpression node)
-    {
-        EmitRangeTest(node);
         return null;
     }
 
@@ -598,6 +540,31 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     protected internal override object? VisitErrorExpression(BoundErrorExpression node)
         => throw new UnreachableException("Cannot emit an expression that failed to bind.");
 
+    // ---- Nodes the lowerer rewrites, which never reach the emitter ----
+
+    /// <summary>Never called: the lowerer rewrites <c>for</c> over a range.</summary>
+    protected internal override object? VisitForRangeStatement(BoundForRangeStatement node)
+        => throw NotLowered(node);
+
+    /// <summary>Never called: the lowerer rewrites <c>when</c>.</summary>
+    protected internal override object? VisitWhenExpression(BoundWhenExpression node)
+        => throw NotLowered(node);
+
+    /// <summary>Never called: the lowerer rewrites <c>when</c>.</summary>
+    protected internal override object? VisitWhenEntry(BoundWhenEntry node)
+        => throw NotLowered(node);
+
+    /// <summary>Never called: the lowerer rewrites range tests.</summary>
+    protected internal override object? VisitRangeTestExpression(BoundRangeTestExpression node)
+        => throw NotLowered(node);
+
+    /// <summary>Never called: the lowerer rewrites string templates.</summary>
+    protected internal override object? VisitStringTemplateExpression(BoundStringTemplateExpression node)
+        => throw NotLowered(node);
+
+    private static UnreachableException NotLowered(BoundNode node)
+        => new($"'{node.GetType().Name}' is not expected after lowering.");
+
     private void EmitBlockStatement(BoundBlockStatement block)
     {
         foreach (var statement in block.Statements)
@@ -616,22 +583,21 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         var elseLabel = _il.DefineLabel();
         var end = _il.DefineLabel();
 
-        Visit(ifExpression.Condition);
-        _il.Branch(ILOpCode.Brfalse, elseLabel);
+        EmitBranch(ifExpression.Condition, jumpIfTrue: false, elseLabel);
         Visit(ifExpression.Then);
 
         if (ifExpression.Else is null)
         {
-            MarkLabel(elseLabel);
+            _il.MarkLabel(elseLabel);
             return;
         }
 
         // A then branch that never completes needs no jump over the else branch.
         if (ifExpression.Then.Type != TypeSymbol.Nothing)
             _il.Branch(ILOpCode.Br, end);
-        MarkLabel(elseLabel);
+        _il.MarkLabel(elseLabel);
         Visit(ifExpression.Else);
-        MarkLabel(end);
+        _il.MarkLabel(end);
     }
 
     private void EmitBlockExpression(BoundBlockExpression block)
@@ -650,122 +616,11 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     {
         var (end, condition) = DefineLoopLabels(loop.Target);
 
-        MarkLabel(condition);
-        Visit(loop.Condition);
-        _il.Branch(ILOpCode.Brfalse, end);
+        _il.MarkLabel(condition);
+        EmitBranch(loop.Condition, jumpIfTrue: false, end);
         EmitBlockStatement(loop.Body);
         _il.Branch(ILOpCode.Br, condition);
-        MarkLabel(end);
-    }
-
-    /// <summary>
-    /// Emits a <c>for</c> loop over a range as a counting loop that never overflows:
-    /// the end is tested before stepping, so the variable never passes it.
-    /// <code>
-    ///     i = lower; end = upper
-    ///     if i &gt; end goto exit           (i &gt;= end for ..&lt;)
-    /// top:
-    ///     body
-    ///     if i == end goto exit           (..&lt;: i = i + 1; if i &lt; end goto top)
-    ///     i = i + 1
-    ///     goto top
-    /// exit:
-    /// </code>
-    /// </summary>
-    private void EmitForRange(BoundForRangeStatement loop)
-    {
-        var type = loop.Variable.Type;
-        var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
-        var top = _il.DefineLabel();
-        var (exit, step) = DefineLoopLabels(loop.Target);
-
-        Visit(loop.Lower);
-        DeclareLocal(loop.Variable);
-        _il.StoreLocal(SlotOf(loop.Variable));
-        Visit(loop.Upper);
-        var end = AllocateTemporary(type);
-        _il.StoreLocal(end);
-
-        _il.LoadLocal(SlotOf(loop.Variable));
-        _il.LoadLocal(end);
-        BranchIfPastEnd(loop.IsInclusive, unsigned, exit);
-
-        MarkLabel(top);
-        EmitBlockStatement(loop.Body);
-
-        // `continue` goes to the end test (inclusive) or the step (exclusive).
-        MarkLabel(step);
-        if (loop.IsInclusive)
-        {
-            _il.LoadLocal(SlotOf(loop.Variable));
-            _il.LoadLocal(end);
-            _il.Branch(ILOpCode.Beq, exit);
-            EmitStepLoopVariable(loop.Variable);
-            _il.Branch(ILOpCode.Br, top);
-        }
-        else
-        {
-            EmitStepLoopVariable(loop.Variable);
-            _il.LoadLocal(SlotOf(loop.Variable));
-            _il.LoadLocal(end);
-            _il.Branch(unsigned ? ILOpCode.Blt_un : ILOpCode.Blt, top);
-        }
-
-        MarkLabel(exit);
-    }
-
-    /// <summary>
-    /// Emits <c>value in lower...upper</c> (or <c>..&lt;</c>, or <c>!in</c>). The value and
-    /// the bounds are each evaluated once, into temporaries, and then compared.
-    /// </summary>
-    private void EmitRangeTest(BoundRangeTestExpression test)
-    {
-        var type = test.Value.Type;
-        var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
-        var outside = _il.DefineLabel();
-        var end = _il.DefineLabel();
-
-        var value = AllocateTemporary(type);
-        var lower = AllocateTemporary(type);
-        var upper = AllocateTemporary(type);
-        Visit(test.Value);
-        _il.StoreLocal(value);
-        Visit(test.Lower);
-        _il.StoreLocal(lower);
-        Visit(test.Upper);
-        _il.StoreLocal(upper);
-
-        _il.LoadLocal(value);
-        _il.LoadLocal(lower);
-        _il.Branch(unsigned ? ILOpCode.Blt_un : ILOpCode.Blt, outside);
-        _il.LoadLocal(value);
-        _il.LoadLocal(upper);
-        BranchIfPastEnd(test.IsInclusive, unsigned, outside);
-
-        _il.LoadConstantI4(test.IsNegated ? 0 : 1);
-        _il.Branch(ILOpCode.Br, end);
-        MarkLabel(outside);
-        _il.LoadConstantI4(test.IsNegated ? 1 : 0);
-        MarkLabel(end);
-    }
-
-    /// <summary>
-    /// Compares a value with a range's end, both on the stack, and branches to
-    /// <paramref name="target"/> if the value is past the range: greater than an
-    /// inclusive end, or at least an exclusive one.
-    /// </summary>
-    private void BranchIfPastEnd(bool isInclusive, bool unsigned, LabelHandle target)
-        => _il.Branch(isInclusive
-            ? (unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt)
-            : (unsigned ? ILOpCode.Bge_un : ILOpCode.Bge), target);
-
-    private void EmitStepLoopVariable(VariableSymbol variable)
-    {
-        _il.LoadLocal(SlotOf(variable));
-        EmitOne(variable.Type);
-        _il.OpCode(ILOpCode.Add);
-        EmitWrapToType(variable.Type);
-        _il.StoreLocal(SlotOf(variable));
+        _il.MarkLabel(end);
     }
 
     /// <summary>
@@ -777,12 +632,11 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         var top = _il.DefineLabel();
         var (end, condition) = DefineLoopLabels(loop.Target);
 
-        MarkLabel(top);
+        _il.MarkLabel(top);
         EmitBlockStatement(loop.Body);
-        MarkLabel(condition);
-        Visit(loop.Condition);
-        _il.Branch(ILOpCode.Brtrue, top);
-        MarkLabel(end);
+        _il.MarkLabel(condition);
+        EmitBranch(loop.Condition, jumpIfTrue: true, top);
+        _il.MarkLabel(end);
     }
 
     private void EmitUnary(BoundUnaryExpression unary)
@@ -899,6 +753,12 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
             return;
         }
 
+        if (kind == BoundBinaryOperatorKind.StringConcatenation)
+        {
+            EmitConcatenation(Concatenation.Operands(binary));
+            return;
+        }
+
         Visit(binary.Left);
         Visit(binary.Right);
 
@@ -950,9 +810,7 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                 EmitLogicalNegation();
                 break;
             case BoundBinaryOperatorKind.StringConcatenation:
-                EmitValueToString(binary.Operator.RightType);
-                _il.Call(GetStringConcat(2));
-                break;
+                throw new UnreachableException("Concatenation is emitted by EmitConcatenation.");
 
             case BoundBinaryOperatorKind.StringEqual:
                 _il.Call(GetStringComparison("op_Equality"));
@@ -976,13 +834,96 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
         var decided = _il.DefineLabel();
         var end = _il.DefineLabel();
 
-        Visit(binary.Left);
-        _il.Branch(isAnd ? ILOpCode.Brfalse : ILOpCode.Brtrue, decided);
+        EmitBranch(binary.Left, jumpIfTrue: !isAnd, decided);
         Visit(binary.Right);
         _il.Branch(ILOpCode.Br, end);
-        MarkLabel(decided);
+        _il.MarkLabel(decided);
         _il.LoadConstantI4(isAnd ? 0 : 1);
-        MarkLabel(end);
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits <paramref name="condition"/> and a branch to <paramref name="target"/> taken
+    /// when the condition is <paramref name="jumpIfTrue"/>. Comparisons of integers branch
+    /// on the comparison itself, <c>!</c>, <c>&amp;&amp;</c> and <c>||</c> branch on their
+    /// operands, and a constant either always or never branches, so no <c>Bool</c> is
+    /// pushed for them. Any other condition is pushed and tested.
+    /// </summary>
+    private void EmitBranch(BoundExpression condition, bool jumpIfTrue, LabelHandle target)
+    {
+        switch (condition)
+        {
+            case BoundLiteralExpression { Value: bool value }:
+                if (value == jumpIfTrue)
+                    _il.Branch(ILOpCode.Br, target);
+                return;
+
+            case BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.LogicalNegation } not:
+                EmitBranch(not.Operand, !jumpIfTrue, target);
+                return;
+
+            case BoundBlockExpression { Value: not null } block:
+                foreach (var statement in block.Statements)
+                    Visit(statement);
+                EmitBranch(block.Value, jumpIfTrue, target);
+                return;
+
+            case BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr } binary:
+            {
+                // `a && b` jumps when false as soon as either is false, and when true
+                // only if both are; `a || b` is the mirror image.
+                var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
+                if (jumpIfTrue != isAnd)
+                {
+                    EmitBranch(binary.Left, jumpIfTrue, target);
+                    EmitBranch(binary.Right, jumpIfTrue, target);
+                    return;
+                }
+
+                var skip = _il.DefineLabel();
+                EmitBranch(binary.Left, !jumpIfTrue, skip);
+                EmitBranch(binary.Right, jumpIfTrue, target);
+                _il.MarkLabel(skip);
+                return;
+            }
+
+            case BoundBinaryExpression binary when ComparisonBranch(binary, jumpIfTrue) is { } branch:
+                Visit(binary.Left);
+                Visit(binary.Right);
+                _il.Branch(branch, target);
+                return;
+
+            default:
+                Visit(condition);
+                _il.Branch(jumpIfTrue ? ILOpCode.Brtrue : ILOpCode.Brfalse, target);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// The branch that compares the operands of <paramref name="binary"/> and jumps
+    /// when the comparison is <paramref name="jumpIfTrue"/>, or <see langword="null"/>
+    /// if it is not a comparison of integers (or of <c>Char</c> or <c>Bool</c> values).
+    /// Floating-point comparisons are left out: with NaN, a comparison and its
+    /// opposite can both be false, so a branch can't be negated by flipping it.
+    /// </summary>
+    private static ILOpCode? ComparisonBranch(BoundBinaryExpression binary, bool jumpIfTrue)
+    {
+        var operandType = binary.Operator.LeftType;
+        if (operandType.NumericKind == NumericKind.FloatingPoint)
+            return null;
+
+        var unsigned = operandType.NumericKind == NumericKind.UnsignedInteger;
+        return (binary.Operator.Kind, jumpIfTrue) switch
+        {
+            (BoundBinaryOperatorKind.LessThan, true) or (BoundBinaryOperatorKind.GreaterThanOrEqual, false) => unsigned ? ILOpCode.Blt_un : ILOpCode.Blt,
+            (BoundBinaryOperatorKind.LessThanOrEqual, true) or (BoundBinaryOperatorKind.GreaterThan, false) => unsigned ? ILOpCode.Ble_un : ILOpCode.Ble,
+            (BoundBinaryOperatorKind.GreaterThan, true) or (BoundBinaryOperatorKind.LessThanOrEqual, false) => unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt,
+            (BoundBinaryOperatorKind.GreaterThanOrEqual, true) or (BoundBinaryOperatorKind.LessThan, false) => unsigned ? ILOpCode.Bge_un : ILOpCode.Bge,
+            (BoundBinaryOperatorKind.Equal, true) or (BoundBinaryOperatorKind.NotEqual, false) => ILOpCode.Beq,
+            (BoundBinaryOperatorKind.NotEqual, true) or (BoundBinaryOperatorKind.Equal, false) => ILOpCode.Bne_un,
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -995,37 +936,35 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
     }
 
     /// <summary>
-    /// Emits a template as the concatenation of its parts' text.
+    /// Emits the concatenation of the text of <paramref name="operands"/> with one call:
+    /// <c>String.Concat</c> of up to four strings, or of an array of them.
     /// </summary>
-    private void EmitStringTemplate(BoundStringTemplateExpression template)
+    private void EmitConcatenation(IReadOnlyList<BoundExpression> operands)
     {
-        var parts = template.Parts;
-
-        if (parts.Count <= MaxConcatArguments)
+        if (operands.Count <= MaxConcatArguments)
         {
-            for (var i = 0; i < parts.Count; i++)
+            for (var i = 0; i < operands.Count; i++)
             {
-                Visit(parts[i]);
-                EmitValueToString(parts[i].Type);
+                Visit(operands[i]);
+                EmitValueToString(operands[i].Type);
             }
 
-            if (parts.Count == 0)
+            if (operands.Count == 0)
                 _il.LoadString(_metadata.GetOrAddUserString(""));
-            else if (parts.Count > 1)
-                _il.Call(GetStringConcat(parts.Count));
+            else if (operands.Count > 1)
+                _il.Call(GetStringConcat(operands.Count));
             return;
         }
 
-        // String.Concat(String[]) for longer templates.
-        _il.LoadConstantI4(parts.Count);
+        _il.LoadConstantI4(operands.Count);
         _il.OpCode(ILOpCode.Newarr);
         _il.Token(_stringTypeRef);
-        for (var i = 0; i < parts.Count; i++)
+        for (var i = 0; i < operands.Count; i++)
         {
             _il.OpCode(ILOpCode.Dup);
             _il.LoadConstantI4(i);
-            Visit(parts[i]);
-            EmitValueToString(parts[i].Type);
+            Visit(operands[i]);
+            EmitValueToString(operands[i].Type);
             _il.OpCode(ILOpCode.Stelem_ref);
         }
 
@@ -1145,9 +1084,9 @@ internal sealed class Emitter : BoundTreeVisitor<object?>
                 _il.Branch(ILOpCode.Brtrue, isTrue);
                 _il.LoadString(_metadata.GetOrAddUserString("false"));
                 _il.Branch(ILOpCode.Br, end);
-                MarkLabel(isTrue);
+                _il.MarkLabel(isTrue);
                 _il.LoadString(_metadata.GetOrAddUserString("true"));
-                MarkLabel(end);
+                _il.MarkLabel(end);
                 break;
             }
 

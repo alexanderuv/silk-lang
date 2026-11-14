@@ -71,6 +71,9 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
         return Visit(node.Body);
     }
 
+    /// <inheritdoc/>
+    protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node) => null;
+
     // ---- Expressions ----
 
     /// <inheritdoc/>
@@ -129,6 +132,22 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
         VisitList(node.Statements);
         VisitOptional(node.Value);
         return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitWhenExpression(BoundWhenExpression node)
+    {
+        VisitOptional(node.Subject);
+        VisitList(node.Entries);
+        VisitOptional(node.Else);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitWhenEntry(BoundWhenEntry node)
+    {
+        VisitList(node.Conditions);
+        return Visit(node.Body);
     }
 
     /// <inheritdoc/>

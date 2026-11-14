@@ -295,6 +295,60 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         return null;
     }
 
+    /// <summary>
+    /// Visits a <c>when</c> as the chain of <c>if</c>s it runs as. The subject is stored
+    /// first. Then each entry's conditions are tested in turn, its body runs from the
+    /// state after them, and the next entry is tried from that same state. The last
+    /// entry of an exhaustive <c>when</c> is its <c>else</c>, whose conditions are not tested.
+    /// </summary>
+    protected internal override object? VisitWhenExpression(BoundWhenExpression node)
+    {
+        var tested = node.IsExhaustive ? node.Entries.Count - 1 : node.Entries.Count;
+        var elseBody = node.IsExhaustive ? node.Entries[^1].Body : node.Else;
+
+        if (node.Subject is not null)
+        {
+            var mayReport = _state.IsReachable;
+            Visit(node.Subject);
+            _state.Declare(node.SubjectVariable!, assigned: true);
+
+            // Nothing after a subject that never completes runs.
+            var rest = tested > 0 ? node.Entries[0].Syntax : elseBody is null ? node.Syntax : elseBody.Syntax;
+            ReportIfUnreachable(rest?.Span, mayReport);
+        }
+
+        var afterBodies = State.Unreachable();
+        for (var i = 0; i < tested; i++)
+        {
+            VisitAlternatives(node.Entries[i].Conditions);
+            var noMatch = _state.Clone();
+            Visit(node.Entries[i].Body);
+            afterBodies = State.Join(afterBodies, _state);
+            _state = noMatch;
+        }
+
+        if (elseBody is not null)
+            Visit(elseBody);
+
+        _state = State.Join(afterBodies, _state);
+        return null;
+    }
+
+    /// <summary>
+    /// Visits conditions tested in order until one holds, like the operands of <c>||</c>:
+    /// each one after the first only runs on some paths.
+    /// </summary>
+    private void VisitAlternatives(IReadOnlyList<BoundExpression> conditions)
+    {
+        Visit(conditions[0]);
+        foreach (var condition in conditions.Skip(1))
+        {
+            var skipped = _state.Clone();
+            Visit(condition);
+            _state = State.Join(skipped, _state);
+        }
+    }
+
     // ---- Variables ----
 
     private void Read(VariableSymbol variable, TextSpan span)

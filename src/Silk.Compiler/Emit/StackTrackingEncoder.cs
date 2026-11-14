@@ -212,8 +212,8 @@ internal sealed class StackTrackingEncoder
         {
             ILOpCode.Br => (0, true),
             ILOpCode.Brfalse or ILOpCode.Brtrue => (1, false),
-            ILOpCode.Beq or ILOpCode.Blt or ILOpCode.Blt_un or ILOpCode.Bgt or ILOpCode.Bgt_un
-                or ILOpCode.Bge or ILOpCode.Bge_un => (2, false),
+            ILOpCode.Beq or ILOpCode.Bne_un or ILOpCode.Blt or ILOpCode.Blt_un or ILOpCode.Ble or ILOpCode.Ble_un
+                or ILOpCode.Bgt or ILOpCode.Bgt_un or ILOpCode.Bge or ILOpCode.Bge_un => (2, false),
             _ => throw new InvalidOperationException($"The stack effect of '{code}' is not known."),
         };
 

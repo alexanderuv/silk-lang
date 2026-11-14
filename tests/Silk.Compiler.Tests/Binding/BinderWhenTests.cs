@@ -11,7 +11,7 @@ namespace Silk.Compiler.Tests.Binding;
 public class BinderWhenTests
 {
     [Fact]
-    public void WhenStatement_LowersToAnIfChain()
+    public void WhenStatement_BindsAWhenWithItsEntriesAndElse()
     {
         var body = BindMainBody("""
             let x = 3
@@ -21,10 +21,14 @@ public class BinderWhenTests
                 else -> Print("positive")
             }
             """);
-        var first = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(body[1]).Expression);
-        var second = Assert.IsType<BoundIfExpression>(first.Else);
-        Assert.IsType<BoundBlockExpression>(second.Else);
-        Assert.Equal(TypeSymbol.Unit, first.Type);
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(body[1]).Expression);
+        Assert.Null(when.Subject);
+        Assert.Null(when.SubjectVariable);
+        Assert.Equal(2, when.Entries.Count);
+        Assert.IsType<BoundBinaryExpression>(Assert.Single(when.Entries[0].Conditions));
+        Assert.IsType<BoundBlockExpression>(when.Else);
+        Assert.False(when.IsExhaustive);
+        Assert.Equal(TypeSymbol.Unit, when.Type);
     }
 
     [Fact]
@@ -41,7 +45,7 @@ public class BinderWhenTests
     }
 
     [Fact]
-    public void SeveralConditions_AreJoinedWithOr()
+    public void SeveralConditions_AreKeptInOrder()
     {
         var body = BindMainBody("""
             let x = 3
@@ -49,9 +53,11 @@ public class BinderWhenTests
                 x == 1, x == 3 -> Print("odd")
             }
             """);
-        var ifExpression = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(body[1]).Expression);
-        var condition = Assert.IsType<BoundBinaryExpression>(ifExpression.Condition);
-        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, condition.Operator.Kind);
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(body[1]).Expression);
+        var conditions = Assert.Single(when.Entries).Conditions;
+        Assert.Equal(2, conditions.Count);
+        Assert.All(conditions, c => Assert.Equal(BoundBinaryOperatorKind.Equal, Assert.IsType<BoundBinaryExpression>(c).Operator.Kind));
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(((BoundBinaryExpression)conditions[1]).Right).Value);
     }
 
     [Fact]

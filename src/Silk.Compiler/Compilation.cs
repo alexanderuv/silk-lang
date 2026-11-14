@@ -1,6 +1,7 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
@@ -89,8 +90,11 @@ public sealed class Compilation
         if (diagnostics.HasErrors)
             return diagnostics;
 
-        // Phase 3: Emission
-        diagnostics.AddRange(_emit(boundProgram, outputPath));
+        // Phase 3: Lowering
+        var loweredProgram = Lowerer.Lower(boundProgram);
+
+        // Phase 4: Emission
+        diagnostics.AddRange(_emit(loweredProgram, outputPath));
 
         return diagnostics;
     }

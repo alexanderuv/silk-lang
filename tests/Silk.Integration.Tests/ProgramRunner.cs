@@ -2,6 +2,8 @@ using System.Diagnostics;
 using Silk.Compiler;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Emit;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 
 namespace Silk.Integration.Tests;
@@ -125,17 +127,26 @@ internal static class ProgramRunner
         }
     }
 
+    /// <summary>
+    /// Compiles <paramref name="source"/> as <see cref="Compilation"/> does by default,
+    /// asserting there are no errors and that the program reaching the emitter holds
+    /// only the basic nodes lowering leaves.
+    /// </summary>
     private static void CompileTo(string source, string moduleName, string outputPath)
     {
-        var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(outputPath);
+        var diagnostics = new Compilation(SourceText.From(source), (program, path) =>
+        {
+            LoweredTree.AssertLowered(program);
+            return new Emitter(program, moduleName, CompilationOptions.Default.TargetFramework).Emit(path);
+        }).Compile(outputPath);
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
     }
 
     /// <summary>
     /// Runs every phase of <see cref="Compilation"/> before emission on <paramref name="source"/>,
-    /// asserting there are no errors, and returns the bound program that would be emitted.
+    /// asserting there are no errors, and returns the lowered program that would be emitted.
     /// </summary>
-    public static BoundProgram Bind(string source)
+    public static BoundProgram Lower(string source)
     {
         BoundProgram? bound = null;
         var diagnostics = new Compilation(SourceText.From(source), (program, _) =>

@@ -24,6 +24,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Silk.Compiler.Tests\Helpers\LoweredTree.cs" Link="Helpers\LoweredTree.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="fixtures\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

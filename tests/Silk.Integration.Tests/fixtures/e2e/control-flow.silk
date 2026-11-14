@@ -1,0 +1,29 @@
+// when, for over ranges, range tests and string templates. Trace prints each
+// operand as it is evaluated, so the output shows the evaluation order.
+func Trace(label: String, value: Int): Int {
+    Print("eval $label")
+    return value
+}
+
+func Describe(n: Int): String = when Trace("subject", n) {
+    in Trace("lo", 1)...Trace("hi", 2) -> "small $n"
+    !in 0..<10 -> "large"
+    else -> "medium"
+}
+
+func Parity(n: Int): String {
+    when n % 2 == 0 {
+        true -> return "even"
+        false -> return "odd"
+    }
+}
+
+func Main() {
+    for i in Trace("start", 2)...Trace("end", 3) {
+        Print(Describe(i))
+    }
+    for i in 0..<0 {
+        Print("never")
+    }
+    Print("${Parity(7)}, ${Parity(8)}, ${Describe(40)}")
+}

@@ -1,0 +1,212 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+
+namespace Silk.Compiler.Lowering;
+
+/// <summary>
+/// Rewrites a bound program into the basic nodes the emitter handles. It runs after
+/// binding and flow analysis, which see the tree as the source wrote it, and before
+/// emitting.
+/// </summary>
+/// <remarks>
+/// It rewrites:
+/// <list type="bullet">
+/// <item><c>when</c> into a chain of <c>if</c>s, after storing the subject in its local;</item>
+/// <item><c>for</c> over a range into a counting <c>do-while</c> that never overflows;</item>
+/// <item>a range test into comparisons of its operands, each evaluated once;</item>
+/// <item>a string template into <c>String + value</c> concatenations;</item>
+/// <item>the end of each function body into an explicit <c>return</c>, or, for a
+/// function that returns a value, an unreachable end.</item>
+/// </list>
+/// Every rewrite evaluates the operands it keeps exactly once, in source order.
+/// </remarks>
+internal sealed class Lowerer : BoundTreeRewriter
+{
+    private Lowerer()
+    {
+    }
+
+    /// <summary>
+    /// Returns <paramref name="program"/> with every function body lowered. The program
+    /// must have bound without errors.
+    /// </summary>
+    public static BoundProgram Lower(BoundProgram program)
+    {
+        var lowerer = new Lowerer();
+        var functions = new List<BoundFunction>(program.Functions.Count);
+        BoundFunction? main = null;
+        foreach (var function in program.Functions)
+        {
+            var lowered = new BoundFunction(function.Symbol, function.Parameters, lowerer.LowerBody(function));
+            functions.Add(lowered);
+            if (function == program.MainFunction)
+                main = lowered;
+        }
+
+        return new BoundProgram(functions, main, program.Diagnostics, program.GlobalScope);
+    }
+
+    /// <summary>
+    /// Lowers a function body and ends it explicitly unless it already ends in a
+    /// <c>return</c>: a <c>Unit</c> function may fall off its end, so it returns there;
+    /// flow analysis proved that no other function can, so its end is unreachable.
+    /// </summary>
+    private BoundBlockStatement LowerBody(BoundFunction function)
+    {
+        var body = RewriteBlock(function.Body);
+        if (body.Statements is [.., BoundExpressionStatement { Expression: BoundReturnExpression }])
+            return body;
+
+        var syntax = body.Syntax ?? function.Symbol.Declaration
+            ?? throw new InvalidOperationException($"Function '{function.Symbol.Name}' has no syntax.");
+        BoundStatement end = function.Symbol.ReturnType == TypeSymbol.Unit
+            ? new BoundExpressionStatement(syntax, new BoundReturnExpression(syntax, value: null))
+            : new BoundUnreachableStatement(syntax);
+        return new BoundBlockStatement(body.Syntax, [.. body.Statements, end]);
+    }
+
+    /// <summary>
+    /// Lowers <c>when</c> to <c>{ let subject = s; if c1 || c2 { a } else if c3 { b } else { e } }</c>.
+    /// The last entry of an exhaustive <c>when</c> becomes the final <c>else</c>.
+    /// </summary>
+    protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
+    {
+        var subject = RewriteOptional(node.Subject);
+        var entries = RewriteList(node.Entries);
+        var @else = RewriteOptional(node.Else);
+
+        var tested = node.IsExhaustive ? entries.Count - 1 : entries.Count;
+        var chain = node.IsExhaustive ? entries[^1].Body : @else;
+        for (var i = tested - 1; i >= 0; i--)
+        {
+            var entry = entries[i];
+            var condition = entry.Conditions.Aggregate((left, right) => Binary(entry.Syntax, BinaryOperatorKind.Or, left, right));
+            chain = new BoundIfExpression(entry.Syntax, condition, entry.Body, chain, node.Type);
+        }
+
+        chain ??= new BoundBlockExpression(node.Syntax, [], value: null);
+        if (subject is null)
+            return chain;
+
+        var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, node.SubjectVariable!, subject);
+        return new BoundBlockExpression(node.Syntax, [declaration], chain);
+    }
+
+    /// <summary>
+    /// Lowers <c>for i in lower...upper { body }</c> (or <c>..&lt;</c>) to a loop that tests
+    /// the end before stepping, so the variable never passes it:
+    /// <code>
+    /// {
+    ///     i = lower; end = upper
+    ///     if i &lt;= end {                     (i &lt; end for ..&lt;)
+    ///         do { body } while i != end &amp;&amp; { ++i; true }      (..&lt;: { ++i; i &lt; end })
+    ///     }
+    /// }
+    /// </code>
+    /// The <c>do-while</c> is the <c>for</c>'s jump target, so <c>continue</c> goes to the step.
+    /// </summary>
+    protected internal override BoundNode VisitForRangeStatement(BoundForRangeStatement node)
+    {
+        var lower = RewriteExpression(node.Lower);
+        var upper = RewriteExpression(node.Upper);
+        var body = RewriteBlock(node.Body);
+
+        var syntax = node.Syntax;
+        var variable = node.Variable;
+        var end = new VariableSymbol("<end>", variable.Type);
+
+        var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
+            ?? throw new InvalidOperationException($"No increment for '{variable.Type.Name}'.");
+        BoundStatement step = new BoundExpressionStatement(syntax, new BoundIncrementExpression(syntax, variable, increment));
+        BoundExpression next = node.IsInclusive
+            ? Binary(syntax, BinaryOperatorKind.And,
+                Compare(syntax, BinaryOperatorKind.NotEquals, variable, end),
+                new BoundBlockExpression(syntax, [step], new BoundLiteralExpression(syntax, true, TypeSymbol.Bool)))
+            : new BoundBlockExpression(syntax, [step], Compare(syntax, BinaryOperatorKind.LessThan, variable, end));
+        var loop = new BoundDoWhileStatement(syntax, node.Target, body, next);
+
+        var isNotEmpty = Compare(syntax, node.IsInclusive ? BinaryOperatorKind.LessThanOrEqual : BinaryOperatorKind.LessThan, variable, end);
+        var run = new BoundIfExpression(syntax, isNotEmpty, new BoundBlockExpression(syntax, [loop], value: null), @else: null, TypeSymbol.Unit);
+
+        return new BoundBlockStatement(syntax,
+        [
+            new BoundVariableDeclaration(syntax, variable, lower),
+            new BoundVariableDeclaration(syntax, end, upper),
+            new BoundExpressionStatement(syntax, run),
+        ]);
+    }
+
+    /// <summary>
+    /// Lowers <c>value in lower...upper</c> to
+    /// <c>{ v = value; lo = lower; hi = upper; v &gt;= lo &amp;&amp; v &lt;= hi }</c>
+    /// (<c>v &lt; hi</c> for <c>..&lt;</c>), and <c>!in</c> to <c>v &lt; lo || v &gt; hi</c>
+    /// (<c>v &gt;= hi</c> for <c>..&lt;</c>).
+    /// </summary>
+    protected internal override BoundNode VisitRangeTestExpression(BoundRangeTestExpression node)
+    {
+        var syntax = node.Syntax;
+        var declarations = new List<BoundStatement>(3);
+        VariableSymbol Store(string name, BoundExpression operand)
+        {
+            var variable = new VariableSymbol(name, operand.Type);
+            declarations.Add(new BoundVariableDeclaration(syntax, variable, RewriteExpression(operand)));
+            return variable;
+        }
+
+        var value = Store("<value>", node.Value);
+        var lower = Store("<lower>", node.Lower);
+        var upper = Store("<upper>", node.Upper);
+
+        BoundExpression test = node.IsNegated
+            ? Binary(syntax, BinaryOperatorKind.Or,
+                Compare(syntax, BinaryOperatorKind.LessThan, value, lower),
+                Compare(syntax, node.IsInclusive ? BinaryOperatorKind.GreaterThan : BinaryOperatorKind.GreaterThanOrEqual, value, upper))
+            : Binary(syntax, BinaryOperatorKind.And,
+                Compare(syntax, BinaryOperatorKind.GreaterThanOrEqual, value, lower),
+                Compare(syntax, node.IsInclusive ? BinaryOperatorKind.LessThanOrEqual : BinaryOperatorKind.LessThan, value, upper));
+        return new BoundBlockExpression(syntax, declarations, test);
+    }
+
+    /// <summary>
+    /// Lowers a template to the concatenation of its parts, left to right:
+    /// <c>"a$x"</c> becomes <c>"a" + x</c>, and a first part that is not a <c>String</c>
+    /// is appended to <c>""</c>.
+    /// </summary>
+    protected internal override BoundNode VisitStringTemplateExpression(BoundStringTemplateExpression node)
+    {
+        var parts = RewriteList(node.Parts);
+        var empty = new BoundLiteralExpression(node.Syntax, "", TypeSymbol.String);
+        if (parts.Count == 0)
+            return empty;
+
+        BoundExpression text = parts[0].Type == TypeSymbol.String ? parts[0] : Binary(node.Syntax, BinaryOperatorKind.Add, empty, parts[0]);
+        foreach (var part in parts.Skip(1))
+            text = Binary(node.Syntax, BinaryOperatorKind.Add, text, part);
+        return text;
+    }
+
+    /// <summary>
+    /// Compares two locals, each read by a node of its own, so the lowered tree shares no node.
+    /// </summary>
+    private static BoundBinaryExpression Compare(SyntaxNode syntax, BinaryOperatorKind kind, VariableSymbol left, VariableSymbol right)
+        => Binary(syntax, kind, new BoundVariableExpression(syntax, left), new BoundVariableExpression(syntax, right));
+
+    /// <summary>
+    /// Builds a binary operator from the operator table. Narrow integers are compared
+    /// as <c>Int</c>, as the binder compares them.
+    /// </summary>
+    private static BoundBinaryExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+    {
+        if (left.Type.IsNarrowInteger && right.Type == left.Type)
+        {
+            left = new BoundConversionExpression(left, TypeSymbol.Int);
+            right = new BoundConversionExpression(right, TypeSymbol.Int);
+        }
+
+        var op = OperatorTable.LookupBinary(kind, left.Type, right.Type)
+            ?? throw new InvalidOperationException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");
+        return new BoundBinaryExpression(syntax, left, op, right);
+    }
+}

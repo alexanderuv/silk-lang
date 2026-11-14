@@ -311,6 +311,41 @@ public class WhenTests
     }
 
     [Fact]
+    public void RangeTest_EvaluatesBothBoundsOnceInOrder_EvenWhenTheFirstComparisonDecides()
+    {
+        AssertRuns("""
+            func Bound(label: String, value: Int): Int {
+                Print(label)
+                return value
+            }
+            func Main() {
+                Print(when 0 { in Bound("lo", 1)...Bound("hi", 9) -> "in"; else -> "out" })
+                Print(when 5 { in Bound("lo", 1)..<Bound("hi", 9) -> "in"; else -> "out" })
+                Print(when 0 { !in Bound("lo", 1)...Bound("hi", 9) -> "out"; else -> "in" })
+                Print(when 9 { !in Bound("lo", 1)..<Bound("hi", 9) -> "out"; else -> "in" })
+            }
+            """, "lo\nhi\nout\nlo\nhi\nin\nlo\nhi\nout\nlo\nhi\nout\n");
+    }
+
+    [Fact]
+    public void Conditions_AreTestedInOrderUpToTheFirstMatch()
+    {
+        AssertRuns("""
+            func Test(label: String, result: Bool): Bool {
+                Print(label)
+                return result
+            }
+            func Main() {
+                when {
+                    Test("a", false), Test("b", false) -> Print("first")
+                    Test("c", false), Test("d", true), Test("e", true) -> Print("second")
+                    Test("f", true) -> Print("third")
+                }
+            }
+            """, "a\nb\nc\nd\nsecond\n");
+    }
+
+    [Fact]
     public void BodiesMayBeComparisonsAndAssignments()
     {
         AssertRuns("""

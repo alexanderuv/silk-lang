@@ -41,6 +41,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a <c>for</c> loop over a range.</summary>
     protected internal abstract TResult VisitForRangeStatement(BoundForRangeStatement node);
 
+    /// <summary>Visits the unreachable end the lowerer gives a function that returns a value.</summary>
+    protected internal abstract TResult VisitUnreachableStatement(BoundUnreachableStatement node);
+
     // ---- Expressions ----
 
     /// <summary>Visits a literal.</summary>
@@ -75,6 +78,12 @@ internal abstract class BoundTreeVisitor<TResult>
 
     /// <summary>Visits a block used as a branch.</summary>
     protected internal abstract TResult VisitBlockExpression(BoundBlockExpression node);
+
+    /// <summary>Visits a <c>when</c>.</summary>
+    protected internal abstract TResult VisitWhenExpression(BoundWhenExpression node);
+
+    /// <summary>Visits an entry of a <c>when</c>.</summary>
+    protected internal abstract TResult VisitWhenEntry(BoundWhenEntry node);
 
     /// <summary>Visits a range test.</summary>
     protected internal abstract TResult VisitRangeTestExpression(BoundRangeTestExpression node);
