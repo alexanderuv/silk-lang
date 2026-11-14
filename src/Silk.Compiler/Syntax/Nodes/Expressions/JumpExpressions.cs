@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// Represents a return expression (<c>return</c>, <c>return value</c>,
 /// <c>return@label</c> or <c>return@label value</c>).
 /// </summary>
-public sealed class ReturnExpression : Expression
+internal sealed class ReturnExpression : Expression
 {
     public ReturnExpression(Token returnKeyword, Token? atToken, Token? label, Expression? value)
     {
@@ -52,7 +52,7 @@ public sealed class ReturnExpression : Expression
 /// <summary>
 /// Represents a break expression.
 /// </summary>
-public sealed class BreakExpression : Expression
+internal sealed class BreakExpression : Expression
 {
     public BreakExpression(Token breakKeyword, Token? atToken, Token? label)
     {
@@ -83,7 +83,7 @@ public sealed class BreakExpression : Expression
 /// <summary>
 /// Represents a continue expression.
 /// </summary>
-public sealed class ContinueExpression : Expression
+internal sealed class ContinueExpression : Expression
 {
     public ContinueExpression(Token continueKeyword, Token? atToken, Token? label)
     {
@@ -114,7 +114,7 @@ public sealed class ContinueExpression : Expression
 /// <summary>
 /// Represents a throw expression.
 /// </summary>
-public sealed class ThrowExpression : Expression
+internal sealed class ThrowExpression : Expression
 {
     public ThrowExpression(Token throwKeyword, Expression expression)
     {

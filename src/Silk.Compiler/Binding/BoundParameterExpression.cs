@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// using the parameter's ordinal (all Silk functions are static, so there is
 /// no implicit <c>this</c> argument).
 /// </summary>
-public sealed class BoundParameterExpression : BoundExpression
+internal sealed class BoundParameterExpression : BoundExpression
 {
     public BoundParameterExpression(SyntaxNode syntax, ParameterSymbol parameter)
     {

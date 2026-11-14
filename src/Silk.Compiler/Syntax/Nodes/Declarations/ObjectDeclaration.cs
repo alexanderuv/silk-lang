@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an object declaration (singleton).
 /// </summary>
-public sealed class ObjectDeclaration : Declaration
+internal sealed class ObjectDeclaration : Declaration
 {
     public ObjectDeclaration(
         ImmutableArray<Modifier> modifiers,

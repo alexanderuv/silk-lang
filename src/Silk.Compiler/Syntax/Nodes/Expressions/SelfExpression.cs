@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents the 'self' keyword expression.
 /// </summary>
-public sealed class SelfExpression : Expression
+internal sealed class SelfExpression : Expression
 {
     public SelfExpression(Token selfKeyword)
     {

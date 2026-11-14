@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a unary operation (e.g., -x, !y, x++).
 /// </summary>
-public sealed class UnaryExpression : Expression
+internal sealed class UnaryExpression : Expression
 {
     public UnaryExpression(UnaryOperatorKind kind, Expression operand, ImmutableArray<Token> operatorTokens, bool isPostfix)
     {

@@ -26,7 +26,7 @@ public class BinderAssignmentTests
     [InlineData("*=", BoundBinaryOperatorKind.Multiplication)]
     [InlineData("/=", BoundBinaryOperatorKind.Division)]
     [InlineData("%=", BoundBinaryOperatorKind.Remainder)]
-    public void CompoundAssignment_BindsAsVariableOpValue(string op, BoundBinaryOperatorKind expected)
+    public void CompoundAssignment_BindsAsVariableOpValue(string op, Enum expected)
     {
         var statements = BindMainBody($"var x = 1\nx {op} 2");
 
@@ -41,7 +41,7 @@ public class BinderAssignmentTests
     [InlineData("i++", BoundUnaryOperatorKind.Increment, false)]
     [InlineData("--i", BoundUnaryOperatorKind.Decrement, true)]
     [InlineData("i--", BoundUnaryOperatorKind.Decrement, false)]
-    public void IncrementAndDecrement_BindToIncrementExpression(string expression, BoundUnaryOperatorKind kind, bool isPrefix)
+    public void IncrementAndDecrement_BindToIncrementExpression(string expression, Enum kind, bool isPrefix)
     {
         var increment = Assert.IsType<BoundIncrementExpression>(BindLastInitializer($"var i = 0\nlet a = {expression}"));
 

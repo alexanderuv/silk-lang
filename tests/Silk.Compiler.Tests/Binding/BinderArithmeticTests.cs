@@ -17,7 +17,7 @@ public class BinderArithmeticTests
     [InlineData("*", BoundBinaryOperatorKind.Multiplication)]
     [InlineData("/", BoundBinaryOperatorKind.Division)]
     [InlineData("%", BoundBinaryOperatorKind.Remainder)]
-    public void IntArithmetic_ResolvesToIntOperator(string op, BoundBinaryOperatorKind expected)
+    public void IntArithmetic_ResolvesToIntOperator(string op, Enum expected)
     {
         var binary = Assert.IsType<BoundBinaryExpression>(BindLastInitializer($"let x = 7 {op} 2"));
 
@@ -49,7 +49,7 @@ public class BinderArithmeticTests
     [Theory]
     [InlineData("-", BoundUnaryOperatorKind.Negation)]
     [InlineData("+", BoundUnaryOperatorKind.Identity)]
-    public void UnaryOperators_OnInt_ResolveToIntOperator(string op, BoundUnaryOperatorKind expected)
+    public void UnaryOperators_OnInt_ResolveToIntOperator(string op, Enum expected)
     {
         var unary = Assert.IsType<BoundUnaryExpression>(BindLastInitializer($"let y = 4\nlet x = {op}y"));
 

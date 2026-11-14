@@ -3,7 +3,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Kinds of binary operators.
 /// </summary>
-public enum BinaryOperatorKind
+internal enum BinaryOperatorKind
 {
     // Arithmetic
     Add,          // +

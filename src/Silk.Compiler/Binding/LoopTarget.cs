@@ -4,7 +4,7 @@ namespace Silk.Compiler.Binding;
 /// Identifies a loop as the target of <c>break</c> and <c>continue</c>. The emitter
 /// maps it to the loop's exit and continue points.
 /// </summary>
-public sealed class LoopTarget
+internal sealed class LoopTarget
 {
     public LoopTarget(string? name)
     {

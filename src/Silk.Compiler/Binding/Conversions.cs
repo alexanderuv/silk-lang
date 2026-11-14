@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 /// <em>explicit over implicit</em>, a value converts implicitly only when the
 /// conversion is exact.
 /// </summary>
-public static class Conversions
+internal static class Conversions
 {
     /// <summary>
     /// Gets whether a value of type <paramref name="from"/> converts implicitly to

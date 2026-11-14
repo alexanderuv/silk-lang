@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound function with its body.
 /// </summary>
-public sealed class BoundFunction
+internal sealed class BoundFunction
 {
     public BoundFunction(FunctionSymbol symbol, IReadOnlyList<ParameterSymbol> parameters, BoundBlockStatement body)
     {

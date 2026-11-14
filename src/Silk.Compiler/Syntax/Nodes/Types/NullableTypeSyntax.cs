@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a nullable type (e.g., Int?, String?).
 /// </summary>
-public sealed class NullableTypeSyntax : TypeSyntax
+internal sealed class NullableTypeSyntax : TypeSyntax
 {
     public NullableTypeSyntax(TypeSyntax elementType, Token questionToken)
     {

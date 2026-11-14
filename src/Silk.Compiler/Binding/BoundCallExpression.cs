@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound function call expression.
 /// </summary>
-public sealed class BoundCallExpression : BoundExpression
+internal sealed class BoundCallExpression : BoundExpression
 {
     public BoundCallExpression(SyntaxNode syntax, FunctionSymbol function, IReadOnlyList<BoundExpression> arguments)
     {

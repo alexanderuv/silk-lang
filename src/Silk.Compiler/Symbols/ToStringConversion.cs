@@ -5,7 +5,7 @@ namespace Silk.Compiler.Symbols;
 /// to a <c>String</c> (Print, string templates, <c>String + value</c>) uses this,
 /// so they always agree.
 /// </summary>
-public enum ToStringConversion
+internal enum ToStringConversion
 {
     /// <summary>The type has no value to convert (<c>Unit</c>, error type).</summary>
     None,

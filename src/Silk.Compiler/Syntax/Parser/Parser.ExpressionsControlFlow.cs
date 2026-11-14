@@ -7,7 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Types;
 
 namespace Silk.Compiler.Syntax;
 
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     private IfExpression ParseIfExpression()
     {

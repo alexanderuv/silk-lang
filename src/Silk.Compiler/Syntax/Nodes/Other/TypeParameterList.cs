@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a list of type parameters (e.g., &lt;T, U&gt;).
 /// </summary>
-public sealed class TypeParameterList : SyntaxNode
+internal sealed class TypeParameterList : SyntaxNode
 {
     public TypeParameterList(Token lessThan, SeparatedList<TypeParameter> parameters, Token greaterThan)
     {

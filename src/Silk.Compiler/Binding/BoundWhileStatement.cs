@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// A <c>while</c> loop: the condition is tested before each iteration.
 /// </summary>
-public sealed class BoundWhileStatement : BoundStatement
+internal sealed class BoundWhileStatement : BoundStatement
 {
     public BoundWhileStatement(SyntaxNode syntax, LoopTarget target, BoundExpression condition, BoundBlockStatement body)
     {

@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an identifier reference.
 /// </summary>
-public sealed class IdentifierExpression : Expression
+internal sealed class IdentifierExpression : Expression
 {
     public IdentifierExpression(Token identifier)
     {

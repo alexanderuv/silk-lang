@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents a struct declaration.
 /// </summary>
-public sealed class StructDeclaration : Declaration
+internal sealed class StructDeclaration : Declaration
 {
     public StructDeclaration(
         ImmutableArray<Modifier> modifiers,

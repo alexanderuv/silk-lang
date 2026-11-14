@@ -8,14 +8,14 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Base class for function body types.
 /// </summary>
-public abstract class FunctionBody : SyntaxNode
+internal abstract class FunctionBody : SyntaxNode
 {
 }
 
 /// <summary>
 /// Represents a function body that is a block of statements.
 /// </summary>
-public sealed class BlockFunctionBody : FunctionBody
+internal sealed class BlockFunctionBody : FunctionBody
 {
     public BlockFunctionBody(Block block)
     {
@@ -34,7 +34,7 @@ public sealed class BlockFunctionBody : FunctionBody
 /// <summary>
 /// Represents a function body that is a single expression (= expr).
 /// </summary>
-public sealed class ExpressionFunctionBody : FunctionBody
+internal sealed class ExpressionFunctionBody : FunctionBody
 {
     public ExpressionFunctionBody(Token equalsToken, Expression expression)
     {

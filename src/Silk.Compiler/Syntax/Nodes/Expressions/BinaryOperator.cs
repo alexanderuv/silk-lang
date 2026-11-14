@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a binary operator with its tokens.
 /// </summary>
-public sealed class BinaryOperator : SyntaxNode
+internal sealed class BinaryOperator : SyntaxNode
 {
     public BinaryOperator(BinaryOperatorKind kind, TextSpan span, ImmutableArray<Token> tokens)
     {

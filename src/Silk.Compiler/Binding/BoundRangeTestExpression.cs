@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// as a <c>when</c> condition. The value and both bounds are evaluated once, in that
 /// order, and all have the same integer type.
 /// </summary>
-public sealed class BoundRangeTestExpression : BoundExpression
+internal sealed class BoundRangeTestExpression : BoundExpression
 {
     public BoundRangeTestExpression(
         SyntaxNode syntax,

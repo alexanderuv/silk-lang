@@ -3,7 +3,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Contains definitions for all built-in functions.
 /// </summary>
-public static class BuiltInFunctions
+internal static class BuiltInFunctions
 {
     /// <summary>
     /// The Print function: writes the text form of a value of any type to the

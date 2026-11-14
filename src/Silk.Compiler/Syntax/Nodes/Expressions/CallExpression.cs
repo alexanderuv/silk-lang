@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a function or method call expression.
 /// </summary>
-public sealed class CallExpression : Expression
+internal sealed class CallExpression : Expression
 {
     public CallExpression(
         Expression callee,
@@ -56,7 +56,7 @@ public sealed class CallExpression : Expression
 /// <summary>
 /// Represents an argument in a call expression.
 /// </summary>
-public sealed class Argument : SyntaxNode
+internal sealed class Argument : SyntaxNode
 {
     public Argument(Token? label, Token? colon, Expression expression)
     {

@@ -7,7 +7,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
-public sealed partial class Parser
+internal sealed partial class Parser
 {
     /// <summary>
     /// Parses an expression using the Pratt parsing algorithm.

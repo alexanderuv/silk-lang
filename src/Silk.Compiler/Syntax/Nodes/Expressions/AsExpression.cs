@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a type cast expression (e.g., x as Int, x as? String).
 /// </summary>
-public sealed class AsExpression : Expression
+internal sealed class AsExpression : Expression
 {
     public AsExpression(Expression expression, Token asKeyword, Token? questionToken, TypeSyntax type)
     {

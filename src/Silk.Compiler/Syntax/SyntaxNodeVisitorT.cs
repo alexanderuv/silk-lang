@@ -10,7 +10,7 @@ namespace Silk.Compiler.Syntax;
 /// Base class for visitors that traverse the AST and return a value.
 /// </summary>
 /// <typeparam name="T">The type of value returned by the visitor.</typeparam>
-public abstract class SyntaxNodeVisitor<T>
+internal abstract class SyntaxNodeVisitor<T>
 {
     /// <summary>
     /// Default visit method called when a specific visit method is not overridden.

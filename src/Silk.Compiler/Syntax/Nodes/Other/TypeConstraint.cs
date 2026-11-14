@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// Represents a type constraints clause (e.g., where T: Comparable, U: Hashable).
 /// Grammar: typeConstraints = "where" typeConstraint { "," typeConstraint } ;
 /// </summary>
-public sealed class TypeConstraintClause : SyntaxNode
+internal sealed class TypeConstraintClause : SyntaxNode
 {
     public TypeConstraintClause(Token whereKeyword, SeparatedList<TypeConstraint> constraints)
     {
@@ -43,7 +43,7 @@ public sealed class TypeConstraintClause : SyntaxNode
 /// Grammar: typeConstraint = IDENTIFIER ":" typeBound ;
 ///          typeBound = type { "&amp;" type } ;
 /// </summary>
-public sealed class TypeConstraint : SyntaxNode
+internal sealed class TypeConstraint : SyntaxNode
 {
     public TypeConstraint(Token typeParameter, Token colon, ImmutableArray<TypeSyntax> typeBounds, ImmutableArray<Token> ampersands, Token? classKeyword, Token? structKeyword)
     {

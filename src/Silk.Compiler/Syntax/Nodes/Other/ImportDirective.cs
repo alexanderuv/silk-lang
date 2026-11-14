@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents an import directive (e.g., import Foo.Bar).
 /// </summary>
-public sealed class ImportDirective : SyntaxNode
+internal sealed class ImportDirective : SyntaxNode
 {
     public ImportDirective(Token importKeyword, QualifiedName name, Token? asKeyword, Token? alias)
     {

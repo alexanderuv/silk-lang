@@ -13,7 +13,7 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// Emits IL code from a bound program to produce a .NET assembly.
 /// </summary>
-public sealed class Emitter : BoundTreeVisitor<object?>
+internal sealed class Emitter : BoundTreeVisitor<object?>
 {
     /// <summary>
     /// The largest number of strings <c>String.Concat</c> takes as separate arguments.

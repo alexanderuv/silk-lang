@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents member access (e.g., a.b, a?.b).
 /// </summary>
-public sealed class MemberAccessExpression : Expression
+internal sealed class MemberAccessExpression : Expression
 {
     public MemberAccessExpression(Expression target, Token dotToken, Token? questionToken, Token memberName)
     {

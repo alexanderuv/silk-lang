@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a try expression with catch and finally clauses.
 /// </summary>
-public sealed class TryExpression : Expression
+internal sealed class TryExpression : Expression
 {
     public TryExpression(Token tryKeyword, Block body, ImmutableArray<CatchClause> catchClauses, FinallyClause? finallyClause)
     {
@@ -53,7 +53,7 @@ public sealed class TryExpression : Expression
 /// <summary>
 /// Represents a catch clause in a try expression.
 /// </summary>
-public sealed class CatchClause : SyntaxNode
+internal sealed class CatchClause : SyntaxNode
 {
     public CatchClause(Token catchKeyword, Token? name, Token? colon, TypeSyntax? exceptionType, Block body)
     {
@@ -89,7 +89,7 @@ public sealed class CatchClause : SyntaxNode
 /// <summary>
 /// Represents a finally clause in a try expression.
 /// </summary>
-public sealed class FinallyClause : SyntaxNode
+internal sealed class FinallyClause : SyntaxNode
 {
     public FinallyClause(Token finallyKeyword, Block body)
     {

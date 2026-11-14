@@ -5,7 +5,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound block statement containing multiple statements.
 /// </summary>
-public sealed class BoundBlockStatement : BoundStatement
+internal sealed class BoundBlockStatement : BoundStatement
 {
     public BoundBlockStatement(SyntaxNode? syntax, IReadOnlyList<BoundStatement> statements)
     {

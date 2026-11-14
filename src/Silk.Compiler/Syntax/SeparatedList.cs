@@ -8,7 +8,7 @@ namespace Silk.Compiler.Syntax;
 /// Represents a list of nodes separated by tokens (e.g., comma-separated arguments).
 /// </summary>
 /// <typeparam name="T">The type of elements in the list.</typeparam>
-public readonly struct SeparatedList<T> : IEnumerable<T> where T : SyntaxNode
+internal readonly struct SeparatedList<T> : IEnumerable<T> where T : SyntaxNode
 {
     private readonly ImmutableArray<T> _items;
     private readonly ImmutableArray<Token> _separators;

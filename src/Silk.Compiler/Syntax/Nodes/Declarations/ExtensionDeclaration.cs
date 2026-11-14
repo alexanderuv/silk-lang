@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an extension declaration.
 /// </summary>
-public sealed class ExtensionDeclaration : Declaration
+internal sealed class ExtensionDeclaration : Declaration
 {
     public ExtensionDeclaration(
         ImmutableArray<Modifier> modifiers,

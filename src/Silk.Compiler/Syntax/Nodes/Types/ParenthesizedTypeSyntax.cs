@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a parenthesized type (for grouping).
 /// </summary>
-public sealed class ParenthesizedTypeSyntax : TypeSyntax
+internal sealed class ParenthesizedTypeSyntax : TypeSyntax
 {
     public ParenthesizedTypeSyntax(Token openParen, TypeSyntax innerType, Token closeParen)
     {

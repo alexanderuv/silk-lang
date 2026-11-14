@@ -3,7 +3,7 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Represents a function parameter in the symbol table.
 /// </summary>
-public sealed class ParameterSymbol : Symbol
+internal sealed class ParameterSymbol : Symbol
 {
     public ParameterSymbol(string name, TypeSymbol type, int ordinal = 0)
     {

@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a containment check expression (e.g., x in list, x !in range).
 /// </summary>
-public sealed class InExpression : Expression
+internal sealed class InExpression : Expression
 {
     public InExpression(Expression element, Token? bangToken, Token inKeyword, Expression container)
     {

@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an interpolated string expression.
 /// </summary>
-public sealed class InterpolatedStringExpression : Expression
+internal sealed class InterpolatedStringExpression : Expression
 {
     public InterpolatedStringExpression(Token stringStart, ImmutableArray<InterpolatedStringPart> parts, Token stringEnd)
     {
@@ -31,14 +31,14 @@ public sealed class InterpolatedStringExpression : Expression
 /// <summary>
 /// Base class for parts of an interpolated string.
 /// </summary>
-public abstract class InterpolatedStringPart : SyntaxNode
+internal abstract class InterpolatedStringPart : SyntaxNode
 {
 }
 
 /// <summary>
 /// Represents a text portion of an interpolated string.
 /// </summary>
-public sealed class InterpolatedStringText : InterpolatedStringPart
+internal sealed class InterpolatedStringText : InterpolatedStringPart
 {
     public InterpolatedStringText(Token textToken)
     {
@@ -58,7 +58,7 @@ public sealed class InterpolatedStringText : InterpolatedStringPart
 /// <summary>
 /// Represents an interpolation (expression) within an interpolated string.
 /// </summary>
-public sealed class InterpolatedStringInterpolation : InterpolatedStringPart
+internal sealed class InterpolatedStringInterpolation : InterpolatedStringPart
 {
     public InterpolatedStringInterpolation(Token? interpolationStart, Expression expression, Token? interpolationEnd)
     {

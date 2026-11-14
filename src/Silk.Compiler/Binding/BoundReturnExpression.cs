@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 /// <c>return</c> or <c>return value</c>. It never completes normally, so its type
 /// is <c>Nothing</c> (rule 5.13) and it may appear wherever a value is expected.
 /// </summary>
-public sealed class BoundReturnExpression : BoundExpression
+internal sealed class BoundReturnExpression : BoundExpression
 {
     public BoundReturnExpression(SyntaxNode syntax, BoundExpression? value)
     {

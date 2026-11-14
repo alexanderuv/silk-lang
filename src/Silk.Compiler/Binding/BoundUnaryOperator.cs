@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// What a resolved unary operator does, which decides how it is emitted.
 /// </summary>
-public enum BoundUnaryOperatorKind
+internal enum BoundUnaryOperatorKind
 {
     /// <summary>Unary <c>+</c>: the value itself.</summary>
     Identity,
@@ -28,7 +28,7 @@ public enum BoundUnaryOperatorKind
 /// A unary operator resolved for a specific operand type: one entry of the
 /// <see cref="OperatorTable"/>.
 /// </summary>
-public sealed class BoundUnaryOperator
+internal sealed class BoundUnaryOperator
 {
     internal BoundUnaryOperator(UnaryOperatorKind syntaxKind, BoundUnaryOperatorKind kind, TypeSymbol operandType, TypeSymbol resultType)
     {

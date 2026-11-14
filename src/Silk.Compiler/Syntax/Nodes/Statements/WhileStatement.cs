@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents a while loop statement (while condition { ... }).
 /// </summary>
-public sealed class WhileStatement : Expression
+internal sealed class WhileStatement : Expression
 {
     public WhileStatement(Token? label, Token? atToken, Token whileKeyword, Expression condition, Block body)
     {

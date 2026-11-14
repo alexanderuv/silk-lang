@@ -6,7 +6,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// <c>break</c> or <c>break@label</c>: leaves <see cref="Target"/>. Its type is <c>Nothing</c>.
 /// </summary>
-public sealed class BoundBreakExpression : BoundExpression
+internal sealed class BoundBreakExpression : BoundExpression
 {
     public BoundBreakExpression(SyntaxNode syntax, LoopTarget target)
     {
@@ -33,7 +33,7 @@ public sealed class BoundBreakExpression : BoundExpression
 /// <see cref="Target"/>, through its condition (or, for <c>for</c>, its step). Its
 /// type is <c>Nothing</c>.
 /// </summary>
-public sealed class BoundContinueExpression : BoundExpression
+internal sealed class BoundContinueExpression : BoundExpression
 {
     public BoundContinueExpression(SyntaxNode syntax, LoopTarget target)
     {

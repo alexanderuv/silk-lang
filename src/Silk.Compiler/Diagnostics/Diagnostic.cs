@@ -36,5 +36,8 @@ public sealed class Diagnostic
     /// </summary>
     public DiagnosticSeverity Severity => Descriptor.Severity;
 
+    /// <summary>
+    /// Formats the diagnostic as <c>ID: message</c>, for example <c>SILK0001: message</c>.
+    /// </summary>
     public override string ToString() => $"{Descriptor.Id}: {Message}";
 }

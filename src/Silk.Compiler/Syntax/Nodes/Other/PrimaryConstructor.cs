@@ -9,7 +9,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a primary constructor on a class or struct.
 /// </summary>
-public sealed class PrimaryConstructor : SyntaxNode
+internal sealed class PrimaryConstructor : SyntaxNode
 {
     public PrimaryConstructor(Token openParen, SeparatedList<PrimaryConstructorParameter> parameters, Token closeParen)
     {
@@ -33,7 +33,7 @@ public sealed class PrimaryConstructor : SyntaxNode
 /// <summary>
 /// Represents a parameter in a primary constructor.
 /// </summary>
-public sealed class PrimaryConstructorParameter : SyntaxNode
+internal sealed class PrimaryConstructorParameter : SyntaxNode
 {
     public PrimaryConstructorParameter(
         ImmutableArray<Modifier> modifiers,

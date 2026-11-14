@@ -6,7 +6,7 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a modifier on a declaration.
 /// </summary>
-public sealed class Modifier : SyntaxNode
+internal sealed class Modifier : SyntaxNode
 {
     public Modifier(Token token, ModifierKind kind)
     {
