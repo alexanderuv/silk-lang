@@ -177,6 +177,132 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
+    public async Task NamedArguments_SkipDefaultedParameters_AnywhereInTheList()
+    {
+        await AssertRunsAsync("""
+            func Format(value: Int, prefix: String = "<", suffix: String = ">", pad: Int = 0): String =
+                "$prefix$value/$pad$suffix"
+
+            func Main() {
+                Print(Format(42, pad: 4))
+                Print(Format(42, pad: 4, suffix: "px"))
+                Print(Format(42, suffix: "px", pad: 4))
+                Print(Format(pad: 4, value: 42))
+                Print(Format(42, prefix: "#", pad: 1))
+            }
+            """, """
+            <42/4>
+            <42/4px
+            <42/4px
+            <42/4>
+            #42/1>
+
+            """);
+    }
+
+    [Fact]
+    public async Task ReorderedArgumentsSkippingDefaults_RunInSourceOrder_ThenTheSkippedDefaults()
+    {
+        await AssertRunsAsync("""
+            func Tag(text: String): String {
+                Print("eval $text")
+                return text
+            }
+
+            func Show(a: String, b: String = Tag("default b"), c: String = Tag("default c"), d: String = Tag("default d")): String =
+                "$a $b $c $d"
+
+            func Main() {
+                Print(Show(d: Tag("d"), a: Tag("a")))
+                Print(Show(c: Tag("c"), a: Tag("a"), d: Tag("d")))
+                Print(Show(Tag("a"), c: Tag("c")))
+            }
+            """, """
+            eval d
+            eval a
+            eval default b
+            eval default c
+            a default b default c d
+            eval c
+            eval a
+            eval d
+            eval default b
+            a default b c d
+            eval a
+            eval c
+            eval default b
+            eval default d
+            a default b c default d
+
+            """);
+    }
+
+    [Fact]
+    public async Task ArgumentThatReturns_NextToASkippedParameter_StopsTheCall()
+    {
+        await AssertRunsAsync("""
+            func F(a: Int, b: String = "b", c: Int = 3, d: String = "d"): String = "$a $b $c $d"
+
+            func Before(): String {
+                return F(c: return "before", a: 1)
+            }
+
+            func After(): String {
+                return F(1, c: return "after")
+            }
+
+            func Between(): String {
+                return F(d: "x", a: return "between")
+            }
+
+            func Main() {
+                Print(Before())
+                Print(After())
+                Print(Between())
+                Print(F(c: 5, a: 1))
+            }
+            """, """
+            before
+            after
+            between
+            1 b 5 d
+
+            """);
+    }
+
+    [Fact]
+    public async Task SkippedParameterPastThe32nd_TakesItsDefault()
+    {
+        var parameters = string.Join(", ", Enumerable.Range(0, 34).Select(i => $"p{i}: Int = {i}"));
+        await AssertRunsAsync($$"""
+            func F({{parameters}}): String = "$p0 $p31 $p32 $p33"
+
+            func Main() {
+                Print(F(p32: 100, p0: 7))
+            }
+            """, """
+            7 31 100 33
+
+            """);
+    }
+
+    [Fact]
+    public void SkippingDefaults_WithoutAnArgumentForARequiredParameter_ProducesNoAssembly()
+    {
+        var (diagnostics, source) = CompileWithErrors("""
+            func Format(value: Int, prefix: String = "", pad: Int = 0): String = "$prefix$value"
+            func Main() {
+                Print(Format(pad: 4))
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.MissingArgument, diagnostic.Descriptor);
+        Assert.Equal("No argument for parameter 'value' of 'Format'", diagnostic.Message);
+        Assert.Equal((3, 24), source.GetLineAndColumn(diagnostic.Span.Start));
+    }
+
+    [Fact]
     public void DefaultOfTheWrongType_ProducesNoAssembly()
     {
         var (diagnostics, source) = CompileWithErrors("""

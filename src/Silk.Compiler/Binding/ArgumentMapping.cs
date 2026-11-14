@@ -55,24 +55,6 @@ internal sealed class ArgumentMapping
     public bool Succeeded => Errors.IsEmpty;
 
     /// <summary>
-    /// Gets whether each argument fills the parameter at its own position, so evaluating
-    /// the arguments in source order passes them in parameter order.
-    /// </summary>
-    public bool IsInParameterOrder
-    {
-        get
-        {
-            for (var i = 0; i < ParameterForArgument.Length; i++)
-            {
-                if (ParameterForArgument[i] != i)
-                    return false;
-            }
-
-            return true;
-        }
-    }
-
-    /// <summary>
     /// Matches arguments to <paramref name="parameters"/>.
     /// </summary>
     /// <param name="parameters">The parameters of the function being called.</param>

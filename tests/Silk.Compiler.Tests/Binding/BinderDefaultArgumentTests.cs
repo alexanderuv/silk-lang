@@ -191,30 +191,60 @@ public sealed class BinderDefaultArgumentTests
         Assert.Empty(program.Diagnostics);
     }
 
-    [Fact]
-    public void SkippingADefaultedParameterWithANamedArgument_IsNotYetSupported()
-    {
-        var d = AssertSingleError("""
-            func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
-            func Main() {
-                F(1, c: 5)
-            }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "c: 5");
+    private const string Three = """
+        func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
 
-        Assert.Equal("Skipping a defaulted parameter with a named argument is not yet supported by the compiler", d.Message);
+        """;
+
+    private static BoundCallExpression CallInMain(BoundProgram program)
+    {
+        Assert.Empty(program.Diagnostics);
+        var main = Assert.IsType<BoundFunction>(program.MainFunction);
+        return Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]).Expression);
     }
 
     [Fact]
-    public void ReorderedNamedArguments_ThatSkipADefaultedParameter_AreNotYetSupported()
+    public void NamedArgumentSkippingADefaultedParameter_FillsTheParameterItNames()
+    {
+        var (program, _) = Bind(Three + """
+            func Main() {
+                F(1, c: 5)
+            }
+            """);
+
+        var call = CallInMain(program);
+        Assert.Equal([0, 2], call.ParameterForArgument);
+        Assert.True(call.IsInParameterOrder);
+        Assert.True(call.UsesDefaults);
+    }
+
+    [Fact]
+    public void ReorderedNamedArguments_ThatSkipADefaultedParameter_KeepTheirSourceOrder()
+    {
+        var (program, _) = Bind(Three + """
+            func Main() {
+                F(c: 5, a: 1)
+            }
+            """);
+
+        var call = CallInMain(program);
+        Assert.Equal([5, 1], call.Arguments.Select(argument => Assert.IsType<BoundLiteralExpression>(argument).Value));
+        Assert.Equal([2, 0], call.ParameterForArgument);
+        Assert.False(call.IsInParameterOrder);
+        Assert.True(call.UsesDefaults);
+    }
+
+    [Fact]
+    public void SkippingADefaultedParameter_StillReportsAMissingArgumentForOneWithoutADefault()
     {
         var d = AssertSingleError("""
             func F(a: Int, b: Int = 2, c: Int = 3): Int = a + b + c
             func Main() {
-                F(c: 5, a: 1)
+                F(c: 5)
             }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, "c: 5");
+            """, DiagnosticDescriptors.Binder.MissingArgument, ")");
 
-        Assert.Equal("Skipping a defaulted parameter with a named argument is not yet supported by the compiler", d.Message);
+        Assert.Equal("No argument for parameter 'a' of 'F'", d.Message);
     }
 
     [Fact]

@@ -832,15 +832,14 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return new BoundErrorExpression(syntax);
 
-        return new BoundCallExpression(syntax, function, boundArguments,
-            mapping.IsInParameterOrder ? null : mapping.ParameterForArgument);
+        return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument);
     }
 
     /// <summary>
     /// Matches the arguments of <paramref name="syntax"/> to the parameters of
     /// <paramref name="function"/>, reporting each argument that does not fit. Returns
-    /// the mapping when every argument fits, the arguments fill the leading parameters,
-    /// and every parameter after them has a default; otherwise <see langword="null"/>.
+    /// the mapping when every argument fits and every parameter left without one has a
+    /// default; otherwise <see langword="null"/>.
     /// </summary>
     private ArgumentMapping? MapArguments(CallExpression syntax, FunctionSymbol function)
     {
@@ -887,19 +886,7 @@ internal sealed partial class Binder
             }
         }
 
-        if (!mapping.Succeeded)
-            return null;
-
-        // An argument that skips a defaulted parameter leaves it before a passed one,
-        // which the emitted call cannot express yet.
-        var skipping = mapping.ParameterForArgument.AsSpan().IndexOfAnyInRange(arguments.Count, int.MaxValue);
-        if (skipping >= 0)
-        {
-            ReportUnsupported(arguments[skipping].Span, "Skipping a defaulted parameter with a named argument");
-            return null;
-        }
-
-        return mapping;
+        return mapping.Succeeded ? mapping : null;
     }
 
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)

@@ -11,8 +11,12 @@ namespace Silk.Compiler.Binding;
 /// <param name="arguments">The bound arguments, in source order.</param>
 /// <param name="parameterForArgument">
 /// For each argument, the index of the parameter it fills, or <see langword="null"/>
-/// when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>.
+/// when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>. A map that does
+/// is stored as <see langword="null"/>.
 /// </param>
+/// <remarks>
+/// A parameter that no argument fills takes its default.
+/// </remarks>
 internal sealed class BoundCallExpression(
     SyntaxNode syntax,
     FunctionSymbol function,
@@ -31,23 +35,26 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets the bound arguments, in source order, which is the order they are evaluated
-    /// in. They fill the leading parameters, as <see cref="ParameterForArgument"/> maps
-    /// them; each remaining parameter takes its default.
+    /// in. They fill the parameters <see cref="ParameterForArgument"/> maps them to, or
+    /// the leading parameters when it is <see langword="null"/>; each remaining
+    /// parameter takes its default.
     /// </summary>
     public IReadOnlyList<BoundExpression> Arguments { get; } = arguments;
 
     /// <summary>
     /// Gets, for each argument, the index of the parameter it fills, or
-    /// <see langword="null"/> when the arguments are in parameter order.
+    /// <see langword="null"/> when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>.
     /// </summary>
-    public IReadOnlyList<int>? ParameterForArgument { get; } = parameterForArgument;
+    public IReadOnlyList<int>? ParameterForArgument { get; } =
+        FillsLeadingParameters(parameterForArgument) ? null : parameterForArgument;
 
     /// <summary>
-    /// Gets whether argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>, so
-    /// evaluating the arguments in source order passes them in parameter order. The
-    /// lowerer rewrites every call that is not into one that is.
+    /// Gets whether each argument fills a later parameter than the argument before it,
+    /// so evaluating the arguments in source order passes them in parameter order, with
+    /// the zero values of skipped parameters passed between them. The lowerer rewrites
+    /// every call that is not into one that is.
     /// </summary>
-    public bool IsInParameterOrder => ParameterForArgument is null;
+    public bool IsInParameterOrder { get; } = IsIncreasing(parameterForArgument);
 
     /// <summary>
     /// Gets whether the call leaves parameters to their defaults, and so goes through
@@ -57,4 +64,32 @@ internal sealed class BoundCallExpression(
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Function.ReturnType;
+
+    private static bool FillsLeadingParameters(IReadOnlyList<int>? parameterForArgument)
+    {
+        if (parameterForArgument is null)
+            return true;
+
+        for (var i = 0; i < parameterForArgument.Count; i++)
+        {
+            if (parameterForArgument[i] != i)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsIncreasing(IReadOnlyList<int>? parameterForArgument)
+    {
+        if (parameterForArgument is null)
+            return true;
+
+        for (var i = 1; i < parameterForArgument.Count; i++)
+        {
+            if (parameterForArgument[i] <= parameterForArgument[i - 1])
+                return false;
+        }
+
+        return true;
+    }
 }
