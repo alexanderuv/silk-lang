@@ -1,3 +1,4 @@
+using System.Globalization;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Diagnostics;
@@ -9,11 +10,11 @@ public sealed class Diagnostic
 {
     private readonly object[] _messageArgs;
 
-    internal Diagnostic(DiagnosticDescriptor descriptor, TextSpan span, params object[] messageArgs)
+    internal Diagnostic(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> messageArgs)
     {
         Descriptor = descriptor;
         Span = span;
-        _messageArgs = messageArgs;
+        _messageArgs = [.. messageArgs];
     }
 
     /// <summary>
@@ -29,7 +30,7 @@ public sealed class Diagnostic
     /// <summary>
     /// Gets the formatted message.
     /// </summary>
-    public string Message => string.Format(Descriptor.MessageFormat, _messageArgs);
+    public string Message => string.Format(CultureInfo.InvariantCulture, Descriptor.CompositeMessageFormat, _messageArgs);
 
     /// <summary>
     /// Gets the severity of this diagnostic.

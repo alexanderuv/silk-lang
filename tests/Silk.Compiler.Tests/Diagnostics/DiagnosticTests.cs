@@ -1,3 +1,4 @@
+using System.Globalization;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
 
@@ -59,6 +60,27 @@ public class DiagnosticTests
 
         var diagnostic = bag.First();
         Assert.Equal("Invalid character '#'", diagnostic.Message);
+    }
+
+    [Fact]
+    public void Diagnostic_FormatsMessageWithInvariantCulture()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "~";
+        var bag = new DiagnosticBag();
+        bag.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(0, 1), -1);
+        var previous = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+
+            Assert.Equal("Invalid character '-1'", bag.First().Message);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]

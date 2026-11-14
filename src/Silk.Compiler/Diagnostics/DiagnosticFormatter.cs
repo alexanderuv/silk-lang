@@ -1,3 +1,4 @@
+using System.Globalization;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Diagnostics;
@@ -15,6 +16,6 @@ public static class DiagnosticFormatter
     {
         var (line, column) = source.GetLineAndColumn(diagnostic.Span.Start);
         var severity = diagnostic.Severity.ToString().ToLowerInvariant();
-        return $"{path}:{line}:{column}: {severity}: {diagnostic.Message}";
+        return string.Create(CultureInfo.InvariantCulture, $"{path}:{line}:{column}: {severity}: {diagnostic.Message}");
     }
 }
