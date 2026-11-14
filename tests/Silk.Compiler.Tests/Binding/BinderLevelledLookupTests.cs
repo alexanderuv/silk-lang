@@ -217,4 +217,16 @@ public sealed class BinderLevelledLookupTests
             }
             """, DiagnosticDescriptors.Binder.UndefinedFunction, 4, 5);
     }
+
+    [Fact]
+    public void Parameter_SharingTheName_HidesEveryFunction()
+    {
+        AssertSingleError("""
+            func Print(value: Int) { }
+            func Show(Print: Int) {
+                Print(1)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UndefinedFunction, 3, 5);
+    }
 }

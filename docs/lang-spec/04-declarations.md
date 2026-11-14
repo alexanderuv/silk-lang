@@ -516,7 +516,7 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 #### Levelled Lookup
 
-A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types.
+A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name is not a level: it hides every function of that name, so calling the name is an error.
 
 A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only (step 3 above). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` takes a single value for now, without the `vararg`, `separator` and `terminator` parameters of Appendix C, and fits an argument of any type except `Unit`.
 
@@ -530,7 +530,7 @@ Print("text")    // the built-in Print; prints "text"
 Print(2.5)       // the built-in Print: a Double does not convert to Int
 ```
 
-> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together.
+> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together. A local variable or parameter that shares the name hides every level.
 
 ### Vararg Parameters
 
