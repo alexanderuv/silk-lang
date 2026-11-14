@@ -21,7 +21,7 @@ public abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     /// </summary>
     protected void VisitOptional(BoundNode? node)
     {
-        if (node != null)
+        if (node is not null)
             Visit(node);
     }
 

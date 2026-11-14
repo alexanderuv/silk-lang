@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -453,7 +454,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
     {
         DeclareLocal(node.Variable);
-        if (node.Initializer != null)
+        if (node.Initializer is not null)
         {
             Visit(node.Initializer);
             _il.StoreLocal(SlotOf(node.Variable));
@@ -602,7 +603,7 @@ public sealed class Emitter : BoundTreeVisitor<object?>
     /// Never called: the pipeline does not reach the emitter when binding reported errors.
     /// </summary>
     protected internal override object? VisitErrorExpression(BoundErrorExpression node)
-        => throw new InvalidOperationException("Cannot emit an expression that failed to bind.");
+        => throw new UnreachableException("Cannot emit an expression that failed to bind.");
 
     private void EmitBlockStatement(BoundBlockStatement block)
     {

@@ -93,7 +93,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
     protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
     {
         base.VisitVariableDeclaration(node);
-        _state.Declare(node.Variable, assigned: node.Initializer != null);
+        _state.Declare(node.Variable, assigned: node.Initializer is not null);
         return null;
     }
 

@@ -44,7 +44,7 @@ public abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = (T)Visit(nodes[i]);
-            if (rewritten == null && node != nodes[i])
+            if (rewritten is null && node != nodes[i])
             {
                 rewritten = new List<T>(nodes.Count);
                 for (var j = 0; j < i; j++)

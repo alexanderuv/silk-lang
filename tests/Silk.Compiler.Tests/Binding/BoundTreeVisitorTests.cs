@@ -130,7 +130,7 @@ public class BoundTreeVisitorTests
     /// </summary>
     private static List<BoundNode> Descendants(BoundNode root)
     {
-        var nodes = new List<BoundNode> { root };
+        List<BoundNode> nodes = [root];
         foreach (var property in root.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (property.Name == nameof(BoundNode.Syntax))
@@ -160,7 +160,7 @@ public class BoundTreeVisitorTests
     /// </summary>
     private sealed class RecordingWalker : BoundTreeWalker
     {
-        public List<BoundNode> Visited { get; } = new();
+        public List<BoundNode> Visited { get; } = [];
 
         public override object? Visit(BoundNode node)
         {

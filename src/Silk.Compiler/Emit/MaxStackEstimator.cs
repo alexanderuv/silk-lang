@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Binding;
 
 namespace Silk.Compiler.Emit;
@@ -108,5 +109,5 @@ internal sealed class MaxStackEstimator : BoundTreeVisitor<int>
         => Math.Max(Math.Max(Visit(node.Value), 2), Math.Max(Visit(node.Lower), Visit(node.Upper)));
 
     protected internal override int VisitErrorExpression(BoundErrorExpression node)
-        => throw new InvalidOperationException("Cannot emit an expression that failed to bind.");
+        => throw new UnreachableException("Cannot emit an expression that failed to bind.");
 }
