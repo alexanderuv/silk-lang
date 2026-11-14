@@ -1,6 +1,6 @@
 # silk Development Guidelines
 
-Silk is a statically-typed, Kotlin/Swift-inspired language that compiles to .NET IL. This repo holds the compiler (C# 12 / .NET 10, standard library only; IL is emitted with `System.Reflection.Metadata`).
+Silk is a statically-typed, Kotlin/Swift-inspired language that compiles to .NET IL. This repo holds the compiler (C# 14 / .NET 10, standard library only; IL is emitted with `System.Reflection.Metadata`).
 
 ## Project Structure
 
@@ -71,6 +71,10 @@ Issues are tracked in GitHub Issues for `alexanderuv/silk-lang`, via the `gh` CL
 ### Triage labels
 
 Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### C# code
+
+Write and review C# with the `modern-csharp` skill (C# 14 / .NET 10 idioms and performance).
 
 ### Domain docs
 
