@@ -2,7 +2,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Text;
 
-public class TextSpanTests
+public sealed class TextSpanTests
 {
     [Fact]
     public void Constructor_SetsStartAndLength()

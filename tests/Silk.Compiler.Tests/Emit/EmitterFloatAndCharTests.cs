@@ -3,7 +3,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// <summary>
 /// Float, Double and Char literals and operators.
 /// </summary>
-public class EmitterFloatAndCharTests
+public sealed class EmitterFloatAndCharTests
 {
     [Theory]
     [InlineData("let x = 1.5", "ldc.r8 1.5")]
@@ -11,7 +11,7 @@ public class EmitterFloatAndCharTests
     [InlineData("let x = 'A'", "ldc.i4.s 65")]
     public void Literal_LoadsItsValue(string declaration, string load)
     {
-        Assert.Equal(new[] { load, "stloc.0" }, ILReader.MainBody(declaration));
+        Assert.Equal([load, "stloc.0"], ILReader.MainBody(declaration));
     }
 
     [Theory]
@@ -22,14 +22,14 @@ public class EmitterFloatAndCharTests
     {
         var instructions = ILReader.MainBody($"let a = 1.5\nlet b = 2.5\nlet c = a {op} b").Skip(4).SkipLast(1);
 
-        Assert.Equal(new[] { "ldloc.0", "ldloc.1" }.Concat(compare), instructions);
+        Assert.Equal(["ldloc.0", "ldloc.1", .. compare], instructions);
     }
 
     [Fact]
     public void DoubleRemainder_UsesRem()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "ldloc.1", "rem", "stloc.2" },
+            ["ldloc.0", "ldloc.1", "rem", "stloc.2"],
             ILReader.MainBody("let a = 7.5\nlet b = 2.0\nlet c = a % b").Skip(4));
     }
 
@@ -39,7 +39,7 @@ public class EmitterFloatAndCharTests
     public void FloatingPointIncrement_AddsOneOfTheSameType(string declaration, string one)
     {
         Assert.Equal(
-            new[] { "ldloc.0", one, "add", "stloc.0" },
+            ["ldloc.0", one, "add", "stloc.0"],
             ILReader.MainBody($"{declaration}\nf++").Skip(2));
     }
 }

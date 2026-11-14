@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// <c>for</c> loops over integer ranges.
 /// </summary>
-public class BinderForTests
+public sealed class BinderForTests
 {
     private static BoundForRangeStatement BindFor(string loop, string declarations = "")
         => Assert.IsType<BoundForRangeStatement>(BindMainBody($"{declarations}\n{loop}")[^1]);

@@ -7,12 +7,12 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>if</c> as an expression, compiled and executed.
 /// </summary>
-public class IfExpressionTests
+public sealed class IfExpressionTests
 {
     [Fact]
-    public void TicketExample_Runs()
+    public async Task TicketExample_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Abs(x: Int): Int = if x >= 0 { x } else { -x }
 
             func Describe(x: Int): String {
@@ -29,9 +29,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void InferredExpressionBody_UsesTheIfType()
+    public async Task InferredExpressionBody_UsesTheIfType()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Max(a: Int, b: Int) = if a > b { a } else { b }
             func Main() {
                 Print(Max(4, 9))
@@ -41,9 +41,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void IfAsCallArgument_Runs()
+    public async Task IfAsCallArgument_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let n = 4
                 Print(if n % 2 == 0 { "even" } else { "odd" })
@@ -52,9 +52,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void NestedElseIfChain_PicksTheRightValue()
+    public async Task NestedElseIfChain_PicksTheRightValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Grade(score: Int): String = if score >= 90 {
                 "A"
             } else if score >= 80 {
@@ -74,9 +74,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void BranchesWidenToTheCommonType()
+    public async Task BranchesWidenToTheCommonType()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let small = 7
                 let big = 3000000000L
@@ -89,9 +89,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void BranchThatReturns_LeavesTheFunction()
+    public async Task BranchThatReturns_LeavesTheFunction()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Half(x: Int): Int {
                 let even = if x % 2 == 0 { x } else { return -1 }
                 return even / 2
@@ -104,9 +104,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void BranchThatReturns_InsideAnOperand_DropsTheLeftOperand()
+    public async Task BranchThatReturns_InsideAnOperand_DropsTheLeftOperand()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func F(c: Bool): Int {
                 return 100 + if c { 1 } else { return -1 }
             }
@@ -118,9 +118,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void BlockBranch_RunsItsStatementsBeforeProducingItsValue()
+    public async Task BlockBranch_RunsItsStatementsBeforeProducingItsValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let c = true
                 let v = if c {
@@ -136,9 +136,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void LoopInsideABranch_BelowAPendingOperand_Runs()
+    public async Task LoopInsideABranch_BelowAPendingOperand_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let c = true
                 Print(1000 + if c {
@@ -155,9 +155,9 @@ public class IfExpressionTests
     }
 
     [Fact]
-    public void LiteralBranches_AdaptToANarrowTarget()
+    public async Task LiteralBranches_AdaptToANarrowTarget()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let c = false
                 let b: UInt8 = if c { 1 } else { 250 }

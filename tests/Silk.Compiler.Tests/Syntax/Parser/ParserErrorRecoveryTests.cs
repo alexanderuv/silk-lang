@@ -12,7 +12,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Tests for Phase 8: Error Recovery, Compilation Units, and additional expressions.
 /// Tests T190-T196.
 /// </summary>
-public class ParserErrorRecoveryTests
+public sealed class ParserErrorRecoveryTests
 {
     private static CompilationUnit Parse(string source)
     {
@@ -34,12 +34,14 @@ public class ParserErrorRecoveryTests
     public void ErrorRecovery_MissingClosingBrace_RecoversToNextDeclaration()
     {
         // Missing closing brace in function body
-        var source = @"
-func Foo() {
-    let x = 1
+        var source = """
 
-func Bar() { }
-";
+            func Foo() {
+                let x = 1
+
+            func Bar() { }
+
+            """;
         var unit = Parse(source);
         // Parser should recover and find the second function
         Assert.True(unit.Declarations.Length >= 1);
@@ -57,11 +59,13 @@ func Bar() { }
     [Fact]
     public void ErrorRecovery_UnexpectedToken_SkipsToSync()
     {
-        var source = @"
-func Foo() { }
-!!!
-func Bar() { }
-";
+        var source = """
+
+            func Foo() { }
+            !!!
+            func Bar() { }
+
+            """;
         var unit = Parse(source);
         // Should recover after unexpected tokens
         Assert.True(unit.Declarations.Length >= 1);
@@ -78,11 +82,13 @@ func Bar() { }
     [Fact]
     public void ErrorRecovery_MultipleErrors_CollectsAll()
     {
-        var source = @"
-func Foo(
-func Bar(
-func Baz() { }
-";
+        var source = """
+
+            func Foo(
+            func Bar(
+            func Baz() { }
+
+            """;
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         var unit = parser.Parse();
@@ -138,11 +144,13 @@ func Baz() { }
     [Fact]
     public void Parse_MultipleImports()
     {
-        var source = @"
-import Foo
-import Bar
-import Baz
-";
+        var source = """
+
+            import Foo
+            import Bar
+            import Baz
+
+            """;
         var unit = Parse(source);
         Assert.Equal(3, unit.Imports.Length);
     }
@@ -150,11 +158,13 @@ import Baz
     [Fact]
     public void Parse_NamespaceWithImports()
     {
-        var source = @"
-namespace MyApp
-import System
-import Collections
-";
+        var source = """
+
+            namespace MyApp
+            import System
+            import Collections
+
+            """;
         var unit = Parse(source);
         Assert.NotNull(unit.NamespaceDirective);
         Assert.Equal(2, unit.Imports.Length);
@@ -163,12 +173,14 @@ import Collections
     [Fact]
     public void Parse_NamespaceWithImportsAndDeclarations()
     {
-        var source = @"
-namespace MyApp
-import System
+        var source = """
 
-func Main() { }
-";
+            namespace MyApp
+            import System
+
+            func Main() { }
+
+            """;
         var unit = Parse(source);
         Assert.NotNull(unit.NamespaceDirective);
         Assert.Single(unit.Imports);
@@ -198,11 +210,13 @@ func Main() { }
     [Fact]
     public void Parse_MultipleDeclarations()
     {
-        var source = @"
-func Foo() { }
-class Bar { }
-struct Baz { }
-";
+        var source = """
+
+            func Foo() { }
+            class Bar { }
+            struct Baz { }
+
+            """;
         var unit = Parse(source);
         Assert.Equal(3, unit.Declarations.Length);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
@@ -224,8 +238,7 @@ struct Baz { }
     {
         var source = "\"Hello, $name!\"";
         var expr = ParseExpression(source);
-        Assert.IsType<InterpolatedStringExpression>(expr);
-        var interp = (InterpolatedStringExpression)expr;
+        var interp = Assert.IsType<InterpolatedStringExpression>(expr);
         Assert.True(interp.Parts.Length >= 2); // Text + interpolation + text
     }
 
@@ -268,8 +281,7 @@ struct Baz { }
     {
         var source = "self.name";
         var expr = ParseExpression(source);
-        Assert.IsType<MemberAccessExpression>(expr);
-        var memberAccess = (MemberAccessExpression)expr;
+        var memberAccess = Assert.IsType<MemberAccessExpression>(expr);
         Assert.IsType<SelfExpression>(memberAccess.Target);
     }
 
@@ -294,8 +306,7 @@ struct Baz { }
     {
         var source = "super.name";
         var expr = ParseExpression(source);
-        Assert.IsType<MemberAccessExpression>(expr);
-        var memberAccess = (MemberAccessExpression)expr;
+        var memberAccess = Assert.IsType<MemberAccessExpression>(expr);
         Assert.IsType<SuperExpression>(memberAccess.Target);
     }
 
@@ -322,8 +333,7 @@ struct Baz { }
     {
         var source = "object { let x = 1 }";
         var expr = ParseExpression(source);
-        Assert.IsType<ObjectLiteralExpression>(expr);
-        var obj = (ObjectLiteralExpression)expr;
+        var obj = Assert.IsType<ObjectLiteralExpression>(expr);
         Assert.Single(obj.Members);
     }
 
@@ -332,21 +342,21 @@ struct Baz { }
     {
         var source = "object : SomeInterface { }";
         var expr = ParseExpression(source);
-        Assert.IsType<ObjectLiteralExpression>(expr);
-        var obj = (ObjectLiteralExpression)expr;
+        var obj = Assert.IsType<ObjectLiteralExpression>(expr);
         Assert.True(obj.BaseTypes.Count > 0);
     }
 
     [Fact]
     public void Parse_ObjectLiteral_WithMultipleMembers()
     {
-        var source = @"object {
-            let x = 1
-            func Foo() { }
-        }";
+        var source = """
+            object {
+                        let x = 1
+                        func Foo() { }
+                    }
+            """;
         var expr = ParseExpression(source);
-        Assert.IsType<ObjectLiteralExpression>(expr);
-        var obj = (ObjectLiteralExpression)expr;
+        var obj = Assert.IsType<ObjectLiteralExpression>(expr);
         Assert.Equal(2, obj.Members.Length);
     }
 
@@ -357,8 +367,7 @@ struct Baz { }
     {
         var source = "stackalloc Int[10]";
         var expr = ParseExpression(source);
-        Assert.IsType<StackallocExpression>(expr);
-        var stackExpr = (StackallocExpression)expr;
+        var stackExpr = Assert.IsType<StackallocExpression>(expr);
         Assert.NotNull(stackExpr.Type);
         Assert.NotNull(stackExpr.Size);
     }
@@ -376,8 +385,7 @@ struct Baz { }
     {
         var source = "stackalloc Int[n * 2]";
         var expr = ParseExpression(source);
-        Assert.IsType<StackallocExpression>(expr);
-        var stackExpr = (StackallocExpression)expr;
+        var stackExpr = Assert.IsType<StackallocExpression>(expr);
         Assert.IsType<BinaryExpression>(stackExpr.Size);
     }
 }

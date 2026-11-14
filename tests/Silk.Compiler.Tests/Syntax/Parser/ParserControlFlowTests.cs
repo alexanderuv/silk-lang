@@ -10,7 +10,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Tests for control flow expression and statement parsing.
 /// Tasks: T151-T159
 /// </summary>
-public class ParserControlFlowTests
+public sealed class ParserControlFlowTests
 {
     private static Expression ParseExpression(string source)
     {
@@ -128,7 +128,7 @@ public class ParserControlFlowTests
 
         var ifExpr = Assert.IsType<IfExpression>(expr);
         var condition = Assert.IsType<MemberAccessExpression>(ifExpr.Condition);
-        Assert.Equal("item", ((IdentifierExpression)condition.Target).Name);
+        Assert.Equal("item", Assert.IsType<IdentifierExpression>(condition.Target).Name);
         Assert.Equal("isTerminal", condition.Name);
     }
 
@@ -457,7 +457,7 @@ public class ParserControlFlowTests
     public void Parse_ReturnWithLabel()
     {
         var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer"));
-        Assert.Equal("outer", returnExpr.Label!.Value.Value);
+        Assert.Equal("outer", Assert.NotNull(returnExpr.Label).Value);
         Assert.Null(returnExpr.Value);
     }
 
@@ -465,7 +465,7 @@ public class ParserControlFlowTests
     public void Parse_ReturnWithLabelAndValue()
     {
         var returnExpr = Assert.IsType<ReturnExpression>(ParseExpression("return@outer 42"));
-        Assert.Equal("outer", returnExpr.Label!.Value.Value);
+        Assert.Equal("outer", Assert.NotNull(returnExpr.Label).Value);
         Assert.Equal(42, Assert.IsType<LiteralExpression>(returnExpr.Value).Value);
         Assert.Equal(0, returnExpr.Span.Start);
         Assert.Equal("return@outer 42".Length, returnExpr.Span.End);

@@ -7,7 +7,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// Compiling the same source with the same module name produces the same assembly.
 /// </summary>
-public class DeterminismTests
+public sealed class DeterminismTests
 {
     private const string Greeting = """
         func Main() {
@@ -78,11 +78,11 @@ public class DeterminismTests
     }
 
     [Fact]
-    public void RecompiledAssembly_IsIdenticalAndRuns()
+    public async Task RecompiledAssembly_IsIdenticalAndRuns()
     {
         var first = CompileToBytes(Countdown);
 
-        var result = Run(Countdown, inspectAssembly: image => Assert.Equal(first, image));
+        var result = await RunAsync(Countdown, inspectAssembly: image => Assert.Equal(first, image));
 
         Assert.Empty(result.Error);
         Assert.Equal(0, result.ExitCode);

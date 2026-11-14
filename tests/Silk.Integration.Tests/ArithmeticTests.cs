@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class ArithmeticTests
+public sealed class ArithmeticTests
 {
     [Theory]
     [InlineData("1 + 2 * 3", "7")]
@@ -14,9 +14,9 @@ public class ArithmeticTests
     [InlineData("+3", "3")]
     [InlineData("10 - 2 - 3", "5")]
     [InlineData("100 / 10 / 5", "2")]
-    public void IntExpression_PrintsExpectedValue(string expression, string expected)
+    public async Task IntExpression_PrintsExpectedValue(string expression, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print({{expression}})
             }
@@ -24,9 +24,9 @@ public class ArithmeticTests
     }
 
     [Fact]
-    public void ArithmeticOverParametersAndLocals_Runs()
+    public async Task ArithmeticOverParametersAndLocals_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Sum(a: Int, b: Int): Int {
                 let total = a + b * 2
                 return total
@@ -38,9 +38,9 @@ public class ArithmeticTests
     }
 
     [Fact]
-    public void IntOverflow_WrapsAround()
+    public async Task IntOverflow_WrapsAround()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let x = 1
                 Print(2147483647 + x)
@@ -49,9 +49,9 @@ public class ArithmeticTests
     }
 
     [Fact]
-    public void DivisionByZero_ThrowsDivideByZeroException()
+    public async Task DivisionByZero_ThrowsDivideByZeroException()
     {
-        var result = Run("""
+        var result = await RunAsync("""
             func Main() {
                 let zero = 0
                 Print(1 / zero)
@@ -59,7 +59,7 @@ public class ArithmeticTests
             """);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("DivideByZeroException", result.Error);
+        Assert.Contains("DivideByZeroException", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -67,9 +67,9 @@ public class ArithmeticTests
     [InlineData("let m = -2147483648", "%")]
     [InlineData("let m = -9223372036854775808", "/")]
     [InlineData("let m = -9223372036854775808", "%")]
-    public void MinValueByMinusOne_ThrowsOverflowException(string declaration, string op)
+    public async Task MinValueByMinusOne_ThrowsOverflowException(string declaration, string op)
     {
-        var result = Run($$"""
+        var result = await RunAsync($$"""
             func Main() {
                 {{declaration}}
                 let d = -1
@@ -78,14 +78,14 @@ public class ArithmeticTests
             """);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("OverflowException", result.Error);
+        Assert.Contains("OverflowException", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void DeeplyNestedExpression_Runs()
+    public async Task DeeplyNestedExpression_Runs()
     {
         // Right-nested operands keep every left operand on the stack.
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 Print(1 + (2 + (3 + (4 + (5 + (6 + (7 + (8 + (9 + (10 + (11 + 12)))))))))))
             }

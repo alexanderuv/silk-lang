@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// <summary>
 /// String templates in regular and raw strings parse to the same AST shape.
 /// </summary>
-public class ParserStringTemplateTests
+public sealed class ParserStringTemplateTests
 {
     private static Expression ParseExpression(string source)
     {

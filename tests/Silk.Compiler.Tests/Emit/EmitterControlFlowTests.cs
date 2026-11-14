@@ -3,13 +3,13 @@ namespace Silk.Compiler.Tests.Emit;
 /// <summary>
 /// Conditionals and loops lower to IL branches.
 /// </summary>
-public class EmitterControlFlowTests
+public sealed class EmitterControlFlowTests
 {
     [Fact]
     public void IfWithoutElse_BranchesOverTheThenBlock()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "print" },
+            ["ldloc.0", "brfalse label", "ldc.i4.1", "print"],
             Strip(ILReader.MainBody("let c = true\nif c { Print(1) }").Skip(2)));
     }
 
@@ -17,7 +17,7 @@ public class EmitterControlFlowTests
     public void IfElse_JumpsOverTheElseBlockAfterTheThenBlock()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label", "ldc.i4.2", "print" },
+            ["ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label", "ldc.i4.2", "print"],
             Strip(ILReader.MainBody("let c = true\nif c { Print(1) } else { Print(2) }").Skip(2)));
     }
 
@@ -25,7 +25,7 @@ public class EmitterControlFlowTests
     public void While_TestsTheConditionBeforeEachIteration()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label" },
+            ["ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label"],
             Strip(ILReader.MainBody("let c = false\nwhile c { Print(1) }").Skip(2)));
     }
 
@@ -33,7 +33,7 @@ public class EmitterControlFlowTests
     public void DoWhile_RunsTheBodyBeforeTheFirstTest()
     {
         Assert.Equal(
-            new[] { "ldc.i4.1", "print", "ldloc.0", "brtrue label" },
+            ["ldc.i4.1", "print", "ldloc.0", "brtrue label"],
             Strip(ILReader.MainBody("let c = false\ndo { Print(1) } while c").Skip(2)));
     }
 
@@ -51,7 +51,7 @@ public class EmitterControlFlowTests
     public void IfExpression_LeavesEitherBranchValueOnTheStack()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1" },
+            ["ldloc.0", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1"],
             ILReader.MainBody("let c = true\nlet v = if c { 1 } else { 2 }").Skip(2));
     }
 
@@ -65,7 +65,7 @@ public class EmitterControlFlowTests
             func Main() { }
             """, "F");
         Assert.Equal(
-            new[] { "ldc.i4.s 100", "ldarg.0", "brfalse label", "pop", "ldc.i4.m1", "ret", "ldc.i4.1", "add", "ret" },
+            ["ldc.i4.s 100", "ldarg.0", "brfalse label", "pop", "ldc.i4.m1", "ret", "ldc.i4.1", "add", "ret"],
             il);
     }
 
@@ -79,7 +79,7 @@ public class EmitterControlFlowTests
             }
             func Main() { }
             """, "F");
-        Assert.Equal(new[] { "ldc.i4.1", "pop", "ldc.i4.2", "ret", "call Sum", "ret" }, il);
+        Assert.Equal(["ldc.i4.1", "pop", "ldc.i4.2", "ret", "call Sum", "ret"], il);
     }
 
     [Fact]
@@ -91,34 +91,34 @@ public class EmitterControlFlowTests
             }
             func Main() { }
             """, "F");
-        Assert.Equal(new[] { "ldc.i4.1", "ret", "br label", "ldnull", "throw" }, il);
+        Assert.Equal(["ldc.i4.1", "ret", "br label", "ldnull", "throw"], il);
     }
 
     [Fact]
     public void InclusiveFor_TestsTheEndBeforeStepping()
     {
         // Locals: 0 = i, 1 = the end. Body: Print(i).
-        Assert.Equal(new[]
-        {
+        Assert.Equal(
+        [
             "ldc.i4.1", "stloc.0", "ldc.i4.3", "stloc.1",
             "ldloc.0", "ldloc.1", "bgt label",
             "ldloc.0", "print",
             "ldloc.0", "ldloc.1", "beq label",
             "ldloc.0", "ldc.i4.1", "add", "stloc.0", "br label",
-        }, Strip(ILReader.MainBody("for i in 1...3 { Print(i) }")));
+        ], Strip(ILReader.MainBody("for i in 1...3 { Print(i) }")));
     }
 
     [Fact]
     public void ExclusiveFor_StepsBeforeTestingTheEnd()
     {
-        Assert.Equal(new[]
-        {
+        Assert.Equal(
+        [
             "ldc.i4.1", "stloc.0", "ldc.i4.3", "stloc.1",
             "ldloc.0", "ldloc.1", "bge label",
             "ldloc.0", "print",
             "ldloc.0", "ldc.i4.1", "add", "stloc.0",
             "ldloc.0", "ldloc.1", "blt label",
-        }, Strip(ILReader.MainBody("for i in 1..<3 { Print(i) }")));
+        ], Strip(ILReader.MainBody("for i in 1..<3 { Print(i) }")));
     }
 
     [Fact]
@@ -140,7 +140,12 @@ public class EmitterControlFlowTests
     [Fact]
     public void BreakAndContinue_BranchWithoutPoppingAtStatementLevel()
     {
-        var il = ILReader.MainBody("while true {\nif false { continue }\nbreak\n}");
+        var il = ILReader.MainBody("""
+            while true {
+            if false { continue }
+            break
+            }
+            """);
         Assert.DoesNotContain("pop", il);
         Assert.Contains("br label", il);
     }
@@ -167,12 +172,12 @@ public class EmitterControlFlowTests
         // Locals: 0 = n, 1 = b, 2 = the subject, 3..5 = value, lower and upper.
         var il = ILReader.MainBody($"let n = 3\nlet b = when n {{ {condition} -> true; else -> false }}");
         var start = il.ToList().IndexOf("stloc.s 5") + 1;
-        Assert.Equal(new[]
-        {
+        Assert.Equal(
+        [
             "ldloc.3", "ldloc.s 4", "blt label",
             "ldloc.3", "ldloc.s 5", endTest,
             "ldc.i4.1", "br label", "ldc.i4.0",
-        }, il.Skip(start).Take(9));
+        ], il.Skip(start).Take(9));
     }
 
     // ---- Conditions branch on what they test ----
@@ -189,7 +194,7 @@ public class EmitterControlFlowTests
     {
         // Locals: 0 = a, 1 = b. The branch skips the then block when the condition is false.
         Assert.Equal(
-            new[] { "ldloc.0", "ldloc.1", branch, "ldc.i4.1", "print" },
+            ["ldloc.0", "ldloc.1", branch, "ldc.i4.1", "print"],
             Strip(ILReader.MainBody($"let a = 1\nlet b = 2\nif {condition} {{ Print(1) }}").Skip(4)));
     }
 
@@ -205,14 +210,14 @@ public class EmitterControlFlowTests
     {
         // `!(x < y)` is not `x >= y` when either is NaN, so the comparison is not flipped.
         var il = ILReader.MainBody("let a = 1.0\nlet b = 2.0\nif a < b { Print(1) }");
-        Assert.Equal(new[] { "ldloc.0", "ldloc.1", "clt", "brfalse label" }, il.Skip(4).Take(4));
+        Assert.Equal(["ldloc.0", "ldloc.1", "clt", "brfalse label"], il.Skip(4).Take(4));
     }
 
     [Fact]
     public void AndCondition_LeavesAsSoonAsAnOperandIsFalse()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "brfalse label", "ldloc.1", "brfalse label", "ldc.i4.1", "print" },
+            ["ldloc.0", "brfalse label", "ldloc.1", "brfalse label", "ldc.i4.1", "print"],
             Strip(ILReader.MainBody("let c = true\nlet d = false\nif c && d { Print(1) }").Skip(4)));
     }
 
@@ -220,7 +225,7 @@ public class EmitterControlFlowTests
     public void OrCondition_EntersAsSoonAsAnOperandIsTrue()
     {
         Assert.Equal(
-            new[] { "ldloc.0", "brtrue label", "ldloc.1", "brfalse label", "ldc.i4.1", "print" },
+            ["ldloc.0", "brtrue label", "ldloc.1", "brfalse label", "ldc.i4.1", "print"],
             Strip(ILReader.MainBody("let c = true\nlet d = false\nif c || d { Print(1) }").Skip(4)));
     }
 
@@ -228,7 +233,7 @@ public class EmitterControlFlowTests
     public void ConstantCondition_BranchesWithoutATest()
     {
         Assert.Equal(
-            new[] { "br label", "ldc.i4.1", "print" },
+            ["br label", "ldc.i4.1", "print"],
             Strip(ILReader.MainBody("if false { Print(1) }")));
     }
 
@@ -238,7 +243,7 @@ public class EmitterControlFlowTests
     /// </summary>
     private static List<string> Strip(IEnumerable<string> instructions)
     {
-        var result = new List<string>();
+        List<string> result = [];
         foreach (var instruction in instructions)
         {
             if (instruction == "call CultureInfo::get_InvariantCulture" || instruction == "call Convert::ToString")

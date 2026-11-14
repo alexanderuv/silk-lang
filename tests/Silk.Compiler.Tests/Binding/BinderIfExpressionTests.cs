@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <c>if</c> used as an expression: block values, branch-type unification, and
 /// the diagnostics for branches that can't produce a common value.
 /// </summary>
-public class BinderIfExpressionTests
+public sealed class BinderIfExpressionTests
 {
     private static BoundIfExpression BindIf(string expression, string declarations = "let c = true")
         => Assert.IsType<BoundIfExpression>(BindLastInitializer($"{declarations}\nlet v = {expression}"));
@@ -20,7 +20,8 @@ public class BinderIfExpressionTests
         var ifExpression = BindIf("if c { 1 } else { 2 }");
         Assert.Equal(TypeSymbol.Int, ifExpression.Type);
         Assert.Equal(TypeSymbol.Int, ifExpression.Then.Type);
-        Assert.Equal(TypeSymbol.Int, ifExpression.Else!.Type);
+        Assert.NotNull(ifExpression.Else);
+        Assert.Equal(TypeSymbol.Int, ifExpression.Else.Type);
     }
 
     [Fact]

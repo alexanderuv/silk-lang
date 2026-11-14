@@ -5,12 +5,12 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>break</c> and <c>continue</c>, unlabeled and labeled, compiled and executed.
 /// </summary>
-public class BreakContinueTests
+public sealed class BreakContinueTests
 {
     [Fact]
-    public void TicketExample_Runs()
+    public async Task TicketExample_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 outer@ for i in 1...3 {
                     for j in 1...3 {
@@ -24,9 +24,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void BreakInWhile_LeavesTheLoop()
+    public async Task BreakInWhile_LeavesTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 while true {
@@ -40,9 +40,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void ContinueInWhile_RetestsTheCondition()
+    public async Task ContinueInWhile_RetestsTheCondition()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 while i < 5 {
@@ -55,9 +55,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void BreakInDoWhile_LeavesTheLoop()
+    public async Task BreakInDoWhile_LeavesTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 do {
@@ -71,9 +71,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void ContinueInDoWhile_StillChecksTheCondition()
+    public async Task ContinueInDoWhile_StillChecksTheCondition()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 do {
@@ -87,9 +87,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void BreakInFor_LeavesTheLoop()
+    public async Task BreakInFor_LeavesTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 for i in 1...10 {
                     if i == 5 { break }
@@ -102,9 +102,9 @@ public class BreakContinueTests
     [Theory]
     [InlineData("...", "1\n3\n5\n7\n9\n")]
     [InlineData("..<", "1\n3\n5\n7\n9\n")]
-    public void ContinueInFor_StillAdvancesTheVariable(string op, string expected)
+    public async Task ContinueInFor_StillAdvancesTheVariable(string op, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 for i in 1{{op}}10 {
                     if i % 2 == 0 { continue }
@@ -115,9 +115,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void ContinueInFor_AtTheLastElement_EndsTheLoop()
+    public async Task ContinueInFor_AtTheLastElement_EndsTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var n = 0
                 for i in 2147483646...2147483647 {
@@ -130,9 +130,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void LabeledBreak_AcrossTwoLevels()
+    public async Task LabeledBreak_AcrossTwoLevels()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 outer@ while true {
                     var j = 0
@@ -148,9 +148,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void LabeledContinue_AcrossTwoLevels()
+    public async Task LabeledContinue_AcrossTwoLevels()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var hits = 0
                 rows@ for i in 1...3 {
@@ -165,9 +165,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void LabeledContinue_OnDoWhile_ChecksItsCondition()
+    public async Task LabeledContinue_OnDoWhile_ChecksItsCondition()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 loop@ do {
@@ -182,9 +182,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void BreakInsideNestedIf_LeavesTheLoop()
+    public async Task BreakInsideNestedIf_LeavesTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var total = 0
                 for i in 1...100 {
@@ -201,9 +201,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void JumpsAsIfExpressionBranches_Run()
+    public async Task JumpsAsIfExpressionBranches_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 for i in 1...9 {
                     let half = if i % 2 == 0 { i / 2 } else { continue }
@@ -215,9 +215,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void BreakInsideAnOperand_DropsThePendingValue()
+    public async Task BreakInsideAnOperand_DropsThePendingValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var total = 0
                 for i in 1...5 {
@@ -229,9 +229,9 @@ public class BreakContinueTests
     }
 
     [Fact]
-    public void WhileTrueWithBreak_ThenReturn_Runs()
+    public async Task WhileTrueWithBreak_ThenReturn_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func FirstMultiple(k: Int, above: Int): Int {
                 var n = above + 1
                 while true {

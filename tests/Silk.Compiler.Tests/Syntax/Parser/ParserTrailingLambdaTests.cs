@@ -11,7 +11,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// a condition, including inside parenthesized subexpressions where the enclosing
 /// '(' already disambiguates the construct's body.
 /// </summary>
-public class ParserTrailingLambdaTests
+public sealed class ParserTrailingLambdaTests
 {
     private static Expression ParseExpression(string source)
     {
@@ -78,7 +78,7 @@ public class ParserTrailingLambdaTests
 
         var whenExpr = Assert.IsType<WhenExpression>(expr);
         Assert.NotNull(whenExpr.Subject);
-        var fooCall = Assert.IsType<CallExpression>(whenExpr.Subject!);
+        var fooCall = Assert.IsType<CallExpression>(whenExpr.Subject);
         Assert.Null(fooCall.TrailingLambda);
 
         var arg = Assert.Single(fooCall.Arguments);

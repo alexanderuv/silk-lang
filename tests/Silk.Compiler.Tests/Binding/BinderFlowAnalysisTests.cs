@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// Flow analysis: the <c>Nothing</c> type, reachability (missing returns and
 /// unreachable code), definite assignment, and single assignment of <c>let</c>.
 /// </summary>
-public class BinderFlowAnalysisTests
+public sealed class BinderFlowAnalysisTests
 {
     // ---- Nothing ----
 

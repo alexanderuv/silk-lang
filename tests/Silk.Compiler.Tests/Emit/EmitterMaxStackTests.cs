@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// Each function stores its value in a local before returning it. A method with locals
 /// gets a fat header, which records <c>maxstack</c>; a tiny header always implies 8.
 /// </remarks>
-public class EmitterMaxStackTests
+public sealed class EmitterMaxStackTests
 {
     [Fact]
     public void Constant_NeedsOneSlot()

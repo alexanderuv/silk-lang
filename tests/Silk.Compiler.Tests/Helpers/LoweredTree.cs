@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Silk.Compiler.Binding;
 
 namespace Silk.Compiler.Tests.Helpers;
@@ -13,14 +14,14 @@ internal static class LoweredTree
     /// <summary>
     /// The node types the lowerer rewrites, which must not remain after lowering.
     /// </summary>
-    public static readonly IReadOnlySet<Type> HighLevelNodeTypes = new HashSet<Type>
-    {
+    public static readonly FrozenSet<Type> HighLevelNodeTypes = FrozenSet.Create(
+    [
         typeof(BoundWhenExpression),
         typeof(BoundWhenEntry),
         typeof(BoundForRangeStatement),
         typeof(BoundRangeTestExpression),
         typeof(BoundStringTemplateExpression),
-    };
+    ]);
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies whose type the lowerer rewrites.

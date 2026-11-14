@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class FloatAndCharTests
+public sealed class FloatAndCharTests
 {
     [Theory]
     [InlineData("1.5 + 2.25", "3.75")]
@@ -18,9 +18,9 @@ public class FloatAndCharTests
     [InlineData("2.5 <= 2.5", "true")]
     [InlineData("1.5f == 1.5f", "true")]
     [InlineData("1.0 / 0.0", "Infinity")]
-    public void FloatingPointExpression_PrintsShortestRoundTripText(string expression, string expected)
+    public async Task FloatingPointExpression_PrintsShortestRoundTripText(string expression, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print({{expression}})
             }
@@ -28,9 +28,9 @@ public class FloatAndCharTests
     }
 
     [Fact]
-    public void FloatingPointText_DoesNotDependOnCulture()
+    public async Task FloatingPointText_DoesNotDependOnCulture()
     {
-        var result = Run("""
+        var result = await RunAsync("""
             func Main() {
                 let d = 1.5 + 2.25
                 Print(d)
@@ -45,9 +45,9 @@ public class FloatAndCharTests
     }
 
     [Fact]
-    public void NaN_ComparesFalseAndIsUnequalToItself()
+    public async Task NaN_ComparesFalseAndIsUnequalToItself()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let zero = 0.0
                 let nan = zero / zero
@@ -62,9 +62,9 @@ public class FloatAndCharTests
     }
 
     [Fact]
-    public void FloatingPointMutation_Runs()
+    public async Task FloatingPointMutation_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var d = 1.5
                 d++
@@ -79,9 +79,9 @@ public class FloatAndCharTests
     }
 
     [Fact]
-    public void FloatingPointParametersAndReturns_Run()
+    public async Task FloatingPointParametersAndReturns_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Half(x: Double): Double = x / 2.0
             func Third(x: Float): Float {
                 return x / 3.0f
@@ -94,10 +94,10 @@ public class FloatAndCharTests
     }
 
     [Fact]
-    public void Chars_PrintAsThemselvesAndCompare()
+    public async Task Chars_PrintAsThemselvesAndCompare()
     {
         var bs = "\\";
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print('A')
                 Print('{{bs}}u0041')

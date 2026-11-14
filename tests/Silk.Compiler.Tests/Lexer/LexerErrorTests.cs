@@ -4,7 +4,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Lexer;
 
-public class LexerErrorTests
+public sealed class LexerErrorTests
 {
     private static (List<Token> Tokens, DiagnosticBag Diagnostics) TokenizeWithDiagnostics(string text)
     {

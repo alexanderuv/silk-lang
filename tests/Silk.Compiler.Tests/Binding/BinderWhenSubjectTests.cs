@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// <c>when</c> with a subject: value and range conditions, and <c>Bool</c> exhaustiveness.
 /// </summary>
-public class BinderWhenSubjectTests
+public sealed class BinderWhenSubjectTests
 {
     [Fact]
     public void Subject_IsStoredOnceAndComparedForEquality()

@@ -7,7 +7,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Integration.Tests;
 
-public class CompilationTests
+public sealed class CompilationTests
 {
     private static string GetFixturePath(string relativePath)
     {
@@ -15,7 +15,7 @@ public class CompilationTests
     }
 
     [Fact]
-    public void Functions_CompilesAndRuns()
+    public async Task Functions_CompilesAndRuns()
     {
         // Arrange
         var sourcePath = GetFixturePath("functions.silk");
@@ -33,7 +33,7 @@ public class CompilationTests
             Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
             // Act - Run the assembly
-            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
+            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
@@ -53,7 +53,7 @@ public class CompilationTests
     }
 
     [Fact]
-    public void Variables_CompilesAndRuns()
+    public async Task Variables_CompilesAndRuns()
     {
         // Arrange
         var sourcePath = GetFixturePath("variables.silk");
@@ -71,7 +71,7 @@ public class CompilationTests
             Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
             // Act - Run the assembly
-            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
+            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
@@ -91,7 +91,7 @@ public class CompilationTests
     }
 
     [Fact]
-    public void HelloWorld_CompilesAndRuns()
+    public async Task HelloWorld_CompilesAndRuns()
     {
         // Arrange
         var sourcePath = GetFixturePath("hello-world.silk");
@@ -109,7 +109,7 @@ public class CompilationTests
             Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
             // Act - Run the assembly
-            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
+            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
 
             // Assert - Program runs and produces correct output
             Assert.Equal(0, exitCode);
@@ -140,7 +140,7 @@ public class CompilationTests
             File.Delete(runtimeConfigPath);
     }
 
-    private static void AssertFixtureRuns(string fixture, string expectedOutput, Action<string>? inspectAssembly = null)
+    private static async Task AssertFixtureRunsAsync(string fixture, string expectedOutput, Action<string>? inspectAssembly = null)
     {
         var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(fixture)));
         var moduleName = Path.GetFileNameWithoutExtension(fixture);
@@ -155,7 +155,7 @@ public class CompilationTests
 
             inspectAssembly?.Invoke(outputPath);
 
-            var (exitCode, output, error) = ProgramRunner.RunAssembly(outputPath);
+            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
 
             Assert.Empty(error);
             Assert.Equal(0, exitCode);
@@ -191,15 +191,15 @@ public class CompilationTests
     // ---- Runtime bugs: parameters, Print(Bool), returns, many locals ----
 
     [Fact]
-    public void Parameters_AreReadableAtRuntime()
+    public async Task Parameters_AreReadableAtRuntime()
     {
-        AssertFixtureRuns("parameters.silk", "echo\nanswer\n42\ntrue\n");
+        await AssertFixtureRunsAsync("parameters.silk", "echo\nanswer\n42\ntrue\n");
     }
 
     [Fact]
-    public void Parameters_HaveNamesInMetadata()
+    public async Task Parameters_HaveNamesInMetadata()
     {
-        AssertFixtureRuns("parameters.silk", "echo\nanswer\n42\ntrue\n", dllPath =>
+        await AssertFixtureRunsAsync("parameters.silk", "echo\nanswer\n42\ntrue\n", dllPath =>
         {
             using var stream = File.OpenRead(dllPath);
             using var pe = new PEReader(stream);
@@ -216,34 +216,34 @@ public class CompilationTests
                     .ToArray();
             }
 
-            Assert.Equal(new[] { "s" }, names["Echo"]);
-            Assert.Equal(new[] { "label", "count", "flag" }, names["Describe"]);
+            Assert.Equal(["s"], names["Echo"]);
+            Assert.Equal(["label", "count", "flag"], names["Describe"]);
             Assert.Empty(names["Main"]);
         });
     }
 
     [Fact]
-    public void PrintBool_CompilesAndRuns()
+    public async Task PrintBool_CompilesAndRuns()
     {
-        AssertFixtureRuns("print-bool.silk", "true\nfalse\ntrue\n");
+        await AssertFixtureRunsAsync("print-bool.silk", "true\nfalse\ntrue\n");
     }
 
     [Fact]
-    public void Returns_CompileAndRun()
+    public async Task Returns_CompileAndRun()
     {
-        AssertFixtureRuns("returns.silk", "7\nhello\ntrue\n5\n9\n");
+        await AssertFixtureRunsAsync("returns.silk", "7\nhello\ntrue\n5\n9\n");
     }
 
     [Fact]
-    public void ManyLocals_CompileAndRun()
+    public async Task ManyLocals_CompileAndRun()
     {
-        AssertFixtureRuns("many-locals.silk", "e\n6\na\n");
+        await AssertFixtureRunsAsync("many-locals.silk", "e\n6\na\n");
     }
 
     [Fact]
-    public void ControlFlow_EvaluatesEachOperandOnceInSourceOrder()
+    public async Task ControlFlow_EvaluatesEachOperandOnceInSourceOrder()
     {
-        AssertFixtureRuns("control-flow.silk", """
+        await AssertFixtureRunsAsync("control-flow.silk", """
             eval start
             eval end
             eval subject

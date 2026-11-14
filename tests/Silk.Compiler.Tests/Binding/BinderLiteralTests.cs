@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Binding;
 
-public class BinderLiteralTests
+public sealed class BinderLiteralTests
 {
     private static BoundProgram Bind(string source)
     {
@@ -20,10 +20,12 @@ public class BinderLiteralTests
     [Fact]
     public void StringLiteral_IsTypedAsString()
     {
-        var source = @"
-func Main() {
-    Print(""Hello"")
-}";
+        var source = """
+
+            func Main() {
+                Print("Hello")
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -41,10 +43,12 @@ func Main() {
     [Fact]
     public void IntegerLiteral_IsTypedAsInt()
     {
-        var source = @"
-func Main() {
-    Print(42)
-}";
+        var source = """
+
+            func Main() {
+                Print(42)
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 

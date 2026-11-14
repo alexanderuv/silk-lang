@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Binding;
 
-public class BinderErrorTests
+public sealed class BinderErrorTests
 {
     private static BoundProgram Bind(string source)
     {
@@ -20,10 +20,12 @@ public class BinderErrorTests
     [Fact]
     public void UndefinedVariable_ReportsError()
     {
-        var source = @"
-func Main() {
-    Print(x)
-}";
+        var source = """
+
+            func Main() {
+                Print(x)
+            }
+            """;
         var program = Bind(source);
 
         Assert.True(program.Diagnostics.HasErrors);
@@ -33,10 +35,12 @@ func Main() {
     [Fact]
     public void UndefinedFunction_ReportsError()
     {
-        var source = @"
-func Main() {
-    Unknown()
-}";
+        var source = """
+
+            func Main() {
+                Unknown()
+            }
+            """;
         var program = Bind(source);
 
         Assert.True(program.Diagnostics.HasErrors);
@@ -46,11 +50,13 @@ func Main() {
     [Fact]
     public void UseBeforeDeclaration_ReportsError()
     {
-        var source = @"
-func Main() {
-    Print(x)
-    let x = 42
-}";
+        var source = """
+
+            func Main() {
+                Print(x)
+                let x = 42
+            }
+            """;
         var program = Bind(source);
 
         // x is used before it's declared, so should report undefined
@@ -61,11 +67,13 @@ func Main() {
     [Fact]
     public void ValidProgram_NoErrors()
     {
-        var source = @"
-func Main() {
-    let x = 42
-    Print(x)
-}";
+        var source = """
+
+            func Main() {
+                let x = 42
+                Print(x)
+            }
+            """;
         var program = Bind(source);
 
         Assert.False(program.Diagnostics.HasErrors);

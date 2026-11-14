@@ -5,7 +5,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Binding;
 
-public class BinderVariableTests
+public sealed class BinderVariableTests
 {
     private static BoundProgram Bind(string source)
     {
@@ -20,11 +20,13 @@ public class BinderVariableTests
     [Fact]
     public void LetDeclaration_CreatesVariable()
     {
-        var source = @"
-func Main() {
-    let x = 42
-    Print(x)
-}";
+        var source = """
+
+            func Main() {
+                let x = 42
+                Print(x)
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -42,11 +44,13 @@ func Main() {
     [Fact]
     public void VariableReference_ResolvesToDeclaredVariable()
     {
-        var source = @"
-func Main() {
-    let msg = ""Hello""
-    Print(msg)
-}";
+        var source = """
+
+            func Main() {
+                let msg = "Hello"
+                Print(msg)
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 
@@ -65,10 +69,12 @@ func Main() {
     [Fact]
     public void VariableDeclaration_InfersType()
     {
-        var source = @"
-func Main() {
-    let name = ""Silk""
-}";
+        var source = """
+
+            func Main() {
+                let name = "Silk"
+            }
+            """;
         var program = Bind(source);
         var main = program.MainFunction;
 

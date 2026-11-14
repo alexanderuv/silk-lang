@@ -10,7 +10,7 @@ namespace Silk.Integration.Tests;
 /// The lowerer leaves only basic nodes in real programs. Every program the other
 /// integration tests compile is also checked, by <see cref="ProgramRunner"/>.
 /// </summary>
-public class LoweringTests
+public sealed class LoweringTests
 {
     private static readonly string FixturesDirectory = Path.Combine(AppContext.BaseDirectory, "fixtures");
 
@@ -18,7 +18,7 @@ public class LoweringTests
     public void EveryFixtureThatBinds_LowersToBasicNodesOnly()
     {
         var highLevelNodesBeforeLowering = 0;
-        var lowered = new List<string>();
+        List<string> lowered = [];
 
         foreach (var file in Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories))
         {

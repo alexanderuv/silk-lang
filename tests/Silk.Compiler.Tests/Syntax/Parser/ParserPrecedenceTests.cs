@@ -12,7 +12,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Tests for operator precedence in expression parsing.
 /// Verifies 15 precedence levels are correctly implemented.
 /// </summary>
-public class ParserPrecedenceTests
+public sealed class ParserPrecedenceTests
 {
     private static Expression Parse(string source)
     {

@@ -4,7 +4,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Diagnostics;
 
-public class DiagnosticTests
+public sealed class DiagnosticTests
 {
     [Fact]
     public void DiagnosticDescriptor_HasCorrectProperties()
@@ -136,7 +136,7 @@ public class DiagnosticTests
         var diagnostic = bag.First();
         var str = diagnostic.ToString();
 
-        Assert.Contains("SILK0002", str);
-        Assert.Contains("Unterminated string literal", str);
+        Assert.Contains("SILK0002", str, StringComparison.Ordinal);
+        Assert.Contains("Unterminated string literal", str, StringComparison.Ordinal);
     }
 }

@@ -13,7 +13,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Round-trip tests: parse source -> pretty print -> parse again -> verify equivalent AST.
 /// Tests T179-T181 for User Story 5.
 /// </summary>
-public class ParserRoundTripTests
+public sealed class ParserRoundTripTests
 {
     private static Expression ParseExpression(string source)
     {
@@ -356,7 +356,7 @@ public class ParserRoundTripTests
     // ========== Property test: every BinaryOperatorTable entry round-trips ==========
 
     public static IEnumerable<object[]> AllBinaryOperatorEntries =>
-        BinaryOperatorTable.ByKind.Keys.Select(kind => new object[] { kind });
+        BinaryOperatorTable.ByKind.Keys.Select(object[] (kind) => [kind]);
 
     /// <summary>
     /// Parametrized property test that iterates every entry in

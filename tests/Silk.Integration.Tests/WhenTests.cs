@@ -7,12 +7,12 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>when</c>, with and without a subject, compiled and executed.
 /// </summary>
-public class WhenTests
+public sealed class WhenTests
 {
     [Fact]
-    public void FizzBuzz_TheV2DoneWhenProgram_Runs()
+    public async Task FizzBuzz_TheV2DoneWhenProgram_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 for i in 1...15 {
                     Print(when {
@@ -27,9 +27,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void WhenStatementWithoutElse_RunsOnlyAMatchingEntry()
+    public async Task WhenStatementWithoutElse_RunsOnlyAMatchingEntry()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Check(x: Int) {
                 when {
                     x < 0 -> Print("negative")
@@ -45,9 +45,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void WhenStatement_RunsTheFirstMatchOnly()
+    public async Task WhenStatement_RunsTheFirstMatchOnly()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let x = 6
                 when {
@@ -60,9 +60,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void WhenAsExpressionBodiedFunction_Runs()
+    public async Task WhenAsExpressionBodiedFunction_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Sign(x: Int) = when {
                 x < 0 -> -1
                 x == 0 -> 0
@@ -77,9 +77,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void BlockBody_RunsItsStatementsAndYieldsItsValue()
+    public async Task BlockBody_RunsItsStatementsAndYieldsItsValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Describe(x: Int): String = when {
                 x < 0 -> {
                     Print("checking negative")
@@ -98,9 +98,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void Conditions_ShortCircuitAtTheFirstMatch()
+    public async Task Conditions_ShortCircuitAtTheFirstMatch()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Test(label: String, result: Bool): Bool {
                 Print("testing $label")
                 return result
@@ -116,9 +116,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void ReturningEntries_SatisfyAFunctionsReturnType()
+    public async Task ReturningEntries_SatisfyAFunctionsReturnType()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Classify(x: Int): String {
                 when {
                     x < 10 -> return "small"
@@ -135,9 +135,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void AssignmentInEveryEntry_IsDefinite()
+    public async Task AssignmentInEveryEntry_IsDefinite()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let x = 0
                 let label: String
@@ -154,9 +154,9 @@ public class WhenTests
     // ---- With a subject ----
 
     [Fact]
-    public void SubjectTicketExample_Runs()
+    public async Task SubjectTicketExample_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Size(n: Int): String = when n {
                 0 -> "none"
                 1, 2, 3 -> "few"
@@ -177,9 +177,9 @@ public class WhenTests
     [InlineData(9, "in")]
     [InlineData(10, "out")]
     [InlineData(3, "out")]
-    public void ExclusiveRange_IncludesItsStartButNotItsEnd(int value, string expected)
+    public async Task ExclusiveRange_IncludesItsStartButNotItsEnd(int value, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print(when {{value}} { in 4..<10 -> "in"; else -> "out" })
             }
@@ -191,9 +191,9 @@ public class WhenTests
     [InlineData(10, "in")]
     [InlineData(11, "out")]
     [InlineData(3, "out")]
-    public void InclusiveRange_IncludesBothEnds(int value, string expected)
+    public async Task InclusiveRange_IncludesBothEnds(int value, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print(when {{value}} { in 4...10 -> "in"; else -> "out" })
             }
@@ -205,9 +205,9 @@ public class WhenTests
     [InlineData(0, "inside")]
     [InlineData(4, "inside")]
     [InlineData(5, "outside")]
-    public void NegatedRange_MatchesValuesOutsideIt(int value, string expected)
+    public async Task NegatedRange_MatchesValuesOutsideIt(int value, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print(when {{value}} { !in 0..<5 -> "outside"; else -> "inside" })
             }
@@ -217,9 +217,9 @@ public class WhenTests
     [Theory]
     [InlineData(0, "zero")]
     [InlineData(10, "ten")]
-    public void NegatedInclusiveRange_ExcludesItsEdges(int value, string expected)
+    public async Task NegatedInclusiveRange_ExcludesItsEdges(int value, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 let n = {{value}}
                 Print(when n { !in 0...10 -> "outside"; 0 -> "zero"; else -> "ten" })
@@ -228,9 +228,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void UnsignedSubject_ComparesTheRangeAsUnsigned()
+    public async Task UnsignedSubject_ComparesTheRangeAsUnsigned()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let big: UInt32 = 4000000000
                 Print(when big { in 0...10 -> "small"; else -> "large" })
@@ -239,9 +239,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void StringSubject_ComparesContents()
+    public async Task StringSubject_ComparesContents()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Greeting(language: String): String = when language {
                 "en" -> "hello"
                 "es", "pt" -> "hola"
@@ -257,9 +257,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void ExhaustiveBoolWithoutElse_Runs()
+    public async Task ExhaustiveBoolWithoutElse_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func OnOff(flag: Bool): String {
                 when flag {
                     true -> return "on"
@@ -275,9 +275,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void WhenStatementWithSubject_Runs()
+    public async Task WhenStatementWithSubject_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 for i in 1...4 {
                     when i % 2 {
@@ -290,9 +290,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void Subject_IsEvaluatedExactlyOnce()
+    public async Task Subject_IsEvaluatedExactlyOnce()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Next(): Int {
                 Print("evaluated")
                 return 7
@@ -311,9 +311,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void RangeTest_EvaluatesBothBoundsOnceInOrder_EvenWhenTheFirstComparisonDecides()
+    public async Task RangeTest_EvaluatesBothBoundsOnceInOrder_EvenWhenTheFirstComparisonDecides()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Bound(label: String, value: Int): Int {
                 Print(label)
                 return value
@@ -328,9 +328,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void Conditions_AreTestedInOrderUpToTheFirstMatch()
+    public async Task Conditions_AreTestedInOrderUpToTheFirstMatch()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Test(label: String, result: Bool): Bool {
                 Print(label)
                 return result
@@ -346,9 +346,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void BodiesMayBeComparisonsAndAssignments()
+    public async Task BodiesMayBeComparisonsAndAssignments()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var hits = 0
                 for i in 1...4 {
@@ -364,9 +364,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void AssignmentBody_InAnExhaustiveWhen_AssignsDefinitely()
+    public async Task AssignmentBody_InAnExhaustiveWhen_AssignsDefinitely()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let flag = false
                 let label: String
@@ -380,9 +380,9 @@ public class WhenTests
     }
 
     [Fact]
-    public void LongValue_WidensAnIntSubject()
+    public async Task LongValue_WidensAnIntSubject()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let n = 5
                 Print(when n { 5L -> "five"; else -> "other" })

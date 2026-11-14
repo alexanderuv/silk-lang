@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// Function declaration rules: return-type inference for expression bodies
 /// (spec 3.6) and entry-point validation.
 /// </summary>
-public class BinderFunctionDeclarationTests
+public sealed class BinderFunctionDeclarationTests
 {
     private static TypeSymbol ReturnTypeOf(BoundProgram program, string name)
         => program.Functions.Single(f => f.Symbol.Name == name).Symbol.ReturnType;
@@ -73,7 +73,7 @@ public class BinderFunctionDeclarationTests
             """);
 
         Assert.Equal(
-            new[] { "A", "B", "C", "D", "Main" },
+            ["A", "B", "C", "D", "Main"],
             program.Functions.Select(f => f.Symbol.Name));
     }
 
@@ -165,6 +165,6 @@ public class BinderFunctionDeclarationTests
             }
             """);
 
-        Assert.Same(TypeSymbol.Int, program.MainFunction!.Symbol.ReturnType);
+        Assert.Same(TypeSymbol.Int, MainOf(program).Symbol.ReturnType);
     }
 }

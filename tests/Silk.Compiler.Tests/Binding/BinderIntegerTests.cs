@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// Integer types: literal typing (rule 5.1), constant target typing, narrow-type
 /// promotion and signed/unsigned separation.
 /// </summary>
-public class BinderIntegerTests
+public sealed class BinderIntegerTests
 {
     private static BoundLiteralExpression Literal(string declaration)
         => Assert.IsType<BoundLiteralExpression>(BindLastInitializer(declaration));

@@ -2,7 +2,7 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class ComparisonTests
+public sealed class ComparisonTests
 {
     [Theory]
     [InlineData("1 < 2 && !false", "true")]
@@ -33,9 +33,9 @@ public class ComparisonTests
     [InlineData("!true", "false")]
     [InlineData("!!false", "false")]
     [InlineData("1 + 1 == 2 || 1 / 0 == 1", "true")]
-    public void Expression_PrintsExpectedBool(string expression, string expected)
+    public async Task Expression_PrintsExpectedBool(string expression, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print({{expression}})
             }
@@ -43,9 +43,9 @@ public class ComparisonTests
     }
 
     [Fact]
-    public void StringEquality_ComparesValues()
+    public async Task StringEquality_ComparesValues()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func IsSilk(name: String): Bool = name == "Silk"
             func Main() {
                 Print(IsSilk("Silk"))
@@ -55,9 +55,9 @@ public class ComparisonTests
     }
 
     [Fact]
-    public void LogicalOperators_ShortCircuit()
+    public async Task LogicalOperators_ShortCircuit()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Side(): Bool {
                 Print("side")
                 return true

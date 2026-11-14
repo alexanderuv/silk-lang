@@ -2,12 +2,12 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class AssignmentTests
+public sealed class AssignmentTests
 {
     [Fact]
-    public void AssignmentAndCompoundAssignment_Run()
+    public async Task AssignmentAndCompoundAssignment_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var x = 1
                 x = 5
@@ -24,9 +24,9 @@ public class AssignmentTests
     }
 
     [Fact]
-    public void Increment_PrefixYieldsNewValueAndPostfixOldValue()
+    public async Task Increment_PrefixYieldsNewValueAndPostfixOldValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 let a = i++
@@ -39,9 +39,9 @@ public class AssignmentTests
     }
 
     [Fact]
-    public void Decrement_PrefixYieldsNewValueAndPostfixOldValue()
+    public async Task Decrement_PrefixYieldsNewValueAndPostfixOldValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 let a = i--
@@ -54,10 +54,10 @@ public class AssignmentTests
     }
 
     [Fact]
-    public void IncrementStatements_LeaveTheStackBalanced()
+    public async Task IncrementStatements_LeaveTheStackBalanced()
     {
         // An unbalanced stack would fail verification before anything prints.
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 i++
@@ -70,9 +70,9 @@ public class AssignmentTests
     }
 
     [Fact]
-    public void IncrementInsideLargerExpression_Runs()
+    public async Task IncrementInsideLargerExpression_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 5
                 Print(i++ * 10 + i)

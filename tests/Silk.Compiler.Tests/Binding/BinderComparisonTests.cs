@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// Comparison, equality and logical operators resolve through the operator table.
 /// </summary>
-public class BinderComparisonTests
+public sealed class BinderComparisonTests
 {
     [Theory]
     [InlineData("1 < 2", BoundBinaryOperatorKind.LessThan)]

@@ -11,7 +11,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// rejected at compile time instead of producing unverifiable IL.
 /// Each test asserts the diagnostic id and its (1-based) line:column.
 /// </summary>
-public class BinderDiagnosticTests
+public sealed class BinderDiagnosticTests
 {
     private static (BoundProgram Program, SourceText Source) Bind(string source)
     {
@@ -108,7 +108,7 @@ public class BinderDiagnosticTests
                 Print(Greet())
             }
             """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 5, 11);
-        Assert.Contains("Unit", d.Message);
+        Assert.Contains("Unit", d.Message, StringComparison.Ordinal);
     }
 
     // ---- Bug 3: missing return / return type checks ----
@@ -124,8 +124,8 @@ public class BinderDiagnosticTests
                 F()
             }
             """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
-        Assert.Contains("'F'", d.Message);
-        Assert.Contains("'Int'", d.Message);
+        Assert.Contains("'F'", d.Message, StringComparison.Ordinal);
+        Assert.Contains("'Int'", d.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -171,8 +171,8 @@ public class BinderDiagnosticTests
                 F()
             }
             """, DiagnosticDescriptors.Binder.TypeMismatch, 2, 12);
-        Assert.Contains("'String'", d.Message);
-        Assert.Contains("'Int'", d.Message);
+        Assert.Contains("'String'", d.Message, StringComparison.Ordinal);
+        Assert.Contains("'Int'", d.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -240,9 +240,9 @@ public class BinderDiagnosticTests
                 Print("a", "b")
             }
             """, DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
-        Assert.Contains("'Print'", d.Message);
-        Assert.Contains("1", d.Message);
-        Assert.Contains("2", d.Message);
+        Assert.Contains("'Print'", d.Message, StringComparison.Ordinal);
+        Assert.Contains("1", d.Message, StringComparison.Ordinal);
+        Assert.Contains("2", d.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -279,8 +279,8 @@ public class BinderDiagnosticTests
                 Greet("a", "b")
             }
             """, DiagnosticDescriptors.Binder.ArgumentTypeMismatch, 5, 16);
-        Assert.Contains("'String'", d.Message);
-        Assert.Contains("'Int'", d.Message);
+        Assert.Contains("'String'", d.Message, StringComparison.Ordinal);
+        Assert.Contains("'Int'", d.Message, StringComparison.Ordinal);
     }
 
     // ---- Bug 5: unsupported callees ----
@@ -408,8 +408,8 @@ public class BinderDiagnosticTests
                 let x: Int = "s"
             }
             """, DiagnosticDescriptors.Binder.TypeMismatch, 2, 18);
-        Assert.Contains("'String'", d.Message);
-        Assert.Contains("'Int'", d.Message);
+        Assert.Contains("'String'", d.Message, StringComparison.Ordinal);
+        Assert.Contains("'Int'", d.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -423,7 +423,7 @@ public class BinderDiagnosticTests
             """);
 
         Assert.Empty(program.Diagnostics);
-        var decl = Assert.IsType<BoundVariableDeclaration>(program.MainFunction!.Body.Statements[0]);
+        var decl = Assert.IsType<BoundVariableDeclaration>(BinderTestHelper.MainOf(program).Body.Statements[0]);
         Assert.Same(TypeSymbol.Bool, decl.Variable.Type);
     }
 
@@ -461,7 +461,7 @@ public class BinderDiagnosticTests
             func Main() {
             }
             """, DiagnosticDescriptors.Binder.UndefinedType, 1, 11);
-        Assert.Contains("'Foo'", d.Message);
+        Assert.Contains("'Foo'", d.Message, StringComparison.Ordinal);
     }
 
     [Fact]

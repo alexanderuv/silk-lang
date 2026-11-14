@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Syntax;
 /// rules that expression parsing actually consults, so they get exhaustive
 /// coverage across the four state combinations.
 /// </summary>
-public class ExpressionContextTests
+public sealed class ExpressionContextTests
 {
     [Fact]
     public void Default_HasZeroBracketDepth_AndIsNotConditionPosition()

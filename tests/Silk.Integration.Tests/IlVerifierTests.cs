@@ -10,7 +10,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// The ILVerify check that every compiled integration-test program goes through.
 /// </summary>
-public class IlVerifierTests
+public sealed class IlVerifierTests
 {
     // Strings reach System.String both as the `string` primitive and through a type reference
     // into System.Runtime; the two only match if the reference assembly loads as one module.
@@ -39,7 +39,7 @@ public class IlVerifierTests
         });
 
         var error = Assert.Single(IlVerifier.Verify(assembly));
-        Assert.StartsWith("Broken.Program.Main: [StackUnderflow]", error);
+        Assert.StartsWith("Broken.Program.Main: [StackUnderflow]", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class IlVerifierTests
         var assembly = BuildAssemblyWithBody(il => il.OpCode(ILOpCode.Pop));
 
         var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => IlVerifier.AssertVerifies(assembly));
-        Assert.Contains("Broken.Program.Main", failure.Message);
+        Assert.Contains("Broken.Program.Main", failure.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

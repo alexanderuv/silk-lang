@@ -2,12 +2,12 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class ConversionTests
+public sealed class ConversionTests
 {
     [Fact]
-    public void ImplicitWidening_Runs()
+    public async Task ImplicitWidening_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let i: Int = 10
                 let l: Long = i
@@ -20,9 +20,9 @@ public class ConversionTests
     }
 
     [Fact]
-    public void WideningAppliesToArgumentsAndReturns()
+    public async Task WideningAppliesToArgumentsAndReturns()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Twice(x: Long): Long = x * 2
             func AsDouble(i: Int): Double {
                 return i
@@ -36,9 +36,9 @@ public class ConversionTests
     }
 
     [Fact]
-    public void WideningPreservesBoundaryValues()
+    public async Task WideningPreservesBoundaryValues()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let s: Int8 = -128
                 let toLong: Long = s
@@ -69,9 +69,9 @@ public class ConversionTests
     }
 
     [Fact]
-    public void MixedOperands_ComputeInTheWiderType()
+    public async Task MixedOperands_ComputeInTheWiderType()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let i = 2000000000
                 let l = 2000000000L

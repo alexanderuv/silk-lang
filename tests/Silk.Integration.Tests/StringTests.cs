@@ -2,12 +2,12 @@ using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
-public class StringTests
+public sealed class StringTests
 {
     [Fact]
-    public void Template_InterpolatesIdentifiersAndExpressions()
+    public async Task Template_InterpolatesIdentifiersAndExpressions()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let name = "Silk"
                 Print("Hello, $name! ${1 + 2} ${1 < 2}")
@@ -20,9 +20,9 @@ public class StringTests
     [InlineData("${N(\"a\", 1)}${N(\"b\", 2)}", "ab", "12")]
     [InlineData("<${N(\"a\", 1)}|${B(\"b\", true)}|${C(\"c\", 'x')}>", "abc", "<1|true|x>")]
     [InlineData("${N(\"a\", 1)},${N(\"b\", 2)},${N(\"c\", 3)},${N(\"d\", 4)},${N(\"e\", 5)}", "abcde", "1,2,3,4,5")]
-    public void Template_EvaluatesEachPartOnceInOrder(string template, string order, string expected)
+    public async Task Template_EvaluatesEachPartOnceInOrder(string template, string order, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func N(label: String, value: Int): Int {
                 Print(label)
                 return value
@@ -48,9 +48,9 @@ public class StringTests
     [InlineData("\"a\" + 1 + 2", "a12")]
     [InlineData("\"a\" + (1 + 2)", "a3")]
     [InlineData("\"neg=\" + -4", "neg=-4")]
-    public void Concatenation_ConvertsTheRightOperand(string expression, string expected)
+    public async Task Concatenation_ConvertsTheRightOperand(string expression, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 Print({{expression}})
             }
@@ -58,9 +58,9 @@ public class StringTests
     }
 
     [Fact]
-    public void PrintTemplateAndConcatenation_AgreeOnEveryValue()
+    public async Task PrintTemplateAndConcatenation_AgreeOnEveryValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let b = false
                 let n = -12
@@ -75,9 +75,9 @@ public class StringTests
     }
 
     [Fact]
-    public void TemplateEdgeCases_Run()
+    public async Task TemplateEdgeCases_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let x = 1
                 Print("")
@@ -90,27 +90,35 @@ public class StringTests
     }
 
     [Fact]
-    public void RawStringTemplate_InterpolatesWithoutProcessingEscapes()
+    public async Task RawStringTemplate_InterpolatesWithoutProcessingEscapes()
     {
-        AssertRuns("""
+        await AssertRunsAsync(""""
             func Main() {
                 let name = "Silk"
-                Print(\"\"\"Hi $name, ${1 + 1}\n"quoted" ${"$"}name\"\"\")
+                Print("""Hi $name, ${1 + 1}\n"quoted" ${"$"}name""")
             }
-            """.Replace("\\\"", "\""), "Hi Silk, 2\\n\"quoted\" $name\n");
+            """", "Hi Silk, 2\\n\"quoted\" $name\n");
     }
 
     [Fact]
-    public void RawStringTemplate_CanSpanLines()
+    public async Task RawStringTemplate_CanSpanLines()
     {
-        AssertRuns("func Main() {\n    let n = 2\n    Print(\"\"\"a\n$n\nb\"\"\")\n}\n", "a\n2\nb\n");
+        await AssertRunsAsync(""""
+            func Main() {
+                let n = 2
+                Print("""a
+            $n
+            b""")
+            }
+
+            """", "a\n2\nb\n");
     }
 
     [Fact]
-    public void StringBuiltAtRunTime_EqualsLiteral()
+    public async Task StringBuiltAtRunTime_EqualsLiteral()
     {
         // Concatenation creates a new string object, so this checks value equality.
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let n = 1
                 let built = "a" + n

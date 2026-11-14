@@ -7,12 +7,12 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// <c>if</c> statements and <c>while</c> / <c>do-while</c> loops, compiled and executed.
 /// </summary>
-public class IfAndLoopTests
+public sealed class IfAndLoopTests
 {
     [Fact]
-    public void TicketExample_Runs()
+    public async Task TicketExample_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var n = 3
                 while n > 0 {
@@ -27,9 +27,9 @@ public class IfAndLoopTests
     [Theory]
     [InlineData(true, "yes\nafter\n")]
     [InlineData(false, "after\n")]
-    public void IfWithoutElse_RunsTheBodyOnlyWhenTrue(bool condition, string expected)
+    public async Task IfWithoutElse_RunsTheBodyOnlyWhenTrue(bool condition, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Main() {
                 if {{(condition ? "true" : "false")}} { Print("yes") }
                 Print("after")
@@ -40,9 +40,9 @@ public class IfAndLoopTests
     [Theory]
     [InlineData(1, "small\n")]
     [InlineData(5, "big\n")]
-    public void IfElse_RunsExactlyOneBranch(int value, string expected)
+    public async Task IfElse_RunsExactlyOneBranch(int value, string expected)
     {
-        AssertRuns($$"""
+        await AssertRunsAsync($$"""
             func Classify(x: Int) {
                 if x < 3 {
                     Print("small")
@@ -57,9 +57,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void ElseIfChain_PicksTheFirstMatchingBranch()
+    public async Task ElseIfChain_PicksTheFirstMatchingBranch()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Sign(x: Int) {
                 if x < 0 {
                     Print("negative")
@@ -78,9 +78,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void While_WithZeroIterations_SkipsTheBody()
+    public async Task While_WithZeroIterations_SkipsTheBody()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var n = 0
                 while n > 0 {
@@ -92,9 +92,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void While_WithSeveralIterations_RunsUntilTheConditionFails()
+    public async Task While_WithSeveralIterations_RunsUntilTheConditionFails()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 0
                 var sum = 0
@@ -108,9 +108,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void DoWhile_FalseAtStart_RunsTheBodyOnce()
+    public async Task DoWhile_FalseAtStart_RunsTheBodyOnce()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var n = 10
                 do {
@@ -122,9 +122,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void DoWhile_RepeatsWhileTheConditionHolds()
+    public async Task DoWhile_RepeatsWhileTheConditionHolds()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var n = 0
                 do {
@@ -136,9 +136,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void NestedLoops_Run()
+    public async Task NestedLoops_Run()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 var i = 1
                 while i <= 3 {
@@ -156,9 +156,9 @@ public class IfAndLoopTests
     }
 
     [Fact]
-    public void Shadowing_InsideABlock_UsesTheInnerVariable()
+    public async Task Shadowing_InsideABlock_UsesTheInnerVariable()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 let x = 1
                 if x == 1 {

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// Arithmetic operators resolve through the operator table to typed bound nodes.
 /// </summary>
-public class BinderArithmeticTests
+public sealed class BinderArithmeticTests
 {
     [Theory]
     [InlineData("+", BoundBinaryOperatorKind.Addition)]

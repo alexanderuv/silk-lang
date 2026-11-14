@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
@@ -21,7 +23,8 @@ internal static class ILReader
 {
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Select(f => (OpCode)f.GetValue(null)!)
+        .Select(f => f.GetValue(null))
+        .OfType<OpCode>()
         .ToDictionary(op => op.Value);
 
     /// <summary>
@@ -49,7 +52,7 @@ internal static class ILReader
     /// instructions of the method named <paramref name="methodName"/>.
     /// </summary>
     public static IReadOnlyList<string> Instructions(string source, string methodName = "Main")
-        => ReadMethodBody(source, methodName, (reader, body) => Decode(reader, body.GetILBytes()!));
+        => ReadMethodBody(source, methodName, (reader, body) => Decode(reader, body.GetILContent().AsSpan()));
 
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the
@@ -81,12 +84,12 @@ internal static class ILReader
             }
             """);
         Assert.Equal("ret", instructions[^1]);
-        return instructions.Take(instructions.Count - 1).ToList();
+        return [.. instructions.Take(instructions.Count - 1)];
     }
 
-    private static List<string> Decode(MetadataReader reader, byte[] il)
+    private static List<string> Decode(MetadataReader reader, ReadOnlySpan<byte> il)
     {
-        var result = new List<string>();
+        List<string> result = [];
         var position = 0;
 
         while (position < il.Length)
@@ -96,29 +99,32 @@ internal static class ILReader
                 value = (short)(0xFE00 | il[position++]);
 
             var opCode = OpCodesByValue[value];
+            var operandBytes = il[position..];
             var operand = opCode.OperandType switch
             {
                 OperandType.InlineNone => null,
-                OperandType.ShortInlineI => ((sbyte)il[position]).ToString(),
-                OperandType.ShortInlineVar => il[position].ToString(),
-                OperandType.InlineVar => BitConverter.ToUInt16(il, position).ToString(),
-                OperandType.InlineI => BitConverter.ToInt32(il, position).ToString(),
-                OperandType.InlineI8 => BitConverter.ToInt64(il, position).ToString(),
-                OperandType.ShortInlineR => BitConverter.ToSingle(il, position).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                OperandType.InlineR => BitConverter.ToDouble(il, position).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                OperandType.ShortInlineI => Invariant((sbyte)operandBytes[0]),
+                OperandType.ShortInlineVar => Invariant(operandBytes[0]),
+                OperandType.InlineVar => Invariant(BitConverter.ToUInt16(operandBytes)),
+                OperandType.InlineI => Invariant(BitConverter.ToInt32(operandBytes)),
+                OperandType.InlineI8 => Invariant(BitConverter.ToInt64(operandBytes)),
+                OperandType.ShortInlineR => Invariant(BitConverter.ToSingle(operandBytes)),
+                OperandType.InlineR => Invariant(BitConverter.ToDouble(operandBytes)),
                 OperandType.ShortInlineBrTarget or OperandType.InlineBrTarget => "label",
-                OperandType.InlineString => $"\"{reader.GetUserString(MetadataTokens.UserStringHandle(BitConverter.ToInt32(il, position) & 0xFFFFFF))}\"",
+                OperandType.InlineString => $"\"{reader.GetUserString(MetadataTokens.UserStringHandle(BitConverter.ToInt32(operandBytes) & 0xFFFFFF))}\"",
                 OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType or OperandType.InlineField
-                    => MemberName(reader, MetadataTokens.EntityHandle(BitConverter.ToInt32(il, position))),
+                    => MemberName(reader, MetadataTokens.EntityHandle(BitConverter.ToInt32(operandBytes))),
                 _ => throw new NotSupportedException($"Operand type {opCode.OperandType} of {opCode.Name}"),
             };
 
             position += OperandSize(opCode.OperandType);
-            result.Add(operand is null ? opCode.Name! : $"{opCode.Name} {operand}");
+            result.Add(operand is null ? opCode.Name ?? throw new UnreachableException() : $"{opCode.Name} {operand}");
         }
 
         return result;
     }
+
+    private static string Invariant(IFormattable value) => value.ToString(null, CultureInfo.InvariantCulture);
 
     private static int OperandSize(OperandType type) => type switch
     {
@@ -129,25 +135,19 @@ internal static class ILReader
         _ => 4,
     };
 
-    private static string MemberName(MetadataReader reader, EntityHandle handle)
+    private static string MemberName(MetadataReader reader, EntityHandle handle) => handle.Kind switch
     {
-        switch (handle.Kind)
-        {
-            case HandleKind.MethodDefinition:
-                return reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name);
+        HandleKind.MethodDefinition => reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name),
+        HandleKind.MemberReference => MemberReferenceName(reader, reader.GetMemberReference((MemberReferenceHandle)handle)),
+        HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Name),
+        _ => handle.Kind.ToString(),
+    };
 
-            case HandleKind.MemberReference:
-                var member = reader.GetMemberReference((MemberReferenceHandle)handle);
-                var parent = member.Parent.Kind == HandleKind.TypeReference
-                    ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)member.Parent).Name)
-                    : "?";
-                return $"{parent}::{reader.GetString(member.Name)}";
-
-            case HandleKind.TypeReference:
-                return reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Name);
-
-            default:
-                return handle.Kind.ToString();
-        }
+    private static string MemberReferenceName(MetadataReader reader, MemberReference member)
+    {
+        var parent = member.Parent.Kind == HandleKind.TypeReference
+            ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)member.Parent).Name)
+            : "?";
+        return $"{parent}::{reader.GetString(member.Name)}";
     }
 }

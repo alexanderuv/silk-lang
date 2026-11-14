@@ -3,21 +3,21 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Diagnostics;
 
-public class DiagnosticFormatterTests
+public sealed class DiagnosticFormatterTests
 {
     private static readonly DiagnosticDescriptor TestError = DiagnosticDescriptors.Lexer.InvalidCharacter;
 
-    private static Diagnostic MakeDiagnostic(TextSpan span, params object[] args)
-    {
-        var bag = new DiagnosticBag();
-        bag.Report(TestError, span, args);
-        return bag.Single();
-    }
+    private static Diagnostic MakeDiagnostic(TextSpan span, params ReadOnlySpan<object> args)
+        => new DiagnosticBag().Report(TestError, span, args);
 
     [Fact]
     public void Format_UsesLineAndColumnOfSpanStart()
     {
-        var text = SourceText.From("func Main() {\n    Print(x)\n}");
+        var text = SourceText.From("""
+            func Main() {
+                Print(x)
+            }
+            """);
         var offset = text.Text.IndexOf('x');
 
         var formatted = DiagnosticFormatter.Format(MakeDiagnostic(new TextSpan(offset, 1), "x"), text, "prog.silk");

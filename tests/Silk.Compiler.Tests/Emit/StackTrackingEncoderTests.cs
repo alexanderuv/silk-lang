@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// The encoder tracks the stack depth of each instruction it writes, and rejects
 /// sequences that would make the method invalid.
 /// </summary>
-public class StackTrackingEncoderTests
+public sealed class StackTrackingEncoderTests
 {
     [Fact]
     public void MaxDepth_IsThePeakDepth()

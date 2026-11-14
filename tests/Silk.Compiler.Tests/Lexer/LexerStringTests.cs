@@ -3,7 +3,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Lexer;
 
-public class LexerStringTests
+public sealed class LexerStringTests
 {
     private static List<Token> Tokenize(string text)
     {

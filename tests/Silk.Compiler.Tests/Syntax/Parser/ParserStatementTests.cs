@@ -9,7 +9,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Tests for statement parsing including loops.
 /// Tasks: T154-T156
 /// </summary>
-public class ParserStatementTests
+public sealed class ParserStatementTests
 {
     private static Expression ParseExpression(string source)
     {
@@ -109,7 +109,7 @@ public class ParserStatementTests
     public void Parse_ForLet_IsParsedSoTheBinderCanReportIt()
     {
         var forStmt = Assert.IsType<ForStatement>(ParseExpression("for let i in 1...3 { }"));
-        Assert.Equal(Silk.Compiler.Lexer.TokenKind.LetKeyword, forStmt.BindingKeyword!.Value.Kind);
+        Assert.Equal(Silk.Compiler.Lexer.TokenKind.LetKeyword, Assert.NotNull(forStmt.BindingKeyword).Kind);
         Assert.Equal("i", forStmt.Variable.Value?.ToString());
         Assert.Null(forStmt.Destructuring);
     }
@@ -118,7 +118,7 @@ public class ParserStatementTests
     public void Parse_ForVar_IsParsedSoTheBinderCanReportIt()
     {
         var forStmt = Assert.IsType<ForStatement>(ParseExpression("for var i in 1...3 { }"));
-        Assert.Equal(Silk.Compiler.Lexer.TokenKind.VarKeyword, forStmt.BindingKeyword!.Value.Kind);
+        Assert.Equal(Silk.Compiler.Lexer.TokenKind.VarKeyword, Assert.NotNull(forStmt.BindingKeyword).Kind);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class ParserStatementTests
     {
         var forStmt = Assert.IsType<ForStatement>(ParseExpression("for (key, value) in pairs { }"));
         var pattern = Assert.IsType<DestructuringPattern>(forStmt.Destructuring);
-        Assert.Equal(new[] { "key", "value" }, pattern.Names.Select(n => n.Value?.ToString()));
+        Assert.Equal(["key", "value"], pattern.Names.Select(n => n.Value?.ToString()));
         Assert.Null(forStmt.VariableType);
     }
 
@@ -149,7 +149,8 @@ public class ParserStatementTests
     public void Parse_ForWithSingleNameDestructuring()
     {
         var forStmt = Assert.IsType<ForStatement>(ParseExpression("for (x) in items { }"));
-        Assert.Single(forStmt.Destructuring!.Names);
+        Assert.NotNull(forStmt.Destructuring);
+        Assert.Single(forStmt.Destructuring.Names);
     }
 
     #endregion

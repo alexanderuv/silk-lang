@@ -7,12 +7,12 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// Programs whose validity depends on flow analysis, compiled and executed.
 /// </summary>
-public class FlowAnalysisTests
+public sealed class FlowAnalysisTests
 {
     [Fact]
-    public void AssignmentOnBothBranches_RunsWithTheAssignedValue()
+    public async Task AssignmentOnBothBranches_RunsWithTheAssignedValue()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Pick(c: Bool): String {
                 let label: String
                 if c { label = "yes" } else { label = "no" }
@@ -26,9 +26,9 @@ public class FlowAnalysisTests
     }
 
     [Fact]
-    public void FunctionReturningFromBothBranches_Runs()
+    public async Task FunctionReturningFromBothBranches_Runs()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Max(a: Int, b: Int): Int {
                 if a > b { return a } else { return b }
             }
@@ -40,9 +40,9 @@ public class FlowAnalysisTests
     }
 
     [Fact]
-    public void FunctionEndingInWhileTrue_ReturnsFromInsideTheLoop()
+    public async Task FunctionEndingInWhileTrue_ReturnsFromInsideTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func FirstSquareAbove(n: Int): Int {
                 var i = 0
                 while true {
@@ -57,9 +57,9 @@ public class FlowAnalysisTests
     }
 
     [Fact]
-    public void FunctionEndingInDoWhileTrue_ReturnsFromInsideTheLoop()
+    public async Task FunctionEndingInDoWhileTrue_ReturnsFromInsideTheLoop()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Collatz(start: Int): Int {
                 var n = start
                 var steps = 0
@@ -76,9 +76,9 @@ public class FlowAnalysisTests
     }
 
     [Fact]
-    public void ReturnInsideUnitFunction_StopsIt()
+    public async Task ReturnInsideUnitFunction_StopsIt()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Check(x: Int) {
                 if x < 0 {
                     Print("negative")
@@ -94,9 +94,9 @@ public class FlowAnalysisTests
     }
 
     [Fact]
-    public void ReturnNestedInAnArgument_LeavesTheFunctionBeforeTheCall()
+    public async Task ReturnNestedInAnArgument_LeavesTheFunctionBeforeTheCall()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Sum(a: Int, b: Int): Int {
                 Print("called")
                 return a + b
@@ -111,9 +111,9 @@ public class FlowAnalysisTests
     }
 
     [Fact]
-    public void UnreachableCode_IsAWarningAndTheProgramStillRuns()
+    public async Task UnreachableCode_IsAWarningAndTheProgramStillRuns()
     {
-        AssertRuns("""
+        await AssertRunsAsync("""
             func Main() {
                 Print("before")
                 return

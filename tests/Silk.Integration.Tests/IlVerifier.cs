@@ -95,7 +95,7 @@ internal static class IlVerifier
             ? Directory.GetDirectories(packs)
                 .Select(dir => (Dir: dir, Version: Version.TryParse(Path.GetFileName(dir).Split('-')[0], out var v) ? v : null))
                 .Where(c => c.Version is { } v && v.Major == runtime.Major && v.Minor == runtime.Minor)
-                .Select(c => (Ref: Path.Combine(c.Dir, "ref", tfm), Version: c.Version!))
+                .Select(c => (Ref: Path.Combine(c.Dir, "ref", tfm), Version: c.Version))
                 .Where(c => Directory.Exists(c.Ref))
                 .OrderByDescending(c => c.Version == runtime)
                 .ThenByDescending(c => c.Version)

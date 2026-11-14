@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// Assignment, compound assignment and increment/decrement of <c>var</c> locals.
 /// </summary>
-public class BinderAssignmentTests
+public sealed class BinderAssignmentTests
 {
     [Fact]
     public void SimpleAssignment_BindsToAssignmentStatement()

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Silk.Compiler;
 using Silk.Compiler.Binding;
@@ -46,7 +47,7 @@ internal static class ProgramRunner
     /// <paramref name="inspectAssembly"/>, if given, receives the bytes of the assembly
     /// that is run, before it runs.
     /// </summary>
-    public static RunResult Run(
+    public static async Task<RunResult> RunAsync(
         string source,
         IReadOnlyDictionary<string, string>? environment = null,
         Action<byte[]>? inspectAssembly = null)
@@ -57,7 +58,7 @@ internal static class ProgramRunner
             CompileTo(source, "program", outputPath);
             inspectAssembly?.Invoke(File.ReadAllBytes(outputPath));
 
-            return RunAssembly(outputPath, environment);
+            return await RunAssemblyAsync(outputPath, environment);
         }
         finally
         {
@@ -69,7 +70,7 @@ internal static class ProgramRunner
     /// Asserts that the compiled assembly at <paramref name="assemblyPath"/> passes ILVerify,
     /// runs it with <c>dotnet</c> and returns its exit code and output (with <c>\n</c> line endings).
     /// </summary>
-    public static RunResult RunAssembly(string assemblyPath, IReadOnlyDictionary<string, string>? environment = null)
+    public static async Task<RunResult> RunAssemblyAsync(string assemblyPath, IReadOnlyDictionary<string, string>? environment = null)
     {
         IlVerifier.AssertVerifies(assemblyPath);
 
@@ -82,24 +83,32 @@ internal static class ProgramRunner
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string>.Empty)
             startInfo.Environment[name] = value;
 
-        using var process = Process.Start(startInfo)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        Assert.True(process.WaitForExit(30_000), "Program did not exit within 30 seconds");
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start dotnet.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var error = process.StandardError.ReadToEndAsync(timeout.Token);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Assert.Fail("Program did not exit within 30 seconds");
+        }
 
-        return new RunResult(process.ExitCode, output.Result.Replace("\r\n", "\n"), error.Result);
+        return new RunResult(process.ExitCode, (await output).Replace("\r\n", "\n", StringComparison.Ordinal), await error);
     }
 
     /// <summary>
     /// Asserts that <paramref name="source"/> compiles, exits with code 0 without
     /// writing to stderr, and prints exactly <paramref name="expectedOutput"/>.
     /// </summary>
-    public static void AssertRuns(string source, string expectedOutput)
+    public static async Task AssertRunsAsync(string source, string expectedOutput)
     {
-        var result = Run(source);
+        var result = await RunAsync(source);
         Assert.Empty(result.Error);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expectedOutput, result.Output);

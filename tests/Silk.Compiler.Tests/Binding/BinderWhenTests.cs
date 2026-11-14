@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// <c>when</c> without a subject, as a statement and as an expression.
 /// </summary>
-public class BinderWhenTests
+public sealed class BinderWhenTests
 {
     [Fact]
     public void WhenStatement_BindsAWhenWithItsEntriesAndElse()
@@ -57,7 +57,7 @@ public class BinderWhenTests
         var conditions = Assert.Single(when.Entries).Conditions;
         Assert.Equal(2, conditions.Count);
         Assert.All(conditions, c => Assert.Equal(BoundBinaryOperatorKind.Equal, Assert.IsType<BoundBinaryExpression>(c).Operator.Kind));
-        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(((BoundBinaryExpression)conditions[1]).Right).Value);
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(conditions[1]).Right).Value);
     }
 
     [Fact]

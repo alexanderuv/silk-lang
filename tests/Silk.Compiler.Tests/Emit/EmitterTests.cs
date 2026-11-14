@@ -7,14 +7,14 @@ using Silk.Compiler.Tests.Binding;
 
 namespace Silk.Compiler.Tests.Emit;
 
-public class EmitterTests
+public sealed class EmitterTests
 {
     [Fact]
     public void Emitter_WithEmptyProgram_ProducesNoDiagnostics()
     {
         var globalScope = new GlobalScope();
         var program = new BoundProgram(
-            functions: Array.Empty<BoundFunction>(),
+            functions: [],
             mainFunction: null,
             diagnostics: new Silk.Compiler.Diagnostics.DiagnosticBag(),
             globalScope: globalScope);
@@ -68,8 +68,9 @@ public class EmitterTests
         // A range test only appears inside a `when`, which the emitter meets first, so
         // it is checked on its own.
         var bound = BinderTestHelper.AssertNoDiagnostics("func Main() { }");
-        var main = bound.MainFunction!;
-        var syntax = main.Symbol.Declaration!;
+        var main = BinderTestHelper.MainOf(bound);
+        var syntax = main.Symbol.Declaration;
+        Assert.NotNull(syntax);
         var one = new BoundLiteralExpression(syntax, 1, TypeSymbol.Int);
         var test = new BoundRangeTestExpression(syntax, one, one, one, isInclusive: true, isNegated: false);
         var function = new BoundFunction(main.Symbol, main.Parameters,

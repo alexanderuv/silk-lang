@@ -10,7 +10,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <summary>
 /// <see cref="BoundTreeWalker"/> and <see cref="BoundTreeRewriter"/> over bound programs.
 /// </summary>
-public class BoundTreeVisitorTests
+public sealed class BoundTreeVisitorTests
 {
     /// <summary>
     /// A program whose bound tree holds every concrete bound node type except
@@ -80,7 +80,7 @@ public class BoundTreeVisitorTests
             }
             """);
         var walker = new RecordingWalker();
-        walker.Visit(program.MainFunction!.Body);
+        walker.Visit(MainOf(program).Body);
 
         Assert.Contains(walker.Visited, n => n is BoundErrorExpression);
     }
@@ -97,13 +97,13 @@ public class BoundTreeVisitorTests
     [Fact]
     public void Rewriter_ThatReplacesOneLiteral_RebuildsOnlyThePathToIt()
     {
-        var body = AssertNoDiagnostics("""
+        var body = MainOf(AssertNoDiagnostics("""
             func Main() {
                 let a = 1
                 let b = 2 + 3
                 Print(a + b)
             }
-            """).MainFunction!.Body;
+            """)).Body;
         var first = Assert.IsType<BoundVariableDeclaration>(body.Statements[0]);
         var second = Assert.IsType<BoundVariableDeclaration>(body.Statements[1]);
         var sum = Assert.IsType<BoundBinaryExpression>(second.Initializer);
