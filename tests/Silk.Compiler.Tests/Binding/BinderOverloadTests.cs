@@ -493,6 +493,59 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
+    public void Call_WithAUnitArgumentAndTooManyArguments_ReportsBoth()
+    {
+        var (program, _) = Bind("""
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(Print("a"), 2, 3)
+            }
+            """);
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.ExpressionHasNoValue, DiagnosticDescriptors.Binder.NoMatchingOverload],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_WithAUnitArgumentAndAnotherThatFitsNoOverload_ReportsBoth()
+    {
+        var (program, _) = Bind("""
+            func Show(a: Int, b: Int) { }
+            func Show(a: String, b: String) { }
+            func Main() {
+                Show(Print("a"), true)
+            }
+            """);
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.ExpressionHasNoValue, DiagnosticDescriptors.Binder.NoMatchingOverload],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_TiedOutsideAnErroneousParameterTypeTheyShare_StillReportsTheAmbiguity()
+    {
+        var (program, _) = Bind("""
+            func Add(a: Int, b: Long, c: Bad) { }
+            func Add(a: Long, b: Int, c: Bad) { }
+            func Main() {
+                let n: Int = 1
+                Add(n, n, 1)
+            }
+            """);
+
+        Assert.Equal(
+            [
+                DiagnosticDescriptors.Binder.UndefinedType,
+                DiagnosticDescriptors.Binder.UndefinedType,
+                DiagnosticDescriptors.Binder.AmbiguousCall,
+            ],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
     public void Call_WithAnErroneousArgumentOutsideTheTie_StillReportsTheAmbiguity()
     {
         var (program, _) = Bind("""

@@ -786,19 +786,18 @@ internal sealed partial class Binder
         var resolution = ResolveOverload(candidates, syntax.Arguments, boundArguments);
         if (resolution.Function is not { } function)
         {
-            // An argument without a value fits no overload; saying so is more useful than
-            // saying that no overload fits.
-            var reportedValuelessArgument = false;
+            // An argument without a value fits no overload, and says why better than the
+            // call's own error, which is reported only when something else fails too.
             if (resolution.Best.IsEmpty)
             {
                 foreach (var argument in boundArguments)
                 {
                     if (argument.Type == TypeSymbol.Unit)
-                        reportedValuelessArgument |= !CheckHasValue(argument);
+                        CheckHasValue(argument);
                 }
             }
 
-            if (!reportedValuelessArgument && !resolution.FollowsFromErrors)
+            if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(identifier, candidates, resolution.Best);
 
             return new BoundErrorExpression(syntax);

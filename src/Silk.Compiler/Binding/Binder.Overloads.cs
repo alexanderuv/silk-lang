@@ -4,6 +4,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Types;
 
 namespace Silk.Compiler.Binding;
 
@@ -113,7 +114,7 @@ internal sealed partial class Binder
         {
             return fitting.Count == 1
                 ? new(fitting[0].Function, [fitting[0].Function])
-                : new(null, []);
+                : new(null, [], AreValuelessArgumentsAllThatFail(fitting, boundArguments));
         }
 
         // The candidates no other is more specific than: the one the call refers to, or
@@ -126,27 +127,51 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether a call no overload accepts fails only because of arguments without a
+    /// value: some candidate that fits by arity and names accepts every other argument.
+    /// Each such argument is reported on its own.
+    /// </summary>
+    private static bool AreValuelessArgumentsAllThatFail(List<Fit> fitting, IReadOnlyList<BoundExpression> arguments)
+        => arguments.Any(static argument => argument.Type == TypeSymbol.Unit)
+            && fitting.Any(fit => Enumerable.Range(0, arguments.Count)
+                .All(i => arguments[i].Type == TypeSymbol.Unit || CanConvert(arguments[i], fit.ParameterTypeFor(i))));
+
+    /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
-    /// already reported: one of them has a parameter whose type failed to bind, or they
-    /// differ in the type of a parameter an erroneous argument fills. Such a parameter
-    /// fits any argument, and an erroneous argument fits any parameter.
+    /// already reported: at some argument, the argument or a tied candidate's parameter
+    /// type failed to bind, and the tied candidates' parameter types there may differ.
+    /// Fixing that error could then make the argument match one of them exactly.
     /// </summary>
     private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments)
+        => Enumerable.Range(0, arguments.Count).Any(i =>
+            (arguments[i].Type == TypeSymbol.Error || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
+            && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
+
+    /// <summary>
+    /// Gets whether the parameters argument <paramref name="argument"/> fills in two
+    /// candidates may have different types. Two parameter types that both failed to bind
+    /// are the same only when they are written as the same name.
+    /// </summary>
+    private static bool MayHaveDifferentParameterTypes(Fit first, Fit second, int argument)
     {
-        if (tied.Any(static fit => fit.Function.Parameters.Any(static p => p.Type == TypeSymbol.Error)))
+        var firstType = first.ParameterTypeFor(argument);
+        if (firstType != second.ParameterTypeFor(argument))
             return true;
 
-        for (var i = 0; i < arguments.Count; i++)
-        {
-            var argument = i;
-            if (arguments[argument].Type == TypeSymbol.Error
-                && tied.Any(fit => fit.ParameterTypeFor(argument) != tied[0].ParameterTypeFor(argument)))
-            {
-                return true;
-            }
-        }
+        return firstType == TypeSymbol.Error
+            && (WrittenTypeName(first, argument) is not { } name || name != WrittenTypeName(second, argument));
+    }
 
-        return false;
+    /// <summary>
+    /// Gets the name the parameter argument <paramref name="argument"/> fills is declared
+    /// with, when its type is written as a plain name.
+    /// </summary>
+    private static string? WrittenTypeName(Fit fit, int argument)
+    {
+        var parameter = fit.Mapping.ParameterForArgument[argument];
+        return fit.Function.Declaration?.Parameters[parameter].Type is SimpleTypeSyntax { TypeArguments: null } simple
+            ? simple.Name.Value as string
+            : null;
     }
 
     /// <summary>
@@ -234,8 +259,9 @@ internal sealed partial class Binder
     /// those the call is ambiguous between. Empty when no candidate is applicable.
     /// </param>
     /// <param name="FollowsFromErrors">
-    /// Whether the call is ambiguous only as a consequence of errors already reported, so
-    /// the ambiguity is not reported again.
+    /// Whether the call fails only as a consequence of errors reported on their own: an
+    /// ambiguity left by an erroneous argument or parameter type, or no overload fitting
+    /// only because of arguments without a value. The failure is then not reported.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
