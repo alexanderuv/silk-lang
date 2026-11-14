@@ -694,7 +694,7 @@ class Dictionary<K, V> {
 
 let dict = Dictionary<String, Int>()
 let val = dict["key"]                    // V?
-let valOrDefault = dict["key", 0]  // V
+let valOrDefault = dict["key", 0]        // V
 ```
 
 > **Rule 4.25:** Subscripts must have at least one parameter.

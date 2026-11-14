@@ -309,8 +309,9 @@ internal sealed partial class Parser
     /// Whether the current token is an external label: an identifier, <c>_</c> or a
     /// keyword that is not a modifier, a declaration keyword, <c>ref</c>, <c>self</c>
     /// or <c>super</c>. It must be followed by the modifiers that
-    /// <paramref name="inPrimaryConstructor"/> allows, and then a parameter name. The name must be followed by <c>:</c>,
-    /// or by another identifier when the colon is missing (<c>to x Int</c>).
+    /// <paramref name="inPrimaryConstructor"/> allows, and then a parameter name.
+    /// The name must be followed by <c>:</c>, or by another identifier when the
+    /// colon is missing (<c>to x Int</c>).
     /// </summary>
     private bool IsAtExternalParameterLabel(bool inPrimaryConstructor)
     {

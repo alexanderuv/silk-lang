@@ -207,12 +207,14 @@ public sealed class ParserDeclarationTests
     [InlineData("func F(public x: Int) { }")]
     [InlineData("func F(self x: Int) { }")]
     [InlineData("func F(super x: Int) { }")]
-    // A declaration modifier between an identifier and the name of a function parameter
-    [InlineData("func F(x: Int, to private y: Int) { }")]
-    [InlineData("func F(to let x: Int) { }")]
     [InlineData("func F(ref x: Int) { }")]
     [InlineData("func F(vararg xs: Int) { }")]
+    // A missing colon, not a label
     [InlineData("func F(a Int) { }")]
+    // A modifier or declaration keyword between an identifier and a function parameter name
+    [InlineData("func F(x: Int, to private y: Int) { }")]
+    [InlineData("func F(to let x: Int) { }")]
+    // Primary constructor modifiers and let/var
     [InlineData("class C(private let x: Int)")]
     [InlineData("class C(let x: Int)")]
     [InlineData("struct S(var x: Int)")]
