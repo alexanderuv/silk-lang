@@ -8,27 +8,20 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// A parenthesized list of names that a value is destructured into, as in
 /// <c>for (key, value) in pairs</c>.
 /// </summary>
-internal sealed class DestructuringPattern : SyntaxNode
+internal sealed class DestructuringPattern(Token openParen, ImmutableArray<Token> names, Token closeParen) : SyntaxNode
 {
-    public DestructuringPattern(Token openParen, ImmutableArray<Token> names, Token closeParen)
-    {
-        OpenParen = openParen;
-        Names = names;
-        CloseParen = closeParen;
-    }
-
-    public Token OpenParen { get; }
+    public Token OpenParen { get; } = openParen;
 
     /// <summary>
     /// Gets the names, without the commas between them.
     /// </summary>
-    public ImmutableArray<Token> Names { get; }
+    public ImmutableArray<Token> Names { get; } = names;
 
-    public Token CloseParen { get; }
+    public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitDestructuringPattern(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitDestructuringPattern(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDestructuringPattern(this);
 }

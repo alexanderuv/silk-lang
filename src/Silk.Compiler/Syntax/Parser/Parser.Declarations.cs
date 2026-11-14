@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -21,7 +22,7 @@ internal sealed partial class Parser
         return new CompilationUnit(namespaceDirective, imports, declarations, eof);
     }
 
-    private NamespaceDirective? ParseNamespaceDirective()
+    private NamespaceDirective ParseNamespaceDirective()
     {
         var namespaceKeyword = Advance(); // namespace
         var name = ParseQualifiedName();
@@ -63,7 +64,7 @@ internal sealed partial class Parser
         while (!IsAtEnd)
         {
             var declaration = ParseDeclaration();
-            if (declaration != null)
+            if (declaration is not null)
                 declarations.Add(declaration);
         }
 
@@ -101,11 +102,11 @@ internal sealed partial class Parser
         return null;
     }
 
-    private SyntaxNode CreateErrorDeclaration(DiagnosticDescriptor descriptor, params object[] args)
+    private SyntaxNode CreateErrorDeclaration(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var message = ReportError(descriptor, args);
         Advance();
-        return new ErrorNode(Current.Span, message, ImmutableArray<SyntaxNode>.Empty, ImmutableArray<Token>.Empty);
+        return new ErrorNode(Current.Span, message, [], []);
     }
 
     private ImmutableArray<Modifier> ParseModifiers()
@@ -120,10 +121,9 @@ internal sealed partial class Parser
         return modifiers.ToImmutable();
     }
 
-    private bool TryParseModifier(out Modifier modifier)
+    private bool TryParseModifier([NotNullWhen(true)] out Modifier? modifier)
     {
-        var kind = Current.Kind;
-        ModifierKind? modifierKind = kind switch
+        ModifierKind? modifierKind = Current.Kind switch
         {
             TokenKind.PublicKeyword => ModifierKind.Public,
             TokenKind.PrivateKeyword => ModifierKind.Private,
@@ -144,14 +144,13 @@ internal sealed partial class Parser
             _ => null
         };
 
-        if (modifierKind.HasValue)
+        if (modifierKind is { } kind)
         {
-            var token = Advance();
-            modifier = new Modifier(token, modifierKind.Value);
+            modifier = new Modifier(Advance(), kind);
             return true;
         }
 
-        modifier = default!;
+        modifier = null;
         return false;
     }
 
@@ -234,20 +233,20 @@ internal sealed partial class Parser
     private SeparatedList<Parameter> ParseParameterList()
     {
         if (Check(TokenKind.CloseParen))
-            return new SeparatedList<Parameter>(ImmutableArray<Parameter>.Empty, ImmutableArray<Token>.Empty);
+            return SeparatedList<Parameter>.Empty;
 
         return ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
     }
 
     private Parameter ParseParameter()
     {
-        var paramModifiers = ImmutableArray<Modifier>.Empty;
+        ImmutableArray<Modifier> paramModifiers = [];
 
         // Check for parameter modifiers (ref, vararg)
-        if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
+        if (IsAtParameterModifier())
         {
             var modBuilder = ImmutableArray.CreateBuilder<Modifier>();
-            while (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
+            while (IsAtParameterModifier())
             {
                 if (TryParseModifier(out var mod))
                     modBuilder.Add(mod);
@@ -284,12 +283,10 @@ internal sealed partial class Parser
         var colon = ExpectAfter(TokenKind.Colon, "parameter name");
 
         // Check for ref/vararg after colon (e.g., a: ref T)
-        if (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
+        if (IsAtParameterModifier())
         {
-            var modBuilder = paramModifiers.IsEmpty
-                ? ImmutableArray.CreateBuilder<Modifier>()
-                : paramModifiers.ToBuilder();
-            while (Check(TokenKind.RefKeyword) || Check(TokenKind.VarargKeyword) || Check(TokenKind.MutatingKeyword))
+            var modBuilder = paramModifiers.ToBuilder();
+            while (IsAtParameterModifier())
             {
                 if (TryParseModifier(out var mod))
                     modBuilder.Add(mod);
@@ -310,6 +307,9 @@ internal sealed partial class Parser
 
         return new Parameter(paramModifiers, label, name, colon, type, equalsToken, defaultValue);
     }
+
+    private bool IsAtParameterModifier() =>
+        Current.Kind is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword;
 
     private ImmutableArray<TypeConstraintClause> ParseTypeConstraints()
     {
@@ -352,13 +352,13 @@ internal sealed partial class Parser
         if (Check(TokenKind.ClassKeyword))
         {
             var classKeyword = Advance();
-            return new TypeConstraint(typeParameter, colon, ImmutableArray<TypeSyntax>.Empty, ImmutableArray<Token>.Empty, classKeyword, null);
+            return new TypeConstraint(typeParameter, colon, [], [], classKeyword, null);
         }
 
         if (Check(TokenKind.StructKeyword))
         {
             var structKeyword = Advance();
-            return new TypeConstraint(typeParameter, colon, ImmutableArray<TypeSyntax>.Empty, ImmutableArray<Token>.Empty, null, structKeyword);
+            return new TypeConstraint(typeParameter, colon, [], [], null, structKeyword);
         }
 
         // Parse type bounds: type { "&" type }

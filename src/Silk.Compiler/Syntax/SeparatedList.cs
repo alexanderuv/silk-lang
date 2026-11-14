@@ -8,31 +8,28 @@ namespace Silk.Compiler.Syntax;
 /// Represents a list of nodes separated by tokens (e.g., comma-separated arguments).
 /// </summary>
 /// <typeparam name="T">The type of elements in the list.</typeparam>
-internal readonly struct SeparatedList<T> : IEnumerable<T> where T : SyntaxNode
+/// <param name="items">The items in the list.</param>
+/// <param name="separators">The separator tokens between the items.</param>
+internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArray<Token> separators)
+    : IEnumerable<T> where T : SyntaxNode
 {
-    private readonly ImmutableArray<T> _items;
-    private readonly ImmutableArray<Token> _separators;
-
-    public SeparatedList(ImmutableArray<T> items, ImmutableArray<Token> separators)
-    {
-        _items = items;
-        _separators = separators;
-    }
+    private readonly ImmutableArray<T> _items = items;
+    private readonly ImmutableArray<Token> _separators = separators;
 
     /// <summary>
     /// Gets an empty separated list.
     /// </summary>
-    public static SeparatedList<T> Empty => new(ImmutableArray<T>.Empty, ImmutableArray<Token>.Empty);
+    public static SeparatedList<T> Empty => new([], []);
 
     /// <summary>
     /// Gets the items in this list.
     /// </summary>
-    public ImmutableArray<T> Items => _items.IsDefault ? ImmutableArray<T>.Empty : _items;
+    public ImmutableArray<T> Items => _items.IsDefault ? [] : _items;
 
     /// <summary>
     /// Gets the separator tokens between items.
     /// </summary>
-    public ImmutableArray<Token> Separators => _separators.IsDefault ? ImmutableArray<Token>.Empty : _separators;
+    public ImmutableArray<Token> Separators => _separators.IsDefault ? [] : _separators;
 
     /// <summary>
     /// Gets the number of items in this list.

@@ -7,25 +7,21 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an interpolated string expression.
 /// </summary>
-internal sealed class InterpolatedStringExpression : Expression
+internal sealed class InterpolatedStringExpression(
+    Token stringStart,
+    ImmutableArray<InterpolatedStringPart> parts,
+    Token stringEnd) : Expression
 {
-    public InterpolatedStringExpression(Token stringStart, ImmutableArray<InterpolatedStringPart> parts, Token stringEnd)
-    {
-        StringStart = stringStart;
-        Parts = parts;
-        StringEnd = stringEnd;
-    }
-
-    public Token StringStart { get; }
-    public ImmutableArray<InterpolatedStringPart> Parts { get; }
-    public Token StringEnd { get; }
+    public Token StringStart { get; } = stringStart;
+    public ImmutableArray<InterpolatedStringPart> Parts { get; } = parts;
+    public Token StringEnd { get; } = stringEnd;
 
     public override TextSpan Span => TextSpan.FromBounds(StringStart.Span.Start, StringEnd.Span.End);
 
     public override IEnumerable<SyntaxNode> Children => Parts;
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterpolatedStringExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitInterpolatedStringExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringExpression(this);
 }
 
 /// <summary>
@@ -38,38 +34,29 @@ internal abstract class InterpolatedStringPart : SyntaxNode
 /// <summary>
 /// Represents a text portion of an interpolated string.
 /// </summary>
-internal sealed class InterpolatedStringText : InterpolatedStringPart
+internal sealed class InterpolatedStringText(Token textToken) : InterpolatedStringPart
 {
-    public InterpolatedStringText(Token textToken)
-    {
-        TextToken = textToken;
-    }
-
-    public Token TextToken { get; }
+    public Token TextToken { get; } = textToken;
     public string Text => TextToken.Value as string ?? string.Empty;
 
     public override TextSpan Span => TextToken.Span;
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterpolatedStringText(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitInterpolatedStringText(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringText(this);
 }
 
 /// <summary>
 /// Represents an interpolation (expression) within an interpolated string.
 /// </summary>
-internal sealed class InterpolatedStringInterpolation : InterpolatedStringPart
+internal sealed class InterpolatedStringInterpolation(
+    Token? interpolationStart,
+    Expression expression,
+    Token? interpolationEnd) : InterpolatedStringPart
 {
-    public InterpolatedStringInterpolation(Token? interpolationStart, Expression expression, Token? interpolationEnd)
-    {
-        InterpolationStart = interpolationStart;
-        Expression = expression;
-        InterpolationEnd = interpolationEnd;
-    }
-
-    public Token? InterpolationStart { get; }
-    public Expression Expression { get; }
-    public Token? InterpolationEnd { get; }
+    public Token? InterpolationStart { get; } = interpolationStart;
+    public Expression Expression { get; } = expression;
+    public Token? InterpolationEnd { get; } = interpolationEnd;
 
     public override TextSpan Span
     {
@@ -81,8 +68,8 @@ internal sealed class InterpolatedStringInterpolation : InterpolatedStringPart
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Expression };
+    public override IEnumerable<SyntaxNode> Children => [Expression];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterpolatedStringInterpolation(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitInterpolatedStringInterpolation(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringInterpolation(this);
 }

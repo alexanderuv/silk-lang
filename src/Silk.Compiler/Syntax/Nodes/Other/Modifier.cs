@@ -6,20 +6,14 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents a modifier on a declaration.
 /// </summary>
-internal sealed class Modifier : SyntaxNode
+internal sealed class Modifier(Token token, ModifierKind kind) : SyntaxNode
 {
-    public Modifier(Token token, ModifierKind kind)
-    {
-        Token = token;
-        Kind = kind;
-    }
-
-    public Token Token { get; }
-    public ModifierKind Kind { get; }
+    public Token Token { get; } = token;
+    public ModifierKind Kind { get; } = kind;
 
     public override TextSpan Span => Token.Span;
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitModifier(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitModifier(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitModifier(this);
 }

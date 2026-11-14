@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -28,7 +29,8 @@ namespace Silk.Compiler.Syntax;
 internal static class BinaryOperatorTable
 {
     private static readonly ImmutableArray<BinaryOperatorInfo> _entries = BuildEntries();
-    private static readonly ImmutableDictionary<BinaryOperatorKind, BinaryOperatorInfo> _byKind = BuildByKind(_entries);
+    private static readonly FrozenDictionary<BinaryOperatorKind, BinaryOperatorInfo> _byKind =
+        _entries.ToFrozenDictionary(entry => entry.Kind);
 
     /// <summary>
     /// Lookup of operator metadata by <see cref="BinaryOperatorKind"/>.
@@ -45,8 +47,8 @@ internal static class BinaryOperatorTable
 
     private static ImmutableArray<BinaryOperatorInfo> BuildEntries()
     {
-        var raw = new[]
-        {
+        BinaryOperatorInfo[] raw =
+        [
             // Arithmetic
             Make(BinaryOperatorKind.Add,                Precedence.Additive,       Associativity.Left,  "+",   TokenKind.Plus),
             Make(BinaryOperatorKind.Subtract,           Precedence.Additive,       Associativity.Left,  "-",   TokenKind.Minus),
@@ -76,20 +78,12 @@ internal static class BinaryOperatorTable
 
             // Elvis (right-associative)
             Make(BinaryOperatorKind.Elvis,              Precedence.Elvis,          Associativity.Right, "?:",  TokenKind.Question, TokenKind.Colon),
-        };
+        ];
 
         // Sort by token-sequence length descending so the matcher's linear scan
         // returns the longest matching prefix first (e.g. "===" wins over "==").
         Array.Sort(raw, (a, b) => b.TokenSequence.Length.CompareTo(a.TokenSequence.Length));
-        return ImmutableArray.Create(raw);
-    }
-
-    private static ImmutableDictionary<BinaryOperatorKind, BinaryOperatorInfo> BuildByKind(ImmutableArray<BinaryOperatorInfo> entries)
-    {
-        var builder = ImmutableDictionary.CreateBuilder<BinaryOperatorKind, BinaryOperatorInfo>();
-        foreach (var entry in entries)
-            builder.Add(entry.Kind, entry);
-        return builder.ToImmutable();
+        return [.. raw];
     }
 
     private static BinaryOperatorInfo Make(
@@ -97,13 +91,6 @@ internal static class BinaryOperatorTable
         Precedence precedence,
         Associativity associativity,
         string spelling,
-        params TokenKind[] tokenSequence)
-    {
-        return new BinaryOperatorInfo(
-            kind,
-            precedence,
-            associativity,
-            spelling,
-            ImmutableArray.Create(tokenSequence));
-    }
+        params ReadOnlySpan<TokenKind> tokenSequence)
+        => new(kind, precedence, associativity, spelling, [.. tokenSequence]);
 }

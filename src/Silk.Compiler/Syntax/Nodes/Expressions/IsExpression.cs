@@ -7,25 +7,17 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a type check expression (e.g., x is Int, x !is String).
 /// </summary>
-internal sealed class IsExpression : Expression
+internal sealed class IsExpression(Expression expression, Token? bangToken, Token isKeyword, TypeSyntax type) : Expression
 {
-    public IsExpression(Expression expression, Token? bangToken, Token isKeyword, TypeSyntax type)
-    {
-        Expression = expression;
-        BangToken = bangToken;
-        IsKeyword = isKeyword;
-        Type = type;
-    }
-
-    public Expression Expression { get; }
-    public Token? BangToken { get; }
-    public Token IsKeyword { get; }
-    public TypeSyntax Type { get; }
+    public Expression Expression { get; } = expression;
+    public Token? BangToken { get; } = bangToken;
+    public Token IsKeyword { get; } = isKeyword;
+    public TypeSyntax Type { get; } = type;
     public bool IsNegated => BangToken.HasValue;
 
     public override TextSpan Span => TextSpan.FromBounds(Expression.Span.Start, Type.Span.End);
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Expression, Type };
+    public override IEnumerable<SyntaxNode> Children => [Expression, Type];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIsExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitIsExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIsExpression(this);
 }

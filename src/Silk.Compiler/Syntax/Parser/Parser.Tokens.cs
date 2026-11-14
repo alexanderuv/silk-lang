@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
@@ -14,7 +15,7 @@ internal sealed partial class Parser
     {
         var index = _position + offset;
         if (index < 0 || _tokens.Count == 0)
-            return new Token(TokenKind.EndOfFile, new TextSpan(0, 0), null, ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+            return new Token(TokenKind.EndOfFile, new TextSpan(0, 0), null, [], []);
         if (index >= _tokens.Count)
             return _tokens[^1]; // Return EOF
         return _tokens[index];
@@ -63,7 +64,7 @@ internal sealed partial class Parser
     private bool CurrentIsSoftTerminator(in ExpressionContext ctx) =>
         !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
 
-    private bool CheckSequence(params TokenKind[] kinds)
+    private bool CheckSequence(params ReadOnlySpan<TokenKind> kinds)
     {
         for (var i = 0; i < kinds.Length; i++)
         {
@@ -92,7 +93,7 @@ internal sealed partial class Parser
         return Current;
     }
 
-    private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params object[] args)
+    private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         if (Check(kind))
             return Advance();
@@ -125,32 +126,21 @@ internal sealed partial class Parser
         TokenKind.CloseBracket => "]",
         TokenKind.InKeyword => "in",
         TokenKind.WhileKeyword => "while",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "No source text is defined for this token kind."),
+        _ => throw new UnreachableException($"No source text is defined for token kind {kind}."),
     };
 
     /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).
     /// Keywords are valid as member names after '.'.
     /// </summary>
-    private bool IsNameToken()
-    {
-        var kind = Current.Kind;
-        // Identifier
-        if (kind == TokenKind.Identifier)
-            return true;
-        // Hard keywords (AbstractKeyword to WhileKeyword)
-        if (kind >= TokenKind.AbstractKeyword && kind <= TokenKind.WhileKeyword)
-            return true;
-        // Soft keywords (ByKeyword to VarargKeyword)
-        if (kind >= TokenKind.ByKeyword && kind <= TokenKind.VarargKeyword)
-            return true;
-        return false;
-    }
+    private bool IsNameToken() => Current.Kind is TokenKind.Identifier
+        or (>= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword) // hard keywords
+        or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);     // soft keywords
 
     /// <summary>
     /// Expects a name token (identifier or keyword) for use as a member name.
     /// </summary>
-    private Token ExpectName(DiagnosticDescriptor descriptor, params object[] args)
+    private Token ExpectName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         if (IsNameToken())
             return Advance();
@@ -162,21 +152,21 @@ internal sealed partial class Parser
     private SeparatedList<T> ParseSeparatedList<T>(
         Func<T> parseItem,
         TokenKind separator,
-        params TokenKind[] endTokens)
+        params ReadOnlySpan<TokenKind> endTokens)
         where T : SyntaxNode
     {
+        if (endTokens.Contains(Current.Kind))
+            return SeparatedList<T>.Empty;
+
         var items = ImmutableArray.CreateBuilder<T>();
         var separators = ImmutableArray.CreateBuilder<Token>();
-
-        if (endTokens.Any(t => Check(t)))
-            return new SeparatedList<T>(items.ToImmutable(), separators.ToImmutable());
 
         items.Add(parseItem());
 
         while (Check(separator))
         {
             separators.Add(Advance());
-            if (endTokens.Any(t => Check(t)))
+            if (endTokens.Contains(Current.Kind))
                 break;
             items.Add(parseItem());
         }

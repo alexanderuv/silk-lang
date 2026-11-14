@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Lexer;
 
 namespace Silk.Compiler.Syntax.Internal;
@@ -13,7 +14,7 @@ internal static class BinaryOperatorMatcher
     /// Tries to match a binary operator at <paramref name="position"/> in <paramref name="tokens"/>.
     /// Returns the entry with the longest matching prefix, or <c>false</c> if none match.
     /// </summary>
-    public static bool TryMatch(IReadOnlyList<Token> tokens, int position, out BinaryOperatorInfo info)
+    public static bool TryMatch(IReadOnlyList<Token> tokens, int position, [NotNullWhen(true)] out BinaryOperatorInfo? info)
     {
         // Entries are sorted by descending TokenSequence length, so the first match
         // is the longest prefix.
@@ -25,7 +26,7 @@ internal static class BinaryOperatorMatcher
                 return true;
             }
         }
-        info = null!;
+        info = null;
         return false;
     }
 

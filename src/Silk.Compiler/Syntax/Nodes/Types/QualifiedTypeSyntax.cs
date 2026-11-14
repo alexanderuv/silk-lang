@@ -6,22 +6,15 @@ namespace Silk.Compiler.Syntax.Nodes.Types;
 /// <summary>
 /// Represents a qualified type reference (e.g., Module.Type).
 /// </summary>
-internal sealed class QualifiedTypeSyntax : TypeSyntax
+internal sealed class QualifiedTypeSyntax(TypeSyntax left, Token dot, SimpleTypeSyntax right) : TypeSyntax
 {
-    public QualifiedTypeSyntax(TypeSyntax left, Token dot, SimpleTypeSyntax right)
-    {
-        Left = left;
-        Dot = dot;
-        Right = right;
-    }
-
-    public TypeSyntax Left { get; }
-    public Token Dot { get; }
-    public SimpleTypeSyntax Right { get; }
+    public TypeSyntax Left { get; } = left;
+    public Token Dot { get; } = dot;
+    public SimpleTypeSyntax Right { get; } = right;
 
     public override TextSpan Span => TextSpan.FromBounds(Left.Span.Start, Right.Span.End);
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Left, Right };
+    public override IEnumerable<SyntaxNode> Children => [Left, Right];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitQualifiedTypeSyntax(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitQualifiedTypeSyntax(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitQualifiedTypeSyntax(this);
 }

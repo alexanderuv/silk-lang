@@ -6,20 +6,16 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// <summary>
 /// Represents an import directive (e.g., import Foo.Bar).
 /// </summary>
-internal sealed class ImportDirective : SyntaxNode
+internal sealed class ImportDirective(
+    Token importKeyword,
+    QualifiedName name,
+    Token? asKeyword,
+    Token? alias) : SyntaxNode
 {
-    public ImportDirective(Token importKeyword, QualifiedName name, Token? asKeyword, Token? alias)
-    {
-        ImportKeyword = importKeyword;
-        Name = name;
-        AsKeyword = asKeyword;
-        Alias = alias;
-    }
-
-    public Token ImportKeyword { get; }
-    public QualifiedName Name { get; }
-    public Token? AsKeyword { get; }
-    public Token? Alias { get; }
+    public Token ImportKeyword { get; } = importKeyword;
+    public QualifiedName Name { get; } = name;
+    public Token? AsKeyword { get; } = asKeyword;
+    public Token? Alias { get; } = alias;
 
     public override TextSpan Span
     {
@@ -30,8 +26,8 @@ internal sealed class ImportDirective : SyntaxNode
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Name };
+    public override IEnumerable<SyntaxNode> Children => [Name];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitImportDirective(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitImportDirective(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitImportDirective(this);
 }

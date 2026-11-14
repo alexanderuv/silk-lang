@@ -5,37 +5,35 @@ namespace Silk.Compiler.Text;
 /// </summary>
 public sealed class SourceText
 {
-    private readonly string _text;
-    private readonly string _fileName;
     private readonly int[] _lineStarts;
 
     private SourceText(string text, string fileName)
     {
         // Normalize line endings to LF
-        _text = text.Replace("\r\n", "\n").Replace("\r", "\n");
-        _fileName = fileName;
-        _lineStarts = ComputeLineStarts(_text);
+        Text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\r", "\n", StringComparison.Ordinal);
+        FileName = fileName;
+        _lineStarts = ComputeLineStarts(Text);
     }
 
     /// <summary>
     /// Gets the full text content.
     /// </summary>
-    public string Text => _text;
+    public string Text { get; }
 
     /// <summary>
     /// Gets the file name (if any).
     /// </summary>
-    public string FileName => _fileName;
+    public string FileName { get; }
 
     /// <summary>
     /// Gets the length of the source text.
     /// </summary>
-    public int Length => _text.Length;
+    public int Length => Text.Length;
 
     /// <summary>
     /// Gets the character at the specified index.
     /// </summary>
-    public char this[int index] => _text[index];
+    public char this[int index] => Text[index];
 
     /// <summary>
     /// Creates a SourceText from a string.
@@ -55,7 +53,7 @@ public sealed class SourceText
     /// <summary>
     /// Gets the text content of a span.
     /// </summary>
-    public string GetText(TextSpan span) => _text.Substring(span.Start, span.Length);
+    public string GetText(TextSpan span) => Text[span.Start..span.End];
 
     /// <summary>
     /// Gets the number of lines in the source text.
@@ -87,16 +85,14 @@ public sealed class SourceText
 
     private static int[] ComputeLineStarts(string text)
     {
-        var lineStarts = new List<int> { 0 };
+        List<int> lineStarts = [0];
 
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] == '\n')
-            {
                 lineStarts.Add(i + 1);
-            }
         }
 
-        return lineStarts.ToArray();
+        return [.. lineStarts];
     }
 }

@@ -9,39 +9,26 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 /// <summary>
 /// Represents an extension declaration.
 /// </summary>
-internal sealed class ExtensionDeclaration : Declaration
+internal sealed class ExtensionDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token extensionKeyword,
+    TypeSyntax extendedType,
+    Token? colon,
+    SeparatedList<TypeSyntax> conformances,
+    ImmutableArray<TypeConstraintClause> constraints,
+    Token openBrace,
+    ImmutableArray<SyntaxNode> members,
+    Token closeBrace) : Declaration
 {
-    public ExtensionDeclaration(
-        ImmutableArray<Modifier> modifiers,
-        Token extensionKeyword,
-        TypeSyntax extendedType,
-        Token? colon,
-        SeparatedList<TypeSyntax> conformances,
-        ImmutableArray<TypeConstraintClause> constraints,
-        Token openBrace,
-        ImmutableArray<SyntaxNode> members,
-        Token closeBrace)
-    {
-        Modifiers = modifiers;
-        ExtensionKeyword = extensionKeyword;
-        ExtendedType = extendedType;
-        Colon = colon;
-        Conformances = conformances;
-        Constraints = constraints;
-        OpenBrace = openBrace;
-        Members = members;
-        CloseBrace = closeBrace;
-    }
-
-    public ImmutableArray<Modifier> Modifiers { get; }
-    public Token ExtensionKeyword { get; }
-    public TypeSyntax ExtendedType { get; }
-    public Token? Colon { get; }
-    public SeparatedList<TypeSyntax> Conformances { get; }
-    public ImmutableArray<TypeConstraintClause> Constraints { get; }
-    public Token OpenBrace { get; }
-    public ImmutableArray<SyntaxNode> Members { get; }
-    public Token CloseBrace { get; }
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    public Token ExtensionKeyword { get; } = extensionKeyword;
+    public TypeSyntax ExtendedType { get; } = extendedType;
+    public Token? Colon { get; } = colon;
+    public SeparatedList<TypeSyntax> Conformances { get; } = conformances;
+    public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
+    public Token OpenBrace { get; } = openBrace;
+    public ImmutableArray<SyntaxNode> Members { get; } = members;
+    public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span
     {
@@ -69,5 +56,5 @@ internal sealed class ExtensionDeclaration : Declaration
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitExtensionDeclaration(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitExtensionDeclaration(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExtensionDeclaration(this);
 }

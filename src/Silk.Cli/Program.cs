@@ -4,8 +4,15 @@ using Silk.Compiler.Text;
 
 namespace Silk.Cli;
 
-public class Program
+/// <summary>
+/// The <c>silk</c> command-line driver.
+/// </summary>
+public static class Program
 {
+    /// <summary>
+    /// Compiles the source file named in <paramref name="args"/>, writing to the console.
+    /// </summary>
+    /// <returns>The process exit code.</returns>
     public static int Main(string[] args) =>
         Run(args, Console.Out, Console.Error,
             (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(outputPath));
@@ -34,55 +41,53 @@ public class Program
 
         for (var i = 0; i < args.Length; i++)
         {
-            var arg = args[i];
+            switch (args[i])
+            {
+                case "-o" or "--output":
+                    if (i + 1 >= args.Length)
+                    {
+                        stderr.WriteLine("Error: -o/--output requires an argument");
+                        return 1;
+                    }
+                    outputPath = args[++i];
+                    break;
 
-            if (arg == "-o" || arg == "--output")
-            {
-                if (i + 1 >= args.Length)
-                {
-                    stderr.WriteLine("Error: -o/--output requires an argument");
-                    return 1;
-                }
-                outputPath = args[++i];
-            }
-            else if (arg == "--target")
-            {
-                if (i + 1 >= args.Length)
-                {
-                    stderr.WriteLine($"Error: --target requires an argument. Valid targets: {ValidTargets}");
-                    return 1;
-                }
+                case "--target":
+                    if (i + 1 >= args.Length)
+                    {
+                        stderr.WriteLine($"Error: --target requires an argument. Valid targets: {ValidTargets}");
+                        return 1;
+                    }
 
-                var moniker = args[++i];
-                if (!TargetFramework.TryParse(moniker, out var parsed))
-                {
-                    stderr.WriteLine($"Error: Unknown target '{moniker}'. Valid targets: {ValidTargets}");
+                    var moniker = args[++i];
+                    if (!TargetFramework.TryParse(moniker, out var parsed))
+                    {
+                        stderr.WriteLine($"Error: Unknown target '{moniker}'. Valid targets: {ValidTargets}");
+                        return 1;
+                    }
+                    target = parsed;
+                    break;
+
+                case "-h" or "--help":
+                    PrintUsage(stdout);
+                    return 0;
+
+                case var path when !path.StartsWith('-'):
+                    if (sourcePath is not null)
+                    {
+                        stderr.WriteLine("Error: Multiple source files not supported");
+                        return 1;
+                    }
+                    sourcePath = path;
+                    break;
+
+                case var option:
+                    stderr.WriteLine($"Error: Unknown option '{option}'");
                     return 1;
-                }
-                target = parsed;
-            }
-            else if (arg == "-h" || arg == "--help")
-            {
-                PrintUsage(stdout);
-                return 0;
-            }
-            else if (!arg.StartsWith("-"))
-            {
-                if (sourcePath != null)
-                {
-                    stderr.WriteLine("Error: Multiple source files not supported");
-                    return 1;
-                }
-                sourcePath = arg;
-            }
-            else
-            {
-                stderr.WriteLine($"Error: Unknown option '{arg}'");
-                return 1;
             }
         }
 
-        if (sourcePath == null)
+        if (sourcePath is null)
         {
             stderr.WriteLine("Error: No source file specified");
             PrintUsage(stdout);
@@ -96,35 +101,24 @@ public class Program
         }
 
         // Default output path: same name as source with .dll extension
-        if (outputPath == null)
-        {
-            outputPath = Path.ChangeExtension(sourcePath, ".dll");
-        }
+        outputPath ??= Path.ChangeExtension(sourcePath, ".dll");
 
         // Ensure output directory exists
         var outputDir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(outputDir) && !Directory.Exists(outputDir))
+        if (!string.IsNullOrEmpty(outputDir))
         {
             Directory.CreateDirectory(outputDir);
         }
 
-        // Read source file
         var sourceText = SourceText.From(File.ReadAllText(sourcePath));
-
-        // Get module name from output path
         var moduleName = Path.GetFileNameWithoutExtension(outputPath);
 
-        // Compile
         var diagnostics = compile(sourceText, moduleName, outputPath, new CompilationOptions(target));
 
-        // Report diagnostics
-        if (diagnostics.Count > 0)
+        // Format: file:line:column: severity: message
+        foreach (var diagnostic in diagnostics)
         {
-            foreach (var diagnostic in diagnostics)
-            {
-                // Format: file:line:column: severity: message
-                stderr.WriteLine(DiagnosticFormatter.Format(diagnostic, sourceText, sourcePath));
-            }
+            stderr.WriteLine(DiagnosticFormatter.Format(diagnostic, sourceText, sourcePath));
         }
 
         if (diagnostics.HasErrors)
@@ -143,11 +137,14 @@ public class Program
 
     private static void PrintUsage(TextWriter stdout)
     {
-        stdout.WriteLine("Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]");
-        stdout.WriteLine();
-        stdout.WriteLine("Options:");
-        stdout.WriteLine("  -o, --output <path>        Specify output assembly path");
-        stdout.WriteLine($"  --target <framework>       Target framework: {ValidTargets} (default: {CompilationOptions.Default.TargetFramework.Moniker})");
-        stdout.WriteLine("  -h, --help                 Show this help message");
+        var usage = $"""
+            Usage: silk <source.silk> [-o <output.dll>] [--target <framework>]
+
+            Options:
+              -o, --output <path>        Specify output assembly path
+              --target <framework>       Target framework: {ValidTargets} (default: {CompilationOptions.Default.TargetFramework.Moniker})
+              -h, --help                 Show this help message
+            """;
+        stdout.WriteLine(usage.ReplaceLineEndings(stdout.NewLine));
     }
 }

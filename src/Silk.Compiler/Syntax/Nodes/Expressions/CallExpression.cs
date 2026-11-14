@@ -6,27 +6,18 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents a function or method call expression.
 /// </summary>
-internal sealed class CallExpression : Expression
+internal sealed class CallExpression(
+    Expression callee,
+    Token openParen,
+    SeparatedList<Argument> arguments,
+    Token closeParen,
+    LambdaExpression? trailingLambda) : Expression
 {
-    public CallExpression(
-        Expression callee,
-        Token openParen,
-        SeparatedList<Argument> arguments,
-        Token closeParen,
-        LambdaExpression? trailingLambda)
-    {
-        Callee = callee;
-        OpenParen = openParen;
-        Arguments = arguments;
-        CloseParen = closeParen;
-        TrailingLambda = trailingLambda;
-    }
-
-    public Expression Callee { get; }
-    public Token OpenParen { get; }
-    public SeparatedList<Argument> Arguments { get; }
-    public Token CloseParen { get; }
-    public LambdaExpression? TrailingLambda { get; }
+    public Expression Callee { get; } = callee;
+    public Token OpenParen { get; } = openParen;
+    public SeparatedList<Argument> Arguments { get; } = arguments;
+    public Token CloseParen { get; } = closeParen;
+    public LambdaExpression? TrailingLambda { get; } = trailingLambda;
 
     public override TextSpan Span
     {
@@ -44,30 +35,23 @@ internal sealed class CallExpression : Expression
             yield return Callee;
             foreach (var arg in Arguments)
                 yield return arg;
-            if (TrailingLambda != null)
+            if (TrailingLambda is not null)
                 yield return TrailingLambda;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitCallExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitCallExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCallExpression(this);
 }
 
 /// <summary>
 /// Represents an argument in a call expression.
 /// </summary>
-internal sealed class Argument : SyntaxNode
+internal sealed class Argument(Token? label, Token? colon, Expression expression) : SyntaxNode
 {
-    public Argument(Token? label, Token? colon, Expression expression)
-    {
-        Label = label;
-        Colon = colon;
-        Expression = expression;
-    }
-
-    public Token? Label { get; }
-    public Token? Colon { get; }
-    public Expression Expression { get; }
+    public Token? Label { get; } = label;
+    public Token? Colon { get; } = colon;
+    public Expression Expression { get; } = expression;
 
     public override TextSpan Span
     {
@@ -78,8 +62,8 @@ internal sealed class Argument : SyntaxNode
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Expression };
+    public override IEnumerable<SyntaxNode> Children => [Expression];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitArgument(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitArgument(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitArgument(this);
 }

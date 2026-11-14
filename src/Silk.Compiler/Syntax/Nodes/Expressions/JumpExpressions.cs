@@ -7,25 +7,17 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// Represents a return expression (<c>return</c>, <c>return value</c>,
 /// <c>return@label</c> or <c>return@label value</c>).
 /// </summary>
-internal sealed class ReturnExpression : Expression
+internal sealed class ReturnExpression(Token returnKeyword, Token? atToken, Token? label, Expression? value) : Expression
 {
-    public ReturnExpression(Token returnKeyword, Token? atToken, Token? label, Expression? value)
-    {
-        ReturnKeyword = returnKeyword;
-        AtToken = atToken;
-        Label = label;
-        Value = value;
-    }
-
-    public Token ReturnKeyword { get; }
-    public Token? AtToken { get; }
+    public Token ReturnKeyword { get; } = returnKeyword;
+    public Token? AtToken { get; } = atToken;
 
     /// <summary>
     /// Gets the label of the lambda or function to return from, if any.
     /// </summary>
-    public Token? Label { get; }
+    public Token? Label { get; } = label;
 
-    public Expression? Value { get; }
+    public Expression? Value { get; } = value;
 
     public override TextSpan Span
     {
@@ -40,30 +32,23 @@ internal sealed class ReturnExpression : Expression
     {
         get
         {
-            if (Value != null)
+            if (Value is not null)
                 yield return Value;
         }
     }
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitReturnExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitReturnExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitReturnExpression(this);
 }
 
 /// <summary>
 /// Represents a break expression.
 /// </summary>
-internal sealed class BreakExpression : Expression
+internal sealed class BreakExpression(Token breakKeyword, Token? atToken, Token? label) : Expression
 {
-    public BreakExpression(Token breakKeyword, Token? atToken, Token? label)
-    {
-        BreakKeyword = breakKeyword;
-        AtToken = atToken;
-        Label = label;
-    }
-
-    public Token BreakKeyword { get; }
-    public Token? AtToken { get; }
-    public Token? Label { get; }
+    public Token BreakKeyword { get; } = breakKeyword;
+    public Token? AtToken { get; } = atToken;
+    public Token? Label { get; } = label;
 
     public override TextSpan Span
     {
@@ -74,27 +59,20 @@ internal sealed class BreakExpression : Expression
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitBreakExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitBreakExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBreakExpression(this);
 }
 
 /// <summary>
 /// Represents a continue expression.
 /// </summary>
-internal sealed class ContinueExpression : Expression
+internal sealed class ContinueExpression(Token continueKeyword, Token? atToken, Token? label) : Expression
 {
-    public ContinueExpression(Token continueKeyword, Token? atToken, Token? label)
-    {
-        ContinueKeyword = continueKeyword;
-        AtToken = atToken;
-        Label = label;
-    }
-
-    public Token ContinueKeyword { get; }
-    public Token? AtToken { get; }
-    public Token? Label { get; }
+    public Token ContinueKeyword { get; } = continueKeyword;
+    public Token? AtToken { get; } = atToken;
+    public Token? Label { get; } = label;
 
     public override TextSpan Span
     {
@@ -105,29 +83,23 @@ internal sealed class ContinueExpression : Expression
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => Enumerable.Empty<SyntaxNode>();
+    public override IEnumerable<SyntaxNode> Children => [];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitContinueExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitContinueExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitContinueExpression(this);
 }
 
 /// <summary>
 /// Represents a throw expression.
 /// </summary>
-internal sealed class ThrowExpression : Expression
+internal sealed class ThrowExpression(Token throwKeyword, Expression expression) : Expression
 {
-    public ThrowExpression(Token throwKeyword, Expression expression)
-    {
-        ThrowKeyword = throwKeyword;
-        Expression = expression;
-    }
-
-    public Token ThrowKeyword { get; }
-    public Expression Expression { get; }
+    public Token ThrowKeyword { get; } = throwKeyword;
+    public Expression Expression { get; } = expression;
 
     public override TextSpan Span => TextSpan.FromBounds(ThrowKeyword.Span.Start, Expression.Span.End);
-    public override IEnumerable<SyntaxNode> Children => new SyntaxNode[] { Expression };
+    public override IEnumerable<SyntaxNode> Children => [Expression];
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitThrowExpression(this);
-    public override T Accept<T>(SyntaxNodeVisitor<T> visitor) => visitor.VisitThrowExpression(this);
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitThrowExpression(this);
 }
