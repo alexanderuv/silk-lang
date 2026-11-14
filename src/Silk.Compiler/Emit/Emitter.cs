@@ -166,10 +166,7 @@ public sealed class Emitter
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var blob in content)
-        {
-            var segment = blob.GetBytes();
-            hash.AppendData(segment.Array!, segment.Offset, segment.Count);
-        }
+            hash.AppendData(blob.GetBytes());
 
         return BlobContentId.FromHash(hash.GetHashAndReset());
     }

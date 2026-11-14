@@ -3,7 +3,6 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
-using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -15,7 +14,7 @@ public class EmitterDeterminismTests
     [Fact]
     public void MvidAndTimestamp_AreTheSha256ContentIdOfTheImage()
     {
-        var image = Emit("func Main() { Print(\"hi\") }");
+        var image = ILReader.CompileToBytes("func Main() { Print(\"hi\") }");
 
         using var pe = new PEReader(new MemoryStream(image));
         var reader = pe.GetMetadataReader();
@@ -35,21 +34,5 @@ public class EmitterDeterminismTests
 
         Assert.Equal(expected.Guid, mvid);
         Assert.Equal(expected.Stamp, unchecked((uint)stamp));
-    }
-
-    private static byte[] Emit(string source)
-    {
-        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            var diagnostics = new Compilation(SourceText.From(source), "determinism").Compile(outputPath);
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            return File.ReadAllBytes(outputPath);
-        }
-        finally
-        {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
-        }
     }
 }

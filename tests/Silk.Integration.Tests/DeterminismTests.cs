@@ -1,7 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using Silk.Compiler;
-using Silk.Compiler.Text;
+using static Silk.Integration.Tests.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
@@ -25,22 +24,6 @@ public class DeterminismTests
             }
         }
         """;
-
-    private static byte[] CompileToBytes(string source, string moduleName = "program")
-    {
-        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(outputPath);
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            return File.ReadAllBytes(outputPath);
-        }
-        finally
-        {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
-        }
-    }
 
     private static Guid ReadMvid(byte[] assembly)
     {
@@ -95,8 +78,14 @@ public class DeterminismTests
     }
 
     [Fact]
-    public void DeterministicAssembly_Runs()
+    public void RecompiledAssembly_IsIdenticalAndRuns()
     {
-        ProgramRunner.AssertRuns(Countdown, "3\n2\n1\n");
+        var first = CompileToBytes(Countdown);
+
+        var result = Run(Countdown, inspectAssembly: image => Assert.Equal(first, image));
+
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("3\n2\n1\n", result.Output);
     }
 }
