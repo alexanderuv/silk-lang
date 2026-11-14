@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using Silk.Compiler;
+using Silk.Compiler.Text;
 
 namespace Silk.Integration.Tests;
 
@@ -15,7 +17,7 @@ public class IlVerifierTests
     [Fact]
     public void CompiledProgram_Verifies()
     {
-        var assembly = ProgramRunner.CompileToBytes("""
+        var assembly = CompileUnverified("""
             func Main() {
                 let name = "Silk"
                 var i = 3
@@ -47,6 +49,25 @@ public class IlVerifierTests
 
         var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => IlVerifier.AssertVerifies(assembly));
         Assert.Contains("Broken.Program.Main", failure.Message);
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/>, asserting there are no errors, and returns the
+    /// emitted assembly without verifying it, so the test's own verification decides the outcome.
+    /// </summary>
+    private static byte[] CompileUnverified(string source)
+    {
+        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
+        try
+        {
+            var diagnostics = new Compilation(SourceText.From(source), "program").Compile(outputPath);
+            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+            return File.ReadAllBytes(outputPath);
+        }
+        finally
+        {
+            ProgramRunner.DeleteOutputs(outputPath);
+        }
     }
 
     /// <summary>

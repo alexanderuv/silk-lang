@@ -39,7 +39,8 @@ internal static class ProgramRunner
 
     /// <summary>
     /// Compiles <paramref name="source"/>, asserting there are no errors and that the
-    /// emitted assembly passes ILVerify, runs it with <c>dotnet</c>, and returns its exit code and output (with <c>\n</c> line endings).
+    /// emitted assembly passes ILVerify, runs it with <c>dotnet</c>, and returns its exit
+    /// code and output (with <c>\n</c> line endings).
     /// <paramref name="inspectAssembly"/>, if given, receives the bytes of the assembly
     /// that is run, before it runs.
     /// </summary>
