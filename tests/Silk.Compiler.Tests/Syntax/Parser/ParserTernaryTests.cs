@@ -377,6 +377,7 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = o is Int ? 1 : o is Int ? 2 : 3", 2)]
     [InlineData("func F() = o is Int ? o is Int ? 1 : 2 : 3", 2)]
     [InlineData("func F() = c ? x is Int ? 1 : 2 : 3", 1)]
+    [InlineData("func F() = o is Int ? -1 : o is Int ? -2 : 3", 2)]
     public void TernaryChains_OnOperandTypes_ReportEachQuestionOnce(string source, int count)
     {
         var (_, diagnostics) = ParseUnit(source);
@@ -385,19 +386,33 @@ public sealed class ParserTernaryTests
         Assert.All(diagnostics, d => Assert.Equal("SILK1018", d.Descriptor.Id));
     }
 
-    [Fact]
-    public void DeeplyNestedOperandTypes_ParseInLinearTime()
+    [Theory]
+    // Deep nesting stays fast: nullable operands in first branches, and a long chain of
+    // speculated hints, where each operand's speculation is remembered.
+    [InlineData("c ? x is Int? : ", "false", 0)]
+    [InlineData("o is Int ? -1 : ", "0", 200)]
+    public void DeeplyNestedOperandTypes_ParseQuickly(string level, string last, int hints)
     {
-        // Each 'x is Int?' sits in a ternary's first branch; without remembering
-        // speculative parses, every level would double the work.
         const int depth = 200;
-        var source = "func F() = " + string.Concat(Enumerable.Repeat("c ? x is Int? : ", depth)) + "false";
+        var source = "func F() = " + string.Concat(Enumerable.Repeat(level, depth)) + last;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         var (_, diagnostics) = ParseUnit(source);
 
-        Assert.Empty(diagnostics);
+        Assert.Equal(hints, diagnostics.Count);
+        Assert.All(diagnostics, d => Assert.Equal("SILK1018", d.Descriptor.Id));
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"Parsing took {stopwatch.Elapsed}.");
+    }
+
+    [Theory]
+    // A broken ternary on an is/as result gets the hint, then the ternary's own error.
+    [InlineData("func F() = c ? o is Int ? 1 : 2", "SILK1012")]
+    [InlineData("func F() = o as Int ? 1 2", "SILK1012")]
+    public void BrokenTernary_OnAnOperandType_GetsTheHintThenItsOwnError(string source, string secondId)
+    {
+        var (_, diagnostics) = ParseUnit(source);
+
+        Assert.Equal(["SILK1018", secondId], diagnostics.Select(d => d.Descriptor.Id));
     }
 
     [Theory]
@@ -412,6 +427,8 @@ public sealed class ParserTernaryTests
     [InlineData("func F() = G(c ? o as String? + \"!\" : \"none\")")]
     [InlineData("func F() = c ? x as Int? - 1 : 0")]
     [InlineData("func F() = c ? a ? b : x as Int? - 1 : 0")]
+    [InlineData("func F() = a ? b ? x as Int? - 1 : 0 : 2")]
+    [InlineData("func F() = a ? b ? c ? x as Int? - 1 : 0 : 1 : 2")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
     [InlineData("func F() = x as Int?!!")]

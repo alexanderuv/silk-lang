@@ -125,9 +125,10 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses the type operand of <c>is</c> or <c>as</c>. A <c>?</c> after the type
     /// always makes it nullable (<c>x as Int?</c>), so a ternary on the result needs
-    /// parentheses: <c>(x as Int) ? a : b</c>. When what follows the <c>?</c> parses as
-    /// ternary branches (<c>x as Int ? a : b</c>), that is reported once and the
-    /// <c>?</c> is left to start the ternary, so parsing recovers.
+    /// parentheses: <c>(x as Int) ? a : b</c>. When the text after the <c>?</c> cannot be
+    /// read with a nullable type but reads as ternary branches (<c>x as Int ? a : b</c>),
+    /// that is reported once and the <c>?</c> is left to start the ternary, so parsing
+    /// recovers. See <see cref="QuestionCannotBeNullableMarker"/>.
     /// </summary>
     /// <param name="operatorText">The operator, for the diagnostic: <c>as</c>, <c>as?</c>, <c>is</c> or <c>!is</c>.</param>
     /// <param name="ctx">The context of the enclosing expression.</param>
@@ -137,7 +138,7 @@ internal sealed partial class Parser
         if (!Check(TokenKind.Question))
             return type;
 
-        if (QuestionStartsTernaryBranches(ctx))
+        if (QuestionCannotBeNullableMarker(ctx))
         {
             ReportError(DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary, operatorText);
             return type;
@@ -147,14 +148,49 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// True if the <c>?</c> at the current position, after the type of <c>is</c> or
+    /// <c>as</c>, cannot be the nullable marker of a valid program and starts ternary
+    /// branches instead:
+    /// <list type="bullet">
+    ///   <item>The next token, on the same line, starts an expression but cannot continue
+    ///   one (<c>x is Int ? 1 : 2</c>): a nullable type followed by it is never valid.</item>
+    ///   <item>The next token could also continue the nullable-typed expression or starts
+    ///   the next line (<c>x is Int ? -1 : 2</c>): outside any enclosing ternary's first
+    ///   branch, the text is parsed speculatively as <c>? whenTrue : whenFalse</c>, and
+    ///   reported if it parses with no errors other than nested hints; a <c>:</c> after a
+    ///   nullable-typed expression belongs to no other construct there. Inside an
+    ///   enclosing first branch the <c>:</c> may be that ternary's
+    ///   (<c>c ? x as Int? - 1 : 0</c>), so the <c>?</c> stays the marker.</item>
+    /// </list>
+    /// A <c>{</c> (a body) or <c>-&gt;</c> (a <c>when</c> entry) after the <c>?</c>, or a
+    /// token that cannot start an expression, keeps the nullable marker.
+    /// </summary>
+    private bool QuestionCannotBeNullableMarker(in ExpressionContext ctx)
+    {
+        var next = Peek(1);
+        if (!CanStartExpression(next.Kind)
+            || next.Kind == TokenKind.OpenBrace
+            || next.Kind == TokenKind.Minus && Peek(2).Kind == TokenKind.GreaterThan)
+        {
+            return false;
+        }
+
+        _position++;
+        var cannotContinue = !IsAtStartOfLine() && GetInfixPrecedence(ctx) == 0;
+        _position--;
+
+        if (cannotContinue)
+            return true;
+
+        return !ctx.IsTernaryFirstBranch && QuestionStartsTernaryBranches(ctx);
+    }
+
+    /// <summary>
     /// True if the <c>?</c> at the current position, with what follows it, parses as a
-    /// complete ternary (<c>? whenTrue : whenFalse</c>) whose only errors are further
-    /// <see cref="DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary"/> hints, and,
-    /// inside an enclosing ternary's first branch, is followed by that ternary's
-    /// <c>:</c>. Otherwise the <c>?</c> is read as the nullable marker, so in
-    /// <c>c ? o as String? + "!" : "none"</c> the <c>:</c> stays the enclosing
-    /// ternary's. The parse is undone either way, and its result is remembered for
-    /// the position and context, so nested operands are not re-parsed exponentially.
+    /// complete ternary (<c>? whenTrue : whenFalse</c>) whose only errors are nested
+    /// <see cref="DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary"/> hints. The
+    /// parse is undone either way, and its result is remembered for the position and
+    /// context, so a nested operand is not speculated on again by each enclosing one.
     /// </summary>
     private bool QuestionStartsTernaryBranches(in ExpressionContext ctx)
     {
@@ -167,9 +203,7 @@ internal sealed partial class Parser
 
         var placeholder = new ErrorExpression(new TextSpan(Current.Span.Start, 0), "", []);
         ParseTernaryExpression(placeholder, ctx);
-        var parsed = _diagnostics.Skip(diagnosticCount)
-                .All(d => d.Descriptor == DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary)
-            && (!ctx.IsTernaryFirstBranch || Check(TokenKind.Colon));
+        var parsed = _diagnostics.OnlySince(diagnosticCount, DiagnosticDescriptors.Parser.NullableMarkerBeforeTernary);
 
         _position = position;
         _diagnostics.Truncate(diagnosticCount);

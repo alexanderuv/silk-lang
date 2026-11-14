@@ -3,13 +3,15 @@ namespace Silk.Compiler.Syntax;
 /// <summary>
 /// Carries the parser's expression-positioning state. Threaded as an <c>in</c>
 /// parameter through expression-side methods; never stored as parser field state.
-/// Mutate by calling <see cref="AsCondition"/> or <see cref="EnteringBrackets"/>
-/// and passing the new value to the recursive call.
+/// Mutate by calling <see cref="AsCondition"/>, <see cref="EnteringBrackets"/> or
+/// <see cref="InTernaryFirstBranch"/> and passing the new value to the recursive call.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Two derived predicates collapse the (condition, bracket-depth) state into the
-/// rules expression parsing actually consults:
+/// rules expression parsing actually consults. A third piece of state,
+/// <see cref="IsTernaryFirstBranch"/>, marks a ternary's first branch, where a
+/// <c>:</c> may close the branch; <see cref="EnteringBrackets"/> clears it.
 /// </para>
 /// <list type="bullet">
 ///   <item>
