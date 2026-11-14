@@ -1,3 +1,4 @@
+using System.Reflection;
 using Silk.Compiler.Diagnostics;
 using static Silk.Integration.Tests.ProgramRunner;
 
@@ -117,6 +118,65 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
+    public void LiteralDefaults_AreOptionalWithTheirValue_AsCSharpSeesThem()
+    {
+        WithLoadedProgram("""
+            func F(
+                a: Int = -1, b: Long = 2L, c: Double = 0.5, d: Bool = true, e: Char = 'z', f: UInt8 = 255,
+                g: Float = 1.5f, h: String = "s", i: Int8 = -8, j: Int16 = -16, k: UInt16 = 16, l: UInt32 = 32,
+                m: UInt64 = 64, n: Double = 2, o: Double = -0.5, p: Long = 'a'
+            ): String = "$a $b $c $d $e $f $g $h $i $j $k $l $m $n $o $p"
+
+            func Main() { }
+            """, program =>
+        {
+            var parameters = Method(program, "F").GetParameters();
+
+            Assert.Equal(
+                ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"],
+                parameters.Select(static parameter => parameter.Name));
+            Assert.All(parameters, static parameter =>
+            {
+                Assert.True(parameter.IsOptional);
+                Assert.True(parameter.HasDefaultValue);
+            });
+            Assert.Equal(
+                [-1, 2L, 0.5, true, 'z', (byte)255, 1.5f, "s", (sbyte)-8, (short)-16, (ushort)16, 32u, 64ul, 2.0, -0.5, 97L],
+                parameters.Select(static parameter => parameter.DefaultValue));
+        });
+    }
+
+    [Fact]
+    public void OmittedLiteralDefaults_AreFilledInByTheCaller_FromMetadata()
+    {
+        WithLoadedProgram("""
+            func Greet(name: String, greeting: String = "Hello", times: Int = 2): String = "$greeting, $name! x$times"
+            func Main() { }
+            """, program =>
+        {
+            var greet = Method(program, "Greet");
+
+            // Type.Missing asks reflection to pass the parameter's metadata default, as C# does at compile time.
+            Assert.Equal("Hello, Alice! x2", greet.Invoke(null, ["Alice", Type.Missing, Type.Missing]));
+            Assert.Equal("Hi, Bob! x2", greet.Invoke(null, ["Bob", "Hi", Type.Missing]));
+        });
+    }
+
+    [Fact]
+    public void NonLiteralDefaults_AreRequiredInCSharp()
+    {
+        WithLoadedProgram("""
+            func Two(): Int = 2
+            func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}"): Int = a
+            func Main() { }
+            """, program => Assert.All(Method(program, "F").GetParameters(), static parameter =>
+            {
+                Assert.False(parameter.IsOptional);
+                Assert.False(parameter.HasDefaultValue);
+            }));
+    }
+
+    [Fact]
     public void DefaultOfTheWrongType_ProducesNoAssembly()
     {
         var (diagnostics, source) = CompileWithErrors("""
@@ -130,4 +190,8 @@ public sealed class DefaultArgumentTests
         Assert.Equal(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, diagnostic.Descriptor);
         Assert.Equal((1, 45), source.GetLineAndColumn(diagnostic.Span.Start));
     }
+
+    private static MethodInfo Method(Type program, string name)
+        => program.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"No method '{name}'.");
 }

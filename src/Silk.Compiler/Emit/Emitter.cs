@@ -132,6 +132,16 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
             encId: default,
             encBaseId: default);
 
+        // The first TypeDef row is always the module type (ECMA-335 II.22.37); other
+        // languages and reflection skip it, so without it Program would be hidden.
+        _metadata.AddTypeDefinition(
+            attributes: default,
+            @namespace: default,
+            name: _metadata.GetOrAddString("<Module>"),
+            baseType: default,
+            fieldList: MetadataTokens.FieldDefinitionHandle(1),
+            methodList: MetadataTokens.MethodDefinitionHandle(1));
+
         // Define the Program class
         var programTypeHandle = _metadata.AddTypeDefinition(
             attributes: TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
@@ -290,10 +300,14 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         return new CallTarget(handle, parameterCount, ReturnsValue: returnType is not null);
     }
 
+    /// <summary>
+    /// Emits <paramref name="function"/>. A parameter whose default is a constant is
+    /// optional in metadata and carries that constant, so C# callers can omit it.
+    /// </summary>
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
         => AddMethod(
             function.Symbol.Name,
-            [.. function.Parameters.Select(static parameter => (parameter.Name, parameter.Type))],
+            [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.Defaults[i]?.ConstantValue))],
             function.Symbol.ReturnType,
             () => EmitBlockStatement(function.Body));
 
@@ -308,9 +322,9 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     {
         var symbol = function.Symbol;
         var count = function.Parameters.Count;
-        List<(string Name, TypeSymbol Type)> parameters = [.. function.Parameters.Select(static parameter => (parameter.Name, parameter.Type))];
+        List<EmittedParameter> parameters = [.. function.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type))];
         for (var mask = 0; mask < MaskCount(count); mask++)
-            parameters.Add(($"$mask{mask}", TypeSymbol.Int));
+            parameters.Add(new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
 
         var handle = AddMethod(symbol.Name + DefaultStubSuffix, parameters, symbol.ReturnType, () =>
         {
@@ -372,11 +386,11 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     /// <summary>
     /// Adds a static method named <paramref name="name"/> to the program type, with a
     /// body written by <paramref name="emitBody"/>, and its Param rows, so parameter
-    /// names are visible to other .NET languages.
+    /// names and constant defaults are visible to other .NET languages.
     /// </summary>
     private MethodDefinitionHandle AddMethod(
         string name,
-        IReadOnlyList<(string Name, TypeSymbol Type)> parameters,
+        IReadOnlyList<EmittedParameter> parameters,
         TypeSymbol returnType,
         Action emitBody)
     {
@@ -422,10 +436,13 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         var firstParameter = MetadataTokens.ParameterHandle(_metadata.GetRowCount(TableIndex.Param) + 1);
         for (var i = 0; i < parameters.Count; i++)
         {
-            _metadata.AddParameter(
-                attributes: ParameterAttributes.None,
+            var constant = parameters[i].Constant;
+            var parameter = _metadata.AddParameter(
+                attributes: constant is null ? ParameterAttributes.None : ParameterAttributes.Optional | ParameterAttributes.HasDefault,
                 name: _metadata.GetOrAddString(parameters[i].Name),
                 sequenceNumber: i + 1);
+            if (constant is not null)
+                _metadata.AddConstant(parameter, constant);
         }
 
         // Add method definition
