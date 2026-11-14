@@ -337,18 +337,6 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
-    public void FunctionNamedLikeBuiltIn_ReportsDuplicate()
-    {
-        AssertSingleError("""
-            func Print(s: String) {
-            }
-            func Main() {
-                Print("x")
-            }
-            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 1, 6);
-    }
-
-    [Fact]
     public void DuplicateLocal_ReportsError()
     {
         AssertSingleError("""

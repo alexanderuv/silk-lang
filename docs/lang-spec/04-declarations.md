@@ -494,9 +494,27 @@ Add(n, 2L)       // Add(a: Int, b: Long): only it accepts a Long second argument
 
 > **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate declared in the program. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. When several overloads fit and none is more specific than all the others, the call is ambiguous, an error that lists the overloads no other is more specific than.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
+
+#### Levelled Lookup
+
+A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types.
+
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's candidates only. An inner level therefore shadows an outer one only for the calls it has a fitting candidate for; the overloads within one level are weighed together, and the built-in `Print` fits an argument of any type that has a value.
+
+```silk
+func Print(value: Int) {
+    Print("int: $value")   // the built-in Print: no top-level Print takes a String
+}
+
+Print(1)         // the top-level Print(value: Int); prints "int: 1"
+Print("text")    // the built-in Print; prints "text"
+Print(2.5)       // the built-in Print: a Double does not convert to Int
+```
+
+> **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together.
 
 ### Vararg Parameters
 

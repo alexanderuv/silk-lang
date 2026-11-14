@@ -1,0 +1,185 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Levelled lookup: built-in functions sit at an outer level from the program's top-level
+/// functions, and a call takes the innermost level that has an applicable candidate.
+/// </summary>
+public sealed class BinderLevelledLookupTests
+{
+    private static FunctionSymbol CalledInMain(BoundProgram program, int statement)
+    {
+        var expression = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[statement]).Expression;
+        return Assert.IsType<BoundCallExpression>(expression).Function;
+    }
+
+    [Fact]
+    public void Function_SharingABuiltInsName_IsDeclared()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: Int) { }
+            func Main() { }
+            """);
+
+        Assert.Contains(program.Functions, f => f.Symbol.Name == "Print" && !f.Symbol.IsBuiltIn);
+    }
+
+    [Fact]
+    public void Function_WithABuiltInsNameAndParameterTypes_IsDeclared()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: String) { }
+            func Main() { }
+            """);
+
+        Assert.Contains(program.Functions, f => f.Symbol.Name == "Print");
+    }
+
+    [Fact]
+    public void Call_ApplicableToAUserFunction_ShadowsTheBuiltIn()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: Int) { }
+            func Main() {
+                Print(1)
+            }
+            """);
+
+        var function = CalledInMain(program, 0);
+        Assert.False(function.IsBuiltIn);
+        Assert.Equal(TypeSymbol.Int, function.Parameters[0].Type);
+    }
+
+    [Fact]
+    public void Call_ApplicableToNoUserFunction_FallsBackToTheBuiltIn()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: Int) { }
+            func Main() {
+                Print("text")
+                Print(2.5)
+                Print(true)
+            }
+            """);
+
+        Assert.All([0, 1, 2], statement => Assert.Same(BuiltInFunctions.Print, CalledInMain(program, statement)));
+    }
+
+    [Fact]
+    public void Call_WithTheBuiltInsParameterTypes_TakesTheUserFunction()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: String) { }
+            func Main() {
+                Print("text")
+                Print(1)
+            }
+            """);
+
+        Assert.False(CalledInMain(program, 0).IsBuiltIn);
+        Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
+    }
+
+    [Fact]
+    public void Call_InsideAUserOverload_CanReachTheBuiltIn()
+    {
+        var program = AssertNoDiagnostics("""
+            func Print(value: Int) {
+                Print("int $value")
+            }
+            func Main() { }
+            """);
+
+        var print = program.Functions.Single(f => f.Symbol.Name == "Print");
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(print.Body.Statements[0]).Expression);
+        Assert.Same(BuiltInFunctions.Print, call.Function);
+    }
+
+    [Fact]
+    public void Call_AmbiguousAtTheUserLevel_DoesNotFallBackToTheBuiltIn()
+    {
+        var (program, _) = Bind("""
+            func Print(value: Long) { }
+            func Print(value: Double) { }
+            func Main() {
+                let n: Int = 1
+                Print(n)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
+        Assert.Equal(
+            ["Candidate: Print(value: Long)", "Candidate: Print(value: Double)"],
+            diagnostic.Notes.Select(n => n.Message));
+    }
+
+    [Fact]
+    public void Call_ApplicableAtNoLevel_ListsTheDeclaredCandidates()
+    {
+        var (program, source) = Bind("""
+            func Print(a: Int, b: Int) { }
+            func Main() {
+                Print()
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.NoMatchingOverload, diagnostic.Descriptor);
+        Assert.Equal("No overload of 'Print' accepts these arguments", diagnostic.Message);
+        var note = Assert.Single(diagnostic.Notes);
+        Assert.Equal("Candidate: Print(a: Int, b: Int)", note.Message);
+        Assert.Equal((1, 6), source.GetLineAndColumn(note.Span.Start));
+    }
+
+    [Fact]
+    public void Call_FittingOnlyAUserFunctionByArity_IsCheckedAgainstIt()
+    {
+        var diagnostic = AssertSingleError("""
+            func Print(a: Int, b: Int) { }
+            func Main() {
+                Print(1, "two")
+            }
+            """, DiagnosticDescriptors.Binder.ArgumentTypeMismatch, 3, 14);
+
+        Assert.Contains("'b'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Call_FittingOnlyTheBuiltInByArity_IsCheckedAgainstIt()
+    {
+        AssertSingleError("""
+            func Print(a: Int, b: Int) { }
+            func Main() {
+                Print(value: Print("x"))
+            }
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 3, 18);
+    }
+
+    [Fact]
+    public void Call_WithAnArgumentWithoutAValue_ReportsOnlyThat()
+    {
+        AssertSingleError("""
+            func Print(value: Int) { }
+            func Main() {
+                Print(Print("x"))
+            }
+            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 3, 11);
+    }
+
+    [Fact]
+    public void LocalVariable_SharingTheName_StillHidesEveryFunction()
+    {
+        AssertSingleError("""
+            func Print(value: Int) { }
+            func Main() {
+                let Print = 1
+                Print(2)
+            }
+            """, DiagnosticDescriptors.Binder.UndefinedFunction, 4, 5);
+    }
+}
