@@ -333,7 +333,7 @@ public sealed class BinderDiagnosticTests
             func Main() {
                 Greet()
             }
-            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 4, 6);
+            """, DiagnosticDescriptors.Binder.DuplicateOverload, 4, 6);
     }
 
     [Fact]

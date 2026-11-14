@@ -64,7 +64,9 @@ internal sealed partial class Binder
             var boundFunction = GetOrBindFunction(symbol);
             boundFunctions.Add(boundFunction);
 
-            if (symbol.Name == "Main")
+            // Among overloads of Main, the first without parameters is the entry point;
+            // without one, the first Main is checked as the entry point and rejected.
+            if (symbol.Name == "Main" && (mainFunction is null || (mainFunction.Symbol.Parameters.Count > 0 && symbol.Parameters.Count == 0)))
             {
                 mainFunction = boundFunction;
             }
@@ -102,15 +104,11 @@ internal sealed partial class Binder
                 isBuiltIn: false,
                 declaration: declaration);
 
-        if (!_globalScope.TryDeclare(functionSymbol))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, declaration.Name.Span, name);
-        }
-        else
-        {
-            _declaredFunctions.Add(functionSymbol);
-            _functionDeclarations[functionSymbol] = declaration;
-        }
+        if (!TryDeclareFunction(functionSymbol, declaration))
+            return;
+
+        _declaredFunctions.Add(functionSymbol);
+        _functionDeclarations[functionSymbol] = declaration;
     }
 
     private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters)
@@ -774,11 +772,21 @@ internal sealed partial class Binder
         }
 
         var functionName = identifier.Name;
-
-        // Look up the function
-        if (!context.Scope.TryLookup(functionName, out var symbol) || symbol is not FunctionSymbol function)
+        var candidates = LookupFunctions(context.Scope, functionName);
+        if (candidates.IsEmpty)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
+            return new BoundErrorExpression(syntax);
+        }
+
+        var resolution = ResolveOverload(candidates, syntax.Arguments);
+        if (resolution.Function is not { } function)
+        {
+            // Arguments are bound for their own diagnostics, which come before the call's.
+            foreach (var argument in syntax.Arguments)
+                BindExpression(argument.Expression, context);
+
+            ReportOverloadResolutionFailure(identifier, candidates, resolution.Applicable);
             return new BoundErrorExpression(syntax);
         }
 
@@ -837,7 +845,7 @@ internal sealed partial class Binder
     private bool MapArguments(CallExpression syntax, FunctionSymbol function)
     {
         var arguments = syntax.Arguments;
-        string?[] names = [.. arguments.Select(argument => argument.Name?.Value as string)];
+        var names = ArgumentNames(arguments);
         var mapping = ArgumentMapping.Map(function.Parameters, names);
 
         // An argument that fits no parameter was usually meant for one reported missing,

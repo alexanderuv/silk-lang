@@ -55,4 +55,34 @@ public sealed class DiagnosticFormatterTests
 
         Assert.Equal("f.silk:2:1: error: Invalid character 'eof'", formatted);
     }
+
+    [Fact]
+    public void Format_DiagnosticWithNotes_AddsANoteLineForEach()
+    {
+        var text = SourceText.From("""
+            func F(a: Int) {}
+            func F(b: Int) {}
+            """);
+        var first = text.Text.IndexOf('a');
+        var second = text.Text.IndexOf('b');
+        var diagnostic = new DiagnosticBag().Report(
+            TestError,
+            new TextSpan(first, 1),
+            notes: [new DiagnosticNote(new TextSpan(first, 1), "first"), new DiagnosticNote(new TextSpan(second, 1), "second")],
+            "a");
+
+        var formatted = DiagnosticFormatter.Format(diagnostic, text, "f.silk");
+
+        Assert.Equal("""
+            f.silk:1:8: error: Invalid character 'a'
+            f.silk:1:8: note: first
+            f.silk:2:8: note: second
+            """, formatted);
+    }
+
+    [Fact]
+    public void Diagnostic_WithoutNotes_HasEmptyNotes()
+    {
+        Assert.Empty(MakeDiagnostic(new TextSpan(0, 1), "a").Notes);
+    }
 }
