@@ -478,7 +478,7 @@ simpleType
     ;
 
 nullableType
-    = typeReference "?"
+    = typeReference "?"      (* "?" attached to the type, with no space *)
     ;
 
 functionType
@@ -565,7 +565,9 @@ expression
 
 (* Precedence 2: Ternary conditional. Right-associative:
    a ? b : c ? d : e groups as a ? b : (c ? d : e). The "?" stands alone: "?:",
-   "?." and "?[" are written without a space and are other operators. *)
+   "?." and "?[" are written without a space and are other operators, and the
+   "?" of a nullableType is attached to its type, so in x as Int ? a : b the
+   free-standing "?" starts a ternary. *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;

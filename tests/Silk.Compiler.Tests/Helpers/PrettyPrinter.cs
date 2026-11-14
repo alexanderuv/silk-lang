@@ -115,7 +115,17 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
     {
         // The ternary binds looser than every binary operator and is right-associative,
         // so only a ternary in condition position needs parentheses.
-        PrintWithParensIfNeeded(node.Condition, Precedence.Ternary, isLeftChild: true, BinaryOperatorKind.Elvis);
+        if (node.Condition is TernaryExpression)
+        {
+            Append("(");
+            node.Condition.Accept(this);
+            Append(")");
+        }
+        else
+        {
+            node.Condition.Accept(this);
+        }
+
         Append(" ? ");
         node.WhenTrue.Accept(this);
         Append(" : ");

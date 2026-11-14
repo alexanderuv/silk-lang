@@ -372,9 +372,9 @@ let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
 
 > **Rule 5.9.4:** The type of a ternary follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch, a branch of type `Nothing` fits any type, and `Int` and `String` are an error.
 
-> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`.
+> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may continue onto the next line after `?` or before `:`, but a line may not start with `?`: as with other operators, an operator at the start of a line does not continue the previous line.
 
-> **Rule 5.9.6:** The `?` of a ternary stands alone. `?:`, `?.` and `?[` are written without a space and are the Elvis operator, safe call and safe index, so `a ? : b` is a ternary missing its first branch, not Elvis.
+> **Rule 5.9.6:** The `?` of a ternary stands alone. `?:`, `?.` and `?[` are written without a space and are the Elvis operator, safe call and safe index, so `a ? : b` is a ternary missing its first branch, not Elvis. A nullable type's `?` is written attached to the type (`Int?`), so a free-standing `?` after a type, as in `x as Int ? a : b`, starts a ternary.
 
 ### When Expression
 

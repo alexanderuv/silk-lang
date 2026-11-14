@@ -23,8 +23,9 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, dot, right);
         }
 
-        // Handle nullable types (T?)
-        if (Check(TokenKind.Question))
+        // Handle nullable types (T?). The '?' is written attached to the type, so a
+        // free-standing '?' after a type (`x as T ? a : b`) starts a ternary.
+        if (Check(TokenKind.Question) && IsAttachedToPrevious())
         {
             var questionToken = Advance();
             type = new NullableTypeSyntax(type, questionToken);

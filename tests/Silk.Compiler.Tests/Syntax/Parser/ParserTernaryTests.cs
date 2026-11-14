@@ -162,6 +162,26 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
+    public void Cast_FollowedByASpacedQuestion_IsATernary()
+    {
+        // x as Int ? a : b: a '?' set apart from the type starts a ternary
+        var ternary = Assert.IsType<TernaryExpression>(Parse("x as Int ? a : b"));
+
+        var cast = Assert.IsType<AsExpression>(ternary.Condition);
+        Assert.IsType<SimpleTypeSyntax>(cast.Type);
+        Assert.Null(cast.QuestionToken);
+    }
+
+    [Fact]
+    public void SpacedQuestion_AfterADeclaredType_IsNotANullableMarker()
+    {
+        // A nullable type's '?' is attached: 'Int ?' is not 'Int?'.
+        var (_, diagnostics) = ParseUnit("func F() { let x: Int ? = 1 }");
+
+        Assert.NotEmpty(diagnostics);
+    }
+
+    [Fact]
     public void NullableType_NextToATernaryInitializer()
     {
         var declaration = Assert.IsType<PropertyDeclaration>(Assert.Single(ParseBody("let x: Int? = c ? 1 : null")));

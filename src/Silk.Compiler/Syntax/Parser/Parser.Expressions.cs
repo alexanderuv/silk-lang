@@ -161,6 +161,7 @@ internal sealed partial class Parser
             return ParseLabeledStatement();
         }
 
+        // A token added here must also be added to CanStartExpression.
         return kind switch
         {
             // Literals
@@ -377,9 +378,9 @@ internal sealed partial class Parser
         if (!Check(TokenKind.Colon))
         {
             // Report the missing ':' alone; the second branch is missing with it.
-            var found = ExpectAfter(TokenKind.Colon, "the first branch of a ternary");
-            var missing = new ErrorExpression(new TextSpan(found.Span.Start, 0), "", []);
-            return new TernaryExpression(condition, questionToken, whenTrue, found, missing);
+            var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
+            var missing = new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
+            return new TernaryExpression(condition, questionToken, whenTrue, Current, missing);
         }
 
         var colonToken = Advance(); // :
@@ -399,7 +400,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether a token can begin an expression: a prefix operator or any token
-    /// <see cref="ParsePrimaryExpression"/> accepts.
+    /// <see cref="ParsePrimaryExpression"/> accepts. Keep it in step with
+    /// <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
     /// </summary>
     private static bool CanStartExpression(TokenKind kind) => kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or

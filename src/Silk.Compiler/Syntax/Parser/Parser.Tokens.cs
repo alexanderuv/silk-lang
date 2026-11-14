@@ -75,6 +75,12 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// True if the current token touches the previous one, with no trivia between them.
+    /// </summary>
+    private bool IsAttachedToPrevious() =>
+        _position > 0 && _tokens[_position - 1].Span.End == Current.Span.Start;
+
+    /// <summary>
     /// True if the current token is a <c>?</c> immediately followed, with no trivia
     /// between them, by <paramref name="next"/>: the compound tokens <c>?.</c>,
     /// <c>?[</c> and <c>?:</c> are written without spaces.
