@@ -8,7 +8,8 @@ namespace Silk.Compiler.Binding;
 /// The way a call's arguments are matched to a function's parameters: positional
 /// arguments fill parameters from the left, a named argument fills the parameter with
 /// its name, a named argument may be followed by a positional one only when it is in
-/// its own position, and each parameter receives at most one argument.
+/// its own position, each parameter receives at most one argument, and a parameter
+/// with a default may receive none.
 /// </summary>
 /// <remarks>
 /// The mapping depends only on the parameters and the argument names, not on types, so
@@ -42,12 +43,14 @@ internal sealed class ArgumentMapping
 
     /// <summary>
     /// Gets the problems found, in argument order, followed by one
-    /// <see cref="ArgumentMappingErrorKind.MissingArgument"/> per unfilled parameter.
+    /// <see cref="ArgumentMappingErrorKind.MissingArgument"/> per unfilled parameter
+    /// without a default.
     /// </summary>
     public ImmutableArray<ArgumentMappingError> Errors { get; }
 
     /// <summary>
-    /// Gets whether every argument fills a parameter and every parameter is filled once.
+    /// Gets whether every argument fills a parameter and every parameter without a
+    /// default is filled once.
     /// </summary>
     public bool Succeeded => Errors.IsEmpty;
 
@@ -134,7 +137,7 @@ internal sealed class ArgumentMapping
 
         for (var p = 0; p < argumentForParameter.Length; p++)
         {
-            if (argumentForParameter[p] < 0)
+            if (argumentForParameter[p] < 0 && !parameters[p].HasDefault)
                 errors.Add(new(ArgumentMappingErrorKind.MissingArgument, -1, p));
         }
 
@@ -185,7 +188,7 @@ internal enum ArgumentMappingErrorKind
     /// <summary>A positional argument comes after the last parameter.</summary>
     TooMany,
 
-    /// <summary>No argument fills a parameter.</summary>
+    /// <summary>No argument fills a parameter that has no default.</summary>
     MissingArgument,
 }
 

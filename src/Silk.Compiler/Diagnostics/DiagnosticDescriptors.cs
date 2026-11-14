@@ -513,6 +513,20 @@ internal static class DiagnosticDescriptors
             title: "Missing argument",
             messageFormat: "No argument for parameter '{0}' of '{1}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>Default value type mismatch.</summary>
+        public static readonly DiagnosticDescriptor DefaultValueTypeMismatch = new(
+            id: "SILK2051",
+            title: "Default value type mismatch",
+            messageFormat: "Default value of parameter '{0}' of '{1}': cannot convert type '{2}' to '{3}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Return in a default value.</summary>
+        public static readonly DiagnosticDescriptor ReturnInDefaultValue = new(
+            id: "SILK2052",
+            title: "Return in a default value",
+            messageFormat: "'return' is not allowed in a default value",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

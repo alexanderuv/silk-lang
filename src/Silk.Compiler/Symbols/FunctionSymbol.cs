@@ -21,6 +21,12 @@ internal sealed class FunctionSymbol(
     public IReadOnlyList<ParameterSymbol> Parameters { get; } = parameters;
 
     /// <summary>
+    /// Gets whether any parameter declares a default value, so the function is emitted
+    /// with a <c>$default</c> stub that callers omitting arguments go through.
+    /// </summary>
+    public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
+
+    /// <summary>
     /// Gets the return type of this function. For a function whose return type is
     /// inferred (<see cref="IsReturnTypeInferred"/>), this is the error type until the
     /// binder has bound its body.

@@ -129,6 +129,38 @@ public sealed class ArgumentMappingTests
     }
 
     [Fact]
+    public void OmittedTrailingParametersWithDefaults_AreNotMissing()
+    {
+        ParameterSymbol[] parameters =
+        [
+            new("a", TypeSymbol.Int, ordinal: 0),
+            new("b", TypeSymbol.Int, ordinal: 1, hasDefault: true),
+            new("c", TypeSymbol.Int, ordinal: 2, hasDefault: true),
+        ];
+
+        var mapping = ArgumentMapping.Map(parameters, [null]);
+
+        Assert.True(mapping.Succeeded);
+        Assert.True(mapping.IsInParameterOrder);
+        Assert.Equal<int>([0, -1, -1], mapping.ArgumentForParameter);
+    }
+
+    [Fact]
+    public void OmittedParameterWithoutDefault_IsMissingEvenWhenALaterOneHasADefault()
+    {
+        ParameterSymbol[] parameters =
+        [
+            new("a", TypeSymbol.Int, ordinal: 0),
+            new("b", TypeSymbol.Int, ordinal: 1),
+            new("c", TypeSymbol.Int, ordinal: 2, hasDefault: true),
+        ];
+
+        Assert.Equal<ArgumentMappingError>(
+            [new(ArgumentMappingErrorKind.MissingArgument, -1, 1)],
+            ArgumentMapping.Map(parameters, [null]).Errors);
+    }
+
+    [Fact]
     public void NoParametersAndNoArguments_Succeeds()
     {
         var mapping = ArgumentMapping.Map([], []);

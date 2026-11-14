@@ -397,14 +397,38 @@ Process(value: 42)  // Label is "value"
 
 ### Default Parameters
 
+A parameter may declare a default value after `=`. A call may then omit the parameter's argument, and the parameter takes its default:
+
 ```silk
-func Greet(_ name: String, with greeting: String = "Hello"): String {
+func Greet(name: String, greeting: String = "Hello"): String {
     return "$greeting, $name!"
 }
 
 Greet("Alice")                       // "Hello, Alice!"
-Greet("Alice", with: "Hi")           // "Hi, Alice!"
+Greet("Bob", greeting: "Hi")         // "Hi, Bob!"
 ```
+
+A default is an expression, checked against the parameter's type as an initializer is: it must convert to that type implicitly. It is part of the declaration, not of the body, so it cannot `return`.
+
+Defaults are evaluated on every call that omits their argument, never once and shared. A call first evaluates the arguments it passes, in source order, and then the defaults of the parameters it omits, from left to right:
+
+```silk
+func Tag(text: String): String {
+    Print("eval $text")
+    return text
+}
+
+func Show(a: String, b: String = Tag("b"), c: String = Tag("c")): String = "$a $b $c"
+
+Show(Tag("a"))      // prints "eval a", "eval b", "eval c"
+Show(Tag("x"), "y") // prints "eval x", "eval c"
+```
+
+> **Rule 4.16.1:** A default value must convert implicitly to the parameter's type.
+>
+> **Rule 4.16.2:** A call may omit the argument of any parameter that has a default; every parameter without a default still needs an argument.
+>
+> **Rule 4.16.3:** Each call that omits an argument evaluates that parameter's default anew, after the passed arguments, in parameter order.
 
 ### Labeled Arguments
 

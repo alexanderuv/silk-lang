@@ -74,7 +74,7 @@ public sealed class EmitterTests
         var one = new BoundLiteralExpression(syntax, 1, TypeSymbol.Int);
         var test = new BoundRangeTestExpression(syntax, one, one, one, isInclusive: true, isNegated: false);
         var function = new BoundFunction(main.Symbol, main.Parameters,
-            new BoundBlockStatement(syntax, [new BoundExpressionStatement(syntax, test)]));
+            new BoundBlockStatement(syntax, [new BoundExpressionStatement(syntax, test)]), main.Defaults);
         var program = new BoundProgram([function], function, new DiagnosticBag(), bound.GlobalScope);
         var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
 

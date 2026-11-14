@@ -1,0 +1,143 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+
+namespace Silk.Compiler.Tests.Emit;
+
+/// <summary>
+/// A function with defaults gets a <c>$default</c> stub, which callers that omit
+/// arguments go through.
+/// </summary>
+public sealed class EmitterDefaultArgumentTests
+{
+    private const string Greet = """
+        func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
+
+        """;
+
+    [Fact]
+    public void Stub_ComputesTheDefaultWhenItsBitIsSet_ThenCallsTheFunction()
+    {
+        var il = ILReader.Instructions(Greet + "func Main() { }", "Greet$default");
+
+        Assert.Equal(
+        [
+            "ldarg.2", "ldc.i4.2", "and", "brfalse label",
+            "ldstr \"Hello\"", "starg.s 1",
+            "ldarg.0", "ldarg.1", "call Greet", "ret",
+        ], il);
+    }
+
+    [Fact]
+    public void Stub_ComputesDefaultsInParameterOrder()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int, b: Int = 10, c: Int = 20): Int = a + b + c
+            func Main() { }
+            """, "F$default");
+
+        Assert.Equal(
+        [
+            "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldc.i4.s 10", "starg.s 1",
+            "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldc.i4.s 20", "starg.s 2",
+            "ldarg.0", "ldarg.1", "ldarg.2", "call F", "ret",
+        ], il);
+    }
+
+    [Fact]
+    public void CallOmittingATrailingDefault_PassesAZeroValueAndTheMask_ToTheStub()
+    {
+        var il = ILReader.Instructions(Greet + """
+            func Main() {
+                Greet("Alice")
+            }
+            """);
+
+        Assert.Equal(["ldstr \"Alice\"", "ldnull", "ldc.i4.2", "call Greet$default", "pop", "ret"], il);
+    }
+
+    [Fact]
+    public void CallPassingEveryArgument_CallsTheFunctionDirectly()
+    {
+        var il = ILReader.Instructions(Greet + """
+            func Main() {
+                Greet("Bob", greeting: "Hi")
+            }
+            """);
+
+        Assert.Equal(["ldstr \"Bob\"", "ldstr \"Hi\"", "call Greet", "pop", "ret"], il);
+    }
+
+    [Fact]
+    public void OmittedParameters_GetTheZeroValueOfTheirType()
+    {
+        var il = ILReader.Instructions("""
+            func F(a: Int = 1, b: Long = 2, c: Float = 3.0f, d: Double = 4.0, e: Bool = true, f: Char = 'x', g: String = "s") { }
+            func Main() {
+                F()
+            }
+            """);
+
+        Assert.Equal(
+            ["ldc.i4.0", "ldc.i8 0", "ldc.r4 0", "ldc.r8 0", "ldc.i4.0", "ldc.i4.0", "ldnull", "ldc.i4.s 127", "call F$default", "ret"],
+            il);
+    }
+
+    [Fact]
+    public void ParametersPastThe32nd_UseASecondMask()
+    {
+        var parameters = string.Join(", ", Enumerable.Range(0, 33).Select(i => $"p{i}: Int"));
+        var source = $$"""
+            func F({{parameters}} = 7): Int = p32
+            func Main() {
+                F({{string.Join(", ", Enumerable.Range(0, 32))}})
+            }
+            """;
+
+        Assert.Equal(
+            ["ldarg.s 34", "ldc.i4.1", "and", "brfalse label", "ldc.i4.7", "starg.s 32"],
+            ILReader.Instructions(source, "F$default").Take(6));
+        Assert.Equal(
+            ["ldc.i4.0", "ldc.i4.0", "ldc.i4.1", "call F$default"],
+            ILReader.Instructions(source).Skip(32).Take(4));
+    }
+
+    [Fact]
+    public void FunctionWithoutDefaults_HasNoStub()
+    {
+        Assert.DoesNotContain("F$default", MethodNames("func F(a: Int): Int = a\nfunc Main() { }"));
+    }
+
+    [Fact]
+    public void Stub_FollowsItsFunction_AsAPublicStaticCompilerGeneratedMethod()
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(Greet + "func Main() { }")));
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(["Greet", "Greet$default", "Main"], MethodNames(reader));
+
+        var stub = reader.MethodDefinitions.Select(reader.GetMethodDefinition)
+            .Single(method => reader.GetString(method.Name) == "Greet$default");
+        Assert.Equal(
+            MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+            stub.Attributes);
+        Assert.Equal(
+            ["name", "greeting", "$mask0"],
+            stub.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name)));
+
+        var attribute = reader.GetCustomAttribute(Assert.Single(stub.GetCustomAttributes()));
+        var constructor = reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+        var type = reader.GetTypeReference((TypeReferenceHandle)constructor.Parent);
+        Assert.Equal("System.Runtime.CompilerServices", reader.GetString(type.Namespace));
+        Assert.Equal("CompilerGeneratedAttribute", reader.GetString(type.Name));
+    }
+
+    private static List<string> MethodNames(string source)
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));
+        return MethodNames(pe.GetMetadataReader());
+    }
+
+    private static List<string> MethodNames(MetadataReader reader)
+        => [.. reader.MethodDefinitions.Select(handle => reader.GetString(reader.GetMethodDefinition(handle).Name))];
+}

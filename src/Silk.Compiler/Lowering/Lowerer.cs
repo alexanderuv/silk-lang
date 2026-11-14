@@ -7,7 +7,8 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Rewrites a bound program into the basic nodes the emitter handles. It runs after
+/// Rewrites a bound program, function bodies and parameter defaults alike, into the
+/// basic nodes the emitter handles. It runs after
 /// binding and flow analysis, which see the tree as the source wrote it, and before
 /// emitting.
 /// </summary>
@@ -40,7 +41,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundFunction? main = null;
         foreach (var function in program.Functions)
         {
-            var lowered = new BoundFunction(function.Symbol, function.Parameters, lowerer.LowerBody(function));
+            var lowered = new BoundFunction(function.Symbol, function.Parameters, lowerer.LowerBody(function),
+                [.. function.Defaults.Select(value => value is null ? null : lowerer.RewriteExpression(value))]);
             functions.Add(lowered);
             if (function == program.MainFunction)
                 main = lowered;

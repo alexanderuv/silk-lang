@@ -125,7 +125,7 @@ internal sealed partial class Binder
             }
 
             var type = BindType(param.Type);
-            result.Add(new ParameterSymbol(name, type, ordinal++));
+            result.Add(new ParameterSymbol(name, type, ordinal++, hasDefault: param.DefaultValue is not null));
         }
 
         return result;
@@ -202,20 +202,53 @@ internal sealed partial class Binder
 
     private BoundFunction BindFunctionBody(FunctionSymbol symbol, FunctionDeclaration declaration)
     {
-        // Add parameters to scope (duplicates were reported in BindParameters)
-        var functionScope = new FunctionScope(_globalScope);
-        foreach (var param in symbol.Parameters)
-        {
-            functionScope.TryDeclare(param);
-        }
-
         // A body can be bound on demand from inside another body (to infer a return
         // type), so it starts from a context of its own, not the caller's.
         _functionsBeingBound.Add(symbol);
-        var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, functionScope));
+        var defaults = BindDefaultValues(symbol, declaration);
+        var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, DeclareParameters(symbol)));
         _functionsBeingBound.Remove(symbol);
 
-        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody);
+        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults);
+    }
+
+    /// <summary>
+    /// Returns a new function scope holding the parameters of <paramref name="symbol"/>
+    /// (duplicates were reported in <see cref="BindParameters"/>).
+    /// </summary>
+    private FunctionScope DeclareParameters(FunctionSymbol symbol)
+    {
+        var scope = new FunctionScope(_globalScope);
+        foreach (var parameter in symbol.Parameters)
+            scope.TryDeclare(parameter);
+        return scope;
+    }
+
+    /// <summary>
+    /// Binds the default value of each parameter that has one, converted to the
+    /// parameter type. A default is bound once, with its function, and evaluated on
+    /// each call that omits its argument.
+    /// </summary>
+    private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, FunctionDeclaration declaration)
+    {
+        var defaults = new BoundExpression?[symbol.Parameters.Count];
+        for (var i = 0; i < defaults.Length; i++)
+        {
+            if (declaration.Parameters[i].DefaultValue is not { } syntax)
+                continue;
+
+            // Each default gets a scope of its own, so nothing one declares reaches another.
+            var parameter = symbol.Parameters[i];
+            var bound = BindExpression(syntax, BindingContext.ForDefaultValue(symbol, DeclareParameters(symbol)));
+            var value = BindConversion(bound, parameter.Type, () =>
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span,
+                    parameter.Name, symbol.Name, bound.Type.Name, parameter.Type.Name));
+
+            FlowAnalysis.Analyze(new BoundBlockStatement(syntax, [new BoundExpressionStatement(syntax, value)]), _diagnostics);
+            defaults[i] = value;
+        }
+
+        return defaults;
     }
 
     private BoundBlockStatement BindFunctionBodyStatements(FunctionDeclaration declaration, BindingContext context)
@@ -296,6 +329,13 @@ internal sealed partial class Binder
     private BoundExpression BindReturnExpression(ReturnExpression syntax, BindingContext context)
     {
         var function = context.Function;
+
+        // A default value is evaluated for the caller, outside the function body.
+        if (context.IsInDefaultValue)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnInDefaultValue, syntax.Span);
+            return new BoundErrorExpression(syntax);
+        }
 
         // Returning to a label only means something once there are lambdas.
         if (syntax.Label is not null)
@@ -702,6 +742,9 @@ internal sealed partial class Binder
         {
             case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
+            case ParameterSymbol when context.IsInDefaultValue:
+                ReportUnsupported(syntax.Span, "A default value that refers to a parameter");
+                return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
             default:
@@ -763,7 +806,8 @@ internal sealed partial class Binder
             }
             else
             {
-                // MapArguments accepts only arguments in parameter order, so argument i fills parameter i.
+                // MapArguments accepts only arguments in parameter order, so argument i
+                // fills parameter i, and the parameters after the last argument take their defaults.
                 boundArguments[i] = BindArgumentConversion(function.Parameters[i], function, boundArguments[i]);
                 argumentsOk &= boundArguments[i] is not BoundErrorExpression;
             }
@@ -779,7 +823,7 @@ internal sealed partial class Binder
     /// Matches the arguments of <paramref name="syntax"/> to the parameters of
     /// <paramref name="function"/>, reporting each argument that does not fit. Returns
     /// whether they all fit in parameter order, so the bound arguments, in source order,
-    /// are also in parameter order.
+    /// are also in parameter order, and every parameter they leave out has a default.
     /// </summary>
     private bool MapArguments(CallExpression syntax, FunctionSymbol function)
     {
