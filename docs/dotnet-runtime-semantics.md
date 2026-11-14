@@ -419,6 +419,10 @@ C# and VB recognize an indexer only when the declaring type has `[DefaultMember(
 - The CLR allows throwing objects that do not derive from `Exception`. Emit `[assembly: RuntimeCompatibility(WrapNonExceptionThrows = true)]`, as C# does, so that `catch e: Exception` also catches them, wrapped in `RuntimeWrappedException`.
 - IL supports `filter` and `fault` handlers. A Silk catch condition (`catch e: X` with a guard) maps to `filter`, and filters run before inner `finally` blocks (section 1).
 
+### 10.9 Deterministic Output
+
+The same source and module name always produce the same bytes. The module version ID (MVID) and the PE header timestamp are not random or clock-based: the emitter reserves the MVID, serializes the image, and then derives both from a SHA-256 hash of the image (`BlobContentId.FromHash`), patching the MVID in place. The timestamp's high bit is set, marking it as not a real time.
+
 ---
 
 ## 11. Silk Design Decisions

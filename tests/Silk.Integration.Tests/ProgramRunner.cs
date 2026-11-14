@@ -16,16 +16,39 @@ internal static class ProgramRunner
     public sealed record RunResult(int ExitCode, string Output, string Error);
 
     /// <summary>
-    /// Compiles <paramref name="source"/>, asserting there are no errors, runs it with
-    /// <c>dotnet</c>, and returns its exit code and output (with <c>\n</c> line endings).
+    /// Compiles <paramref name="source"/> as module <paramref name="moduleName"/>,
+    /// asserting there are no errors, and returns the bytes of the emitted assembly.
     /// </summary>
-    public static RunResult Run(string source, IReadOnlyDictionary<string, string>? environment = null)
+    public static byte[] CompileToBytes(string source, string moduleName = "program")
     {
         var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
         try
         {
-            var diagnostics = new Compilation(SourceText.From(source), "program").Compile(outputPath);
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+            CompileTo(source, moduleName, outputPath);
+            return File.ReadAllBytes(outputPath);
+        }
+        finally
+        {
+            DeleteOutputs(outputPath);
+        }
+    }
+
+    /// <summary>
+    /// Compiles <paramref name="source"/>, asserting there are no errors, runs it with
+    /// <c>dotnet</c>, and returns its exit code and output (with <c>\n</c> line endings).
+    /// <paramref name="inspectAssembly"/>, if given, receives the bytes of the assembly
+    /// that is run, before it runs.
+    /// </summary>
+    public static RunResult Run(
+        string source,
+        IReadOnlyDictionary<string, string>? environment = null,
+        Action<byte[]>? inspectAssembly = null)
+    {
+        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
+        try
+        {
+            CompileTo(source, "program", outputPath);
+            inspectAssembly?.Invoke(File.ReadAllBytes(outputPath));
 
             var startInfo = new ProcessStartInfo
             {
@@ -48,8 +71,7 @@ internal static class ProgramRunner
         }
         finally
         {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
+            DeleteOutputs(outputPath);
         }
     }
 
@@ -83,8 +105,19 @@ internal static class ProgramRunner
         }
         finally
         {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
+            DeleteOutputs(outputPath);
         }
+    }
+
+    private static void CompileTo(string source, string moduleName, string outputPath)
+    {
+        var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(outputPath);
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+    }
+
+    private static void DeleteOutputs(string outputPath)
+    {
+        File.Delete(outputPath);
+        File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
     }
 }
