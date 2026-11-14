@@ -9,7 +9,7 @@ description: Idiomatic, modern C# 14 on .NET 10, covering current language featu
 
 ## Rules
 
-- **Nullable is on.** Fix warnings at the source rather than with `!`, `#nullable disable` or suppressions. Annotate instead: `[NotNullWhen(true)]` and `[MaybeNullWhen(false)]` on `Try` methods, and `[MemberNotNull]` on initializers.
+- **Nullable is on.** Fix warnings at the source rather than with `!`, `#nullable disable` or suppressions. Annotate instead: `[NotNullWhen(true)]` and `[MaybeNullWhen(false)]` on `Try` methods, and `[MemberNotNull]` on helper methods that set fields.
 - **Make classes `sealed`** unless the class is designed for inheritance.
 - **Pick the type kind by semantics.** Use `record` for value-defined data, a class for anything with identity (nodes, symbols, services), and `readonly record struct` for small immutable values.
 - **Primary constructor parameters are mutable captures.** For a value that must not change, copy it once into a get-only property or `readonly` field (`public Expr Left { get; } = left;`). Don't also use the raw parameter (CS9124).
