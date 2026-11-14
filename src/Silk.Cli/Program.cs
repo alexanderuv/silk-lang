@@ -6,11 +6,25 @@ namespace Silk.Cli;
 
 public class Program
 {
-    public static int Main(string[] args)
+    public static int Main(string[] args) =>
+        Run(args, Console.Out, Console.Error,
+            (source, moduleName, outputPath) => new Compilation(source, moduleName).Compile(outputPath));
+
+    /// <summary>
+    /// Runs the command line <paramref name="args"/>, writing to <paramref name="stdout"/> and
+    /// <paramref name="stderr"/>. <paramref name="compile"/> compiles a source into a module at an
+    /// output path and returns its diagnostics.
+    /// </summary>
+    /// <returns>The process exit code.</returns>
+    internal static int Run(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        Func<SourceText, string, string, DiagnosticBag> compile)
     {
         if (args.Length == 0)
         {
-            PrintUsage();
+            PrintUsage(stdout);
             return 1;
         }
 
@@ -25,42 +39,42 @@ public class Program
             {
                 if (i + 1 >= args.Length)
                 {
-                    Console.Error.WriteLine("Error: -o/--output requires an argument");
+                    stderr.WriteLine("Error: -o/--output requires an argument");
                     return 1;
                 }
                 outputPath = args[++i];
             }
             else if (arg == "-h" || arg == "--help")
             {
-                PrintUsage();
+                PrintUsage(stdout);
                 return 0;
             }
             else if (!arg.StartsWith("-"))
             {
                 if (sourcePath != null)
                 {
-                    Console.Error.WriteLine("Error: Multiple source files not supported");
+                    stderr.WriteLine("Error: Multiple source files not supported");
                     return 1;
                 }
                 sourcePath = arg;
             }
             else
             {
-                Console.Error.WriteLine($"Error: Unknown option '{arg}'");
+                stderr.WriteLine($"Error: Unknown option '{arg}'");
                 return 1;
             }
         }
 
         if (sourcePath == null)
         {
-            Console.Error.WriteLine("Error: No source file specified");
-            PrintUsage();
+            stderr.WriteLine("Error: No source file specified");
+            PrintUsage(stdout);
             return 1;
         }
 
         if (!File.Exists(sourcePath))
         {
-            Console.Error.WriteLine($"Error: Source file not found: {sourcePath}");
+            stderr.WriteLine($"Error: Source file not found: {sourcePath}");
             return 1;
         }
 
@@ -84,8 +98,7 @@ public class Program
         var moduleName = Path.GetFileNameWithoutExtension(outputPath);
 
         // Compile
-        var compilation = new Compilation(sourceText, moduleName);
-        var diagnostics = compilation.Compile(outputPath);
+        var diagnostics = compile(sourceText, moduleName, outputPath);
 
         // Report diagnostics
         if (diagnostics.Count > 0)
@@ -93,7 +106,7 @@ public class Program
             foreach (var diagnostic in diagnostics)
             {
                 // Format: file:line:column: severity: message
-                Console.Error.WriteLine(DiagnosticFormatter.Format(diagnostic, sourceText, sourcePath));
+                stderr.WriteLine(DiagnosticFormatter.Format(diagnostic, sourceText, sourcePath));
             }
         }
 
@@ -102,16 +115,16 @@ public class Program
             return 1;
         }
 
-        Console.WriteLine($"Compilation succeeded: {outputPath}");
+        stdout.WriteLine($"Compilation succeeded: {outputPath}");
         return 0;
     }
 
-    private static void PrintUsage()
+    private static void PrintUsage(TextWriter stdout)
     {
-        Console.WriteLine("Usage: silk <source.silk> [-o <output.dll>]");
-        Console.WriteLine();
-        Console.WriteLine("Options:");
-        Console.WriteLine("  -o, --output <path>    Specify output assembly path");
-        Console.WriteLine("  -h, --help             Show this help message");
+        stdout.WriteLine("Usage: silk <source.silk> [-o <output.dll>]");
+        stdout.WriteLine();
+        stdout.WriteLine("Options:");
+        stdout.WriteLine("  -o, --output <path>    Specify output assembly path");
+        stdout.WriteLine("  -h, --help             Show this help message");
     }
 }

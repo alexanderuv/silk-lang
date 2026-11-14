@@ -486,4 +486,17 @@ public static class DiagnosticDescriptors
             messageFormat: "'{0}' is already covered by an earlier 'when' entry",
             severity: DiagnosticSeverity.Warning);
     }
+
+    /// <summary>
+    /// Diagnostics for failures inside the compiler itself (<c>SILK9001</c>-<c>SILK9999</c>).
+    /// </summary>
+    public static class Internal
+    {
+        /// <summary>An unexpected exception was thrown while compiling.</summary>
+        public static readonly DiagnosticDescriptor InternalCompilerError = new(
+            id: "SILK9001",
+            title: "Internal compiler error",
+            messageFormat: "Internal compiler error: {0}",
+            severity: DiagnosticSeverity.Error);
+    }
 }
