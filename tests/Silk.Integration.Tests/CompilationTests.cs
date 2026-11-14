@@ -270,7 +270,7 @@ public sealed class CompilationTests
 
     [Fact]
     public void PrintTooManyArguments_FailsToCompile()
-        => AssertFixtureFails("print-too-many-args.silk", DiagnosticDescriptors.Binder.WrongArgumentCount, 2, 5);
+        => AssertFixtureFails("print-too-many-args.silk", DiagnosticDescriptors.Binder.TooManyArguments, 2, 16);
 
     [Fact]
     public void MemberCall_FailsToCompile()

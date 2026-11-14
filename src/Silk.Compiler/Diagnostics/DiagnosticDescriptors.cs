@@ -234,18 +234,18 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expressions of kind '{0}' are not yet supported by the compiler",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Wrong number of arguments.</summary>
-        public static readonly DiagnosticDescriptor WrongArgumentCount = new(
+        /// <summary>Too many arguments.</summary>
+        public static readonly DiagnosticDescriptor TooManyArguments = new(
             id: "SILK2006",
-            title: "Wrong number of arguments",
-            messageFormat: "Function '{0}' expects {1} argument(s) but was given {2}",
+            title: "Too many arguments",
+            messageFormat: "Too many arguments for '{0}': it takes {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Argument type mismatch.</summary>
         public static readonly DiagnosticDescriptor ArgumentTypeMismatch = new(
             id: "SILK2007",
             title: "Argument type mismatch",
-            messageFormat: "Argument {0} of '{1}': cannot convert type '{2}' to '{3}'",
+            messageFormat: "Argument for parameter '{0}' of '{1}': cannot convert type '{2}' to '{3}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Type mismatch.</summary>
@@ -492,6 +492,34 @@ internal static class DiagnosticDescriptors
             title: "Duplicate 'when' value",
             messageFormat: "'{0}' is already covered by an earlier 'when' entry",
             severity: DiagnosticSeverity.Warning);
+
+        /// <summary>Unknown argument name.</summary>
+        public static readonly DiagnosticDescriptor UnknownArgumentName = new(
+            id: "SILK2047",
+            title: "Unknown argument name",
+            messageFormat: "'{0}' has no parameter named '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Parameter given more than one argument.</summary>
+        public static readonly DiagnosticDescriptor ParameterAlreadyGiven = new(
+            id: "SILK2048",
+            title: "Parameter given more than one argument",
+            messageFormat: "Parameter '{0}' of '{1}' is given more than one argument",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Positional argument after a misplaced named argument.</summary>
+        public static readonly DiagnosticDescriptor PositionalArgumentAfterMisplacedNamed = new(
+            id: "SILK2049",
+            title: "Positional argument after a misplaced named argument",
+            messageFormat: "A positional argument cannot follow a named argument that is not in its own position",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Missing argument.</summary>
+        public static readonly DiagnosticDescriptor MissingArgument = new(
+            id: "SILK2050",
+            title: "Missing argument",
+            messageFormat: "No argument for parameter '{0}' of '{1}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
