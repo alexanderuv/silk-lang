@@ -8,18 +8,15 @@ namespace Silk.Compiler.Binding;
 /// <c>Unit</c> and <see cref="Else"/> is optional; as an expression both branches
 /// are present and its type is the unification of their types.
 /// </summary>
-internal sealed class BoundIfExpression : BoundExpression
+internal sealed class BoundIfExpression(
+    SyntaxNode syntax,
+    BoundExpression condition,
+    BoundExpression then,
+    BoundExpression? @else,
+    TypeSymbol type)
+    : BoundExpression
 {
-    public BoundIfExpression(SyntaxNode syntax, BoundExpression condition, BoundExpression then, BoundExpression? @else, TypeSymbol type)
-    {
-        Syntax = syntax;
-        Condition = condition;
-        Then = then;
-        Else = @else;
-        Type = type;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIfExpression(this);
@@ -27,19 +24,19 @@ internal sealed class BoundIfExpression : BoundExpression
     /// <summary>
     /// Gets the condition, of type <c>Bool</c>.
     /// </summary>
-    public BoundExpression Condition { get; }
+    public BoundExpression Condition { get; } = condition;
 
     /// <summary>
     /// Gets the branch taken when the condition is true.
     /// </summary>
-    public BoundExpression Then { get; }
+    public BoundExpression Then { get; } = then;
 
     /// <summary>
     /// Gets the branch taken when the condition is false (a block, or the nested
     /// <c>if</c> of an <c>else if</c>), or <see langword="null"/> if there is none.
     /// </summary>
-    public BoundExpression? Else { get; }
+    public BoundExpression? Else { get; } = @else;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; }
+    public override TypeSymbol Type { get; } = type;
 }

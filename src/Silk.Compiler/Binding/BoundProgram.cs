@@ -6,37 +6,29 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents the result of binding an entire compilation unit.
 /// </summary>
-internal sealed class BoundProgram
+internal sealed class BoundProgram(
+    IReadOnlyList<BoundFunction> functions,
+    BoundFunction? mainFunction,
+    DiagnosticBag diagnostics,
+    GlobalScope globalScope)
 {
-    public BoundProgram(
-        IReadOnlyList<BoundFunction> functions,
-        BoundFunction? mainFunction,
-        DiagnosticBag diagnostics,
-        GlobalScope globalScope)
-    {
-        Functions = functions;
-        MainFunction = mainFunction;
-        Diagnostics = diagnostics;
-        GlobalScope = globalScope;
-    }
-
     /// <summary>
     /// Gets all bound functions.
     /// </summary>
-    public IReadOnlyList<BoundFunction> Functions { get; }
+    public IReadOnlyList<BoundFunction> Functions { get; } = functions;
 
     /// <summary>
     /// Gets the Main function, if found.
     /// </summary>
-    public BoundFunction? MainFunction { get; }
+    public BoundFunction? MainFunction { get; } = mainFunction;
 
     /// <summary>
     /// Gets the diagnostics generated during binding.
     /// </summary>
-    public DiagnosticBag Diagnostics { get; }
+    public DiagnosticBag Diagnostics { get; } = diagnostics;
 
     /// <summary>
     /// Gets the global scope.
     /// </summary>
-    public GlobalScope GlobalScope { get; }
+    public GlobalScope GlobalScope { get; } = globalScope;
 }

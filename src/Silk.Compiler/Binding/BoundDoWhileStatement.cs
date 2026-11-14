@@ -6,17 +6,14 @@ namespace Silk.Compiler.Binding;
 /// A <c>do-while</c> loop: the body runs once, then again for as long as the
 /// condition, tested after each iteration, holds.
 /// </summary>
-internal sealed class BoundDoWhileStatement : BoundStatement
+internal sealed class BoundDoWhileStatement(
+    SyntaxNode syntax,
+    LoopTarget target,
+    BoundBlockStatement body,
+    BoundExpression condition)
+    : BoundStatement
 {
-    public BoundDoWhileStatement(SyntaxNode syntax, LoopTarget target, BoundBlockStatement body, BoundExpression condition)
-    {
-        Syntax = syntax;
-        Target = target;
-        Body = body;
-        Condition = condition;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitDoWhileStatement(this);
@@ -24,15 +21,15 @@ internal sealed class BoundDoWhileStatement : BoundStatement
     /// <summary>
     /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
     /// </summary>
-    public LoopTarget Target { get; }
+    public LoopTarget Target { get; } = target;
 
     /// <summary>
     /// Gets the loop body.
     /// </summary>
-    public BoundBlockStatement Body { get; }
+    public BoundBlockStatement Body { get; } = body;
 
     /// <summary>
     /// Gets the condition, of type <c>Bool</c>. The body's locals are not in scope in it.
     /// </summary>
-    public BoundExpression Condition { get; }
+    public BoundExpression Condition { get; } = condition;
 }

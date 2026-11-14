@@ -8,15 +8,9 @@ namespace Silk.Compiler.Binding;
 /// using the parameter's ordinal (all Silk functions are static, so there is
 /// no implicit <c>this</c> argument).
 /// </summary>
-internal sealed class BoundParameterExpression : BoundExpression
+internal sealed class BoundParameterExpression(SyntaxNode syntax, ParameterSymbol parameter) : BoundExpression
 {
-    public BoundParameterExpression(SyntaxNode syntax, ParameterSymbol parameter)
-    {
-        Syntax = syntax;
-        Parameter = parameter;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitParameterExpression(this);
@@ -24,7 +18,7 @@ internal sealed class BoundParameterExpression : BoundExpression
     /// <summary>
     /// Gets the parameter being referenced.
     /// </summary>
-    public ParameterSymbol Parameter { get; }
+    public ParameterSymbol Parameter { get; } = parameter;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Parameter.Type;

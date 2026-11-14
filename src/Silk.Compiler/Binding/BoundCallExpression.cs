@@ -6,16 +6,13 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound function call expression.
 /// </summary>
-internal sealed class BoundCallExpression : BoundExpression
+internal sealed class BoundCallExpression(
+    SyntaxNode syntax,
+    FunctionSymbol function,
+    IReadOnlyList<BoundExpression> arguments)
+    : BoundExpression
 {
-    public BoundCallExpression(SyntaxNode syntax, FunctionSymbol function, IReadOnlyList<BoundExpression> arguments)
-    {
-        Syntax = syntax;
-        Function = function;
-        Arguments = arguments;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitCallExpression(this);
@@ -23,12 +20,12 @@ internal sealed class BoundCallExpression : BoundExpression
     /// <summary>
     /// Gets the function being called.
     /// </summary>
-    public FunctionSymbol Function { get; }
+    public FunctionSymbol Function { get; } = function;
 
     /// <summary>
     /// Gets the bound arguments.
     /// </summary>
-    public IReadOnlyList<BoundExpression> Arguments { get; }
+    public IReadOnlyList<BoundExpression> Arguments { get; } = arguments;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Function.ReturnType;

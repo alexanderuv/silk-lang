@@ -11,15 +11,9 @@ namespace Silk.Compiler.Binding;
 /// The lowerer rewrites it into <c>String + value</c> concatenations, so it never
 /// reaches the emitter.
 /// </remarks>
-internal sealed class BoundStringTemplateExpression : BoundExpression
+internal sealed class BoundStringTemplateExpression(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts) : BoundExpression
 {
-    public BoundStringTemplateExpression(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
-    {
-        Syntax = syntax;
-        Parts = parts;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitStringTemplateExpression(this);
@@ -28,7 +22,7 @@ internal sealed class BoundStringTemplateExpression : BoundExpression
     /// Gets the parts in order: string literals for the text between interpolations,
     /// and the interpolated expressions with their own types.
     /// </summary>
-    public IReadOnlyList<BoundExpression> Parts { get; }
+    public IReadOnlyList<BoundExpression> Parts { get; } = parts;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.String;

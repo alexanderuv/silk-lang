@@ -6,15 +6,9 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// <c>break</c> or <c>break@label</c>: leaves <see cref="Target"/>. Its type is <c>Nothing</c>.
 /// </summary>
-internal sealed class BoundBreakExpression : BoundExpression
+internal sealed class BoundBreakExpression(SyntaxNode syntax, LoopTarget target) : BoundExpression
 {
-    public BoundBreakExpression(SyntaxNode syntax, LoopTarget target)
-    {
-        Syntax = syntax;
-        Target = target;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBreakExpression(this);
@@ -22,7 +16,7 @@ internal sealed class BoundBreakExpression : BoundExpression
     /// <summary>
     /// Gets the loop to leave.
     /// </summary>
-    public LoopTarget Target { get; }
+    public LoopTarget Target { get; } = target;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Nothing;
@@ -33,15 +27,9 @@ internal sealed class BoundBreakExpression : BoundExpression
 /// <see cref="Target"/>, through its condition (or, for <c>for</c>, its step). Its
 /// type is <c>Nothing</c>.
 /// </summary>
-internal sealed class BoundContinueExpression : BoundExpression
+internal sealed class BoundContinueExpression(SyntaxNode syntax, LoopTarget target) : BoundExpression
 {
-    public BoundContinueExpression(SyntaxNode syntax, LoopTarget target)
-    {
-        Syntax = syntax;
-        Target = target;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitContinueExpression(this);
@@ -49,7 +37,7 @@ internal sealed class BoundContinueExpression : BoundExpression
     /// <summary>
     /// Gets the loop to continue.
     /// </summary>
-    public LoopTarget Target { get; }
+    public LoopTarget Target { get; } = target;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Nothing;

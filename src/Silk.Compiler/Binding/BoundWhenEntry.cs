@@ -6,16 +6,13 @@ namespace Silk.Compiler.Binding;
 /// An entry of a <see cref="BoundWhenExpression"/> other than <c>else</c>: its
 /// conditions, tested in order until one holds, and the body that runs if one does.
 /// </summary>
-internal sealed class BoundWhenEntry : BoundNode
+internal sealed class BoundWhenEntry(
+    SyntaxNode syntax,
+    IReadOnlyList<BoundExpression> conditions,
+    BoundExpression body)
+    : BoundNode
 {
-    public BoundWhenEntry(SyntaxNode syntax, IReadOnlyList<BoundExpression> conditions, BoundExpression body)
-    {
-        Syntax = syntax;
-        Conditions = conditions;
-        Body = body;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitWhenEntry(this);
@@ -24,10 +21,10 @@ internal sealed class BoundWhenEntry : BoundNode
     /// Gets the conditions, each of type <c>Bool</c>. With a subject, each compares
     /// the subject's local with a value or a range.
     /// </summary>
-    public IReadOnlyList<BoundExpression> Conditions { get; }
+    public IReadOnlyList<BoundExpression> Conditions { get; } = conditions;
 
     /// <summary>
     /// Gets the body, already converted to the <c>when</c>'s type when it is used as a value.
     /// </summary>
-    public BoundExpression Body { get; }
+    public BoundExpression Body { get; } = body;
 }

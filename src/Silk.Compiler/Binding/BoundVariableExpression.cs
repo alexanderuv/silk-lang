@@ -6,15 +6,9 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound variable reference expression.
 /// </summary>
-internal sealed class BoundVariableExpression : BoundExpression
+internal sealed class BoundVariableExpression(SyntaxNode syntax, VariableSymbol variable) : BoundExpression
 {
-    public BoundVariableExpression(SyntaxNode syntax, VariableSymbol variable)
-    {
-        Syntax = syntax;
-        Variable = variable;
-    }
-
-    public override SyntaxNode Syntax { get; }
+    public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
@@ -22,7 +16,7 @@ internal sealed class BoundVariableExpression : BoundExpression
     /// <summary>
     /// Gets the variable being referenced.
     /// </summary>
-    public VariableSymbol Variable { get; }
+    public VariableSymbol Variable { get; } = variable;
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Variable.Type;

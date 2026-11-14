@@ -6,14 +6,9 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents an error expression used for error recovery during binding.
 /// </summary>
-internal sealed class BoundErrorExpression : BoundExpression
+internal sealed class BoundErrorExpression(SyntaxNode? syntax) : BoundExpression
 {
-    public BoundErrorExpression(SyntaxNode? syntax)
-    {
-        Syntax = syntax;
-    }
-
-    public override SyntaxNode? Syntax { get; }
+    public override SyntaxNode? Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitErrorExpression(this);
