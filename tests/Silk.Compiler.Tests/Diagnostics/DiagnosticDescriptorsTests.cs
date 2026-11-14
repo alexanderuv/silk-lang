@@ -73,6 +73,7 @@ public class DiagnosticDescriptorsTests
         { "SILK2007", DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id },
         { "SILK2009", DiagnosticDescriptors.Binder.TypeMismatch.Id },
         { "SILK2046", DiagnosticDescriptors.Binder.DuplicateWhenValue.Id },
+        { "SILK9001", DiagnosticDescriptors.Internal.InternalCompilerError.Id },
     };
 
     [Theory]

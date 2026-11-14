@@ -7,6 +7,7 @@ Silk is a statically-typed, Kotlin/Swift-inspired language that compiles to .NET
 ```text
 src/Silk.Compiler/      Lexer, Parser (Syntax/), Binder (Binding/, Symbols/), Emitter (Emit/)
 src/Silk.Cli/           `silk <file.silk> [-o out.dll]` command-line driver
+tests/Silk.Cli.Tests/           CLI driver tests
 tests/Silk.Compiler.Tests/      Unit tests per compiler phase
 tests/Silk.Integration.Tests/   End-to-end tests over fixtures/*.silk
 docs/language-principles.md  Design principles, scope and non-goals
