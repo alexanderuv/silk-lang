@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -13,11 +14,15 @@ public class BoundTreeVisitorTests
 {
     /// <summary>
     /// A program whose bound tree holds every concrete bound node type except
-    /// <see cref="BoundErrorExpression"/>.
+    /// <see cref="BoundErrorExpression"/> and <see cref="BoundUnreachableStatement"/>,
+    /// which its lowered tree holds.
     /// </summary>
     private const string EveryNodeProgram = """
         func Twice(n: Int): Int {
             return -(n * 2)
+        }
+        func Sign(n: Int): Int {
+            if n < 0 { return -1 } else { return 1 }
         }
         func Main() {
             var x = 0
@@ -57,7 +62,7 @@ public class BoundTreeVisitorTests
     {
         var program = AssertNoDiagnostics(EveryNodeProgram);
         var walker = new RecordingWalker();
-        foreach (var function in program.Functions)
+        foreach (var function in program.Functions.Concat(Lowerer.Lower(program).Functions))
             walker.Visit(function.Body);
 
         var expected = ConcreteNodeTypes().Where(t => t != typeof(BoundErrorExpression));

@@ -7,6 +7,10 @@ namespace Silk.Compiler.Binding;
 /// A string template (<c>"Hi $name, ${expr}"</c>): the concatenation of its parts,
 /// each converted to text with its type's value-to-string conversion.
 /// </summary>
+/// <remarks>
+/// The lowerer rewrites it into <c>String + value</c> concatenations, so it never
+/// reaches the emitter.
+/// </remarks>
 public sealed class BoundStringTemplateExpression : BoundExpression
 {
     public BoundStringTemplateExpression(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)

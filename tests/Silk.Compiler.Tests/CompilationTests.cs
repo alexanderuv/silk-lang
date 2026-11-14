@@ -1,5 +1,6 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests;
@@ -29,6 +30,30 @@ public sealed class CompilationTests : IDisposable
             beforeThrow?.Invoke(outputPath);
             throw exception;
         });
+
+    [Fact]
+    public void Compile_EmitsTheLoweredProgram()
+    {
+        const string source = """
+            func Main() {
+                for i in 1...3 {
+                    Print(when i { in 1...2 -> "low $i"; else -> "high" })
+                }
+            }
+            """;
+        BoundProgram? emitted = null;
+        var compilation = new Compilation(SourceText.From(source), (program, _) =>
+        {
+            emitted = program;
+            return new DiagnosticBag();
+        });
+
+        Assert.Empty(compilation.Compile(_outputPath));
+
+        Assert.NotNull(emitted);
+        Assert.NotEmpty(emitted.Functions);
+        LoweredTree.AssertLowered(emitted);
+    }
 
     [Fact]
     public void Compile_ExceptionDuringCompilation_ReturnsInternalCompilerError()

@@ -264,6 +264,28 @@ public class CompilationTests
         AssertFixtureRuns("many-locals.silk", "e\n6\na\n");
     }
 
+    [Fact]
+    public void ControlFlow_EvaluatesEachOperandOnceInSourceOrder()
+    {
+        AssertFixtureRuns("control-flow.silk", """
+            eval start
+            eval end
+            eval subject
+            eval lo
+            eval hi
+            small 2
+            eval subject
+            eval lo
+            eval hi
+            medium
+            eval subject
+            eval lo
+            eval hi
+            odd, even, large
+
+            """);
+    }
+
     // ---- Programs that used to compile "successfully" must now be rejected ----
 
     [Fact]

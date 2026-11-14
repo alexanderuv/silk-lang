@@ -7,15 +7,14 @@ using Silk.Compiler.Syntax.Nodes.Statements;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// <c>when</c>, which is lowered to a chain of <c>if</c>s: the entries' conditions
-/// are tested in order, up to the first match, and the bodies unify like the
-/// branches of an <c>if</c> expression.
+/// <c>when</c>: the entries' conditions are tested in order, up to the first match,
+/// and the bodies unify like the branches of an <c>if</c> expression.
 /// </summary>
 public sealed partial class Binder
 {
     /// <summary>
-    /// Binds a <c>when</c> as an <c>if</c> chain. <c>when { c1, c2 -> a; c3 -> b; else -> e }</c>
-    /// becomes <c>if c1 || c2 { a } else if c3 { b } else { e }</c>.
+    /// Binds a <c>when</c> as a <see cref="BoundWhenExpression"/>, which the lowerer
+    /// later rewrites into a chain of <c>if</c>s.
     /// </summary>
     /// <param name="syntax">The <c>when</c>.</param>
     /// <param name="isUsedAsValue">
@@ -33,90 +32,76 @@ public sealed partial class Binder
         }
 
         // The subject is evaluated once, into a local that the conditions test.
-        BoundVariableDeclaration? subjectDeclaration = null;
+        BoundExpression? subjectValue = null;
+        VariableSymbol? subjectVariable = null;
         BoundExpression? subject = null;
         if (syntax.Subject != null)
         {
-            var value = BindExpression(syntax.Subject, context);
-            var variable = new VariableSymbol("<subject>", CheckHasValue(value) ? value.Type : TypeSymbol.Error);
-            subjectDeclaration = new BoundVariableDeclaration(syntax.Subject, variable, value);
-            subject = new BoundVariableExpression(syntax.Subject, variable);
+            subjectValue = BindExpression(syntax.Subject, context);
+            subjectVariable = new VariableSymbol("<subject>", CheckHasValue(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
+            subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
         }
 
-        var tests = new List<(WhenEntry Entry, BoundExpression Condition)>();
+        var tests = new List<(WhenEntry Entry, IReadOnlyList<BoundExpression> Conditions)>();
         var bodies = new List<BoundExpression>();
         BoundExpression? elseBody = null;
         var coveredBools = new HashSet<bool>();
 
         foreach (var entry in entries)
         {
-            var condition = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools, context);
+            var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools, context);
             var body = isUsedAsValue ? BindValueBranch(entry.Body, context) : BindStatementBranch(entry.Body, context);
-            if (condition == null)
+            if (conditions == null)
             {
                 elseBody = body;
                 continue;
             }
 
-            tests.Add((entry, condition));
+            tests.Add((entry, conditions));
             bodies.Add(body);
         }
 
         // A Bool subject tested against both true and false is covered whatever its
-        // value, so if every earlier test fails the last entry must match: it can
-        // be the else branch. Then the chain ends in an else, for expression typing
-        // and for flow analysis alike.
-        if (elseBody == null && tests.Count > 0 && coveredBools.Count == 2)
-        {
-            elseBody = bodies[^1];
-            tests.RemoveAt(tests.Count - 1);
-            bodies.RemoveAt(bodies.Count - 1);
-        }
+        // value, so if every earlier entry fails the last one must match.
+        var isExhaustive = elseBody == null && tests.Count > 0 && coveredBools.Count == 2;
 
-        BoundExpression chain;
-        if (!isUsedAsValue)
+        var type = TypeSymbol.Unit;
+        if (isUsedAsValue)
         {
-            chain = BuildIfChain(syntax, tests, bodies, elseBody, TypeSymbol.Unit);
-        }
-        else if (elseBody == null)
-        {
-            // Only an exhaustive Bool subject can do without else (rule 5.10).
-            _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
-            return new BoundErrorExpression(syntax);
-        }
-        else
-        {
-            var (type, unified) = UnifyBranches(syntax.WhenKeyword.Span, "when", bodies.Append(elseBody).ToList());
+            if (elseBody == null && !isExhaustive)
+            {
+                // Only an exhaustive Bool subject can do without else (rule 5.10).
+                _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
+                return new BoundErrorExpression(syntax);
+            }
+
+            var branches = elseBody == null ? bodies : [.. bodies, elseBody];
+            (type, var unified) = UnifyBranches(syntax.WhenKeyword.Span, "when", branches);
             if (type == TypeSymbol.Error)
                 return new BoundErrorExpression(syntax);
 
-            chain = BuildIfChain(syntax, tests, unified.Take(bodies.Count).ToList(), unified[^1], type);
+            bodies = unified.Take(bodies.Count).ToList();
+            if (elseBody != null)
+                elseBody = unified[^1];
         }
 
-        return subjectDeclaration == null
-            ? chain
-            : new BoundBlockExpression(syntax, new[] { subjectDeclaration }, chain);
+        var boundEntries = tests.Select((test, i) => new BoundWhenEntry(test.Entry, test.Conditions, bodies[i])).ToList();
+        return new BoundWhenExpression(syntax, subjectValue, subjectVariable, boundEntries, elseBody, isExhaustive, type);
     }
 
     /// <summary>
-    /// Binds the conditions of an entry, joined with <c>||</c> so that they are tested
-    /// in order and only until one holds.
+    /// Binds the conditions of an entry, in order.
     /// </summary>
     /// <param name="entry">The entry whose conditions to bind.</param>
     /// <param name="subject">The subject's local, or <see langword="null"/> for a subjectless <c>when</c>.</param>
     /// <param name="coveredBools">The <c>Bool</c> values earlier conditions compared the subject with.</param>
     /// <param name="context">The context at the <c>when</c>.</param>
-    private BoundExpression BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools, BindingContext context)
-    {
-        BoundExpression? combined = null;
-        foreach (var condition in entry.Conditions)
-        {
-            var bound = subject == null ? BindWhenCondition(condition, context) : BindSubjectCondition(condition, subject, coveredBools, context);
-            combined = combined == null ? bound : Or(entry, combined, bound);
-        }
-
-        return combined!;
-    }
+    private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundExpression? subject, HashSet<bool> coveredBools, BindingContext context)
+        => entry.Conditions
+            .Select(condition => subject == null
+                ? BindWhenCondition(condition, context)
+                : BindSubjectCondition(condition, subject, coveredBools, context))
+            .ToList();
 
     /// <summary>
     /// Binds a condition of a subjectless <c>when</c>, which must be a <c>Bool</c>.
@@ -205,31 +190,5 @@ public sealed partial class Binder
         return new BoundRangeTestExpression(condition,
             BindConversion(subject, type), BindConversion(lower, type), BindConversion(upper, type),
             range.IsInclusive, condition.IsNegated);
-    }
-
-    private static BoundExpression Or(SyntaxNode syntax, BoundExpression left, BoundExpression right)
-    {
-        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax);
-
-        var or = OperatorTable.LookupBinary(BinaryOperatorKind.Or, TypeSymbol.Bool, TypeSymbol.Bool)!;
-        return new BoundBinaryExpression(syntax, left, or, right);
-    }
-
-    /// <summary>
-    /// Builds <c>if c[0] { b[0] } else if c[1] { b[1] } ... else { elseBody }</c>.
-    /// </summary>
-    private static BoundExpression BuildIfChain(
-        WhenExpression syntax,
-        IReadOnlyList<(WhenEntry Entry, BoundExpression Condition)> tests,
-        IReadOnlyList<BoundExpression> bodies,
-        BoundExpression? elseBody,
-        TypeSymbol type)
-    {
-        var chain = elseBody;
-        for (var i = tests.Count - 1; i >= 0; i--)
-            chain = new BoundIfExpression(tests[i].Entry, tests[i].Condition, bodies[i], chain, type);
-
-        return chain ?? new BoundBlockExpression(syntax, Array.Empty<BoundStatement>(), value: null);
     }
 }

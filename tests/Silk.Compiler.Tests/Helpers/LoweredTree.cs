@@ -1,0 +1,53 @@
+using Silk.Compiler.Binding;
+
+namespace Silk.Compiler.Tests.Helpers;
+
+/// <summary>
+/// Checks that a bound program holds only the basic nodes the emitter handles.
+/// </summary>
+/// <remarks>
+/// Shared with the integration tests, which link this file.
+/// </remarks>
+internal static class LoweredTree
+{
+    /// <summary>
+    /// The node types the lowerer rewrites, which must not remain after lowering.
+    /// </summary>
+    public static readonly IReadOnlySet<Type> HighLevelNodeTypes = new HashSet<Type>
+    {
+        typeof(BoundWhenExpression),
+        typeof(BoundWhenEntry),
+        typeof(BoundForRangeStatement),
+        typeof(BoundRangeTestExpression),
+        typeof(BoundStringTemplateExpression),
+    };
+
+    /// <summary>
+    /// Every node of <paramref name="program"/>'s function bodies whose type the lowerer rewrites.
+    /// </summary>
+    public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
+    {
+        var walker = new Collector();
+        foreach (var function in program.Functions)
+            walker.Visit(function.Body);
+
+        return walker.Nodes.Where(node => HighLevelNodeTypes.Contains(node.GetType())).ToList();
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="program"/> holds no node the lowerer rewrites.
+    /// </summary>
+    public static void AssertLowered(BoundProgram program)
+        => Assert.Empty(HighLevelNodes(program).Select(node => node.GetType().Name));
+
+    private sealed class Collector : BoundTreeWalker
+    {
+        public List<BoundNode> Nodes { get; } = [];
+
+        protected internal override object? Visit(BoundNode node)
+        {
+            Nodes.Add(node);
+            return base.Visit(node);
+        }
+    }
+}

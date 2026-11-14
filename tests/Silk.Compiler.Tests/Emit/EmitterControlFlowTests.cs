@@ -91,7 +91,7 @@ public class EmitterControlFlowTests
             }
             func Main() { }
             """, "F");
-        Assert.Equal(new[] { "ldc.i4.1", "ret", "ldc.i4.1", "brtrue label", "ldnull", "throw" }, il);
+        Assert.Equal(new[] { "ldc.i4.1", "ret", "br label", "ldnull", "throw" }, il);
     }
 
     [Fact]
@@ -157,10 +157,12 @@ public class EmitterControlFlowTests
     }
 
     [Theory]
-    [InlineData("in 1...5", "bgt label", "ldc.i4.1", "ldc.i4.0")]
-    [InlineData("in 1..<5", "bge label", "ldc.i4.1", "ldc.i4.0")]
-    [InlineData("!in 1...5", "bgt label", "ldc.i4.0", "ldc.i4.1")]
-    public void RangeTest_ComparesWithBothBoundsOnce(string condition, string endTest, string inside, string outside)
+    // `in` leaves the entry below the range and past its end; `!in` enters it below
+    // the range and leaves it when not past the end.
+    [InlineData("in 1...5", "bgt label")]
+    [InlineData("in 1..<5", "bge label")]
+    [InlineData("!in 1...5", "ble label")]
+    public void RangeTest_ComparesWithBothBoundsOnce(string condition, string endTest)
     {
         // Locals: 0 = n, 1 = b, 2 = the subject, 3..5 = value, lower and upper.
         var il = ILReader.MainBody($"let n = 3\nlet b = when n {{ {condition} -> true; else -> false }}");
@@ -169,8 +171,65 @@ public class EmitterControlFlowTests
         {
             "ldloc.3", "ldloc.s 4", "blt label",
             "ldloc.3", "ldloc.s 5", endTest,
-            inside, "br label", outside,
+            "ldc.i4.1", "br label", "ldc.i4.0",
         }, il.Skip(start).Take(9));
+    }
+
+    // ---- Conditions branch on what they test ----
+
+    [Theory]
+    [InlineData("a < b", "bge label")]
+    [InlineData("a <= b", "bgt label")]
+    [InlineData("a > b", "ble label")]
+    [InlineData("a >= b", "blt label")]
+    [InlineData("a == b", "bne.un label")]
+    [InlineData("a != b", "beq label")]
+    [InlineData("!(a < b)", "blt label")]
+    public void IntegerComparisonCondition_BranchesOnTheComparison(string condition, string branch)
+    {
+        // Locals: 0 = a, 1 = b. The branch skips the then block when the condition is false.
+        Assert.Equal(
+            new[] { "ldloc.0", "ldloc.1", branch, "ldc.i4.1", "print" },
+            Strip(ILReader.MainBody($"let a = 1\nlet b = 2\nif {condition} {{ Print(1) }}").Skip(4)));
+    }
+
+    [Fact]
+    public void UnsignedComparisonCondition_BranchesUnsigned()
+    {
+        var il = ILReader.MainBody("let a: UInt32 = 1\nlet b: UInt32 = 2\nif a < b { Print(1) }");
+        Assert.Contains("bge.un label", il);
+    }
+
+    [Fact]
+    public void FloatingPointComparisonCondition_TestsTheComparisonsValue()
+    {
+        // `!(x < y)` is not `x >= y` when either is NaN, so the comparison is not flipped.
+        var il = ILReader.MainBody("let a = 1.0\nlet b = 2.0\nif a < b { Print(1) }");
+        Assert.Equal(new[] { "ldloc.0", "ldloc.1", "clt", "brfalse label" }, il.Skip(4).Take(4));
+    }
+
+    [Fact]
+    public void AndCondition_LeavesAsSoonAsAnOperandIsFalse()
+    {
+        Assert.Equal(
+            new[] { "ldloc.0", "brfalse label", "ldloc.1", "brfalse label", "ldc.i4.1", "print" },
+            Strip(ILReader.MainBody("let c = true\nlet d = false\nif c && d { Print(1) }").Skip(4)));
+    }
+
+    [Fact]
+    public void OrCondition_EntersAsSoonAsAnOperandIsTrue()
+    {
+        Assert.Equal(
+            new[] { "ldloc.0", "brtrue label", "ldloc.1", "brfalse label", "ldc.i4.1", "print" },
+            Strip(ILReader.MainBody("let c = true\nlet d = false\nif c || d { Print(1) }").Skip(4)));
+    }
+
+    [Fact]
+    public void ConstantCondition_BranchesWithoutATest()
+    {
+        Assert.Equal(
+            new[] { "br label", "ldc.i4.1", "print" },
+            Strip(ILReader.MainBody("if false { Print(1) }")));
     }
 
     /// <summary>

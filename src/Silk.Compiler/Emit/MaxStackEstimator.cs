@@ -59,9 +59,8 @@ internal sealed class MaxStackEstimator : BoundTreeVisitor<int>
     protected internal override int VisitDoWhileStatement(BoundDoWhileStatement node)
         => Math.Max(LoopBody(node.Body), Visit(node.Condition));
 
-    // The variable and the end are compared, or the variable and 1 added.
-    protected internal override int VisitForRangeStatement(BoundForRangeStatement node)
-        => Math.Max(Math.Max(Visit(node.Lower), Visit(node.Upper)), Math.Max(2, LoopBody(node.Body)));
+    // Throws on an unreachable end: null is pushed, then thrown.
+    protected internal override int VisitUnreachableStatement(BoundUnreachableStatement node) => 1;
 
     // ---- Expressions ----
 
@@ -78,13 +77,19 @@ internal sealed class MaxStackEstimator : BoundTreeVisitor<int>
 
     protected internal override int VisitConversionExpression(BoundConversionExpression node) => Visit(node.Operand);
 
-    // At most: the array, its duplicate and an index, below the part being converted.
-    protected internal override int VisitStringTemplateExpression(BoundStringTemplateExpression node)
-        => Max(node.Parts) + 3 + HelperSlots;
-
-    // The left value stays on the stack while the right operand is evaluated.
+    // The left value stays on the stack while the right operand is evaluated. A chain
+    // of concatenations is emitted as one call, as Concatenation describes.
     protected internal override int VisitBinaryExpression(BoundBinaryExpression node)
-        => Math.Max(Visit(node.Left), 1 + Visit(node.Right)) + HelperSlots;
+        => node.Operator.Kind == BoundBinaryOperatorKind.StringConcatenation
+            ? ConcatenationDepth(Concatenation.Operands(node)) + HelperSlots
+            : Math.Max(Visit(node.Left), 1 + Visit(node.Right)) + HelperSlots;
+
+    // Each of up to four operands is evaluated with the previous ones on the stack;
+    // beyond that, each is evaluated above the array, its duplicate and an index.
+    private int ConcatenationDepth(IReadOnlyList<BoundExpression> operands)
+        => operands.Count <= Emitter.MaxConcatArguments
+            ? operands.Select((operand, i) => i + Visit(operand)).DefaultIfEmpty(1).Max()
+            : 3 + Max(operands);
 
     // Each argument is evaluated with the previous ones already on the stack.
     protected internal override int VisitCallExpression(BoundCallExpression node)
@@ -104,10 +109,21 @@ internal sealed class MaxStackEstimator : BoundTreeVisitor<int>
 
     protected internal override int VisitContinueExpression(BoundContinueExpression node) => 0;
 
-    // Each operand is stored before two of them are compared.
-    protected internal override int VisitRangeTestExpression(BoundRangeTestExpression node)
-        => Math.Max(Math.Max(Visit(node.Value), 2), Math.Max(Visit(node.Lower), Visit(node.Upper)));
-
     protected internal override int VisitErrorExpression(BoundErrorExpression node)
         => throw new UnreachableException("Cannot emit an expression that failed to bind.");
+
+    // ---- Nodes the lowerer rewrites, which never reach the emitter ----
+
+    protected internal override int VisitForRangeStatement(BoundForRangeStatement node) => throw NotLowered(node);
+
+    protected internal override int VisitWhenExpression(BoundWhenExpression node) => throw NotLowered(node);
+
+    protected internal override int VisitWhenEntry(BoundWhenEntry node) => throw NotLowered(node);
+
+    protected internal override int VisitRangeTestExpression(BoundRangeTestExpression node) => throw NotLowered(node);
+
+    protected internal override int VisitStringTemplateExpression(BoundStringTemplateExpression node) => throw NotLowered(node);
+
+    private static UnreachableException NotLowered(BoundNode node)
+        => new($"'{node.GetType().Name}' is not expected after lowering.");
 }

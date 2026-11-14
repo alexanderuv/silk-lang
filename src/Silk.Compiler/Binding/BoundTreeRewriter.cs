@@ -118,6 +118,9 @@ public abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
             : new BoundForRangeStatement(node.Syntax, node.Target, node.Variable, lower, upper, node.IsInclusive, body);
     }
 
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitUnreachableStatement(BoundUnreachableStatement node) => node;
+
     // ---- Expressions ----
 
     /// <inheritdoc/>
@@ -189,6 +192,27 @@ public abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
         return statements == node.Statements && value == node.Value
             ? node
             : new BoundBlockExpression(node.Syntax, statements, value);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
+    {
+        var subject = RewriteOptional(node.Subject);
+        var entries = RewriteList(node.Entries);
+        var @else = RewriteOptional(node.Else);
+        return subject == node.Subject && entries == node.Entries && @else == node.Else
+            ? node
+            : new BoundWhenExpression(node.Syntax, subject, node.SubjectVariable, entries, @else, node.IsExhaustive, node.Type);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitWhenEntry(BoundWhenEntry node)
+    {
+        var conditions = RewriteList(node.Conditions);
+        var body = RewriteExpression(node.Body);
+        return conditions == node.Conditions && body == node.Body
+            ? node
+            : new BoundWhenEntry(node.Syntax, conditions, body);
     }
 
     /// <inheritdoc/>

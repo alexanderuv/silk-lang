@@ -16,6 +16,32 @@ public class StringTests
     }
 
     [Theory]
+    [InlineData("${N(\"a\", 1)}", "a", "1")]
+    [InlineData("${N(\"a\", 1)}${N(\"b\", 2)}", "ab", "12")]
+    [InlineData("<${N(\"a\", 1)}|${B(\"b\", true)}|${C(\"c\", 'x')}>", "abc", "<1|true|x>")]
+    [InlineData("${N(\"a\", 1)},${N(\"b\", 2)},${N(\"c\", 3)},${N(\"d\", 4)},${N(\"e\", 5)}", "abcde", "1,2,3,4,5")]
+    public void Template_EvaluatesEachPartOnceInOrder(string template, string order, string expected)
+    {
+        AssertRuns($$"""
+            func N(label: String, value: Int): Int {
+                Print(label)
+                return value
+            }
+            func B(label: String, value: Bool): Bool {
+                Print(label)
+                return value
+            }
+            func C(label: String, value: Char): Char {
+                Print(label)
+                return value
+            }
+            func Main() {
+                Print("{{template}}")
+            }
+            """, string.Concat(order.Select(label => $"{label}\n")) + expected + "\n");
+    }
+
+    [Theory]
     [InlineData("\"n=\" + 5", "n=5")]
     [InlineData("\"ok=\" + true", "ok=true")]
     [InlineData("\"a\" + \"b\"", "ab")]

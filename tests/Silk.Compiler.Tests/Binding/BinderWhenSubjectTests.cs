@@ -13,48 +13,49 @@ public class BinderWhenSubjectTests
     [Fact]
     public void Subject_IsStoredOnceAndComparedForEquality()
     {
-        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer("""
             let n = 2
             let v = when n {
                 1 -> "one"
                 else -> "other"
             }
             """));
-        var subject = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
-        var chain = Assert.IsType<BoundIfExpression>(block.Value);
-        var test = Assert.IsType<BoundBinaryExpression>(chain.Condition);
+        Assert.IsType<BoundVariableExpression>(when.Subject);
+        var test = Assert.IsType<BoundBinaryExpression>(Assert.Single(Assert.Single(when.Entries).Conditions));
 
         Assert.Equal(BoundBinaryOperatorKind.Equal, test.Operator.Kind);
-        Assert.Same(subject.Variable, Assert.IsType<BoundVariableExpression>(test.Left).Variable);
-        Assert.Equal(TypeSymbol.String, block.Type);
+        Assert.Same(when.SubjectVariable, Assert.IsType<BoundVariableExpression>(test.Left).Variable);
+        Assert.Equal(TypeSymbol.String, when.Type);
     }
 
     [Fact]
-    public void SeveralValues_AreJoinedWithOr()
+    public void SeveralValues_AreEachComparedWithTheSubject()
     {
-        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer("""
             let n = 2
             let v = when n {
                 1, 2, 3 -> "few"
                 else -> "other"
             }
             """));
-        var chain = Assert.IsType<BoundIfExpression>(block.Value);
-        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, Assert.IsType<BoundBinaryExpression>(chain.Condition).Operator.Kind);
+        var conditions = Assert.Single(when.Entries).Conditions;
+        Assert.Equal(3, conditions.Count);
+        Assert.All(conditions, c => Assert.Same(when.SubjectVariable,
+            Assert.IsType<BoundVariableExpression>(Assert.IsType<BoundBinaryExpression>(c).Left).Variable));
     }
 
     [Fact]
     public void StringSubject_UsesStringEquality()
     {
-        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer("""
             let s = "b"
             let v = when s {
                 "a" -> 1
                 else -> 2
             }
             """));
-        var chain = Assert.IsType<BoundIfExpression>(block.Value);
-        Assert.Equal(BoundBinaryOperatorKind.StringEqual, Assert.IsType<BoundBinaryExpression>(chain.Condition).Operator.Kind);
+        var test = Assert.Single(Assert.Single(when.Entries).Conditions);
+        Assert.Equal(BoundBinaryOperatorKind.StringEqual, Assert.IsType<BoundBinaryExpression>(test).Operator.Kind);
     }
 
     [Fact]
@@ -73,7 +74,7 @@ public class BinderWhenSubjectTests
     [Fact]
     public void RangeCondition_BindsARangeTest()
     {
-        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer("""
             let n = 2
             let v = when n {
                 in 1..<5 -> "small"
@@ -81,13 +82,11 @@ public class BinderWhenSubjectTests
                 else -> "other"
             }
             """));
-        var first = Assert.IsType<BoundIfExpression>(block.Value);
-        var inTest = Assert.IsType<BoundRangeTestExpression>(first.Condition);
+        var inTest = Assert.IsType<BoundRangeTestExpression>(Assert.Single(when.Entries[0].Conditions));
         Assert.False(inTest.IsInclusive);
         Assert.False(inTest.IsNegated);
 
-        var second = Assert.IsType<BoundIfExpression>(first.Else);
-        var notInTest = Assert.IsType<BoundRangeTestExpression>(second.Condition);
+        var notInTest = Assert.IsType<BoundRangeTestExpression>(Assert.Single(when.Entries[1].Conditions));
         Assert.True(notInTest.IsInclusive);
         Assert.True(notInTest.IsNegated);
     }
@@ -194,14 +193,15 @@ public class BinderWhenSubjectTests
     [Fact]
     public void BoolSubjectCoveringTrueAndFalse_NeedsNoElse()
     {
-        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer("""
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer("""
             let flag = true
             let v = when flag { true -> "yes"; false -> "no" }
             """));
-        Assert.Equal(TypeSymbol.String, block.Type);
-        // The last entry becomes the else branch: its test can't fail.
-        var chain = Assert.IsType<BoundIfExpression>(block.Value);
-        Assert.IsType<BoundLiteralExpression>(chain.Else);
+        Assert.Equal(TypeSymbol.String, when.Type);
+        // The last entry acts as the else branch: its test can't fail.
+        Assert.True(when.IsExhaustive);
+        Assert.Null(when.Else);
+        Assert.Equal(2, when.Entries.Count);
     }
 
     [Fact]
@@ -302,5 +302,28 @@ public class BinderWhenSubjectTests
                 }
             }
             """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 10);
+    }
+
+    [Fact]
+    public void SubjectThatNeverCompletes_MakesTheEntriesUnreachable()
+    {
+        var (program, text) = Bind("""
+            func Main() {
+                when (return) {
+                    1 -> Print(1)
+                }
+            }
+            """);
+        Assert.Collection(program.Diagnostics,
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Binder.ExpressionHasNoValue, d.Descriptor);
+                Assert.Equal((2, 11), text.GetLineAndColumn(d.Span.Start));
+            },
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
+                Assert.Equal((3, 9), text.GetLineAndColumn(d.Span.Start));
+            });
     }
 }

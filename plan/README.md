@@ -64,8 +64,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 .silk source
   → Lexer      (src/Silk.Compiler/Lexer)       tokens, string interpolation, soft terminators
   → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
-  → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
-  → Lowering   (planned)                       desugar when/for/extensions/closures
+  → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking, flow analysis → bound tree
+  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, templates and function ends into basic bound nodes
   → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → .dll + runtimeconfig
 ```
 
