@@ -175,6 +175,32 @@ int sum = calc.Add(2, 3);  // 5
 string greeting = Program.Greet("World");
 ```
 
+### Default Parameters
+
+A literal default is visible to C#: the parameter is optional, and C# callers may omit its argument. A literal default is one of:
+
+- a literal of type `Int8`, `Int16`, `Int`, `Long`, `UInt8`, `UInt16`, `UInt32`, `UInt64`, `Float`, `Double`, `Bool`, `Char` or `String`;
+- a negated numeric literal, such as `-1` or `-0.5`;
+- such a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` parameter (97) or `1.5f` for a `Double` parameter.
+
+Any other default, such as an operator expression, a call or a string template, is not visible to C#, and C# callers must pass that argument.
+
+```silk
+func Now(): String = "now"
+
+func Greet(name: String, greeting: String = "Hello", stamp: String = Now()): String =
+    "$greeting, $name! ($stamp)"
+```
+
+```csharp
+Program.Greet("World", stamp: "today");             // "Hello, World! (today)"
+Program.Greet("World", "Hi", "today");              // "Hi, World! (today)"
+```
+
+C# writes the default into each of its calls, so a C# caller sees a changed literal default only when it is recompiled. Silk callers always evaluate the default at the time of the call (rule 4.16.3).
+
+> **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required.
+
 ### Visibility Mapping
 
 | Silk | .NET |
