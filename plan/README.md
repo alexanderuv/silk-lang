@@ -74,4 +74,4 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 | Host language | C# 12 on .NET 10 |
 | IL emission | `System.Reflection.Metadata` (no external dependencies) |
 | Tests | xUnit: per-phase unit tests plus end-to-end tests that execute the output |
-| Language target | .NET 8+; .NET Standard 2.1 for libraries |
+| Language target | .NET 10 for applications; .NET Standard 2.1 for libraries |

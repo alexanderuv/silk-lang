@@ -16,7 +16,7 @@ public class EmitterTests
             diagnostics: new Silk.Compiler.Diagnostics.DiagnosticBag(),
             globalScope: globalScope);
 
-        var emitter = new Emitter(program, "test");
+        var emitter = new Emitter(program, "test", TargetFramework.Net10);
         var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
 
         try

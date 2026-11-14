@@ -9,6 +9,6 @@ Every design decision must align with these. The language specification expands 
 
 ## Scope
 
-Silk targets general application development, ASP.NET backends, desktop apps (WPF/MAUI/Avalonia), libraries, and tooling, on .NET 8+ LTS with .NET Standard 2.1 library compatibility.
+Silk targets general application development, ASP.NET backends, desktop apps (WPF/MAUI/Avalonia), libraries, and tooling, with .NET 10 LTS as the minimum application target and .NET Standard 2.1 library compatibility.
 
 **Non-goals:** DSL-heavy modeling.
