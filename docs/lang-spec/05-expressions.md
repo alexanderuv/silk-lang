@@ -549,6 +549,7 @@ let big = stackalloc LargeStruct(...)
 | Bool literal | Bool |
 | `null` | Nothing? |
 | `if c { a } else { b }` | Common supertype of a, b |
+| `c ? a : b` | Common supertype of a, b |
 | `when { ... }` | Common supertype of all branches |
 | `a ?: b` | Common supertype of non-null a, b |
 | `throw e` | Nothing |
