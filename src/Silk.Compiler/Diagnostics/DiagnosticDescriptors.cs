@@ -279,7 +279,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type '{0}' could not be found",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Unsupported construct.</summary>
+        /// <summary>Unsupported construct. Argument: what is unsupported, as a capitalized phrase that opens the sentence.</summary>
         public static readonly DiagnosticDescriptor UnsupportedConstruct = new(
             id: "SILK2015",
             title: "Unsupported construct",
