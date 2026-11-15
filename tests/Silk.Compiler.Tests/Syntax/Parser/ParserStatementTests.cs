@@ -389,6 +389,55 @@ public sealed class ParserStatementTests
 
         var first = diagnostics[0];
         Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.MissingSeparator, first.Descriptor);
+        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", first.Message);
+    }
+
+    [Fact]
+    public void Parse_LambdaBody_HoldsStatements()
+    {
+        var body = ParseLambdaBody("{ x -> let y = x * 2; y }", out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Collection(body.Statements,
+            statement => Assert.IsType<LocalDeclarationStatement>(statement),
+            statement => Assert.IsType<ExpressionStatement>(statement));
+    }
+
+    [Fact]
+    public void Parse_LambdaBodyAssignment_IsAnAssignmentStatement()
+    {
+        var body = ParseLambdaBody("{ x -> n += x }", out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.IsType<AssignmentStatement>(Assert.Single(body.Statements));
+    }
+
+    [Fact]
+    public void Parse_ImplicitParameterLambdaBodyLoop_IsALoopStatement()
+    {
+        var body = ParseLambdaBody("{ while c { } }", out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.IsType<WhileStatement>(Assert.Single(body.Statements));
+    }
+
+    [Fact]
+    public void Parse_LambdaBodyStatementsOnOneLine_NeedASeparator()
+    {
+        ParseLambdaBody("{ a b }", out var diagnostics);
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.MissingSeparator, only.Descriptor);
+    }
+
+    /// <summary>
+    /// Parses <paramref name="lambda"/> as the argument of a call and returns its body.
+    /// </summary>
+    private static Block ParseLambdaBody(string lambda, out IReadOnlyList<Silk.Compiler.Diagnostics.Diagnostic> diagnostics)
+    {
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(ParseBlock($"f({lambda})", out diagnostics).Statements));
+        var call = Assert.IsType<CallExpression>(statement.Expression);
+        return Assert.IsType<Block>(Assert.IsType<LambdaExpression>(Assert.Single(call.Arguments).Expression).Body);
     }
 
     #endregion

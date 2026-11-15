@@ -14,8 +14,6 @@ internal enum Precedence
 {
     /// <summary>No precedence; used as the floor when starting expression parsing.</summary>
     None = 0,
-    /// <summary>Assignment operators (<c>=</c>, <c>+=</c>, <c>-=</c>, <c>*=</c>, <c>/=</c>, <c>%=</c>); right-associative.</summary>
-    Assignment = 10,
     /// <summary>Ternary conditional (<c>c ? a : b</c>); right-associative.</summary>
     Ternary = 15,
     /// <summary>Elvis / null-coalescing (<c>?:</c>); right-associative.</summary>
