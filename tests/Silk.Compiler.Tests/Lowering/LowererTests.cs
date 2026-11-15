@@ -535,6 +535,43 @@ public sealed class LowererTests
         return Assert.IsType<BoundDoWhileStatement>(Assert.Single(Assert.IsType<BoundBlockExpression>(run.Then).Statements));
     }
 
+    // ---- Programs with binding errors ----
+
+    [Fact]
+    public void ForOverAnErrorRange_StepsAndComparesWithErrors()
+    {
+        var (bound, diagnostics, _) = Analyze(InMain("""for i in "a"..."b" { }"""));
+        Assert.Single(diagnostics);
+
+        var block = Assert.IsType<BoundBlockStatement>(LoweredMainOf(bound)[^2]);
+        var run = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[2]).Expression);
+        Assert.IsType<BoundErrorExpression>(run.Condition);
+
+        var loop = Assert.IsType<BoundDoWhileStatement>(Assert.Single(Assert.IsType<BoundBlockExpression>(run.Then).Statements));
+        var next = Assert.IsType<BoundBinaryExpression>(loop.Condition);
+        Assert.Equal(BoundBinaryOperatorKind.LogicalAnd, next.Operator.Kind);
+        Assert.IsType<BoundErrorExpression>(next.Left);
+        var step = Assert.IsType<BoundBlockExpression>(next.Right);
+        Assert.IsType<BoundErrorExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(step.Statements)).Expression);
+    }
+
+    [Fact]
+    public void WhenEntryWithAnErrorCondition_KeepsItsAlternatives()
+    {
+        var (bound, diagnostics, _) = Analyze(InMain("""when 1 { "a", 2 -> Print(1) }"""));
+        Assert.Single(diagnostics);
+
+        var block = Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[^2]).Expression);
+        var entry = Assert.IsType<BoundIfExpression>(block.Value);
+        var alternatives = Assert.IsType<BoundBinaryExpression>(entry.Condition);
+        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, alternatives.Operator.Kind);
+        Assert.IsType<BoundErrorExpression>(alternatives.Left);
+        Assert.IsType<BoundBinaryExpression>(alternatives.Right);
+    }
+
+    private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)
+        => MainOf(Lowerer.Lower(bound)).Body.Statements;
+
     private static VariableSymbol VariableOf(BoundExpression expression)
         => Assert.IsType<BoundVariableExpression>(expression).Variable;
 

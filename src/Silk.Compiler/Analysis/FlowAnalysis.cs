@@ -85,9 +85,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
     /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/>,
     /// and returns whether its end is reachable: the end of the block, or the
     /// <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
-    /// returns a value with.
+    /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
+    /// function with makes the end of its body unreachable.
     /// </summary>
-    public static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
     {
         var analysis = new FlowAnalysis(diagnostics);
         analysis.Visit(body);

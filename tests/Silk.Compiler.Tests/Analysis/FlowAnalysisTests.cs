@@ -498,6 +498,21 @@ public sealed class FlowAnalysisTests
     // ---- Programs with binding errors ----
 
     [Fact]
+    public void EmptyWhenOnASubjectThatNeverCompletes_ReportsOnlyTheSubject()
+    {
+        // The lowered when is the subject's declaration alone, so no code the source
+        // wrote follows it. Such a subject is always an error.
+        var (_, diagnostics, text) = Analyze("""
+            func Main() {
+                when (return) { }
+            }
+            """);
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.ExpressionHasNoValue, d.Descriptor);
+        Assert.Equal((2, 11), text.GetLineAndColumn(d.Span.Start));
+    }
+
+    [Fact]
     public void ForOverAnInvalidRange_IsStillAnalyzed()
     {
         var (_, diagnostics, text) = Analyze("""
