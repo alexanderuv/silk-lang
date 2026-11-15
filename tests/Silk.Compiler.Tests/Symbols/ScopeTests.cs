@@ -7,6 +7,8 @@ public sealed class ScopeTests
     private sealed class TestScope : Scope
     {
         public TestScope(Scope? parent = null) : base(parent) { }
+
+        public bool DeclareAlias(string name, TypeSymbol type) => TryDeclareType(name, type);
     }
 
     private static FunctionSymbol Describe(TypeSymbol parameterType)
@@ -277,13 +279,6 @@ public sealed class ScopeTests
         Assert.Equal<ValueSymbol>([describeInt, describeDouble], scope.LookupValueCandidates("Describe"));
     }
 
-    // ---- Type and value namespaces ----
-
-    private sealed class AliasScope : Scope
-    {
-        public bool DeclareAlias(string name, TypeSymbol type) => TryDeclareType(name, type);
-    }
-
     [Fact]
     public void LookupType_DeclaredType_ReturnsIt()
     {
@@ -314,7 +309,7 @@ public sealed class ScopeTests
     [Fact]
     public void LookupType_TypeDeclaredUnderAnAlias_ReturnsIt()
     {
-        var scope = new AliasScope();
+        var scope = new TestScope();
         scope.DeclareAlias("Text", TypeSymbol.String);
 
         Assert.Same(TypeSymbol.String, scope.LookupType("Text"));
@@ -323,7 +318,7 @@ public sealed class ScopeTests
     [Fact]
     public void TryDeclareType_DuplicateType_ReturnsFalse()
     {
-        var scope = new AliasScope();
+        var scope = new TestScope();
         scope.TryDeclareType(TypeSymbol.Int);
 
         var result = scope.DeclareAlias("Int", TypeSymbol.Long);

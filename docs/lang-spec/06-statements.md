@@ -386,7 +386,7 @@ func Example() {
 }
 ```
 
-> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter or function. A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`. A value never hides a type of the same name, and a type never hides a value. Within the value namespace, a call looks for functions at each level and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
+> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter or function. A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`. A value never hides a type of the same name, and a type never hides a value. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
 
 ```silk
 func Int(tens: Int, ones: Int): Int = tens * 10 + ones   // a function beside the type Int
