@@ -153,12 +153,12 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Reports a type the source lacks where it belongs, at the end of the previous token,
-    /// and builds a zero-width error type there.
+    /// unless the current token already has an error, and builds a zero-width error type there.
     /// </summary>
     private ErrorTypeSyntax CreateMissingType()
     {
         var span = new TextSpan(PreviousTokenEnd, 0);
-        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, Current.Kind);
+        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, Current.Kind);
         return new ErrorTypeSyntax(span, message, []);
     }
 

@@ -265,19 +265,35 @@ internal sealed partial class Parser
                     // Complex ${expression} interpolation
                     var interpStart = Advance();
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-                    Token? interpEnd = Check(TokenKind.InterpolationEnd) ? Advance() : null;
+                    SkipToInterpolationEnd();
+                    Token? interpEnd = Check(TokenKind.InterpolationEnd) ? TakeExpected(TokenKind.InterpolationEnd) : null;
+                    if (interpEnd is null)
+                        CloseDelimiter(TokenKind.InterpolationEnd);
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
                 default:
-                    // Skip unexpected tokens to avoid infinite loop
-                    Advance();
+                    SkipUnexpectedToken();
                     break;
             }
         }
 
-        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Token.Missing(TokenKind.StringEnd, PreviousTokenEnd);
+        var stringEnd = Check(TokenKind.StringEnd) ? TakeExpected(TokenKind.StringEnd) : UnreportedMissingToken(TokenKind.StringEnd);
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
+    }
+
+    /// <summary>
+    /// Skips the tokens between an interpolation's expression and its <c>}</c>, reporting the
+    /// first as unexpected unless an error is already reported at it.
+    /// </summary>
+    private void SkipToInterpolationEnd()
+    {
+        if (Check(TokenKind.InterpolationEnd) || Check(TokenKind.StringEnd) || IsAtEnd)
+            return;
+
+        SkipUnexpectedToken();
+        while (!Check(TokenKind.InterpolationEnd) && !Check(TokenKind.StringEnd) && !IsAtEnd)
+            Advance();
     }
 
     private Expression ParseInfixExpression(Expression left, in ExpressionContext ctx)
@@ -359,14 +375,14 @@ internal sealed partial class Parser
             // Report the missing ':' alone, unless the first branch is already reported
             // missing. An expression on the same line where the ':' belongs is taken as
             // the second branch, so it is not reported again.
+            var colon = UnreportedMissingToken(TokenKind.Colon);
             var message = firstBranchMissing
                 ? ((ErrorExpression)whenTrue).Message
-                : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
-            var found = Current;
-            Expression second = !firstBranchMissing && CanStartExpression(found.Kind) && !IsAtStartOfLine()
+                : ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, colon.Span, ":", "the first branch of a ternary");
+            Expression second = !firstBranchMissing && CanStartExpression(Current.Kind) && !IsAtStartOfLine()
                 ? ParseExpressionCore((int)Precedence.Ternary - 1, ctx)
-                : new ErrorExpression(new TextSpan(found.Span.Start, 0), message, []);
-            return new TernaryExpression(condition, questionToken, whenTrue, found, second);
+                : new ErrorExpression(colon.Span, message, []);
+            return new TernaryExpression(condition, questionToken, whenTrue, colon, second);
         }
 
         var colonToken = Advance(); // :
@@ -380,8 +396,9 @@ internal sealed partial class Parser
             return ParseExpressionCore(minPrecedence, ctx);
 
         // Leave the token in place: it may be the ':' that follows a missing first branch.
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, after.Kind == TokenKind.Question ? "?" : ":");
-        return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
+        var missing = new TextSpan(PreviousTokenEnd, 0);
+        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, missing, after.Kind == TokenKind.Question ? "?" : ":");
+        return new ErrorExpression(missing, message, []);
     }
 
     /// <summary>

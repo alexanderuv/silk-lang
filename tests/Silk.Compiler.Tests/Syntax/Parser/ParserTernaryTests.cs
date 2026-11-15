@@ -214,7 +214,7 @@ public sealed class ParserTernaryTests
         Assert.DoesNotContain(nodes, node => node is IndexExpression { IsSafeNavigation: true });
         var diagnostic = parser.Diagnostics.First();
         Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
-        Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(3, 0), diagnostic.Span);
     }
 
     private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
@@ -479,11 +479,11 @@ public sealed class ParserTernaryTests
     [Theory]
     // A missing ':' is reported where it was expected.
     [InlineData("func F(c: Bool) = c ? 1", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 24, 1)]
-    // A missing branch is reported where the branch should start.
-    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 22, 1)]
+    [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
+    // A missing branch is reported right after the token it should follow.
+    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 21, 0)]
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary", 26, 1)]
+    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
     public void Error_ReportsWordingAndSpan(string source, string expectedId, string expectedMessage, int start, int length)
     {
         var (_, diagnostics) = ParseUnit(source);

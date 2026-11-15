@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -47,19 +48,18 @@ internal sealed partial class Parser
             var positionBefore = _position;
             entries.Add(ParseWhenEntry());
 
-            // An entry that consumed nothing, or stopped at a closer other than a '}',
-            // left a token that closes an enclosing construct: skip it so the 'when'
-            // can go on, without reporting it twice.
-            if (_position == positionBefore || IsAtForeignCloser())
-            {
+            // A closer other than '}' left after the entry cannot end the 'when': skip it,
+            // without reporting it twice. An entry consumes something unless it stops at
+            // such a closer.
+            if (IsAtForeignCloser())
                 SkipUnexpectedToken();
-                continue;
-            }
+            Debug.Assert(_position > positionBefore, "A 'when' entry that consumed nothing stops at a closer other than '}'.");
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
+            // A missing separator is reported unless the next token already has an error.
             if (Check(TokenKind.Semicolon))
                 Advance();
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine() && !IsReportedAt(_position))
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
@@ -364,7 +364,7 @@ internal sealed partial class Parser
     private bool IsLambdaStart()
     {
         // Save position for lookahead
-        var savedPos = _position;
+        var mark = Mark();
 
         // Check patterns:
         // identifier ->
@@ -384,7 +384,7 @@ internal sealed partial class Parser
             // identifier ->
             if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
             {
-                _position = savedPos;
+                Reset(mark);
                 return true;
             }
 
@@ -396,12 +396,12 @@ internal sealed partial class Parser
                 {
                     if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
                     {
-                        _position = savedPos;
+                        Reset(mark);
                         return true;
                     }
                     Advance();
                 }
-                _position = savedPos;
+                Reset(mark);
                 return false;
             }
 
@@ -414,7 +414,7 @@ internal sealed partial class Parser
                 {
                     if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
                     {
-                        _position = savedPos;
+                        Reset(mark);
                         return true;
                     }
                     if (Check(TokenKind.Comma))
@@ -424,12 +424,12 @@ internal sealed partial class Parser
                     }
                     Advance();
                 }
-                _position = savedPos;
+                Reset(mark);
                 return false;
             }
         }
 
-        _position = savedPos;
+        Reset(mark);
         return false;
     }
 

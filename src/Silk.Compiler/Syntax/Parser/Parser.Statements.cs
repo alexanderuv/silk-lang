@@ -25,22 +25,21 @@ internal sealed partial class Parser
             var positionBefore = _position;
             statements.Add(ParseStatement());
 
-            // A statement that consumed nothing, or stopped at a closer other than a '}',
-            // left a token that closes an enclosing construct: skip it so the block can
-            // go on, without reporting it twice.
-            if (_position == positionBefore || IsAtForeignCloser())
-            {
+            // A closer other than '}' left after the statement cannot end the block: skip
+            // it, without reporting it twice. A statement consumes something unless it
+            // stops at such a closer.
+            if (IsAtForeignCloser())
                 SkipUnexpectedToken();
-                continue;
-            }
+            Debug.Assert(_position > positionBefore, "A statement that consumed nothing stops at a closer other than '}'.");
 
             // Statement terminator: explicit ';', a newline before the next token,
-            // or end of block. Two statements on one line without ';' is an error.
+            // or end of block. Two statements on one line without ';' is an error,
+            // reported unless the next statement's first token already has one.
             if (Check(TokenKind.Semicolon))
             {
                 Advance();
             }
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine() && !IsReportedAt(_position))
             {
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
             }

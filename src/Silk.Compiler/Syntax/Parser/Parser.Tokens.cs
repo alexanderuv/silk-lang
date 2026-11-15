@@ -25,7 +25,10 @@ internal sealed partial class Parser
     {
         var token = Current;
         if (!IsAtEnd)
+        {
             _position++;
+            TrackDelimiter(token.Kind);
+        }
         return token;
     }
 
@@ -95,10 +98,24 @@ internal sealed partial class Parser
         return false;
     }
 
+    /// <summary>
+    /// A position to return to after lookahead: the token and the delimiters open there.
+    /// </summary>
+    private readonly record struct ParserMark(int Position, TokenKind[] AwaitedClosers);
+
+    private ParserMark Mark() => new(_position, [.. _awaitedClosers]);
+
+    private void Reset(ParserMark mark)
+    {
+        _position = mark.Position;
+        _awaitedClosers.Clear();
+        _awaitedClosers.AddRange(mark.AwaitedClosers);
+    }
+
     private Token Expect(TokenKind kind)
     {
         if (Check(kind))
-            return Advance();
+            return TakeExpected(kind);
 
         return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
     }
@@ -106,9 +123,24 @@ internal sealed partial class Parser
     private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         if (Check(kind))
-            return Advance();
+            return TakeExpected(kind);
 
         return MissingToken(kind, descriptor, args);
+    }
+
+    /// <summary>
+    /// Consumes the expected token at the current position. When it is a closer, it ends the
+    /// delimiter that awaits it along with any left open inside it, and only that one.
+    /// </summary>
+    private Token TakeExpected(TokenKind kind)
+    {
+        if (!IsClosingDelimiter(kind))
+            return Advance();
+
+        var token = Current;
+        CloseDelimiter(kind);
+        _position++;
+        return token;
     }
 
     /// <summary>
@@ -118,7 +150,7 @@ internal sealed partial class Parser
     private Token ExpectAfter(TokenKind kind, string construct)
     {
         if (Check(kind))
-            return Advance();
+            return TakeExpected(kind);
 
         return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
     }
@@ -131,12 +163,25 @@ internal sealed partial class Parser
     /// <summary>
     /// Reports a token the source lacks where it belongs, at the end of the previous token,
     /// and returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
+    /// It is not reported when the current token already has an error, which then stands
+    /// for both. A missing closer ends the delimiter that awaited it.
     /// </summary>
     private Token MissingToken(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        var missing = Token.Missing(kind, PreviousTokenEnd);
-        ReportAt(descriptor, missing.Span, args);
-        return missing;
+        if (!IsReportedAt(_position))
+            ReportAt(descriptor, new TextSpan(PreviousTokenEnd, 0), args);
+        return UnreportedMissingToken(kind);
+    }
+
+    /// <summary>
+    /// Returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> at the
+    /// end of the previous token, for a token whose absence is reported elsewhere. A missing
+    /// closer ends the delimiter that awaited it.
+    /// </summary>
+    private Token UnreportedMissingToken(TokenKind kind)
+    {
+        CloseDelimiter(kind);
+        return Token.Missing(kind, PreviousTokenEnd);
     }
 
     private static string TokenText(TokenKind kind) => kind switch

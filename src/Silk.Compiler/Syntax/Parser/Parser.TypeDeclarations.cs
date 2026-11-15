@@ -410,20 +410,21 @@ internal sealed partial class Parser
             skipped.Add(Advance());
 
         var end = _tokens[_position - 1].Span.End;
-        var message = FormatMessage(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
 
-        // A first token an earlier error already reported, such as the ')' an initializer
-        // stopped at, is not reported again; the tokens after it are.
+        // A first token an earlier error already reported, such as a ')' a missing type
+        // stopped at, is not reported again; the tokens after it are. With nothing left to
+        // report, the node carries the earlier error's message.
         var reportFrom = IsReportedAt(start) ? start + 1 : start;
-        if (reportFrom < _position)
-        {
-            var reported = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end);
-            message = ReportAt(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, reported);
-        }
+        var message = reportFrom < _position
+            ? ReportAt(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end))
+            : _lastReportedMessage;
 
         return new ErrorNode(TextSpan.FromBounds(_tokens[start].Span.Start, end), message, [.. modifiers], skipped.ToImmutable());
     }
 
+    /// <summary>
+    /// True if a type member starts at the current token, with or without modifiers.
+    /// </summary>
     private bool IsAtTypeMemberStart() =>
         ModifierKindOf(Current.Kind) is not null || IsTypeMemberKeyword(Current.Kind);
 

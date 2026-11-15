@@ -20,6 +20,8 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private readonly DiagnosticBag _diagnostics = new();
     private int _position;
     private int _lastReportedPosition = -1;
+    private string _lastReportedMessage = "";
+    private readonly List<TokenKind> _awaitedClosers = [];
     private bool _tokensInitialized;
 
     /// <summary>
@@ -64,18 +66,14 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
         _lastReportedPosition = _position;
-        return _diagnostics.Report(descriptor, span, args).Message;
+        _lastReportedMessage = _diagnostics.Report(descriptor, span, args).Message;
+        return _lastReportedMessage;
     }
-
-    /// <summary>
-    /// Formats the message <paramref name="descriptor"/> would report, without reporting it.
-    /// </summary>
-    private static string FormatMessage(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => new Diagnostic(descriptor, default, [], args).Message;
 
     /// <summary>
     /// True if the last error the parser reported was reported while it stood at the token
     /// at <paramref name="position"/>, so recovery at that token need not report it again.
+    /// <see cref="_lastReportedMessage"/> then holds that error's message.
     /// </summary>
     private bool IsReportedAt(int position) => _lastReportedPosition == position;
 
@@ -92,12 +90,12 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// <summary>
     /// Reports the current token where an expression is required, unless an error is already
     /// reported at it, and builds the error expression. The token is consumed unless it ends
-    /// the file or closes a delimiter an enclosing construct has opened, so that construct
-    /// still finds it.
+    /// the file or is a closer an open delimiter awaits, so that the construct that opened
+    /// the delimiter still finds it.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        var message = IsReportedAt(_position) ? FormatMessage(descriptor, args) : ReportError(descriptor, args);
+        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportError(descriptor, args);
         if (IsAtEnd || IsAtAwaitedCloser())
             return new ErrorExpression(new TextSpan(PreviousTokenEnd, 0), message, []);
 
@@ -112,35 +110,45 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private bool IsAtForeignCloser() => Current.Kind != TokenKind.CloseBrace && IsClosingDelimiter(Current.Kind);
 
     /// <summary>
-    /// True if the current token closes a delimiter that is open at this point: more of its
-    /// openers than its closers come before it. A closer nothing opened is stray, and recovery
-    /// may consume it.
+    /// True if the current token is a closer that some open delimiter awaits. The delimiters
+    /// are tracked as tokens are consumed, so this costs the nesting depth, not the file length.
     /// </summary>
-    private bool IsAtAwaitedCloser()
+    private bool IsAtAwaitedCloser() => IsClosingDelimiter(Current.Kind) && _awaitedClosers.Contains(Current.Kind);
+
+    /// <summary>
+    /// Tracks the delimiters a consumed token opens or closes: an opener awaits its closer,
+    /// and the closer the innermost delimiter awaits ends it. A closer nothing awaits
+    /// innermost is stray and changes nothing.
+    /// </summary>
+    private void TrackDelimiter(TokenKind kind)
     {
-        var kind = Current.Kind;
-        if (!IsClosingDelimiter(kind))
-            return false;
-
-        var depth = 0;
-        for (var i = 0; i < _position; i++)
-        {
-            var before = _tokens[i].Kind;
-            if (before == kind)
-                depth--;
-            else if (Opens(before, kind))
-                depth++;
-        }
-        return depth > 0;
-
-        static bool Opens(TokenKind opener, TokenKind closer) => (opener, closer) switch
-        {
-            (TokenKind.OpenParen, TokenKind.CloseParen) => true,
-            (TokenKind.OpenBracket or TokenKind.QuestionOpenBracket, TokenKind.CloseBracket) => true,
-            (TokenKind.OpenBrace, TokenKind.CloseBrace) => true,
-            (TokenKind.StringStart, TokenKind.StringEnd) => true,
-            (TokenKind.InterpolationStart, TokenKind.InterpolationEnd) => true,
-            _ => false,
-        };
+        if (ClosingKindOf(kind) is { } closer)
+            _awaitedClosers.Add(closer);
+        else if (_awaitedClosers.Count > 0 && _awaitedClosers[^1] == kind)
+            _awaitedClosers.RemoveAt(_awaitedClosers.Count - 1);
     }
+
+    /// <summary>
+    /// Ends the innermost open delimiter that awaits <paramref name="closer"/>, and any opened
+    /// inside it, when the construct that opened it takes its closer or gives up on it.
+    /// </summary>
+    private void CloseDelimiter(TokenKind closer)
+    {
+        var index = _awaitedClosers.LastIndexOf(closer);
+        if (index >= 0)
+            _awaitedClosers.RemoveRange(index, _awaitedClosers.Count - index);
+    }
+
+    /// <summary>
+    /// The closer a token of <paramref name="kind"/> awaits, or null if it opens no delimiter.
+    /// </summary>
+    private static TokenKind? ClosingKindOf(TokenKind kind) => kind switch
+    {
+        TokenKind.OpenParen => TokenKind.CloseParen,
+        TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,
+        TokenKind.OpenBrace => TokenKind.CloseBrace,
+        TokenKind.StringStart => TokenKind.StringEnd,
+        TokenKind.InterpolationStart => TokenKind.InterpolationEnd,
+        _ => null,
+    };
 }

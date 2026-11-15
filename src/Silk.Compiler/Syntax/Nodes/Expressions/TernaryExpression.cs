@@ -23,7 +23,7 @@ internal sealed class TernaryExpression(
     /// <summary>Gets the branch evaluated when the condition is true.</summary>
     public Expression WhenTrue { get; } = whenTrue;
 
-    /// <summary>Gets the <c>:</c> token, or the token found in its place when it is missing.</summary>
+    /// <summary>Gets the <c>:</c> token, which is a zero-width <see cref="Token.IsMissing"/> token when the source lacks it.</summary>
     public Token ColonToken { get; } = colonToken;
 
     /// <summary>Gets the branch evaluated when the condition is false.</summary>

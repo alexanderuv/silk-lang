@@ -174,6 +174,8 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("func F() = (1 + )", ")", "CloseParen")]
     [InlineData("func F(a: Int) = a[1 + ]", "]", "CloseBracket")]
+    [InlineData("func F() = f(g(1) + )", ")", "CloseParen")]
+    [InlineData("func F(a: Int) = f(a[g(1)] + )", ")", "CloseParen")]
     public void ErrorExpression_BeforeCloseDelimiter_LeavesTheDelimiterToItsConstruct(string source, string closer, string kind)
     {
         Parse(source, out var diagnostics);
@@ -185,21 +187,73 @@ public sealed class ParserErrorRecoveryTests
 
     [Theory]
     // A closer nothing opened is stray: the error expression consumes it.
-    [InlineData("func F() {\n    let x = )\n}", ")", "CloseParen")]
-    [InlineData("func F() {\n    if ) { }\n}", ")", "CloseParen")]
-    [InlineData("func F() { return ) }", ")", "CloseParen")]
-    [InlineData("func F(x: Int) = when (x) { 1 -> ) }", ")", "CloseParen")]
+    [InlineData("func F() {\n    let x = )\n}", 23, "CloseParen")]
+    [InlineData("func F() {\n    if ) { }\n}", 18, "CloseParen")]
+    [InlineData("func F() { return ) }", 18, "CloseParen")]
+    [InlineData("func F(x: Int) = when (x) { 1 -> ) }", 33, "CloseParen")]
+    [InlineData("func F() { let s = \"${\"x\" ) }\" }", 26, "CloseParen")]
     // A closer an enclosing construct opened is left to it, then skipped by the block or
-    // 'when' without a second report.
-    [InlineData("func F() = f({ let x = ) })", ")", "CloseParen")]
-    [InlineData("func F() = f(when { 1 -> ) })", ")", "CloseParen")]
-    public void ErrorExpression_AtCloser_IsReportedOnce(string source, string closer, string kind)
+    // 'when' without a second report, even when the statement or entry consumed nothing.
+    [InlineData("func F() = f({ let x = ) })", 23, "CloseParen")]
+    [InlineData("func F() = f(when { 1 -> ) })", 25, "CloseParen")]
+    [InlineData("func F() = f({ ) })", 15, "CloseParen")]
+    [InlineData("func F() = f(when { ) })", 20, "CloseParen")]
+    // A ';' after a skipped closer still separates what follows.
+    [InlineData("func F() { foo(1)) ; let y = 2 }", 17, "CloseParen")]
+    [InlineData("func F(x: Int) = foo(when (x) { 1 -> ) ; 2 -> 3 })", 37, "CloseParen")]
+    public void ErrorExpression_AtCloser_IsReportedOnce(string source, int closerAt, string kind)
     {
         Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal($"Unexpected token '{kind}'", diagnostic.Message);
-        Assert.Equal(new TextSpan(source.IndexOf(closer, source.IndexOf('{'), StringComparison.Ordinal), 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(closerAt, 1), diagnostic.Span);
+    }
+
+    [Fact]
+    public void WhenEntry_AfterSkippedCloserOnTheSameLine_ReportsMissingSeparator()
+    {
+        var source = "func F(x: Int) = when (x) { 1 -> 2 ) 3 -> 4 }";
+
+        Parse(source, out var diagnostics);
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal(("Unexpected token 'CloseParen'", new TextSpan(source.IndexOf(" ) ", StringComparison.Ordinal) + 1, 1)), (d.Message, d.Span)),
+            d => Assert.Equal(("Consecutive 'when' entries on a line must be separated by ';' or a newline", new TextSpan(source.IndexOf('3'), 1)), (d.Message, d.Span)));
+    }
+
+    [Theory]
+    // An earlier construct whose closer is missing no longer awaits it, so a later stray
+    // closer is still consumed.
+    [InlineData("func A() { foo(1 }\nfunc Main() {\n    if ) { }\n}", "Expected CloseParen, got CloseBrace", 16, 0, 40)]
+    [InlineData("func A() { let q = a[1 }\nfunc Main() { if ] { } }", "Expected CloseBracket, got CloseBrace", 22, 0, 42)]
+    // An earlier stray closer awaits nothing, so a later closer its construct awaits is
+    // still left to that construct.
+    [InlineData("func A() {\n    let x = )\n}\nfunc B() {\n    let y = (1 + )\n    let z = 2\n}", "Unexpected token 'CloseParen'", 23, 1, 55)]
+    public void DelimiterTracking_IsNotDisturbedByAnEarlierUnbalancedDelimiter(
+        string source, string firstMessage, int firstAt, int firstLength, int closerAt)
+    {
+        Parse(source, out var diagnostics);
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal((firstMessage, new TextSpan(firstAt, firstLength)), (d.Message, d.Span)),
+            d => Assert.Equal(($"Unexpected token '{(source[closerAt] == ']' ? "CloseBracket" : "CloseParen")}'", new TextSpan(closerAt, 1)), (d.Message, d.Span)));
+    }
+
+    [Fact]
+    public void MissingDelimiterTokens_AreReportedOncePerToken()
+    {
+        var source = "class C { init( }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected parameter name", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf('(') + 1, 0), diagnostic.Span);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var initializer = Assert.IsType<InitializerDeclaration>(Assert.Single(type.Members));
+        Assert.True(initializer.CloseParen.IsMissing);
+        Assert.Equal(new TextSpan(source.Length - 1, 1), type.CloseBrace?.Span);
     }
 
     [Fact]
@@ -253,7 +307,7 @@ public sealed class ParserErrorRecoveryTests
     [Fact]
     public void MissingTokens_NoRealTokenBelongsToTwoNodes()
     {
-        var unit = Parse("func F(a: Int { }\nclass C(x: Int {\n    func G(: Int) { }\n}\nfunc H(x: Int) = when (x) { 1 2 }", out var diagnostics);
+        var unit = Parse("func F(a: Int { }\nclass C(x: Int {\n    func G(: Int) { }\n}\nfunc H(x: Int) = when (x) { 1 2 }\nfunc T(a: Bool) = a ? 1 2", out var diagnostics);
 
         Assert.NotEmpty(diagnostics);
         var realTokens = TokensOf(unit).Where(t => !t.IsMissing && t.Kind != TokenKind.EndOfFile).ToList();
@@ -365,7 +419,30 @@ public sealed class ParserErrorRecoveryTests
         var literal = Assert.IsType<ObjectLiteralExpression>(Assert.Single(call.Arguments).Expression);
         Assert.Collection(literal.Members,
             m => Assert.IsType<PropertyDeclaration>(m),
-            m => Assert.Equal(closer, Assert.IsType<ErrorNode>(m).Span));
+            m =>
+            {
+                var error = Assert.IsType<ErrorNode>(m);
+                Assert.Equal(closer, error.Span);
+                Assert.Equal(diagnostic.Message, error.Message);
+            });
+    }
+
+    [Fact]
+    public void TernaryWithoutColon_HasZeroWidthMissingColon()
+    {
+        var source = "func F(a: Bool) = a ? 1 2";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var missingAt = new TextSpan(source.IndexOf(" 2", StringComparison.Ordinal), 0);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
+        Assert.True(ternary.ColonToken.IsMissing);
+        Assert.Equal(missingAt, ternary.ColonToken.Span);
+        Assert.Equal(new TextSpan(source.Length - 1, 1), ternary.WhenFalse.Span);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected ':' after the first branch of a ternary", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
     }
 
     [Fact]
