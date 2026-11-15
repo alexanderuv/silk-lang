@@ -217,11 +217,9 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Builds the bound expression of <paramref name="value"/> with its own type. A
-    /// settled value is returned as it is, for the caller to convert.
+    /// Builds the bound expression of <paramref name="value"/> with its own type.
     /// </summary>
-    private BoundExpression Settle(FlexibleValue value)
-        => value is SettledValue settled ? settled.Expression : SettleOn(value, value.Type);
+    private BoundExpression Settle(FlexibleValue value) => SettleOn(value, value.Type);
 
     /// <summary>
     /// Builds the bound expression of <paramref name="value"/> with type
@@ -254,7 +252,7 @@ internal sealed partial class Binder
     /// <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>.
     /// </summary>
     private BoundExpression BindConversion(FlexibleValue value, TypeSymbol targetType)
-        => BindConversion(value is not SettledValue && targetType.HasValue && CanSettle(value, targetType)
+        => BindConversion(targetType.HasValue && CanSettle(value, targetType)
             ? SettleOn(value, targetType)
             : Settle(value), targetType);
 
