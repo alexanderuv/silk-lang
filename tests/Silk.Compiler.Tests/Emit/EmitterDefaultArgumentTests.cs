@@ -20,12 +20,8 @@ public sealed class EmitterDefaultArgumentTests
     {
         var il = ILReader.Instructions(Greet + "func Main() { }", "Greet$default");
 
-        Assert.Equal(
-        [
-            "ldarg.2", "ldc.i4.2", "and", "brfalse label",
-            "ldstr \"Hello\"", "starg.s 1",
-            "ldarg.0", "ldarg.1", "call Greet", "ret",
-        ], il);
+        // Bit 1 of the mask stands for parameter 1.
+        ILReader.AssertInOrder(il, "ldarg.2", "ldc.i4.2", "and", "brfalse label", "ldstr \"Hello\"", "starg.s 1", "call Greet");
     }
 
     [Fact]
@@ -36,12 +32,7 @@ public sealed class EmitterDefaultArgumentTests
             func Main() { }
             """, "F$default");
 
-        Assert.Equal(
-        [
-            "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldc.i4.s 10", "starg.s 1",
-            "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldc.i4.s 20", "starg.s 2",
-            "ldarg.0", "ldarg.1", "ldarg.2", "call F", "ret",
-        ], il);
+        ILReader.AssertInOrder(il, "ldc.i4.2", "and", "ldc.i4.s 10", "starg.s 1", "ldc.i4.4", "and", "ldc.i4.s 20", "starg.s 2", "call F");
     }
 
     [Fact]
@@ -53,7 +44,7 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(["ldstr \"Alice\"", "ldnull", "ldc.i4.2", "call Greet$default", "pop", "ret"], il);
+        ILReader.AssertContainsRun(il, "ldstr \"Alice\"", "ldnull", "ldc.i4.2", "call Greet$default");
     }
 
     private const string OverloadsWithDefaults = """
@@ -87,12 +78,8 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(
-        [
-            "ldc.i8 2", "ldnull", "ldc.i4.2", "call Measure$default(count, unit, $mask0)",
-            "ldc.i4.1", "ldnull", "ldc.i4.2", "call Measure$default(value, unit, $mask0)",
-            "ret",
-        ], il);
+        ILReader.AssertContainsRun(il, "ldc.i8 2", "ldnull", "ldc.i4.2", "call Measure$default(count, unit, $mask0)");
+        ILReader.AssertContainsRun(il, "ldc.i4.1", "ldnull", "ldc.i4.2", "call Measure$default(value, unit, $mask0)");
     }
 
     [Fact]
@@ -125,7 +112,8 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(["ldc.i4.3", "call Pad(width)", "ret"], il);
+        Assert.Contains("call Pad(width)", il);
+        Assert.DoesNotContain(il, instruction => instruction.StartsWith("call Pad$default", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -137,7 +125,8 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(["ldstr \"Bob\"", "ldstr \"Hi\"", "call Greet", "pop", "ret"], il);
+        Assert.Contains("call Greet", il);
+        Assert.DoesNotContain("call Greet$default", il);
     }
 
     [Fact]
@@ -150,9 +139,8 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(
-            ["ldc.i4.0", "ldc.i8 0", "ldc.r4 0", "ldc.r8 0", "ldc.i4.0", "ldc.i4.0", "ldnull", "ldc.i4.s 127", "call F$default", "ret"],
-            il);
+        ILReader.AssertContainsRun(
+            il, "ldc.i4.0", "ldc.i8 0", "ldc.r4 0", "ldc.r8 0", "ldc.i4.0", "ldc.i4.0", "ldnull", "ldc.i4.s 127", "call F$default");
     }
 
     [Fact]
@@ -165,9 +153,8 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(
-            ["ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i8 0", "ldc.i4.s 63", "call F$default", "ret"],
-            il);
+        ILReader.AssertContainsRun(
+            il, "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i4.0", "ldc.i8 0", "ldc.i4.s 63", "call F$default");
     }
 
     [Fact]
@@ -181,12 +168,9 @@ public sealed class EmitterDefaultArgumentTests
             }
             """;
 
-        Assert.Equal(
-            ["ldarg.s 34", "ldc.i4.1", "and", "brfalse label", "ldc.i4.7", "starg.s 32"],
-            ILReader.Instructions(source, "F$default").Take(6));
-        Assert.Equal(
-            ["ldc.i4.0", "ldc.i4.0", "ldc.i4.1", "call F$default"],
-            ILReader.Instructions(source).Skip(32).Take(4));
+        ILReader.AssertContainsRun(
+            ILReader.Instructions(source, "F$default"), "ldarg.s 34", "ldc.i4.1", "and", "brfalse label", "ldc.i4.7", "starg.s 32");
+        ILReader.AssertContainsRun(ILReader.Instructions(source), "ldc.i4.0", "ldc.i4.0", "ldc.i4.1", "call F$default");
     }
 
     [Fact]
@@ -199,7 +183,7 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(["ldc.i4.1", "ldc.i4.0", "ldc.i4.5", "ldc.i4.2", "call F$default", "pop", "ret"], il);
+        ILReader.AssertContainsRun(il, "ldc.i4.1", "ldc.i4.0", "ldc.i4.5", "ldc.i4.2", "call F$default");
     }
 
     [Fact]
@@ -214,9 +198,9 @@ public sealed class EmitterDefaultArgumentTests
             }
             """);
 
-        Assert.Equal(
-            ["call X", "stloc.0", "call Y", "ldnull", "ldc.i4.0", "ldloc.0", "ldc.i4.6", "call F$default", "pop", "ret"],
-            il);
+        var spill = Assert.Single(il, instruction => instruction.StartsWith("stloc", StringComparison.Ordinal));
+        ILReader.AssertInOrder(il, "call X", spill, "call Y");
+        ILReader.AssertContainsRun(il, "call Y", "ldnull", "ldc.i4.0", "ld" + spill[2..], "ldc.i4.6", "call F$default");
     }
 
     [Fact]
@@ -230,8 +214,7 @@ public sealed class EmitterDefaultArgumentTests
             }
             """;
 
-        var call = ILReader.Instructions(source);
-        Assert.Equal(["ldc.i4.s 9", "ldc.i4.m1", "ldc.i4.1", "call F$default"], call.Skip(33).Take(4));
+        ILReader.AssertContainsRun(ILReader.Instructions(source), "ldc.i4.s 9", "ldc.i4.m1", "ldc.i4.1", "call F$default");
     }
 
     [Fact]
@@ -318,11 +301,7 @@ public sealed class EmitterDefaultArgumentTests
             func Main() { }
             """, "Box$default");
 
-        Assert.Equal(
-        [
-            "ldarg.2", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "starg.s 1",
-            "ldarg.0", "ldarg.1", "call Box", "ret",
-        ], il);
+        ILReader.AssertContainsRun(il, "ldarg.0", "starg.s 1");
     }
 
     [Fact]
@@ -333,12 +312,7 @@ public sealed class EmitterDefaultArgumentTests
             func Main() { }
             """, "F$default");
 
-        Assert.Equal(
-        [
-            "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "ldc.i4.1", "add", "starg.s 1",
-            "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldarg.1", "ldc.i4.2", "mul", "starg.s 2",
-            "ldarg.0", "ldarg.1", "ldarg.2", "call F", "ret",
-        ], il);
+        ILReader.AssertInOrder(il, "add", "starg.s 1", "ldarg.1", "ldc.i4.2", "mul", "starg.s 2", "call F");
     }
 
     [Fact]

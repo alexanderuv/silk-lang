@@ -1,6 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -18,6 +19,7 @@ public sealed class EmitterTargetFrameworkTests
         var diagnostics = new Compilation(SourceText.From(Source), "program", options).Compile(output);
         Assert.False(diagnostics.HasErrors, string.Join(", ", diagnostics));
         Assert.Same(options.TargetFramework, output.Target);
+        IlVerifier.AssertVerifies([.. output.Image]);
         return new PEReader(output.Image);
     }
 

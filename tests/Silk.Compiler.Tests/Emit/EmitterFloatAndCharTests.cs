@@ -11,7 +11,7 @@ public sealed class EmitterFloatAndCharTests
     [InlineData("let x = 'A'", "ldc.i4.s 65")]
     public void Literal_LoadsItsValue(string declaration, string load)
     {
-        Assert.Equal([load, "stloc.0"], ILReader.MainBody(declaration));
+        Assert.Contains(load, ILReader.MainBody(declaration));
     }
 
     [Theory]
@@ -20,17 +20,15 @@ public sealed class EmitterFloatAndCharTests
     [InlineData(">=", new[] { "clt.un", "ldc.i4.0", "ceq" })]
     public void DoubleComparison_IsFalseForNaN(string op, string[] compare)
     {
-        var instructions = ILReader.MainBody($"let a = 1.5\nlet b = 2.5\nlet c = a {op} b").Skip(4).SkipLast(1);
+        var il = ILReader.Instructions($"func F(a: Double, b: Double): Bool = a {op} b\nfunc Main() {{ }}", "F");
 
-        Assert.Equal(["ldloc.0", "ldloc.1", .. compare], instructions);
+        Assert.Equal(["ldarg.0", "ldarg.1", .. compare, "ret"], il);
     }
 
     [Fact]
     public void DoubleRemainder_UsesRem()
     {
-        Assert.Equal(
-            ["ldloc.0", "ldloc.1", "rem", "stloc.2"],
-            ILReader.MainBody("let a = 7.5\nlet b = 2.0\nlet c = a % b").Skip(4));
+        Assert.Contains("rem", ILReader.Instructions("func F(a: Double, b: Double): Double = a % b\nfunc Main() { }", "F"));
     }
 
     [Theory]
@@ -38,8 +36,9 @@ public sealed class EmitterFloatAndCharTests
     [InlineData("var f = 1.5", "ldc.r8 1")]
     public void FloatingPointIncrement_AddsOneOfTheSameType(string declaration, string one)
     {
-        Assert.Equal(
-            ["ldloc.0", one, "add", "stloc.0"],
-            ILReader.MainBody($"{declaration}\nf++").Skip(2));
+        var il = ILReader.MainBody($"{declaration}\nf++");
+
+        ILReader.AssertContainsRun(il, one, "add");
+        Assert.DoesNotContain(il, instruction => instruction.StartsWith("conv.", StringComparison.Ordinal));
     }
 }

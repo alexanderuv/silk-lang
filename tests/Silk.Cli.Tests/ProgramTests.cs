@@ -1,20 +1,20 @@
 using Silk.Compiler;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Cli.Tests;
 
 public sealed class ProgramTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"silk_cli_{Guid.NewGuid():N}");
+    private readonly TemporaryDirectory _directory = new();
     private readonly string _sourcePath;
     private readonly string _outputPath;
 
     public ProgramTests()
     {
-        Directory.CreateDirectory(_directory);
-        _sourcePath = Path.Combine(_directory, "program.silk");
-        _outputPath = Path.Combine(_directory, "program.dll");
+        _sourcePath = _directory.Combine("program.silk");
+        _outputPath = _directory.Combine("program.dll");
         File.WriteAllText(_sourcePath, """
             func Main() {
                 Print("Hello")
@@ -22,7 +22,7 @@ public sealed class ProgramTests : IDisposable
             """);
     }
 
-    public void Dispose() => Directory.Delete(_directory, recursive: true);
+    public void Dispose() => _directory.Dispose();
 
     private static DiagnosticBag CompileWithCrashingEmitter(
         SourceText source, string moduleName, string outputPath, CompilationOptions options) =>
@@ -46,18 +46,15 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
-    public void Run_SuccessfulCompilation_WritesAssemblyAndExitsZero()
+    public async Task Main_SuccessfulCompilation_ExitsZeroAndWritesAnAssemblyThatRuns()
     {
-        var stdout = new StringWriter();
-        var stderr = new StringWriter();
-
-        var exitCode = Program.Run(
-            [_sourcePath, "-o", _outputPath], stdout, stderr,
-            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath)));
+        var exitCode = Program.Main([_sourcePath, "-o", _outputPath]);
 
         Assert.Equal(0, exitCode);
-        Assert.Empty(stderr.ToString());
-        Assert.True(File.Exists(_outputPath));
+        var result = await ProcessRunner.RunAssemblyAsync(_outputPath);
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("Hello\n", result.Output);
     }
 
     [Fact]
@@ -218,7 +215,7 @@ public sealed class ProgramTests : IDisposable
     [Fact]
     public void Run_SourceFileNotFound_ReportsPathAndExitsNonZero()
     {
-        var missingPath = Path.Combine(_directory, "missing.silk");
+        var missingPath = _directory.Combine("missing.silk");
         var stderr = new StringWriter();
 
         var exitCode = Program.Run([missingPath], new StringWriter(), stderr, CompileMustNotRun);

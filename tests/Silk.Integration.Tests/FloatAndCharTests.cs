@@ -1,4 +1,5 @@
-using static Silk.Integration.Tests.ProgramRunner;
+using System.Globalization;
+using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
@@ -38,9 +39,9 @@ public sealed class FloatAndCharTests
                 Print("d=" + d)
                 Print(-1234.5f)
             }
-            """, new Dictionary<string, string> { ["LC_ALL"] = "de_DE.UTF-8", ["LANG"] = "de_DE.UTF-8" });
+            """, CultureInfo.GetCultureInfo("de-DE"));
 
-        Assert.Empty(result.Error);
+        Assert.Null(result.Exception);
         Assert.Equal("3.75\nd=3.75\nd=3.75\n-1234.5\n", result.Output);
     }
 

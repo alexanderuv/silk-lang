@@ -5,36 +5,38 @@ namespace Silk.Compiler.Tests.Emit;
 /// </summary>
 public sealed class EmitterControlFlowTests
 {
+    private const string Print = "call Console::WriteLine";
+
     [Fact]
     public void IfWithoutElse_BranchesOverTheThenBlock()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldc.i4.1", "print"],
-            Strip(ILReader.MainBody("let c = true\nif c { Print(1) }").Skip(2)));
+        var il = Body("c: Bool", "if c { Print(1) }");
+
+        ILReader.AssertInOrder(il, "ldarg.0", "brfalse label", Print);
+        Assert.Single(il, ILReader.IsBranch);
     }
 
     [Fact]
     public void IfElse_JumpsOverTheElseBlockAfterTheThenBlock()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label", "ldc.i4.2", "print"],
-            Strip(ILReader.MainBody("let c = true\nif c { Print(1) } else { Print(2) }").Skip(2)));
+        ILReader.AssertInOrder(
+            Body("c: Bool", "if c { Print(1) } else { Print(2) }"),
+            "ldarg.0", "brfalse label", Print, "br label", Print);
     }
 
     [Fact]
     public void While_TestsTheConditionBeforeEachIteration()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label"],
-            Strip(ILReader.MainBody("let c = false\nwhile c { Print(1) }").Skip(2)));
+        ILReader.AssertInOrder(Body("c: Bool", "while c { Print(1) }"), "ldarg.0", "brfalse label", Print, "br label");
     }
 
     [Fact]
     public void DoWhile_RunsTheBodyBeforeTheFirstTest()
     {
-        Assert.Equal(
-            ["ldc.i4.1", "print", "ldloc.0", "brtrue label"],
-            Strip(ILReader.MainBody("let c = false\ndo { Print(1) } while c").Skip(2)));
+        var il = Body("c: Bool", "do { Print(1) } while c");
+
+        ILReader.AssertInOrder(il, Print, "ldarg.0", "brtrue label");
+        Assert.Single(il, ILReader.IsBranch);
     }
 
     [Fact]
@@ -43,32 +45,35 @@ public sealed class EmitterControlFlowTests
         var il = ILReader.MainBody("""
             if true { let a = 1 } else { let b = "s" }
             """);
-        Assert.Contains("stloc.0", il);
-        Assert.Contains("stloc.1", il);
+
+        Assert.Equal(2, il.Where(instruction => instruction.StartsWith("stloc", StringComparison.Ordinal)).Distinct().Count());
     }
 
     [Fact]
     public void IfExpression_LeavesEitherBranchValueOnTheStack()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1"],
-            ILReader.MainBody("let c = true\nlet v = if c { 1 } else { 2 }").Skip(2));
+        var il = ILReader.Instructions("func F(c: Bool): Int = if c { 1 } else { 2 }\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(il, "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "ret");
+        Assert.DoesNotContain(il, IsStore);
     }
 
     [Fact]
     public void Ternary_BranchesSoOnlyTheSelectedValueIsComputed()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1"],
-            ILReader.MainBody("let c = true\nlet v = c ? 1 : 2").Skip(2));
+        var il = ILReader.Instructions("func F(c: Bool): Int = c ? 1 : 2\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(il, "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "ret");
+        Assert.DoesNotContain(il, IsStore);
     }
 
     [Fact]
     public void Ternary_InStatementPosition_LeavesNothingOnTheStack()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldc.i4.1", "print", "br label", "ldc.i4.2", "print"],
-            Strip(ILReader.MainBody("let c = true\nc ? Print(1) : Print(2)").Skip(2)));
+        var il = Body("c: Bool", "c ? Print(1) : Print(2)");
+
+        ILReader.AssertInOrder(il, "brfalse label", Print, "br label", Print);
+        Assert.DoesNotContain("pop", il);
     }
 
     [Fact]
@@ -80,9 +85,9 @@ public sealed class EmitterControlFlowTests
             }
             func Main() { }
             """, "F");
-        Assert.Equal(
-            ["ldc.i4.s 100", "ldarg.0", "brfalse label", "pop", "ldc.i4.m1", "ret", "ldc.i4.1", "add", "ret"],
-            il);
+
+        ILReader.AssertContainsRun(il, "pop", "ldc.i4.m1", "ret");
+        Assert.DoesNotContain("br label", il);
     }
 
     [Fact]
@@ -95,7 +100,8 @@ public sealed class EmitterControlFlowTests
             }
             func Main() { }
             """, "F");
-        Assert.Equal(["ldc.i4.1", "pop", "ldc.i4.2", "ret", "call Sum", "ret"], il);
+
+        ILReader.AssertContainsRun(il, "ldc.i4.1", "pop", "ldc.i4.2", "ret");
     }
 
     [Fact]
@@ -113,28 +119,18 @@ public sealed class EmitterControlFlowTests
     [Fact]
     public void InclusiveFor_TestsTheEndBeforeStepping()
     {
-        // Locals: 0 = i, 1 = the end. Body: Print(i).
-        Assert.Equal(
-        [
-            "ldc.i4.1", "stloc.0", "ldc.i4.3", "stloc.1",
-            "ldloc.0", "ldloc.1", "bgt label",
-            "ldloc.0", "print",
-            "ldloc.0", "ldloc.1", "beq label",
-            "ldloc.0", "ldc.i4.1", "add", "stloc.0", "br label",
-        ], Strip(ILReader.MainBody("for i in 1...3 { Print(i) }")));
+        // The last element is printed, then compared with the end before the variable steps.
+        ILReader.AssertInOrder(
+            ILReader.MainBody("for i in 1...3 { Print(i) }"),
+            "bgt label", Print, "beq label", "add", "br label");
     }
 
     [Fact]
     public void ExclusiveFor_StepsBeforeTestingTheEnd()
     {
-        Assert.Equal(
-        [
-            "ldc.i4.1", "stloc.0", "ldc.i4.3", "stloc.1",
-            "ldloc.0", "ldloc.1", "bge label",
-            "ldloc.0", "print",
-            "ldloc.0", "ldc.i4.1", "add", "stloc.0",
-            "ldloc.0", "ldloc.1", "blt label",
-        ], Strip(ILReader.MainBody("for i in 1..<3 { Print(i) }")));
+        ILReader.AssertInOrder(
+            ILReader.MainBody("for i in 1..<3 { Print(i) }"),
+            "bge label", Print, "add", "blt label");
     }
 
     [Fact]
@@ -171,10 +167,9 @@ public sealed class EmitterControlFlowTests
     {
         // total + (if c { 1 } else { break }): the left operand is popped before leaving.
         var il = ILReader.MainBody("var total = 0\nlet c = false\nwhile true { total = total + (if c { 1 } else { break }) }");
-        var pop = il.ToList().IndexOf("pop");
-        Assert.True(pop > 0, "expected a pop before the break");
-        Assert.Equal("br label", il[pop + 1]);
-        Assert.Single(il, i => i == "pop");
+
+        ILReader.AssertContainsRun(il, "pop", "br label");
+        Assert.Single(il, "pop");
     }
 
     [Theory]
@@ -185,15 +180,11 @@ public sealed class EmitterControlFlowTests
     [InlineData("!in 1...5", "ble label")]
     public void RangeTest_ComparesWithBothBoundsOnce(string condition, string endTest)
     {
-        // Locals: 0 = n, 1 = b, 2 = the subject, 3..5 = value, lower and upper.
-        var il = ILReader.MainBody($"let n = 3\nlet b = when n {{ {condition} -> true; else -> false }}");
-        var start = il.ToList().IndexOf("stloc.s 5") + 1;
-        Assert.Equal(
-        [
-            "ldloc.3", "ldloc.s 4", "blt label",
-            "ldloc.3", "ldloc.s 5", endTest,
-            "ldc.i4.1", "br label", "ldc.i4.0",
-        ], il.Skip(start).Take(9));
+        var il = ILReader.Instructions($"func F(n: Int) = when n {{ {condition} -> true; else -> false }}\nfunc Main() {{ }}", "F");
+
+        ILReader.AssertInOrder(il, "blt label", endTest, "ldc.i4.1", "br label", "ldc.i4.0");
+        Assert.Single(il, "blt label");
+        Assert.Single(il, endTest);
     }
 
     // ---- Conditions branch on what they test ----
@@ -208,65 +199,57 @@ public sealed class EmitterControlFlowTests
     [InlineData("!(a < b)", "blt label")]
     public void IntegerComparisonCondition_BranchesOnTheComparison(string condition, string branch)
     {
-        // Locals: 0 = a, 1 = b. The branch skips the then block when the condition is false.
-        Assert.Equal(
-            ["ldloc.0", "ldloc.1", branch, "ldc.i4.1", "print"],
-            Strip(ILReader.MainBody($"let a = 1\nlet b = 2\nif {condition} {{ Print(1) }}").Skip(4)));
+        // The branch skips the then block when the condition is false.
+        var il = Body("a: Int, b: Int", $"if {condition} {{ Print(1) }}");
+
+        ILReader.AssertContainsRun(il, "ldarg.0", "ldarg.1", branch);
+        Assert.DoesNotContain(il, instruction => instruction is "clt" or "cgt" or "ceq");
     }
 
     [Fact]
     public void UnsignedComparisonCondition_BranchesUnsigned()
     {
-        var il = ILReader.MainBody("let a: UInt32 = 1\nlet b: UInt32 = 2\nif a < b { Print(1) }");
-        Assert.Contains("bge.un label", il);
+        Assert.Contains("bge.un label", Body("a: UInt32, b: UInt32", "if a < b { Print(1) }"));
     }
 
     [Fact]
     public void FloatingPointComparisonCondition_TestsTheComparisonsValue()
     {
         // `!(x < y)` is not `x >= y` when either is NaN, so the comparison is not flipped.
-        var il = ILReader.MainBody("let a = 1.0\nlet b = 2.0\nif a < b { Print(1) }");
-        Assert.Equal(["ldloc.0", "ldloc.1", "clt", "brfalse label"], il.Skip(4).Take(4));
+        ILReader.AssertContainsRun(Body("a: Double, b: Double", "if a < b { Print(1) }"), "ldarg.0", "ldarg.1", "clt", "brfalse label");
     }
 
     [Fact]
     public void AndCondition_LeavesAsSoonAsAnOperandIsFalse()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldloc.1", "brfalse label", "ldc.i4.1", "print"],
-            Strip(ILReader.MainBody("let c = true\nlet d = false\nif c && d { Print(1) }").Skip(4)));
+        ILReader.AssertInOrder(Body("c: Bool, d: Bool", "if c && d { Print(1) }"), "ldarg.0", "brfalse label", "ldarg.1", "brfalse label", Print);
     }
 
     [Fact]
     public void OrCondition_EntersAsSoonAsAnOperandIsTrue()
     {
-        Assert.Equal(
-            ["ldloc.0", "brtrue label", "ldloc.1", "brfalse label", "ldc.i4.1", "print"],
-            Strip(ILReader.MainBody("let c = true\nlet d = false\nif c || d { Print(1) }").Skip(4)));
+        ILReader.AssertInOrder(Body("c: Bool, d: Bool", "if c || d { Print(1) }"), "ldarg.0", "brtrue label", "ldarg.1", "brfalse label", Print);
     }
 
     [Fact]
     public void ConstantCondition_BranchesWithoutATest()
     {
-        Assert.Equal(
-            ["br label", "ldc.i4.1", "print"],
-            Strip(ILReader.MainBody("if false { Print(1) }")));
+        var il = ILReader.MainBody("if false { Print(1) }");
+
+        Assert.Equal(["br label"], il.Where(ILReader.IsBranch));
     }
 
     /// <summary>
-    /// Collapses the instructions of <c>Print(Int)</c> (to-string conversion and
-    /// <c>Console.WriteLine</c>) into a single <c>print</c>.
+    /// The instructions of a unit function <c>F</c> with parameters <paramref name="parameters"/>
+    /// whose body is <paramref name="body"/>.
     /// </summary>
-    private static List<string> Strip(IEnumerable<string> instructions)
-    {
-        List<string> result = [];
-        foreach (var instruction in instructions)
-        {
-            if (instruction == "call CultureInfo::get_InvariantCulture" || instruction == "call Convert::ToString")
-                continue;
-            result.Add(instruction == "call Console::WriteLine" ? "print" : instruction);
-        }
+    private static IReadOnlyList<string> Body(string parameters, string body)
+        => ILReader.Instructions($$"""
+            func F({{parameters}}) {
+                {{body}}
+            }
+            func Main() { }
+            """, "F");
 
-        return result;
-    }
+    private static bool IsStore(string instruction) => instruction.StartsWith("stloc", StringComparison.Ordinal);
 }

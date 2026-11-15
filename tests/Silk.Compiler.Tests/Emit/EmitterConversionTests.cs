@@ -22,16 +22,19 @@ public sealed class EmitterConversionTests
     [InlineData("Char", "Int", new string[0])]
     public void Widening_EmitsConversionOpcode(string from, string to, string[] conversion)
     {
-        var instructions = ILReader.MainBody($"let a: {from} = {(from == "Char" ? "'a'" : from == "Float" ? "1.5f" : "1")}\nlet b: {to} = a");
+        var il = ILReader.Instructions($"func F(a: {from}): {to} = a\nfunc Main() {{ }}", "F");
 
-        Assert.Equal(["ldloc.0", .. conversion, "stloc.1"], instructions.Skip(2));
+        Assert.Equal(conversion, il.Where(IsConversion));
     }
 
     [Fact]
     public void MixedOperands_ConvertTheNarrowerOperand()
     {
-        Assert.Equal(
-            ["ldloc.0", "conv.r8", "ldloc.1", "add", "stloc.2"],
-            ILReader.MainBody("let i = 1\nlet d = 2.5\nlet c = i + d").Skip(4));
+        var il = ILReader.Instructions("func F(i: Int, d: Double): Double = i + d\nfunc Main() { }", "F");
+
+        ILReader.AssertContainsRun(il, "ldarg.0", "conv.r8");
+        Assert.Single(il, IsConversion);
     }
+
+    private static bool IsConversion(string instruction) => instruction.StartsWith("conv.", StringComparison.Ordinal);
 }

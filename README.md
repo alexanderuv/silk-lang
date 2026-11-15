@@ -45,7 +45,7 @@ dotnet out/hello.dll
 ```text
 src/Silk.Compiler/   Lexer, parser, binder, IL emitter
 src/Silk.Cli/        `silk` command-line driver
-tests/               Unit tests (Silk.Compiler.Tests) and end-to-end tests (Silk.Integration.Tests)
+tests/               Unit tests (Silk.Compiler.Tests), end-to-end tests (Silk.Integration.Tests) and their shared harness (Silk.Testing)
 docs/                Language specification and runtime-semantics notes
 grammar/             Authoritative grammar
 plan/                Roadmap (index of vertical issues)
