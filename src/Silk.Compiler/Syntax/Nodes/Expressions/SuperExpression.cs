@@ -13,6 +13,8 @@ internal sealed class SuperExpression(Token superKeyword) : Expression
     public override TextSpan Span => SuperKeyword.Span;
     public override IEnumerable<SyntaxNode> Children => [];
 
+    public override string Description => "'super' expression";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitSuperExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSuperExpression(this);
 }

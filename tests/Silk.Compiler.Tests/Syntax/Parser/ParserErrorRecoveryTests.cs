@@ -165,7 +165,7 @@ public sealed class ParserErrorRecoveryTests
         var closeBrace = source.LastIndexOf('}');
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedExpression, diagnostic.Descriptor);
-        Assert.Equal("Expected expression, got CloseBrace", diagnostic.Message);
+        Assert.Equal("Expected expression, got '}'", diagnostic.Message);
         Assert.Equal(new TextSpan(source.IndexOf('=') + 1, 0), diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
@@ -178,16 +178,16 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("func F() = (1 + )", ")", "CloseParen")]
-    [InlineData("func F(a: Int) = a[1 + ]", "]", "CloseBracket")]
-    [InlineData("func F() = f(g(1) + )", ")", "CloseParen")]
-    [InlineData("func F(a: Int) = f(a[g(1)] + )", ")", "CloseParen")]
-    public void ErrorExpression_BeforeCloseDelimiter_LeavesTheDelimiterToItsConstruct(string source, string closer, string kind)
+    [InlineData("func F() = (1 + )", ")")]
+    [InlineData("func F(a: Int) = a[1 + ]", "]")]
+    [InlineData("func F() = f(g(1) + )", ")")]
+    [InlineData("func F(a: Int) = f(a[g(1)] + )", ")")]
+    public void ErrorExpression_BeforeCloseDelimiter_LeavesTheDelimiterToItsConstruct(string source, string closer)
     {
         Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal($"Expected expression, got {kind}", diagnostic.Message);
+        Assert.Equal($"Expected expression, got '{closer}'", diagnostic.Message);
         Assert.Equal(new TextSpan(source.LastIndexOf(" " + closer, StringComparison.Ordinal), 0), diagnostic.Span);
     }
 
@@ -208,21 +208,21 @@ public sealed class ParserErrorRecoveryTests
         Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Unexpected token 'CloseParen'", diagnostic.Message);
+        Assert.Equal("Unexpected ')'", diagnostic.Message);
         Assert.Equal(new TextSpan(closerAt, 1), diagnostic.Span);
     }
 
     [Theory]
     // Any token that cannot start a 'when' entry is skipped before the entry with one error.
-    [InlineData("func F(x: Int) = when (x) { , }", ",", "Comma")]
-    [InlineData("func F(x: Int) = when (x) { 1 -> 2; ; }", "; ;", "Semicolon")]
-    [InlineData("func F(x: Int) = when (x) { = 1 -> 2 }", "=", "Equals")]
-    public void WhenEntry_StrayTokenBeforeIt_IsReportedOnce(string source, string marker, string kind)
+    [InlineData("func F(x: Int) = when (x) { , }", ",")]
+    [InlineData("func F(x: Int) = when (x) { 1 -> 2; ; }", "; ;")]
+    [InlineData("func F(x: Int) = when (x) { = 1 -> 2 }", "=")]
+    public void WhenEntry_StrayTokenBeforeIt_IsReportedOnce(string source, string marker)
     {
         Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal($"Unexpected token '{kind}'", diagnostic.Message);
+        Assert.Equal($"Unexpected '{marker[^1]}'", diagnostic.Message);
         Assert.Equal(new TextSpan(source.LastIndexOf(marker[^1]), 1), diagnostic.Span);
     }
 
@@ -234,7 +234,7 @@ public sealed class ParserErrorRecoveryTests
         var unit = Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Unexpected token 'Comma'", diagnostic.Message);
+        Assert.Equal("Unexpected ','", diagnostic.Message);
         Assert.Equal(new TextSpan(source.IndexOf(','), 1), diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
@@ -256,13 +256,13 @@ public sealed class ParserErrorRecoveryTests
         Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected expression, got CloseParen", diagnostic.Message);
+        Assert.Equal("Expected expression, got ')'", diagnostic.Message);
         Assert.Equal(new TextSpan(missingAt, 0), diagnostic.Span);
     }
 
     [Theory]
-    [InlineData("func F() =", "Expected expression, got EndOfFile")]
-    [InlineData("func F() = 1 +", "Expected expression, got EndOfFile")]
+    [InlineData("func F() =", "Expected expression, got end of file")]
+    [InlineData("func F() = 1 +", "Expected expression, got end of file")]
     public void ErrorExpression_AtEndOfFile_IsReportedMissing(string source, string message)
     {
         Parse(source, out var diagnostics);
@@ -274,15 +274,15 @@ public sealed class ParserErrorRecoveryTests
 
     [Theory]
     // Each stray token gets its own error, not a missing-separator error.
-    [InlineData("func F() {\n    x ) )\n}", "CloseParen", 17, "CloseParen", 19)]
-    [InlineData("func F(x: Int) = when (x) { 1 -> 2 ) ) }", "CloseParen", 35, "CloseParen", 37)]
-    public void ConsecutiveStrayClosers_AreEachUnexpected(string source, string firstKind, int firstAt, string secondKind, int secondAt)
+    [InlineData("func F() {\n    x ) )\n}", 17, 19)]
+    [InlineData("func F(x: Int) = when (x) { 1 -> 2 ) ) }", 35, 37)]
+    public void ConsecutiveStrayClosers_AreEachUnexpected(string source, int firstAt, int secondAt)
     {
         Parse(source, out var diagnostics);
 
         Assert.Collection(diagnostics,
-            d => Assert.Equal(($"Unexpected token '{firstKind}'", new TextSpan(firstAt, 1)), (d.Message, d.Span)),
-            d => Assert.Equal(($"Unexpected token '{secondKind}'", new TextSpan(secondAt, 1)), (d.Message, d.Span)));
+            d => Assert.Equal(("Unexpected ')'", new TextSpan(firstAt, 1)), (d.Message, d.Span)),
+            d => Assert.Equal(("Unexpected ')'", new TextSpan(secondAt, 1)), (d.Message, d.Span)));
     }
 
     [Fact]
@@ -294,10 +294,10 @@ public sealed class ParserErrorRecoveryTests
 
         Assert.Equal(
             [
-                ("Unexpected token 'Semicolon'", new TextSpan(source.IndexOf(';'), 1)),
-                ("Unexpected token 'Comma'", new TextSpan(source.IndexOf(','), 1)),
-                ("Unexpected token 'Colon'", new TextSpan(source.IndexOf(':'), 1)),
-                ("Unexpected token 'ElseKeyword'", new TextSpan(source.IndexOf("else", StringComparison.Ordinal), 4)),
+                ("Unexpected ';'", new TextSpan(source.IndexOf(';'), 1)),
+                ("Unexpected ','", new TextSpan(source.IndexOf(','), 1)),
+                ("Unexpected ':'", new TextSpan(source.IndexOf(':'), 1)),
+                ("Unexpected 'else'", new TextSpan(source.IndexOf("else", StringComparison.Ordinal), 4)),
             ],
             diagnostics.Select(d => (d.Message, d.Span)));
     }
@@ -311,7 +311,7 @@ public sealed class ParserErrorRecoveryTests
 
         var end = new TextSpan(source.Length, 0);
         Assert.Equal(
-            [("Expected CloseParen, got EndOfFile", end), ("Expected CloseBrace, got EndOfFile", end)],
+            [("Expected ')', got end of file", end), ("Expected '}', got end of file", end)],
             diagnostics.Select(d => (d.Message, d.Span)));
     }
 
@@ -339,7 +339,7 @@ public sealed class ParserErrorRecoveryTests
         var unit = Parse(source, out var diagnostics);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Unexpected token 'CloseParen'", diagnostic.Message);
+        Assert.Equal("Unexpected ')'", diagnostic.Message);
         Assert.Equal(new TextSpan(source.IndexOf(')', source.IndexOf('{')), 1), diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
@@ -354,26 +354,26 @@ public sealed class ParserErrorRecoveryTests
         Parse(source, out var diagnostics);
 
         Assert.Collection(diagnostics,
-            d => Assert.Equal(("Unexpected token 'CloseParen'", new TextSpan(source.IndexOf(" ) ", StringComparison.Ordinal) + 1, 1)), (d.Message, d.Span)),
+            d => Assert.Equal(("Unexpected ')'", new TextSpan(source.IndexOf(" ) ", StringComparison.Ordinal) + 1, 1)), (d.Message, d.Span)),
             d => Assert.Equal(("Consecutive 'when' entries on a line must be separated by ';' or a newline", new TextSpan(source.IndexOf('3'), 1)), (d.Message, d.Span)));
     }
 
     [Theory]
     // An earlier construct whose closer is missing no longer awaits it, so a later stray
     // closer is still consumed.
-    [InlineData("func A() { foo(1 }\nfunc Main() {\n    if ) { }\n}", "Expected CloseParen, got CloseBrace", 16, 0, 40, 1)]
-    [InlineData("func A() { let q = a[1 }\nfunc Main() { if ] { } }", "Expected CloseBracket, got CloseBrace", 22, 0, 42, 1)]
+    [InlineData("func A() { foo(1 }\nfunc Main() {\n    if ) { }\n}", "Expected ')', got '}'", 16, 0, 40, 1)]
+    [InlineData("func A() { let q = a[1 }\nfunc Main() { if ] { } }", "Expected ']', got '}'", 22, 0, 42, 1)]
     // An earlier stray closer awaits nothing, so a later closer its construct awaits is
     // still left to that construct.
-    [InlineData("func A() {\n    let x = )\n}\nfunc B() {\n    let y = (1 + )\n    let z = 2\n}", "Unexpected token 'CloseParen'", 23, 1, 54, 0)]
+    [InlineData("func A() {\n    let x = )\n}\nfunc B() {\n    let y = (1 + )\n    let z = 2\n}", "Unexpected ')'", 23, 1, 54, 0)]
     public void DelimiterTracking_IsNotDisturbedByAnEarlierUnbalancedDelimiter(
         string source, string firstMessage, int firstAt, int firstLength, int secondAt, int secondLength)
     {
         Parse(source, out var diagnostics);
 
         var secondMessage = secondLength == 0
-            ? "Expected expression, got CloseParen"
-            : $"Unexpected token '{(source[secondAt] == ']' ? "CloseBracket" : "CloseParen")}'";
+            ? "Expected expression, got ')'"
+            : $"Unexpected '{source[secondAt]}'";
         Assert.Collection(diagnostics,
             d => Assert.Equal((firstMessage, new TextSpan(firstAt, firstLength)), (d.Message, d.Span)),
             d => Assert.Equal((secondMessage, new TextSpan(secondAt, secondLength)), (d.Message, d.Span)));
@@ -382,9 +382,9 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     // An opener that recovery skips awaits nothing, so a later stray closer is still
     // consumed and reported at the token.
-    [InlineData("(\nfunc Main() {\n    if ) { }\n}", "Unexpected token 'OpenParen'", 0, 1, 23)]
+    [InlineData("(\nfunc Main() {\n    if ) { }\n}", "Unexpected '('", 0, 1, 23)]
     [InlineData("public (\nfunc Main() {\n    if ) { }\n}", "Expected declaration after modifiers", 0, 8, 30)]
-    [InlineData("func Main() {\n    let x = [\n    if ) { }\n}", "Unexpected token 'OpenBracket'", 26, 27, 35)]
+    [InlineData("func Main() {\n    let x = [\n    if ) { }\n}", "Unexpected '['", 26, 27, 35)]
     [InlineData("class C {\n    foo(\n    func g() {\n        if ) { }\n    }\n}", "Expected member declaration", 14, 18, 45)]
     [InlineData("class C {\n    foo[\n    func g() {\n        if ) { }\n    }\n}", "Expected member declaration", 14, 18, 45)]
     public void DelimiterTracking_IgnoresSkippedOpeners(string source, string firstMessage, int firstStart, int firstEnd, int closerAt)
@@ -392,7 +392,7 @@ public sealed class ParserErrorRecoveryTests
         Parse(source, out var diagnostics);
 
         Assert.Equal(
-            [(firstMessage, TextSpan.FromBounds(firstStart, firstEnd)), ("Unexpected token 'CloseParen'", new TextSpan(closerAt, 1))],
+            [(firstMessage, TextSpan.FromBounds(firstStart, firstEnd)), ("Unexpected ')'", new TextSpan(closerAt, 1))],
             diagnostics.Select(d => (d.Message, d.Span)));
     }
 
@@ -416,9 +416,9 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     // A block or 'when' whose '{' is missing before an awaited closer has no body, so that
     // closer is left to the enclosing construct.
-    [InlineData("func Main() { if }", "Expected expression, got CloseBrace", 16)]
-    [InlineData("func Main() { f(if c) }", "Expected OpenBrace, got CloseParen", 20)]
-    [InlineData("func Main() { f(when (1)) }", "Expected OpenBrace, got CloseParen", 24)]
+    [InlineData("func Main() { if }", "Expected expression, got '}'", 16)]
+    [InlineData("func Main() { f(if c) }", "Expected '{', got ')'", 20)]
+    [InlineData("func Main() { f(when (1)) }", "Expected '{', got ')'", 24)]
     public void BodyWithoutOpenBrace_IsEmptyAndLeavesTheRestToTheEnclosingConstruct(string source, string message, int missingAt)
     {
         var unit = Parse(source, out var diagnostics);
@@ -432,11 +432,11 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     // A body whose '{' is missing but which has tokens after it is parsed through its own
     // '}', so the enclosing construct keeps the rest and reports nothing more.
-    [InlineData("func Main() {\n    if true\n        print(1)\n    }\n    print(2)\n}", "Expected OpenBrace, got Identifier", 25)]
-    [InlineData("func Main() {\n    while true\n        print(1)\n    }\n    print(2)\n}", "Expected OpenBrace, got Identifier", 28)]
-    [InlineData("func Main() {\n    if true {\n        print(1)\n    } else\n        print(3)\n    }\n    print(2)\n}", "Expected OpenBrace, got Identifier", 55)]
-    [InlineData("func Main() {\n    let o = object : I\n        func f() {}\n    }\n    print(2)\n}", "Expected '{' after object", 36)]
-    [InlineData("func Main() {\n    let z = when 1\n        1 -> 2\n    }\n    print(z)\n}", "Expected OpenBrace, got IntegerLiteral", 32)]
+    [InlineData("func Main() {\n    if true\n        print(1)\n    }\n    print(2)\n}", "Expected '{', got 'print'", 25)]
+    [InlineData("func Main() {\n    while true\n        print(1)\n    }\n    print(2)\n}", "Expected '{', got 'print'", 28)]
+    [InlineData("func Main() {\n    if true {\n        print(1)\n    } else\n        print(3)\n    }\n    print(2)\n}", "Expected '{', got 'print'", 55)]
+    [InlineData("func Main() {\n    let o = object : I\n        func f() {}\n    }\n    print(2)\n}", "Expected '{' after 'object' header", 36)]
+    [InlineData("func Main() {\n    let z = when 1\n        1 -> 2\n    }\n    print(z)\n}", "Expected '{', got '1'", 32)]
     public void NestedBodyWithoutOpenBrace_IsParsedThroughItsOwnCloseBrace(string source, string message, int missingAt)
     {
         var unit = Parse(source, out var diagnostics);
@@ -452,17 +452,17 @@ public sealed class ParserErrorRecoveryTests
     // A body whose '{' is missing ends no enclosing delimiter with its own '}', so the
     // enclosing construct still awaits its '}' and an error expression before it stops there.
     [InlineData("func Main() {\n    if true\n        let x = 1\n    }\n    let y =\n}",
-        new[] { "Expected OpenBrace, got LetKeyword@25+0", "Expected expression, got CloseBrace@61+0" })]
+        new[] { "Expected '{', got 'let'@25+0", "Expected expression, got '}'@61+0" })]
     [InlineData("func Main() {\n    while true\n        print(1)\n    }\n    let y =\n}",
-        new[] { "Expected OpenBrace, got Identifier@28+0", "Expected expression, got CloseBrace@63+0" })]
+        new[] { "Expected '{', got 'print'@28+0", "Expected expression, got '}'@63+0" })]
     [InlineData("func Main() {\n    let o = object : Any\n        func f() {}\n    }\n    let y =\n}",
-        new[] { "Expected '{' after object@38+0", "Expected expression, got CloseBrace@76+0" })]
+        new[] { "Expected '{' after 'object' header@38+0", "Expected expression, got '}'@76+0" })]
     [InlineData("func Main() {\n    let z = when (1)\n        1 -> 2\n    }\n    let y =\n}",
-        new[] { "Expected OpenBrace, got IntegerLiteral@34+0", "Expected expression, got CloseBrace@67+0" })]
+        new[] { "Expected '{', got '1'@34+0", "Expected expression, got '}'@67+0" })]
     [InlineData("func Main() {\n    extension Int\n        func f() {}\n    }\n    let y =\n}",
-        new[] { "Expected OpenBrace, got FuncKeyword@31+0", "Expected expression, got CloseBrace@69+0" })]
+        new[] { "Expected '{', got 'func'@31+0", "Expected expression, got '}'@69+0" })]
     [InlineData("func Main() {\n    enum E\n        A, B\n    }\n    let y =\n}",
-        new[] { "Expected OpenBrace, got Identifier@24+0", "Expected expression, got CloseBrace@55+0" })]
+        new[] { "Expected '{', got 'A'@24+0", "Expected expression, got '}'@55+0" })]
     public void BodyWithoutOpenBrace_LeavesTheEnclosingCloseBraceAwaited(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
@@ -475,23 +475,23 @@ public sealed class ParserErrorRecoveryTests
     // A body whose '{' is missing ends at a ')' or ']' an enclosing construct awaits, and its
     // missing '}' is not reported apart from the missing '{'.
     [InlineData("func Main() {\n    f(if c x)\n}",
-        new[] { "Expected OpenBrace, got Identifier@24+0" })]
+        new[] { "Expected '{', got 'x'@24+0" })]
     [InlineData("func Main() {\n    f(when (1) 1 -> 2)\n}",
-        new[] { "Expected OpenBrace, got IntegerLiteral@28+0" })]
+        new[] { "Expected '{', got '1'@28+0" })]
     [InlineData("func Main() {\n    f(object : Any func g() {})\n}",
-        new[] { "Expected '{' after object@32+0" })]
+        new[] { "Expected '{' after 'object' header@32+0" })]
     [InlineData("func Main() {\n    f(object : Any 123 456)\n}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+3" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+3" })]
     [InlineData("func Main() {\n    let a = b[if c x]\n}",
-        new[] { "Expected OpenBrace, got Identifier@32+0" })]
+        new[] { "Expected '{', got 'x'@32+0" })]
     [InlineData("func Main() { let s = \"${if c x}\" }",
-        new[] { "Expected OpenBrace, got Identifier@29+0" })]
+        new[] { "Expected '{', got 'x'@29+0" })]
     [InlineData("func Main() { let s = \"${when x 1 -> 2}\" }",
-        new[] { "Expected OpenBrace, got IntegerLiteral@31+0" })]
+        new[] { "Expected '{', got '1'@31+0" })]
     [InlineData("func Main() { let s = \"${object : Any foo(}\" }",
-        new[] { "Expected '{' after object@37+0", "Expected member declaration@41+1" })]
+        new[] { "Expected '{' after 'object' header@37+0", "Expected member declaration@41+1" })]
     [InlineData("func Main() { let a = f(object : Any foo[) }",
-        new[] { "Expected '{' after object@36+0", "Expected member declaration@40+1" })]
+        new[] { "Expected '{' after 'object' header@36+0", "Expected member declaration@40+1" })]
     public void BodyWithoutOpenBrace_EndsAtAnAwaitedCloser(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
@@ -543,17 +543,17 @@ public sealed class ParserErrorRecoveryTests
     // A closer inside a brace or string the run opened belongs to the run, even one an
     // enclosing construct awaits.
     [InlineData("func Main() {\n    f(object : Any foo { ) })\n}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+5" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+5" })]
     [InlineData("func Main() {\n    f(object : Any foo \"${ ) }\")\n}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+8" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+8" })]
     [InlineData("func Main() {\n    f(object : Any foo { ( })\n    print(1)\n}\nfunc G() {}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+5" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+5" })]
     [InlineData("func Main() {\n    f(object : Any foo \"${ ( }\" bar)\n}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+12" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+12" })]
     [InlineData("func Main() {\n    f(object : Any foo { } bar)\n}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+7" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+7" })]
     [InlineData("func Main() {\n    f(object : Any foo \"a\" bar)\n}",
-        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+7" })]
+        new[] { "Expected '{' after 'object' header@32+0", "Expected member declaration@37+7" })]
     public void TypeBodyWithoutOpenBrace_SkippedRun_KeepsClosersInsideItsBracesAndStrings(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
@@ -606,7 +606,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics, ["Expected '{' after object@32+0", "Expected member declaration@36+7"]);
+        AssertDiagnostics(diagnostics, ["Expected '{' after 'object' header@32+0", "Expected member declaration@36+7"]);
         var main = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements));
         var call = Assert.IsType<CallExpression>(statement.Expression);
@@ -643,9 +643,9 @@ public sealed class ParserErrorRecoveryTests
 
         AssertDiagnostics(diagnostics,
         [
-            "Expected '{' after object@34+0",
+            "Expected '{' after 'object' header@34+0",
             "Expected member declaration@38+5",
-            "Expected CloseBrace, got EndOfFile@57+0",
+            "Expected '}', got end of file@57+0",
         ]);
     }
 
@@ -660,10 +660,10 @@ public sealed class ParserErrorRecoveryTests
 
         AssertDiagnostics(diagnostics,
         [
-            "Expected OpenBrace, got Identifier@37+0",
+            "Expected '{', got 'A'@37+0",
             "Expected member declaration@43+1",
-            "Expected CloseParen, got EndOfFile@46+0",
-            "Expected CloseBrace, got EndOfFile@46+0",
+            "Expected ')', got end of file@46+0",
+            "Expected '}', got end of file@46+0",
         ]);
     }
 
@@ -671,9 +671,9 @@ public sealed class ParserErrorRecoveryTests
     // A body whose '{' is missing and which no '}' of its own ends takes the enclosing '}',
     // which is then reported missing at the end of the file.
     [InlineData("func Main() { if c x }",
-        new[] { "Expected OpenBrace, got Identifier@18+0", "Expected CloseBrace, got EndOfFile@22+0" })]
+        new[] { "Expected '{', got 'x'@18+0", "Expected '}', got end of file@22+0" })]
     [InlineData("func Main() {\n    while true\n    x()\n}\nfunc G() {}",
-        new[] { "Expected OpenBrace, got Identifier@28+0", "Expected CloseBrace, got EndOfFile@50+0" })]
+        new[] { "Expected '{', got 'x'@28+0", "Expected '}', got end of file@50+0" })]
     public void BodyWithoutOpenBraceOrCloseBrace_TakesTheEnclosingCloseBrace(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
@@ -689,7 +689,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics, ["Expected OpenBrace, got Identifier@20+0"]);
+        AssertDiagnostics(diagnostics, ["Expected '{', got 'A'@20+0"]);
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.Collection(type.Members,
             m => Assert.Equal(2, Assert.IsType<EnumDeclaration>(m).Members.Count),
@@ -705,19 +705,19 @@ public sealed class ParserErrorRecoveryTests
     {
         Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics, [$"Unexpected token 'CloseParen'@{source.IndexOf(" ) ", StringComparison.Ordinal) + 1}+1"]);
+        AssertDiagnostics(diagnostics, [$"Unexpected ')'@{source.IndexOf(" ) ", StringComparison.Ordinal) + 1}+1"]);
     }
 
     [Theory]
     // A construct whose opener is missing ends no delimiter with its closer, not even an
     // innermost one of the same kind, and reports no closer at a token that has an error.
     [InlineData("func Main() { let a = b[stackalloc Int 5] + ] }",
-        new[] { "Expected '[' after stackalloc type@38+0", "Expected expression, got CloseBracket@43+0" })]
+        new[] { "Expected '[' after 'stackalloc' type@38+0", "Expected expression, got ']'@43+0" })]
     [InlineData("func Main() { let a = stackalloc Int",
-        new[] { "Expected '[' after stackalloc type@36+0", "Expected CloseBrace, got EndOfFile@36+0" })]
-    [InlineData("func f x:", new[] { "Expected OpenParen, got Identifier@6+0", "Expected type, got EndOfFile@9+0" })]
-    [InlineData("class C { init x: Int) {} }", new[] { "Expected OpenParen, got Identifier@14+0" })]
-    [InlineData("class C { subscript x: Int): Int { get = x } }", new[] { "Expected OpenParen, got Identifier@19+0" })]
+        new[] { "Expected '[' after 'stackalloc' type@36+0", "Expected '}', got end of file@36+0" })]
+    [InlineData("func f x:", new[] { "Expected '(', got 'x'@6+0", "Expected type, got end of file@9+0" })]
+    [InlineData("class C { init x: Int) {} }", new[] { "Expected '(', got 'x'@14+0" })]
+    [InlineData("class C { subscript x: Int): Int { get = x } }", new[] { "Expected '(', got 'x'@19+0" })]
     public void ConstructWithMissingOpener_ReportsOnlyTheOpener(string source, string[] expected)
     {
         Parse(source, out var diagnostics);
@@ -734,16 +734,16 @@ public sealed class ParserErrorRecoveryTests
 
         AssertDiagnostics(diagnostics,
         [
-            "Expected 'for', 'while', or 'do' after label, got Identifier@31+1",
-            $"Unexpected token 'CloseParen'@{source.LastIndexOf(')')}+1",
+            "Expected 'for', 'while', or 'do' after label, got 'x'@31+1",
+            $"Unexpected ')'@{source.LastIndexOf(')')}+1",
         ]);
     }
 
     [Theory]
     // A body whose '{' is missing before an awaited closer is not parsed.
-    [InlineData("func Main() { let o = object : I }", "Expected '{' after object@32+0")]
-    [InlineData("func Main() { enum E }", "Expected OpenBrace, got CloseBrace@20+0")]
-    [InlineData("func Main() { extension Int }", "Expected OpenBrace, got CloseBrace@27+0")]
+    [InlineData("func Main() { let o = object : I }", "Expected '{' after 'object' header@32+0")]
+    [InlineData("func Main() { enum E }", "Expected '{', got '}'@20+0")]
+    [InlineData("func Main() { extension Int }", "Expected '{', got '}'@27+0")]
     public void NestedTypeBodyWithoutOpenBrace_IsNotParsed(string source, string expected)
     {
         var unit = Parse(source, out var diagnostics);
@@ -759,7 +759,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics, ["Expected OpenBrace, got Identifier@10+0"]);
+        AssertDiagnostics(diagnostics, ["Expected '{', got 'Red'@10+0"]);
         Assert.Collection(unit.Declarations,
             d => Assert.Equal(3, Assert.IsType<EnumDeclaration>(d).Members.Count),
             d => Assert.IsType<FunctionDeclaration>(d));
@@ -772,7 +772,7 @@ public sealed class ParserErrorRecoveryTests
 
         var unit = Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics, ["Expected OpenBrace, got FuncKeyword@13+0"]);
+        AssertDiagnostics(diagnostics, ["Expected '{', got 'func'@13+0"]);
         Assert.Collection(unit.Declarations,
             d => Assert.IsType<FunctionDeclaration>(Assert.Single(Assert.IsType<ExtensionDeclaration>(d).Members)),
             d => Assert.IsType<FunctionDeclaration>(d));
@@ -787,8 +787,8 @@ public sealed class ParserErrorRecoveryTests
 
         Assert.Equal(
             [
-                ("Expected OpenParen, got Identifier", new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal), 0)),
-                ("Expected expression, got CloseParen", new TextSpan(source.IndexOf("+ )", StringComparison.Ordinal) + 1, 0)),
+                ("Expected '(', got 'x'", new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal), 0)),
+                ("Expected expression, got ')'", new TextSpan(source.IndexOf("+ )", StringComparison.Ordinal) + 1, 0)),
             ],
             diagnostics.Select(d => (d.Message, d.Span)));
     }
@@ -817,7 +817,7 @@ public sealed class ParserErrorRecoveryTests
 
         var missingAt = new TextSpan(source.IndexOf("->", StringComparison.Ordinal) - 1, 0);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected expression, got Minus", diagnostic.Message);
+        Assert.Equal("Expected expression, got '-'", diagnostic.Message);
         Assert.Equal(missingAt, diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements));
@@ -867,7 +867,7 @@ public sealed class ParserErrorRecoveryTests
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         Assert.Equal(missingAt, Assert.IsType<ErrorTypeSyntax>(Assert.Single(function.Parameters).Type).Span);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected type, got CloseParen", diagnostic.Message);
+        Assert.Equal("Expected type, got ')'", diagnostic.Message);
         Assert.Equal(missingAt, diagnostic.Span);
     }
 
@@ -884,7 +884,7 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(TokenKind.CloseParen, function.CloseParen.Kind);
         Assert.Equal(missingAt, function.CloseParen.Span);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected CloseParen, got OpenBrace", diagnostic.Message);
+        Assert.Equal("Expected ')', got '{'", diagnostic.Message);
         Assert.Equal(missingAt, diagnostic.Span);
         Assert.Equal(TextSpan.FromBounds(0, source.Length), function.Span);
     }
@@ -997,7 +997,7 @@ public sealed class ParserErrorRecoveryTests
 
         var closer = new TextSpan(source.IndexOf("= )", StringComparison.Ordinal) + 2, 1);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected expression, got CloseParen", diagnostic.Message);
+        Assert.Equal("Expected expression, got ')'", diagnostic.Message);
         Assert.Equal(new TextSpan(closer.Start - 1, 0), diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
@@ -1038,7 +1038,7 @@ public sealed class ParserErrorRecoveryTests
         Parse(source, out var diagnostics);
 
         Assert.Collection(diagnostics,
-            d => Assert.Equal(("Expected expression, got CloseParen", new TextSpan(source.IndexOf("= )", StringComparison.Ordinal) + 1, 0)), (d.Message, d.Span)),
+            d => Assert.Equal(("Expected expression, got ')'", new TextSpan(source.IndexOf("= )", StringComparison.Ordinal) + 1, 0)), (d.Message, d.Span)),
             d => Assert.Equal(("Expected member declaration", TextSpan.FromBounds(source.IndexOf('1'), source.IndexOf('2') + 1)), (d.Message, d.Span)));
     }
 
@@ -1083,7 +1083,7 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(
             [
                 ("Expected declaration after modifiers", TextSpan.FromBounds(0, source.IndexOf('1') + 1)),
-                ("Unexpected token 'IntegerLiteral'", new TextSpan(source.IndexOf('2'), 1)),
+                ("Unexpected '2'", new TextSpan(source.IndexOf('2'), 1)),
             ],
             diagnostics.Select(d => (d.Message, d.Span)));
     }
@@ -1109,8 +1109,8 @@ public sealed class ParserErrorRecoveryTests
 
     [Theory]
     // At the end of the file the error node covers what is there: modifiers alone, or a run.
-    [InlineData("class C { public", "public", "Expected CloseBrace, got EndOfFile")]
-    [InlineData("class C { 1 2", "1 2", "Expected CloseBrace, got EndOfFile")]
+    [InlineData("class C { public", "public", "Expected '}', got end of file")]
+    [InlineData("class C { 1 2", "1 2", "Expected '}', got end of file")]
     public void TypeBody_ErrorAtEndOfFile_SpansWhatIsThere(string source, string covered, string closerMessage)
     {
         var unit = Parse(source, out var diagnostics);

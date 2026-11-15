@@ -91,7 +91,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private void SkipUnexpectedToken()
     {
         if (!IsReportedAt(_position))
-            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         SkipToken();
     }
 
@@ -131,13 +131,13 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
             var missing = new TextSpan(PreviousTokenEnd, 0);
             var missingMessage = IsReportedAt(_position)
                 ? _lastReportedMessage
-                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, Current.Kind);
+                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
             return new ErrorExpression(missing, missingMessage, []);
         }
 
         var message = IsReportedAt(_position)
             ? _lastReportedMessage
-            : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+            : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var token = SkipToken();
         return new ErrorExpression(token.Span, message, [token]);
     }

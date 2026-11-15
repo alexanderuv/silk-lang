@@ -15,6 +15,8 @@ internal sealed class BinaryOperator(BinaryOperatorKind kind, TextSpan span, Imm
 
     public override IEnumerable<SyntaxNode> Children => [];
 
+    public override string Description => "binary operator";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitBinaryOperator(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBinaryOperator(this);
 }

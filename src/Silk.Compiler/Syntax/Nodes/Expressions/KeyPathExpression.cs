@@ -37,6 +37,8 @@ internal sealed class KeyPathExpression(
         }
     }
 
+    public override string Description => "key path";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitKeyPathExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitKeyPathExpression(this);
 }
@@ -51,6 +53,8 @@ internal sealed class KeyPathComponent(Token dot, Token member) : SyntaxNode
 
     public override TextSpan Span => TextSpan.FromBounds(Dot.Span.Start, Member.Span.End);
     public override IEnumerable<SyntaxNode> Children => [];
+
+    public override string Description => "key path component";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitKeyPathComponent(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitKeyPathComponent(this);

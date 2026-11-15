@@ -42,6 +42,8 @@ internal sealed class TryExpression(
         }
     }
 
+    public override string Description => "'try' expression";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTryExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTryExpression(this);
 }
@@ -74,6 +76,8 @@ internal sealed class CatchClause(
         }
     }
 
+    public override string Description => "'catch' clause";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitCatchClause(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCatchClause(this);
 }
@@ -88,6 +92,8 @@ internal sealed class FinallyClause(Token finallyKeyword, Block body) : SyntaxNo
 
     public override TextSpan Span => TextSpan.FromBounds(FinallyKeyword.Span.Start, Body.Span.End);
     public override IEnumerable<SyntaxNode> Children => [Body];
+
+    public override string Description => "'finally' clause";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitFinallyClause(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFinallyClause(this);

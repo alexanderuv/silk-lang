@@ -409,7 +409,7 @@ public sealed class ParserTernaryTests
 
         var first = diagnostics.First();
         Assert.Equal("SILK1003", first.Descriptor.Id);
-        Assert.Equal("Expected type, got Question", first.Message);
+        Assert.Equal("Expected type, got '?'", first.Message);
         Assert.Equal(new TextSpan(start, 0), first.Span);
     }
 
@@ -421,7 +421,7 @@ public sealed class ParserTernaryTests
 
         var first = diagnostics.First();
         Assert.Equal("SILK1002", first.Descriptor.Id);
-        Assert.Equal("Unexpected token 'Identifier'", first.Message);
+        Assert.Equal("Unexpected 'a'", first.Message);
         Assert.Equal(new TextSpan(21, 1), first.Span);
     }
 

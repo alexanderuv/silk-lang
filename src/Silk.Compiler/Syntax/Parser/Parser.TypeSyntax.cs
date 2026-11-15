@@ -158,7 +158,7 @@ internal sealed partial class Parser
     private ErrorTypeSyntax CreateMissingType()
     {
         var span = new TextSpan(PreviousTokenEnd, 0);
-        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, Current.Kind);
+        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, DescribeCurrent());
         return new ErrorTypeSyntax(span, message, []);
     }
 

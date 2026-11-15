@@ -44,6 +44,8 @@ internal sealed class FunctionTypeSyntax(
         }
     }
 
+    public override string Description => "function type";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitFunctionTypeSyntax(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFunctionTypeSyntax(this);
 }

@@ -32,6 +32,8 @@ internal sealed class IndexExpression(
         }
     }
 
+    public override string Description => "index access";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIndexExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIndexExpression(this);
 }

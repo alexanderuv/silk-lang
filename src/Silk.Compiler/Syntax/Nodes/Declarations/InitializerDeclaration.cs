@@ -51,6 +51,8 @@ internal sealed class InitializerDeclaration(
         }
     }
 
+    public override string Description => "initializer declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInitializerDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInitializerDeclaration(this);
 }
@@ -83,6 +85,8 @@ internal sealed class InitializerDelegation(
                 yield return arg;
         }
     }
+
+    public override string Description => "initializer delegation";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInitializerDelegation(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInitializerDelegation(this);

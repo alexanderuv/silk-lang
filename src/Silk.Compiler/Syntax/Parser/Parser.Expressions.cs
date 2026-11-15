@@ -268,7 +268,7 @@ internal sealed partial class Parser
                     var skippedReported = SkipToInterpolationEnd();
                     var interpEnd = Check(TokenKind.InterpolationEnd) ? TakeExpected(TokenKind.InterpolationEnd)
                         : skippedReported ? UnreportedMissingToken(TokenKind.InterpolationEnd)
-                        : MissingToken(TokenKind.InterpolationEnd, DiagnosticDescriptors.Parser.ExpectedTokenAfter, "}", "the interpolated expression");
+                        : MissingToken(TokenKind.InterpolationEnd, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.InterpolationEnd), "the interpolated expression");
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
@@ -309,7 +309,7 @@ internal sealed partial class Parser
             return false;
 
         var span = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, _tokens[_position - 1].Span.End);
-        ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedTokenAfter, span, "}", "the interpolated expression");
+        ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedTokenAfter, span, TokenSpelling.Of(TokenKind.InterpolationEnd), "the interpolated expression");
         return true;
     }
 
@@ -395,7 +395,7 @@ internal sealed partial class Parser
             var colon = UnreportedMissingToken(TokenKind.Colon);
             var message = firstBranchMissing
                 ? ((ErrorExpression)whenTrue).Message
-                : ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, colon.Span, ":", "the first branch of a ternary");
+                : ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, colon.Span, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
             Expression second = !firstBranchMissing && CanStartExpression(Current.Kind) && !IsAtStartOfLine()
                 ? ParseExpressionCore((int)Precedence.Ternary - 1, ctx)
                 : new ErrorExpression(colon.Span, message, []);
@@ -414,7 +414,7 @@ internal sealed partial class Parser
 
         // Leave the token in place: it may be the ':' that follows a missing first branch.
         var missing = new TextSpan(PreviousTokenEnd, 0);
-        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, missing, after.Kind == TokenKind.Question ? "?" : ":");
+        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, missing, TokenSpelling.Of(after.Kind));
         return new ErrorExpression(missing, message, []);
     }
 
@@ -453,14 +453,14 @@ internal sealed partial class Parser
             atToken = Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
             {
-                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
+                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
                 SkipMistypedLoop(ctx);
                 return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
                     labelMessage, [.. _tokens.GetRange(start, _position - start)]);
             }
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var loop = ParseLoopStatement(label, atToken);
         return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
     }

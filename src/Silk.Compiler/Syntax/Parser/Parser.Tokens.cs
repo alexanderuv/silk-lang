@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
@@ -103,7 +102,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return TakeExpected(kind);
 
-        return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
+        return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
     }
 
     private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
@@ -131,14 +130,14 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Expects <paramref name="kind"/> to follow <paramref name="construct"/>, reporting
-    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's source text otherwise.
+    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's spelling otherwise.
     /// </summary>
     private Token ExpectAfter(TokenKind kind, string construct)
     {
         if (Check(kind))
             return TakeExpected(kind);
 
-        return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
+        return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
     }
 
     /// <summary>
@@ -196,9 +195,9 @@ internal sealed partial class Parser
         {
             var missing = new TextSpan(PreviousTokenEnd, 0);
             if (construct is null)
-                ReportAt(DiagnosticDescriptors.Parser.ExpectedToken, missing, kind, Current.Kind);
+                ReportAt(DiagnosticDescriptors.Parser.ExpectedToken, missing, TokenSpelling.Of(kind), DescribeCurrent());
             else
-                ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, missing, TokenText(kind), construct);
+                ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, missing, TokenSpelling.Of(kind), construct);
         }
         return Token.Missing(kind, PreviousTokenEnd);
     }
@@ -255,19 +254,11 @@ internal sealed partial class Parser
         return Token.Missing(kind, PreviousTokenEnd);
     }
 
-    private static string TokenText(TokenKind kind) => kind switch
-    {
-        TokenKind.Colon => ":",
-        TokenKind.OpenParen => "(",
-        TokenKind.CloseParen => ")",
-        TokenKind.OpenBrace => "{",
-        TokenKind.CloseBrace => "}",
-        TokenKind.OpenBracket => "[",
-        TokenKind.CloseBracket => "]",
-        TokenKind.InKeyword => "in",
-        TokenKind.WhileKeyword => "while",
-        _ => throw new UnreachableException($"No source text is defined for token kind {kind}."),
-    };
+    /// <summary>
+    /// Describes the current token for a diagnostic, as
+    /// <see cref="TokenSpelling.Of(Token, Text.SourceText)"/> spells a found token.
+    /// </summary>
+    private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
 
     /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).

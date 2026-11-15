@@ -61,7 +61,7 @@ internal sealed partial class Binder
             }
             else
             {
-                ReportUnsupported(declaration.Span, $"Top-level declaration of kind '{declaration.GetType().Name}'");
+                ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
             }
         }
 
@@ -175,8 +175,12 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, simple.Span, name);
                 return TypeSymbol.Error;
 
+            case Syntax.Nodes.Types.SimpleTypeSyntax:
+                ReportUnsupported(typeSyntax.Span, "A generic type");
+                return TypeSymbol.Error;
+
             default:
-                ReportUnsupported(typeSyntax.Span, $"Type syntax of kind '{typeSyntax.GetType().Name}'");
+                ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
                 return TypeSymbol.Error;
         }
     }
@@ -326,7 +330,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpressionStatement BindDeclarationStatement(DeclarationStatement syntax)
     {
-        ReportUnsupported(syntax.Span, $"Local declaration of kind '{syntax.Declaration.GetType().Name}'");
+        ReportUnsupported(syntax.Span, $"A local {syntax.Declaration.Description}");
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 
@@ -456,7 +460,7 @@ internal sealed partial class Binder
         // BoundErrorExpression and the resulting assembly would fail CLR
         // verification at runtime. Reporting here turns it into a clean compile
         // error until the binder grows real support for the expression kind.
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedExpression, syntax.Span, syntax.GetType().Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedExpression, syntax.Span, Capitalize(syntax.DescriptionWithArticle));
         return new BoundErrorExpression(syntax);
     }
 
@@ -494,9 +498,12 @@ internal sealed partial class Binder
             case LiteralKind.False:
                 return new BoundLiteralExpression(syntax, false, TypeSymbol.Bool);
 
-            default:
-                ReportUnsupported(syntax.Span, $"Literal of kind '{syntax.Kind}'");
+            case LiteralKind.Null:
+                ReportUnsupported(syntax.Span, "The 'null' literal");
                 return new BoundErrorExpression(syntax);
+
+            default:
+                throw new UnreachableException($"Literal kind {syntax.Kind} holds a value of type '{syntax.Value?.GetType().Name ?? "null"}'.");
         }
     }
 
@@ -742,7 +749,12 @@ internal sealed partial class Binder
         // Only calls to top-level functions by name are supported so far.
         if (syntax.Callee is not IdentifierExpression identifier)
         {
-            ReportUnsupported(syntax.Callee.Span, $"Calling an expression of kind '{syntax.Callee.GetType().Name}'");
+            ReportUnsupported(syntax.Callee.Span, syntax.Callee switch
+            {
+                CallExpression => "Calling the result of a call",
+                MemberAccessExpression => "Calling a member",
+                _ => $"Calling {syntax.Callee.DescriptionWithArticle}",
+            });
             return new BoundErrorExpression(syntax);
         }
 
@@ -922,6 +934,12 @@ internal sealed partial class Binder
     {
         _diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, what);
     }
+
+    /// <summary>
+    /// Upper-cases the first letter of <paramref name="text"/> so a phrase can open a message.
+    /// </summary>
+    private static string Capitalize(string text) =>
+        $"{char.ToUpperInvariant(text[0])}{text.AsSpan(1)}";
 }
 
 /// <summary>

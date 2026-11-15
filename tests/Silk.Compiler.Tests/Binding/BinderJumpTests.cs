@@ -125,7 +125,7 @@ public sealed class BinderJumpTests
                 func Inner() { }
             }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
-        Assert.Equal("Local declaration of kind 'FunctionDeclaration' is not yet supported by the compiler", d.Message);
+        Assert.Equal("A local function declaration is not yet supported by the compiler", d.Message);
     }
 
     // ---- Flow analysis ----

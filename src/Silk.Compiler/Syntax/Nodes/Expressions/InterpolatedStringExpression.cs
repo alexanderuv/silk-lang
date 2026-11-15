@@ -20,6 +20,8 @@ internal sealed class InterpolatedStringExpression(
 
     public override IEnumerable<SyntaxNode> Children => Parts;
 
+    public override string Description => "interpolated string";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterpolatedStringExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringExpression(this);
 }
@@ -41,6 +43,8 @@ internal sealed class InterpolatedStringText(Token textToken) : InterpolatedStri
 
     public override TextSpan Span => TextToken.Span;
     public override IEnumerable<SyntaxNode> Children => [];
+
+    public override string Description => "string text";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterpolatedStringText(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringText(this);
@@ -77,6 +81,8 @@ internal sealed class InterpolatedStringInterpolation(
     }
 
     public override IEnumerable<SyntaxNode> Children => [Expression];
+
+    public override string Description => "string interpolation";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterpolatedStringInterpolation(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterpolatedStringInterpolation(this);

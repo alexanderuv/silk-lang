@@ -265,7 +265,7 @@ internal sealed partial class Parser
     {
         var doKeyword = Advance(); // do
         var body = ParseBlock();
-        var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "do block");
+        var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "'do' block");
         var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
 
         return new DoWhileStatement(label, atToken, doKeyword, body, whileKeyword, condition);

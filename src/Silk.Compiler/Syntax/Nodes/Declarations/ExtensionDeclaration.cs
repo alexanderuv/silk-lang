@@ -55,6 +55,8 @@ internal sealed class ExtensionDeclaration(
         }
     }
 
+    public override string Description => "extension declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitExtensionDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExtensionDeclaration(this);
 }

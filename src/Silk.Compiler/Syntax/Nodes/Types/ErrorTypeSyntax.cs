@@ -15,6 +15,8 @@ internal sealed class ErrorTypeSyntax(TextSpan span, string message, ImmutableAr
 
     public override IEnumerable<SyntaxNode> Children => [];
 
+    public override string Description => "invalid type";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitErrorTypeSyntax(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorTypeSyntax(this);
 }

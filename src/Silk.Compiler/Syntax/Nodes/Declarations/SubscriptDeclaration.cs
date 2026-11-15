@@ -50,6 +50,8 @@ internal sealed class SubscriptDeclaration(
         }
     }
 
+    public override string Description => "subscript declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitSubscriptDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSubscriptDeclaration(this);
 }
