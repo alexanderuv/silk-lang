@@ -18,15 +18,10 @@ namespace Silk.Compiler.Emit;
 internal sealed class Emitter(LoweredProgram program, string moduleName, TargetFramework target)
 {
     /// <summary>
-    /// The suffix of the name of a function's stub that fills in its default values.
-    /// </summary>
-    internal const string DefaultStubSuffix = "$default";
-
-    /// <summary>
     /// The attributes of every emitted function. A <c>$default</c> stub shares them, so
     /// it has the accessibility of its function.
     /// </summary>
-    private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+    internal const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
 
     /// <summary>
     /// The value blob of a custom attribute without arguments: the prolog and a count of
@@ -59,7 +54,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         {
             programMethods.Add(methods[function.Symbol] = DefineMethod(function));
             if (function.Symbol.HasDefaults)
-                programMethods.Add(stubs[function.Symbol] = DefineDefaultStub(function));
+                programMethods.Add(stubs[function.Symbol] = DefaultStub.Define(function));
         }
 
         var programType = new EmittedType(
@@ -68,7 +63,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
             TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             fields: [],
             programMethods.DrainToImmutable(),
-            references.Object);
+            references.GetObject());
         var layout = MetadataLayout.Create([programType]);
 
         // Bodies refer to methods by the handles the layout gave them.
@@ -88,7 +83,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
                 bodyOffsets[stub] = MethodBodyEmitter.EmitDefaultStub(context, function);
                 metadata.AddCustomAttribute(
                     layout.GetHandle(stub),
-                    references.CompilerGeneratedConstructor,
+                    references.GetCompilerGeneratedConstructor(),
                     metadata.GetOrAddBlob(AttributeValueWithoutArguments));
             }
         }
@@ -136,19 +131,4 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
             FunctionAttributes,
             [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.DefaultConstants[i]))],
             function.Symbol.ReturnType);
-
-    /// <summary>
-    /// The <c>$default</c> stub of <paramref name="function"/>: its parameters and then
-    /// the masks of omitted parameters (see <see cref="MethodBodyEmitter.EmitDefaultStub"/>).
-    /// </summary>
-    private static EmittedMethod DefineDefaultStub(BoundFunction function)
-    {
-        var count = function.Parameters.Count;
-        var parameters = ImmutableArray.CreateBuilder<EmittedParameter>();
-        parameters.AddRange(function.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type)));
-        for (var mask = 0; mask < MethodBodyEmitter.MaskCount(count); mask++)
-            parameters.Add(new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
-
-        return new EmittedMethod(function.Symbol.Name + DefaultStubSuffix, FunctionAttributes, parameters.DrainToImmutable(), function.Symbol.ReturnType);
-    }
 }

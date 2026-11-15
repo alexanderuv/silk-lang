@@ -14,8 +14,9 @@ namespace Silk.Compiler.Emit;
 /// <para>
 /// ECMA-335 II.22 gives each type a contiguous run of Field and MethodDef rows and
 /// each method a contiguous run of Param rows. The layout numbers them in one walk:
-/// the module type <c>&lt;Module&gt;</c> is TypeDef row 1 and owns no members (II.22.37),
-/// then each type in order, its fields, its methods and each method's parameters.
+/// the module type <c>&lt;Module&gt;</c> is TypeDef row 1 (II.22.37), and this layout
+/// gives it no members; then come each type in order, its fields, its methods and each
+/// method's parameters.
 /// </para>
 /// <para>
 /// <see cref="Write"/> adds the rows in that same order, so each row lands at the

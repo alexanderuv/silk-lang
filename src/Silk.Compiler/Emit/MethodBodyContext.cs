@@ -7,14 +7,30 @@ namespace Silk.Compiler.Emit;
 /// What every method body of a module shares: where its IL and signatures go, and the
 /// references and definitions its calls resolve to.
 /// </summary>
-/// <param name="Metadata">The module's metadata, which holds user strings and locals signatures.</param>
-/// <param name="Bodies">The module's IL stream.</param>
-/// <param name="References">The module's references to framework types and members.</param>
-/// <param name="Functions">The method of each function.</param>
-/// <param name="DefaultStubs">The <c>$default</c> stub of each function with defaults.</param>
-internal sealed record MethodBodyContext(
-    MetadataBuilder Metadata,
-    MethodBodyStreamEncoder Bodies,
-    MetadataReferences References,
-    IReadOnlyDictionary<FunctionSymbol, CallTarget> Functions,
-    IReadOnlyDictionary<FunctionSymbol, CallTarget> DefaultStubs);
+/// <param name="metadata">The module's metadata, which holds user strings and locals signatures.</param>
+/// <param name="bodies">The module's IL stream.</param>
+/// <param name="references">The module's references to framework types and members.</param>
+/// <param name="functions">The method of each function.</param>
+/// <param name="defaultStubs">The <c>$default</c> stub of each function with defaults.</param>
+internal sealed class MethodBodyContext(
+    MetadataBuilder metadata,
+    MethodBodyStreamEncoder bodies,
+    MetadataReferences references,
+    IReadOnlyDictionary<FunctionSymbol, CallTarget> functions,
+    IReadOnlyDictionary<FunctionSymbol, CallTarget> defaultStubs)
+{
+    /// <summary>The module's metadata, which holds user strings and locals signatures.</summary>
+    public MetadataBuilder Metadata { get; } = metadata;
+
+    /// <summary>The module's IL stream.</summary>
+    public MethodBodyStreamEncoder Bodies { get; } = bodies;
+
+    /// <summary>The module's references to framework types and members.</summary>
+    public MetadataReferences References { get; } = references;
+
+    /// <summary>The method of each function.</summary>
+    public IReadOnlyDictionary<FunctionSymbol, CallTarget> Functions { get; } = functions;
+
+    /// <summary>The <c>$default</c> stub of each function with defaults.</summary>
+    public IReadOnlyDictionary<FunctionSymbol, CallTarget> DefaultStubs { get; } = defaultStubs;
+}

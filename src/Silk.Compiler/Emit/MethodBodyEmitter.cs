@@ -19,11 +19,6 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private const int MaxConcatArguments = 4;
 
-    /// <summary>
-    /// The number of parameters each <c>Int</c> mask of a <c>$default</c> stub covers.
-    /// </summary>
-    private const int ParametersPerMask = 32;
-
     private readonly MethodBodyContext _context;
 
     // The IL, which tracks its stack depth: a jump out of an expression pops the values
@@ -56,12 +51,9 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of <c>F$default</c> for a function <c>F</c> with defaults: it takes
-    /// <c>F</c>'s parameters and then one <c>Int</c> mask per 32 parameters, where bit
-    /// <c>i % 32</c> of mask <c>i / 32</c> is set when parameter <c>i</c> was omitted. It
+    /// Emits the body of the <see cref="DefaultStub"/> of <paramref name="function"/>: it
     /// computes the default of each omitted parameter, in parameter order, into that
-    /// parameter, and then calls <c>F</c>. Callers that omit an argument pass the type's
-    /// zero value for it.
+    /// parameter, and then calls the function.
     /// </summary>
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitDefaultStub(MethodBodyContext context, BoundFunction function)
@@ -75,8 +67,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 continue;
 
             var given = il.DefineLabel();
-            il.LoadArgument(count + i / ParametersPerMask);
-            il.LoadConstantI4(MaskBit(i));
+            il.LoadArgument(count + DefaultStub.MaskOf(i));
+            il.LoadConstantI4(DefaultStub.MaskBit(i));
             il.OpCode(ILOpCode.And);
             il.Branch(ILOpCode.Brfalse, given);
             emitter.Visit(value);
@@ -90,16 +82,6 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
-
-    /// <summary>
-    /// The number of <c>Int</c> masks a <c>$default</c> stub takes for <paramref name="parameterCount"/> parameters.
-    /// </summary>
-    public static int MaskCount(int parameterCount) => (parameterCount + ParametersPerMask - 1) / ParametersPerMask;
-
-    /// <summary>
-    /// The bit that marks parameter <paramref name="ordinal"/> as omitted, within its mask.
-    /// </summary>
-    private static int MaskBit(int ordinal) => 1 << (ordinal % ParametersPerMask);
 
     /// <summary>
     /// Adds the body, with the signature of its locals ordered by slot, to the IL stream.
@@ -271,8 +253,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node)
     {
         Visit(node.Operand);
-        _il.Call(_context.References.InvariantCulture);
-        _il.Call(_context.References.ConvertToString(node.Operand.Type));
+        _il.Call(_context.References.GetInvariantCulture());
+        _il.Call(_context.References.GetConvertToString(node.Operand.Type));
     }
 
     /// <summary>
@@ -415,7 +397,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         if (il.Constant is { } constant)
             EmitConstant(constant);
         if (il.Method is { } method)
-            _il.Call(_context.References.OperatorMethod(method));
+            _il.Call(_context.References.GetOperatorMethod(method));
         if (il.OpCode is { } opCode)
             _il.OpCode(opCode);
         if (il.ResultConversion is { } conversion)
@@ -528,13 +510,13 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             foreach (var operand in operands)
                 Visit(operand);
 
-            _il.Call(_context.References.StringConcat(operands.Length));
+            _il.Call(_context.References.GetStringConcat(operands.Length));
             return;
         }
 
         _il.LoadConstantI4(operands.Length);
         _il.OpCode(ILOpCode.Newarr);
-        _il.Token(_context.References.String);
+        _il.Token(_context.References.GetString());
         for (var i = 0; i < operands.Length; i++)
         {
             _il.OpCode(ILOpCode.Dup);
@@ -543,7 +525,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             _il.OpCode(ILOpCode.Stelem_ref);
         }
 
-        _il.Call(_context.References.StringConcatOfArray);
+        _il.Call(_context.References.GetStringConcatOfArray());
     }
 
     /// <summary>
@@ -591,7 +573,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 throw new UnreachableException("Print of anything but one String is not expected after lowering.");
 
             Visit(argument);
-            _il.Call(_context.References.ConsoleWriteLine);
+            _il.Call(_context.References.GetConsoleWriteLine());
             return;
         }
 
@@ -625,11 +607,11 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     private void EmitCallThroughDefaultStub(BoundCallExpression call)
     {
         if (!_context.DefaultStubs.TryGetValue(call.Function, out var stub))
-            throw new UnreachableException($"No '{Emitter.DefaultStubSuffix}' stub for function '{call.Function.Name}'.");
+            throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for function '{call.Function.Name}'.");
 
         var parameters = call.Function.Parameters;
         var arguments = call.Arguments;
-        var masks = new int[MaskCount(parameters.Count)];
+        var masks = new int[DefaultStub.MaskCount(parameters.Count)];
         var next = 0;
         for (var i = 0; i < parameters.Count; i++)
         {
@@ -641,7 +623,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             }
 
             EmitZeroValue(parameters[i].Type);
-            masks[i / ParametersPerMask] |= MaskBit(i);
+            masks[DefaultStub.MaskOf(i)] |= DefaultStub.MaskBit(i);
         }
 
         foreach (var mask in masks)

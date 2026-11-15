@@ -63,6 +63,19 @@ public sealed class LoweredTreeVisitorTests
         Assert.Equal($"'{nameof(BoundForRangeStatement)}' is not expected after lowering.", exception.Message);
     }
 
+    [Fact]
+    public void Visit_OfANodeTheLowererRewrites_WithAVisitorThatReturnsNothing_Throws()
+    {
+        var body = MainOf(AssertNoDiagnostics("""
+            func Main() {
+                for i in 1...3 { }
+            }
+            """)).Body;
+
+        var exception = Assert.Throws<UnreachableException>(() => new StatementWalker().Visit(body));
+        Assert.Equal($"'{nameof(BoundForRangeStatement)}' is not expected after lowering.", exception.Message);
+    }
+
     /// <summary>
     /// Counts the nodes of a lowered tree.
     /// </summary>
@@ -115,5 +128,61 @@ public sealed class LoweredTreeVisitorTests
         protected internal override int VisitContinueExpression(BoundContinueExpression node) => 1;
 
         protected internal override int VisitErrorExpression(BoundErrorExpression node) => 1;
+    }
+
+    /// <summary>
+    /// Visits the statements of blocks and nothing else.
+    /// </summary>
+    private sealed class StatementWalker : LoweredTreeVisitor
+    {
+        protected internal override void VisitBlockStatement(BoundBlockStatement node)
+        {
+            foreach (var statement in node.Statements)
+                Visit(statement);
+        }
+
+        protected internal override void VisitExpressionStatement(BoundExpressionStatement node) { }
+
+        protected internal override void VisitVariableDeclaration(BoundVariableDeclaration node) { }
+
+        protected internal override void VisitAssignmentStatement(BoundAssignmentStatement node) { }
+
+        protected internal override void VisitWhileStatement(BoundWhileStatement node) { }
+
+        protected internal override void VisitDoWhileStatement(BoundDoWhileStatement node) { }
+
+        protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node) { }
+
+        protected internal override void VisitLiteralExpression(BoundLiteralExpression node) { }
+
+        protected internal override void VisitVariableExpression(BoundVariableExpression node) { }
+
+        protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
+
+        protected internal override void VisitCallExpression(BoundCallExpression node) { }
+
+        protected internal override void VisitUnaryExpression(BoundUnaryExpression node) { }
+
+        protected internal override void VisitBinaryExpression(BoundBinaryExpression node) { }
+
+        protected internal override void VisitIncrementExpression(BoundIncrementExpression node) { }
+
+        protected internal override void VisitConversionExpression(BoundConversionExpression node) { }
+
+        protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) { }
+
+        protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node) { }
+
+        protected internal override void VisitIfExpression(BoundIfExpression node) { }
+
+        protected internal override void VisitBlockExpression(BoundBlockExpression node) { }
+
+        protected internal override void VisitReturnExpression(BoundReturnExpression node) { }
+
+        protected internal override void VisitBreakExpression(BoundBreakExpression node) { }
+
+        protected internal override void VisitContinueExpression(BoundContinueExpression node) { }
+
+        protected internal override void VisitErrorExpression(BoundErrorExpression node) { }
     }
 }

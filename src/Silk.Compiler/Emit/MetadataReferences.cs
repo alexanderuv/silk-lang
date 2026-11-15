@@ -8,7 +8,7 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// The references of an emitted module to framework assemblies, types and members.
 /// Each AssemblyRef, TypeRef and MemberRef row is added once, on first use, and the
-/// same handle is returned after that.
+/// same handle is returned after that, so each <c>Get</c> method may add rows.
 /// </summary>
 internal sealed class MetadataReferences
 {
@@ -42,17 +42,17 @@ internal sealed class MetadataReferences
     /// <summary>
     /// <c>System.Object</c>.
     /// </summary>
-    public TypeReferenceHandle Object => GetTypeReference(_systemRuntime, "System", "Object");
+    public TypeReferenceHandle GetObject() => GetTypeReference(_systemRuntime, "System", "Object");
 
     /// <summary>
     /// <c>System.String</c>.
     /// </summary>
-    public TypeReferenceHandle String => GetTypeReference(_systemRuntime, "System", "String");
+    public TypeReferenceHandle GetString() => GetTypeReference(_systemRuntime, "System", "String");
 
     /// <summary>
     /// <c>Console.WriteLine(String)</c>.
     /// </summary>
-    public CallTarget ConsoleWriteLine
+    public CallTarget GetConsoleWriteLine()
         => GetMethodReference(GetTypeReference(_systemConsole, "System", "Console"), "WriteLine",
             returnType: null,
             static parameters => parameters.AddParameter().Type().String(),
@@ -61,8 +61,8 @@ internal sealed class MetadataReferences
     /// <summary>
     /// <c>String.Concat(String[])</c>.
     /// </summary>
-    public CallTarget StringConcatOfArray
-        => GetMethodReference(String, "Concat",
+    public CallTarget GetStringConcatOfArray()
+        => GetMethodReference(GetString(), "Concat",
             static type => type.String(),
             static parameters => parameters.AddParameter().Type().SZArray().String(),
             parameterCount: 1);
@@ -70,39 +70,33 @@ internal sealed class MetadataReferences
     /// <summary>
     /// <c>CultureInfo.InvariantCulture</c>'s getter.
     /// </summary>
-    public CallTarget InvariantCulture
+    public CallTarget GetInvariantCulture()
     {
-        get
-        {
-            var cultureInfo = GetTypeReference(_systemRuntime, "System.Globalization", "CultureInfo");
-            return GetMethodReference(cultureInfo, "get_InvariantCulture",
-                returnType => returnType.Type(cultureInfo, isValueType: false),
-                static _ => { },
-                parameterCount: 0);
-        }
+        var cultureInfo = GetTypeReference(_systemRuntime, "System.Globalization", "CultureInfo");
+        return GetMethodReference(cultureInfo, "get_InvariantCulture",
+            returnType => returnType.Type(cultureInfo, isValueType: false),
+            static _ => { },
+            parameterCount: 0);
     }
 
     /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.
     /// </summary>
-    public MemberReferenceHandle CompilerGeneratedConstructor
+    public MemberReferenceHandle GetCompilerGeneratedConstructor()
     {
-        get
-        {
-            var type = GetTypeReference(_systemRuntime, "System.Runtime.CompilerServices", "CompilerGeneratedAttribute");
-            var signature = new BlobBuilder();
-            new BlobEncoder(signature)
-                .MethodSignature(isInstanceMethod: true)
-                .Parameters(0, static returnType => returnType.Void(), static _ => { });
-            return GetMemberReference(type, ".ctor", _metadata.GetOrAddBlob(signature));
-        }
+        var type = GetTypeReference(_systemRuntime, "System.Runtime.CompilerServices", "CompilerGeneratedAttribute");
+        var signature = new BlobBuilder();
+        new BlobEncoder(signature)
+            .MethodSignature(isInstanceMethod: true)
+            .Parameters(0, static returnType => returnType.Void(), static _ => { });
+        return GetMemberReference(type, ".ctor", _metadata.GetOrAddBlob(signature));
     }
 
     /// <summary>
     /// <c>String.Concat</c> of <paramref name="count"/> strings, each a separate argument.
     /// </summary>
-    public CallTarget StringConcat(int count)
-        => GetMethodReference(String, "Concat",
+    public CallTarget GetStringConcat(int count)
+        => GetMethodReference(GetString(), "Concat",
             static type => type.String(),
             parameters =>
             {
@@ -114,7 +108,7 @@ internal sealed class MetadataReferences
     /// <summary>
     /// <c>Convert.ToString(value, IFormatProvider)</c> for a value of <paramref name="type"/>.
     /// </summary>
-    public CallTarget ConvertToString(TypeSymbol type)
+    public CallTarget GetConvertToString(TypeSymbol type)
     {
         var formatProvider = GetTypeReference(_systemRuntime, "System", "IFormatProvider");
         return GetMethodReference(GetTypeReference(_systemRuntime, "System", "Convert"), "ToString",
@@ -130,7 +124,7 @@ internal sealed class MetadataReferences
     /// <summary>
     /// The static method an operator calls. Built-in types are declared in <c>System.Runtime</c>.
     /// </summary>
-    public CallTarget OperatorMethod(OperatorMethod method)
+    public CallTarget GetOperatorMethod(OperatorMethod method)
     {
         var (@namespace, name) = TypeMapper.GetMetadataName(method.DeclaringType);
         return GetMethodReference(
