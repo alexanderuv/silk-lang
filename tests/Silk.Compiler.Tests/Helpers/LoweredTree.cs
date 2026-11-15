@@ -28,20 +28,17 @@ internal static class LoweredTree
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults
     /// that the lowerer rewrites.
     /// </summary>
-    public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
-        => HighLevelNodes(program.Functions);
-
-    /// <summary>
-    /// Every node of <paramref name="program"/>'s function bodies and parameter defaults
-    /// that the lowerer should have rewritten.
-    /// </summary>
-    public static IReadOnlyList<BoundNode> HighLevelNodes(LoweredProgram program)
-        => HighLevelNodes(program.Functions);
-
     /// <remarks>
     /// A call whose arguments are out of parameter order also counts: the lowerer
     /// rewrites it into one that passes them in parameter order.
     /// </remarks>
+    public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
+        => HighLevelNodes(program.Functions);
+
+    /// <inheritdoc cref="HighLevelNodes(BoundProgram)"/>
+    public static IReadOnlyList<BoundNode> HighLevelNodes(LoweredProgram program)
+        => HighLevelNodes(program.Functions);
+
     private static List<BoundNode> HighLevelNodes(IEnumerable<BoundFunction> functions)
         => Nodes(functions).Where(IsHighLevel).ToList();
 

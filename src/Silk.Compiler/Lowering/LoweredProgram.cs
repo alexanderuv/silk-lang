@@ -6,6 +6,11 @@ namespace Silk.Compiler.Lowering;
 /// A program the <see cref="Lowerer"/> rewrote into basic nodes, which is what the
 /// emitter takes.
 /// </summary>
+/// <remarks>
+/// Only <see cref="Lowerer.Lower"/> builds one outside tests. The type does not check
+/// its nodes: a node of a kind the lowerer rewrites fails when a
+/// <see cref="LoweredTreeVisitor{TResult}"/> visits it.
+/// </remarks>
 /// <param name="functions">Every function, with its body and defaults lowered.</param>
 /// <param name="mainFunction">The lowered Main function, if the program has one.</param>
 internal sealed class LoweredProgram(IReadOnlyList<BoundFunction> functions, BoundFunction? mainFunction)

@@ -33,8 +33,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="program"/> with every function body lowered. The program
-    /// must have bound without errors.
+    /// Returns the functions and Main of <paramref name="program"/>, with every body and
+    /// parameter default lowered; its diagnostics and global scope, which emitting does
+    /// not use, are not carried over. The program must have bound without errors.
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
     {

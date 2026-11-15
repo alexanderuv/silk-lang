@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Tests.Helpers;

@@ -2,10 +2,9 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.Loader;
 using Silk.Compiler;
-using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lowering;
 using Silk.Compiler.Emit;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 

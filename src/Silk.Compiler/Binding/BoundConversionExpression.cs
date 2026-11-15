@@ -1,4 +1,3 @@
-using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using System.Globalization;

@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using Silk.Compiler.Binding;
 
-namespace Silk.Compiler.Lowering;
+namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Visits a lowered tree, with one abstract method per basic bound node type: those
@@ -16,7 +15,7 @@ internal abstract class LoweredTreeVisitor<TResult>
     /// Visits <paramref name="node"/> with the method for its type.
     /// </summary>
     /// <exception cref="UnreachableException"><paramref name="node"/> is of a kind the lowerer rewrites.</exception>
-    protected internal virtual TResult Visit(BoundNode node)
+    protected internal TResult Visit(BoundNode node)
         => node is ILoweredNode lowered
             ? lowered.Accept(this)
             : throw new UnreachableException($"'{node.GetType().Name}' is not expected after lowering.");

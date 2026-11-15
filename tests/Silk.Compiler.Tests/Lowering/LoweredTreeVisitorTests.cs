@@ -20,7 +20,8 @@ public sealed class LoweredTreeVisitorTests
         var lowered = typeof(BoundNode).Assembly.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(BoundNode)) && !type.IsAbstract && type.IsAssignableTo(typeof(ILoweredNode)));
 
-        Assert.Equal(lowered.Select(type => type.Name).Order(), LoweredTree.BasicNodeTypes.Select(type => type.Name).Order());
+        Assert.True(LoweredTree.BasicNodeTypes.SetEquals(lowered),
+            $"Lowered node types: {string.Join(", ", lowered.Select(type => type.Name).Order())}");
     }
 
     [Theory]

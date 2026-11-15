@@ -1,4 +1,4 @@
-namespace Silk.Compiler.Lowering;
+namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// A bound node of a basic kind, which the lowerer leaves in place and the emitter

@@ -1,4 +1,3 @@
-using Silk.Compiler.Lowering;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
