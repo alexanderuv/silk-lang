@@ -117,11 +117,15 @@ public sealed class SyntaxNodeChildrenTests
         => PublicProperties(type).Where(property => IsChildValued(property.PropertyType));
 
     /// <summary>
-    /// Whether a property of type <paramref name="type"/> holds child nodes: a node, or a
-    /// sequence of nodes.
+    /// Whether a property of type <paramref name="type"/> holds child nodes in a shape
+    /// <see cref="SyntaxNode.Children"/> reads: a node, or an <see cref="ImmutableArray{T}"/>
+    /// or <see cref="SeparatedList{T}"/> of nodes.
     /// </summary>
     private static bool IsChildValued(Type type)
-        => typeof(SyntaxNode).IsAssignableFrom(type) || typeof(IEnumerable<SyntaxNode>).IsAssignableFrom(type);
+        => typeof(SyntaxNode).IsAssignableFrom(type)
+            || type is { IsGenericType: true }
+                && (type.GetGenericTypeDefinition() == typeof(ImmutableArray<>) || type.GetGenericTypeDefinition() == typeof(SeparatedList<>))
+                && typeof(SyntaxNode).IsAssignableFrom(type.GetGenericArguments()[0]);
 
     private static bool MentionsNode(Type type)
         => typeof(SyntaxNode).IsAssignableFrom(type) || type.GetGenericArguments().Any(MentionsNode);
