@@ -57,7 +57,7 @@ public sealed class BinderWhenTests
         var conditions = Assert.Single(when.Entries).Conditions;
         Assert.Equal(2, conditions.Count);
         Assert.All(conditions, c => Assert.Equal(BoundBinaryOperatorKind.Equal, Assert.IsType<BoundBinaryExpression>(c).Operator.Kind));
-        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(conditions[1]).Right).Value);
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(conditions[1]).Right).Value.BoxedValue);
     }
 
     [Fact]

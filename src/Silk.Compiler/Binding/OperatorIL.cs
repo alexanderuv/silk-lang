@@ -35,7 +35,7 @@ internal sealed record OperatorIL
     /// Gets the constant pushed after the operands and before <see cref="OpCode"/>, such
     /// as the <c>1</c> of the variable's type that <c>++</c> adds, or <see langword="null"/>.
     /// </summary>
-    public object? Constant { get; init; }
+    public ConstantValue? Constant { get; init; }
 
     /// <summary>
     /// Gets the static method that computes the result in place of an instruction

@@ -16,7 +16,7 @@ public sealed class BoundFunctionTests
             func Main() { }
             """).Functions[0];
 
-        Assert.Equal([null, 1L, null], function.DefaultConstants);
+        Assert.Equal([null, 1L, null], function.DefaultConstants.Select(static constant => constant?.BoxedValue));
     }
 
     [Theory]
@@ -45,7 +45,7 @@ public sealed class BoundFunctionTests
             """).Functions[0];
 
         var exception = Assert.Throws<ArgumentException>(() => new BoundFunction(
-            function.Symbol, function.Parameters, function.Body, function.Defaults, [0, 1]));
+            function.Symbol, function.Parameters, function.Body, function.Defaults, [ConstantValue.Create(0), ConstantValue.Create(1)]));
         Assert.StartsWith("Parameter 0 has a default constant but no default.", exception.Message);
         Assert.Equal("defaultConstants", exception.ParamName);
     }

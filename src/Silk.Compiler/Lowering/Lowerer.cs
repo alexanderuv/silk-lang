@@ -140,7 +140,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundExpression next = node.IsInclusive
             ? Binary(syntax, BinaryOperatorKind.And,
                 Compare(syntax, BinaryOperatorKind.NotEquals, variable, end),
-                new BoundBlockExpression(syntax, [step], new BoundLiteralExpression(syntax, true, TypeSymbol.Bool)))
+                new BoundBlockExpression(syntax, [step], new BoundLiteralExpression(syntax, ConstantValue.Create(true))))
             : new BoundBlockExpression(syntax, [step], Compare(syntax, BinaryOperatorKind.LessThan, variable, end));
         var loop = new BoundDoWhileStatement(syntax, node.Target, body, next);
 
@@ -251,7 +251,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 case BoundConcatenationExpression nested:
                     operands.AddRange(nested.Operands);
                     break;
-                case BoundLiteralExpression { Value: "" }:
+                case BoundLiteralExpression { Value.Type: SpecialType.String } literal when literal.Value.StringValue.Length == 0:
                     break;
                 default:
                     operands.Add(value);
@@ -262,11 +262,11 @@ internal sealed class Lowerer : BoundTreeRewriter
         switch (operands.Count)
         {
             case 0:
-                return new BoundLiteralExpression(syntax, "", TypeSymbol.String);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(""));
             case 1:
                 return operands[0] switch
                 {
-                    BoundLiteralExpression { Value: string text } => new BoundLiteralExpression(syntax, text, TypeSymbol.String),
+                    BoundLiteralExpression { Value.Type: SpecialType.String } literal => new BoundLiteralExpression(syntax, literal.Value),
                     { Type: var type } part when type != TypeSymbol.String => ToText(part, syntax),
                     var part => new BoundBlockExpression(syntax, [], part),
                 };
@@ -311,8 +311,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         {
             ToStringConversion.Identity => value,
             ToStringConversion.BoolKeyword => new BoundIfExpression(syntax, value,
-                new BoundLiteralExpression(syntax, "true", TypeSymbol.String),
-                new BoundLiteralExpression(syntax, "false", TypeSymbol.String),
+                new BoundLiteralExpression(syntax, ConstantValue.Create("true")),
+                new BoundLiteralExpression(syntax, ConstantValue.Create("false")),
                 TypeSymbol.String),
             ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
             _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),

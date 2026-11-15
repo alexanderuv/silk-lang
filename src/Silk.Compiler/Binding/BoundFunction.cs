@@ -28,7 +28,7 @@ internal sealed class BoundFunction
         IReadOnlyList<ParameterSymbol> parameters,
         BoundBlockStatement body,
         IReadOnlyList<BoundExpression?> defaults,
-        IReadOnlyList<object?> defaultConstants)
+        IReadOnlyList<ConstantValue?> defaultConstants)
     {
         if (defaults.Count != parameters.Count)
             throw new ArgumentException("A function has one default entry per parameter.", nameof(defaults));
@@ -74,5 +74,5 @@ internal sealed class BoundFunction
     /// <see langword="null"/> when it has no default or the default is not a constant.
     /// Only these defaults are visible to C#.
     /// </summary>
-    public IReadOnlyList<object?> DefaultConstants { get; }
+    public IReadOnlyList<ConstantValue?> DefaultConstants { get; }
 }

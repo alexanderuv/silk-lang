@@ -36,7 +36,7 @@ public sealed class BinderLiteralTests
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
         var arg = Assert.IsType<BoundLiteralExpression>(call.Arguments[0]);
 
-        Assert.Equal("Hello", arg.Value);
+        Assert.Equal("Hello", arg.Value.BoxedValue);
         Assert.Same(TypeSymbol.String, arg.Type);
     }
 
@@ -61,7 +61,7 @@ public sealed class BinderLiteralTests
         // Print expects string but we're passing int - this should still bind
         // (type checking comes later)
         var arg = Assert.IsType<BoundLiteralExpression>(call.Arguments[0]);
-        Assert.Equal(42, arg.Value);
+        Assert.Equal(42, arg.Value.BoxedValue);
         Assert.Same(TypeSymbol.Int, arg.Type);
     }
 }

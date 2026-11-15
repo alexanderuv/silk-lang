@@ -17,7 +17,7 @@ public sealed class BinderAssignmentTests
 
         var assignment = Assert.IsType<BoundAssignmentStatement>(statements[1]);
         Assert.Equal("x", assignment.Variable.Name);
-        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(assignment.Value).Value);
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(assignment.Value).Value.BoxedValue);
     }
 
     [Theory]

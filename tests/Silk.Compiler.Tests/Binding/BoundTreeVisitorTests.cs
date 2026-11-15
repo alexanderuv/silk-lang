@@ -249,7 +249,7 @@ public sealed class BoundTreeVisitorTests
     private sealed class LiteralCopier : BoundTreeRewriter
     {
         protected internal override BoundNode VisitLiteralExpression(BoundLiteralExpression node)
-            => new BoundLiteralExpression(node.Syntax, node.Value, node.Type, node.AdaptsToTargetType);
+            => new BoundLiteralExpression(node.Syntax, node.Value, node.AdaptsToTargetType);
     }
 
     /// <summary>
@@ -262,7 +262,7 @@ public sealed class BoundTreeVisitorTests
         public LiteralReplacer(BoundLiteralExpression target)
         {
             _target = target;
-            Replacement = new BoundLiteralExpression(target.Syntax, 30, TypeSymbol.Int);
+            Replacement = new BoundLiteralExpression(target.Syntax, ConstantValue.Create(30));
         }
 
         public BoundLiteralExpression Replacement { get; }

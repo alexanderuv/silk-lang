@@ -1,6 +1,5 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
-using System.Globalization;
 
 namespace Silk.Compiler.Binding;
 
@@ -32,8 +31,8 @@ internal sealed class BoundConversionExpression(BoundExpression operand, TypeSym
     /// Every implicit conversion to a numeric type widens, so converting the operand's
     /// constant gives exactly the value the conversion computes at run time.
     /// </remarks>
-    public override object? ConstantValue
-        => Type is { IsNumeric: true, ClrType: { } clrType } && Operand.ConstantValue is { } constant
-            ? Convert.ChangeType(constant, clrType, CultureInfo.InvariantCulture)
+    public override ConstantValue? ConstantValue
+        => Type is PrimitiveTypeSymbol { IsNumeric: true } numeric && Operand.ConstantValue is { } constant
+            ? constant.ConvertTo(numeric.SpecialType)
             : null;
 }

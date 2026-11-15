@@ -27,7 +27,7 @@ public sealed class BinderConstantValueTests
     [MemberData(nameof(Constants))]
     public void Literal_OrLiteralConvertedToANumericType_HasAConstantValue(string body, object expected)
     {
-        var value = BindLastInitializer(body).ConstantValue;
+        var value = BindLastInitializer(body).ConstantValue?.BoxedValue;
 
         Assert.Equal(expected, value);
         Assert.Equal(expected.GetType(), value?.GetType());

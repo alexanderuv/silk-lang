@@ -30,7 +30,7 @@ public sealed class LoweredNodeTests
     public void Concatenation_OfAValueThatIsNotAString_Throws()
     {
         var exception = Assert.Throws<ArgumentException>(
-            () => new BoundConcatenationExpression(Syntax, [Literal("a"), new BoundLiteralExpression(Syntax, 1, TypeSymbol.Int)]));
+            () => new BoundConcatenationExpression(Syntax, [Literal("a"), new BoundLiteralExpression(Syntax, ConstantValue.Create(1))]));
         Assert.StartsWith("A concatenation operand is of type 'Int', not 'String'.", exception.Message);
         Assert.Equal("operands", exception.ParamName);
     }
@@ -41,7 +41,7 @@ public sealed class LoweredNodeTests
 
     [Fact]
     public void ConvertToString_OfABool_Throws()
-        => AssertConvertToStringThrows(new BoundLiteralExpression(Syntax, true, TypeSymbol.Bool), "Bool");
+        => AssertConvertToStringThrows(new BoundLiteralExpression(Syntax, ConstantValue.Create(true)), "Bool");
 
     private static void AssertConvertToStringThrows(BoundExpression operand, string typeName)
     {
@@ -55,7 +55,7 @@ public sealed class LoweredNodeTests
     /// </summary>
     private static SyntaxNode Syntax { get; } = SyntaxOfALiteral();
 
-    private static BoundLiteralExpression Literal(string value) => new(Syntax, value, TypeSymbol.String);
+    private static BoundLiteralExpression Literal(string value) => new(Syntax, ConstantValue.Create(value));
 
     private static SyntaxNode SyntaxOfALiteral()
     {

@@ -59,7 +59,7 @@ public sealed class BinderDefaultArgumentTests
         Assert.True(greet.Symbol.HasDefaults);
         Assert.Null(greet.Defaults[0]);
         var value = Assert.IsType<BoundLiteralExpression>(greet.Defaults[1]);
-        Assert.Equal("Hello", value.Value);
+        Assert.Equal("Hello", value.Value.BoxedValue);
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public sealed class BinderDefaultArgumentTests
             """);
 
         var call = CallInMain(program);
-        Assert.Equal([5, 1], call.Arguments.Select(argument => Assert.IsType<BoundLiteralExpression>(argument).Value));
+        Assert.Equal([5, 1], call.Arguments.Select(argument => Assert.IsType<BoundLiteralExpression>(argument).Value.BoxedValue));
         Assert.Equal([2, 0], call.ParameterForArgument);
         Assert.False(call.IsInParameterOrder);
         Assert.True(call.UsesDefaults);
@@ -343,7 +343,7 @@ public sealed class BinderDefaultArgumentTests
             """);
 
         var call = GreetCallInMain(program);
-        Assert.Equal("Alice", Assert.IsType<BoundLiteralExpression>(Assert.Single(call.Arguments)).Value);
+        Assert.Equal("Alice", Assert.IsType<BoundLiteralExpression>(Assert.Single(call.Arguments)).Value.BoxedValue);
         Assert.True(call.UsesDefaults);
     }
 
