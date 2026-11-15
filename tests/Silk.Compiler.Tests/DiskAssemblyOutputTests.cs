@@ -19,6 +19,20 @@ public sealed class DiskAssemblyOutputTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     [Fact]
+    public void Constructor_NullPath_Throws()
+    {
+        Assert.Throws<ArgumentNullException>("assemblyPath", () => new DiskAssemblyOutput(null!));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Constructor_EmptyPath_Throws(string assemblyPath)
+    {
+        Assert.Throws<ArgumentException>("assemblyPath", () => new DiskAssemblyOutput(assemblyPath));
+    }
+
+    [Fact]
     public void RuntimeConfigPath_IsBesideTheAssembly()
     {
         Assert.Equal(Path.Combine(_directory, "program.runtimeconfig.json"), _output.RuntimeConfigPath);

@@ -6,17 +6,17 @@ namespace Silk.Integration.Tests;
 /// </summary>
 internal sealed class TemporaryDirectory : IDisposable
 {
-    public TemporaryDirectory() => Directory.CreateDirectory(Path);
+    public TemporaryDirectory() => Directory.CreateDirectory(FullPath);
 
     /// <summary>
     /// The full path of the directory.
     /// </summary>
-    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"silk_{Guid.NewGuid():N}");
+    public string FullPath { get; } = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}");
 
     /// <summary>
     /// The full path of <paramref name="name"/> inside the directory.
     /// </summary>
-    public string Combine(string name) => System.IO.Path.Combine(Path, name);
+    public string Combine(string name) => Path.Combine(FullPath, name);
 
-    public void Dispose() => Directory.Delete(Path, recursive: true);
+    public void Dispose() => Directory.Delete(FullPath, recursive: true);
 }

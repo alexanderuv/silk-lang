@@ -163,6 +163,7 @@ internal static class ProgramRunner
             return new Emitter(program, moduleName, options.TargetFramework).Emit();
         }).Compile(output);
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        Assert.True(output.IsWritten, "Compilation succeeded without writing an assembly");
         return output.Image;
     }
 

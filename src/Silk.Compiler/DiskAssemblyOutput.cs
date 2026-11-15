@@ -3,16 +3,27 @@ using System.Collections.Immutable;
 namespace Silk.Compiler;
 
 /// <summary>
-/// An <see cref="IAssemblyOutput"/> that writes the assembly to <paramref name="assemblyPath"/> and,
+/// An <see cref="IAssemblyOutput"/> that writes the assembly to <see cref="AssemblyPath"/> and,
 /// beside it, the <c>.runtimeconfig.json</c> that lets <c>dotnet</c> run it.
 /// </summary>
-/// <param name="assemblyPath">The path of the assembly; its directory must exist.</param>
-public sealed class DiskAssemblyOutput(string assemblyPath) : IAssemblyOutput
+public sealed class DiskAssemblyOutput : IAssemblyOutput
 {
+    /// <summary>
+    /// Creates an output that writes the assembly to <paramref name="assemblyPath"/>.
+    /// </summary>
+    /// <param name="assemblyPath">The path of the assembly; its directory must exist.</param>
+    /// <exception cref="ArgumentException"><paramref name="assemblyPath"/> is empty or white space.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="assemblyPath"/> is <see langword="null"/>.</exception>
+    public DiskAssemblyOutput(string assemblyPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
+        AssemblyPath = assemblyPath;
+    }
+
     /// <summary>
     /// The path of the assembly.
     /// </summary>
-    public string AssemblyPath { get; } = assemblyPath;
+    public string AssemblyPath { get; }
 
     /// <summary>
     /// The path of the runtime configuration: the assembly path with the extension
