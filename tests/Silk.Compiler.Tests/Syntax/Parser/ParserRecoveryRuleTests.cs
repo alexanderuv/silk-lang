@@ -332,6 +332,18 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void ALexerDiagnosticOnAZeroWidthToken_LeavesTheNextTokensDiagnostic()
+    {
+        const string source = "func F() {\n    let a = \"\n    )\n}";
+
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Equal(2, diagnostics.Count);
+        Assert.Equal("Unterminated string literal", diagnostics[0].Message);
+        AssertDiagnostic(source, diagnostics[1], "SILK1002", "Unexpected ')'", (3, 5), ")");
+    }
+
+    [Fact]
     public void AStatementAfterAStraySemicolon_IsParsed()
     {
         const string source = "func F() { ; b }";
@@ -631,7 +643,7 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    let s = \"a ${x + 1} $y b\"\n    G() { x }\n}")]
     [InlineData("class C {\n    subscript<T>(i: Int): Int { get = i }\n}")]
     [InlineData("class C(let a: Int) : B(a) {\n    var x: Int { get = 1 set { } }\n    init(a: Int) { }\n    subscript(i: Int): Int { get = i }\n}")]
-    public void WellFormedProgram_GivesEveryTokenOneOwner(string source)
+    public void WellFormedProgram_ObeysTheRecoveryRules(string source)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 

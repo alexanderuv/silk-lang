@@ -64,7 +64,7 @@ public sealed class ParserSampleTests
 
     [Theory]
     [MemberData(nameof(ValidSamples))]
-    public void ValidSample_GivesEveryTokenOneOwner(string relativePath)
+    public void ValidSample_ObeysTheRecoveryRules(string relativePath)
     {
         RecoveryRules.ParseObeyingRules(File.ReadAllText(Path.Combine(SamplesDirectory, relativePath)));
     }

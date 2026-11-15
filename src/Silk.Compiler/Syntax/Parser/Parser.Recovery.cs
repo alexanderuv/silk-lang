@@ -243,6 +243,6 @@ internal sealed partial class Parser
         var skipped = SkipToRecoverySet(p => p._position > start && isInRecoverySet(p));
         Debug.Assert(skipped.Length > 0, "A skipped run takes at least the token it starts at.");
         var span = TextSpan.FromBounds(skipped[0].Span.Start, skipped[^1].Span.End);
-        return (skipped, span, ReportAtToken(start, descriptor, span, args));
+        return (skipped, span, ReportAt(descriptor, span, args));
     }
 }

@@ -63,7 +63,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
     /// <summary>
     /// The index of the token a diagnostic at <paramref name="offset"/> belongs to: the token
-    /// the offset falls in, or else the next one.
+    /// the offset falls in, a zero-width token at the offset, or else the next one.
     /// </summary>
     private int TokenIndexAt(int offset)
     {
@@ -71,7 +71,8 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         while (low < high)
         {
             var middle = (low + high) / 2;
-            if (_tokens[middle].Span.End > offset)
+            var span = _tokens[middle].Span;
+            if (span.End > offset || span.Length == 0 && span.Start == offset)
                 high = middle;
             else
                 low = middle + 1;
@@ -84,23 +85,23 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// Reports a parser diagnostic at the current token and returns its formatted message.
     /// </summary>
     private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => ReportAtToken(_position, descriptor, Current.Span, args);
+        => ReportAt(descriptor, Current.Span, args);
 
     /// <summary>
     /// Reports a piece of syntax the source lacks before the current token, at the zero-width
     /// span at the end of the previous token, and returns the diagnostic's message.
     /// </summary>
     private string ReportMissing(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => ReportAtToken(_position, descriptor, new TextSpan(PreviousTokenEnd, 0), args);
+        => ReportAt(descriptor, new TextSpan(PreviousTokenEnd, 0), args);
 
     /// <summary>
-    /// Reports a diagnostic at <paramref name="span"/> that belongs to the token at
-    /// <paramref name="tokenIndex"/>, and returns its message. A token that already has a
-    /// diagnostic gets no second one, so the message is then only formatted, for the error
-    /// node to keep.
+    /// Reports a diagnostic at <paramref name="span"/>, which belongs to the token its start
+    /// is in (see <see cref="TokenIndexAt"/>), and returns its message. A token that already
+    /// has a diagnostic gets no second one, so the message is then only formatted, for the
+    /// error node to keep.
     /// </summary>
-    private string ReportAtToken(int tokenIndex, DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
-        => _tokensWithDiagnostic.Add(tokenIndex)
+    private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
+        => _tokensWithDiagnostic.Add(TokenIndexAt(span.Start))
             ? _diagnostics.Report(descriptor, span, args).Message
             : new Diagnostic(descriptor, span, [], args).Message;
 

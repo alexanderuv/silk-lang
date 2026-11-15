@@ -103,7 +103,7 @@ internal static class RecoveryRules
             var opener = open[at];
             open.RemoveRange(at, open.Count - at);
             var openerOwner = OwnerOf(opener);
-            Assert.True(ReferenceEquals(openerOwner, closerOwner) || IsError(openerOwner) && IsError(closerOwner),
+            Assert.True(ReferenceEquals(openerOwner, closerOwner),
                 $"{closerOwner.GetType().Name} holds the {token.Kind} at {token.Span.Start}, which closes the opener at {opener.Span.Start} held by {openerOwner.GetType().Name}, in:\n{source}");
         }
     }
@@ -276,10 +276,12 @@ internal static class RecoveryRules
 
     /// <summary>
     /// The token a diagnostic at <paramref name="offset"/> belongs to: the one the offset
-    /// falls in, or else the next one.
+    /// falls in, a zero-width one at the offset, or else the next one.
     /// </summary>
     private static int TokenIndexAt(List<Token> tokens, int offset) =>
-        tokens.FindIndex(t => t.Span.End > offset) is var index and >= 0 ? index : tokens.Count - 1;
+        tokens.FindIndex(t => t.Span.End > offset || t.Span.Length == 0 && t.Span.Start == offset) is var index and >= 0
+            ? index
+            : tokens.Count - 1;
 
     private static List<Token> SourceTokens(string source) =>
         [.. new Silk.Compiler.Lexer.Lexer(SourceText.From(source)).Tokenize()];

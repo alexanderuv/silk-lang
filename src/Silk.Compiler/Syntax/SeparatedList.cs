@@ -11,7 +11,7 @@ namespace Silk.Compiler.Syntax;
 /// <typeparam name="T">The type of elements in the list.</typeparam>
 /// <param name="items">The items in the list.</param>
 /// <param name="separators">The separator tokens between the items.</param>
-/// <param name="skipped">The tokens recovery skipped after the items, before the list's closer.</param>
+/// <param name="skipped">The error node holding the tokens recovery skipped after the items, before the list's closer, or <see langword="null"/>.</param>
 internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArray<Token> separators, ErrorNode? skipped = null)
     : IEnumerable<T> where T : SyntaxNode
 {
@@ -40,11 +40,11 @@ internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArra
     public ErrorNode? Skipped { get; } = skipped;
 
     /// <summary>
-    /// Returns this list with <paramref name="skippedTokens"/> as the tokens skipped before its
+    /// Returns this list with <paramref name="skipped"/> as the tokens skipped before its
     /// closer, for a list a shared helper such as <c>ParseSeparatedList</c> built; a list built
     /// in place takes them through the constructor.
     /// </summary>
-    public SeparatedList<T> WithSkipped(ErrorNode? skippedTokens) => new(Items, Separators, skippedTokens);
+    public SeparatedList<T> WithSkipped(ErrorNode? skipped) => new(Items, Separators, skipped);
 
     /// <summary>
     /// Gets the items, then <see cref="Skipped"/> when there is one, for an owner's children.

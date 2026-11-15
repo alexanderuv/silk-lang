@@ -210,23 +210,15 @@ internal sealed partial class Parser
                     break;
 
                 default:
-                    // Tokens left over from an interpolation are skipped into one error part.
-                    var (skipped, span, message) = SkipRun(IsAtStringPartStart, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-                    parts.Add(new InterpolatedStringInterpolation(null, new ErrorExpression(span, message, skipped), null, null));
-                    break;
+                    // The lexer emits only string parts here; an interpolation's leftovers
+                    // are skipped to its '}', and one left open runs to the end of the file.
+                    throw new UnreachableException($"{Current.Kind} in a string.");
             }
         }
 
         var stringEnd = ExpectCloser(stringStart);
         return new InterpolatedStringExpression(stringStart, parts.ToImmutable(), stringEnd);
     }
-
-    /// <summary>
-    /// Whether the current token starts a part of an interpolated string. Tokens skipped in
-    /// a string stop here.
-    /// </summary>
-    private static bool IsAtStringPartStart(Parser parser) =>
-        parser.Current.Kind is TokenKind.StringContent or TokenKind.InterpolatedIdentifier or TokenKind.InterpolationStart;
 
     private BinaryExpression ParseBinaryExpression(Expression left, BinaryOperatorKind kind, InfixOperator op, in ExpressionContext ctx)
     {

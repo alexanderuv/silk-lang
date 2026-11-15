@@ -37,7 +37,7 @@ An opener and the closer the source gives it, found once over the source: a clos
 _Avoid_: matched bracket, balanced pair
 
 **Recovery set**:
-The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, the end of a statement in a block, a part in a string). A delimited list or expression that ends early is skipped to its closer when it is a **paired delimiter**; otherwise nothing is skipped, its closer is missing, and the enclosing construct's recovery set applies. Tokens outside it are skipped as one **skipped run**.
+The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, the end of a statement in a block). A delimited list or expression that ends early is skipped to its closer when it is a **paired delimiter**; otherwise nothing is skipped, its closer is missing, and the enclosing construct's recovery set applies. Tokens outside it are skipped as one **skipped run**.
 _Avoid_: sync set, follow set
 
 **Skipped run**:
