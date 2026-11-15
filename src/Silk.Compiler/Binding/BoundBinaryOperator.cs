@@ -35,7 +35,8 @@ internal enum BoundBinaryOperatorKind
     /// <summary>
     /// <c>String + value</c>: the right operand, of any type, is converted with its
     /// value-to-string conversion and appended. The lowerer rewrites it into a
-    /// <see cref="BoundConcatenationExpression"/>.
+    /// <see cref="BoundConcatenationExpression"/>, or, when at most one part remains,
+    /// into that part's text or the empty string.
     /// </summary>
     StringConcatenation,
 

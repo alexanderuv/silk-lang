@@ -61,9 +61,8 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Walker_ReachesEveryNodeType()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
         var walker = new RecordingWalker();
-        foreach (var function in program.Functions.Concat(Lowerer.Lower(program).Functions))
+        foreach (var function in BoundAndLoweredFunctions())
             walker.Visit(function.Body);
 
         var expected = ConcreteNodeTypes().Where(t => t != typeof(BoundErrorExpression));
