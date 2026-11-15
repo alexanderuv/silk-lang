@@ -1,0 +1,13 @@
+let total = )
+
+func F(): Int {
+    return 1 +
+}
+
+func Main() {
+    var x: Int
+    x = )
+    Print(x)
+    let y = )
+    Print(y + total)
+}

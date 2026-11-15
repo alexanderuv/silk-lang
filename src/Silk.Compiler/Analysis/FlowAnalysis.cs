@@ -44,6 +44,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
 
+    // The locals declared in the code walked so far, the only variables tracked.
+    private readonly HashSet<VariableSymbol> _locals = [];
+
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
@@ -158,6 +161,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         VisitOptional(node.Initializer);
         _state.Declare(node.Variable, assigned: node.Initializer is not null);
+        _locals.Add(node.Variable);
     }
 
     /// <inheritdoc/>
@@ -391,7 +395,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     private void Read(VariableSymbol variable, TextSpan span)
     {
-        if (!_state.IsReachable || _state.Assigned.Contains(variable))
+        // Only the locals the code walked declares are tracked; a variable declared
+        // elsewhere, such as an abandoned top-level declaration, is not.
+        if (!_state.IsReachable || !_locals.Contains(variable) || _state.Assigned.Contains(variable))
             return;
 
         Report(DiagnosticDescriptors.Binder.UnassignedVariable, span, variable.Name);

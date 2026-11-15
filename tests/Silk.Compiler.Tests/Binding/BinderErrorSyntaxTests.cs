@@ -85,6 +85,19 @@ public sealed class BinderErrorSyntaxTests
             """);
     }
 
+    [Theory]
+    [InlineData("let x = )")]
+    [InlineData("var x = )")]
+    public void UseOfAbandonedTopLevelVariable_AddsNoDiagnostic(string declaration)
+    {
+        AssertOnlySyntaxErrors($$"""
+            {{declaration}}
+            func Main() {
+                Print(x)
+            }
+            """);
+    }
+
     [Fact]
     public void AbandonedLet_IsDeclaredAsALet()
     {

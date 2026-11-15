@@ -496,10 +496,13 @@ internal sealed partial class Binder
 
     private BoundStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
     {
-        if (syntax.Expression is ErrorExpression error
-            && DeclareAbandoned(context.Scope, error.Declaration) is { } variable)
+        // The parser reported the statement it abandoned; the binder declares the name it reached.
+        if (syntax.Expression is ErrorExpression error)
         {
-            return new BoundVariableDeclaration(syntax, variable, new BoundErrorExpression(error, isAbandonedStatement: true));
+            var abandoned = new BoundErrorExpression(error, isAbandonedStatement: true);
+            return DeclareAbandoned(context.Scope, error.Declaration) is { } variable
+                ? new BoundVariableDeclaration(syntax, variable, abandoned)
+                : new BoundExpressionStatement(syntax, abandoned);
         }
 
         return new BoundExpressionStatement(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
@@ -564,8 +567,8 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
-        // The parser reported the error when it abandoned the statement.
-        ErrorExpression => new BoundErrorExpression(syntax, isAbandonedStatement: true),
+        // The parser already reported the error.
+        ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
 

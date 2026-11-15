@@ -56,6 +56,17 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
+        // Nothing cascades from abandoned statements: the names they reached are declared,
+        // typed Error, and each ends its path with an unknown outcome.
+        {
+            "errors/abandoned-statements.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:13: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 5:1: Unexpected '}}'",
+                $"{Parser.UnexpectedToken.Id} 9:9: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 11:13: Unexpected ')'",
+            ]
+        },
         // A backslash does not continue a string onto the next line, so both errors stay on that line.
         {
             "errors/backslash-at-line-end.silk",
