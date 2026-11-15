@@ -58,15 +58,8 @@ internal sealed partial class Parser
         if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.At)
             return ParseLabeledStatement();
 
-        switch (Current.Kind)
-        {
-            case TokenKind.ForKeyword:
-                return ParseForStatement(null, null);
-            case TokenKind.WhileKeyword:
-                return ParseWhileStatement(null, null);
-            case TokenKind.DoKeyword:
-                return ParseDoWhileStatement(null, null);
-        }
+        if (IsLoopKeyword(Current.Kind))
+            return ParseLoopStatement(null, null);
 
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return IsAssignmentOperator() ? ParseAssignmentStatement(expr) : new ExpressionStatement(expr, null);
@@ -162,14 +155,31 @@ internal sealed partial class Parser
         var label = Advance(); // identifier
         var atToken = Advance(); // @
 
-        return Current.Kind switch
-        {
-            TokenKind.ForKeyword => ParseForStatement(label, atToken),
-            TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
-            TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken),
-            _ => new ExpressionStatement(CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind), null),
-        };
+        return IsLoopKeyword(Current.Kind)
+            ? ParseLoopStatement(label, atToken)
+            : new ExpressionStatement(CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind), null);
     }
+
+    private static bool IsLoopKeyword(TokenKind kind) =>
+        kind is TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword;
+
+    /// <summary>
+    /// Whether the current token starts a loop: a loop keyword, or a label and <c>@</c>
+    /// followed by one.
+    /// </summary>
+    private bool IsAtLoopStart() => IsLoopKeyword(Current.Kind)
+        || Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At && IsLoopKeyword(Peek(2).Kind);
+
+    /// <summary>
+    /// Parses the loop at the current loop keyword, under <paramref name="label"/> if it has one.
+    /// </summary>
+    private Statement ParseLoopStatement(Token? label, Token? atToken) => Current.Kind switch
+    {
+        TokenKind.ForKeyword => ParseForStatement(label, atToken),
+        TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
+        TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken),
+        _ => throw new UnreachableException("Call only at a loop keyword."),
+    };
 
     private ForStatement ParseForStatement(Token? label, Token? atToken)
     {

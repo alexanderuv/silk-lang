@@ -316,14 +316,14 @@ internal sealed partial class Binder
         WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
         DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
         ForStatement forStatement => BindForStatement(forStatement, context),
-        DeclarationStatement declaration => BindLocalDeclaration(declaration),
+        DeclarationStatement declaration => BindDeclarationStatement(declaration),
         _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
     };
 
     /// <summary>
     /// Reports a function or type declared in a block, which is not yet supported.
     /// </summary>
-    private BoundExpressionStatement BindLocalDeclaration(DeclarationStatement syntax)
+    private BoundExpressionStatement BindDeclarationStatement(DeclarationStatement syntax)
     {
         ReportUnsupported(syntax.Span, $"Local declaration of kind '{syntax.Declaration.GetType().Name}'");
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));

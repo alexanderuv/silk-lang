@@ -384,15 +384,20 @@ public sealed class ParserStatementTests
         Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
     }
 
-    [Fact]
-    public void Parse_LabeledLoopInExpressionPosition_IsASyntaxError()
+    [Theory]
+    [InlineData("let x = outer@ while c { }", "WhileKeyword")]
+    [InlineData("let x = outer@ do { } while c", "DoKeyword")]
+    [InlineData("let x = outer@ for i in items { }", "ForKeyword")]
+    public void Parse_LabeledLoopInExpressionPosition_IsASyntaxError(string source, string token)
     {
-        // The initializer ends at the label's name, so the '@' starts a second statement.
-        ParseBlock("let x = outer@ while c { }", out var diagnostics);
+        var block = ParseBlock(source, out var diagnostics);
 
-        var first = diagnostics[0];
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.MissingSeparator, first.Descriptor);
-        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", first.Message);
+        // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal($"Unexpected token '{token}'", only.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
+        Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
     }
 
     [Fact]

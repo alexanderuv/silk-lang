@@ -155,6 +155,11 @@ internal sealed partial class Parser
     {
         var kind = Current.Kind;
 
+        // Loops are statements; one here is an error, consumed whole to recover.
+        // (Not in CanStartExpression, since no expression starts with one.)
+        if (IsAtLoopStart())
+            return ParseLoopInExpressionPosition();
+
         // A token added here must also be added to CanStartExpression.
         return kind switch
         {
@@ -178,10 +183,6 @@ internal sealed partial class Parser
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
             TokenKind.ThrowKeyword => ParseThrowExpression(),
-
-            // Loops are statements; one here is an error, consumed whole to recover.
-            // (Not added to CanStartExpression, since no expression starts with one.)
-            TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword => ParseLoopInExpressionPosition(),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
@@ -399,18 +400,15 @@ internal sealed partial class Parser
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
 
     /// <summary>
-    /// Reports a loop where an expression is expected and parses the whole loop, so the
-    /// mistake is reported once rather than as a cascade of separator errors.
+    /// Reports a loop, labeled or not, where an expression is expected, at its loop
+    /// keyword, and parses the whole loop so the mistake is reported once rather than
+    /// as a cascade of separator errors.
     /// </summary>
     private ErrorExpression ParseLoopInExpressionPosition()
     {
-        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
-        Statement loop = Current.Kind switch
-        {
-            TokenKind.ForKeyword => ParseForStatement(null, null),
-            TokenKind.WhileKeyword => ParseWhileStatement(null, null),
-            _ => ParseDoWhileStatement(null, null),
-        };
+        var keyword = IsLoopKeyword(Current.Kind) ? Current : Peek(2);
+        var message = _diagnostics.Report(DiagnosticDescriptors.Parser.UnexpectedToken, keyword.Span, keyword.Kind).Message;
+        var loop = IsLoopKeyword(Current.Kind) ? ParseLoopStatement(null, null) : ParseLabeledStatement();
         return new ErrorExpression(loop.Span, message, []);
     }
 
