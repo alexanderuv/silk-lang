@@ -3,10 +3,10 @@ using System.Diagnostics;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Visits a lowered tree, with one abstract method per basic bound node type: those
-/// that implement <see cref="ILoweredNode"/>. It has no method for a kind the lowerer
-/// rewrites, so a pass deriving from it cannot handle one, and adding such a kind
-/// changes no such pass.
+/// Visits a lowered tree, with one abstract method per bound node type the lowerer
+/// leaves in place or makes: those that implement <see cref="ILoweredNode"/>. It has
+/// no method for a kind the lowerer rewrites, so a pass deriving from it cannot
+/// handle one, and adding such a kind changes no such pass.
 /// </summary>
 /// <typeparam name="TResult">The result of visiting a node.</typeparam>
 internal abstract class LoweredTreeVisitor<TResult>
@@ -68,6 +68,12 @@ internal abstract class LoweredTreeVisitor<TResult>
 
     /// <summary>Visits an implicit numeric conversion.</summary>
     protected internal abstract TResult VisitConversionExpression(BoundConversionExpression node);
+
+    /// <summary>Visits the concatenation of strings.</summary>
+    protected internal abstract TResult VisitConcatenationExpression(BoundConcatenationExpression node);
+
+    /// <summary>Visits the conversion of a number or a <c>Char</c> to text with the invariant culture.</summary>
+    protected internal abstract TResult VisitConvertToStringExpression(BoundConvertToStringExpression node);
 
     /// <summary>Visits an <c>if</c>.</summary>
     protected internal abstract TResult VisitIfExpression(BoundIfExpression node);

@@ -9,7 +9,8 @@ namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
 /// <see cref="Lowerer"/> rewrites <c>when</c>, <c>for</c> over ranges, range tests,
-/// string templates and function ends into basic nodes.
+/// string templates and concatenations, the text of printed values, calls with named
+/// arguments out of parameter order, and function ends into the lowered node set.
 /// </summary>
 public sealed class LowererTests
 {
@@ -22,6 +23,9 @@ public sealed class LowererTests
     [InlineData("let n = 2\nPrint(\"n = $n, ${n + 1}\")")]
     [InlineData("for i in 1...3 { Print(when i { in 1...2 -> \"low $i\"; else -> \"high\" }) }")]
     [InlineData("Print(Pair(second: 2, first: 1))")]
+    [InlineData("let s = \"a\" + 1 + true")]
+    [InlineData("Print(2.5)")]
+    [InlineData("var s = \"a\"\ns += 1\ns += true")]
     public void LoweredTree_HasNoHighLevelNodes(string body)
     {
         var bound = AssertNoDiagnostics(InMain(body));
@@ -52,6 +56,21 @@ public sealed class LowererTests
 
         var nodes = LoweredTree.Nodes(lowered);
         Assert.Equal(nodes.Count, nodes.Distinct(ReferenceEqualityComparer.Instance).Count());
+    }
+
+    [Fact]
+    public void Lower_KeepsTheBoundDefaultConstants()
+    {
+        var bound = AssertNoDiagnostics("""
+            func F(f: String = "" + "q", g: String = "q", h: String = "${"r"}", n: Long = 1) { }
+            func Main() { }
+            """);
+
+        var lowered = Lowerer.Lower(bound).Functions[0];
+
+        Assert.Equal("q", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[0]).Value);
+        Assert.Equal("r", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[2]).Value);
+        Assert.Equal([null, "q", null, 1L], lowered.DefaultConstants);
     }
 
     [Fact]
@@ -154,7 +173,7 @@ public sealed class LowererTests
     [InlineData("..<", BoundBinaryOperatorKind.LessThan)]
     public void ForRange_StoresTheBoundsAndRunsADoWhileIfTheRangeIsNotEmpty(string range, Enum entryTest)
     {
-        var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ Print(i) }}"));
+        var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ Print(\"x\") }}"));
         var loop = Assert.IsType<BoundForRangeStatement>(MainOf(bound).Body.Statements[0]);
 
         var block = Assert.IsType<BoundBlockStatement>(MainOf(Lowerer.Lower(bound)).Body.Statements[0]);
@@ -234,36 +253,269 @@ public sealed class LowererTests
         Assert.Equal([stored[0], stored[2]], [VariableOf(upper.Left), VariableOf(upper.Right)]);
     }
 
-    // ---- string templates ----
+    // ---- string templates, concatenation and Print ----
 
     [Fact]
-    public void Template_LowersToConcatenationLeftToRight()
+    public void Template_LowersToOneFlatConcatenation()
     {
-        // ("n = " + n) + "!"
-        var concatenation = Assert.IsType<BoundBinaryExpression>(LowerLastInitializer("let n = 2\nlet s = \"n = $n!\""));
-        Assert.Equal(BoundBinaryOperatorKind.StringConcatenation, concatenation.Operator.Kind);
-        Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(concatenation.Right).Value);
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet s = \"n = $n!\""));
 
-        var first = Assert.IsType<BoundBinaryExpression>(concatenation.Left);
-        Assert.Equal(BoundBinaryOperatorKind.StringConcatenation, first.Operator.Kind);
-        Assert.Equal("n = ", Assert.IsType<BoundLiteralExpression>(first.Left).Value);
-        Assert.IsType<BoundVariableExpression>(first.Right);
+        Assert.Equal(3, concatenation.Operands.Length);
+        Assert.Equal("n = ", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[0]).Value);
+        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
+        Assert.Equal("n", VariableOf(converted.Operand).Name);
+        Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[2]).Value);
     }
 
     [Fact]
-    public void Template_StartingWithANonString_AppendsItToTheEmptyString()
+    public void ChainOfStringPlus_LowersToOneFlatConcatenation()
     {
-        var concatenation = Assert.IsType<BoundBinaryExpression>(LowerLastInitializer("let n = 2\nlet s = \"$n\""));
-        Assert.Equal(BoundBinaryOperatorKind.StringConcatenation, concatenation.Operator.Kind);
-        Assert.Equal("", Assert.IsType<BoundLiteralExpression>(concatenation.Left).Value);
-        Assert.IsType<BoundVariableExpression>(concatenation.Right);
+        // (("a" + 1) + "b") + t
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"a\" + 1 + \"b\" + t"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue),
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("t", VariableOf(operand).Name));
     }
 
     [Fact]
-    public void Template_OfOneString_IsThatString()
+    public void ConcatenationNestedInAnOperand_IsSplicedInPlace()
     {
-        var variable = Assert.IsType<BoundVariableExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"$t\""));
-        Assert.Equal("t", variable.Variable.Name);
+        // "a" + ("b$n" + "c"): the template and the parenthesized chain join the outer one.
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet s = \"a\" + (\"b$n\" + \"c\")"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.IsType<BoundConvertToStringExpression>(operand),
+            operand => Assert.Equal("c", Assert.IsType<BoundLiteralExpression>(operand).Value));
+    }
+
+    [Theory]
+    [InlineData("let v = 2", "Int")]
+    [InlineData("let v = 2.5", "Double")]
+    [InlineData("let v = 'c'", "Char")]
+    [InlineData("let v: Long = 2", "Long")]
+    public void NonStringOperand_IsConvertedWithTheInvariantCulture(string declaration, string typeName)
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer($"{declaration}\nlet s = \"v=$v\""));
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
+        Assert.Equal(typeName, converted.Operand.Type.Name);
+        Assert.Equal(TypeSymbol.String, converted.Type);
+    }
+
+    [Fact]
+    public void BoolOperand_IsAConditionalThatYieldsItsKeyword()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let b = true\nlet s = \"b=$b\""));
+
+        var conditional = Assert.IsType<BoundIfExpression>(concatenation.Operands[1]);
+        Assert.Equal("b", VariableOf(conditional.Condition).Name);
+        Assert.Equal("true", Assert.IsType<BoundLiteralExpression>(conditional.Then).Value);
+        Assert.Equal("false", Assert.IsType<BoundLiteralExpression>(conditional.Else).Value);
+        Assert.Equal(TypeSymbol.String, conditional.Type);
+    }
+
+    [Fact]
+    public void EachConversion_TakesTheSyntaxOfTheValueItConverts()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet b = true\nlet s = \"a\" + n + b"));
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
+        Assert.Same(converted.Operand.Syntax, converted.Syntax);
+        var conditional = Assert.IsType<BoundIfExpression>(concatenation.Operands[2]);
+        Assert.Same(conditional.Condition.Syntax, conditional.Syntax);
+        Assert.Same(conditional.Condition.Syntax, conditional.Then.Syntax);
+        Assert.Same(conditional.Condition.Syntax, conditional.Else!.Syntax);
+        Assert.NotSame(concatenation.Syntax, converted.Syntax);
+    }
+
+    [Fact]
+    public void PrintArgumentConversion_TakesTheSyntaxOfTheArgument()
+    {
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain("Print(2)")[0]).Expression);
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(Assert.Single(call.Arguments));
+        Assert.Same(converted.Operand.Syntax, converted.Syntax);
+        Assert.NotSame(call.Syntax, converted.Syntax);
+    }
+
+    [Fact]
+    public void CompoundAssignment_LowersToOneFlatConcatenation()
+    {
+        var assignment = Assert.IsType<BoundAssignmentStatement>(LowerMain("var s = \"a\"\ns += \"b\" + 1")[^2]);
+
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(assignment.Value);
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("s", VariableOf(operand).Name),
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue));
+        Assert.Same(assignment.Syntax, concatenation.Syntax);
+    }
+
+    [Fact]
+    public void EmptyStringLiterals_AreDropped()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"\" + t + \"\" + 1"));
+
+        Assert.Equal(2, concatenation.Operands.Length);
+        Assert.Equal("t", VariableOf(concatenation.Operands[0]).Name);
+        Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
+    }
+
+    [Fact]
+    public void Template_OfOneString_IsThatStringWithTheTemplatesSyntax()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"$t\"");
+
+        var block = Assert.IsType<BoundBlockExpression>(lowered);
+        Assert.Empty(block.Statements);
+        Assert.Equal("t", VariableOf(block.Value!).Name);
+        Assert.Same(bound.Syntax, block.Syntax);
+    }
+
+    [Fact]
+    public void ConcatenationInsideAnEmptyBlock_IsSplicedIn()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(
+            LowerLastInitializer("let n = 2\nlet s = \"x\" + when { else -> { \"a$n\" } }"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.IsType<BoundConvertToStringExpression>(operand));
+    }
+
+    [Fact]
+    public void ConcatenationInsideNestedEmptyBlocks_IsSplicedIn()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(
+            LowerLastInitializer("let n = 2\nlet s = \"x\" + when { else -> { when { else -> { \"a$n\" } } } }"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.IsType<BoundConvertToStringExpression>(operand));
+    }
+
+    [Fact]
+    public void EmptyStringInsideNestedEmptyBlocks_IsDropped()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { when { else -> { \"\" } } } }");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("x", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
+    }
+
+    [Fact]
+    public void EmptyStringInsideAnEmptyBlock_IsDropped()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { \"\" } }");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("x", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
+    }
+
+    [Fact]
+    public void NestedLoneString_IsAnOperandOfItsOwn()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"a\" + (\"\" + t)"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("t", VariableOf(operand).Name));
+    }
+
+    [Fact]
+    public void NestedLoneString_IsWrappedOnce()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)");
+
+        var block = Assert.IsType<BoundBlockExpression>(lowered);
+        Assert.Empty(block.Statements);
+        Assert.Equal("t", VariableOf(block.Value!).Name);
+        Assert.Same(bound.Syntax, block.Syntax);
+    }
+
+    [Fact]
+    public void LoneLiteralLeftAfterPruning_TakesTheExpressionsSyntax()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"\" + \"q\"");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("q", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
+    }
+
+    [Theory]
+    [InlineData("let n = 42", typeof(BoundConvertToStringExpression))]
+    [InlineData("let n = true", typeof(BoundIfExpression))]
+    public void LoneBlockThatIsNotAString_IsConvertedToText(string declaration, Type textType)
+    {
+        var (bound, text) = BoundAndLoweredLastInitializer($"{declaration}\nlet s: String = \"\" + when {{ else -> {{ n }} }}");
+
+        Assert.IsType(textType, text);
+        Assert.Equal(TypeSymbol.String, text.Type);
+        Assert.Same(bound.Syntax, text.Syntax);
+        if (text is BoundIfExpression conditional)
+        {
+            Assert.Same(bound.Syntax, conditional.Then.Syntax);
+            Assert.Same(bound.Syntax, conditional.Else!.Syntax);
+        }
+    }
+
+    [Fact]
+    public void LoneStringThatIsNotASimpleValue_IsWrappedWhole()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("""
+            let n = 3
+            let s = "" + when n { 3 -> { let z = "in"; z + "!" }; else -> "no" }
+            """);
+
+        var block = Assert.IsType<BoundBlockExpression>(lowered);
+        Assert.Empty(block.Statements);
+        Assert.Same(bound.Syntax, block.Syntax);
+        var when = Assert.IsType<BoundBlockExpression>(block.Value);
+        Assert.NotEmpty(when.Statements);
+        Assert.Equal(TypeSymbol.String, when.Type);
+    }
+
+    [Fact]
+    public void Template_OfOneValue_IsItsConversion()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let n = 2\nlet s = \"$n\"");
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(lowered);
+        Assert.Equal("n", VariableOf(converted.Operand).Name);
+        Assert.Same(bound.Syntax, converted.Syntax);
+    }
+
+    [Fact]
+    public void ConcatenationOfEmptyStrings_IsTheEmptyString()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"\" + \"\"");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
+    }
+
+    [Theory]
+    [InlineData("Print(2)", typeof(BoundConvertToStringExpression))]
+    [InlineData("Print(true)", typeof(BoundIfExpression))]
+    [InlineData("Print(\"x\")", typeof(BoundLiteralExpression))]
+    public void PrintArgument_IsConvertedToText(string body, Type argumentType)
+    {
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain(body)[0]).Expression);
+
+        var argument = Assert.Single(call.Arguments);
+        Assert.IsType(argumentType, argument);
+        Assert.Equal(TypeSymbol.String, argument.Type);
     }
 
     // ---- function ends ----
@@ -587,6 +839,50 @@ public sealed class LowererTests
         Assert.Equal(TypeSymbol.Bool, alternatives.Operator.LeftType);
         Assert.Equal(TypeSymbol.Bool, alternatives.Operator.RightType);
         Assert.IsType<BoundReturnExpression>(returnsFirst ? alternatives.Left : alternatives.Right);
+    }
+
+    [Theory]
+    [InlineData("let s = \"a$missing\" + 1")]
+    [InlineData("let s = \"a\" + missing + 1")]
+    [InlineData("var s = \"a\"\ns += missing")]
+    [InlineData("let s = \"a${U()}\"")]
+    [InlineData("let s = \"a\" + U()")]
+    [InlineData("var s = \"a\"\ns += U()")]
+    public void TextOfAValueWithoutText_IsAnError(string body)
+    {
+        var (bound, diagnostics, _) = Analyze($$"""
+            func U() { }
+            func Main() {
+                {{body}}
+            }
+            """);
+        Assert.Single(diagnostics);
+
+        var lowered = Lowerer.Lower(bound);
+        Assert.Contains(LoweredTree.Nodes(lowered), node => node is BoundErrorExpression);
+        Assert.DoesNotContain(LoweredTree.Nodes(lowered), node => node is BoundConcatenationExpression);
+    }
+
+    [Fact]
+    public void PrintOfAnError_KeepsItUnconverted()
+    {
+        var (bound, diagnostics, _) = Analyze(InMain("Print(missing)"));
+        Assert.Single(diagnostics);
+
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[0]).Expression);
+        Assert.IsType<BoundErrorExpression>(Assert.Single(call.Arguments));
+    }
+
+    /// <summary>
+    /// Binds <paramref name="body"/> as Main's body once, and returns the initializer of
+    /// its last declaration as bound and as lowered from that same tree.
+    /// </summary>
+    private static (BoundExpression Bound, BoundExpression Lowered) BoundAndLoweredLastInitializer(string body)
+    {
+        var program = AssertNoDiagnostics(InMain(body));
+        var bound = Assert.IsType<BoundVariableDeclaration>(MainOf(program).Body.Statements[^1]).Initializer;
+        var lowered = Assert.IsType<BoundVariableDeclaration>(LoweredMainOf(program)[^2]).Initializer;
+        return (Assert.IsAssignableFrom<BoundExpression>(bound), Assert.IsAssignableFrom<BoundExpression>(lowered));
     }
 
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)

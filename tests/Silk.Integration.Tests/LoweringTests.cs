@@ -7,7 +7,7 @@ using Silk.Compiler.Text;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The lowerer leaves only basic nodes in real programs. Every program the other
+/// The lowerer leaves only the lowered node set in real programs. Every program the other
 /// integration tests compile is also checked, by <see cref="ProgramRunner"/>.
 /// </summary>
 public sealed class LoweringTests
@@ -15,7 +15,7 @@ public sealed class LoweringTests
     private static readonly string FixturesDirectory = Path.Combine(AppContext.BaseDirectory, "fixtures");
 
     [Fact]
-    public void EveryFixtureThatBinds_LowersToBasicNodesOnly()
+    public void EveryFixtureThatBinds_LowersToTheLoweredNodeSetOnly()
     {
         var highLevelNodesBeforeLowering = 0;
         List<string> lowered = [];

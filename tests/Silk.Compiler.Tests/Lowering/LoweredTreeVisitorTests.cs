@@ -8,7 +8,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
-/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the basic node kinds and errors,
+/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the lowered node set and errors,
 /// and the emitter handles nothing else.
 /// </summary>
 public sealed class LoweredTreeVisitorTests
@@ -19,7 +19,7 @@ public sealed class LoweredTreeVisitorTests
         var lowered = typeof(BoundNode).Assembly.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(BoundNode)) && !type.IsAbstract && type.IsAssignableTo(typeof(ILoweredNode)));
 
-        Assert.True(LoweredTree.BasicNodeTypes.SetEquals(lowered),
+        Assert.True(LoweredTree.LoweredNodeTypes.SetEquals(lowered),
             $"Lowered node types: {string.Join(", ", lowered.Select(type => type.Name).Order())}");
     }
 
@@ -31,7 +31,7 @@ public sealed class LoweredTreeVisitorTests
     [InlineData(typeof(BoundStringTemplateExpression))]
     public void Visitor_HasNoMethodForAKindThatIsNotEmitted(Type nodeType)
     {
-        Assert.DoesNotContain(nodeType, LoweredTree.BasicNodeTypes);
+        Assert.DoesNotContain(nodeType, LoweredTree.LoweredNodeTypes);
         Assert.False(nodeType.IsAssignableTo(typeof(ILoweredNode)));
     }
 
@@ -47,7 +47,7 @@ public sealed class LoweredTreeVisitorTests
             .ToList();
 
         Assert.NotEmpty(parameterTypes);
-        Assert.All(parameterTypes, type => Assert.Contains(type, LoweredTree.BasicNodeTypes));
+        Assert.All(parameterTypes, type => Assert.Contains(type, LoweredTree.LoweredNodeTypes));
     }
 
     [Fact]
@@ -99,6 +99,10 @@ public sealed class LoweredTreeVisitorTests
         protected internal override int VisitIncrementExpression(BoundIncrementExpression node) => 1;
 
         protected internal override int VisitConversionExpression(BoundConversionExpression node) => VisitAll([node.Operand]);
+
+        protected internal override int VisitConcatenationExpression(BoundConcatenationExpression node) => VisitAll(node.Operands);
+
+        protected internal override int VisitConvertToStringExpression(BoundConvertToStringExpression node) => VisitAll([node.Operand]);
 
         protected internal override int VisitIfExpression(BoundIfExpression node) => VisitAll([node.Condition, node.Then, node.Else]);
 

@@ -319,6 +319,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
         => Visit(node.Operand);
 
     /// <inheritdoc/>
+    protected internal override object? VisitConcatenationExpression(BoundConcatenationExpression node)
+    {
+        foreach (var operand in node.Operands)
+            Visit(operand);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitConvertToStringExpression(BoundConvertToStringExpression node)
+        => Visit(node.Operand);
+
+    /// <inheritdoc/>
     protected internal override object? VisitBlockExpression(BoundBlockExpression node)
     {
         VisitSequence(node.Statements, node.Value);

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
@@ -8,8 +9,8 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// Rewrites a bound program, function bodies and parameter defaults alike, into the
-/// basic nodes that flow analysis and the emitter handle. It runs after binding and
-/// before flow analysis and emitting.
+/// lowered node set that flow analysis and the emitter handle. It runs after binding
+/// and before flow analysis and emitting.
 /// </summary>
 /// <remarks>
 /// It rewrites:
@@ -17,7 +18,9 @@ namespace Silk.Compiler.Lowering;
 /// <item><c>when</c> into a chain of <c>if</c>s, after storing the subject in its local;</item>
 /// <item><c>for</c> over a range into a counting <c>do-while</c> that never overflows;</item>
 /// <item>a range test into comparisons of its operands, each evaluated once;</item>
-/// <item>a string template into <c>String + value</c> concatenations;</item>
+/// <item>a string template, and a chain of <c>String + value</c>, into one flat
+/// concatenation of strings, with each value converted to text explicitly;</item>
+/// <item>the argument of <c>Print</c> into its text;</item>
 /// <item>a call whose named arguments are out of parameter order into one that passes
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
@@ -27,7 +30,10 @@ namespace Silk.Compiler.Lowering;
 /// <para>
 /// A program that bound with errors is lowered too, so that flow analysis runs on it.
 /// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
-/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps.
+/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. The
+/// binder makes a template or <c>String + value</c> with a part that has no text an
+/// error expression; the lowerer passes an error argument of <c>Print</c> on
+/// unconverted.
 /// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
@@ -49,7 +55,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         foreach (var function in program.Functions)
         {
             var lowered = new BoundFunction(function.Symbol, function.Parameters, lowerer.LowerBody(function),
-                [.. function.Defaults.Select(value => value is null ? null : lowerer.RewriteExpression(value))]);
+                [.. function.Defaults.Select(value => value is null ? null : lowerer.RewriteExpression(value))],
+                function.DefaultConstants);
             functions.Add(lowered);
             if (function == program.MainFunction)
                 main = lowered;
@@ -180,22 +187,142 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers a template to the concatenation of its parts, left to right:
-    /// <c>"a$x"</c> becomes <c>"a" + x</c>, and a first part that is not a <c>String</c>
-    /// is appended to <c>""</c>.
+    /// Lowers a template to the concatenation of the text of its parts, left to right:
+    /// <c>"a$x"</c> becomes <c>Concat("a", text(x))</c>.
     /// </summary>
     protected internal override BoundNode VisitStringTemplateExpression(BoundStringTemplateExpression node)
-    {
-        var parts = RewriteList(node.Parts);
-        var empty = new BoundLiteralExpression(node.Syntax, "", TypeSymbol.String);
-        if (parts.Count == 0)
-            return empty;
+        => Concatenate(node.Syntax, RewriteList(node.Parts));
 
-        BoundExpression text = parts[0].Type == TypeSymbol.String ? parts[0] : Binary(node.Syntax, BinaryOperatorKind.Add, empty, parts[0]);
-        foreach (var part in parts.Skip(1))
-            text = Binary(node.Syntax, BinaryOperatorKind.Add, text, part);
-        return text;
+    /// <summary>
+    /// Lowers <c>String + value</c> to the concatenation of both operands' text. A chain
+    /// <c>a + b + c</c>, which is <c>(a + b) + c</c>, becomes one flat
+    /// <c>Concat(a, text(b), text(c))</c>: its left spine is walked in a loop, so a long
+    /// chain is neither recursed into nor copied once per <c>+</c>.
+    /// </summary>
+    protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
+    {
+        if (node.Operator.Kind != BoundBinaryOperatorKind.StringConcatenation)
+            return base.VisitBinaryExpression(node);
+
+        var rights = new Stack<BoundExpression>();
+        BoundExpression first = node;
+        while (first is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation } binary)
+        {
+            rights.Push(binary.Right);
+            first = binary.Left;
+        }
+
+        var parts = new List<BoundExpression>(rights.Count + 1) { RewriteExpression(first) };
+        while (rights.TryPop(out var right))
+            parts.Add(RewriteExpression(right));
+        return Concatenate(node.Syntax, parts);
     }
+
+    /// <summary>
+    /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
+    /// right. Each empty block is first replaced by its value; then nested
+    /// concatenations are spliced in and empty string literals are dropped; then each
+    /// part left that is not a <c>String</c> is converted to text. What remains is one
+    /// <see cref="BoundConcatenationExpression"/>, or, with one part, that part's text,
+    /// or, with none, the empty string.
+    /// </summary>
+    /// <remarks>
+    /// A result that the lowerer builds in place of the whole expression takes its
+    /// <paramref name="syntax"/>, so a diagnostic about it points at the expression's
+    /// start: the concatenation, the empty string, and a lone part's conversion or
+    /// literal. A lone <c>String</c> part that is not a literal, such as <c>t</c> in
+    /// <c>"" + t</c>, is the value of an empty block that takes the syntax, which emits
+    /// nothing of its own. Since an empty block part is replaced by its value, such a
+    /// block from a nested concatenation, as <c>"" + t</c> is in <c>"a" + ("" + t)</c>,
+    /// never stays an operand and is never nested in another.
+    /// </remarks>
+    private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
+    {
+        var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
+        foreach (var part in parts)
+        {
+            // An empty block is only its value, which is then spliced or dropped like any part.
+            var value = part;
+            while (value is BoundBlockExpression { Statements: [], Value: { } inner })
+                value = inner;
+
+            switch (value)
+            {
+                case BoundConcatenationExpression nested:
+                    operands.AddRange(nested.Operands);
+                    break;
+                case BoundLiteralExpression { Value: "" }:
+                    break;
+                default:
+                    operands.Add(value);
+                    break;
+            }
+        }
+
+        switch (operands.Count)
+        {
+            case 0:
+                return new BoundLiteralExpression(syntax, "", TypeSymbol.String);
+            case 1:
+                return operands[0] switch
+                {
+                    BoundLiteralExpression { Value: string text } => new BoundLiteralExpression(syntax, text, TypeSymbol.String),
+                    { Type: var type } part when type != TypeSymbol.String => ToText(part, syntax),
+                    var part => new BoundBlockExpression(syntax, [], part),
+                };
+            default:
+                for (var i = 0; i < operands.Count; i++)
+                {
+                    if (operands[i].Type != TypeSymbol.String)
+                        operands[i] = ToText(operands[i], SyntaxOf(operands[i]));
+                }
+
+                return new BoundConcatenationExpression(syntax, operands.DrainToImmutable());
+        }
+    }
+
+    /// <summary>
+    /// Lowers <c>Print(value)</c> to <c>Print(text(value))</c>, so printing agrees with
+    /// every other conversion of a value to text. In a program with binding errors, an
+    /// error is passed unconverted.
+    /// </summary>
+    private BoundCallExpression LowerPrint(BoundCallExpression node)
+    {
+        if (node.Arguments is not [var value])
+            throw new UnreachableException("Print takes one argument.");
+
+        var argument = RewriteExpression(value);
+        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, SyntaxOf(argument));
+        return text == value ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
+    }
+
+    /// <summary>
+    /// The text of <paramref name="value"/>, as its type's
+    /// <see cref="TypeSymbol.ToStringConversion"/> defines it: a <c>String</c> is
+    /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, and a number
+    /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
+    /// </summary>
+    /// <remarks>
+    /// The conversion of a <c>Bool</c>, a number or a <c>Char</c> takes
+    /// <paramref name="syntax"/>; a <c>String</c> is returned unchanged, with its own syntax.
+    /// </remarks>
+    private static BoundExpression ToText(BoundExpression value, SyntaxNode syntax)
+        => value.Type.ToStringConversion switch
+        {
+            ToStringConversion.Identity => value,
+            ToStringConversion.BoolKeyword => new BoundIfExpression(syntax, value,
+                new BoundLiteralExpression(syntax, "true", TypeSymbol.String),
+                new BoundLiteralExpression(syntax, "false", TypeSymbol.String),
+                TypeSymbol.String),
+            ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
+            _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),
+        };
+
+    /// <summary>
+    /// The syntax of <paramref name="value"/>, which every value converted to text has.
+    /// </summary>
+    private static SyntaxNode SyntaxOf(BoundExpression value)
+        => value.Syntax ?? throw new UnreachableException("A value converted to text has syntax.");
 
     /// <summary>
     /// Lowers a call whose arguments are out of parameter order to one that passes them
@@ -205,9 +332,14 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
     /// A literal has no effect to order, so it always stays in place.
+    /// A call to <c>Print</c> instead has its argument converted to text (see
+    /// <see cref="LowerPrint"/>).
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
+        if (node.Function == BuiltInFunctions.Print)
+            return LowerPrint(node);
+
         var arguments = RewriteList(node.Arguments);
         if (node.IsInParameterOrder || node.ParameterForArgument is not { } parameterForArgument)
         {
