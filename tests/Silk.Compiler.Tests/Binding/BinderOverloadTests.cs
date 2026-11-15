@@ -563,7 +563,41 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_BindsDeeplyNestedConditionalArgumentsInLinearTime()
+    public void Call_WithAWhenArgumentAdaptingToEitherOverload_IsAmbiguous()
+    {
+        // As for a literal, adapting the literals of a when to UInt8 is not an exact match.
+        var (program, _) = Bind("""
+            func Show(value: Long) { }
+            func Show(value: UInt8) { }
+            func Main() {
+                let c = true
+                Show(when { c -> 1; else -> 2 })
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWhoseBranchesUnifyOnlyAgainstEitherOverload_IsAmbiguous()
+    {
+        // The branches have no common type of their own, but unify to Double or to Float.
+        var (program, _) = Bind("""
+            func Show(value: Double) { }
+            func Show(value: Float) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt8 = 2
+                Show(if c { a } else { b })
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
     {
         // Each call tests its conditional argument against both overloads. Unless trials are
         // shared with the calls around it, the innermost call is bound for every trial of

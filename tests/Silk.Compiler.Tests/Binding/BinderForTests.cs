@@ -62,6 +62,16 @@ public sealed class BinderForTests
         Assert.Equal(TypeSymbol.Int16, loop.Variable.Type);
     }
 
+    [Theory]
+    [InlineData("(if c { 0 } else { 70000 })...s")]
+    [InlineData("s...(if c { 3 } else { 70000 })")]
+    [InlineData("70000...s")]
+    public void LiteralBoundTooLargeForTheOtherBound_WidensIt(string range)
+    {
+        var loop = BindFor($"for i in {range} {{ }}", "let c = true\nlet s: Int16 = 9");
+        Assert.Equal(TypeSymbol.Int, loop.Variable.Type);
+    }
+
     [Fact]
     public void Annotation_SetsTheElementType()
     {

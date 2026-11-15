@@ -393,9 +393,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the element type of a range from its bound bounds: the type of a bound
-    /// the other settles on, preferring a bound that is not an unsuffixed literal.
-    /// Reports non-integer and incompatible bounds, and returns the error type for them.
+    /// Finds the element type of a range from its bound bounds: the type of a bound the
+    /// other settles on, preferring a bound that does not end in unsuffixed literals, as
+    /// <see cref="UnifyBranches"/> does. Reports non-integer and incompatible bounds, and
+    /// returns the error type for them.
     /// </summary>
     private TypeSymbol RangeElementType(RangeExpression range, FlexibleValue lower, FlexibleValue upper)
     {
@@ -403,10 +404,11 @@ internal sealed partial class Binder
         if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
             return TypeSymbol.Error;
 
-        if (CanSettle(upper, lower.Type) && !(EndsInLiterals(lower) && !EndsInLiterals(upper)))
-            return lower.Type;
-        if (CanSettle(lower, upper.Type))
-            return upper.Type;
+        var (first, second) = EndsInLiterals(lower) && !EndsInLiterals(upper) ? (upper, lower) : (lower, upper);
+        if (CanSettle(second, first.Type))
+            return first.Type;
+        if (CanSettle(first, second.Type))
+            return second.Type;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
         return TypeSymbol.Error;

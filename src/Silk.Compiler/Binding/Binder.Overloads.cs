@@ -109,9 +109,12 @@ internal sealed partial class Binder
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, context);
 
-        var parameters = resolution.Function is { } function ? ParameterForArgument(function, arguments) : [];
+        // A call ambiguous between overloads binds its arguments against the first of them,
+        // whose parameter types they all fit.
+        var function = resolution.Function ?? resolution.Best.FirstOrDefault();
+        var parameters = function is null ? [] : ParameterForArgument(function, arguments);
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
-            BindArgument(argument.Expression, ArgumentUse(resolution.Function, parameters, i), context))];
+            BindArgument(argument.Expression, ArgumentUse(function, parameters, i), context))];
         return (bound, resolution);
     }
 
@@ -158,7 +161,13 @@ internal sealed partial class Binder
             return trial.Type != TypeSymbol.Error ? CanConvert(trial, type) : FailsAgainstEveryCandidate(argument);
         }
 
-        return ResolveOverload(levels, arguments, ownTypes, ArgumentConvertsTo);
+        // A conditional argument whose branches unify only against a parameter type has no
+        // own type, but no error either, unless it fails against every candidate.
+        bool ArgumentIsErroneous(int argument)
+            => ownTypes[argument].Type == TypeSymbol.Error
+                && (!IsConditional(arguments[argument].Expression) || FailsAgainstEveryCandidate(argument));
+
+        return ResolveOverload(levels, arguments, ownTypes, ArgumentConvertsTo, ArgumentIsErroneous);
     }
 
     /// <summary>
@@ -304,11 +313,13 @@ internal sealed partial class Binder
     /// <param name="arguments">The call's arguments.</param>
     /// <param name="boundArguments">The arguments bound with their own types.</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
+    /// <param name="argumentIsErroneous">Gets whether an argument, by index, has an error already reported.</param>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
-        Func<int, TypeSymbol, bool> argumentConvertsTo)
+        Func<int, TypeSymbol, bool> argumentConvertsTo,
+        Func<int, bool> argumentIsErroneous)
     {
         var names = ArgumentNames(arguments);
         List<Fit> fitting = [];
@@ -332,7 +343,7 @@ internal sealed partial class Binder
 
             // A tie an earlier error may cause is left unbroken: fixing that error could make
             // any of the tied candidates, with or without defaults, the right one.
-            if (IsAmbiguityFromErrors(best, boundArguments))
+            if (IsAmbiguityFromErrors(best, boundArguments.Count, argumentIsErroneous))
                 return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
             // On a tie, the candidates that fill no parameter from a default win.
@@ -369,9 +380,9 @@ internal sealed partial class Binder
     /// type failed to bind, and the tied candidates' parameter types there may differ.
     /// Fixing that error could then make the argument match one of them exactly.
     /// </summary>
-    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments)
-        => Enumerable.Range(0, arguments.Count).Any(i =>
-            (arguments[i].Type == TypeSymbol.Error || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
+    private static bool IsAmbiguityFromErrors(List<Fit> tied, int argumentCount, Func<int, bool> argumentIsErroneous)
+        => Enumerable.Range(0, argumentCount).Any(i =>
+            (argumentIsErroneous(i) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
             && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
 
     /// <summary>
