@@ -184,13 +184,7 @@ public sealed class CompilationTests
     [Fact]
     public void BackslashAtEndOfLine_ReportsErrorsOnThatLineOnly()
     {
-        var sourceText = SourceText.From("""
-            func Main() {
-                let s = "a\
-                Print(1)
-                Print("b")
-            }
-            """);
+        var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(Path.Combine("errors", "backslash-at-line-end.silk"))));
 
         var diagnostics = new Compilation(sourceText, "err").Compile(new InMemoryAssemblyOutput());
 
