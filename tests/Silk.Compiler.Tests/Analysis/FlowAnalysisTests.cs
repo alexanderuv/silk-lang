@@ -129,6 +129,31 @@ public sealed class FlowAnalysisTests
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
 
+    [Theory]
+    [InlineData("\"$x\"")]
+    [InlineData("\"${x > 0}\"")]
+    [InlineData("\"\" + \"q\"")]
+    [InlineData("\"\" + x")]
+    [InlineData("\"a$x\"")]
+    public void TextAfterReturn_IsReportedAtItsStart(string text)
+    {
+        var (_, diagnostics, source) = Analyze($$"""
+            func F(x: Int): String {
+                let s = if x > 0 {
+                    return "early"
+                    {{text}}
+                } else {
+                    "b"
+                }
+                return s
+            }
+            func Main() { }
+            """);
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
+        Assert.Equal((4, 9), source.GetLineAndColumn(d.Span.Start));
+    }
+
     [Fact]
     public void StatementAfterIfWhereBothBranchesReturn_IsUnreachable()
     {

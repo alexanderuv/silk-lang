@@ -222,6 +222,12 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// literal is dropped, and every other part is converted to text. What remains is
     /// one <see cref="BoundConcatenationExpression"/>, or, with one part, that part's
     /// text, or, with none, the empty string.
+    /// <para>
+    /// A result that the lowerer builds in place of the whole expression takes its
+    /// <paramref name="syntax"/>, so a diagnostic about it points at the expression's
+    /// start: the concatenation, the empty string, and a lone part's conversion or
+    /// literal. A lone <c>String</c> part that is not a literal stays as it is.
+    /// </para>
     /// </summary>
     private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {
@@ -236,17 +242,24 @@ internal sealed class Lowerer : BoundTreeRewriter
                 case BoundLiteralExpression { Value: "" }:
                     break;
                 default:
-                    operands.Add(ToText(part));
+                    operands.Add(part);
                     break;
             }
         }
 
-        return operands.Count switch
+        switch (operands.Count)
         {
-            0 => new BoundLiteralExpression(syntax, "", TypeSymbol.String),
-            1 => operands[0],
-            _ => new BoundConcatenationExpression(syntax, operands.DrainToImmutable()),
-        };
+            case 0:
+                return new BoundLiteralExpression(syntax, "", TypeSymbol.String);
+            case 1:
+                return operands[0] is BoundLiteralExpression { Value: string text }
+                    ? new BoundLiteralExpression(syntax, text, TypeSymbol.String)
+                    : ToText(operands[0], syntax);
+            default:
+                for (var i = 0; i < operands.Count; i++)
+                    operands[i] = ToText(operands[i], SyntaxOf(operands[i]));
+                return new BoundConcatenationExpression(syntax, operands.DrainToImmutable());
+        }
     }
 
     /// <summary>
@@ -259,8 +272,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         var argument = node.Arguments is [var value]
             ? RewriteExpression(value)
             : throw new UnreachableException("Print takes one argument.");
-        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument);
-        return text == node.Arguments[0] ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
+        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, SyntaxOf(argument));
+        return text == value ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
     }
 
     /// <summary>
@@ -270,12 +283,10 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
     /// </summary>
     /// <remarks>
-    /// The conversion takes the syntax of <paramref name="value"/>.
+    /// The conversion takes <paramref name="syntax"/>.
     /// </remarks>
-    private static BoundExpression ToText(BoundExpression value)
-    {
-        var syntax = value.Syntax ?? throw new UnreachableException("A value converted to text has syntax.");
-        return value.Type.ToStringConversion switch
+    private static BoundExpression ToText(BoundExpression value, SyntaxNode syntax)
+        => value.Type.ToStringConversion switch
         {
             ToStringConversion.Identity => value,
             ToStringConversion.BoolKeyword => new BoundIfExpression(syntax, value,
@@ -285,7 +296,12 @@ internal sealed class Lowerer : BoundTreeRewriter
             ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
             _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),
         };
-    }
+
+    /// <summary>
+    /// The syntax of <paramref name="value"/>, which every value converted to text has.
+    /// </summary>
+    private static SyntaxNode SyntaxOf(BoundExpression value)
+        => value.Syntax ?? throw new UnreachableException("A value converted to text has syntax.");
 
     /// <summary>
     /// Lowers a call whose arguments are out of parameter order to one that passes them
