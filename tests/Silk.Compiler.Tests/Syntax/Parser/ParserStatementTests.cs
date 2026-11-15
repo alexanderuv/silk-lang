@@ -19,9 +19,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_ForInLoop()
     {
-        var expr = ParseStatement("for i in items { }");
+        var statement = ParseStatement("for i in items { }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.Equal("i", forStmt.Variable.Value?.ToString());
         Assert.NotNull(forStmt.Iterable);
         Assert.NotNull(forStmt.Body);
@@ -30,9 +30,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_ForInRange()
     {
-        var expr = ParseStatement("for i in 1...10 { }");
+        var statement = ParseStatement("for i in 1...10 { }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.Iterable);
         Assert.IsType<RangeExpression>(forStmt.Iterable);
     }
@@ -40,9 +40,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_ForInExclusiveRange()
     {
-        var expr = ParseStatement("for i in 0..<count { }");
+        var statement = ParseStatement("for i in 0..<count { }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.Iterable);
         var range = Assert.IsType<RangeExpression>(forStmt.Iterable);
         Assert.True(range.IsExclusive);
@@ -51,18 +51,18 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_ForWithBodyStatements()
     {
-        var expr = ParseStatement("for i in items { sum = sum + i }");
+        var statement = ParseStatement("for i in items { sum = sum + i }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.Body);
     }
 
     [Fact]
     public void Parse_LabeledFor()
     {
-        var expr = ParseStatement("outer@ for i in items { }");
+        var statement = ParseStatement("outer@ for i in items { }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.Label);
         Assert.Equal("outer", forStmt.Label?.Value?.ToString());
     }
@@ -70,18 +70,18 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_NestedForLoops()
     {
-        var expr = ParseStatement("for i in a { for j in b { } }");
+        var statement = ParseStatement("for i in a { for j in b { } }");
 
-        var outer = Assert.IsType<ForStatement>(expr);
+        var outer = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(outer.Body);
     }
 
     [Fact]
     public void Parse_ForWithTypedVariable()
     {
-        var expr = ParseStatement("for item: String in items { }");
+        var statement = ParseStatement("for item: String in items { }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.Equal("item", forStmt.Variable.Value?.ToString());
         Assert.NotNull(forStmt.VariableType);
         Assert.Equal("String", ((Silk.Compiler.Syntax.Nodes.Types.SimpleTypeSyntax)forStmt.VariableType).Name.Value?.ToString());
@@ -91,9 +91,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_ForWithGenericTypedVariable()
     {
-        var expr = ParseStatement("for item: List<String> in items { }");
+        var statement = ParseStatement("for item: List<String> in items { }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.VariableType);
     }
 
@@ -152,9 +152,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_WhileLoop()
     {
-        var expr = ParseStatement("while condition { }");
+        var statement = ParseStatement("while condition { }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         Assert.NotNull(whileStmt.Condition);
         Assert.NotNull(whileStmt.Body);
         Assert.Null(whileStmt.Label);
@@ -163,9 +163,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_WhileWithComparisonCondition()
     {
-        var expr = ParseStatement("while i < 10 { }");
+        var statement = ParseStatement("while i < 10 { }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         var condition = Assert.IsType<BinaryExpression>(whileStmt.Condition);
         Assert.Equal(BinaryOperatorKind.LessThan, condition.Operator.Kind);
     }
@@ -173,9 +173,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_WhileWithLogicalCondition()
     {
-        var expr = ParseStatement("while a && b { }");
+        var statement = ParseStatement("while a && b { }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         var condition = Assert.IsType<BinaryExpression>(whileStmt.Condition);
         Assert.Equal(BinaryOperatorKind.And, condition.Operator.Kind);
     }
@@ -183,9 +183,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_WhileTrue()
     {
-        var expr = ParseStatement("while true { }");
+        var statement = ParseStatement("while true { }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         var condition = Assert.IsType<LiteralExpression>(whileStmt.Condition);
         Assert.Equal(LiteralKind.True, condition.Kind);
     }
@@ -193,9 +193,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_LabeledWhile()
     {
-        var expr = ParseStatement("loop@ while condition { }");
+        var statement = ParseStatement("loop@ while condition { }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         Assert.NotNull(whileStmt.Label);
         Assert.Equal("loop", whileStmt.Label?.Value?.ToString());
     }
@@ -203,9 +203,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_WhileWithBody()
     {
-        var expr = ParseStatement("while condition { x = x + 1 }");
+        var statement = ParseStatement("while condition { x = x + 1 }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         Assert.NotNull(whileStmt.Body);
     }
 
@@ -216,9 +216,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_DoWhileLoop()
     {
-        var expr = ParseStatement("do { } while condition");
+        var statement = ParseStatement("do { } while condition");
 
-        var doWhile = Assert.IsType<DoWhileStatement>(expr);
+        var doWhile = Assert.IsType<DoWhileStatement>(statement);
         Assert.NotNull(doWhile.Body);
         Assert.NotNull(doWhile.Condition);
         Assert.Null(doWhile.Label);
@@ -227,9 +227,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_DoWhileWithBody()
     {
-        var expr = ParseStatement("do { x = x + 1 } while x < 10");
+        var statement = ParseStatement("do { x = x + 1 } while x < 10");
 
-        var doWhile = Assert.IsType<DoWhileStatement>(expr);
+        var doWhile = Assert.IsType<DoWhileStatement>(statement);
         Assert.NotNull(doWhile.Body);
         var condition = Assert.IsType<BinaryExpression>(doWhile.Condition);
         Assert.Equal(BinaryOperatorKind.LessThan, condition.Operator.Kind);
@@ -238,9 +238,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_DoWhileWithLogicalCondition()
     {
-        var expr = ParseStatement("do { } while a || b");
+        var statement = ParseStatement("do { } while a || b");
 
-        var doWhile = Assert.IsType<DoWhileStatement>(expr);
+        var doWhile = Assert.IsType<DoWhileStatement>(statement);
         var condition = Assert.IsType<BinaryExpression>(doWhile.Condition);
         Assert.Equal(BinaryOperatorKind.Or, condition.Operator.Kind);
     }
@@ -248,9 +248,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_LabeledDoWhile()
     {
-        var expr = ParseStatement("loop@ do { } while condition");
+        var statement = ParseStatement("loop@ do { } while condition");
 
-        var doWhile = Assert.IsType<DoWhileStatement>(expr);
+        var doWhile = Assert.IsType<DoWhileStatement>(statement);
         Assert.NotNull(doWhile.Label);
         Assert.Equal("loop", doWhile.Label?.Value?.ToString());
     }
@@ -258,9 +258,9 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_NestedDoWhile()
     {
-        var expr = ParseStatement("do { do { } while inner } while outer");
+        var statement = ParseStatement("do { do { } while inner } while outer");
 
-        var outer = Assert.IsType<DoWhileStatement>(expr);
+        var outer = Assert.IsType<DoWhileStatement>(statement);
         Assert.NotNull(outer.Body);
     }
 
@@ -442,6 +442,9 @@ public sealed class ParserStatementTests
     [InlineData("let y = F(foo@ 1, 2)", "IntegerLiteral", 15)]
     [InlineData("let y = c ? foo@ 1 : 2", "IntegerLiteral", 17)]
     [InlineData("while foo@ x { }", "Identifier", 11)]
+    [InlineData("when { foo@ x -> 1; else -> 2 }", "Identifier", 12)]
+    [InlineData("when x { foo@ 1 -> 1; else -> 2 }", "IntegerLiteral", 14)]
+    [InlineData("foo@ x = 1", "Identifier", 5)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);

@@ -434,7 +434,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips what stands where a label's loop belongs: the rest of the line, with its
     /// brackets balanced, up to a token that ends the enclosing construct (a closing
-    /// bracket, <c>,</c>, <c>:</c> or <c>;</c>) or, in a condition, the body's <c>{</c>.
+    /// bracket, <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
+    /// assignment operator) or, in a condition, the body's <c>{</c>.
     /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
     /// </summary>
     private void SkipMistypedLoop(in ExpressionContext ctx)
@@ -447,7 +448,8 @@ internal sealed partial class Parser
             if (depth == 0)
             {
                 var endsConstruct = kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
-                    or TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon;
+                    or TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
+                    || IsArrowNext() || IsAssignmentOperator();
                 if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
                     || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
                     return;

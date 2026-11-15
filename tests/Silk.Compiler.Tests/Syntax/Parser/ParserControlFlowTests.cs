@@ -150,9 +150,9 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_WhileWithMemberAccessCondition()
     {
-        var expr = ParseStatement("while item.hasNext { break }");
+        var statement = ParseStatement("while item.hasNext { break }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         var condition = Assert.IsType<MemberAccessExpression>(whileStmt.Condition);
         Assert.Equal("hasNext", condition.Name);
     }
@@ -160,9 +160,9 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_ForWithMemberAccessIterable()
     {
-        var expr = ParseStatement("for x in items.filtered { break }");
+        var statement = ParseStatement("for x in items.filtered { break }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         var iterable = Assert.IsType<MemberAccessExpression>(forStmt.Iterable);
         Assert.Equal("filtered", iterable.Name);
     }
@@ -360,10 +360,10 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_LabeledLoop()
     {
-        var expr = ParseStatement("outer@ for i in items { }");
+        var statement = ParseStatement("outer@ for i in items { }");
 
         // The label should be associated with the for loop
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.Label);
         Assert.Equal("outer", forStmt.Label?.Value?.ToString());
     }
