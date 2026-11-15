@@ -599,6 +599,21 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
+    public void TypeBodyWithoutOpenBrace_SkippedRun_KeepsTheCloserItsOwnBracketAwaits()
+    {
+        // The run's '(' takes the first ')', though the call awaits one too; the call takes the last.
+        var source = "func Main() {\n    f(object : Any foo(1) bar)\n}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, ["Expected '{' after object@32+0", "Expected member declaration@36+7"]);
+        var main = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements));
+        var call = Assert.IsType<CallExpression>(statement.Expression);
+        Assert.Equal(source.LastIndexOf(')'), call.CloseParen.Span.Start);
+    }
+
+    [Fact]
     public void BodyWithoutOpenBrace_EndingAtAnAwaitedCloser_HasAMissingCloseBrace()
     {
         var source = "func Main() {\n    f(if c x)\n}";

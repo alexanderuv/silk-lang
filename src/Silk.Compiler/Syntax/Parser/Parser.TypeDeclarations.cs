@@ -409,7 +409,8 @@ internal sealed partial class Parser
     /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
     /// before them, which start at token <paramref name="start"/>. When the body's
     /// <paramref name="openBrace"/> is missing, a closer an enclosing construct awaits also ends
-    /// the run, unless it is inside a brace or string the run opened.
+    /// the run, unless a delimiter the run opened awaits it and no brace or string opened
+    /// inside that delimiter is still open, or it is inside a brace or string the run opened.
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers, Token openBrace)
     {
