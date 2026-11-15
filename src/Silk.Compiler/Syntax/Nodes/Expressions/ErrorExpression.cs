@@ -19,6 +19,11 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     /// </summary>
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
+    /// <summary>
+    /// Gets the declaration the abandoned statement started, if it started one.
+    /// </summary>
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens);
+
     public override string Description => "invalid expression";
 
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorExpression(this);

@@ -56,9 +56,7 @@ internal sealed partial class Binder
         }
 
         var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use.ExpectedType);
-        return type == TypeSymbol.Error
-            ? new SettledValue(new BoundErrorExpression(syntax))
-            : new FlexibleIf(syntax, condition, then, @else, type);
+        return new FlexibleIf(syntax, condition, then, @else, type);
     }
 
     /// <summary>
@@ -74,9 +72,7 @@ internal sealed partial class Binder
         var whenTrue = BindBranch(syntax.WhenTrue, context, valueUse);
         var whenFalse = BindBranch(syntax.WhenFalse, context, valueUse);
         var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use.ExpectedType);
-        return type == TypeSymbol.Error
-            ? new SettledValue(new BoundErrorExpression(syntax))
-            : new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
+        return new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
     }
 
     /// <summary>
@@ -108,7 +104,13 @@ internal sealed partial class Binder
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
         var statements = BindStatements(syntaxStatements.Take(count), scope);
-        var value = valueSyntax is null ? null : BindFlexible(valueSyntax, scope, use);
+        var value = valueSyntax switch
+        {
+            null => null,
+            // A statement the parser abandoned is still one where it gives the block's value.
+            ErrorExpression error => new SettledValue(new BoundErrorExpression(error, isAbandonedStatement: true)),
+            _ => BindFlexible(valueSyntax, scope, use),
+        };
         return new FlexibleBlock(block, statements, value);
     }
 

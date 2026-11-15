@@ -20,6 +20,11 @@ internal sealed class ErrorNode(
     /// </summary>
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
+    /// <summary>
+    /// Gets the declaration the abandoned construct started, if it started one.
+    /// </summary>
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens);
+
     public override string Description => "invalid syntax";
 
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorNode(this);

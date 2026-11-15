@@ -56,6 +56,18 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);
 
     /// <summary>
+    /// Merges the diagnostics of two phases into one bag, ordered by where each starts in
+    /// the source. Diagnostics that start at the same position keep the order they were
+    /// reported in, <paramref name="first"/>'s before <paramref name="second"/>'s.
+    /// </summary>
+    internal static DiagnosticBag MergeInSourceOrder(DiagnosticBag first, DiagnosticBag second)
+    {
+        var merged = new DiagnosticBag();
+        merged._diagnostics.AddRange(first._diagnostics.Concat(second._diagnostics).OrderBy(d => d.Span.Start));
+        return merged;
+    }
+
+    /// <summary>
     /// Returns an enumerator over the diagnostics in the order they were reported.
     /// </summary>
     public IEnumerator<Diagnostic> GetEnumerator() => _diagnostics.GetEnumerator();

@@ -625,4 +625,171 @@ public sealed class FlowAnalysisTests
                 Assert.Equal((4, 25), text.GetLineAndColumn(d.Span.Start));
             });
     }
+
+    // ---- Flow analysis: an abandoned statement ends its path with an unknown outcome ----
+
+    [Fact]
+    public void AbandonedReturn_DoesNotReportAMissingReturn()
+    {
+        AssertOnlySyntaxErrors("""
+            func F(): Int {
+                return 1 +
+            }
+            func Main() { }
+            """);
+    }
+
+    [Fact]
+    public void AbandonedAssignment_DoesNotReportAnUnassignedReadAfterIt()
+    {
+        AssertOnlySyntaxErrors("""
+            func Main() {
+                var x: Int
+                x = )
+                Print(x)
+            }
+            """);
+    }
+
+    [Fact]
+    public void CodeAfterAnAbandonedStatement_IsNotReportedUnreachable()
+    {
+        AssertOnlySyntaxErrors("""
+            func Main() {
+                Print(1 +)
+                Print(2)
+            }
+            """);
+    }
+
+    [Fact]
+    public void CodeAfterBranchesThatEndAbandonedOrJump_IsNotReportedUnreachable()
+    {
+        AssertOnlySyntaxErrors("""
+            func F(c: Bool) {
+                if c { Print(1 +) } else { return }
+                Print(2)
+            }
+            func Main() { }
+            """);
+    }
+
+    [Fact]
+    public void UnassignedReadBeforeAnAbandonedStatement_IsReported()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            func Main() {
+                var x: Int
+                Print(x)
+                x = )
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
+    }
+
+    [Fact]
+    public void UnassignedReadOnAPathWithoutTheAbandonedStatement_IsReported()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            func F(c: Bool) {
+                var x: Int
+                if c { x = ) }
+                Print(x)
+            }
+            func Main() { }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
+    }
+
+    [Theory]
+    [InlineData("while true {\n    let x = )\n    break\n}")]
+    [InlineData("while true {\n    let x = )\n}")]
+    [InlineData("do {\n    Print(1 +)\n} while true")]
+    public void CodeAfterALoopAnAbandonedStatementMayHaveLeft_IsNotReportedUnreachable(string loop)
+    {
+        AssertOnlySyntaxErrors($$"""
+            func Main() {
+            {{loop}}
+                Print(1)
+            }
+            """);
+    }
+
+    [Fact]
+    public void AbandonedStatementGivingABranchValue_DoesNotReportAnUnassignedReadAfterIt()
+    {
+        AssertOnlySyntaxErrors("""
+            func Main() {
+                var x: Int
+                let c = true
+                let y = if c {
+                    Print(1)
+                    x = )
+                } else {
+                    x = 1
+                    2
+                }
+                Print(x)
+            }
+            """);
+    }
+
+    [Fact]
+    public void ConditionalWithIncompatibleBranches_KeepsWhatItsBranchesAssign()
+    {
+        // The conditional is typed Error but keeps its branches, so x is assigned on both.
+        AssertSingleError("""
+            func F(c: Bool) {
+                var x: Int
+                let y = if c {
+                    x = 1
+                    1
+                } else {
+                    x = 2
+                    "a"
+                }
+                Print(x)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
+    }
+
+    [Fact]
+    public void WhenWithIncompatibleBranches_KeepsWhatItsBranchesAssign()
+    {
+        // The 'when' is typed Error but keeps its branches, so x is assigned on both.
+        AssertSingleError("""
+            func F(c: Bool) {
+                var x: Int
+                let y = when c {
+                    true -> {
+                        x = 1
+                        1
+                    }
+                    false -> {
+                        x = 2
+                        "a"
+                    }
+                }
+                Print(x)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
+    }
+
+    [Fact]
+    public void VariableTheBodyDoesNotDeclare_IsNotTrackedForAssignment()
+    {
+        // An abandoned top-level 'let' declares its name at the top level, outside any body.
+        AssertOnlySyntaxErrors("""
+            let x = )
+            func Main() {
+                Print(x)
+            }
+            """);
+    }
 }

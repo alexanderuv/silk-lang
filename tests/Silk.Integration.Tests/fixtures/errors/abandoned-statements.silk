@@ -1,0 +1,26 @@
+let total = )
+
+func F(): Int {
+    return 1 +
+}
+
+func Main() {
+    var x: Int
+    x = )
+    Print(x)
+    let y = )
+    Print(y + total)
+    while true {
+        let z = )
+        break
+    }
+    Print(1)
+    var w: Int
+    let v = if true {
+        w = )
+    } else {
+        w = 1
+        2
+    }
+    Print(w)
+}

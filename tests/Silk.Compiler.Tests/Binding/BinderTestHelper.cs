@@ -33,6 +33,27 @@ internal static class BinderTestHelper
         return (program, [.. program.Diagnostics, .. flow], text);
     }
 
+    /// <summary>
+    /// Parses <paramref name="source"/>, asserting the parser reports errors, and binds,
+    /// lowers and flow-analyzes it as a compilation does; returns the binder's
+    /// diagnostics followed by flow analysis's.
+    /// </summary>
+    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) AnalyzeWithSyntaxErrors(string source)
+    {
+        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
+        Assert.True(parser.Diagnostics.HasErrors);
+
+        var program = new Binder().Bind(unit);
+        return (program, [.. program.Diagnostics, .. FlowAnalysis.Analyze(Lowerer.Lower(program))]);
+    }
+
+    /// <summary>
+    /// Asserts that binding and flow analysis report nothing for <paramref name="source"/>,
+    /// whose only errors are syntax errors.
+    /// </summary>
+    public static void AssertOnlySyntaxErrors(string source) => Assert.Empty(AnalyzeWithSyntaxErrors(source).Diagnostics);
+
     public static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, int line, int column)
     {
         var (_, diagnostics, text) = Analyze(source);

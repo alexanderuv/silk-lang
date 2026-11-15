@@ -56,12 +56,25 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
+        // Nothing cascades from abandoned statements: the names they reached are declared,
+        // typed Error, and each ends its path with an unknown outcome.
+        {
+            "errors/abandoned-statements.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:13: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 5:1: Unexpected '}}'",
+                $"{Parser.UnexpectedToken.Id} 9:9: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 11:13: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 14:17: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 20:13: Unexpected ')'",
+            ]
+        },
         // A backslash does not continue a string onto the next line, so both errors stay on that line.
         {
             "errors/backslash-at-line-end.silk",
             [
-                $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
                 $"{Lexer.UnterminatedString.Id} 2:14: Unterminated string literal",
+                $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
@@ -73,8 +86,23 @@ public sealed class CompilationTests
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
-        // Tokens that start no member are reported once, over the whole run.
-        { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
+        // A syntax error does not hide a type error: both are reported, in source order.
+        {
+            "errors/syntax-and-type-error.silk",
+            [
+                $"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 7:1: Unexpected '}}'",
+            ]
+        },
+        // Tokens that start no member are reported once, over the whole run. The class
+        // itself is bound too, and classes are not yet supported.
+        {
+            "errors/type-body-junk.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level class declaration is not yet supported by the compiler",
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
+            ]
+        },
         { "errors/undefined-function.silk", [$"{Binder.UndefinedFunction.Id} 2:5: The function 'Unknown' does not exist"] },
         // Diagnostics point at the real location of the undefined name.
         { "errors/undefined-variable.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },

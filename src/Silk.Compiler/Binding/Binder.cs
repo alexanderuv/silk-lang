@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -61,18 +62,25 @@ internal sealed partial class Binder
     /// </summary>
     public BoundProgram Bind(CompilationUnit unit)
     {
-        // Pass 1: Collect function declarations
+        // Pass 1: Collect function declarations. A construct the parser abandoned was
+        // already reported; it is declared after them (see DeclareAbandoned).
         foreach (var declaration in unit.Declarations)
         {
-            if (declaration is FunctionDeclaration funcDecl)
+            switch (declaration)
             {
-                BindFunctionDeclaration(funcDecl);
-            }
-            else
-            {
-                ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
+                case FunctionDeclaration funcDecl:
+                    BindFunctionDeclaration(funcDecl);
+                    break;
+                case ErrorNode:
+                    break;
+                default:
+                    ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
+                    break;
             }
         }
+
+        foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
+            DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
         // Pass 2: Bind function bodies, in declaration order. A body may already have
         // been bound to infer its return type for an earlier caller.
@@ -92,13 +100,14 @@ internal sealed partial class Binder
             }
         }
 
-        if (mainFunction is null)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
-        }
-        else
+        // A Main the parser abandoned is declared, typed Error, so it is not missing.
+        if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
+        }
+        else if (_topLevelScope.LookupLocalValueCandidates("Main").IsEmpty)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
 
         return new BoundProgram(
@@ -485,8 +494,35 @@ internal sealed partial class Binder
         return new BoundVariableDeclaration(syntax, variable, boundInitializer);
     }
 
-    private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
-        => new(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
+    private BoundStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
+    {
+        // The parser reported the statement it abandoned; the binder declares the name it reached.
+        if (syntax.Expression is ErrorExpression error)
+        {
+            var abandoned = new BoundErrorExpression(error, isAbandonedStatement: true);
+            return DeclareAbandoned(context.Scope, error.Declaration) is { } variable
+                ? new BoundVariableDeclaration(syntax, variable, abandoned)
+                : new BoundExpressionStatement(syntax, abandoned);
+        }
+
+        return new BoundExpressionStatement(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
+    }
+
+    /// <summary>
+    /// Declares in <paramref name="scope"/> the name an abandoned construct reached, typed
+    /// <c>Error</c>, so that its uses report nothing; only a <c>var</c> is mutable. Nothing
+    /// else of the construct takes part in binding. A name already declared in the scope
+    /// keeps its declaration, and the abandoned one declares nothing.
+    /// </summary>
+    /// <returns>The declared symbol, or <see langword="null"/> when nothing was declared.</returns>
+    private static VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned)
+    {
+        if (abandoned is not { NameText: { } name } declaration)
+            return null;
+
+        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.Keyword == TokenKind.VarKeyword);
+        return scope.TryDeclareValue(variable) ? variable : null;
+    }
 
     /// <summary>
     /// Binds an expression whose value is used and takes its own type.
@@ -531,6 +567,8 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
+        // The parser already reported the error.
+        ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
 

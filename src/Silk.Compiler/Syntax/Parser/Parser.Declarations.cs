@@ -131,7 +131,7 @@ internal sealed partial class Parser
         return false;
     }
 
-    private static bool IsModifier(TokenKind kind) => ModifierKindOf(kind) is not null;
+    internal static bool IsModifier(TokenKind kind) => ModifierKindOf(kind) is not null;
 
     private static ModifierKind? ModifierKindOf(TokenKind kind) => kind switch
     {
