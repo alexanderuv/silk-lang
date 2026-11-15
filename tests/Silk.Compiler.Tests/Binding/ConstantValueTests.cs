@@ -137,6 +137,18 @@ public sealed class ConstantValueTests
     }
 
     [Fact]
+    public void ValueAccessors_RejectAConstantOfAnotherType()
+    {
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create("s").Int64Value);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create('c').Int64Value);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(1.5).SingleValue);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(1.5f).DoubleValue);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(97).CharValue);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(1).BooleanValue);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(1).StringValue);
+    }
+
+    [Fact]
     public void Constants_AreEqualWhenTheirTypesAndValuesAre()
     {
         Assert.Equal(ConstantValue.Create(1), ConstantValue.Create(1));

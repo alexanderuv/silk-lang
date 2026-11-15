@@ -18,6 +18,9 @@ internal sealed class ConstructedTypeSymbol : TypeSymbol
     /// </summary>
     public ConstructedTypeSymbol(NamedTypeSymbol definition, ImmutableArray<TypeSymbol> typeArguments)
     {
+        if (definition.Arity == 0)
+            throw new ArgumentException($"'{definition.Name}' is not generic.", nameof(definition));
+
         if (typeArguments.IsDefault)
             throw new ArgumentException("The type arguments are missing.", nameof(typeArguments));
 

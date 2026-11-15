@@ -78,6 +78,18 @@ public sealed class TypeEqualityTests
     }
 
     [Fact]
+    public void ConstructedType_NeedsAGenericDefinition()
+    {
+        Assert.Throws<ArgumentException>(() => new ConstructedTypeSymbol(new NamedTypeSymbol("Acme", "Point"), []));
+    }
+
+    [Fact]
+    public void NullableType_OfANullableType_IsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => new NullableTypeSymbol(new NullableTypeSymbol(TypeSymbol.Int)));
+    }
+
+    [Fact]
     public void ConstructedAndFunctionTypes_RejectMissingTypeLists()
     {
         Assert.Throws<ArgumentException>(() => new ConstructedTypeSymbol(List, default));
