@@ -189,12 +189,28 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Lowers <c>String + value</c> to the concatenation of both operands' text. A chain
-    /// <c>a + b + c</c> becomes one flat <c>Concat(a, text(b), text(c))</c>.
+    /// <c>a + b + c</c>, which is <c>(a + b) + c</c>, becomes one flat
+    /// <c>Concat(a, text(b), text(c))</c>: its left spine is walked in a loop, so a long
+    /// chain is neither recursed into nor copied once per <c>+</c>.
     /// </summary>
     protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
-        => node.Operator.Kind == BoundBinaryOperatorKind.StringConcatenation
-            ? Concatenate(node.Syntax, [RewriteExpression(node.Left), RewriteExpression(node.Right)])
-            : base.VisitBinaryExpression(node);
+    {
+        if (node.Operator.Kind != BoundBinaryOperatorKind.StringConcatenation)
+            return base.VisitBinaryExpression(node);
+
+        var rights = new Stack<BoundExpression>();
+        BoundExpression first = node;
+        while (first is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation } binary)
+        {
+            rights.Push(binary.Right);
+            first = binary.Left;
+        }
+
+        var parts = new List<BoundExpression>(rights.Count + 1) { RewriteExpression(first) };
+        while (rights.TryPop(out var right))
+            parts.Add(RewriteExpression(right));
+        return Concatenate(node.Syntax, parts);
+    }
 
     /// <summary>
     /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
@@ -216,7 +232,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 case BoundLiteralExpression { Value: "" }:
                     break;
                 default:
-                    operands.Add(ToText(syntax, part));
+                    operands.Add(ToText(part, syntax));
                     break;
             }
         }
@@ -238,7 +254,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         var argument = node.Arguments is [var value]
             ? RewriteExpression(value)
             : throw new UnreachableException("Print takes one argument.");
-        var text = ToText(node.Syntax, argument);
+        var text = ToText(argument, node.Syntax);
         return text == node.Arguments[0] ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
     }
 
@@ -248,8 +264,14 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, and a number
     /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
     /// </summary>
-    private static BoundExpression ToText(SyntaxNode syntax, BoundExpression value)
-        => value.Type.ToStringConversion switch
+    /// <remarks>
+    /// The conversion takes the syntax of <paramref name="value"/>, or, for a value
+    /// without syntax, of <paramref name="fallbackSyntax"/>.
+    /// </remarks>
+    private static BoundExpression ToText(BoundExpression value, SyntaxNode fallbackSyntax)
+    {
+        var syntax = value.Syntax ?? fallbackSyntax;
+        return value.Type.ToStringConversion switch
         {
             ToStringConversion.Identity => value,
             ToStringConversion.BoolKeyword => new BoundIfExpression(syntax, value,
@@ -259,6 +281,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
             _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),
         };
+    }
 
     /// <summary>
     /// Lowers a call whose arguments are out of parameter order to one that passes them

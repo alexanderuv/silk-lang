@@ -60,6 +60,33 @@ public sealed class StringTests
     }
 
     [Fact]
+    public async Task Concatenation_EvaluatesEachOperandOnceInOrder()
+    {
+        // Seven operands, nested and parenthesized, so the joined text goes through an array.
+        await AssertRunsAsync("""
+            func S(label: String): String {
+                Print(label)
+                return label
+            }
+            func N(label: String, value: Int): Int {
+                Print(label)
+                return value
+            }
+            func B(label: String, value: Bool): Bool {
+                Print(label)
+                return value
+            }
+            func C(label: String, value: Char): Char {
+                Print(label)
+                return value
+            }
+            func Main() {
+                Print(S("a") + N("b", 1) + (S("c") + B("d", true)) + C("e", 'x') + "${N("f", 2)}" + N("g", 3))
+            }
+            """, "a\nb\nc\nd\ne\nf\ng\na1ctruex23\n");
+    }
+
+    [Fact]
     public async Task PrintTemplateAndConcatenation_AgreeOnEveryValue()
     {
         await AssertRunsAsync("""
