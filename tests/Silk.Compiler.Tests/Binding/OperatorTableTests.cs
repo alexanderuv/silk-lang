@@ -15,7 +15,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// An IL shape is written in emit order: <c>push</c> and the constant (if any),
 /// <c>call</c> and the method, the instruction, <c>wrap</c> and the conversion back to
 /// a narrow type, <c>not</c> when the Bool result is negated, and <c>branch</c> with the
-/// branch taken when the result is true / false.
+/// branch taken when the result is true / false (<c>none</c> for a missing one).
 /// An empty shape (nothing to emit, or the emitter handles the operator structurally)
 /// is <c>""</c>, and an undefined operator is <c>-</c>.
 /// </remarks>
@@ -37,9 +37,34 @@ public sealed class OperatorTableTests
     private static readonly SyntaxNode Syntax =
         new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("x"))).Parse();
 
-    private const string Signed = "clt branch blt/bge|cgt branch bgt/ble|cgt not branch ble/bgt|clt not branch bge/blt|ceq branch beq/bne.un|ceq not branch bne.un/beq";
-    private const string Unsigned = "clt.un branch blt.un/bge.un|cgt.un branch bgt.un/ble.un|cgt.un not branch ble.un/bgt.un|clt.un not branch bge.un/blt.un|ceq branch beq/bne.un|ceq not branch bne.un/beq";
+    // One shape per operator in Comparisons: < > <= >= == !=.
+    private const string Signed =
+        "clt branch blt/bge|" +
+        "cgt branch bgt/ble|" +
+        "cgt not branch ble/bgt|" +
+        "clt not branch bge/blt|" +
+        "ceq branch beq/bne.un|" +
+        "ceq not branch bne.un/beq";
+
+    private const string Unsigned =
+        "clt.un branch blt.un/bge.un|" +
+        "cgt.un branch bgt.un/ble.un|" +
+        "cgt.un not branch ble.un/bgt.un|" +
+        "clt.un not branch bge.un/blt.un|" +
+        "ceq branch beq/bne.un|" +
+        "ceq not branch bne.un/beq";
+
     private const string Floating = "clt|cgt|cgt.un not|clt.un not|ceq|ceq not";
+
+    private const string BoolComparisons =
+        "-|-|-|-|" +
+        "ceq branch beq/bne.un|" +
+        "ceq not branch bne.un/beq";
+
+    private const string StringComparisons =
+        "-|-|-|-|" +
+        "call String.op_Equality(String, String): Bool|" +
+        "call String.op_Inequality(String, String): Bool";
 
     [Theory]
     [InlineData("Int8", "Int", "add|sub|mul|div|rem", Signed)]
@@ -53,8 +78,8 @@ public sealed class OperatorTableTests
     [InlineData("Float", "Float", "add|sub|mul|div|rem", Floating)]
     [InlineData("Double", "Double", "add|sub|mul|div|rem", Floating)]
     [InlineData("Char", "Char", null, Signed)]
-    [InlineData("Bool", "Bool", null, "-|-|-|-|ceq branch beq/bne.un|ceq not branch bne.un/beq")]
-    [InlineData("String", "String", "|-|-|-|-", "-|-|-|-|call String.op_Equality(String, String): Bool|call String.op_Inequality(String, String): Bool")]
+    [InlineData("Bool", "Bool", null, BoolComparisons)]
+    [InlineData("String", "String", "|-|-|-|-", StringComparisons)]
     public void BinaryOperators_OverTwoOperandsOfOneType(string typeName, string operandTypeName, string? arithmetic, string comparisons)
     {
         var type = TypeNamed(typeName);
@@ -196,9 +221,8 @@ public sealed class OperatorTableTests
             (leftTypeName, rightTypeName, resultTypeName),
             (binary.Left.Type.Name, binary.Right.Type.Name, binary.Type.Name));
 
-        // A literal that fits is retyped rather than converted.
-        if (variableTypeName == rightTypeName)
-            Assert.IsType<BoundLiteralExpression>(binary.Right);
+        // The literal is retyped or kept as is, never converted.
+        Assert.IsType<BoundLiteralExpression>(binary.Right);
     }
 
     [Fact]
@@ -236,6 +260,13 @@ public sealed class OperatorTableTests
         Assert.Same(TypeSymbol.Int, Assert.IsType<BoundConversionExpression>(unary.Operand).Type);
     }
 
+    [Fact]
+    public void ApplyUnary_RejectsIncrements()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => OperatorTable.ApplyUnary(Syntax, UnaryOperatorKind.PrefixIncrement, Variable(TypeSymbol.Int)));
+    }
+
     private static BoundVariableExpression Variable(TypeSymbol type) => new(Syntax, new VariableSymbol("x", type));
 
     private static void AssertBinary(BinaryOperatorKind kind, TypeSymbol type, TypeSymbol operandType, string shape, TypeSymbol resultType)
@@ -248,9 +279,9 @@ public sealed class OperatorTableTests
         }
 
         Assert.True(op is not null, $"'{kind}' should be defined for '{type.Name}'.");
-        Assert.Equal((kind, operandType, operandType), (op.SyntaxKind, op.LeftType, op.RightType));
-        Assert.Equal((kind, resultType), (kind, op.ResultType));
-        Assert.Equal((kind, shape), (kind, Describe(op.IL)));
+        Assert.Equal(
+            (kind, operandType, operandType, resultType, shape),
+            (op.SyntaxKind, op.LeftType, op.RightType, op.ResultType, Describe(op.IL)));
     }
 
     private static void AssertUnary(UnaryOperatorKind kind, TypeSymbol type, TypeSymbol operandType, string shape)
@@ -263,8 +294,9 @@ public sealed class OperatorTableTests
         }
 
         Assert.True(op is not null, $"'{kind}' should be defined for '{type.Name}'.");
-        Assert.Equal((kind, operandType, operandType), (op.SyntaxKind, op.OperandType, op.ResultType));
-        Assert.Equal((kind, shape), (kind, Describe(op.IL)));
+        Assert.Equal(
+            (kind, operandType, operandType, shape),
+            (op.SyntaxKind, op.OperandType, op.ResultType, Describe(op.IL)));
     }
 
     private static TypeSymbol TypeNamed(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
@@ -282,10 +314,10 @@ public sealed class OperatorTableTests
             parts.Add($"wrap {Name(conversion)}");
         if (il.NegatesResult)
             parts.Add("not");
-        if (il.BranchWhenTrue is { } whenTrue && il.BranchWhenFalse is { } whenFalse)
-            parts.Add($"branch {Name(whenTrue)}/{Name(whenFalse)}");
+        if (il.BranchWhenTrue is not null || il.BranchWhenFalse is not null)
+            parts.Add($"branch {Name(il.BranchWhenTrue)}/{Name(il.BranchWhenFalse)}");
         return string.Join(' ', parts);
     }
 
-    private static string Name(ILOpCode opCode) => opCode.ToString().ToLowerInvariant().Replace('_', '.');
+    private static string Name(ILOpCode? opCode) => opCode?.ToString().ToLowerInvariant().Replace('_', '.') ?? "none";
 }

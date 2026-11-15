@@ -57,7 +57,7 @@ internal sealed class BoundUnaryOperator(
     public TypeSymbol ResultType { get; } = resultType;
 
     /// <summary>
-    /// Gets the IL the operator emits once its operands are on the stack.
+    /// Gets the IL the operator emits once its operand is on the stack.
     /// </summary>
     public OperatorIL IL { get; } = il;
 }

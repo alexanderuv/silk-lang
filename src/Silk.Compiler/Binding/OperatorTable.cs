@@ -68,12 +68,19 @@ internal static class OperatorTable
     /// <summary>
     /// Applies unary operator <paramref name="kind"/> (<c>+</c>, <c>-</c> or <c>!</c>) to a
     /// bound operand, promoting an 8- or 16-bit integer to <c>Int</c>, or returns
-    /// <see langword="null"/> if it is not defined for the operand.
+    /// <see langword="null"/> if it is not defined for the operand. <c>++</c> and <c>--</c>
+    /// assign their variable, so they are bound as a <see cref="BoundIncrementExpression"/>
+    /// instead and throw here.
     /// </summary>
     public static BoundUnaryExpression? ApplyUnary(SyntaxNode syntax, UnaryOperatorKind kind, BoundExpression operand)
-        => LookupUnary(kind, operand.Type) is { } op
+    {
+        if (IsIncrement(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Increments are bound as a BoundIncrementExpression.");
+
+        return LookupUnary(kind, operand.Type) is { } op
             ? new BoundUnaryExpression(syntax, op, ConvertTo(operand, op.OperandType))
             : null;
+    }
 
     /// <summary>
     /// Finds binary operator <paramref name="kind"/> for operands of the given types, or
@@ -200,8 +207,10 @@ internal static class OperatorTable
             AddSame(BinaryOperatorKind.Add, BoundBinaryOperatorKind.Addition, type, type, Instruction(ILOpCode.Add));
             AddSame(BinaryOperatorKind.Subtract, BoundBinaryOperatorKind.Subtraction, type, type, Instruction(ILOpCode.Sub));
             AddSame(BinaryOperatorKind.Multiply, BoundBinaryOperatorKind.Multiplication, type, type, Instruction(ILOpCode.Mul));
-            AddSame(BinaryOperatorKind.Divide, BoundBinaryOperatorKind.Division, type, type, Instruction(unsigned ? ILOpCode.Div_un : ILOpCode.Div));
-            AddSame(BinaryOperatorKind.Modulo, BoundBinaryOperatorKind.Remainder, type, type, Instruction(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem));
+            var divide = Instruction(unsigned ? ILOpCode.Div_un : ILOpCode.Div);
+            var remainder = Instruction(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem);
+            AddSame(BinaryOperatorKind.Divide, BoundBinaryOperatorKind.Division, type, type, divide);
+            AddSame(BinaryOperatorKind.Modulo, BoundBinaryOperatorKind.Remainder, type, type, remainder);
         }
 
         // Char is ordered by its UTF-16 code unit but has no arithmetic.
@@ -253,9 +262,14 @@ internal static class OperatorTable
             boolEqual with { NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq });
 
         // String equality is structural (String.op_Equality), not referential.
-        OperatorIL StringMethod(string name) => new() { Method = new(TypeSymbol.String, name, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool) };
-        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, StringMethod("op_Equality"));
-        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, StringMethod("op_Inequality"));
+        OperatorIL StringMethod(string name) => new()
+        {
+            Method = new(TypeSymbol.String, name, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool),
+        };
+        var stringEqual = StringMethod("op_Equality");
+        var stringNotEqual = StringMethod("op_Inequality");
+        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, stringEqual);
+        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, stringNotEqual);
 
         // `String + value` accepts a value of any type on the right, as in Kotlin;
         // `value + String` is not concatenation.
