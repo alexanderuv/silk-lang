@@ -69,6 +69,8 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("let a = x < = y", "SILK1002", "Unexpected token 'Equals'", "= y", 2)]
     [InlineData("let a = x . . . y", "SILK1007", "Expected member name", ". . y", 2)]
     [InlineData("let a = x . . < y", "SILK1007", "Expected member name", ". < y", 2)]
+    [InlineData("let a = x .. . y", "SILK1007", "Expected member name", ". . y", 2)]
+    [InlineData("let a = x .. < y", "SILK1007", "Expected member name", ". < y", 2)]
     [InlineData("let a = x & & y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "& & y", 5)]
     [InlineData("let a = x | | y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "| | y", 5)]
     [InlineData("x - = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
