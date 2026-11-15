@@ -291,6 +291,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
     /// A literal has no effect to order, so it always stays in place.
+    /// A call to <c>Print</c> instead has its argument converted to text (see
+    /// <see cref="LowerPrint"/>).
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {

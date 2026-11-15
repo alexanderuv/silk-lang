@@ -8,14 +8,15 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <see cref="BoundTreeWalker"/> and <see cref="BoundTreeRewriter"/> over bound programs.
+/// <see cref="BoundTreeWalker"/> and <see cref="BoundTreeRewriter"/> over bound and lowered programs.
 /// </summary>
 public sealed class BoundTreeVisitorTests
 {
     /// <summary>
-    /// A program whose bound tree holds every concrete bound node type except
-    /// <see cref="BoundErrorExpression"/> and <see cref="BoundUnreachableStatement"/>,
-    /// which its lowered tree holds.
+    /// A program whose bound and lowered trees together hold every concrete bound node
+    /// type except <see cref="BoundErrorExpression"/>. Only its lowered tree holds
+    /// <see cref="BoundUnreachableStatement"/>, <see cref="BoundConcatenationExpression"/>
+    /// and <see cref="BoundConvertToStringExpression"/>, which only the lowerer makes.
     /// </summary>
     private const string EveryNodeProgram = """
         func Twice(n: Int): Int {

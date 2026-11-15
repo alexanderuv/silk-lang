@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Silk.Compiler.Binding;
 
 /// <summary>
@@ -55,6 +57,29 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
         }
 
         return rewritten ?? nodes;
+    }
+
+    /// <summary>
+    /// Rewrites each node of <paramref name="nodes"/>, returning the array itself when
+    /// none of them changed.
+    /// </summary>
+    protected ImmutableArray<T> RewriteList<T>(ImmutableArray<T> nodes)
+        where T : BoundNode
+    {
+        ImmutableArray<T>.Builder? rewritten = null;
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            var node = (T)Visit(nodes[i]);
+            if (rewritten is null && node != nodes[i])
+            {
+                rewritten = ImmutableArray.CreateBuilder<T>(nodes.Length);
+                rewritten.AddRange(nodes, i);
+            }
+
+            rewritten?.Add(node);
+        }
+
+        return rewritten?.MoveToImmutable() ?? nodes;
     }
 
     // ---- Statements ----
@@ -178,9 +203,8 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     /// <inheritdoc/>
     protected internal override BoundNode VisitConcatenationExpression(BoundConcatenationExpression node)
     {
-        IReadOnlyList<BoundExpression> operands = node.Operands;
-        var rewritten = RewriteList(operands);
-        return rewritten == operands ? node : new BoundConcatenationExpression(node.Syntax, [.. rewritten]);
+        var operands = RewriteList(node.Operands);
+        return operands == node.Operands ? node : new BoundConcatenationExpression(node.Syntax, operands);
     }
 
     /// <inheritdoc/>
