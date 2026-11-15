@@ -84,6 +84,16 @@ public sealed class TypeEqualityTests
     }
 
     [Fact]
+    public void NullableFunctionType_IsNamedApartFromAFunctionReturningANullable()
+    {
+        var nullableFunction = new NullableTypeSymbol(new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Bool));
+        var returningNullable = new FunctionTypeSymbol([TypeSymbol.Int], new NullableTypeSymbol(TypeSymbol.Bool));
+
+        Assert.Equal("((Int) -> Bool)?", nullableFunction.Name);
+        Assert.Equal("(Int) -> Bool?", returningNullable.Name);
+    }
+
+    [Fact]
     public void NullableType_OfANullableType_IsRejected()
     {
         Assert.Throws<ArgumentException>(() => new NullableTypeSymbol(new NullableTypeSymbol(TypeSymbol.Int)));

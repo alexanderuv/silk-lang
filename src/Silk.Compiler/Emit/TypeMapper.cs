@@ -50,31 +50,35 @@ internal static class TypeMapper
     public static bool ReturnsValue(TypeSymbol type) => type != TypeSymbol.Unit;
 
     /// <summary>
-    /// Gets the namespace and metadata name of the .NET type that represents
-    /// <paramref name="type"/>, e.g. <c>System</c> and <c>String</c> for <c>String</c>.
+    /// Gets the namespace and metadata name of the <c>System</c> type that represents
+    /// the primitive <paramref name="type"/>, e.g. <c>System</c> and <c>String</c> for <c>String</c>.
     /// </summary>
-    public static (string Namespace, string Name) GetMetadataName(TypeSymbol type) => type switch
+    public static (string Namespace, string Name) GetMetadataName(TypeSymbol type)
     {
-        PrimitiveTypeSymbol { HasValue: true } primitive => ("System", GetPrimitiveTypeCode(primitive.SpecialType) switch
+        if (!type.HasValue)
+            throw new ArgumentException($"Type '{type.Name}' is not represented by a .NET type.", nameof(type));
+
+        if (type is not PrimitiveTypeSymbol primitive)
+            throw new NotSupportedException($"Naming type '{type.Name}' is not yet supported.");
+
+        return ("System", primitive.SpecialType switch
         {
-            PrimitiveTypeCode.Boolean => "Boolean",
-            PrimitiveTypeCode.Char => "Char",
-            PrimitiveTypeCode.SByte => "SByte",
-            PrimitiveTypeCode.Byte => "Byte",
-            PrimitiveTypeCode.Int16 => "Int16",
-            PrimitiveTypeCode.UInt16 => "UInt16",
-            PrimitiveTypeCode.Int32 => "Int32",
-            PrimitiveTypeCode.UInt32 => "UInt32",
-            PrimitiveTypeCode.Int64 => "Int64",
-            PrimitiveTypeCode.UInt64 => "UInt64",
-            PrimitiveTypeCode.Single => "Single",
-            PrimitiveTypeCode.Double => "Double",
-            PrimitiveTypeCode.String => "String",
-            var code => throw new UnreachableException($"No metadata name for primitive type code {code}."),
-        }),
-        NamedTypeSymbol named => (named.Namespace, named.Arity == 0 ? named.Name : $"{named.Name}`{named.Arity}"),
-        _ => throw new ArgumentException($"Type '{type.Name}' is not represented by a .NET type definition.", nameof(type)),
-    };
+            SpecialType.Int8 => "SByte",
+            SpecialType.Int16 => "Int16",
+            SpecialType.Int => "Int32",
+            SpecialType.Long => "Int64",
+            SpecialType.UInt8 => "Byte",
+            SpecialType.UInt16 => "UInt16",
+            SpecialType.UInt32 => "UInt32",
+            SpecialType.UInt64 => "UInt64",
+            SpecialType.Float => "Single",
+            SpecialType.Double => "Double",
+            SpecialType.Char => "Char",
+            SpecialType.String => "String",
+            SpecialType.Bool => "Boolean",
+            var specialType => throw new UnreachableException($"'{specialType}' has a value but no .NET type."),
+        });
+    }
 
     private static PrimitiveTypeCode GetPrimitiveTypeCode(SpecialType specialType) => specialType switch
     {

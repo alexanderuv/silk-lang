@@ -27,7 +27,12 @@ internal sealed class NullableTypeSymbol : TypeSymbol
     public TypeSymbol UnderlyingType { get; }
 
     /// <inheritdoc/>
-    public override string Name => $"{UnderlyingType.Name}?";
+    /// <remarks>
+    /// A function type is parenthesized, so <c>((Int) -&gt; Bool)?</c> is told apart
+    /// from <c>(Int) -&gt; Bool?</c>.
+    /// </remarks>
+    public override string Name
+        => UnderlyingType is FunctionTypeSymbol ? $"({UnderlyingType.Name})?" : $"{UnderlyingType.Name}?";
 
     /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other)

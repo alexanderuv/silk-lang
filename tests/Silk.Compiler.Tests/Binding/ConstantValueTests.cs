@@ -89,7 +89,7 @@ public sealed class ConstantValueTests
     }
 
     [Fact]
-    public void UInt64Constant_ReadsBackAsItsBitPattern()
+    public void UInt64Constant_ReadsBackAsInt64AndBoxesAsUInt64()
     {
         var constant = ConstantValue.Create(long.MaxValue).ConvertTo(SpecialType.UInt64);
 

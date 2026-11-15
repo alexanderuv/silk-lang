@@ -73,8 +73,8 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     public static ConstantValue Create(bool value) => new(SpecialType.Bool, value ? 1UL : 0UL);
 
     /// <summary>
-    /// Gets the value of a signed integer constant, or of an unsigned one as its
-    /// 64-bit two's-complement bit pattern.
+    /// Gets the value of an integer constant. Every integer constant fits in a
+    /// <c>Long</c>, as it comes from an integer literal.
     /// </summary>
     public long Int64Value => IsInteger(Type) ? unchecked((long)_bits) : throw WrongType(nameof(Int64Value));
 

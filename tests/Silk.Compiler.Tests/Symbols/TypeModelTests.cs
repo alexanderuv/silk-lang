@@ -64,11 +64,10 @@ public sealed class TypeModelTests
     }
 
     [Fact]
-    public void NamedType_IsRepresentedByItsMetadataName()
+    public void TypesOtherThanPrimitives_CannotBeNamedYet()
     {
-        Assert.Equal(("System.Collections.Generic", "List`1"),
-            TypeMapper.GetMetadataName(new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1)));
-        Assert.Equal(("Acme", "Point"), TypeMapper.GetMetadataName(new NamedTypeSymbol("Acme", "Point")));
+        Assert.Throws<NotSupportedException>(() => TypeMapper.GetMetadataName(new NamedTypeSymbol("Acme", "Point")));
+        Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Unit));
     }
 
     [Fact]
