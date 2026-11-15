@@ -24,13 +24,15 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the statements of a block whose <c>{</c> has been consumed, through its <c>}</c>.
+    /// Parses the statements of a block after its <c>{</c>, real or missing, through its
+    /// <c>}</c>. A missing <c>{</c> opened no delimiter, so its <c>}</c> ends none, and the
+    /// block also ends at a closer an enclosing construct awaits.
     /// </summary>
     private Block ParseBlockBody(Token openBrace)
     {
         var statements = ImmutableArray.CreateBuilder<Statement>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!Check(TokenKind.CloseBrace) && !IsAtEnd && !EndsBodyWithoutOpenBrace(openBrace))
         {
             var positionBefore = _position;
             statements.Add(ParseStatement());
@@ -38,7 +40,7 @@ internal sealed partial class Parser
             // A closer other than '}' left after the statement cannot end the block: skip
             // it, without reporting it twice. A newline before it still ends the statement.
             var endsLine = IsAtStartOfLine();
-            while (IsAtForeignCloser())
+            while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
                 SkipUnexpectedToken();
 
             // A statement that consumed nothing stopped at such a closer, now skipped; the
@@ -62,7 +64,7 @@ internal sealed partial class Parser
             }
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectBodyCloseBrace(openBrace);
         return new Block(openBrace, statements.ToImmutable(), closeBrace);
     }
 

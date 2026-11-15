@@ -212,6 +212,24 @@ internal sealed partial class Parser
     private bool SkipsBody(Token openBrace) => openBrace.IsMissing && (IsAtEnd || IsAtAwaitedCloser());
 
     /// <summary>
+    /// True if a body after <paramref name="openBrace"/> ends at the current token because its
+    /// <c>{</c> is missing and the token is a closer an enclosing construct awaits. A missing
+    /// <c>{</c> opened no delimiter, so the body has no claim on that closer.
+    /// </summary>
+    private bool EndsBodyWithoutOpenBrace(Token openBrace) => openBrace.IsMissing && IsAtAwaitedCloser();
+
+    /// <summary>
+    /// Takes the <c>}</c> of a parsed body after <paramref name="openBrace"/>, reporting it after
+    /// <paramref name="construct"/> when given. A body whose <c>{</c> is missing ends no
+    /// delimiter with its <c>}</c>; where it ends at another closer an enclosing construct
+    /// awaits, its <c>}</c> is missing too and the missing <c>{</c> stands for both.
+    /// </summary>
+    private Token ExpectBodyCloseBrace(Token openBrace, string? construct = null) =>
+        !Check(TokenKind.CloseBrace) && EndsBodyWithoutOpenBrace(openBrace)
+            ? Token.Missing(TokenKind.CloseBrace, PreviousTokenEnd)
+            : ExpectClosing(openBrace, TokenKind.CloseBrace, construct);
+
+    /// <summary>
     /// The closing brace of a body that <see cref="SkipsBody"/> leaves unparsed: a missing token
     /// right after the missing <c>{</c>, reported with it and ending no delimiter.
     /// </summary>

@@ -47,13 +47,13 @@ internal sealed partial class Parser
         // A 'when' whose '{' is missing before the file ends or an awaited closer has no
         // entries, so that closer is left to the enclosing construct.
         var skipsBody = SkipsBody(openBrace);
-        while (!skipsBody && !Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!skipsBody && !IsAtWhenBodyEnd(openBrace))
         {
             // A token that cannot start an entry is skipped and reported, rather than parsed
             // as a condition with no arrow.
-            while (!Check(TokenKind.CloseBrace) && !IsAtEnd && !CanStartWhenEntry())
+            while (!IsAtWhenBodyEnd(openBrace) && !CanStartWhenEntry())
                 SkipUnexpectedToken();
-            if (Check(TokenKind.CloseBrace) || IsAtEnd)
+            if (IsAtWhenBodyEnd(openBrace))
                 break;
 
             var positionBefore = _position;
@@ -62,7 +62,7 @@ internal sealed partial class Parser
             // A closer other than '}' left after the entry cannot end the 'when': skip it,
             // without reporting it twice. A newline before it still ends the entry.
             var endsLine = IsAtStartOfLine();
-            while (IsAtForeignCloser())
+            while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
                 SkipUnexpectedToken();
 
             // An entry starts at a token that can begin one, so it consumes that token; the
@@ -81,10 +81,18 @@ internal sealed partial class Parser
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace);
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
     }
+
+    /// <summary>
+    /// True if the entries of a 'when' after <paramref name="openBrace"/> end at the current
+    /// token: its <c>}</c>, the end of the file, or, when its <c>{</c> is missing, a closer an
+    /// enclosing construct awaits.
+    /// </summary>
+    private bool IsAtWhenBodyEnd(Token openBrace) =>
+        Check(TokenKind.CloseBrace) || IsAtEnd || EndsBodyWithoutOpenBrace(openBrace);
 
     /// <summary>
     /// True if a 'when' entry can start at the current token: <c>else</c>, an <c>is</c> or
@@ -331,8 +339,8 @@ internal sealed partial class Parser
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "object");
         var skipsBody = SkipsBody(openBrace);
-        var members = skipsBody ? [] : ParseTypeMembers();
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectAfter(TokenKind.CloseBrace, "object body");
+        var members = skipsBody ? [] : ParseTypeMembers(openBrace);
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace, "object body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }

@@ -43,7 +43,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(openBrace.Value);
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -82,7 +82,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(openBrace.Value);
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -121,7 +121,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(openBrace.Value);
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -151,7 +151,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(openBrace.Value);
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -183,8 +183,8 @@ internal sealed partial class Parser
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
         var skipsBody = SkipsBody(openBrace);
-        var members = skipsBody ? [] : ParseTypeMembers();
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
+        var members = skipsBody ? [] : ParseTypeMembers(openBrace);
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace);
 
         return new ExtensionDeclaration(
             modifiers, extensionKeyword, extendedType,
@@ -209,7 +209,7 @@ internal sealed partial class Parser
         var openBrace = Expect(TokenKind.OpenBrace);
         var skipsBody = SkipsBody(openBrace);
         var members = skipsBody ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace);
 
         return new EnumDeclaration(
             modifiers, enumKeyword, name, colon, underlyingType,
@@ -386,15 +386,19 @@ internal sealed partial class Parser
         return new InterfaceDelegation(type, byKeyword, delegateTarget);
     }
 
-    private ImmutableArray<SyntaxNode> ParseTypeMembers()
+    /// <summary>
+    /// Parses the members of a type body after <paramref name="openBrace"/> up to its <c>}</c>,
+    /// the end of the file, or, when the <c>{</c> is missing, a closer an enclosing construct awaits.
+    /// </summary>
+    private ImmutableArray<SyntaxNode> ParseTypeMembers(Token openBrace)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!Check(TokenKind.CloseBrace) && !IsAtEnd && !EndsBodyWithoutOpenBrace(openBrace))
         {
             var start = _position;
             var modifiers = ParseModifiers();
-            members.Add(ParseTypeMember(modifiers) ?? SkipToTypeMember(start, modifiers));
+            members.Add(ParseTypeMember(modifiers) ?? SkipToTypeMember(start, modifiers, openBrace));
         }
 
         return members.ToImmutable();
@@ -403,9 +407,11 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens from the current one up to the next member, the type's <c>}</c> or the
     /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
-    /// before them, which start at token <paramref name="start"/>.
+    /// before them, which start at token <paramref name="start"/>. When the body's
+    /// <paramref name="openBrace"/> is missing, a closer an enclosing construct awaits outside
+    /// the run's own brackets also ends the run.
     /// </summary>
-    private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers)
+    private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers, Token openBrace)
     {
         // Brackets and strings in the run are skipped whole, so the parameters and body of a
         // malformed member, or a keyword in an interpolation, do not split the run or end the
@@ -417,7 +423,9 @@ internal sealed partial class Parser
         var braces = 0;
         var brackets = 0;
         var strings = 0;
-        while (!IsAtEnd && (braces > 0 || strings > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
+        while (!IsAtEnd
+            && !(braces == 0 && brackets == 0 && strings == 0 && EndsBodyWithoutOpenBrace(openBrace))
+            && (braces > 0 || strings > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
         {
             switch (Current.Kind)
             {

@@ -442,6 +442,65 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(2, Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements.Length);
     }
 
+    [Theory]
+    // A body whose '{' is missing ends no enclosing delimiter with its own '}', so the
+    // enclosing construct still awaits its '}' and an error expression before it stops there.
+    [InlineData("func Main() {\n    if true\n        let x = 1\n    }\n    let y =\n}",
+        new[] { "Expected OpenBrace, got LetKeyword@25+0", "Expected expression, got CloseBrace@61+0" })]
+    [InlineData("func Main() {\n    while true\n        print(1)\n    }\n    let y =\n}",
+        new[] { "Expected OpenBrace, got Identifier@28+0", "Expected expression, got CloseBrace@63+0" })]
+    [InlineData("func Main() {\n    let o = object : Any\n        func f() {}\n    }\n    let y =\n}",
+        new[] { "Expected '{' after object@38+0", "Expected expression, got CloseBrace@76+0" })]
+    [InlineData("func Main() {\n    let z = when (1)\n        1 -> 2\n    }\n    let y =\n}",
+        new[] { "Expected OpenBrace, got IntegerLiteral@34+0", "Expected expression, got CloseBrace@67+0" })]
+    [InlineData("func Main() {\n    extension Int\n        func f() {}\n    }\n    let y =\n}",
+        new[] { "Expected OpenBrace, got FuncKeyword@31+0", "Expected expression, got CloseBrace@69+0" })]
+    [InlineData("func Main() {\n    enum E\n        A, B\n    }\n    let y =\n}",
+        new[] { "Expected OpenBrace, got Identifier@24+0", "Expected expression, got CloseBrace@55+0" })]
+    public void BodyWithoutOpenBrace_LeavesTheEnclosingCloseBraceAwaited(string source, string[] expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Theory]
+    // A body whose '{' is missing ends at a ')' or ']' an enclosing construct awaits, and its
+    // missing '}' is not reported apart from the missing '{'.
+    [InlineData("func Main() {\n    f(if c x)\n}",
+        new[] { "Expected OpenBrace, got Identifier@24+0" })]
+    [InlineData("func Main() {\n    f(when (1) 1 -> 2)\n}",
+        new[] { "Expected OpenBrace, got IntegerLiteral@28+0" })]
+    [InlineData("func Main() {\n    f(object : Any func g() {})\n}",
+        new[] { "Expected '{' after object@32+0" })]
+    [InlineData("func Main() {\n    f(object : Any 123 456)\n}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+3" })]
+    [InlineData("func Main() {\n    let a = b[if c x]\n}",
+        new[] { "Expected OpenBrace, got Identifier@32+0" })]
+    public void BodyWithoutOpenBrace_EndsAtAnAwaitedCloser(string source, string[] expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Theory]
+    // A body whose '{' is missing and which no '}' of its own ends takes the enclosing '}',
+    // which is then reported missing at the end of the file.
+    [InlineData("func Main() { if c x }",
+        new[] { "Expected OpenBrace, got Identifier@18+0", "Expected CloseBrace, got EndOfFile@22+0" })]
+    [InlineData("func Main() {\n    while true\n    x()\n}\nfunc G() {}",
+        new[] { "Expected OpenBrace, got Identifier@28+0", "Expected CloseBrace, got EndOfFile@50+0" })]
+    public void BodyWithoutOpenBraceOrCloseBrace_TakesTheEnclosingCloseBrace(string source, string[] expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
     [Fact]
     public void NestedEnumWithoutOpenBrace_IsParsedThroughItsOwnCloseBrace()
     {
