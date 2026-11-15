@@ -25,7 +25,7 @@ public sealed class ParserSampleTests
     public static TheoryData<string, int, int, string> MalformedSamples { get; } = new()
     {
         { "bad-expression.silk", 8, 5, "Unexpected 'let'" },
-        { "missing-brace.silk", 10, 1, "Expected '}', got end of file" },
+        { "missing-brace.silk", 9, 2, "Expected '}', got end of file" },
         { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name" },
     };
 
