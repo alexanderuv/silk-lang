@@ -24,6 +24,18 @@ _Avoid_: header expression, control-flow header
 The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
 _Avoid_: paren count, nesting level
 
+**Awaited closer**:
+A closing token (`)`, `]`, `}`, a string end or an interpolation end) that some delimiter consumed so far still waits for. The parser keeps them on a stack, `_awaitedClosers`, pushed as each opener is consumed and popped when the construct takes its closer, real or missing. Error recovery never consumes an awaited closer, so the construct that opened the delimiter still finds it. A closer nothing awaits is a **stray closer** and is skipped.
+_Avoid_: expected closer, open bracket
+
+**Missing token**:
+A zero-width token (`Token.IsMissing`) at the end of the previous token, standing for one the source lacks. The error for it is reported there, unless the next token already has one.
+_Avoid_: synthetic token, fake token
+
+**Skipped run**:
+A run of consecutive tokens that recovery skips as one unit, with one diagnostic over the run. In a type body, a run becomes one `ErrorNode`; brackets, braces and strings inside it are skipped whole.
+_Avoid_: garbage tokens, junk
+
 ## Relationships
 
 - The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()`, both of which return a new value; the original is never modified.
@@ -37,4 +49,5 @@ _Avoid_: paren count, nesting level
 
 ## Flagged ambiguities
 
+- **Awaited closers** and **bracket depth** both track open brackets but are different mechanisms. Bracket depth is counted in `ExpressionContext` and steers how expressions parse; awaited closers sit on a stack in the parser, cover every delimiter kind, and steer error recovery only.
 - "context" appears in both `ExpressionContext` (parser positioning) and the broader sense of "compilation context." The former is parser-internal; reserve the unqualified word for the latter when discussing the compiler at large.

@@ -248,6 +248,20 @@ public sealed class LexerInterpolationTests
     }
 
     [Fact]
+    public void EndOfFileInsideNestedInterpolations_ReportsOnlyTheInnermostString()
+    {
+        // Lexing stops at the end of the file, so the strings enclosing the innermost one are
+        // not reached and not reported again.
+        var text = "\"a${ \"b${ x";
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(text));
+        _ = lexer.Tokenize().ToList();
+
+        var diagnostic = Assert.Single(lexer.Diagnostics);
+        Assert.Equal("Unterminated string literal", diagnostic.Message);
+        Assert.Equal(new TextSpan(text.Length, 0), diagnostic.Span);
+    }
+
+    [Fact]
     public void UnterminatedInterpolatedRawString_ReportsUnterminatedString()
     {
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("\"\"\"a $x b"));

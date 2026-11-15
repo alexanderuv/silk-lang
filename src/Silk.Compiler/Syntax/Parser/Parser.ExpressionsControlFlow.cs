@@ -106,7 +106,7 @@ internal sealed partial class Parser
                 : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, Current.Kind);
             var condition = new ExpressionWhenCondition(new ErrorExpression(missing, message, []));
             var arrow = ExpectArrow();
-            return new WhenEntry([condition], arrow, ParseWhenBody(), isElse: false, null);
+            return new WhenEntry([condition], arrow, ParseWhenBody(arrow), isElse: false, null);
         }
 
         // Check for else entry
@@ -114,7 +114,7 @@ internal sealed partial class Parser
         {
             var elseKeyword = Advance();
             var arrow = ExpectArrow();
-            var body = ParseWhenBody();
+            var body = ParseWhenBody(arrow);
             return new WhenEntry([], arrow, body, isElse: true, elseKeyword);
         }
 
@@ -129,7 +129,7 @@ internal sealed partial class Parser
         }
 
         var arrowToken = ExpectArrow();
-        var entryBody = ParseWhenBody();
+        var entryBody = ParseWhenBody(arrowToken);
 
         return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
     }
@@ -183,8 +183,16 @@ internal sealed partial class Parser
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
     /// next line is not taken for a containment test.
     /// </summary>
-    private SyntaxNode ParseWhenBody()
+    /// <summary>
+    /// Parses the body of a 'when' entry after its <paramref name="arrow"/>. When the arrow is
+    /// missing at the end of a line, the next line starts another entry, so the body is a
+    /// zero-width error expression standing with the missing arrow's error.
+    /// </summary>
+    private SyntaxNode ParseWhenBody(Token arrow)
     {
+        if (arrow.IsMissing && IsAtStartOfLine())
+            return new ErrorExpression(arrow.Span, _lastReportedMessage, []);
+
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 

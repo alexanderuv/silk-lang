@@ -482,12 +482,29 @@ public sealed class ParserErrorRecoveryTests
         new[] { "Expected OpenBrace, got Identifier@29+0" })]
     [InlineData("func Main() { let s = \"${when x 1 -> 2}\" }",
         new[] { "Expected OpenBrace, got IntegerLiteral@31+0" })]
+    [InlineData("func Main() { let s = \"${object : Any foo(}\" }",
+        new[] { "Expected '{' after object@37+0", "Expected member declaration@41+1" })]
+    [InlineData("func Main() { let a = f(object : Any foo[) }",
+        new[] { "Expected '{' after object@36+0", "Expected member declaration@40+1" })]
     public void BodyWithoutOpenBrace_EndsAtAnAwaitedCloser(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
 
         AssertDiagnostics(diagnostics, expected);
         Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Theory]
+    // An entry whose '->' is missing at the end of a line has no body, so the next line is
+    // the next entry and only the arrow is reported.
+    [InlineData("func Main() {\n    when x {\n        1\n        else -> 3\n    }\n}", 36)]
+    [InlineData("func Main() {\n    when x {\n        1\n        2 -> 3\n    }\n}", 36)]
+    [InlineData("func Main() {\n    when x {\n        else\n        2 -> 3\n    }\n}", 39)]
+    public void WhenEntryWithoutArrowAtEndOfLine_HasNoBody(string source, int missingAt)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [$"Expected '->'@{missingAt}+0"]);
     }
 
     [Fact]

@@ -409,22 +409,22 @@ internal sealed partial class Parser
     /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
     /// before them, which start at token <paramref name="start"/>. When the body's
     /// <paramref name="openBrace"/> is missing, a closer an enclosing construct awaits also ends
-    /// the run once every delimiter the run opened is closed.
+    /// the run, unless a delimiter the run opened awaits a closer of that kind.
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers, Token openBrace)
     {
         // Brackets and strings in the run are skipped whole, so the parameters and body of a
         // malformed member, or a keyword in an interpolation, do not split the run or end the
-        // type at their '}'. Inside parentheses or
-        // square brackets, a member that starts a line still ends the run, in case the
-        // bracket was never closed; inside braces nothing does.
+        // type at their '}'. Inside parentheses or square brackets, a member that starts a
+        // line still ends the run, in case the bracket was never closed; inside braces
+        // nothing does.
         var skipped = ImmutableArray.CreateBuilder<Token>();
         var openDelimiters = _awaitedClosers.Count;
         var braces = 0;
         var brackets = 0;
         var strings = 0;
         while (!IsAtEnd
-            && !(_awaitedClosers.Count == openDelimiters && EndsBodyWithoutOpenBrace(openBrace))
+            && !(EndsBodyWithoutOpenBrace(openBrace) && _awaitedClosers.LastIndexOf(Current.Kind) < openDelimiters)
             && (braces > 0 || strings > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
         {
             switch (Current.Kind)
