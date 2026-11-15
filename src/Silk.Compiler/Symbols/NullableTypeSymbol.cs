@@ -39,5 +39,5 @@ internal sealed class NullableTypeSymbol : TypeSymbol
         => other is NullableTypeSymbol nullable && UnderlyingType == nullable.UnderlyingType;
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(typeof(NullableTypeSymbol), UnderlyingType);
+    public override int GetHashCode() => HashCode.Combine(UnderlyingType, nameof(NullableTypeSymbol));
 }

@@ -142,12 +142,18 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
         var targetType = TypeSymbol.FromSpecialType(target);
         if (IsInteger(Type) || Type == SpecialType.Char)
         {
-            var value = IsSigned(Type) ? (Int128)unchecked((long)_bits) : _bits;
-            if (targetType.IsInteger && Fits(value, targetType))
-                return new(target, unchecked((ulong)value));
-            if (target == SpecialType.Float && (Int128)(float)value == value)
+            // Every integer constant fits in a Long (see Int64Value), and its bits are
+            // sign- or zero-extended, so they read back as its value.
+            var value = unchecked((long)_bits);
+            if (targetType.IsInteger && targetType.CanRepresent(value))
+                return new(target, _bits);
+
+            // Compared as Int128, since a float-to-long cast saturates and would call
+            // Long.MaxValue exact.
+            Int128 exact = value;
+            if (target == SpecialType.Float && (Int128)(float)value == exact)
                 return new(target, floatingPoint: (float)value);
-            if (target == SpecialType.Double && (Int128)(double)value == value)
+            if (target == SpecialType.Double && (Int128)(double)value == exact)
                 return new(target, floatingPoint: (double)value);
         }
         else if (Type == SpecialType.Float && target == SpecialType.Double)
@@ -184,16 +190,6 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     };
 
     private static bool IsInteger(SpecialType type) => TypeSymbol.FromSpecialType(type).IsInteger;
-
-    private static bool IsSigned(SpecialType type) => TypeSymbol.FromSpecialType(type).NumericKind == NumericKind.SignedInteger;
-
-    private static bool Fits(Int128 value, TypeSymbol type)
-    {
-        var width = type.BitWidth;
-        return type.NumericKind == NumericKind.SignedInteger
-            ? value >= -(Int128.One << (width - 1)) && value < Int128.One << (width - 1)
-            : value >= 0 && value < Int128.One << width;
-    }
 
     private InvalidOperationException WrongType(string accessor)
         => new($"{accessor} is not defined for a {Type} constant.");

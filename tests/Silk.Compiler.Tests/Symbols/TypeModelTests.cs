@@ -66,8 +66,25 @@ public sealed class TypeModelTests
     [Fact]
     public void TypesOtherThanPrimitives_CannotBeNamedYet()
     {
-        Assert.Throws<NotSupportedException>(() => TypeMapper.GetMetadataName(new NamedTypeSymbol("Acme", "Point")));
+        var list = new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1);
+        TypeSymbol[] types =
+        [
+            new NamedTypeSymbol("Acme", "Point"),
+            new ConstructedTypeSymbol(list, [TypeSymbol.Int]),
+            new NullableTypeSymbol(TypeSymbol.Int),
+            new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
+        ];
+
+        foreach (var type in types)
+            Assert.Throws<NotSupportedException>(() => TypeMapper.GetMetadataName(type));
+    }
+
+    [Fact]
+    public void TypesWithoutAValue_HaveNoMetadataName()
+    {
         Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Unit));
+        Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Nothing));
+        Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Error));
     }
 
     [Fact]
