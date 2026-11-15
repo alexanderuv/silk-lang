@@ -33,8 +33,8 @@ internal static class LoweredTree
     /// Some nodes of basic types also count: a call whose arguments are out of parameter
     /// order, which the lowerer rewrites into one that passes them in parameter order;
     /// a <c>String + value</c>, which it rewrites into a concatenation; and a
-    /// <c>Print</c> of a value that is not a <c>String</c>, whose argument it converts
-    /// to text.
+    /// <c>Print</c> of a value that is neither a <c>String</c> nor an error, whose
+    /// argument it converts to text.
     /// </remarks>
     public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
         => HighLevelNodes(program.Functions);
@@ -51,7 +51,7 @@ internal static class LoweredTree
             || node is BoundCallExpression { IsInParameterOrder: false }
             || node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation }
             || (node is BoundCallExpression { Arguments: [var argument] } call
-                && call.Function == BuiltInFunctions.Print && argument.Type != TypeSymbol.String);
+                && call.Function == BuiltInFunctions.Print && argument.Type != TypeSymbol.String && argument.Type != TypeSymbol.Error);
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in
