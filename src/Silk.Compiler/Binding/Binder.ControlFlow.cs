@@ -217,18 +217,11 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Builds the bound expression of <paramref name="value"/>, settling its type on
-    /// <paramref name="expectedType"/> when it can, and otherwise on its own type. A
+    /// Builds the bound expression of <paramref name="value"/> with its own type. A
     /// settled value is returned as it is, for the caller to convert.
     /// </summary>
-    private BoundExpression Settle(FlexibleValue value, TypeSymbol? expectedType)
-    {
-        if (value is SettledValue settled)
-            return settled.Expression;
-
-        var type = expectedType is { HasValue: true } && CanSettle(value, expectedType) ? expectedType : value.Type;
-        return SettleOn(value, type);
-    }
+    private BoundExpression Settle(FlexibleValue value)
+        => value is SettledValue settled ? settled.Expression : SettleOn(value, value.Type);
 
     /// <summary>
     /// Builds the bound expression of <paramref name="value"/> with type
@@ -261,7 +254,9 @@ internal sealed partial class Binder
     /// <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>.
     /// </summary>
     private BoundExpression BindConversion(FlexibleValue value, TypeSymbol targetType)
-        => BindConversion(Settle(value, targetType), targetType);
+        => BindConversion(value is not SettledValue && targetType.HasValue && CanSettle(value, targetType)
+            ? SettleOn(value, targetType)
+            : Settle(value), targetType);
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax, BindingContext context)
     {
@@ -378,7 +373,7 @@ internal sealed partial class Binder
     {
         // The annotation is bound before the bounds, so its diagnostics come first.
         var annotatedType = annotation is null ? null : BindType(annotation);
-        var use = annotatedType is { IsInteger: true } ? ExpressionUse.Expecting(annotatedType) : ExpressionUse.Value;
+        var use = annotatedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(annotatedType);
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, context, use);
 
@@ -387,7 +382,7 @@ internal sealed partial class Binder
             if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotation.Span, annotatedType.Name);
-                return (Settle(lower, null), Settle(upper, null), TypeSymbol.Error);
+                return (Settle(lower), Settle(upper), TypeSymbol.Error);
             }
 
             return (BindConversion(lower, annotatedType), BindConversion(upper, annotatedType), annotatedType);
@@ -395,7 +390,7 @@ internal sealed partial class Binder
 
         var elementType = RangeElementType(range, lower, upper);
         return elementType == TypeSymbol.Error
-            ? (Settle(lower, null), Settle(upper, null), TypeSymbol.Error)
+            ? (Settle(lower), Settle(upper), TypeSymbol.Error)
             : (BindConversion(lower, elementType), BindConversion(upper, elementType), elementType);
     }
 
@@ -427,7 +422,7 @@ internal sealed partial class Binder
         if (bound.Type == TypeSymbol.Error)
             return false;
         if (!bound.Type.HasValue)
-            return CheckHasValue(Settle(bound, null));
+            return CheckHasValue(Settle(bound));
         if (bound.Type.IsInteger)
             return true;
 

@@ -115,9 +115,9 @@ internal sealed partial class Binder
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, context);
 
-        var parameters = resolution.Function is { } function ? ParameterForArgument(function, arguments) : [];
+        var uses = resolution.Function is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
-            BindArgument(argument.Expression, ArgumentUse(resolution.Function, parameters, i), context))];
+            BindArgument(argument.Expression, uses?[i] ?? ExpressionUse.Value, context))];
         return (bound, resolution);
     }
 
@@ -142,21 +142,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets, for each argument, the index of the parameter of <paramref name="function"/>
-    /// it fills, or <c>-1</c>; none for the built-in <c>Print</c>, which takes a value of
-    /// any type.
+    /// Gets how each argument is used: converted to the type of the parameter of
+    /// <paramref name="function"/> it fills, or taking its own type when it fills none, as
+    /// with the built-in <c>Print</c>, which takes a value of any type.
     /// </summary>
-    private static ImmutableArray<int> ParameterForArgument(FunctionSymbol function, SeparatedList<Argument> arguments)
-        => function == BuiltInFunctions.Print ? [] : ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
+    private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
+    {
+        if (function == BuiltInFunctions.Print)
+            return [.. arguments.Select(_ => ExpressionUse.Value)];
 
-    /// <summary>
-    /// Gets how argument <paramref name="argument"/> is used: converted to the type of the
-    /// parameter it fills, or taking its own type when it fills none.
-    /// </summary>
-    private static ExpressionUse ArgumentUse(FunctionSymbol? function, ImmutableArray<int> parameterForArgument, int argument)
-        => function is not null && argument < parameterForArgument.Length && parameterForArgument[argument] >= 0
-            ? ExpressionUse.Expecting(function.Parameters[parameterForArgument[argument]].Type)
-            : ExpressionUse.Value;
+        var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
+        return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
+            ? ExpressionUse.Expecting(function.Parameters[parameterForArgument[i]].Type)
+            : ExpressionUse.Value)];
+    }
 
     /// <summary>
     /// Binds an argument of a call whose overload is chosen. Inside a trial, where only the

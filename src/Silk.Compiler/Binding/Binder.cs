@@ -498,11 +498,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds an expression used as <paramref name="use"/> says. A conditional with a
-    /// value settles on the expected type when it can; anything else keeps its own type,
-    /// for the caller to convert.
+    /// value takes the expected type when it can (see <c>UnifyBranches</c>); anything else
+    /// keeps its own type, for the caller to convert.
     /// </summary>
     private BoundExpression BindExpression(Expression syntax, BindingContext context, ExpressionUse use)
-        => Settle(BindFlexible(syntax, context, use), use.ExpectedType);
+        => Settle(BindFlexible(syntax, context, use));
 
     /// <summary>
     /// Binds an expression without settling its type, so the literals a conditional's
