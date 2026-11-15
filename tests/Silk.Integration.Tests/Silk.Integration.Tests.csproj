@@ -9,7 +9,6 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
-    <PackageReference Include="Microsoft.ILVerification" Version="10.0.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
@@ -21,10 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Silk.Compiler\Silk.Compiler.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\Silk.Compiler.Tests\Helpers\LoweredTree.cs" Link="Helpers\LoweredTree.cs" />
+    <ProjectReference Include="..\Silk.Testing\Silk.Testing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

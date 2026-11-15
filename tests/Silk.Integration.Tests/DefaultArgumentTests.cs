@@ -1,6 +1,6 @@
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
-using static Silk.Integration.Tests.ProgramRunner;
+using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 

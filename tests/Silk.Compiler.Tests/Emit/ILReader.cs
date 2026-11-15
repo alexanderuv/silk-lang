@@ -5,19 +5,27 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
-using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
 /// Compiles Silk source and decodes the IL of an emitted method into a readable
-/// instruction list, so emitter tests can assert on the exact code produced.
+/// instruction list, so emitter tests can assert on properties of the code produced.
 /// </summary>
 /// <remarks>
 /// Each instruction is its mnemonic followed by a rendered operand: integer and
 /// floating-point constants, the string of <c>ldstr</c>, <c>Type::Name</c> for
 /// calls, the local or argument index, and <c>label</c> for branch targets
 /// (branch offsets are not stable enough to assert on).
+/// <para>
+/// Emitter tests assert exact instructions only where the IL is the rule: the <c>.un</c>
+/// forms of unsigned operations, comparisons that stay false for NaN, the <c>ldnull; throw</c>
+/// that ends unreachable code, and the arguments a caller passes to a <c>$default</c> stub.
+/// Elsewhere they assert properties (an instruction is used or absent, instructions come in an
+/// order), never the position of an instruction, and the integration tests run the programs
+/// for their behavior.
+/// </para>
 /// </remarks>
 internal static class ILReader
 {
@@ -29,16 +37,49 @@ internal static class ILReader
 
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) as module
-    /// <paramref name="moduleName"/> and returns the bytes of the emitted assembly.
+    /// <paramref name="moduleName"/> through the harness, which checks that the assembly passes
+    /// ILVerify, and returns its bytes.
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "il")
+        => ProgramRunner.CompileToBytes(source, moduleName);
+
+    /// <summary>
+    /// Asserts that <paramref name="run"/> appears in <paramref name="instructions"/> as
+    /// consecutive instructions, wherever it starts.
+    /// </summary>
+    public static void AssertContainsRun(IReadOnlyList<string> instructions, params string[] run)
     {
-        var output = new InMemoryAssemblyOutput();
-        var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(output);
-        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-        Assert.True(output.IsWritten, "Compilation succeeded without writing an assembly");
-        return [.. output.Image];
+        for (var start = 0; start + run.Length <= instructions.Count; start++)
+        {
+            if (instructions.Skip(start).Take(run.Length).SequenceEqual(run))
+                return;
+        }
+
+        Assert.Fail($"Expected the run [{string.Join(", ", run)}] in [{string.Join(", ", instructions)}]");
     }
+
+    /// <summary>
+    /// Asserts that <paramref name="expected"/> appear in <paramref name="instructions"/> in
+    /// that order, with any other instructions between them.
+    /// </summary>
+    public static void AssertInOrder(IReadOnlyList<string> instructions, params string[] expected)
+    {
+        var next = 0;
+        foreach (var instruction in instructions)
+        {
+            if (next < expected.Length && instruction == expected[next])
+                next++;
+        }
+
+        Assert.True(
+            next == expected.Length,
+            $"Expected [{string.Join(", ", expected)}] in that order in [{string.Join(", ", instructions)}]");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="instruction"/> branches, conditionally or not.
+    /// </summary>
+    public static bool IsBranch(string instruction) => instruction.EndsWith(" label", StringComparison.Ordinal);
 
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the

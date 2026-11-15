@@ -2,7 +2,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Tests.Helpers;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Lowering;

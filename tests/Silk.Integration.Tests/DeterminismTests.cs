@@ -1,6 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using static Silk.Integration.Tests.ProgramRunner;
+using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
@@ -84,7 +84,7 @@ public sealed class DeterminismTests
 
         var result = await RunAsync(Countdown, inspectAssembly: image => Assert.Equal(first, image));
 
-        Assert.Empty(result.Error);
+        Assert.Null(result.Exception);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("3\n2\n1\n", result.Output);
     }

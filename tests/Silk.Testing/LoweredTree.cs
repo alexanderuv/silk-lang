@@ -4,15 +4,12 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 
-namespace Silk.Compiler.Tests.Helpers;
+namespace Silk.Testing;
 
 /// <summary>
 /// Checks that a program holds only the lowered node set the emitter handles: the
 /// node types <see cref="LoweredTreeVisitor"/> has a method for.
 /// </summary>
-/// <remarks>
-/// Shared with the integration tests, which link this file.
-/// </remarks>
 internal static class LoweredTree
 {
     /// <summary>

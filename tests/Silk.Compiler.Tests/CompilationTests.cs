@@ -3,8 +3,8 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
-using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests;
 
@@ -57,7 +57,7 @@ public sealed class CompilationTests
     }
 
     [Fact]
-    public void Compile_WithoutErrors_WritesARunnableAssembly()
+    public async Task Compile_WithoutErrors_WritesARunnableAssembly()
     {
         var output = new InMemoryAssemblyOutput();
 
@@ -65,10 +65,15 @@ public sealed class CompilationTests
 
         Assert.False(diagnostics.HasErrors, string.Join(", ", diagnostics));
         Assert.True(output.IsWritten);
-        using var pe = new PEReader(output.Image);
-        var reader = pe.GetMetadataReader();
-        Assert.Equal("program", reader.GetString(reader.GetAssemblyDefinition().Name));
-        Assert.NotEqual(0, pe.PEHeaders.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
+        using (var pe = new PEReader(output.Image))
+        {
+            var reader = pe.GetMetadataReader();
+            Assert.Equal("program", reader.GetString(reader.GetAssemblyDefinition().Name));
+        }
+
+        var run = await ProgramRunner.RunImageAsync(output.Image);
+        Assert.Null(run.Exception);
+        Assert.Equal("Hello\n", run.Output);
     }
 
     [Fact]
