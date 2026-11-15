@@ -122,6 +122,27 @@ public sealed class ParserErrorRecoveryTests
         Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
     }
 
+    [Theory]
+    [InlineData("let x = ; G()")]
+    [InlineData("let x =\n    ; G()")]
+    public void ErrorAtASemicolon_EndsTheAbandonedStatement(string line)
+    {
+        // The block takes the ';' as a separator, so the statement after it still parses.
+        var source = $"func Main() {{\n    {line}\n}}\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal("SILK1002", only.Descriptor.Id);
+        Assert.Equal("Unexpected ';'", only.Message);
+        Assert.Equal(new TextSpan(source.IndexOf(';', StringComparison.Ordinal), 1), only.Span);
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let x =");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
     [Fact]
     public void ErrorAtTheStartOfTheNextLine_ThatStartsAStatement_EndsTheAbandonedStatement()
     {
