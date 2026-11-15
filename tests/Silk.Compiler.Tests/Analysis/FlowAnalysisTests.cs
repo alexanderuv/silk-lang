@@ -138,6 +138,8 @@ public sealed class FlowAnalysisTests
     [InlineData("\"\" + t")]
     [InlineData("\"$t\"")]
     [InlineData("\"\" + t + \"\"")]
+    [InlineData("\"\" + \"\"")]
+    [InlineData("\"${\"\"}\"")]
     public void TextAfterReturn_IsReportedAtItsStart(string text)
     {
         var (_, diagnostics, source) = Analyze($$"""

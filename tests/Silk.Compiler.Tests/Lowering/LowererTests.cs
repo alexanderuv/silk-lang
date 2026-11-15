@@ -444,7 +444,11 @@ public sealed class LowererTests
     [Fact]
     public void ConcatenationOfEmptyStrings_IsTheEmptyString()
     {
-        Assert.Equal("", Assert.IsType<BoundLiteralExpression>(LowerLastInitializer("let s = \"\" + \"\"")).Value);
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"\" + \"\"");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
     }
 
     [Theory]
