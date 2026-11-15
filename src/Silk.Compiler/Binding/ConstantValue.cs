@@ -126,10 +126,10 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     };
 
     /// <summary>
-    /// Converts this constant to the numeric type <paramref name="target"/>, keeping
-    /// its value exactly: an integer or <c>Char</c> converts to an integer type that
-    /// holds it or to a floating-point type that represents it exactly, and a
-    /// <c>Float</c> to a <c>Double</c>.
+    /// Converts this constant to the type <paramref name="target"/>, keeping its value
+    /// exactly. A constant converts to its own type, of any kind, as itself. Otherwise
+    /// an integer or <c>Char</c> converts to an integer type that holds it or to a
+    /// floating-point type that represents it exactly, and a <c>Float</c> to a <c>Double</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The conversion is not one of these, or <paramref name="target"/> cannot hold the value.

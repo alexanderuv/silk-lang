@@ -69,6 +69,35 @@ public sealed class ConstantValueTests
     }
 
     [Fact]
+    public void NarrowSignedConstant_IsSignExtended()
+    {
+        var minusOne = ConstantValue.Create(-1).ConvertTo(SpecialType.Int8);
+
+        Assert.Equal(-1L, minusOne.ConvertTo(SpecialType.Long).Int64Value);
+        Assert.Equal(-1d, minusOne.ConvertTo(SpecialType.Double).DoubleValue);
+    }
+
+    [Fact]
+    public void UnsignedConstant_IsZeroExtended()
+    {
+        var max = ConstantValue.Create(4294967295L).ConvertTo(SpecialType.UInt32);
+
+        Assert.Equal(4294967295L, max.ConvertTo(SpecialType.Long).Int64Value);
+        Assert.Equal(4294967295L, max.ConvertTo(SpecialType.UInt64).Int64Value);
+        Assert.Equal(4294967295d, max.ConvertTo(SpecialType.Double).DoubleValue);
+        Assert.Throws<InvalidOperationException>(() => max.ConvertTo(SpecialType.Int));
+    }
+
+    [Fact]
+    public void UInt64Constant_ReadsBackAsItsBitPattern()
+    {
+        var constant = ConstantValue.Create(long.MaxValue).ConvertTo(SpecialType.UInt64);
+
+        Assert.Equal(long.MaxValue, constant.Int64Value);
+        Assert.Equal((ulong)long.MaxValue, constant.BoxedValue);
+    }
+
+    [Fact]
     public void Char_ConvertsToItsCodeUnit()
     {
         Assert.Equal(97L, ConstantValue.Create('a').ConvertTo(SpecialType.Long).BoxedValue);
@@ -87,7 +116,7 @@ public sealed class ConstantValueTests
     [InlineData("Int")]
     [InlineData("Float")]
     [InlineData("Char")]
-    public void NonNumericConstant_DoesNotConvertToANumericType(string targetName)
+    public void BoolOrStringConstant_DoesNotConvertToAnotherType(string targetName)
     {
         var target = Enum.Parse<SpecialType>(targetName);
         Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(true).ConvertTo(target));
