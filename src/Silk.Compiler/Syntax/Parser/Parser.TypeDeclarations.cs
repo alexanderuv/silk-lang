@@ -400,23 +400,39 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Skips the tokens from the current one up to the next member, the type's <c>}</c> or the
-    /// end of the file, braces included, and builds one error node over them and the <paramref name="modifiers"/>
+    /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
     /// before them, which start at token <paramref name="start"/>.
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers)
     {
-        // Braces in the run are skipped whole, so a body written after a malformed member
-        // head does not end the type at its '}'.
+        // Brackets in the run are skipped whole, so the parameters and body of a malformed
+        // member do not split the run or end the type at their '}'. Inside parentheses or
+        // square brackets, a member that starts a line still ends the run, in case the
+        // bracket was never closed; inside braces nothing does.
         var skipped = ImmutableArray.CreateBuilder<Token>();
-        var nestedBraces = 0;
-        while (!IsAtEnd && (nestedBraces > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtTypeMemberStart())))
+        var openDelimiters = _awaitedClosers.Count;
+        var braces = 0;
+        var brackets = 0;
+        while (!IsAtEnd && (braces > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
         {
-            if (Check(TokenKind.OpenBrace))
-                nestedBraces++;
-            else if (Check(TokenKind.CloseBrace))
-                nestedBraces--;
+            switch (Current.Kind)
+            {
+                case TokenKind.OpenBrace:
+                    braces++;
+                    break;
+                case TokenKind.CloseBrace:
+                    braces--;
+                    break;
+                case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket:
+                    brackets++;
+                    break;
+                case TokenKind.CloseParen or TokenKind.CloseBracket when brackets > 0:
+                    brackets--;
+                    break;
+            }
             skipped.Add(Advance());
         }
+        CloseDelimitersAbove(openDelimiters);
 
         var end = _tokens[_position - 1].Span.End;
 
@@ -430,6 +446,14 @@ internal sealed partial class Parser
 
         return new ErrorNode(TextSpan.FromBounds(_tokens[start].Span.Start, end), message, [.. modifiers], skipped.ToImmutable());
     }
+
+    /// <summary>
+    /// True if a skipped run in a type body, with <paramref name="openBrackets"/> parentheses or
+    /// square brackets open in it, ends at the current token: a member starts there, and on a
+    /// new line when a bracket is open.
+    /// </summary>
+    private bool IsAtSkippedRunEnd(int openBrackets) =>
+        IsAtTypeMemberStart() && (openBrackets == 0 || IsAtStartOfLine());
 
     /// <summary>
     /// True if a type member starts at the current token, with or without modifiers.

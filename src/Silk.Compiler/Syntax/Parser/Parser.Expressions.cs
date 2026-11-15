@@ -265,10 +265,10 @@ internal sealed partial class Parser
                     // Complex ${expression} interpolation
                     var interpStart = Advance();
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-                    SkipToInterpolationEnd();
-                    var interpEnd = Check(TokenKind.InterpolationEnd)
-                        ? TakeExpected(TokenKind.InterpolationEnd)
-                        : UnreportedMissingToken(TokenKind.InterpolationEnd);
+                    var skippedReported = SkipToInterpolationEnd();
+                    var interpEnd = Check(TokenKind.InterpolationEnd) ? TakeExpected(TokenKind.InterpolationEnd)
+                        : skippedReported ? UnreportedMissingToken(TokenKind.InterpolationEnd)
+                        : MissingToken(TokenKind.InterpolationEnd, DiagnosticDescriptors.Parser.ExpectedTokenAfter, "}", "the interpolated expression");
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
@@ -286,11 +286,13 @@ internal sealed partial class Parser
     /// Skips the tokens between an interpolation's expression and its <c>}</c>, reporting one
     /// diagnostic over them. A string nested in the skipped tokens is skipped whole, so its
     /// closers do not end the interpolation. A first token an earlier error already reported
-    /// is not reported again; the tokens after it are.
+    /// is not reported again; the tokens after it are. Returns whether it reported, so a
+    /// missing <c>}</c> after the run is not reported a second time.
     /// </summary>
-    private void SkipToInterpolationEnd()
+    private bool SkipToInterpolationEnd()
     {
         var start = _position;
+        var openDelimiters = _awaitedClosers.Count;
         var nestedStrings = 0;
         while (!IsAtEnd && (nestedStrings > 0 || !Check(TokenKind.InterpolationEnd) && !Check(TokenKind.StringEnd)))
         {
@@ -300,13 +302,15 @@ internal sealed partial class Parser
                 nestedStrings--;
             Advance();
         }
+        CloseDelimitersAbove(openDelimiters);
 
         var reportFrom = IsReportedAt(start) ? start + 1 : start;
-        if (reportFrom < _position)
-        {
-            var span = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, _tokens[_position - 1].Span.End);
-            ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedTokenAfter, span, "}", "the interpolated expression");
-        }
+        if (reportFrom >= _position)
+            return false;
+
+        var span = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, _tokens[_position - 1].Span.End);
+        ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedTokenAfter, span, "}", "the interpolated expression");
+        return true;
     }
 
     private Expression ParseInfixExpression(Expression left, in ExpressionContext ctx)

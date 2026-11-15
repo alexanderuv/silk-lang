@@ -106,7 +106,7 @@ internal sealed partial class Parser
     {
         var span = TextSpan.FromBounds(modifiers[0].Span.Start, IsAtEnd ? modifiers[^1].Span.End : Current.Span.End);
         var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers, span);
-        ImmutableArray<Token> skipped = IsAtEnd ? [] : [Advance()];
+        ImmutableArray<Token> skipped = IsAtEnd ? [] : [SkipToken()];
         return new ErrorNode(span, message, [.. modifiers], skipped);
     }
 

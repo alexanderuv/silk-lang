@@ -92,7 +92,29 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     {
         if (!IsReportedAt(_position))
             ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
-        Advance();
+        SkipToken();
+    }
+
+    /// <summary>
+    /// Consumes a token that recovery skips. A skipped opener awaits nothing, since no
+    /// construct will take its closer, so it leaves no delimiter open.
+    /// </summary>
+    private Token SkipToken()
+    {
+        var openDelimiters = _awaitedClosers.Count;
+        var token = Advance();
+        CloseDelimitersAbove(openDelimiters);
+        return token;
+    }
+
+    /// <summary>
+    /// Ends the delimiters opened since <paramref name="openDelimiters"/> were open, after
+    /// recovery skips a run of tokens that may hold unclosed openers.
+    /// </summary>
+    private void CloseDelimitersAbove(int openDelimiters)
+    {
+        if (_awaitedClosers.Count > openDelimiters)
+            _awaitedClosers.RemoveRange(openDelimiters, _awaitedClosers.Count - openDelimiters);
     }
 
     /// <summary>
@@ -116,7 +138,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         var message = IsReportedAt(_position)
             ? _lastReportedMessage
             : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
-        var token = Advance();
+        var token = SkipToken();
         return new ErrorExpression(token.Span, message, [token]);
     }
 
