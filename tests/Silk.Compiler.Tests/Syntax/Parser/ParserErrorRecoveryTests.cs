@@ -1077,6 +1077,9 @@ public sealed class ParserErrorRecoveryTests
     // still separates the conditions.
     [InlineData("func Main() { when (1) { in , 2 -> 3 } }", "Expected expression, got ','@27+0", 2)]
     [InlineData("func Main() { when (1) { 1, , 2 -> 3 } }", "Expected expression, got ','@27+0", 3)]
+    [InlineData("func Main() { when (1) { !in , 2 -> 3 } }", "Expected expression, got ','@28+0", 2)]
+    [InlineData("func Main() { when (1) { is , Int -> 3 } }", "Expected type, got ','@27+0", 2)]
+    [InlineData("func Main() { when (1) { !is , Int -> 3 } }", "Expected type, got ','@28+0", 2)]
     public void WhenCondition_MissingBeforeAComma_IsReportedOnce(string source, string expected, int conditions)
     {
         var unit = Parse(source, out var diagnostics);
@@ -1085,6 +1088,31 @@ public sealed class ParserErrorRecoveryTests
         var entry = Assert.Single(WhenEntriesOf(unit));
         Assert.Equal(conditions, entry.Conditions.Length);
         Assert.False(entry.Arrow.IsMissing);
+    }
+
+    [Theory]
+    // A loop, labeled or not, where a ternary ':' is missing is not reported again.
+    [InlineData("func Main() { let x = c ? 1 while (true) { } }", "Expected ':' after the first branch of a ternary@27+0")]
+    [InlineData("func Main() { let y = true ? 1 outer@while (true) {} }", "Expected ':' after the first branch of a ternary@30+0")]
+    public void LoopKeyword_WhereATernaryColonIsMissing_IsReportedOnce(string source, string expected)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+    }
+
+    [Fact]
+    public void LabeledLoop_AfterAWhenEntryOnTheSameLine_IsReportedOnce()
+    {
+        var source = "func Main() { let y = when 1 { 1 -> 2 outer@while (true) {} } }";
+
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics,
+        [
+            "Consecutive 'when' entries on a line must be separated by ';' or a newline@38+5",
+            "Expected '->'@59+0",
+        ]);
     }
 
     [Fact]

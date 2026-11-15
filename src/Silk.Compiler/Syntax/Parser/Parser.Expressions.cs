@@ -344,9 +344,9 @@ internal sealed partial class Parser
             }
         }
 
-        // A loop keyword that already has an error, such as a missing separator before it,
-        // is not reported again.
-        var message = IsReportedAt(_position)
+        // A loop that already has an error, such as a missing separator before it or its
+        // label, is not reported again.
+        var message = IsReportedAt(start) || IsReportedAt(_position)
             ? _lastReportedMessage
             : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var loop = ParseLoopStatement(label, atToken);

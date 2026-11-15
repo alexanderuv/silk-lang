@@ -96,9 +96,10 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a 'when' entry in the body after <paramref name="openBrace"/>. A condition,
-    /// <c>is</c> type, <c>in</c> range or body missing before an arrow or a <c>;</c> is
-    /// reported at the gap before it; the arrow is left to the entry and the <c>;</c> to
-    /// separate the entries.
+    /// <c>is</c> type, <c>in</c> range or body missing before an arrow or a <c>;</c>, or a
+    /// condition, type or range missing before a <c>,</c>, is reported at the gap before it;
+    /// the arrow is left to the entry, the <c>;</c> to separate the entries and the <c>,</c>
+    /// to separate the conditions.
     /// </summary>
     private WhenEntry ParseWhenEntry(Token openBrace)
     {
