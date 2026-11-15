@@ -27,6 +27,21 @@ public sealed class WhenTests
     }
 
     [Fact]
+    public async Task WhenBoundOfAnInCondition_AdaptsToTheSubject()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let c = true
+                let s: UInt8 = 150
+                when s {
+                    in 0...(when { c -> 200; else -> 3 }) -> Print("in")
+                    else -> Print("out")
+                }
+            }
+            """, "in\n");
+    }
+
+    [Fact]
     public async Task WhenStatementWithoutElse_RunsOnlyAMatchingEntry()
     {
         await AssertRunsAsync("""

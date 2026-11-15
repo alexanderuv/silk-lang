@@ -224,7 +224,6 @@ internal sealed partial class Binder
 
         // Inferring the return type, if no caller has yet, binds the body.
         _ = symbol.ReturnType;
-        ReportHeldInferenceDiagnostics(symbol);
         return _boundFunctions[symbol];
     }
 

@@ -232,6 +232,16 @@ public sealed class BinderIfExpressionTests
     }
 
     [Fact]
+    public void ParenthesizedIfWithoutElse_InAStatement_IsUsedAsAValue()
+    {
+        AssertSingleError("""
+            func Main() {
+                (if true { 1 })
+            }
+            """, DiagnosticDescriptors.Binder.IfExpressionMissingElse, 2, 6);
+    }
+
+    [Fact]
     public void IncompatibleBranchTypes_AreAnError()
     {
         var d = AssertSingleError("""

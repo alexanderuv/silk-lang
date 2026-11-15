@@ -129,12 +129,12 @@ internal sealed partial class Binder
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
-        List<BoundExpression> boundWithOwnTypes = [.. arguments.Select(argument => TrialBinding(argument.Expression, null, context))];
+        List<BoundExpression> boundWithOwnTypes = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
             var expression = arguments[argument].Expression;
-            var trial = IsConditional(expression) ? TrialBinding(expression, type, context) : boundWithOwnTypes[argument];
+            var trial = IsConditional(expression) ? BindInTrial(expression, type, context) : boundWithOwnTypes[argument];
             return CanConvert(trial, type);
         }
 
@@ -166,7 +166,7 @@ internal sealed partial class Binder
     private BoundExpression BindArgument(Expression argument, ExpressionUse use, BindingContext context)
         => _trialDepth == 0
             ? BindExpression(argument, context, use)
-            : TrialBinding(argument, IsConditional(argument) ? use.ExpectedType : null, context);
+            : BindInTrial(argument, IsConditional(argument) ? use.ExpectedType : null, context);
 
     /// <summary>
     /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
@@ -179,7 +179,7 @@ internal sealed partial class Binder
     /// own type when <see langword="null"/>, once per argument and type: an argument binds
     /// the same wherever it is bound from.
     /// </summary>
-    private BoundExpression TrialBinding(Expression argument, TypeSymbol? expectedType, BindingContext context)
+    private BoundExpression BindInTrial(Expression argument, TypeSymbol? expectedType, BindingContext context)
     {
         if (_argumentTrials.TryGetValue((argument, expectedType), out var bound))
             return bound;

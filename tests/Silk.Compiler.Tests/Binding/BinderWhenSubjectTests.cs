@@ -105,6 +105,24 @@ public sealed class BinderWhenSubjectTests
     }
 
     [Fact]
+    public void WhenBoundOfAnInCondition_AdaptsToANarrowSubject()
+    {
+        var program = AssertNoDiagnostics("""
+            func Main() {
+                let c = true
+                let s: UInt8 = 150
+                when s {
+                    in 0...(when { c -> 200; else -> 3 }) -> Print("in")
+                }
+            }
+            """);
+
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[2]).Expression);
+        var test = Assert.IsType<BoundRangeTestExpression>(Assert.Single(when.Entries[0].Conditions));
+        Assert.Equal(TypeSymbol.UInt8, test.Upper.Type);
+    }
+
+    [Fact]
     public void IncomparableValue_IsAnError()
     {
         var d = AssertSingleError("""
