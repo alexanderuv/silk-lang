@@ -12,9 +12,10 @@ namespace Silk.Compiler.Tests.Binding;
 /// operand type they promote to, the result type, and the IL shape the emitter reads.
 /// </summary>
 /// <remarks>
-/// An IL shape is written as its instruction, then <c>not</c> when the Bool result is
-/// negated, <c>wrap</c> and the conversion back to a narrow type, <c>call</c> and the
-/// method, preceded by <c>push</c> and a constant pushed before the instruction, and <c>branch</c> with the branch taken when the result is true / false.
+/// An IL shape is written in emit order: <c>push</c> and the constant pushed first (if
+/// any), then its instruction, <c>not</c> when the Bool result is negated, <c>wrap</c> and
+/// the conversion back to a narrow type, <c>call</c> and the method, and <c>branch</c> with
+/// the branch taken when the result is true / false.
 /// An empty shape (nothing to emit, or the emitter handles the operator structurally)
 /// is <c>""</c>, and an undefined operator is <c>-</c>.
 /// </remarks>
@@ -32,6 +33,9 @@ public sealed class OperatorTableTests
         BinaryOperatorKind.LessThanOrEqual, BinaryOperatorKind.GreaterThanOrEqual,
         BinaryOperatorKind.Equals, BinaryOperatorKind.NotEquals,
     ];
+
+    private static readonly SyntaxNode Syntax =
+        new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("x"))).Parse();
 
     private const string Signed = "clt branch blt/bge|cgt branch bgt/ble|cgt not branch ble/bgt|clt not branch bge/blt|ceq branch beq/bne.un|ceq not branch bne.un/beq";
     private const string Unsigned = "clt.un branch blt.un/bge.un|cgt.un branch bgt.un/ble.un|cgt.un not branch ble.un/bgt.un|clt.un not branch bge.un/blt.un|ceq branch beq/bne.un|ceq not branch bne.un/beq";
@@ -226,9 +230,6 @@ public sealed class OperatorTableTests
         Assert.Same(TypeSymbol.Int, unary.Type);
         Assert.Same(TypeSymbol.Int, Assert.IsType<BoundConversionExpression>(unary.Operand).Type);
     }
-
-    private static readonly SyntaxNode Syntax =
-        new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("x"))).Parse();
 
     private static BoundVariableExpression Variable(TypeSymbol type) => new(Syntax, new VariableSymbol("x", type));
 
