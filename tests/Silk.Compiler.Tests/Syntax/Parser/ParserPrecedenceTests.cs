@@ -21,7 +21,7 @@ public sealed class ParserPrecedenceTests
         return parser.ParseExpression();
     }
 
-    private static AssignmentExpression ParseAssignment(string source)
+    private static AssignmentStatement ParseAssignment(string source)
     {
         // Assignments are statements, not expressions - wrap in function context
         var wrapped = $"func test() {{ {source} }}";
@@ -30,8 +30,7 @@ public sealed class ParserPrecedenceTests
         var unit = parser.Parse();
         var func = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
         var blockBody = Assert.IsType<BlockFunctionBody>(func.Body);
-        var stmt = Assert.IsType<ExpressionStatement>(blockBody.Block.Statements[0]);
-        return Assert.IsType<AssignmentExpression>(stmt.Expression);
+        return Assert.IsType<AssignmentStatement>(blockBody.Block.Statements[0]);
     }
 
     #region Basic Precedence

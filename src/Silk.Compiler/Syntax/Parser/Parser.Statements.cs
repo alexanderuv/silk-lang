@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -10,10 +11,14 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private Block ParseBlock()
+    private Block ParseBlock() => ParseBlockBody(Expect(TokenKind.OpenBrace));
+
+    /// <summary>
+    /// Parses the statements of a block whose <c>{</c> has been consumed, through its <c>}</c>.
+    /// </summary>
+    private Block ParseBlockBody(Token openBrace)
     {
-        var openBrace = Expect(TokenKind.OpenBrace);
-        var statements = ImmutableArray.CreateBuilder<SyntaxNode>();
+        var statements = ImmutableArray.CreateBuilder<Statement>();
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
@@ -41,34 +46,43 @@ internal sealed partial class Parser
         return new Block(openBrace, statements.ToImmutable(), closeBrace);
     }
 
-    private SyntaxNode ParseStatement()
+    /// <summary>
+    /// Parses a statement: a declaration, a loop (labeled or not), an assignment or an
+    /// expression. Loops and assignments are statements only, never expressions.
+    /// </summary>
+    private Statement ParseStatement()
     {
-        // Check for declarations (let, var, func, class, struct, etc.)
         if (IsAtDeclarationStart())
+            return ParseDeclarationStatement();
+
+        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.At)
+            return ParseLabeledStatement();
+
+        switch (Current.Kind)
         {
-            return ParseDeclaration()
-                ?? throw new UnreachableException("A declaration start always parses as a declaration.");
+            case TokenKind.ForKeyword:
+                return ParseForStatement(null, null);
+            case TokenKind.WhileKeyword:
+                return ParseWhileStatement(null, null);
+            case TokenKind.DoKeyword:
+                return ParseDoWhileStatement(null, null);
         }
 
-        // Check for loop statements
-        if (Check(TokenKind.ForKeyword))
-            return ParseForStatement(null, null);
-        if (Check(TokenKind.WhileKeyword))
-            return ParseWhileStatement(null, null);
-        if (Check(TokenKind.DoKeyword))
-            return ParseDoWhileStatement(null, null);
-
-        // Parse the expression (could be target of assignment)
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-
-        // Check for assignment (assignments are statements, not expressions)
-        if (IsAssignmentOperator())
-        {
-            return ParseAssignmentStatement(expr);
-        }
-
-        return new ExpressionStatement(expr, null);
+        return IsAssignmentOperator() ? ParseAssignmentStatement(expr) : new ExpressionStatement(expr, null);
     }
+
+    /// <summary>
+    /// Parses a declaration in a block: a <c>let</c> or <c>var</c> is a local, anything
+    /// else (a function or a type) is kept as the declaration it is.
+    /// </summary>
+    private Statement ParseDeclarationStatement() => ParseDeclaration() switch
+    {
+        PropertyDeclaration local => new LocalDeclarationStatement(local.Modifiers, local.Keyword, local.Name,
+            local.Colon, local.Type, local.EqualsToken, local.Initializer, local.Accessors),
+        Declaration declaration => new DeclarationStatement(declaration),
+        _ => throw new UnreachableException("A declaration start always parses as a declaration."),
+    };
 
     private bool IsAssignmentOperator() => Current.Kind switch
     {
@@ -93,17 +107,14 @@ internal sealed partial class Parser
         _ => throw new UnreachableException("IsAssignmentOperator admits only these token kinds."),
     };
 
-    private ExpressionStatement ParseAssignmentStatement(Expression target)
+    private AssignmentStatement ParseAssignmentStatement(Expression target)
     {
         var (opKind, tokenCount) = CurrentAssignmentOperator();
-
         var tokens = AdvanceTokens(tokenCount);
 
-        // Parse the value (assignments are NOT expressions, so value cannot be another assignment)
+        // Assignments are not expressions, so the value cannot be another assignment.
         var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-
-        var assignment = new AssignmentExpression(target, tokens, opKind, value);
-        return new ExpressionStatement(assignment, null);
+        return new AssignmentStatement(target, tokens, opKind, value);
     }
 
     private bool IsAtDeclarationStart()
@@ -143,7 +154,10 @@ internal sealed partial class Parser
             or TokenKind.MutatingKeyword or TokenKind.VarargKeyword
             or TokenKind.LocalKeyword;
 
-    private Expression ParseLabeledStatement()
+    /// <summary>
+    /// Parses <c>label@</c> and the loop it names. The label is part of the loop statement.
+    /// </summary>
+    private Statement ParseLabeledStatement()
     {
         var label = Advance(); // identifier
         var atToken = Advance(); // @
@@ -153,7 +167,7 @@ internal sealed partial class Parser
             TokenKind.ForKeyword => ParseForStatement(label, atToken),
             TokenKind.WhileKeyword => ParseWhileStatement(label, atToken),
             TokenKind.DoKeyword => ParseDoWhileStatement(label, atToken),
-            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind)
+            _ => new ExpressionStatement(CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind), null),
         };
     }
 

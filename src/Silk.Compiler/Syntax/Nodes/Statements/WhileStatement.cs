@@ -12,7 +12,7 @@ internal sealed class WhileStatement(
     Token? atToken,
     Token whileKeyword,
     Expression condition,
-    Block body) : Expression
+    Block body) : Statement
 {
     public Token? Label { get; } = label;
     public Token? AtToken { get; } = atToken;

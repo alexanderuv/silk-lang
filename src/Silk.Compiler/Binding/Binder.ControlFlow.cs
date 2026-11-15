@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
@@ -93,22 +94,19 @@ internal sealed partial class Binder
     private BoundExpression BindValueBranch(SyntaxNode syntax, BindingContext context) => syntax switch
     {
         Block block => BindValueBlock(block, context.WithBlockScope()),
-        Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => BindExpression(expression, context),
+        Expression expression => BindExpression(expression, context),
         _ => BindStatementBranch(syntax, context),
     };
 
     /// <summary>
     /// Binds a block in the scope of <paramref name="context"/>. If it ends in an
-    /// expression (not an assignment or a loop) that expression is the block's value;
-    /// otherwise the block has no value.
+    /// expression statement that expression is the block's value; otherwise the block
+    /// has no value.
     /// </summary>
     private BoundBlockExpression BindValueBlock(Block block, BindingContext context)
     {
         var syntaxStatements = block.Statements;
-        var valueSyntax = syntaxStatements is [.., ExpressionStatement
-        {
-            Expression: not (AssignmentExpression or WhileStatement or DoWhileStatement or ForStatement) and var trailing
-        }] ? trailing : null;
+        var valueSyntax = syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
         var statements = syntaxStatements.Take(count).Select(statement => BindStatement(statement, context)).ToList();
@@ -176,9 +174,10 @@ internal sealed partial class Binder
     private BoundBlockExpression BindStatementBranch(SyntaxNode syntax, BindingContext context) => syntax switch
     {
         Block block => new(block, BindStatements(block, context.WithBlockScope()), value: null),
-        Expression expression and not (WhileStatement or DoWhileStatement or ForStatement) => new(expression,
+        Expression expression => new(expression,
             [new BoundExpressionStatement(expression, BindStatementExpression(expression, context.WithBlockScope()))], value: null),
-        _ => new(syntax, [BindStatement(syntax, context.WithBlockScope())], value: null),
+        Statement statement => new(statement, [BindStatement(statement, context.WithBlockScope())], value: null),
+        _ => throw new UnreachableException($"A branch is a block, an expression or a statement, not '{syntax.GetType().Name}'."),
     };
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax, BindingContext context)

@@ -20,7 +20,7 @@ internal sealed class ForStatement(
     TypeSyntax? variableType,
     Token inKeyword,
     Expression iterable,
-    Block body) : Expression
+    Block body) : Statement
 {
     public Token? Label { get; } = label;
     public Token? AtToken { get; } = atToken;

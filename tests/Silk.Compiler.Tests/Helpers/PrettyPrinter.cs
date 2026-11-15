@@ -221,7 +221,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
         Append(")");
     }
 
-    public override void VisitAssignmentExpression(AssignmentExpression node)
+    public override void VisitAssignmentStatement(AssignmentStatement node)
     {
         node.Target.Accept(this);
         Append(" ");
@@ -583,6 +583,33 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
     public override void VisitExpressionStatement(ExpressionStatement node)
     {
         node.Expression.Accept(this);
+    }
+
+    public override void VisitLocalDeclarationStatement(LocalDeclarationStatement node)
+    {
+        PrintModifiers(node.Modifiers);
+        Append(node.IsLet ? "let " : "var ");
+        Append(node.Name.Value?.ToString() ?? "");
+        if (node.Type is not null)
+        {
+            Append(": ");
+            node.Type.Accept(this);
+        }
+        if (node.Initializer is not null)
+        {
+            Append(" = ");
+            node.Initializer.Accept(this);
+        }
+        if (node.Accessors is not null)
+        {
+            Append(" ");
+            node.Accessors.Accept(this);
+        }
+    }
+
+    public override void VisitDeclarationStatement(DeclarationStatement node)
+    {
+        node.Declaration.Accept(this);
     }
 
     public override void VisitBlock(Block node)

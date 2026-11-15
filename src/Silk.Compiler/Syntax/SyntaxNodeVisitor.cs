@@ -43,7 +43,6 @@ internal abstract class SyntaxNodeVisitor
     public virtual void VisitRangeExpression(RangeExpression node) => DefaultVisit(node);
     public virtual void VisitLambdaExpression(LambdaExpression node) => DefaultVisit(node);
     public virtual void VisitLambdaParameter(LambdaParameter node) => DefaultVisit(node);
-    public virtual void VisitAssignmentExpression(AssignmentExpression node) => DefaultVisit(node);
     public virtual void VisitReturnExpression(ReturnExpression node) => DefaultVisit(node);
     public virtual void VisitBreakExpression(BreakExpression node) => DefaultVisit(node);
     public virtual void VisitContinueExpression(ContinueExpression node) => DefaultVisit(node);
@@ -61,6 +60,9 @@ internal abstract class SyntaxNodeVisitor
 
     // Statements
     public virtual void VisitExpressionStatement(ExpressionStatement node) => DefaultVisit(node);
+    public virtual void VisitAssignmentStatement(AssignmentStatement node) => DefaultVisit(node);
+    public virtual void VisitLocalDeclarationStatement(LocalDeclarationStatement node) => DefaultVisit(node);
+    public virtual void VisitDeclarationStatement(DeclarationStatement node) => DefaultVisit(node);
     public virtual void VisitForStatement(ForStatement node) => DefaultVisit(node);
     public virtual void VisitDestructuringPattern(DestructuringPattern node) => DefaultVisit(node);
     public virtual void VisitWhileStatement(WhileStatement node) => DefaultVisit(node);

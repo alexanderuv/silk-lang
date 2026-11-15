@@ -3,7 +3,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Analysis;
@@ -162,7 +162,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
     protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
     {
         Visit(node.Value);
-        Assign(node.Variable, node.Syntax is AssignmentExpression a ? a.Target.Span : node.Syntax.Span);
+        Assign(node.Variable, node.Syntax is AssignmentStatement a ? a.Target.Span : node.Syntax.Span);
         return null;
     }
 

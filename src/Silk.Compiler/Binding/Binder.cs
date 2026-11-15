@@ -308,23 +308,16 @@ internal sealed partial class Binder
     private List<BoundStatement> BindStatements(Block block, BindingContext context)
         => block.Statements.Select(statement => BindStatement(statement, context)).ToList();
 
-    private BoundStatement BindStatement(SyntaxNode syntax, BindingContext context)
+    private BoundStatement BindStatement(Statement syntax, BindingContext context) => syntax switch
     {
-        // A labeled loop is parsed as an expression statement.
-        if (syntax is ExpressionStatement { Expression: WhileStatement or DoWhileStatement or ForStatement } wrapper)
-            syntax = wrapper.Expression;
-
-        return syntax switch
-        {
-            ExpressionStatement { Expression: AssignmentExpression assignment } => BindAssignmentStatement(assignment, context),
-            ExpressionStatement exprStmt => BindExpressionStatement(exprStmt, context),
-            PropertyDeclaration propDecl => BindVariableDeclaration(propDecl, context),
-            WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
-            DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
-            ForStatement forStatement => BindForStatement(forStatement, context),
-            _ => BindUnsupportedStatement(syntax),
-        };
-    }
+        AssignmentStatement assignment => BindAssignmentStatement(assignment, context),
+        ExpressionStatement exprStmt => BindExpressionStatement(exprStmt, context),
+        LocalDeclarationStatement local => BindVariableDeclaration(local, context),
+        WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
+        DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
+        ForStatement forStatement => BindForStatement(forStatement, context),
+        _ => BindUnsupportedStatement(syntax),
+    };
 
     private BoundExpressionStatement BindUnsupportedStatement(SyntaxNode syntax)
     {
@@ -372,7 +365,7 @@ internal sealed partial class Binder
         return new BoundReturnExpression(syntax, value);
     }
 
-    private BoundVariableDeclaration BindVariableDeclaration(PropertyDeclaration syntax, BindingContext context)
+    private BoundVariableDeclaration BindVariableDeclaration(LocalDeclarationStatement syntax, BindingContext context)
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
@@ -601,7 +594,7 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundStatement BindAssignmentStatement(AssignmentExpression syntax, BindingContext context)
+    private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
         var variable = BindAssignmentTarget(syntax.Target, context, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
         var value = BindExpression(syntax.Value, context);

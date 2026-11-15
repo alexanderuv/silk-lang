@@ -383,7 +383,7 @@ public sealed class ParserExpressionTests
     // Note: Assignments are statements in Silk, not expressions.
     // They can only appear in statement context (inside blocks/functions).
 
-    private static AssignmentExpression ParseAssignmentInBlock(string assignment)
+    private static Silk.Compiler.Syntax.Nodes.Statements.AssignmentStatement ParseAssignmentInBlock(string assignment)
     {
         // Wrap in a function to create statement context
         var source = $"func test() {{ {assignment} }}";
@@ -392,8 +392,7 @@ public sealed class ParserExpressionTests
         var unit = parser.Parse();
         var func = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
         var blockBody = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(func.Body);
-        var stmt = Assert.IsType<Silk.Compiler.Syntax.Nodes.Statements.ExpressionStatement>(blockBody.Block.Statements[0]);
-        return Assert.IsType<AssignmentExpression>(stmt.Expression);
+        return Assert.IsType<Silk.Compiler.Syntax.Nodes.Statements.AssignmentStatement>(blockBody.Block.Statements[0]);
     }
 
     [Fact]

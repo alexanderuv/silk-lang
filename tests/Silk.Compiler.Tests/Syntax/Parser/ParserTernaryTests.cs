@@ -78,8 +78,7 @@ public sealed class ParserTernaryTests
     public void Ternary_BindsTighter_Than_Assignment()
     {
         // x = c ? a : b parses as x = (c ? a : b)
-        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(ParseBody("x = c ? a : b")));
-        var assignment = Assert.IsType<AssignmentExpression>(statement.Expression);
+        var assignment = Assert.IsType<AssignmentStatement>(Assert.Single(ParseBody("x = c ? a : b")));
 
         Assert.IsType<TernaryExpression>(assignment.Value);
     }
@@ -156,7 +155,7 @@ public sealed class ParserTernaryTests
     [Fact]
     public void BareReturn_IsAFirstBranch()
     {
-        var statement = Assert.IsType<PropertyDeclaration>(Assert.Single(ParseBody("let r: Int = c ? return : 1")));
+        var statement = Assert.IsType<LocalDeclarationStatement>(Assert.Single(ParseBody("let r: Int = c ? return : 1")));
 
         var ternary = Assert.IsType<TernaryExpression>(statement.Initializer);
         Assert.Null(Assert.IsType<ReturnExpression>(ternary.WhenTrue).Value);
@@ -224,7 +223,7 @@ public sealed class ParserTernaryTests
     [Fact]
     public void NullableType_NextToATernaryInitializer()
     {
-        var declaration = Assert.IsType<PropertyDeclaration>(Assert.Single(ParseBody("let x: Int? = c ? 1 : null")));
+        var declaration = Assert.IsType<LocalDeclarationStatement>(Assert.Single(ParseBody("let x: Int? = c ? 1 : null")));
 
         Assert.IsType<NullableTypeSyntax>(declaration.Type);
         Assert.IsType<TernaryExpression>(declaration.Initializer);
@@ -442,8 +441,8 @@ public sealed class ParserTernaryTests
     [InlineData("func F(x: Int, c: Bool): Int = c ? throw x as Int? - 1 : 0")]
     [InlineData("func F() { x as Int? += 1 }")]
     [InlineData("func F() { while x is Int? { G() } }")]
-    [InlineData("func F() { c ? do { G() } while o as String? + \"!\" == \"x\" : G() }")]
-    [InlineData("func F() { c ? l@ do { G() } while o as String? + \"!\" == \"x\" : G() }")]
+    [InlineData("func F() { do { G() } while o as String? + \"!\" == \"x\" }")]
+    [InlineData("func F() { l@ do { G() } while o as String? + \"!\" == \"x\" }")]
     [InlineData("func F() = a ? b ? c ? x as Int? - 1 : 0 : 1 : 2")]
     [InlineData("func F() = x as Int? != null")]
     [InlineData("func F() = x as Int? !is Int")]
@@ -462,7 +461,7 @@ public sealed class ParserTernaryTests
     {
         var statements = ParseBody("let x = c ?\n    1\n    : 2");
 
-        var declaration = Assert.IsType<PropertyDeclaration>(Assert.Single(statements));
+        var declaration = Assert.IsType<LocalDeclarationStatement>(Assert.Single(statements));
         Assert.IsType<TernaryExpression>(declaration.Initializer);
     }
 
@@ -471,7 +470,7 @@ public sealed class ParserTernaryTests
     {
         var statements = ParseBody("let x = c\n    ? 1\n    : 2\nPrint(x)");
 
-        var declaration = Assert.IsType<PropertyDeclaration>(statements[0]);
+        var declaration = Assert.IsType<LocalDeclarationStatement>(statements[0]);
         Assert.IsType<TernaryExpression>(declaration.Initializer);
         Assert.Equal(2, statements.Count);
     }

@@ -154,12 +154,6 @@ internal sealed partial class Parser
     {
         var kind = Current.Kind;
 
-        // Check for labeled statement first: identifier @ for/while/do
-        if (kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At)
-        {
-            return ParseLabeledStatement();
-        }
-
         // A token added here must also be added to CanStartExpression.
         return kind switch
         {
@@ -183,11 +177,6 @@ internal sealed partial class Parser
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
             TokenKind.ThrowKeyword => ParseThrowExpression(),
-
-            // Loop expressions
-            TokenKind.ForKeyword => ParseForStatement(null, null),
-            TokenKind.WhileKeyword => ParseWhileStatement(null, null),
-            TokenKind.DoKeyword => ParseDoWhileStatement(null, null),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
@@ -292,13 +281,6 @@ internal sealed partial class Parser
         // Non-binary infix dispatch — checked before the binary-operator table so that
         // operator sequences sharing prefixes with binary operators are recognized
         // correctly (e.g. ++ is postfix, not Add followed by unary +).
-
-        // Compound and simple assignments (statements, not binary expressions).
-        if (IsAssignmentOperator())
-        {
-            var (assignmentKind, tokenCount) = CurrentAssignmentOperator();
-            return ParseAssignmentExpression(left, assignmentKind, tokenCount, ctx);
-        }
 
         // Postfix unary
         if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
@@ -408,19 +390,8 @@ internal sealed partial class Parser
         TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or
         TokenKind.IfKeyword or TokenKind.WhenKeyword or TokenKind.TryKeyword or
         TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
-        TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword or
         TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
-
-    private Expression ParseAssignmentExpression(Expression target, AssignmentOperatorKind kind, int tokenCount, in ExpressionContext ctx)
-    {
-        var tokens = AdvanceTokens(tokenCount);
-
-        // Assignment is right-associative
-        var value = ParseExpressionCore((int)Precedence.Assignment, ctx);
-
-        return new AssignmentExpression(target, tokens, kind, value);
-    }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)
         => new(kind, operand, AdvanceTokens(2), isPostfix: true);

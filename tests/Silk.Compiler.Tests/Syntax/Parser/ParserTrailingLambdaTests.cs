@@ -23,6 +23,18 @@ public sealed class ParserTrailingLambdaTests
         return result;
     }
 
+    /// <summary>
+    /// Parses <paramref name="source"/> as the only statement of a function body.
+    /// </summary>
+    private static Statement ParseStatement(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{source}\n}}")));
+        var unit = parser.Parse();
+        Assert.Empty(parser.Diagnostics);
+        var function = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
+        return Assert.Single(Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(function.Body).Block.Statements);
+    }
+
     [Fact]
     public void Parse_If_WithTrailingLambdaInsideCallArgument()
     {
@@ -46,7 +58,7 @@ public sealed class ParserTrailingLambdaTests
     [Fact]
     public void Parse_While_WithTrailingLambdaInsideCallArgument()
     {
-        var expr = ParseExpression("while foo(items.filter { x -> x + 1 }) { body }");
+        var expr = ParseStatement("while foo(items.filter { x -> x + 1 }) { body }");
 
         var whileStmt = Assert.IsType<WhileStatement>(expr);
         var fooCall = Assert.IsType<CallExpression>(whileStmt.Condition);
@@ -60,7 +72,7 @@ public sealed class ParserTrailingLambdaTests
     [Fact]
     public void Parse_For_WithTrailingLambdaInsideCallArgument()
     {
-        var expr = ParseExpression("for x in foo(items.filter { y -> y + 1 }) { body }");
+        var expr = ParseStatement("for x in foo(items.filter { y -> y + 1 }) { body }");
 
         var forStmt = Assert.IsType<ForStatement>(expr);
         var fooCall = Assert.IsType<CallExpression>(forStmt.Iterable);

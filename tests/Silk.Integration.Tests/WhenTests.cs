@@ -45,6 +45,26 @@ public sealed class WhenTests
     }
 
     [Fact]
+    public async Task WhenStatement_LoopAndAssignmentBodies_Run()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                var n = 0
+                when {
+                    n == 0 -> while n < 3 { n += 1 }
+                    else -> n = 9
+                }
+                Print(n)
+                when {
+                    n == 0 -> n = 1
+                    else -> n = 7
+                }
+                Print(n)
+            }
+            """, "3\n7\n");
+    }
+
+    [Fact]
     public async Task WhenStatement_RunsTheFirstMatchOnly()
     {
         await AssertRunsAsync("""
