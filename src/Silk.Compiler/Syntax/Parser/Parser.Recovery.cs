@@ -29,8 +29,9 @@ internal sealed partial class Parser
     private readonly List<TokenKind> _awaitedClosers = [];
 
     /// <summary>
-    /// For each opener whose closer is in the source, by the opener's start, the index of
-    /// that closer in the tokens, from <see cref="PairDelimiters"/>.
+    /// For each paired opener, by the opener's start, the index of its closer in the tokens,
+    /// from <see cref="PairDelimiters"/> (a string or interpolation left open is paired with
+    /// the end of the file).
     /// </summary>
     private readonly Dictionary<int, int> _closerIndexOf = [];
 
@@ -78,11 +79,11 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens left before the closer of the delimiter <paramref name="opener"/>
     /// opened, when its content ends early, and returns them as one error node reported
-    /// once, or <see langword="null"/> when none are left. Only an opener whose closer is in
-    /// the source (see <see cref="PairDelimiters"/>) delimits anything: a run then reaches
-    /// that closer, and the tokens up to it are skipped. An opener with no closer delimits
-    /// nothing, so nothing is skipped; its closer is missing, and the construct around it
-    /// recovers from the tokens left.
+    /// once, or <see langword="null"/> when none are left. Only a paired opener (see
+    /// <see cref="PairDelimiters"/>; a string or interpolation left open is paired with the
+    /// end of the file) delimits anything: a run then reaches its closer, and the tokens up
+    /// to it are skipped. An unpaired opener delimits nothing, so nothing is skipped; its
+    /// closer is missing, and the construct around it recovers from the tokens left.
     /// </summary>
     private ErrorNode? SkipToCloser(Token opener)
     {

@@ -21,7 +21,7 @@ The expression-position state in effect while parsing the controlling expression
 _Avoid_: header expression, control-flow header
 
 **Bracket depth**:
-The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
+The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Applies soft-terminator suppression and lifts trailing-lambda suppression once positive.
 _Avoid_: paren count, nesting level
 
 **Missing token**:
