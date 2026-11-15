@@ -95,6 +95,6 @@ internal static class TypeMapper
         SpecialType.Char => PrimitiveTypeCode.Char,
         SpecialType.String => PrimitiveTypeCode.String,
         SpecialType.Bool => PrimitiveTypeCode.Boolean,
-        _ => throw new ArgumentException($"Type '{specialType}' has no primitive type code.", nameof(specialType)),
+        _ => throw new UnreachableException($"'{specialType}' has a value but no primitive type code."),
     };
 }

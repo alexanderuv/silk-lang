@@ -6,8 +6,9 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Tests.Symbols;
 
 /// <summary>
-/// The primitive type model is the single source of truth for built-in types:
-/// the global scope and the emitter both read it.
+/// How the type model maps onto the global scope and onto metadata: primitives are
+/// registered and encoded from the model, types without a value have no metadata
+/// form, and other kinds of type are not yet encodable.
 /// </summary>
 public sealed class TypeModelTests
 {
@@ -21,6 +22,8 @@ public sealed class TypeModelTests
         new NullableTypeSymbol(TypeSymbol.Int),
         new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
     ];
+
+    private static readonly TypeSymbol[] TypesWithoutAValue = [TypeSymbol.Unit, TypeSymbol.Nothing, TypeSymbol.Error];
 
     private static PrimitiveTypeSymbol BuiltInType(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
 
@@ -81,9 +84,8 @@ public sealed class TypeModelTests
     [Fact]
     public void TypesWithoutAValue_HaveNoMetadataName()
     {
-        Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Unit));
-        Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Nothing));
-        Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(TypeSymbol.Error));
+        foreach (var type in TypesWithoutAValue)
+            Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(type));
     }
 
     [Fact]
@@ -99,9 +101,7 @@ public sealed class TypeModelTests
     [Fact]
     public void TypesWithoutAValue_CannotBeEncoded()
     {
-        TypeSymbol[] types = [TypeSymbol.Unit, TypeSymbol.Nothing, TypeSymbol.Error];
-
-        foreach (var type in types)
+        foreach (var type in TypesWithoutAValue)
         {
             var encoder = new BlobEncoder(new BlobBuilder()).FieldSignature();
             Assert.False(type.HasValue);
