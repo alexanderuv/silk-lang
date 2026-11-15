@@ -317,7 +317,7 @@ internal sealed partial class Binder
         DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
         ForStatement forStatement => BindForStatement(forStatement, context),
         DeclarationStatement declaration => BindLocalDeclaration(declaration),
-        _ => BindUnsupportedStatement(syntax),
+        _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
     };
 
     /// <summary>
@@ -326,12 +326,6 @@ internal sealed partial class Binder
     private BoundExpressionStatement BindLocalDeclaration(DeclarationStatement syntax)
     {
         ReportUnsupported(syntax.Span, $"Local declaration of kind '{syntax.Declaration.GetType().Name}'");
-        return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
-    }
-
-    private BoundExpressionStatement BindUnsupportedStatement(SyntaxNode syntax)
-    {
-        ReportUnsupported(syntax.Span, $"Statement of kind '{syntax.GetType().Name}'");
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 

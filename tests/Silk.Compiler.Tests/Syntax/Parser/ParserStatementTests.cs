@@ -428,6 +428,7 @@ public sealed class ParserStatementTests
 
         var only = Assert.Single(diagnostics);
         Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.MissingSeparator, only.Descriptor);
+        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", only.Message);
     }
 
     /// <summary>
