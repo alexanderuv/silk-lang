@@ -81,21 +81,21 @@ internal static class DiagnosticDescriptors
     /// </summary>
     public static class Parser
     {
-        /// <summary>A required token is missing. Arguments: expected token kind, actual token kind.</summary>
+        /// <summary>A required token is missing. Arguments: spelling of the expected token, description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedToken = new(
             id: "SILK1001",
             title: "Expected token",
             messageFormat: "Expected {0}, got {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A token cannot start a declaration or expression here. Argument: token kind.</summary>
+        /// <summary>A token cannot start a declaration or expression here. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor UnexpectedToken = new(
             id: "SILK1002",
             title: "Unexpected token",
-            messageFormat: "Unexpected token '{0}'",
+            messageFormat: "Unexpected {0}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A type is required. Argument: actual token kind.</summary>
+        /// <summary>A type is required. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedType = new(
             id: "SILK1003",
             title: "Expected type",
@@ -158,11 +158,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected identifier after '.'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A construct is not followed by the token that completes it. Arguments: token text, preceding construct.</summary>
+        /// <summary>A construct is not followed by the token that completes it. Arguments: spelling of the expected token, preceding construct.</summary>
         public static readonly DiagnosticDescriptor ExpectedTokenAfter = new(
             id: "SILK1012",
             title: "Expected token after construct",
-            messageFormat: "Expected '{0}' after {1}",
+            messageFormat: "Expected {0} after {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Top-level modifiers are not followed by a declaration.</summary>
@@ -179,7 +179,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected member declaration",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A label is not followed by a loop. Argument: actual token kind.</summary>
+        /// <summary>A label is not followed by a loop. Argument: description of the token found.</summary>
         public static readonly DiagnosticDescriptor ExpectedLoopAfterLabel = new(
             id: "SILK1015",
             title: "Expected loop after label",
@@ -188,11 +188,11 @@ internal static class DiagnosticDescriptors
 
         // SILK1016 is retired and must not be reused.
 
-        /// <summary>A branch of a ternary is missing. Argument: the token the branch follows.</summary>
+        /// <summary>A branch of a ternary is missing. Argument: spelling of the token the branch follows.</summary>
         public static readonly DiagnosticDescriptor ExpectedTernaryBranch = new(
             id: "SILK1017",
             title: "Expected ternary branch",
-            messageFormat: "Expected an expression after '{0}' in a ternary",
+            messageFormat: "Expected an expression after {0} in a ternary",
             severity: DiagnosticSeverity.Error);
     }
 
@@ -230,11 +230,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Program does not contain a 'Main' function suitable for an entry point",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Unsupported expression.</summary>
+        /// <summary>Unsupported expression. Argument: the expression's description with its article, capitalized.</summary>
         public static readonly DiagnosticDescriptor UnsupportedExpression = new(
             id: "SILK2005",
             title: "Unsupported expression",
-            messageFormat: "Expressions of kind '{0}' are not yet supported by the compiler",
+            messageFormat: "{0} is not yet supported by the compiler",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Too many arguments.</summary>

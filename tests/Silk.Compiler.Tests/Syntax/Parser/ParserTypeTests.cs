@@ -117,9 +117,9 @@ public sealed class ParserTypeTests
     [Theory]
     // The nullable '?' touches its type: with whitespace or a comment before it, it
     // is not part of the type and gets the ordinary errors.
-    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected CloseParen, got Question", 14)]
-    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected CloseParen, got Question", 18)]
-    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected token 'Question'", 11)]
+    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected ')', got '?'", 14)]
+    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected ')', got '?'", 18)]
+    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11)]
     public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
@@ -142,7 +142,7 @@ public sealed class ParserTypeTests
 
         var first = parser.Diagnostics.First();
         Assert.Equal("SILK1001", first.Descriptor.Id);
-        Assert.Equal("Expected CloseParen, got QuestionDot", first.Message);
+        Assert.Equal("Expected ')', got '?.'", first.Message);
         Assert.Equal(new TextSpan(start, 2), first.Span);
     }
 

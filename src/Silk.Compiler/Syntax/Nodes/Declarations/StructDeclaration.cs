@@ -65,6 +65,8 @@ internal sealed class StructDeclaration(
         }
     }
 
+    public override string Description => "struct declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitStructDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitStructDeclaration(this);
 }

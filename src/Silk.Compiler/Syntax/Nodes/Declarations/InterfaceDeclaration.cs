@@ -62,6 +62,8 @@ internal sealed class InterfaceDeclaration(
         }
     }
 
+    public override string Description => "interface declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterfaceDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDeclaration(this);
 }

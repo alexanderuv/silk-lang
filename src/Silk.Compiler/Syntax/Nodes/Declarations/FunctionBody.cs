@@ -22,6 +22,8 @@ internal sealed class BlockFunctionBody(Block block) : FunctionBody
     public override TextSpan Span => Block.Span;
     public override IEnumerable<SyntaxNode> Children => [Block];
 
+    public override string Description => "function body";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitBlockFunctionBody(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBlockFunctionBody(this);
 }
@@ -36,6 +38,8 @@ internal sealed class ExpressionFunctionBody(Token equalsToken, Expression expre
 
     public override TextSpan Span => TextSpan.FromBounds(EqualsToken.Span.Start, Expression.Span.End);
     public override IEnumerable<SyntaxNode> Children => [Expression];
+
+    public override string Description => "expression body";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitExpressionFunctionBody(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExpressionFunctionBody(this);

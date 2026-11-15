@@ -56,6 +56,8 @@ internal sealed class PropertyDeclaration(
         }
     }
 
+    public override string Description => "property declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyDeclaration(this);
 }
@@ -86,6 +88,8 @@ internal sealed class PropertyAccessors(
                 yield return Setter;
         }
     }
+
+    public override string Description => "property accessors";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyAccessors(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessors(this);
@@ -122,6 +126,8 @@ internal sealed class PropertyAccessor(ImmutableArray<Modifier> modifiers, Token
                 yield return Body;
         }
     }
+
+    public override string Description => "property accessor";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyAccessor(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessor(this);

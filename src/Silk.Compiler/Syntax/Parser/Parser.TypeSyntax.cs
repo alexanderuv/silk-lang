@@ -67,7 +67,7 @@ internal sealed partial class Parser
             return simpleType;
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
         return new ErrorTypeSyntax(Current.Span, message, []);
     }
 
@@ -149,7 +149,7 @@ internal sealed partial class Parser
             return new SimpleTypeSyntax(name, null);
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
         return new ErrorTypeSyntax(Current.Span, message, []);
     }
 

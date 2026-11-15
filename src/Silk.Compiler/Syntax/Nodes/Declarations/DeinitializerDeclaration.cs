@@ -15,6 +15,8 @@ internal sealed class DeinitializerDeclaration(Token deinitKeyword, Block body) 
     public override TextSpan Span => TextSpan.FromBounds(DeinitKeyword.Span.Start, Body.Span.End);
     public override IEnumerable<SyntaxNode> Children => [Body];
 
+    public override string Description => "deinitializer declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitDeinitializerDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDeinitializerDeclaration(this);
 }

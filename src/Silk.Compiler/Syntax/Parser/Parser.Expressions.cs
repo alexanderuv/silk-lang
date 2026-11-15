@@ -206,7 +206,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.UnexpectedToken, kind)
+            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent())
         };
     }
 
@@ -361,7 +361,7 @@ internal sealed partial class Parser
             // the second branch, so it is not reported again.
             var message = firstBranchMissing
                 ? ((ErrorExpression)whenTrue).Message
-                : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, ":", "the first branch of a ternary");
+                : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
             var found = Current;
             Expression second = !firstBranchMissing && CanStartExpression(found.Kind) && !IsAtStartOfLine()
                 ? ParseExpressionCore((int)Precedence.Ternary - 1, ctx)
@@ -380,7 +380,7 @@ internal sealed partial class Parser
             return ParseExpressionCore(minPrecedence, ctx);
 
         // Leave the token in place: it may be the ':' that follows a missing first branch.
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, after.Kind == TokenKind.Question ? "?" : ":");
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
         return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
     }
 
@@ -419,14 +419,14 @@ internal sealed partial class Parser
             atToken = Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
             {
-                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
+                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
                 SkipMistypedLoop(ctx);
                 return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
                     labelMessage, [.. _tokens.GetRange(start, _position - start)]);
             }
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var loop = ParseLoopStatement(label, atToken);
         return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
     }

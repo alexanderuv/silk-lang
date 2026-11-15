@@ -36,6 +36,8 @@ internal sealed class ObjectLiteralExpression(
         }
     }
 
+    public override string Description => "object literal";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitObjectLiteralExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitObjectLiteralExpression(this);
 }

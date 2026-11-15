@@ -49,10 +49,12 @@ public sealed class ParserDiagnosticTests
 
     [Theory]
     // SILK1001 ExpectedToken
-    [InlineData("func F(a: Int { }", "SILK1001", "Expected CloseParen, got OpenBrace")]
+    [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
+    [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]
     // SILK1002 UnexpectedToken: at top level and where an expression is required
-    [InlineData("+", "SILK1002", "Unexpected token 'Plus'")]
-    [InlineData("func F() = )", "SILK1002", "Unexpected token 'CloseParen'")]
+    [InlineData("+", "SILK1002", "Unexpected '+'")]
+    [InlineData("func F() = )", "SILK1002", "Unexpected ')'")]
+    [InlineData("}", "SILK1002", "Unexpected '}'")]
     // SILK1004 ExpectedFunctionTypeArrow
     [InlineData("func F(f: (Int, Int)) { }", "SILK1004", "Expected '->' for function type")]
     // SILK1005 ExpectedArrow
@@ -71,7 +73,7 @@ public sealed class ParserDiagnosticTests
     // SILK1014 ExpectedMemberDeclaration
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
-    [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got IfKeyword")]
+    [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
@@ -87,7 +89,9 @@ public sealed class ParserDiagnosticTests
     /// first diagnostic is pinned, since recovery behavior is out of scope here.
     /// </summary>
     [Theory]
-    [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got IntegerLiteral")]
+    [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
+    [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
+    [InlineData("\"a\"", "SILK1002", "Unexpected '\"'")]
     [InlineData("func (", "SILK1007", "Expected function name")]
     [InlineData("import ;", "SILK1010", "Expected identifier")]
     [InlineData("import a.;", "SILK1011", "Expected identifier after '.'")]

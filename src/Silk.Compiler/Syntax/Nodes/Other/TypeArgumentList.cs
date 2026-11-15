@@ -20,6 +20,8 @@ internal sealed class TypeArgumentList(
 
     public override IEnumerable<SyntaxNode> Children => Arguments;
 
+    public override string Description => "type argument list";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeArgumentList(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeArgumentList(this);
 }

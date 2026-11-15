@@ -1,0 +1,67 @@
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Text;
+using Xunit;
+
+namespace Silk.Compiler.Tests.Syntax;
+
+/// <summary>
+/// Invariants for <see cref="TokenSpelling"/>, the user-facing spelling of tokens in diagnostics.
+/// </summary>
+public sealed class TokenSpellingTests
+{
+    [Fact]
+    public void EveryTokenKind_HasASpelling()
+    {
+        foreach (var kind in Enum.GetValues<TokenKind>())
+            Assert.False(string.IsNullOrWhiteSpace(TokenSpelling.Of(kind)), $"{kind} has no spelling.");
+    }
+
+    [Fact]
+    public void QuotedSpelling_LexesBackToItsKind()
+    {
+        // Interpolation delimiters only lex as such inside a string.
+        TokenKind[] insideStringOnly = [TokenKind.InterpolationStart, TokenKind.InterpolationEnd];
+
+        foreach (var kind in Enum.GetValues<TokenKind>().Except(insideStringOnly))
+        {
+            var spelling = TokenSpelling.Of(kind);
+            if (!spelling.StartsWith('\''))
+                continue;
+
+            var tokens = new Silk.Compiler.Lexer.Lexer(SourceText.From(spelling[1..^1])).Tokenize().ToList();
+
+            Assert.Equal([kind, TokenKind.EndOfFile], tokens.Select(t => t.Kind));
+        }
+    }
+
+    [Theory]
+    [InlineData(TokenKind.Identifier, "identifier")]
+    [InlineData(TokenKind.IntegerLiteral, "integer literal")]
+    [InlineData(TokenKind.StringStart, "string")]
+    [InlineData(TokenKind.EndOfFile, "end of file")]
+    [InlineData(TokenKind.CloseParen, "')'")]
+    [InlineData(TokenKind.ClassKeyword, "'class'")]
+    public void Spelling_NamesCategoriesInWordsAndQuotesFixedText(Enum kind, string expected)
+    {
+        Assert.Equal(expected, TokenSpelling.Of((TokenKind)kind));
+    }
+
+    [Fact]
+    public void FoundToken_IsQuotedFromSource()
+    {
+        var source = SourceText.From("let count");
+        var token = new Token(TokenKind.Identifier, new TextSpan(4, 5), "count", [], []);
+
+        Assert.Equal("'count'", TokenSpelling.Of(token, source));
+    }
+
+    [Fact]
+    public void FoundZeroWidthToken_IsDescribedByItsKind()
+    {
+        var source = SourceText.From("let");
+        var token = new Token(TokenKind.EndOfFile, new TextSpan(3, 0), null, [], []);
+
+        Assert.Equal("end of file", TokenSpelling.Of(token, source));
+    }
+}

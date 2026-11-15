@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
@@ -100,7 +99,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
+        ReportError(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
         return Current;
     }
 
@@ -115,30 +114,22 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Expects <paramref name="kind"/> to follow <paramref name="construct"/>, reporting
-    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's source text otherwise.
+    /// <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/> with the token's spelling otherwise.
     /// </summary>
     private Token ExpectAfter(TokenKind kind, string construct)
     {
         if (Check(kind))
             return Advance();
 
-        ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
+        ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
         return Current;
     }
 
-    private static string TokenText(TokenKind kind) => kind switch
-    {
-        TokenKind.Colon => ":",
-        TokenKind.OpenParen => "(",
-        TokenKind.CloseParen => ")",
-        TokenKind.OpenBrace => "{",
-        TokenKind.CloseBrace => "}",
-        TokenKind.OpenBracket => "[",
-        TokenKind.CloseBracket => "]",
-        TokenKind.InKeyword => "in",
-        TokenKind.WhileKeyword => "while",
-        _ => throw new UnreachableException($"No source text is defined for token kind {kind}."),
-    };
+    /// <summary>
+    /// Describes the current token for a diagnostic: its source text in quotes, or
+    /// what it is when it has no text, such as <c>end of file</c>.
+    /// </summary>
+    private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
 
     /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).

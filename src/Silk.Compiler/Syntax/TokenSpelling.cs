@@ -1,0 +1,140 @@
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax;
+
+/// <summary>
+/// The user-facing spelling of tokens in diagnostics: a token with fixed text is
+/// quoted as written, such as <c>')'</c> or <c>'class'</c>, and any other token is
+/// named by its category, such as <c>identifier</c> or <c>end of file</c>.
+/// </summary>
+internal static class TokenSpelling
+{
+    /// <summary>
+    /// Gets the spelling of what a token of <paramref name="kind"/> is, as used when
+    /// a diagnostic says which token was expected.
+    /// </summary>
+    public static string Of(TokenKind kind) => kind switch
+    {
+        TokenKind.Invalid => "invalid token",
+        TokenKind.EndOfFile => "end of file",
+
+        TokenKind.Identifier => "identifier",
+        TokenKind.IntegerLiteral => "integer literal",
+        TokenKind.LongLiteral => "long literal",
+        TokenKind.FloatLiteral => "float literal",
+        TokenKind.DoubleLiteral => "double literal",
+        TokenKind.CharacterLiteral => "character literal",
+        TokenKind.StringLiteral => "string",
+        TokenKind.RawStringLiteral => "raw string",
+
+        TokenKind.StringStart => "string",
+        TokenKind.StringContent => "string text",
+        TokenKind.StringEnd => "end of string",
+        TokenKind.InterpolatedIdentifier => "interpolated name",
+        TokenKind.InterpolationStart => "'${'",
+        TokenKind.InterpolationEnd => "'}'",
+
+        TokenKind.AbstractKeyword => "'abstract'",
+        TokenKind.AsKeyword => "'as'",
+        TokenKind.BreakKeyword => "'break'",
+        TokenKind.CatchKeyword => "'catch'",
+        TokenKind.ClassKeyword => "'class'",
+        TokenKind.ConstKeyword => "'const'",
+        TokenKind.ContinueKeyword => "'continue'",
+        TokenKind.DeinitKeyword => "'deinit'",
+        TokenKind.DoKeyword => "'do'",
+        TokenKind.ElseKeyword => "'else'",
+        TokenKind.EnumKeyword => "'enum'",
+        TokenKind.FalseKeyword => "'false'",
+        TokenKind.FinalKeyword => "'final'",
+        TokenKind.FinallyKeyword => "'finally'",
+        TokenKind.ForKeyword => "'for'",
+        TokenKind.FuncKeyword => "'func'",
+        TokenKind.GetKeyword => "'get'",
+        TokenKind.IfKeyword => "'if'",
+        TokenKind.ImportKeyword => "'import'",
+        TokenKind.InKeyword => "'in'",
+        TokenKind.InitKeyword => "'init'",
+        TokenKind.InterfaceKeyword => "'interface'",
+        TokenKind.InternalKeyword => "'internal'",
+        TokenKind.IsKeyword => "'is'",
+        TokenKind.LetKeyword => "'let'",
+        TokenKind.LocalKeyword => "'local'",
+        TokenKind.MutatingKeyword => "'mutating'",
+        TokenKind.NamespaceKeyword => "'namespace'",
+        TokenKind.NullKeyword => "'null'",
+        TokenKind.ObjectKeyword => "'object'",
+        TokenKind.OpenKeyword => "'open'",
+        TokenKind.OperatorKeyword => "'operator'",
+        TokenKind.OutKeyword => "'out'",
+        TokenKind.OverrideKeyword => "'override'",
+        TokenKind.PrivateKeyword => "'private'",
+        TokenKind.ProtectedKeyword => "'protected'",
+        TokenKind.PublicKeyword => "'public'",
+        TokenKind.RefKeyword => "'ref'",
+        TokenKind.ReturnKeyword => "'return'",
+        TokenKind.SealedKeyword => "'sealed'",
+        TokenKind.SelfKeyword => "'self'",
+        TokenKind.SetKeyword => "'set'",
+        TokenKind.StackallocKeyword => "'stackalloc'",
+        TokenKind.StructKeyword => "'struct'",
+        TokenKind.SubscriptKeyword => "'subscript'",
+        TokenKind.SuperKeyword => "'super'",
+        TokenKind.ThrowKeyword => "'throw'",
+        TokenKind.TrueKeyword => "'true'",
+        TokenKind.TryKeyword => "'try'",
+        TokenKind.VarKeyword => "'var'",
+        TokenKind.WhenKeyword => "'when'",
+        TokenKind.WhereKeyword => "'where'",
+        TokenKind.WhileKeyword => "'while'",
+
+        TokenKind.ByKeyword => "'by'",
+        TokenKind.ExtensionKeyword => "'extension'",
+        TokenKind.FieldKeyword => "'field'",
+        TokenKind.InfixKeyword => "'infix'",
+        TokenKind.ItKeyword => "'it'",
+        TokenKind.VarargKeyword => "'vararg'",
+
+        TokenKind.Plus => "'+'",
+        TokenKind.Minus => "'-'",
+        TokenKind.Star => "'*'",
+        TokenKind.Slash => "'/'",
+        TokenKind.Percent => "'%'",
+        TokenKind.Equals => "'='",
+        TokenKind.LessThan => "'<'",
+        TokenKind.GreaterThan => "'>'",
+        TokenKind.Ampersand => "'&'",
+        TokenKind.Pipe => "'|'",
+        TokenKind.Bang => "'!'",
+        TokenKind.Question => "'?'",
+        TokenKind.QuestionDot => "'?.'",
+        TokenKind.QuestionColon => "'?:'",
+        TokenKind.QuestionOpenBracket => "'?['",
+        TokenKind.Dot => "'.'",
+        TokenKind.Backslash => "'\\'",
+        TokenKind.Tilde => "'~'",
+        TokenKind.Caret => "'^'",
+
+        TokenKind.OpenParen => "'('",
+        TokenKind.CloseParen => "')'",
+        TokenKind.OpenBrace => "'{'",
+        TokenKind.CloseBrace => "'}'",
+        TokenKind.OpenBracket => "'['",
+        TokenKind.CloseBracket => "']'",
+        TokenKind.Comma => "','",
+        TokenKind.Colon => "':'",
+        TokenKind.Semicolon => "';'",
+        TokenKind.At => "'@'",
+
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The token kind has no spelling."),
+    };
+
+    /// <summary>
+    /// Describes the token actually found in <paramref name="source"/>: its source
+    /// text in quotes, or the spelling of its kind when it has no text, such as
+    /// <c>end of file</c>.
+    /// </summary>
+    public static string Of(Token token, SourceText source) =>
+        token.Span.Length == 0 ? Of(token.Kind) : $"'{source.GetText(token.Span)}'";
+}

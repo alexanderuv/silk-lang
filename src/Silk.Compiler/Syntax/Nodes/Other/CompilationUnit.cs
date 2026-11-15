@@ -42,6 +42,8 @@ internal sealed class CompilationUnit(
         }
     }
 
+    public override string Description => "source file";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitCompilationUnit(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCompilationUnit(this);
 }
