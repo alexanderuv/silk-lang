@@ -1,7 +1,9 @@
 using System.Reflection.Metadata;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -12,7 +14,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// <remarks>
 /// An IL shape is written as its instruction, then <c>not</c> when the Bool result is
 /// negated, <c>wrap</c> and the conversion back to a narrow type, <c>call</c> and the
-/// method, and <c>branch</c> with the branch taken when the result is true / false.
+/// method, preceded by <c>push</c> and a constant pushed before the instruction, and <c>branch</c> with the branch taken when the result is true / false.
 /// An empty shape (nothing to emit, or the emitter handles the operator structurally)
 /// is <c>""</c>, and an undefined operator is <c>-</c>.
 /// </remarks>
@@ -48,7 +50,7 @@ public sealed class OperatorTableTests
     [InlineData("Double", "Double", "add|sub|mul|div|rem", Floating)]
     [InlineData("Char", "Char", null, Signed)]
     [InlineData("Bool", "Bool", null, "-|-|-|-|ceq branch beq/bne.un|ceq not branch bne.un/beq")]
-    [InlineData("String", "String", "|-|-|-|-", "-|-|-|-|call op_Equality|call op_Inequality")]
+    [InlineData("String", "String", "|-|-|-|-", "-|-|-|-|call String.op_Equality(String, String): Bool|call String.op_Inequality(String, String): Bool")]
     public void BinaryOperators_OverTwoOperandsOfOneType(string typeName, string operandTypeName, string? arithmetic, string comparisons)
     {
         var type = TypeNamed(typeName);
@@ -88,13 +90,14 @@ public sealed class OperatorTableTests
     }
 
     [Theory]
-    [InlineData("Int8", "add wrap conv.i1", "sub wrap conv.i1")]
-    [InlineData("UInt8", "add wrap conv.u1", "sub wrap conv.u1")]
-    [InlineData("Int16", "add wrap conv.i2", "sub wrap conv.i2")]
-    [InlineData("UInt16", "add wrap conv.u2", "sub wrap conv.u2")]
-    [InlineData("Int", "add", "sub")]
-    [InlineData("UInt64", "add", "sub")]
-    [InlineData("Float", "add", "sub")]
+    [InlineData("Int8", "push SByte 1 add wrap conv.i1", "push SByte 1 sub wrap conv.i1")]
+    [InlineData("UInt8", "push Byte 1 add wrap conv.u1", "push Byte 1 sub wrap conv.u1")]
+    [InlineData("Int16", "push Int16 1 add wrap conv.i2", "push Int16 1 sub wrap conv.i2")]
+    [InlineData("UInt16", "push UInt16 1 add wrap conv.u2", "push UInt16 1 sub wrap conv.u2")]
+    [InlineData("Int", "push Int32 1 add", "push Int32 1 sub")]
+    [InlineData("UInt64", "push UInt64 1 add", "push UInt64 1 sub")]
+    [InlineData("Float", "push Single 1 add", "push Single 1 sub")]
+    [InlineData("Double", "push Double 1 add", "push Double 1 sub")]
     public void Increments_KeepTheVariableTypeAndWrapNarrowIntegers(string typeName, string increment, string decrement)
     {
         var type = TypeNamed(typeName);
@@ -165,6 +168,70 @@ public sealed class OperatorTableTests
         Assert.Null(OperatorTable.LookupBinary(BinaryOperatorKind.Add, TypeNamed(rightName), TypeNamed(leftName)));
     }
 
+    [Theory]
+    [InlineData("UInt8", 1000, "Int", "Int", "Int")]
+    [InlineData("Int8", 1000, "Int", "Int", "Int")]
+    [InlineData("UInt32", 5, "UInt32", "UInt32", "UInt32")]
+    [InlineData("Double", 5, "Double", "Double", "Double")]
+    [InlineData("Long", 5, "Long", "Long", "Long")]
+    public void ApplyBinary_AdaptsOrPromotesAnIntegerLiteralOperand(string variableTypeName, int literal, string leftTypeName, string rightTypeName, string resultTypeName)
+    {
+        var variable = Variable(TypeNamed(variableTypeName));
+        var constant = new BoundLiteralExpression(Syntax, literal, TypeSymbol.Int, adaptsToTargetType: true);
+
+        var (binary, why) = OperatorTable.ApplyBinary(Syntax, BinaryOperatorKind.Multiply, variable, constant);
+
+        Assert.Null(why);
+        Assert.NotNull(binary);
+        Assert.Equal(
+            (leftTypeName, rightTypeName, resultTypeName),
+            (binary.Left.Type.Name, binary.Right.Type.Name, binary.Type.Name));
+
+        // A literal that fits is retyped rather than converted.
+        if (TypeNamed(variableTypeName).Name == rightTypeName)
+            Assert.IsType<BoundLiteralExpression>(binary.Right);
+    }
+
+    [Fact]
+    public void ApplyBinary_PromotesNarrowOperandsWithAConversion()
+    {
+        var (binary, _) = OperatorTable.ApplyBinary(Syntax, BinaryOperatorKind.Add, Variable(TypeSymbol.Int8), Variable(TypeSymbol.Int16));
+
+        Assert.NotNull(binary);
+        Assert.Same(TypeSymbol.Int, Assert.IsType<BoundConversionExpression>(binary.Left).Type);
+        Assert.Same(TypeSymbol.Int, Assert.IsType<BoundConversionExpression>(binary.Right).Type);
+    }
+
+    [Theory]
+    [InlineData("UInt8", "Int8", BinaryOperatorKind.Add, "signed and unsigned integers do not mix")]
+    [InlineData("Long", "Float", BinaryOperatorKind.Add, "neither converts to the other without losing data")]
+    [InlineData("Int", "UInt32", BinaryOperatorKind.LessThan, "signed and unsigned integers do not mix")]
+    [InlineData("Int", "Bool", BinaryOperatorKind.Add, null)]
+    [InlineData("Int", "Long", BinaryOperatorKind.And, null)]
+    [InlineData("String", "String", BinaryOperatorKind.ReferenceEquals, null)]
+    public void ApplyBinary_ExplainsOnlyAMixOfTypesTheOperatorIsDefinedFor(string leftName, string rightName, Enum kind, string? why)
+    {
+        var application = OperatorTable.ApplyBinary(Syntax, (BinaryOperatorKind)kind, Variable(TypeNamed(leftName)), Variable(TypeNamed(rightName)));
+
+        Assert.Null(application.Expression);
+        Assert.Equal(why, application.WhyNoCommonType);
+    }
+
+    [Fact]
+    public void ApplyUnary_PromotesANarrowOperand()
+    {
+        var unary = OperatorTable.ApplyUnary(Syntax, UnaryOperatorKind.Minus, Variable(TypeSymbol.UInt8));
+
+        Assert.NotNull(unary);
+        Assert.Same(TypeSymbol.Int, unary.Type);
+        Assert.Same(TypeSymbol.Int, Assert.IsType<BoundConversionExpression>(unary.Operand).Type);
+    }
+
+    private static readonly SyntaxNode Syntax =
+        new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("x"))).Parse();
+
+    private static BoundVariableExpression Variable(TypeSymbol type) => new(Syntax, new VariableSymbol("x", type));
+
     private static void AssertBinary(BinaryOperatorKind kind, TypeSymbol type, TypeSymbol operandType, string shape, TypeSymbol resultType)
     {
         var op = OperatorTable.LookupBinary(kind, type, type);
@@ -199,14 +266,16 @@ public sealed class OperatorTableTests
     private static string Describe(OperatorIL il)
     {
         List<string> parts = [];
+        if (il.Constant is { } constant)
+            parts.Add($"push {constant.GetType().Name} {constant}");
         if (il.OpCode is { } opCode)
             parts.Add(Name(opCode));
         if (il.NegatesResult)
             parts.Add("not");
         if (il.ResultConversion is { } conversion)
             parts.Add($"wrap {Name(conversion)}");
-        if (il.MethodName is { } method)
-            parts.Add($"call {method}");
+        if (il.Method is { } method)
+            parts.Add($"call {method.DeclaringType.Name}.{method.Name}({method.Left.Name}, {method.Right.Name}): {method.Result.Name}");
         if (il.BranchWhenTrue is { } whenTrue && il.BranchWhenFalse is { } whenFalse)
             parts.Add($"branch {Name(whenTrue)}/{Name(whenFalse)}");
         return string.Join(' ', parts);

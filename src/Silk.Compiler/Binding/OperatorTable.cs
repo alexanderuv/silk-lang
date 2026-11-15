@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Diagnostics;
+using System.Globalization;
 using System.Reflection.Metadata;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -12,12 +14,12 @@ namespace Silk.Compiler.Binding;
 /// for the operands.
 /// </summary>
 /// <param name="Expression">The operator applied to its converted operands, or <see langword="null"/>.</param>
-/// <param name="OperandsRequireConversion">
-/// When <paramref name="Expression"/> is <see langword="null"/>: whether the operator is
-/// defined for each operand's own type, so the mix of types is the problem rather than
-/// the operator.
+/// <param name="WhyNoCommonType">
+/// When <paramref name="Expression"/> is <see langword="null"/> but the operator is defined
+/// for each operand's own type, so the mix of types is the problem rather than the
+/// operator: why the operand types have no common type. Otherwise <see langword="null"/>.
 /// </param>
-internal readonly record struct BinaryOperatorApplication(BoundBinaryExpression? Expression, bool OperandsRequireConversion);
+internal readonly record struct BinaryOperatorApplication(BoundBinaryExpression? Expression, string? WhyNoCommonType);
 
 /// <summary>
 /// The operator module: which operators exist for which operand types, how their
@@ -56,11 +58,11 @@ internal static class OperatorTable
         var (leftType, rightType) = OperandTypes(left.Type, leftIsNarrow, right.Type, rightIsNarrow);
 
         if (BinaryOperators.GetValueOrDefault((kind, leftType, rightType)) is { } op)
-            return new(new BoundBinaryExpression(syntax, ConvertTo(left, op.LeftType), op, ConvertTo(right, op.RightType)), false);
+            return new(new BoundBinaryExpression(syntax, ConvertTo(left, op.LeftType), op, ConvertTo(right, op.RightType)), null);
 
-        var operandsRequireConversion = leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
+        var mixesDefinedTypes = leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
             LookupBinary(kind, leftType, leftType) is not null && LookupBinary(kind, rightType, rightType) is not null;
-        return new(null, operandsRequireConversion);
+        return new(null, mixesDefinedTypes ? Conversions.WhyNoCommonType(leftType, rightType) : null);
     }
 
     /// <summary>
@@ -79,6 +81,11 @@ internal static class OperatorTable
     /// <see cref="BoundBinaryOperator.LeftType"/> and <see cref="BoundBinaryOperator.RightType"/>
     /// are the types the operands convert to.
     /// </summary>
+    /// <remarks>
+    /// Only the types are known here, so the rules about integer literals (step 1 of
+    /// <see cref="ApplyBinary"/>, and an <c>Int</c> literal joining narrow arithmetic)
+    /// do not apply: bound operands go through <see cref="ApplyBinary"/>.
+    /// </remarks>
     public static BoundBinaryOperator? LookupBinary(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
     {
         var (leftType, rightType) = OperandTypes(left, left.IsNarrowInteger, right, right.IsNarrowInteger);
@@ -240,8 +247,9 @@ internal static class OperatorTable
             boolEqual with { NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq });
 
         // String equality is structural (String.op_Equality), not referential.
-        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, new() { MethodName = "op_Equality" });
-        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, new() { MethodName = "op_Inequality" });
+        OperatorIL StringMethod(string name) => new() { Method = new(TypeSymbol.String, name, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool) };
+        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, StringMethod("op_Equality"));
+        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, StringMethod("op_Inequality"));
 
         // `String + value` accepts a value of any type on the right, as in Kotlin;
         // `value + String` is not concatenation.
@@ -276,9 +284,14 @@ internal static class OperatorTable
         // around: whether an increment overflows can't be known at compile time.
         foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.IsNumeric))
         {
-            var wrap = WrapToType(type);
-            var increment = new OperatorIL { OpCode = ILOpCode.Add, ResultConversion = wrap };
-            var decrement = new OperatorIL { OpCode = ILOpCode.Sub, ResultConversion = wrap };
+            var clrType = type.ClrType ?? throw new UnreachableException($"'{type.Name}' has no CLR type.");
+            var increment = new OperatorIL
+            {
+                Constant = Convert.ChangeType(1, clrType, CultureInfo.InvariantCulture),
+                OpCode = ILOpCode.Add,
+                ResultConversion = WrapToType(type),
+            };
+            var decrement = increment with { OpCode = ILOpCode.Sub };
             Add(UnaryOperatorKind.PrefixIncrement, BoundUnaryOperatorKind.Increment, type, increment);
             Add(UnaryOperatorKind.PostfixIncrement, BoundUnaryOperatorKind.Increment, type, increment);
             Add(UnaryOperatorKind.PrefixDecrement, BoundUnaryOperatorKind.Decrement, type, decrement);

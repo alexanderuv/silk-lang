@@ -591,14 +591,14 @@ internal sealed partial class Binder
         if (!CheckHasValue(left) | !CheckHasValue(right))
             return new BoundErrorExpression(syntax);
 
-        var (binary, operandsRequireConversion) = OperatorTable.ApplyBinary(syntax, kind, left, right);
+        var (binary, whyNoCommonType) = OperatorTable.ApplyBinary(syntax, kind, left, right);
         if (binary is not null)
             return binary;
 
-        if (operandsRequireConversion)
+        if (whyNoCommonType is not null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
-                spelling, left.Type.Name, right.Type.Name, Conversions.WhyNoCommonType(left.Type, right.Type));
+                spelling, left.Type.Name, right.Type.Name, whyNoCommonType);
         }
         else
         {

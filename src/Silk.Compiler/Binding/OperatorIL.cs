@@ -1,6 +1,17 @@
 using System.Reflection.Metadata;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// A static .NET method an operator calls with its operands.
+/// </summary>
+/// <param name="DeclaringType">The type that declares the method.</param>
+/// <param name="Name">The method's metadata name, e.g. <c>op_Equality</c>.</param>
+/// <param name="Left">The type of the first parameter.</param>
+/// <param name="Right">The type of the second parameter.</param>
+/// <param name="Result">The return type.</param>
+internal sealed record OperatorMethod(TypeSymbol DeclaringType, string Name, TypeSymbol Left, TypeSymbol Right, TypeSymbol Result);
 
 /// <summary>
 /// The IL a resolved operator emits once its operands are on the stack. The
@@ -8,8 +19,9 @@ namespace Silk.Compiler.Binding;
 /// only reads it.
 /// </summary>
 /// <remarks>
-/// <c>&amp;&amp;</c>, <c>||</c> and string concatenation are emitted from the shape of
-/// their operands rather than from one instruction, so their IL shape is empty.
+/// Unary <c>+</c> emits nothing, and <c>&amp;&amp;</c>, <c>||</c> and string
+/// concatenation are emitted from the shape of their operands, so their IL shape is
+/// <see cref="None"/>.
 /// </remarks>
 internal sealed record OperatorIL
 {
@@ -17,6 +29,12 @@ internal sealed record OperatorIL
     /// Gets the shape of an operator that emits nothing of its own, such as unary <c>+</c>.
     /// </summary>
     public static OperatorIL None { get; } = new();
+
+    /// <summary>
+    /// Gets the constant pushed after the operands and before <see cref="OpCode"/>, such
+    /// as the <c>1</c> of the variable's type that <c>++</c> adds, or <see langword="null"/>.
+    /// </summary>
+    public object? Constant { get; init; }
 
     /// <summary>
     /// Gets the instruction that computes the result, with the signedness and the
@@ -37,11 +55,10 @@ internal sealed record OperatorIL
     public ILOpCode? ResultConversion { get; init; }
 
     /// <summary>
-    /// Gets the name of the static method of the left operand's .NET type that computes
-    /// the result in place of an instruction (e.g. <c>op_Equality</c>), or <see langword="null"/>.
-    /// It takes the two operands and returns the result.
+    /// Gets the static method that computes the result in place of an instruction
+    /// (e.g. <c>String.op_Equality</c>), or <see langword="null"/>.
     /// </summary>
-    public string? MethodName { get; init; }
+    public OperatorMethod? Method { get; init; }
 
     /// <summary>
     /// Gets the branch that compares the operands and jumps when the result is true,

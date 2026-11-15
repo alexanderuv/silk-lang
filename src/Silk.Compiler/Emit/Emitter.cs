@@ -780,7 +780,7 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     private void EmitUnary(BoundUnaryExpression unary)
     {
         Visit(unary.Operand);
-        EmitOperator(unary.Operator.IL, binary: null);
+        EmitOperator(unary.Operator.IL);
     }
 
     /// <summary>
@@ -789,14 +789,11 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     /// </summary>
     private void EmitIncrement(BoundIncrementExpression increment, bool valueUsed)
     {
-        var type = increment.Variable.Type;
-
         IL.LoadLocal(SlotOf(increment.Variable));
         if (valueUsed && !increment.IsPrefix)
             IL.OpCode(ILOpCode.Dup);
 
-        EmitConstant(Convert.ChangeType(1, type.ClrType ?? throw new UnreachableException($"'{type.Name}' has no CLR type."), CultureInfo.InvariantCulture));
-        EmitOperator(increment.Operator.IL, binary: null);
+        EmitOperator(increment.Operator.IL);
 
         if (valueUsed && increment.IsPrefix)
             IL.OpCode(ILOpCode.Dup);
@@ -844,17 +841,18 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
 
         Visit(binary.Left);
         Visit(binary.Right);
-        EmitOperator(binary.Operator.IL, binary.Operator);
+        EmitOperator(binary.Operator.IL);
     }
 
     /// <summary>
-    /// Emits the IL of an operator whose operands are on the stack. A method is
-    /// looked up on the left operand type of <paramref name="binary"/>.
+    /// Emits the IL of an operator whose operands are on the stack.
     /// </summary>
-    private void EmitOperator(OperatorIL il, BoundBinaryOperator? binary)
+    private void EmitOperator(OperatorIL il)
     {
-        if (il.MethodName is { } name)
-            IL.Call(GetOperatorMethod(name, binary ?? throw new UnreachableException($"Operator method '{name}' needs operand types.")));
+        if (il.Constant is { } constant)
+            EmitConstant(constant);
+        if (il.Method is { } method)
+            IL.Call(GetOperatorMethod(method));
         if (il.OpCode is { } opCode)
             IL.OpCode(opCode);
         if (il.ResultConversion is { } conversion)
@@ -1006,20 +1004,21 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
             parameterCount: count);
 
     /// <summary>
-    /// The static method <paramref name="name"/> of <paramref name="op"/>'s left operand
-    /// type that takes both operands and returns the result.
+    /// A reference to the static method an operator calls. Built-in types are declared
+    /// in <c>System.Runtime</c>.
     /// </summary>
-    private CallTarget GetOperatorMethod(string name, BoundBinaryOperator op)
+    private CallTarget GetOperatorMethod(OperatorMethod method)
     {
-        var declaringType = op.LeftType.ClrType ?? throw new UnreachableException($"'{op.LeftType.Name}' has no CLR type.");
+        var declaringType = method.DeclaringType.ClrType
+            ?? throw new UnreachableException($"'{method.DeclaringType.Name}' has no CLR type.");
         return GetMethodReference(
             GetTypeReference(_systemRuntimeRef, declaringType.Namespace ?? "", declaringType.Name),
-            name,
-            type => TypeMapper.Encode(type, op.ResultType),
+            method.Name,
+            type => TypeMapper.Encode(type, method.Result),
             parameters =>
             {
-                TypeMapper.Encode(parameters.AddParameter().Type(), op.LeftType);
-                TypeMapper.Encode(parameters.AddParameter().Type(), op.RightType);
+                TypeMapper.Encode(parameters.AddParameter().Type(), method.Left);
+                TypeMapper.Encode(parameters.AddParameter().Type(), method.Right);
             },
             parameterCount: 2);
     }
