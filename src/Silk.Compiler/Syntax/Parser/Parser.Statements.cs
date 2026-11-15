@@ -23,23 +23,16 @@ internal sealed partial class Parser
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             var positionBefore = _position;
-            statements.Add(ParseStatement());
+            statements.Add(ParseStatementOrRecover());
 
             // Statement terminator: explicit ';', a newline before the next token,
-            // or end of block. Two statements on one line without ';' is an error.
-            if (Check(TokenKind.Semicolon))
-            {
-                Advance();
-            }
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
-            {
-                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
-            }
+            // or end of block. What follows a statement on its line without ';' is
+            // skipped as an error.
+            if (!Check(TokenKind.Semicolon) && !Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+                statements.Add(SkipStatementRun(DiagnosticDescriptors.Parser.MissingSeparator, "statements"));
 
-            // Defensive: if ParseStatement made no progress, advance to avoid an
-            // infinite loop on malformed input.
-            if (_position == positionBefore && !IsAtEnd)
-                Advance();
+            Match(TokenKind.Semicolon);
+            Debug.Assert(_position > positionBefore, "A statement consumed no token.");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
@@ -52,14 +45,14 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatement()
     {
-        if (IsAtDeclarationStart())
+        if (IsAtLocalDeclarationStart())
             return ParseDeclarationStatement();
 
         if (IsLoopKeyword(Current.Kind))
             return ParseLoopStatement(null, null);
 
         // A label names the loop after it; a label with no loop is reported by
-        // expression parsing, which then carries on from the error.
+        // expression parsing, which abandons the statement.
         if (IsAtLabel() && IsLoopKeyword(Peek(2).Kind))
         {
             var label = Advance(); // identifier
@@ -94,26 +87,32 @@ internal sealed partial class Parser
         return new AssignmentStatement(target, tokens, assignment.Kind, value);
     }
 
-    private bool IsAtDeclarationStart()
+    /// <summary>
+    /// Whether the current token starts a declaration in a block: a declaration keyword,
+    /// after any modifiers but <c>ref</c>, which does not start a local declaration.
+    /// </summary>
+    private bool IsAtLocalDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers(passRef: false));
+
+    /// <summary>
+    /// Whether the current token starts a top-level declaration: a declaration keyword, after any modifiers.
+    /// </summary>
+    private bool IsAtDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers(passRef: true));
+
+    /// <summary>
+    /// Whether the current token starts a type member: a member keyword, after any modifiers.
+    /// </summary>
+    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers(passRef: true));
+
+    /// <summary>
+    /// The kind of the first token from the current one that is not a modifier, passing
+    /// over <c>ref</c> only when <paramref name="passRef"/> is set.
+    /// </summary>
+    private TokenKind PeekPastModifiers(bool passRef)
     {
-        var kind = Current.Kind;
-
-        // Direct declaration keywords
-        if (IsDeclarationKeyword(kind))
-            return true;
-
-        // Check for modifier followed by declaration
-        if (IsModifierKeyword(kind))
-        {
-            // Look ahead to see if this leads to a declaration
-            var pos = _position;
-            while (pos < _tokens.Count && IsModifierKeyword(_tokens[pos].Kind))
-                pos++;
-            if (pos < _tokens.Count)
-                return IsDeclarationKeyword(_tokens[pos].Kind);
-        }
-
-        return false;
+        var offset = 0;
+        while (Peek(offset).Kind is var kind && IsModifier(kind) && (passRef || kind != TokenKind.RefKeyword))
+            offset++;
+        return Peek(offset).Kind;
     }
 
     private static bool IsDeclarationKeyword(TokenKind kind) =>
@@ -121,15 +120,11 @@ internal sealed partial class Parser
             or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
             or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
 
-    private static bool IsModifierKeyword(TokenKind kind) =>
-        kind is TokenKind.PublicKeyword or TokenKind.PrivateKeyword
-            or TokenKind.ProtectedKeyword or TokenKind.InternalKeyword
-            or TokenKind.OpenKeyword or TokenKind.FinalKeyword
-            or TokenKind.AbstractKeyword or TokenKind.OverrideKeyword
-            or TokenKind.SealedKeyword or TokenKind.ConstKeyword
-            or TokenKind.OperatorKeyword or TokenKind.InfixKeyword
-            or TokenKind.MutatingKeyword or TokenKind.VarargKeyword
-            or TokenKind.LocalKeyword;
+    private static bool IsMemberKeyword(TokenKind kind) =>
+        kind is TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword
+            or TokenKind.InitKeyword or TokenKind.DeinitKeyword or TokenKind.SubscriptKeyword
+            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
+            or TokenKind.EnumKeyword;
 
     private static bool IsLoopKeyword(TokenKind kind) =>
         kind is TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword;

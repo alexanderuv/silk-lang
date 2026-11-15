@@ -268,43 +268,41 @@ internal sealed partial class Parser
         return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, accessors);
     }
 
+    /// <summary>
+    /// Parses <c>{ getter [ setter ] }</c> or <c>{ setter [ getter ] }</c>. Anything else
+    /// before the <c>}</c>, such as a repeated accessor or modifiers with no accessor after
+    /// them, is reported where the <c>}</c> is expected.
+    /// </summary>
     private PropertyAccessors ParsePropertyAccessors()
     {
         var openBrace = Advance();
         PropertyAccessor? getter = null;
         PropertyAccessor? setter = null;
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (PeekPastModifiers(passRef: true) is var kind
+            && (kind == TokenKind.GetKeyword && getter is null || kind == TokenKind.SetKeyword && setter is null))
         {
-            var accessorMods = ParseModifiers();
-            if (Check(TokenKind.GetKeyword))
-            {
-                var getKeyword = Advance();
-                FunctionBody? body = null;
-                if (Check(TokenKind.OpenBrace))
-                    body = ParseBlockFunctionBody();
-                else if (Check(TokenKind.Equals))
-                    body = ParseExpressionFunctionBody();
-                getter = new PropertyAccessor(accessorMods, getKeyword, body);
-            }
-            else if (Check(TokenKind.SetKeyword))
-            {
-                var setKeyword = Advance();
-                FunctionBody? body = null;
-                if (Check(TokenKind.OpenBrace))
-                    body = ParseBlockFunctionBody();
-                else if (Check(TokenKind.Equals))
-                    body = ParseExpressionFunctionBody();
-                setter = new PropertyAccessor(accessorMods, setKeyword, body);
-            }
+            var accessor = ParsePropertyAccessor();
+            if (kind == TokenKind.GetKeyword)
+                getter = accessor;
             else
-            {
-                break;
-            }
+                setter = accessor;
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
         return new PropertyAccessors(openBrace, getter, setter, closeBrace);
+    }
+
+    private PropertyAccessor ParsePropertyAccessor()
+    {
+        var modifiers = ParseModifiers();
+        var keyword = Advance(); // get or set
+        FunctionBody? body = null;
+        if (Check(TokenKind.OpenBrace))
+            body = ParseBlockFunctionBody();
+        else if (Check(TokenKind.Equals))
+            body = ParseExpressionFunctionBody();
+        return new PropertyAccessor(modifiers, keyword, body);
     }
 
     private PrimaryConstructor ParsePrimaryConstructor()
@@ -382,23 +380,28 @@ internal sealed partial class Parser
         return new InterfaceDelegation(type, byKeyword, delegateTarget);
     }
 
+    /// <summary>
+    /// Parses the members of a type body up to its <c>}</c>. A run of tokens that starts no
+    /// member is one error node with one diagnostic.
+    /// </summary>
     private ImmutableArray<SyntaxNode> ParseTypeMembers()
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
-            var member = ParseTypeMember();
-            if (member is not null)
-                members.Add(member);
-            else if (!IsAtEnd && !Check(TokenKind.CloseBrace))
-                Advance(); // Skip unknown token
+            members.Add(IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
+                ? ParseDeclarationOrRecover(ParseTypeMember, RecoveryScope.TypeMember)
+                : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
         }
 
         return members.ToImmutable();
     }
 
-    private SyntaxNode? ParseTypeMember()
+    /// <summary>
+    /// Parses a type member at a modifier or a member keyword.
+    /// </summary>
+    private SyntaxNode ParseTypeMember()
     {
         var modifiers = ParseModifiers();
 
@@ -413,8 +416,7 @@ internal sealed partial class Parser
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
-            _ => null
+            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
     }
 

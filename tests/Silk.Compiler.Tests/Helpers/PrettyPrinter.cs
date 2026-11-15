@@ -1025,11 +1025,6 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
         Append(")");
     }
 
-    public override void VisitErrorTypeSyntax(ErrorTypeSyntax node)
-    {
-        Append("/* error */");
-    }
-
     // ========== Other ==========
 
     public override void VisitCompilationUnit(CompilationUnit node)

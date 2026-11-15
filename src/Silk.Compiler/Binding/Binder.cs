@@ -164,8 +164,6 @@ internal sealed partial class Binder
         switch (typeSyntax)
         {
             case null:
-            case Syntax.Nodes.Types.ErrorTypeSyntax:
-                // The parser has already reported the malformed/missing type.
                 return TypeSymbol.Error;
 
             case Syntax.Nodes.Types.SimpleTypeSyntax { TypeArguments: null } simple:

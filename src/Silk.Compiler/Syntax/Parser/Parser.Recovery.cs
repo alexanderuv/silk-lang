@@ -1,0 +1,221 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax;
+
+/// <summary>
+/// Error recovery. Recovery is coarse: the parser recovers only at statements and at
+/// declarations or type members. Any error inside one, in an expression, a list, a type
+/// or a string, is reported once and abandons the statement or declaration it is in
+/// (<see cref="Error"/>). The abandoned construct becomes one error node holding the
+/// tokens it consumed and the tokens skipped after them (<see cref="SkipAbandoned"/>).
+/// </summary>
+internal sealed partial class Parser
+{
+    /// <summary>
+    /// Where the parser recovers, which decides where skipping stops.
+    /// </summary>
+    private enum RecoveryScope
+    {
+        /// <summary>A statement in a block: up to a new line or <c>;</c>, or the block's <c>}</c>.</summary>
+        Statement,
+
+        /// <summary>A member in a type body: up to the next member, or the body's <c>}</c>.</summary>
+        TypeMember,
+
+        /// <summary>A declaration at the top level: up to the next declaration.</summary>
+        TopLevel,
+
+        /// <summary>A namespace directive or import: up to the next import or declaration.</summary>
+        Header,
+    }
+
+    /// <summary>
+    /// Abandons the statement or declaration being parsed, after its one error is reported.
+    /// </summary>
+    private sealed class AbandonedSyntaxException(string message) : Exception(message);
+
+    /// <summary>
+    /// The start of the last error the parser reported, so that a construct abandoned
+    /// where an inner one already failed (an unclosed block at the end of the file
+    /// inside another) reports nothing more there. The statement recovery point also reads
+    /// it, to keep the token a statement's error was reported at in that statement.
+    /// </summary>
+    private int _lastErrorStart = -1;
+
+    /// <summary>
+    /// Reports <paramref name="descriptor"/> at the current token and returns the exception
+    /// that abandons the statement or declaration around it. Call sites throw it.
+    /// </summary>
+    private AbandonedSyntaxException Error(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+        => new(Report(descriptor, Current.Span, args));
+
+    /// <summary>
+    /// Reports a parser diagnostic at <paramref name="span"/>, unless one was already reported
+    /// at its start, and returns its formatted message.
+    /// </summary>
+    private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
+    {
+        if (span.Start == _lastErrorStart)
+            return new Diagnostic(descriptor, span, [], args).Message;
+
+        _lastErrorStart = span.Start;
+        return _diagnostics.Report(descriptor, span, args).Message;
+    }
+
+    /// <summary>
+    /// Parses a statement, or abandons it on its first error and skips to its end.
+    /// </summary>
+    private Statement ParseStatementOrRecover()
+    {
+        var start = _position;
+        try
+        {
+            return ParseStatement();
+        }
+        catch (AbandonedSyntaxException abandoned)
+        {
+            SkipAbandoned(start, RecoveryScope.Statement);
+            return new ExpressionStatement(
+                new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start)), null);
+        }
+    }
+
+    /// <summary>
+    /// Parses a declaration or type member with <paramref name="parse"/>, or abandons it on
+    /// its first error and skips to the next one.
+    /// </summary>
+    private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
+    {
+        var start = _position;
+        try
+        {
+            return parse();
+        }
+        catch (AbandonedSyntaxException abandoned)
+        {
+            SkipAbandoned(start, scope);
+            return new ErrorNode(SpanFrom(start), abandoned.Message, TokensFrom(start));
+        }
+    }
+
+    /// <summary>
+    /// Skips a run of tokens that starts no declaration or member, as one error node with
+    /// one diagnostic over the run.
+    /// </summary>
+    private ErrorNode SkipRun(RecoveryScope scope, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    {
+        var start = _position;
+        SkipAbandoned(start, scope);
+        var span = SpanFrom(start);
+        return new ErrorNode(span, Report(descriptor, span, args), TokensFrom(start));
+    }
+
+    /// <summary>
+    /// Skips the rest of a statement, from the current token, as one error statement with
+    /// one diagnostic over the skipped tokens.
+    /// </summary>
+    private ExpressionStatement SkipStatementRun(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    {
+        var start = _position;
+        SkipAbandoned(start, RecoveryScope.Statement);
+        var span = SpanFrom(start);
+        return new ExpressionStatement(new ErrorExpression(span, Report(descriptor, span, args), TokensFrom(start)), null);
+    }
+
+    /// <summary>
+    /// Skips from the current token to the end of the construct that started at token
+    /// <paramref name="start"/>. Brackets, strings and interpolations opened while skipping
+    /// are skipped whole, and so are those a statement opened before its error; a closer
+    /// that nothing open awaits is skipped as a stray. Outside them, skipping stops at the
+    /// <paramref name="scope"/>'s recovery point, never at the construct's first token,
+    /// and stops before a <c>}</c> that closes the enclosing block or type body. A
+    /// declaration that opened its body stops just after the <c>}</c> that closes it.
+    /// </summary>
+    private void SkipAbandoned(int start, RecoveryScope scope)
+    {
+        var awaited = new Stack<TokenKind>();
+        for (var i = start; i < _position; i++)
+        {
+            var consumed = _tokens[i].Kind;
+            if (scope == RecoveryScope.Statement || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace)
+                Track(awaited, consumed);
+        }
+
+        var bodyOpened = scope != RecoveryScope.Statement && awaited.Contains(TokenKind.CloseBrace);
+
+        while (!IsAtEnd)
+        {
+            var kind = Current.Kind;
+            if (awaited.Count == 0 && _position > start && IsAtRecoveryPoint(scope))
+                return;
+            if (kind == TokenKind.CloseBrace && (scope is RecoveryScope.Statement or RecoveryScope.TypeMember) && !awaited.Contains(TokenKind.CloseBrace))
+                return;
+
+            Track(awaited, kind);
+            Advance();
+
+            if (bodyOpened && kind == TokenKind.CloseBrace && awaited.Count == 0)
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Whether skipping stops at the current token. A statement ends at a <c>;</c>, which its
+    /// block takes as a separator, or at a new line. It keeps the token its error was reported
+    /// at when that token starts a new line but starts no statement, so the next statement
+    /// does not fail at it again with no diagnostic of its own; a <c>;</c> is never kept.
+    /// </summary>
+    private bool IsAtRecoveryPoint(RecoveryScope scope) => scope switch
+    {
+        RecoveryScope.Statement => Check(TokenKind.Semicolon)
+            || (IsAtStartOfLine()
+                && (Current.Span.Start != _lastErrorStart || CanStartExpression(Current.Kind) || IsAtLocalDeclarationStart())),
+        RecoveryScope.TypeMember => IsAtMemberStart(),
+        RecoveryScope.TopLevel => IsAtDeclarationStart(),
+        _ => IsAtDeclarationStart() || Check(TokenKind.ImportKeyword),
+    };
+
+    /// <summary>
+    /// Pushes the closer an opening token awaits, or pops back to the opener a closing
+    /// token closes. A closer nothing open awaits leaves the stack as it is.
+    /// </summary>
+    private static void Track(Stack<TokenKind> awaited, TokenKind kind)
+    {
+        if (CloserOf(kind) is { } closer)
+        {
+            awaited.Push(closer);
+        }
+        else if (awaited.Contains(kind))
+        {
+            while (awaited.Pop() != kind)
+            {
+            }
+        }
+    }
+
+    private static TokenKind? CloserOf(TokenKind kind) => kind switch
+    {
+        TokenKind.OpenParen => TokenKind.CloseParen,
+        TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,
+        TokenKind.OpenBrace => TokenKind.CloseBrace,
+        TokenKind.StringStart => TokenKind.StringEnd,
+        TokenKind.InterpolationStart => TokenKind.InterpolationEnd,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The span of the tokens from token <paramref name="start"/> to the current one, or an
+    /// empty span at the current token when there are none.
+    /// </summary>
+    private TextSpan SpanFrom(int start) => _position > start
+        ? TextSpan.FromBounds(_tokens[start].Span.Start, _tokens[_position - 1].Span.End)
+        : new TextSpan(Current.Span.Start, 0);
+
+    private ImmutableArray<Token> TokensFrom(int start) => [.. _tokens.GetRange(start, _position - start)];
+}

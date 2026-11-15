@@ -358,12 +358,12 @@ public sealed class ParserStatementTests
     {
         var block = ParseBlock(source, out var diagnostics);
 
-        // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
+        // The statement is abandoned at the loop keyword, so the mistake is reported once there.
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = ".Length, only.Span.Start);
-        AssertCoversTheLoop(block, source);
+        AssertAbandoned(block, source);
     }
 
     [Theory]
@@ -374,30 +374,24 @@ public sealed class ParserStatementTests
     {
         var block = ParseBlock(source, out var diagnostics);
 
-        // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
+        // The statement is abandoned at the loop keyword, so the mistake is reported once there.
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
-        AssertCoversTheLoop(block, source);
+        AssertAbandoned(block, source);
     }
 
     /// <summary>
-    /// Asserts that the initializer of the only statement, <c>let x = ...</c>, is an
-    /// error that spans and keeps every token of the loop after <c>let x = </c>,
-    /// label included.
+    /// Asserts that the only statement of <paramref name="block"/> is abandoned whole: one
+    /// error that spans and keeps every token of <paramref name="source"/>.
     /// </summary>
-    private static void AssertCoversTheLoop(Block block, string source)
+    private static void AssertAbandoned(Block block, string source)
     {
-        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
-        var error = Assert.IsType<ErrorExpression>(local.Initializer);
-        var start = block.OpenBrace.Span.End + 1 + "let x = ".Length;
-        var end = block.OpenBrace.Span.End + 1 + source.Length;
-        AssertSpansAndKeeps(error, start, end);
-    }
-
-    private static void AssertSpansAndKeeps(ErrorExpression error, int start, int end)
-    {
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements));
+        var error = Assert.IsType<ErrorExpression>(statement.Expression);
+        var start = block.OpenBrace.Span.End + 1;
+        var end = start + source.Length;
         Assert.Equal(TextSpan.FromBounds(start, end), error.Span);
         Assert.Equal(start, error.SkippedTokens[0].Span.Start);
         Assert.Equal(end, error.SkippedTokens[^1].Span.End);
@@ -420,12 +414,7 @@ public sealed class ParserStatementTests
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
-        var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements)).Initializer);
-        var error = Assert.IsType<ErrorExpression>(ternary.WhenTrue as ErrorExpression ?? ternary.WhenFalse);
-        // The error starts at the label or loop keyword and ends where the loop does.
-        var loopStart = source.Contains('@') ? source.IndexOf("outer@", StringComparison.Ordinal) : column;
-        var loopEnd = source.EndsWith(" : 1", StringComparison.Ordinal) ? source.Length - " : 1".Length : source.Length;
-        AssertSpansAndKeeps(error, block.OpenBrace.Span.End + 1 + loopStart, block.OpenBrace.Span.End + 1 + loopEnd);
+        AssertAbandoned(block, source);
     }
 
     [Theory]
@@ -465,20 +454,6 @@ public sealed class ParserStatementTests
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
     }
 
-    [Fact]
-    public void Parse_LabelWithoutLoop_SkipsAPostfixOperatorWholeAndStopsAtTheAssignment()
-    {
-        var block = ParseBlock("foo@ x!!= 1", out _);
-
-        var assignment = Assert.IsType<AssignmentStatement>(Assert.Single(block.Statements));
-        var target = Assert.IsType<ErrorExpression>(assignment.Target);
-        var start = block.OpenBrace.Span.End + 1;
-        Assert.Equal(start, target.Span.Start);
-        Assert.Equal(start + "foo@ x!!".Length, target.Span.End);
-        Assert.Equal(AssignmentOperatorKind.Assign, assignment.Kind);
-        Assert.Equal("1", Assert.IsType<LiteralExpression>(assignment.Value).Value?.ToString());
-    }
-
     [Theory]
     [InlineData("let y = \"${foo@ n}\"")]
     [InlineData("let y = \"a${foo@ (n)}b\"")]
@@ -488,7 +463,7 @@ public sealed class ParserStatementTests
         var block = ParseBlock(source + "\nG()", out _);
 
         Assert.Collection(block.Statements,
-            statement => Assert.IsType<LocalDeclarationStatement>(statement),
+            statement => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression),
             statement => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(statement).Expression));
     }
 
@@ -500,14 +475,12 @@ public sealed class ParserStatementTests
     [InlineData("let x = foo@ (1 + 2)")]
     [InlineData("let x = foo@ { 1 }")]
     [InlineData("let x = foo@ if c { 1 } else { 2 }")]
-    public void Parse_LabelWithoutLoop_ErrorSpansAndKeepsWhatItConsumed(string source)
+    [InlineData("foo@ x!!= 1")]
+    public void Parse_LabelWithoutLoop_AbandonsTheStatement(string source)
     {
         var block = ParseBlock(source, out _);
 
-        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
-        var error = Assert.IsType<ErrorExpression>(local.Initializer);
-        var start = block.OpenBrace.Span.End + 1 + "let x = ".Length;
-        AssertSpansAndKeeps(error, start, block.OpenBrace.Span.End + 1 + source.Length);
+        AssertAbandoned(block, source);
     }
 
     [Fact]

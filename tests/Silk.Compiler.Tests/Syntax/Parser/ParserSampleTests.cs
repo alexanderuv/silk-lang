@@ -1,4 +1,8 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -25,9 +29,15 @@ public sealed class ParserSampleTests
     public static TheoryData<string, int, int, string> MalformedSamples { get; } = new()
     {
         { "bad-expression.silk", 8, 5, "Unexpected 'let'" },
+        { "dangling-operator.silk", 5, 5, "Unexpected ')'" },
         { "missing-brace.silk", 10, 1, "Expected '}', got end of file" },
         { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name" },
     };
+
+    /// <summary>
+    /// The file name of each malformed sample.
+    /// </summary>
+    public static TheoryData<string> MalformedSampleFiles { get; } = new(MalformedSamples.Select(row => (string)row[0]));
 
     /// <summary>
     /// Every sample outside <c>malformed/</c>, as a path relative to <c>Samples/</c>.
@@ -55,6 +65,56 @@ public sealed class ParserSampleTests
         Assert.Equal(DiagnosticSeverity.Error, first.Severity);
         Assert.Equal(((line, column), message), (source.GetLineAndColumn(first.Span.Start), first.Message));
     }
+
+    /// <summary>
+    /// Each error abandons one statement or declaration, which becomes one error node: the
+    /// diagnostics pair off with the error nodes in order, each at or after its node's start
+    /// (an error at the token that ends the construct is reported there) and before the
+    /// next node's; no abandoned statement holds a <c>}</c> it did not open, so a block's
+    /// <c>}</c> stays with the block; and every token still has exactly one owner.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(MalformedSampleFiles))]
+    public void MalformedSample_ReportsOneErrorPerAbandonedConstruct(string fileName)
+    {
+        var source = SourceText.From(File.ReadAllText(Path.Combine(MalformedSamplesDirectory, fileName)));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(source));
+
+        var unit = parser.Parse();
+
+        var errorSpans = Descendants(unit)
+            .Select(node => node switch { ErrorExpression or ErrorNode => node.Span, _ => (TextSpan?)null })
+            .OfType<TextSpan>()
+            .ToList();
+        Assert.Equal(errorSpans.Count, parser.Diagnostics.Count);
+        var nextStarts = errorSpans.Skip(1).Select(span => span.Start).Append(source.Length + 1);
+        Assert.All(parser.Diagnostics.Zip(errorSpans, nextStarts), error =>
+            Assert.InRange(error.First.Span.Start, error.Second.Start, error.Third - 1));
+        Assert.All(Descendants(unit).OfType<ErrorExpression>(), statement =>
+            Assert.True(ClosesOnlyBracesItOpens(statement.SkippedTokens), $"The statement at {statement.Span} holds a '}}' it did not open."));
+        TokenOwnership.AssertEveryTokenHasOneOwner(source, unit);
+    }
+
+    private static bool ClosesOnlyBracesItOpens(IEnumerable<Silk.Compiler.Lexer.Token> tokens)
+    {
+        var depth = 0;
+        foreach (var token in tokens)
+        {
+            depth += token.Kind switch
+            {
+                Silk.Compiler.Lexer.TokenKind.OpenBrace => 1,
+                Silk.Compiler.Lexer.TokenKind.CloseBrace => -1,
+                _ => 0,
+            };
+            if (depth < 0)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
+        => node.Children.SelectMany(Descendants).Prepend(node);
 
     [Fact]
     public void EveryMalformedSample_PinsItsFirstError()

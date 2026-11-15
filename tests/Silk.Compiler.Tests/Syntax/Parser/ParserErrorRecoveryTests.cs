@@ -1,16 +1,19 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 using Xunit;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Tests for Phase 8: Error Recovery, Compilation Units, and additional expressions.
-/// Tests T190-T196.
+/// Tests for coarse error recovery, which abandons a statement or declaration at its first
+/// error, and for compilation units and additional expressions (T191-T196).
 /// </summary>
 public sealed class ParserErrorRecoveryTests
 {
@@ -28,74 +31,392 @@ public sealed class ParserErrorRecoveryTests
         return parser.ParseExpression();
     }
 
-    // ========== T190: Error Recovery Tests ==========
+    // ========== Coarse recovery: statements and declarations are abandoned whole ==========
 
-    [Fact]
-    public void ErrorRecovery_MissingClosingBrace_RecoversToNextDeclaration()
+    /// <summary>
+    /// Parses <paramref name="source"/>, asserts that it reports exactly one diagnostic,
+    /// with <paramref name="message"/> over the first occurrence of <paramref name="at"/>
+    /// (an empty <paramref name="at"/> is the end of the file), or at <paramref name="atOffset"/>
+    /// when given, and that every token has exactly one owner.
+    /// </summary>
+    private static CompilationUnit ParseWithOneError(string source, string id, string message, string at, int? atOffset = null)
     {
-        // Missing closing brace in function body
-        var source = """
-
-            func Foo() {
-                let x = 1
-
-            func Bar() { }
-
-            """;
-        var unit = Parse(source);
-        // Parser should recover and find the second function
-        Assert.True(unit.Declarations.Length >= 1);
-    }
-
-    [Fact]
-    public void ErrorRecovery_MissingClosingParen_RecoversAtSemicolon()
-    {
-        var source = "func Foo(x: Int { }";
-        var unit = Parse(source);
-        // Should still parse something
-        Assert.NotNull(unit);
-    }
-
-    [Fact]
-    public void ErrorRecovery_UnexpectedToken_SkipsToSync()
-    {
-        var source = """
-
-            func Foo() { }
-            !!!
-            func Bar() { }
-
-            """;
-        var unit = Parse(source);
-        // Should recover after unexpected tokens
-        Assert.True(unit.Declarations.Length >= 1);
-    }
-
-    [Fact]
-    public void ErrorRecovery_MalformedExpression_CreatesErrorNode()
-    {
-        var source = "func Foo() = + + +";
-        var unit = Parse(source);
-        Assert.NotEmpty(unit.Declarations);
-    }
-
-    [Fact]
-    public void ErrorRecovery_MultipleErrors_CollectsAll()
-    {
-        var source = """
-
-            func Foo(
-            func Bar(
-            func Baz() { }
-
-            """;
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        var text = SourceText.From(source);
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
         var unit = parser.Parse();
 
-        // Should have collected diagnostics
-        // Note: the actual number depends on recovery implementation
-        Assert.NotNull(unit);
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal(id, only.Descriptor.Id);
+        Assert.Equal(message, only.Message);
+        var start = atOffset ?? (at.Length == 0 ? source.Length : source.IndexOf(at, StringComparison.Ordinal));
+        Assert.Equal(new TextSpan(start, at.Length), only.Span);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+        return unit;
+    }
+
+    private static Block BodyOf(SyntaxNode declaration)
+        => Assert.IsType<BlockFunctionBody>(Assert.IsType<FunctionDeclaration>(declaration).Body).Block;
+
+    /// <summary>
+    /// Asserts that <paramref name="statement"/> was abandoned: one error over <paramref name="text"/>.
+    /// </summary>
+    private static void AssertAbandoned(Statement statement, string source, string text)
+    {
+        var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression);
+        Assert.Equal(new TextSpan(source.IndexOf(text, StringComparison.Ordinal), text.Length), error.Span);
+    }
+
+    [Fact]
+    public void MissingInitializer_BeforeTheBlocksBrace_LeavesTheBraceToTheBlock()
+    {
+        const string source = "func Main() {\n    let x =\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '}'", "}");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        AssertAbandoned(Assert.Single(block.Statements), source, "let x =");
+        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+    }
+
+    [Fact]
+    public void MissingCloseParen_AbandonsTheStatement_AndNoTokenIsReused()
+    {
+        // The argument list runs across lines, so 'H' is where the ')' belongs.
+        const string source = "func Main() {\n    G(1\n    H()\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected ')', got 'H'", "H");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        AssertAbandoned(Assert.Single(block.Statements), source, "G(1\n    H()");
+        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+    }
+
+    [Fact]
+    public void MissingCloseParen_BeforeTheBlocksBrace_LeavesTheBraceToTheBlock()
+    {
+        const string source = "func Main() {\n    G(1\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected ')', got '}'", "}");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        AssertAbandoned(Assert.Single(block.Statements), source, "G(1");
+        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+    }
+
+    [Theory]
+    [InlineData(")")]
+    [InlineData("]")]
+    [InlineData("* 3")]
+    public void ErrorAtTheStartOfTheNextLine_ThatStartsNoStatement_BelongsToTheAbandonedStatement(string next)
+    {
+        // The initializer continues onto the next line, where the error is reported. The
+        // token there is kept in the abandoned statement, so no statement fails at it again.
+        var source = $"func Main() {{\n    let x = 1 +\n    {next}\n    G()\n}}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", $"Unexpected '{next[0]}'", next[..1],
+            source.IndexOf($"\n    {next}", StringComparison.Ordinal) + "\n    ".Length);
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, $"let x = 1 +\n    {next}");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Theory]
+    [InlineData("let x = ; G()")]
+    [InlineData("let x =\n    ; G()")]
+    public void ErrorAtASemicolon_EndsTheAbandonedStatement(string line)
+    {
+        // The block takes the ';' as a separator, so the statement after it still parses.
+        var source = $"func Main() {{\n    {line}\n}}\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal("SILK1002", only.Descriptor.Id);
+        Assert.Equal("Unexpected ';'", only.Message);
+        Assert.Equal(new TextSpan(source.IndexOf(';', StringComparison.Ordinal), 1), only.Span);
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let x =");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Fact]
+    public void ErrorAtTheStartOfTheNextLine_ThatStartsAStatement_EndsTheAbandonedStatement()
+    {
+        const string source = "func Main() {\n    let x =\n    let y = 2\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected 'let'", "let",
+            source.IndexOf("let y", StringComparison.Ordinal));
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let x =");
+        Assert.IsType<LocalDeclarationStatement>(block.Statements[1]);
+    }
+
+    [Fact]
+    public void MissingCloseBrace_BeforeTheNextFunction_AbandonsTheFirst()
+    {
+        const string source = "func Foo() {\n    let x = 1\n\nfunc Bar() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected '}', got end of file", "");
+
+        Assert.Equal(new TextSpan(0, source.Length - 1), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
+    }
+
+    [Fact]
+    public void TopLevelOperators_AreOneErrorOverTheRun()
+    {
+        const string source = "func Foo() { }\n!!!\nfunc Bar() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '!'", "!!!");
+
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.IsType<FunctionDeclaration>(declaration),
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<FunctionDeclaration>(declaration));
+    }
+
+    [Fact]
+    public void MalformedExpressionBody_AbandonsTheFunction()
+    {
+        const string source = "func Foo() = + + +";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected end of file", "");
+
+        Assert.Equal(new TextSpan(0, source.Length), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
+    }
+
+    [Fact]
+    public void UnclosedParameterLists_EachAbandonTheirFunction()
+    {
+        const string source = "func Foo(\nfunc Bar(\nfunc Baz() { }\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(
+            [("SILK1007", "Expected parameter name", source.IndexOf("func Bar", StringComparison.Ordinal)),
+             ("SILK1007", "Expected parameter name", source.IndexOf("func Baz", StringComparison.Ordinal))],
+            parser.Diagnostics.Select(d => (d.Descriptor.Id, d.Message, d.Span.Start)));
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<FunctionDeclaration>(declaration));
+    }
+
+    [Fact]
+    public void MissingArrow_AbandonsTheStatement()
+    {
+        const string source = "func Main() {\n    let y = when (x) { 1 2 }\n    G()\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1005", "Expected '->'", "2");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let y = when (x) { 1 2 }");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Theory]
+    // propertyAccessors = getter [ setter ] | setter [ getter ]: modifiers with no
+    // accessor after them, or a second accessor of a kind, are where the '}' belongs.
+    [InlineData("class C { var x: Int { get { return 1 } public } }", "public")]
+    [InlineData("class C { var x: Int { get { return 1 } get { return 2 } } }", "get { return 2 }")]
+    [InlineData("class C { var x: Int { set { } get { return 1 } set { } } }", "set { } }")]
+    public void PropertyAccessors_HoldOneGetterAndOneSetter(string source, string at)
+    {
+        var start = source.IndexOf(at, StringComparison.Ordinal);
+        var found = at.StartsWith("public", StringComparison.Ordinal) ? "public" : at[..3];
+
+        var unit = ParseWithOneError(source, "SILK1001", $"Expected '}}', got '{found}'", found, start);
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
+        Assert.Equal(TextSpan.FromBounds(source.IndexOf("var", StringComparison.Ordinal), source.Length - 2), error.Span);
+    }
+
+    [Fact]
+    public void RefBeforeALocal_StartsNoDeclaration()
+    {
+        // 'ref' modifies only a parameter, so 'ref let' is not a local declaration.
+        const string source = "func Main() {\n    ref let x = 1\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected 'ref'", "ref");
+
+        AssertAbandoned(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements), source, "ref let x = 1");
+    }
+
+    [Fact]
+    public void AbandonedStatement_StopsAtTheEndOfItsLine()
+    {
+        const string source = "func Main() {\n    let x = * 3\n    G()\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '*'", "*");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let x = * 3");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Fact]
+    public void MissingSeparator_SkipsTheRestOfTheLine()
+    {
+        const string source = "func Main() {\n    G() H(1 2)\n    K()\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1006",
+            "Consecutive statements on a line must be separated by ';' or a newline", "H(1 2)");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(3, block.Statements.Length);
+        AssertAbandoned(block.Statements[1], source, "H(1 2)");
+    }
+
+    [Fact]
+    public void UnclosedBlocks_AtTheEndOfTheFile_ReportOneError()
+    {
+        const string source = "func F() {\n    if c {\n        G()\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected '}', got end of file", "");
+
+        var error = Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations));
+        Assert.Equal(TextSpan.FromBounds(0, source.LastIndexOf(')') + 1), error.Span);
+    }
+
+    [Fact]
+    public void FailedDeclaration_SkipsItsBody_AndTheNextDeclarationParses()
+    {
+        const string source = "func F(a: Int b: Int) { G() }\nfunc H() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected ')', got 'b'", "b");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        var error = Assert.IsType<ErrorNode>(unit.Declarations[0]);
+        Assert.Equal(new TextSpan(0, "func F(a: Int b: Int) { G() }".Length), error.Span);
+        Assert.Equal(15, error.SkippedTokens.Length);
+        Assert.Equal("H", Assert.IsType<FunctionDeclaration>(unit.Declarations[1]).Name.Value);
+    }
+
+    [Fact]
+    public void FailedDeclaration_InsideItsBody_StopsAfterTheBodysBrace()
+    {
+        const string source = "enum E { A, 1 }\nfunc G() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1007", "Expected enum member name", "1");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(new TextSpan(0, "enum E { A, 1 }".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void ModifiersWithoutADeclaration_ErrorSpansTheTokensItHolds()
+    {
+        const string source = "public 123\nfunc G() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1013", "Expected declaration after modifiers", "123");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        var error = Assert.IsType<ErrorNode>(unit.Declarations[0]);
+        Assert.Equal(new TextSpan(0, "public 123".Length), error.Span);
+        Assert.Equal(["public", "123"], error.SkippedTokens.Select(token => source[token.Span.Start..token.Span.End]));
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void FailedDeclaration_KeepsAMisplacedImport()
+    {
+        // An import after the declarations have started is no recovery point, so it stays
+        // in the abandoned declaration rather than becoming a run with no diagnostic.
+        const string source = "func f(\nimport X\nfunc g() {}\n";
+
+        var unit = ParseWithOneError(source, "SILK1007", "Expected parameter name", "import");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(new TextSpan(0, "func f(\nimport X".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void FailedImport_StopsAtTheNextImport()
+    {
+        const string source = "import A.\nimport B\nfunc g() {}\n";
+
+        var unit = ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", "import",
+            source.IndexOf("import B", StringComparison.Ordinal));
+
+        Assert.Equal("B", Assert.Single(unit.Imports).Name.Parts[0].Value);
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(new TextSpan(0, "import A.".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
+    }
+
+    [Theory]
+    [InlineData("123 ref func f() {}\n", "SILK1002", "Unexpected '123'")]
+    [InlineData("class C { 123 ref func f() {} }", "SILK1014", "Expected member declaration")]
+    public void RunBeforeARefDeclaration_StopsAtTheModifier(string source, string id, string message)
+    {
+        var unit = ParseWithOneError(source, id, message, "123");
+
+        var declarations = unit.Declarations[0] is ClassDeclaration type ? type.Members : unit.Declarations;
+        Assert.Equal(2, declarations.Length);
+        var function = Assert.IsType<FunctionDeclaration>(declarations[1]);
+        Assert.Equal(TokenKind.RefKeyword, Assert.Single(function.Modifiers).Token.Kind);
+    }
+
+    [Fact]
+    public void TopLevelTokensThatStartNoDeclaration_AreOneErrorOverTheRun()
+    {
+        const string source = "123 456\nfunc G() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '123'", "123 456");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(2, Assert.IsType<ErrorNode>(unit.Declarations[0]).SkippedTokens.Length);
+    }
+
+    [Fact]
+    public void TypeBodyTokensThatStartNoMember_AreOneErrorOverTheRun()
+    {
+        const string source = "class C { 123 456 }";
+
+        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration", "123 456");
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
+        Assert.Equal(new TextSpan(10, 7), error.Span);
+        Assert.Equal(2, error.SkippedTokens.Length);
+        Assert.Equal(source.Length - 1, type.CloseBrace?.Span.Start);
+    }
+
+    [Fact]
+    public void TypeBodyRun_BetweenMembers_LeavesTheMembersAroundIt()
+    {
+        const string source = "class C {\n    func f() { }\n    123 (4,\n 5) 6\n    func g() { }\n}";
+
+        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration", "123 (4,\n 5) 6");
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            member => Assert.IsType<FunctionDeclaration>(member),
+            member => Assert.IsType<ErrorNode>(member),
+            member => Assert.IsType<FunctionDeclaration>(member));
+    }
+
+    [Fact]
+    public void FailedMember_SkipsToTheNextMember()
+    {
+        const string source = "class C {\n    func f(a) { }\n    func g() { }\n}";
+
+        var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name", ")");
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            member => Assert.Equal(new TextSpan(14, "func f(a) { }".Length), Assert.IsType<ErrorNode>(member).Span),
+            member => Assert.IsType<FunctionDeclaration>(member));
     }
 
     // ========== T191: Namespace/Import Directive Tests ==========

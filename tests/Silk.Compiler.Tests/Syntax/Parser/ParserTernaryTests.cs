@@ -194,31 +194,28 @@ public sealed class ParserTernaryTests
         // '? :' is two tokens, not the '?:' token.
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("a ? : b")));
 
-        var ternary = Assert.IsType<TernaryExpression>(parser.ParseExpression());
+        var error = Assert.IsType<ErrorExpression>(parser.ParseExpression());
 
-        Assert.IsType<ErrorExpression>(ternary.WhenTrue);
-        Assert.Equal("b", Name(ternary.WhenFalse));
-        Assert.Equal("SILK1017", Assert.Single(parser.Diagnostics).Descriptor.Id);
+        var diagnostic = Assert.Single(parser.Diagnostics);
+        Assert.Equal("SILK1017", diagnostic.Descriptor.Id);
+        Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
+        Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(0, 3), error.Span);
     }
 
     [Fact]
     public void BranchStartingWithABracket_IsNotASafeIndex()
     {
         // 'c ? [1] : [2]' lexes '?' then '[', so it is a ternary, not 'c?[1]'. List
-        // literals are not parsed yet, so its branches are reported as missing.
+        // literals are not parsed yet, so its first branch is reported as missing.
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("c ? [1] : [2]")));
 
-        var nodes = Descendants(parser.ParseExpression()).ToList();
+        Assert.IsType<ErrorExpression>(parser.ParseExpression());
 
-        Assert.Contains(nodes, node => node is TernaryExpression);
-        Assert.DoesNotContain(nodes, node => node is IndexExpression { IsSafeNavigation: true });
-        var diagnostic = parser.Diagnostics.First();
+        var diagnostic = Assert.Single(parser.Diagnostics);
         Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
         Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
     }
-
-    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
-        => node.Children.SelectMany(Descendants).Prepend(node);
 
     [Fact]
     public void NullableType_NextToATernaryInitializer()
@@ -406,22 +403,23 @@ public sealed class ParserTernaryTests
     {
         var (_, diagnostics) = ParseUnit(source);
 
-        var first = diagnostics.First();
-        Assert.Equal("SILK1003", first.Descriptor.Id);
-        Assert.Equal("Expected type, got '?'", first.Message);
-        Assert.Equal(new TextSpan(start, 1), first.Span);
+        var only = Assert.Single(diagnostics);
+        Assert.Equal("SILK1003", only.Descriptor.Id);
+        Assert.Equal("Expected type, got '?'", only.Message);
+        Assert.Equal(new TextSpan(start, 1), only.Span);
     }
 
     [Fact]
     public void AttachedQuestion_BeforeTernaryBranches_GetsTheOrdinaryParseError()
     {
-        // 'x as Int? a : b': the '?' against 'Int' makes it nullable, so 'a' cannot follow.
+        // 'x as Int? a : b': the '?' against 'Int' makes it nullable, so the function
+        // ends there and 'a : b' is a run of tokens that starts no declaration.
         var (_, diagnostics) = ParseUnit("func F() = x as Int? a : b");
 
-        var first = diagnostics.First();
-        Assert.Equal("SILK1002", first.Descriptor.Id);
-        Assert.Equal("Unexpected 'a'", first.Message);
-        Assert.Equal(new TextSpan(21, 1), first.Span);
+        var only = Assert.Single(diagnostics);
+        Assert.Equal("SILK1002", only.Descriptor.Id);
+        Assert.Equal("Unexpected 'a'", only.Message);
+        Assert.Equal(new TextSpan(21, 5), only.Span);
     }
 
     [Theory]
@@ -487,7 +485,7 @@ public sealed class ParserTernaryTests
     {
         var (_, diagnostics) = ParseUnit(source);
 
-        var diagnostic = diagnostics.First();
+        var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(expectedId, diagnostic.Descriptor.Id);
         Assert.Equal(expectedMessage, diagnostic.Message);
         Assert.Equal(new TextSpan(start, length), diagnostic.Span);

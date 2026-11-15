@@ -116,19 +116,20 @@ public sealed class ParserTypeTests
 
     [Theory]
     // The nullable '?' touches its type: with whitespace or a comment before it, it
-    // is not part of the type and gets the ordinary errors.
-    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected ')', got '?'", 14)]
-    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected ')', got '?'", 18)]
-    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11)]
-    public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start)
+    // is not part of the type and gets the ordinary errors. After a complete declaration,
+    // the run of tokens that starts no declaration is reported once, over the run.
+    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected ')', got '?'", 14, 1)]
+    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected ')', got '?'", 18, 1)]
+    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11, 8)]
+    public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start, int length)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
-        var first = parser.Diagnostics.First();
-        Assert.Equal(id, first.Descriptor.Id);
-        Assert.Equal(message, first.Message);
-        Assert.Equal(new TextSpan(start, 1), first.Span);
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal(id, only.Descriptor.Id);
+        Assert.Equal(message, only.Message);
+        Assert.Equal(new TextSpan(start, length), only.Span);
     }
 
     [Theory]
@@ -140,10 +141,10 @@ public sealed class ParserTypeTests
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
-        var first = parser.Diagnostics.First();
-        Assert.Equal("SILK1001", first.Descriptor.Id);
-        Assert.Equal("Expected ')', got '?.'", first.Message);
-        Assert.Equal(new TextSpan(start, 2), first.Span);
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal("SILK1001", only.Descriptor.Id);
+        Assert.Equal("Expected ')', got '?.'", only.Message);
+        Assert.Equal(new TextSpan(start, 2), only.Span);
     }
 
     [Fact]

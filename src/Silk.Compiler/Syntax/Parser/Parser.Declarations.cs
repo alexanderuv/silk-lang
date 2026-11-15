@@ -14,12 +14,32 @@ internal sealed partial class Parser
 {
     private CompilationUnit ParseCompilationUnit()
     {
-        var namespaceDirective = Check(TokenKind.NamespaceKeyword) ? ParseNamespaceDirective() : null;
-        var imports = ParseImports();
-        var declarations = ParseDeclarations();
+        // A namespace directive or import that fails is kept as an error node with the declarations.
+        var declarations = ImmutableArray.CreateBuilder<SyntaxNode>();
+
+        NamespaceDirective? namespaceDirective = null;
+        if (Check(TokenKind.NamespaceKeyword))
+        {
+            var directive = ParseDeclarationOrRecover(ParseNamespaceDirective, RecoveryScope.Header);
+            namespaceDirective = directive as NamespaceDirective;
+            if (directive is ErrorNode)
+                declarations.Add(directive);
+        }
+
+        var imports = ImmutableArray.CreateBuilder<ImportDirective>();
+        while (Check(TokenKind.ImportKeyword))
+        {
+            var import = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.Header);
+            if (import is ImportDirective directive)
+                imports.Add(directive);
+            else
+                declarations.Add(import);
+        }
+
+        ParseDeclarations(declarations);
         var eof = Expect(TokenKind.EndOfFile);
 
-        return new CompilationUnit(namespaceDirective, imports, declarations, eof);
+        return new CompilationUnit(namespaceDirective, imports.ToImmutable(), declarations.ToImmutable(), eof);
     }
 
     private NamespaceDirective ParseNamespaceDirective()
@@ -29,16 +49,11 @@ internal sealed partial class Parser
         return new NamespaceDirective(namespaceKeyword, name);
     }
 
-    private ImmutableArray<ImportDirective> ParseImports()
+    private ImportDirective ParseImportDirective()
     {
-        var imports = ImmutableArray.CreateBuilder<ImportDirective>();
-        while (Check(TokenKind.ImportKeyword))
-        {
-            var importKeyword = Advance(); // import
-            var name = ParseQualifiedName();
-            imports.Add(new ImportDirective(importKeyword, name, null, null));
-        }
-        return imports.ToImmutable();
+        var importKeyword = Advance(); // import
+        var name = ParseQualifiedName();
+        return new ImportDirective(importKeyword, name, null, null);
     }
 
     private QualifiedName ParseQualifiedName()
@@ -57,23 +72,25 @@ internal sealed partial class Parser
         return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
     }
 
-    private ImmutableArray<SyntaxNode> ParseDeclarations()
+    /// <summary>
+    /// Parses the top-level declarations into <paramref name="declarations"/>. A run of
+    /// tokens that starts no declaration is one error node with one diagnostic.
+    /// </summary>
+    private void ParseDeclarations(ImmutableArray<SyntaxNode>.Builder declarations)
     {
-        var declarations = ImmutableArray.CreateBuilder<SyntaxNode>();
-
         while (!IsAtEnd)
         {
-            var declaration = ParseDeclaration();
-            if (declaration is not null)
-                declarations.Add(declaration);
+            declarations.Add(IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)
+                ? ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel)
+                : SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent()));
         }
-
-        return declarations.ToImmutable();
     }
 
-    private SyntaxNode? ParseDeclaration()
+    /// <summary>
+    /// Parses a declaration at a modifier or a declaration keyword.
+    /// </summary>
+    private SyntaxNode ParseDeclaration()
     {
-        // Parse modifiers first
         var modifiers = ParseModifiers();
 
         return Current.Kind switch
@@ -86,27 +103,8 @@ internal sealed partial class Parser
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
-            _ => SkipUnknownToken()
+            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
         };
-    }
-
-    private SyntaxNode? SkipUnknownToken()
-    {
-        // Report error and skip unknown tokens to prevent infinite loops
-        if (!IsAtEnd)
-        {
-            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-            Advance();
-        }
-        return null;
-    }
-
-    private SyntaxNode CreateErrorDeclaration(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-    {
-        var message = ReportError(descriptor, args);
-        Advance();
-        return new ErrorNode(Current.Span, message, [], []);
     }
 
     private ImmutableArray<Modifier> ParseModifiers()
@@ -123,28 +121,7 @@ internal sealed partial class Parser
 
     private bool TryParseModifier([NotNullWhen(true)] out Modifier? modifier)
     {
-        ModifierKind? modifierKind = Current.Kind switch
-        {
-            TokenKind.PublicKeyword => ModifierKind.Public,
-            TokenKind.PrivateKeyword => ModifierKind.Private,
-            TokenKind.ProtectedKeyword => ModifierKind.Protected,
-            TokenKind.InternalKeyword => ModifierKind.Internal,
-            TokenKind.AbstractKeyword => ModifierKind.Abstract,
-            TokenKind.FinalKeyword => ModifierKind.Final,
-            TokenKind.OpenKeyword => ModifierKind.Open,
-            TokenKind.SealedKeyword => ModifierKind.Sealed,
-            TokenKind.OverrideKeyword => ModifierKind.Override,
-            TokenKind.ConstKeyword => ModifierKind.Const,
-            TokenKind.MutatingKeyword => ModifierKind.Mutating,
-            TokenKind.LocalKeyword => ModifierKind.Local,
-            TokenKind.OperatorKeyword => ModifierKind.Operator,
-            TokenKind.InfixKeyword => ModifierKind.Infix,
-            TokenKind.RefKeyword => ModifierKind.Ref,
-            TokenKind.VarargKeyword => ModifierKind.Vararg,
-            _ => null
-        };
-
-        if (modifierKind is { } kind)
+        if (ModifierKindOf(Current.Kind) is { } kind)
         {
             modifier = new Modifier(Advance(), kind);
             return true;
@@ -153,6 +130,29 @@ internal sealed partial class Parser
         modifier = null;
         return false;
     }
+
+    private static bool IsModifier(TokenKind kind) => ModifierKindOf(kind) is not null;
+
+    private static ModifierKind? ModifierKindOf(TokenKind kind) => kind switch
+    {
+        TokenKind.PublicKeyword => ModifierKind.Public,
+        TokenKind.PrivateKeyword => ModifierKind.Private,
+        TokenKind.ProtectedKeyword => ModifierKind.Protected,
+        TokenKind.InternalKeyword => ModifierKind.Internal,
+        TokenKind.AbstractKeyword => ModifierKind.Abstract,
+        TokenKind.FinalKeyword => ModifierKind.Final,
+        TokenKind.OpenKeyword => ModifierKind.Open,
+        TokenKind.SealedKeyword => ModifierKind.Sealed,
+        TokenKind.OverrideKeyword => ModifierKind.Override,
+        TokenKind.ConstKeyword => ModifierKind.Const,
+        TokenKind.MutatingKeyword => ModifierKind.Mutating,
+        TokenKind.LocalKeyword => ModifierKind.Local,
+        TokenKind.OperatorKeyword => ModifierKind.Operator,
+        TokenKind.InfixKeyword => ModifierKind.Infix,
+        TokenKind.RefKeyword => ModifierKind.Ref,
+        TokenKind.VarargKeyword => ModifierKind.Vararg,
+        _ => null
+    };
 
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
     {
