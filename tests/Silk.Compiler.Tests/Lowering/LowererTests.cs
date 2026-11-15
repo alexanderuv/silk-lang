@@ -68,9 +68,9 @@ public sealed class LowererTests
 
         var lowered = Lowerer.Lower(bound).Functions[0];
 
-        Assert.Equal("q", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[0]).Value);
-        Assert.Equal("r", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[2]).Value);
-        Assert.Equal([null, "q", null, 1L], lowered.DefaultConstants);
+        Assert.Equal("q", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[0]).Value.BoxedValue);
+        Assert.Equal("r", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[2]).Value.BoxedValue);
+        Assert.Equal([null, "q", null, 1L], lowered.DefaultConstants.Select(static constant => constant?.BoxedValue));
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class LowererTests
 
         BoundExpression[] conditions = [inner.Left, inner.Right, outer.Right];
         var values = conditions
-            .Select(c => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(c).Right).Value);
+            .Select(c => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBinaryExpression>(c).Right).Value.BoxedValue);
         Assert.Equal([1, 2, 3], values);
     }
 
@@ -162,8 +162,8 @@ public sealed class LowererTests
             let v = when flag { true -> "yes"; false -> "no" }
             """));
         var chain = Assert.IsType<BoundIfExpression>(block.Value);
-        Assert.Equal("yes", Assert.IsType<BoundLiteralExpression>(chain.Then).Value);
-        Assert.Equal("no", Assert.IsType<BoundLiteralExpression>(chain.Else).Value);
+        Assert.Equal("yes", Assert.IsType<BoundLiteralExpression>(chain.Then).Value.BoxedValue);
+        Assert.Equal("no", Assert.IsType<BoundLiteralExpression>(chain.Else).Value.BoxedValue);
     }
 
     // ---- for over a range ----
@@ -202,7 +202,7 @@ public sealed class LowererTests
         Assert.Equal(BoundBinaryOperatorKind.NotEqual, Assert.IsType<BoundBinaryExpression>(condition.Left).Operator.Kind);
         var step = Assert.IsType<BoundBlockExpression>(condition.Right);
         AssertIncrement(Assert.Single(step.Statements));
-        Assert.Equal(true, Assert.IsType<BoundLiteralExpression>(step.Value).Value);
+        Assert.Equal(true, Assert.IsType<BoundLiteralExpression>(step.Value).Value.BoxedValue);
     }
 
     [Fact]
@@ -261,10 +261,10 @@ public sealed class LowererTests
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet s = \"n = $n!\""));
 
         Assert.Equal(3, concatenation.Operands.Length);
-        Assert.Equal("n = ", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[0]).Value);
+        Assert.Equal("n = ", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[0]).Value.BoxedValue);
         var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
         Assert.Equal("n", VariableOf(converted.Operand).Name);
-        Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[2]).Value);
+        Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[2]).Value.BoxedValue);
     }
 
     [Fact]
@@ -274,9 +274,9 @@ public sealed class LowererTests
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"a\" + 1 + \"b\" + t"));
 
         Assert.Collection(concatenation.Operands,
-            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
-            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue),
-            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
+            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue?.BoxedValue),
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.Equal("t", VariableOf(operand).Name));
     }
 
@@ -287,10 +287,10 @@ public sealed class LowererTests
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet s = \"a\" + (\"b$n\" + \"c\")"));
 
         Assert.Collection(concatenation.Operands,
-            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
-            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.IsType<BoundConvertToStringExpression>(operand),
-            operand => Assert.Equal("c", Assert.IsType<BoundLiteralExpression>(operand).Value));
+            operand => Assert.Equal("c", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue));
     }
 
     [Theory]
@@ -314,8 +314,8 @@ public sealed class LowererTests
 
         var conditional = Assert.IsType<BoundIfExpression>(concatenation.Operands[1]);
         Assert.Equal("b", VariableOf(conditional.Condition).Name);
-        Assert.Equal("true", Assert.IsType<BoundLiteralExpression>(conditional.Then).Value);
-        Assert.Equal("false", Assert.IsType<BoundLiteralExpression>(conditional.Else).Value);
+        Assert.Equal("true", Assert.IsType<BoundLiteralExpression>(conditional.Then).Value.BoxedValue);
+        Assert.Equal("false", Assert.IsType<BoundLiteralExpression>(conditional.Else).Value.BoxedValue);
         Assert.Equal(TypeSymbol.String, conditional.Type);
     }
 
@@ -351,8 +351,8 @@ public sealed class LowererTests
         var concatenation = Assert.IsType<BoundConcatenationExpression>(assignment.Value);
         Assert.Collection(concatenation.Operands,
             operand => Assert.Equal("s", VariableOf(operand).Name),
-            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
-            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue));
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
+            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue?.BoxedValue));
         Assert.Same(assignment.Syntax, concatenation.Syntax);
     }
 
@@ -384,8 +384,8 @@ public sealed class LowererTests
             LowerLastInitializer("let n = 2\nlet s = \"x\" + when { else -> { \"a$n\" } }"));
 
         Assert.Collection(concatenation.Operands,
-            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value),
-            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.IsType<BoundConvertToStringExpression>(operand));
     }
 
@@ -396,8 +396,8 @@ public sealed class LowererTests
             LowerLastInitializer("let n = 2\nlet s = \"x\" + when { else -> { when { else -> { \"a$n\" } } } }"));
 
         Assert.Collection(concatenation.Operands,
-            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value),
-            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.IsType<BoundConvertToStringExpression>(operand));
     }
 
@@ -407,7 +407,7 @@ public sealed class LowererTests
         var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { when { else -> { \"\" } } } }");
 
         var literal = Assert.IsType<BoundLiteralExpression>(lowered);
-        Assert.Equal("x", literal.Value);
+        Assert.Equal("x", literal.Value.BoxedValue);
         Assert.Same(bound.Syntax, literal.Syntax);
     }
 
@@ -417,7 +417,7 @@ public sealed class LowererTests
         var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { \"\" } }");
 
         var literal = Assert.IsType<BoundLiteralExpression>(lowered);
-        Assert.Equal("x", literal.Value);
+        Assert.Equal("x", literal.Value.BoxedValue);
         Assert.Same(bound.Syntax, literal.Syntax);
     }
 
@@ -427,7 +427,7 @@ public sealed class LowererTests
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"a\" + (\"\" + t)"));
 
         Assert.Collection(concatenation.Operands,
-            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.Equal("t", VariableOf(operand).Name));
     }
 
@@ -448,7 +448,7 @@ public sealed class LowererTests
         var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"\" + \"q\"");
 
         var literal = Assert.IsType<BoundLiteralExpression>(lowered);
-        Assert.Equal("q", literal.Value);
+        Assert.Equal("q", literal.Value.BoxedValue);
         Assert.Same(bound.Syntax, literal.Syntax);
     }
 
@@ -501,7 +501,7 @@ public sealed class LowererTests
         var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"\" + \"\"");
 
         var literal = Assert.IsType<BoundLiteralExpression>(lowered);
-        Assert.Equal("", literal.Value);
+        Assert.Equal("", literal.Value.BoxedValue);
         Assert.Same(bound.Syntax, literal.Syntax);
     }
 
@@ -612,8 +612,8 @@ public sealed class LowererTests
 
         Assert.True(call.IsInParameterOrder);
         Assert.Equal("X", CalleeOf(call.Arguments[0]));
-        Assert.Equal(2, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value);
-        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value);
+        Assert.Equal(2, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value.BoxedValue);
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value.BoxedValue);
     }
 
     [Fact]
@@ -628,7 +628,7 @@ public sealed class LowererTests
         Assert.True(call.IsInParameterOrder);
         Assert.Equal("X", CalleeOf(call.Arguments[0]));
         Assert.Equal("Y", CalleeOf(call.Arguments[1]));
-        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value);
+        Assert.Equal(3, Assert.IsType<BoundLiteralExpression>(call.Arguments[2]).Value.BoxedValue);
     }
 
     [Fact]
@@ -722,7 +722,7 @@ public sealed class LowererTests
 
         Assert.Null(call.ParameterForArgument);
         Assert.Equal("X", CalleeOf(call.Arguments[0]));
-        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value);
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value.BoxedValue);
     }
 
     /// <summary>

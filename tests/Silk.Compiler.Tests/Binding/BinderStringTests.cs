@@ -18,11 +18,11 @@ public sealed class BinderStringTests
 
         Assert.Same(TypeSymbol.String, template.Type);
         Assert.Collection(template.Parts,
-            p => Assert.Equal("Hi ", Assert.IsType<BoundLiteralExpression>(p).Value),
+            p => Assert.Equal("Hi ", Assert.IsType<BoundLiteralExpression>(p).Value.BoxedValue),
             p => Assert.IsType<BoundVariableExpression>(p),
-            p => Assert.Equal(", ", Assert.IsType<BoundLiteralExpression>(p).Value),
+            p => Assert.Equal(", ", Assert.IsType<BoundLiteralExpression>(p).Value.BoxedValue),
             p => Assert.Same(TypeSymbol.Int, Assert.IsType<BoundBinaryExpression>(p).Type),
-            p => Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(p).Value));
+            p => Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(p).Value.BoxedValue));
     }
 
     [Theory]

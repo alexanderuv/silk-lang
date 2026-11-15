@@ -1,17 +1,15 @@
 using System.Diagnostics;
-using System.Globalization;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Represents a bound literal expression. <see cref="Value"/> has the CLR type of <see cref="Type"/>.
+/// Represents a bound literal expression, whose type is that of its <see cref="Value"/>.
 /// </summary>
 internal sealed class BoundLiteralExpression(
     SyntaxNode syntax,
-    object value,
-    TypeSymbol type,
+    ConstantValue value,
     bool adaptsToTargetType = false) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
@@ -25,13 +23,13 @@ internal sealed class BoundLiteralExpression(
     /// <summary>
     /// Gets the literal value.
     /// </summary>
-    public object Value { get; } = value;
+    public ConstantValue Value { get; } = value;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; } = type;
+    public override TypeSymbol Type => TypeSymbol.FromSpecialType(Value.Type);
 
     /// <inheritdoc/>
-    public override object? ConstantValue => Value;
+    public override ConstantValue ConstantValue => Value;
 
     /// <summary>
     /// Gets whether this is an integer literal without a suffix (possibly negated),
@@ -46,8 +44,8 @@ internal sealed class BoundLiteralExpression(
     /// </summary>
     public BoundLiteralExpression AdaptTo(TypeSymbol type)
     {
-        var clrType = type.ClrType ?? throw new UnreachableException($"'{type.Name}' has no CLR type.");
-        var value = Convert.ChangeType(Convert.ToInt64(Value), clrType, CultureInfo.InvariantCulture);
-        return new BoundLiteralExpression(Syntax, value, type);
+        var primitive = type as PrimitiveTypeSymbol
+            ?? throw new UnreachableException($"A literal cannot adapt to '{type.Name}'.");
+        return new BoundLiteralExpression(Syntax, Value.ConvertTo(primitive.SpecialType));
     }
 }

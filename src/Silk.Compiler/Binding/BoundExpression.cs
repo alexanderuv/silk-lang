@@ -13,9 +13,9 @@ internal abstract class BoundExpression : BoundNode
     public abstract TypeSymbol Type { get; }
 
     /// <summary>
-    /// Gets the value of this expression when it is known at compile time, boxed as the
-    /// CLR type of <see cref="Type"/>; otherwise <see langword="null"/>. Only literals,
-    /// and literals converted implicitly to a numeric type, have one.
+    /// Gets the value of this expression when it is known at compile time, of the type
+    /// <see cref="Type"/>; otherwise <see langword="null"/>. Only literals, and literals
+    /// converted implicitly to a numeric type, have one.
     /// </summary>
-    public virtual object? ConstantValue => null;
+    public virtual ConstantValue? ConstantValue => null;
 }

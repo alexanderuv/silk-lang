@@ -1,6 +1,4 @@
 using System.Collections.Frozen;
-using System.Diagnostics;
-using System.Globalization;
 using System.Reflection.Metadata;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -154,7 +152,7 @@ internal static class OperatorTable
         if (operand is not BoundLiteralExpression { AdaptsToTargetType: true } literal || literal.Type == otherType)
             return operand;
 
-        var value = Convert.ToInt64(literal.Value);
+        var value = literal.Value.Int64Value;
         var fits = otherType.IsInteger
             ? otherType.CanRepresent(value)
             : otherType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, otherType);
@@ -290,10 +288,9 @@ internal static class OperatorTable
         // around: whether an increment overflows can't be known at compile time.
         foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.IsNumeric))
         {
-            var clrType = type.ClrType ?? throw new UnreachableException($"'{type.Name}' has no CLR type.");
             var increment = new OperatorIL
             {
-                Constant = Convert.ChangeType(1, clrType, CultureInfo.InvariantCulture),
+                Constant = ConstantValue.Create(1).ConvertTo(type.SpecialType),
                 OpCode = ILOpCode.Add,
                 ResultConversion = WrapToType(type),
             };

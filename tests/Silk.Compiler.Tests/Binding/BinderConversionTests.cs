@@ -128,7 +128,7 @@ public sealed class BinderConversionTests
         var bound = Assert.IsType<BoundLiteralExpression>(BindLastInitializer($"let x: {type} = {literal}"));
 
         Assert.Equal(type, bound.Type.Name);
-        Assert.Equal(value, bound.Value);
+        Assert.Equal(value, bound.Value.BoxedValue);
     }
 
     [Fact]

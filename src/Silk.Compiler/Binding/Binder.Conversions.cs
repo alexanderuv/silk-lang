@@ -43,7 +43,7 @@ internal sealed partial class Binder
 
         if (expression is BoundLiteralExpression { AdaptsToTargetType: true } literal)
         {
-            var value = Convert.ToInt64(literal.Value);
+            var value = literal.Value.Int64Value;
             if (targetType.IsInteger)
             {
                 if (targetType.CanRepresent(value))
@@ -91,7 +91,7 @@ internal sealed partial class Binder
         switch (expression)
         {
             case BoundLiteralExpression { AdaptsToTargetType: true } literal:
-                var value = Convert.ToInt64(literal.Value);
+                var value = literal.Value.Int64Value;
                 if (targetType.IsInteger)
                     return targetType.CanRepresent(value);
                 if (targetType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, targetType))
@@ -124,6 +124,6 @@ internal sealed partial class Binder
     /// </summary>
     private static BoundLiteralExpression UnsuffixedIntegerLiteral(SyntaxNode syntax, long value)
         => TypeSymbol.Int.CanRepresent(value)
-            ? new BoundLiteralExpression(syntax, (int)value, TypeSymbol.Int, adaptsToTargetType: true)
-            : new BoundLiteralExpression(syntax, value, TypeSymbol.Long, adaptsToTargetType: true);
+            ? new BoundLiteralExpression(syntax, ConstantValue.Create((int)value), adaptsToTargetType: true)
+            : new BoundLiteralExpression(syntax, ConstantValue.Create(value), adaptsToTargetType: true);
 }

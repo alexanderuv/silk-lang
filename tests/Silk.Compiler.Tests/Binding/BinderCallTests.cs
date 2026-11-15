@@ -56,7 +56,7 @@ public sealed class BinderCallTests
 
         Assert.Single(call.Arguments);
         var arg = Assert.IsType<BoundLiteralExpression>(call.Arguments[0]);
-        Assert.Equal("Test", arg.Value);
+        Assert.Equal("Test", arg.Value.BoxedValue);
     }
 
     [Fact]

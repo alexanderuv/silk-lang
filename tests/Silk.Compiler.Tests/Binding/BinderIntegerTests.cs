@@ -50,7 +50,7 @@ public sealed class BinderIntegerTests
         var bound = Literal($"let x = {literal}");
 
         Assert.Equal(type, bound.Type.Name);
-        Assert.Equal(value, bound.Value);
+        Assert.Equal(value, bound.Value.BoxedValue);
     }
 
     [Theory]
@@ -68,7 +68,7 @@ public sealed class BinderIntegerTests
         var bound = Literal($"let x: {type} = {literal}");
 
         Assert.Equal(type == "Byte" ? "UInt8" : type, bound.Type.Name);
-        Assert.Equal(value, bound.Value);
+        Assert.Equal(value, bound.Value.BoxedValue);
     }
 
     [Theory]
@@ -291,6 +291,6 @@ public sealed class BinderIntegerTests
         var literal = Assert.IsType<BoundLiteralExpression>(BindLastInitializer("let x = -9223372036854775808"));
 
         Assert.Same(TypeSymbol.Long, literal.Type);
-        Assert.Equal(long.MinValue, literal.Value);
+        Assert.Equal(long.MinValue, literal.Value.BoxedValue);
     }
 }

@@ -55,8 +55,8 @@ public sealed class BinderNamedArgumentTests
 
         var call = GreetCallInMain(program);
         Assert.Equal(2, call.Arguments.Count);
-        Assert.Equal("Bob", Assert.IsType<BoundLiteralExpression>(call.Arguments[0]).Value);
-        Assert.Equal("Hi", Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value);
+        Assert.Equal("Bob", Assert.IsType<BoundLiteralExpression>(call.Arguments[0]).Value.BoxedValue);
+        Assert.Equal("Hi", Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value.BoxedValue);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class BinderNamedArgumentTests
             """);
 
         var call = GreetCallInMain(program);
-        Assert.Equal("Bob", Assert.IsType<BoundLiteralExpression>(call.Arguments[0]).Value);
+        Assert.Equal("Bob", Assert.IsType<BoundLiteralExpression>(call.Arguments[0]).Value.BoxedValue);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class BinderNamedArgumentTests
             """);
 
         var call = GreetCallInMain(program);
-        Assert.Equal("Hi", Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value);
+        Assert.Equal("Hi", Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value.BoxedValue);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed class BinderNamedArgumentTests
             """);
 
         var call = GreetCallInMain(program);
-        Assert.Equal(["Hi", "Bob"], call.Arguments.Select(argument => Assert.IsType<BoundLiteralExpression>(argument).Value));
+        Assert.Equal(["Hi", "Bob"], call.Arguments.Select(argument => Assert.IsType<BoundLiteralExpression>(argument).Value.BoxedValue));
         Assert.Equal([1, 0], call.ParameterForArgument);
         Assert.False(call.IsInParameterOrder);
     }

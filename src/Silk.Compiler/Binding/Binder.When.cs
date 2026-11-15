@@ -69,7 +69,7 @@ internal sealed partial class Binder
         // value, so if every earlier entry fails the last one must match.
         var isExhaustive = elseBody is null && tests.Count > 0 && coveredBools.Count == 2;
 
-        var type = TypeSymbol.Unit;
+        TypeSymbol type = TypeSymbol.Unit;
         if (isUsedAsValue)
         {
             if (elseBody is null && !isExhaustive)
@@ -140,8 +140,11 @@ internal sealed partial class Binder
         {
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression, context);
-                if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value: bool literal } && !coveredBools.Add(literal))
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal ? "true" : "false");
+                if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
+                    && !coveredBools.Add(literal.Value.BooleanValue))
+                {
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal.Value.ToString());
+                }
 
                 return BindBinaryOperator(e, BinaryOperatorKind.Equals, e.Span, "==", subject, value);
 
