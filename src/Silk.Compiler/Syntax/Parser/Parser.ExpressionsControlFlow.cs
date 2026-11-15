@@ -102,7 +102,7 @@ internal sealed partial class Parser
     private WhenCondition ParseWhenCondition()
     {
         // is Type or !is Type
-        if (Check(TokenKind.IsKeyword) || (Check(TokenKind.Bang) && Peek(1).Kind == TokenKind.IsKeyword))
+        if (Check(TokenKind.IsKeyword) || CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
         {
             Token? bangToken = null;
             if (Check(TokenKind.Bang))
@@ -113,7 +113,7 @@ internal sealed partial class Parser
         }
 
         // in expression or !in expression
-        if (Check(TokenKind.InKeyword) || (Check(TokenKind.Bang) && Peek(1).Kind == TokenKind.InKeyword))
+        if (Check(TokenKind.InKeyword) || CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
         {
             Token? bangToken = null;
             if (Check(TokenKind.Bang))

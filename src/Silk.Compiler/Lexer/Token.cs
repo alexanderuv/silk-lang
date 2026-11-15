@@ -38,5 +38,12 @@ internal readonly struct Token(
     /// </summary>
     public ImmutableArray<SyntaxTrivia> TrailingTrivia { get; } = trailingTrivia;
 
+    /// <summary>
+    /// True if <paramref name="next"/> is written against this token, with no trivia
+    /// between them, so the two can spell one multi-token operator.
+    /// </summary>
+    public bool IsJoinedTo(Token next) =>
+        TrailingTrivia.IsDefaultOrEmpty && next.LeadingTrivia.IsDefaultOrEmpty;
+
     public override string ToString() => $"{Kind}@{Span}";
 }
