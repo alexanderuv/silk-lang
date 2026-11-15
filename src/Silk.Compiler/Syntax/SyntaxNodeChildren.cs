@@ -19,36 +19,47 @@ internal static class SyntaxNodeChildren
 
     /// <summary>
     /// Gets the children of <paramref name="node"/>: the nodes its child-valued properties
-    /// hold, in the order the properties are declared, skipping absent optional children.
+    /// hold, in the order the properties are declared (a base type's before its derived
+    /// type's), skipping absent optional children.
     /// </summary>
     public static IEnumerable<SyntaxNode> Of(SyntaxNode node)
     {
         foreach (var property in s_properties.GetOrAdd(node.GetType(), ChildPropertiesOf))
         {
-            if (property.Single is { } single)
+            switch (property)
             {
-                if (single(node) is { } child)
-                    yield return child;
-            }
-            else
-            {
-                foreach (var child in property.Many!(node))
-                    yield return child;
+                case SingleChild single:
+                    if (single.Get(node) is { } child)
+                        yield return child;
+                    break;
+                case ChildList list:
+                    foreach (var item in list.Get(node))
+                        yield return item;
+                    break;
             }
         }
     }
 
     private static ImmutableArray<ChildProperty> ChildPropertiesOf(Type nodeType)
         => [.. nodeType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .OrderBy(property => property.MetadataToken)
+            .OrderBy(property => InheritanceDepth(property.DeclaringType!))
+            .ThenBy(property => property.MetadataToken)
             .Select(property => ChildPropertyOf(nodeType, property))
             .OfType<ChildProperty>()];
+
+    private static int InheritanceDepth(Type type)
+    {
+        var depth = 0;
+        for (var baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
+            depth++;
+        return depth;
+    }
 
     private static ChildProperty? ChildPropertyOf(Type nodeType, PropertyInfo property)
     {
         var type = property.PropertyType;
         if (typeof(SyntaxNode).IsAssignableFrom(type))
-            return new ChildProperty(Getter<Func<SyntaxNode, SyntaxNode?>>(nameof(SingleGetter), property, nodeType), null);
+            return new SingleChild(Getter<Func<SyntaxNode, SyntaxNode?>>(nameof(SingleGetter), property, nodeType));
 
         if (!type.IsGenericType || type.GetGenericArguments()[0] is not { } element
             || !typeof(SyntaxNode).IsAssignableFrom(element))
@@ -60,7 +71,7 @@ internal static class SyntaxNodeChildren
             : null;
         return factory is null
             ? null
-            : new ChildProperty(null, Getter<Func<SyntaxNode, ImmutableArray<SyntaxNode>>>(factory, property, nodeType, element));
+            : new ChildList(Getter<Func<SyntaxNode, ImmutableArray<SyntaxNode>>>(factory, property, nodeType, element));
     }
 
     private static TGetter Getter<TGetter>(string factory, PropertyInfo property, params Type[] typeArguments)
@@ -79,7 +90,7 @@ internal static class SyntaxNodeChildren
         where TChild : SyntaxNode
     {
         var get = getter.CreateDelegate<Func<TNode, ImmutableArray<TChild>>>();
-        return node => ImmutableArray<SyntaxNode>.CastUp(get((TNode)node));
+        return node => get((TNode)node) is { IsDefault: false } items ? ImmutableArray<SyntaxNode>.CastUp(items) : [];
     }
 
     private static Func<SyntaxNode, ImmutableArray<SyntaxNode>> SeparatedListGetter<TNode, TChild>(MethodInfo getter)
@@ -91,10 +102,17 @@ internal static class SyntaxNodeChildren
     }
 
     /// <summary>
-    /// Reads one child-valued property: <see cref="Single"/> for a property that holds a
-    /// node, <see cref="Many"/> for one that holds a list of nodes.
+    /// Reads one child-valued property of a node.
     /// </summary>
-    private readonly record struct ChildProperty(
-        Func<SyntaxNode, SyntaxNode?>? Single,
-        Func<SyntaxNode, ImmutableArray<SyntaxNode>>? Many);
+    private abstract record ChildProperty;
+
+    /// <summary>
+    /// Reads a property that holds a node, or <see langword="null"/> when an optional child is absent.
+    /// </summary>
+    private sealed record SingleChild(Func<SyntaxNode, SyntaxNode?> Get) : ChildProperty;
+
+    /// <summary>
+    /// Reads a property that holds a list of nodes.
+    /// </summary>
+    private sealed record ChildList(Func<SyntaxNode, ImmutableArray<SyntaxNode>> Get) : ChildProperty;
 }

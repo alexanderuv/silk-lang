@@ -1,6 +1,8 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Reflection;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Statements;
 
 namespace Silk.Compiler.Tests.Syntax;
 
@@ -10,17 +12,42 @@ namespace Silk.Compiler.Tests.Syntax;
 /// </summary>
 public sealed class SyntaxNodeChildrenTests
 {
+    private static readonly ImmutableArray<Type> s_concreteNodeTypes = [.. typeof(SyntaxNode).Assembly.GetTypes()
+        .Where(type => type.IsSubclassOf(typeof(SyntaxNode)) && !type.IsAbstract)
+        .OrderBy(type => type.Name, StringComparer.Ordinal)];
+
+    private static readonly FrozenDictionary<string, Type> s_nodeTypesByName
+        = s_concreteNodeTypes.ToFrozenDictionary(type => type.Name);
+
     /// <summary>
     /// The name of every concrete syntax node type.
     /// </summary>
-    public static TheoryData<string> NodeTypeNames { get; } = new(ConcreteNodeTypes().Select(type => type.Name));
+    public static TheoryData<string> NodeTypeNames { get; } = new(s_concreteNodeTypes.Select(type => type.Name));
+
+    /// <summary>
+    /// Every node the constructor was given is a child exactly once, whatever property
+    /// exposes it: none is hidden, and none is exposed twice, as by an alias.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NodeTypeNames))]
+    public void Children_AreEveryNodeTheConstructorWasGivenOnce(string typeName)
+    {
+        var (node, given) = WithEveryChild(s_nodeTypesByName[typeName]);
+
+        var children = node.Children.ToList();
+
+        Assert.Equal(given.Count, children.Count);
+        Assert.Equal(
+            given.ToHashSet(ReferenceEqualityComparer.Instance),
+            children.ToHashSet(ReferenceEqualityComparer.Instance));
+    }
 
     [Theory]
     [MemberData(nameof(NodeTypeNames))]
     public void Children_AreTheNodesOfEveryChildValuedPropertyInDeclarationOrder(string typeName)
     {
-        var type = ConcreteNodeTypes().Single(type => type.Name == typeName);
-        var node = WithEveryChild(type);
+        var type = s_nodeTypesByName[typeName];
+        var (node, _) = WithEveryChild(type);
 
         List<SyntaxNode> expected = [];
         foreach (var property in ChildValuedProperties(type))
@@ -37,7 +64,7 @@ public sealed class SyntaxNodeChildrenTests
     [MemberData(nameof(NodeTypeNames))]
     public void EveryPropertyThatHoldsANode_IsChildValued(string typeName)
     {
-        var type = ConcreteNodeTypes().Single(type => type.Name == typeName);
+        var type = s_nodeTypesByName[typeName];
 
         var unsupported = PublicProperties(type)
             .Where(property => MentionsNode(property.PropertyType) && !IsChildValued(property.PropertyType))
@@ -46,10 +73,13 @@ public sealed class SyntaxNodeChildrenTests
         Assert.Empty(unsupported);
     }
 
-    private static IEnumerable<Type> ConcreteNodeTypes()
-        => typeof(SyntaxNode).Assembly.GetTypes()
-            .Where(type => type.IsSubclassOf(typeof(SyntaxNode)) && !type.IsAbstract)
-            .OrderBy(type => type.Name, StringComparer.Ordinal);
+    [Fact]
+    public void Children_OfDefaultLists_AreEmpty()
+    {
+        var block = new Block(default, default, default);
+
+        Assert.Empty(block.Children);
+    }
 
     private static IEnumerable<PropertyInfo> PublicProperties(Type type)
         => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -78,10 +108,19 @@ public sealed class SyntaxNodeChildrenTests
 
     /// <summary>
     /// An instance of <paramref name="type"/> with a new node in every node-typed
-    /// constructor parameter, and one in every list of nodes.
+    /// constructor parameter, and one in every list of nodes, and the nodes it was given.
     /// </summary>
-    private static SyntaxNode WithEveryChild(Type type)
-        => Construct(type, parameterType => Leaf(ConcreteTypeFor(parameterType)));
+    private static (SyntaxNode Node, List<SyntaxNode> Given) WithEveryChild(Type type)
+    {
+        List<SyntaxNode> given = [];
+        var node = Construct(type, parameterType =>
+        {
+            var leaf = Leaf(ConcreteTypeFor(parameterType));
+            given.Add(leaf);
+            return leaf;
+        });
+        return (node, given);
+    }
 
     /// <summary>
     /// An instance of <paramref name="type"/> with no child nodes.
@@ -89,7 +128,7 @@ public sealed class SyntaxNodeChildrenTests
     private static SyntaxNode Leaf(Type type) => Construct(type, _ => null);
 
     private static Type ConcreteTypeFor(Type nodeType)
-        => nodeType.IsAbstract ? ConcreteNodeTypes().First(nodeType.IsAssignableFrom) : nodeType;
+        => nodeType.IsAbstract ? s_concreteNodeTypes.First(nodeType.IsAssignableFrom) : nodeType;
 
     private static SyntaxNode Construct(Type type, Func<Type, SyntaxNode?> child)
     {
