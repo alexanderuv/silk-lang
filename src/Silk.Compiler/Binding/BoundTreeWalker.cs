@@ -120,7 +120,8 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     /// <inheritdoc/>
     protected internal override object? VisitConcatenationExpression(BoundConcatenationExpression node)
     {
-        VisitList(node.Operands);
+        foreach (var operand in node.Operands)
+            Visit(operand);
         return null;
     }
 

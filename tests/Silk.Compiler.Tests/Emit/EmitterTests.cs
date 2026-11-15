@@ -49,51 +49,33 @@ public sealed class EmitterTests
     [Fact]
     public void Emitter_RejectsAStringConcatenation()
     {
-        AssertEmittingUnloweredThrows("let s = \"a\" + 1", "A string concatenation is not expected after lowering.");
+        AssertEmittingUnloweredThrows("func Main() { let s = \"a\" + 1 }", "A string concatenation is not expected after lowering.");
     }
 
     [Fact]
     public void Emitter_RejectsAPrintOfAValueThatIsNotAString()
     {
-        AssertEmittingUnloweredThrows("Print(1)", "Print of a value that is not a String is not expected after lowering.");
+        AssertEmittingUnloweredThrows("func Main() { Print(1) }", "Print of a value that is not a String is not expected after lowering.");
     }
 
     [Fact]
     public void Emitter_RejectsACallWithArgumentsOutOfParameterOrder()
     {
-        var bound = BinderTestHelper.AssertNoDiagnostics("""
+        AssertEmittingUnloweredThrows("""
             func Pair(first: Int, second: Int): Int = first - second
             func Main() {
                 Pair(second: 1, first: 2)
             }
-            """);
-        var program = new LoweredProgram(bound.Functions, bound.MainFunction);
-        var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
-
-        try
-        {
-            var exception = Assert.Throws<UnreachableException>(
-                () => new Emitter(program, "test", TargetFramework.Net10).Emit(outputPath));
-            Assert.Equal("A call to 'Pair' with arguments out of parameter order is not expected after lowering.", exception.Message);
-        }
-        finally
-        {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
-        }
+            """, "A call to 'Pair' with arguments out of parameter order is not expected after lowering.");
     }
 
     /// <summary>
-    /// Asserts that emitting Main with <paramref name="body"/>, bound but not lowered,
-    /// throws with <paramref name="message"/>.
+    /// Asserts that emitting <paramref name="source"/>, bound but not lowered, throws
+    /// with <paramref name="message"/>.
     /// </summary>
-    private static void AssertEmittingUnloweredThrows(string body, string message)
+    private static void AssertEmittingUnloweredThrows(string source, string message)
     {
-        var bound = BinderTestHelper.AssertNoDiagnostics($$"""
-            func Main() {
-                {{body}}
-            }
-            """);
+        var bound = BinderTestHelper.AssertNoDiagnostics(source);
         var program = new LoweredProgram(bound.Functions, bound.MainFunction);
         var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
 

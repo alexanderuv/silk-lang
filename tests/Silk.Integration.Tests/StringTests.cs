@@ -87,6 +87,20 @@ public sealed class StringTests
     }
 
     [Fact]
+    public async Task CompoundAssignment_AppendsTheTextOfEachValue()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                var s = "a"
+                s += 1
+                s += true
+                s += 2.5
+                Print(s)
+            }
+            """, "a1true2.5\n");
+    }
+
+    [Fact]
     public async Task PrintTemplateAndConcatenation_AgreeOnEveryValue()
     {
         await AssertRunsAsync("""

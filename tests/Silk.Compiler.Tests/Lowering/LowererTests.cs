@@ -24,6 +24,7 @@ public sealed class LowererTests
     [InlineData("Print(Pair(second: 2, first: 1))")]
     [InlineData("let s = \"a\" + 1 + true")]
     [InlineData("Print(2.5)")]
+    [InlineData("var s = \"a\"\ns += 1\ns += true")]
     public void LoweredTree_HasNoHighLevelNodes(string body)
     {
         var bound = AssertNoDiagnostics(InMain(body));
