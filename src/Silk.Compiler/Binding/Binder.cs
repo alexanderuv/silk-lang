@@ -175,6 +175,10 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, simple.Span, name);
                 return TypeSymbol.Error;
 
+            case Syntax.Nodes.Types.SimpleTypeSyntax:
+                ReportUnsupported(typeSyntax.Span, "A generic type");
+                return TypeSymbol.Error;
+
             default:
                 ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
                 return TypeSymbol.Error;

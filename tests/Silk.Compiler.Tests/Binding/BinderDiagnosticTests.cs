@@ -126,6 +126,16 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
+    public void UnsupportedGenericType_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func F(x: List<Int>) { }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 11);
+        Assert.Equal("A generic type is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
     public void UnsupportedNullLiteral_IsDescribedInWords()
     {
         var d = AssertSingleError("""
