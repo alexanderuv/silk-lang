@@ -403,10 +403,10 @@ public sealed class ParserTernaryTests
     {
         var (_, diagnostics) = ParseUnit(source);
 
-        var first = diagnostics.First();
-        Assert.Equal("SILK1003", first.Descriptor.Id);
-        Assert.Equal("Expected type, got '?'", first.Message);
-        Assert.Equal(new TextSpan(start, 1), first.Span);
+        var only = Assert.Single(diagnostics);
+        Assert.Equal("SILK1003", only.Descriptor.Id);
+        Assert.Equal("Expected type, got '?'", only.Message);
+        Assert.Equal(new TextSpan(start, 1), only.Span);
     }
 
     [Fact]
@@ -485,7 +485,7 @@ public sealed class ParserTernaryTests
     {
         var (_, diagnostics) = ParseUnit(source);
 
-        var diagnostic = diagnostics.First();
+        var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(expectedId, diagnostic.Descriptor.Id);
         Assert.Equal(expectedMessage, diagnostic.Message);
         Assert.Equal(new TextSpan(start, length), diagnostic.Span);

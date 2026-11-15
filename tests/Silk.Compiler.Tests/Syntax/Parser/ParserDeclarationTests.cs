@@ -102,8 +102,7 @@ public sealed class ParserDeclarationTests
     /// <summary>
     /// Silk has no external parameter labels, so in <c>label x: Int</c> the label parses
     /// as the parameter name and the parser reports its ordinary missing-colon error on
-    /// <c>x</c>. Only the first diagnostic is pinned, since the
-    /// errors recovery reports after it are out of scope here.
+    /// <c>x</c>. The declaration is abandoned at that error, so it is the only diagnostic.
     /// </summary>
     [Theory]
     [InlineData("func F(to x: Int) { }")]
@@ -117,7 +116,7 @@ public sealed class ParserDeclarationTests
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         parser.Parse();
 
-        var diagnostic = parser.Diagnostics.First();
+        var diagnostic = Assert.Single(parser.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedTokenAfter, diagnostic.Descriptor);
         Assert.Equal("Expected ':' after parameter name", diagnostic.Message);
         Assert.Equal(new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal) + 1, 1), diagnostic.Span);

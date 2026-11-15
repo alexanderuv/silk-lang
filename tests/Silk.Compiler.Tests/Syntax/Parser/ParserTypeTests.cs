@@ -141,10 +141,10 @@ public sealed class ParserTypeTests
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
-        var first = parser.Diagnostics.First();
-        Assert.Equal("SILK1001", first.Descriptor.Id);
-        Assert.Equal("Expected ')', got '?.'", first.Message);
-        Assert.Equal(new TextSpan(start, 2), first.Span);
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal("SILK1001", only.Descriptor.Id);
+        Assert.Equal("Expected ')', got '?.'", only.Message);
+        Assert.Equal(new TextSpan(start, 2), only.Span);
     }
 
     [Fact]
