@@ -4,9 +4,10 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Parses the sample programs under <c>Samples/</c>. Samples use parts of the language the
-/// compiler cannot bind, so they are only parsed and are not feature coverage; the
-/// integration fixtures, which all run or fail with pinned diagnostics, are. Samples under
+/// Parses the sample programs under <c>Samples/</c>. Samples do not bind: some use parts of
+/// the language the compiler does not support yet, others use undeclared names or break a
+/// language rule. So they are only parsed and are not feature coverage; the integration
+/// fixtures, which all run or fail with pinned diagnostics, are. Samples under
 /// <c>malformed/</c> must fail to parse with the error each pins, and every other sample
 /// must parse cleanly.
 /// </summary>
