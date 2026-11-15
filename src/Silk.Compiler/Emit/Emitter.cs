@@ -1041,7 +1041,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         {
             // Print(text) is Console.WriteLine(String): lowering has converted the value to text.
             if (call.Arguments is not [var argument] || argument.Type != TypeSymbol.String)
-                throw new UnreachableException("Print of a value that is not a String is not expected after lowering.");
+                throw new UnreachableException("Print of anything but one String is not expected after lowering.");
 
             Visit(argument);
             IL.Call(GetMethodReference(_consoleTypeRef, "WriteLine",

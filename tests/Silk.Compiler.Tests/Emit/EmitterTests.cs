@@ -46,7 +46,7 @@ public sealed class EmitterTests
     [Fact]
     public void Emitter_RejectsAPrintOfAValueThatIsNotAString()
     {
-        AssertEmittingUnloweredThrows("func Main() { Print(1) }", "Print of a value that is not a String is not expected after lowering.");
+        AssertEmittingUnloweredThrows("func Main() { Print(1) }", "Print of anything but one String is not expected after lowering.");
     }
 
     [Fact]

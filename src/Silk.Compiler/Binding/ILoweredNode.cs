@@ -4,6 +4,11 @@ namespace Silk.Compiler.Binding;
 /// A bound node of a kind the lowerer leaves in place or makes, which flow analysis
 /// handles. The emitter handles every one but an error, since a program with errors is
 /// not emitted. The kinds the lowerer rewrites do not implement it.
+/// <para>
+/// Some nodes of these kinds never survive lowering either: a <c>String + value</c>,
+/// a <c>Print</c> of a value that is not a <c>String</c>, and a call whose arguments
+/// are out of parameter order. The lowerer rewrites them, and the emitter rejects them.
+/// </para>
 /// </summary>
 internal interface ILoweredNode
 {
