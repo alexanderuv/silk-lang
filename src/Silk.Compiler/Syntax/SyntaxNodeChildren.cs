@@ -61,8 +61,11 @@ internal static class SyntaxNodeChildren
         if (typeof(SyntaxNode).IsAssignableFrom(type))
             return new SingleChild(Getter<Func<SyntaxNode, SyntaxNode?>>(nameof(SingleGetter), property, nodeType));
 
-        if (!type.IsGenericType || type.GetGenericArguments()[0] is not { } element
-            || !typeof(SyntaxNode).IsAssignableFrom(element))
+        if (!type.IsGenericType)
+            return null;
+
+        var element = type.GetGenericArguments()[0];
+        if (!typeof(SyntaxNode).IsAssignableFrom(element))
             return null;
 
         var definition = type.GetGenericTypeDefinition();

@@ -67,13 +67,13 @@ public sealed class SyntaxNodeChildrenTests
     [MemberData(nameof(NodeTypeNames))]
     public void EveryPropertyThatHoldsANode_IsChildValued(string typeName)
     {
-        var type = s_nodeTypesByName[typeName];
+        Assert.Empty(UnreadNodeProperties(s_nodeTypesByName[typeName]));
+    }
 
-        var unsupported = PublicProperties(type)
-            .Where(property => MentionsNode(property.PropertyType) && !IsChildValued(property.PropertyType))
-            .Select(property => property.Name);
-
-        Assert.Empty(unsupported);
+    [Fact]
+    public void UnreadNodeProperties_IncludeAnArrayOfNodes()
+    {
+        Assert.Equal([nameof(ArrayNode.Items)], UnreadNodeProperties(typeof(ArrayNode)));
     }
 
     [Fact]
@@ -127,8 +127,23 @@ public sealed class SyntaxNodeChildrenTests
                 && (type.GetGenericTypeDefinition() == typeof(ImmutableArray<>) || type.GetGenericTypeDefinition() == typeof(SeparatedList<>))
                 && typeof(SyntaxNode).IsAssignableFrom(type.GetGenericArguments()[0]);
 
+    /// <summary>
+    /// The names of the properties of <paramref name="type"/> that hold nodes in a shape
+    /// <see cref="SyntaxNode.Children"/> does not read.
+    /// </summary>
+    private static IEnumerable<string> UnreadNodeProperties(Type type)
+        => PublicProperties(type)
+            .Where(property => MentionsNode(property.PropertyType) && !IsChildValued(property.PropertyType))
+            .Select(property => property.Name);
+
+    /// <summary>
+    /// Whether <paramref name="type"/> is a node or holds nodes, as an array's elements or
+    /// a generic type's arguments.
+    /// </summary>
     private static bool MentionsNode(Type type)
-        => typeof(SyntaxNode).IsAssignableFrom(type) || type.GetGenericArguments().Any(MentionsNode);
+        => typeof(SyntaxNode).IsAssignableFrom(type)
+            || (type.GetElementType() is { } element && MentionsNode(element))
+            || type.GetGenericArguments().Any(MentionsNode);
 
     private static List<SyntaxNode> NodesIn(object? value) => value switch
     {
@@ -184,6 +199,9 @@ public sealed class SyntaxNodeChildrenTests
                 .Invoke(null, [item]);
         }
 
+        if (MentionsNode(type))
+            throw new InvalidOperationException($"A constructor parameter holds nodes as {type}, which Children does not read.");
+
         return type.IsValueType ? Activator.CreateInstance(type) : null;
     }
 
@@ -198,6 +216,20 @@ public sealed class SyntaxNodeChildrenTests
     private abstract class BaseNode(Expression first) : Expression
     {
         public Expression First { get; } = first;
+    }
+
+    /// <summary>
+    /// A node type that holds its children in an array, which <see cref="SyntaxNode.Children"/> does not read.
+    /// </summary>
+    private sealed class ArrayNode(Expression[] items) : Expression
+    {
+        public Expression[] Items { get; } = items;
+
+        public override TextSpan Span => default;
+
+        public override string Description => "test node";
+
+        public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.DefaultVisit(this);
     }
 
     private sealed class DerivedNode(Expression first, Expression second) : BaseNode(first)
