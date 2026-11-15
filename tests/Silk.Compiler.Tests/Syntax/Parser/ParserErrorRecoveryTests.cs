@@ -1101,33 +1101,34 @@ public sealed class ParserErrorRecoveryTests
         AssertDiagnostics(diagnostics, [expected]);
     }
 
-    [Fact]
-    public void LabeledLoop_AfterAWhenEntryOnTheSameLine_IsReportedOnce()
+    [Theory]
+    // A loop, labeled or not, after an entry on the same line gets the separator error only.
+    // The loop is the next entry's condition, so that entry still lacks its arrow.
+    [InlineData("func Main() { when (1) { 1 -> 2 while (true) { } } }",
+        new[] { "Consecutive 'when' entries on a line must be separated by ';' or a newline@32+5", "Expected '->'@48+0" })]
+    [InlineData("func Main() { let y = when 1 { 1 -> 2 outer@while (true) {} } }",
+        new[] { "Consecutive 'when' entries on a line must be separated by ';' or a newline@38+5", "Expected '->'@59+0" })]
+    public void Loop_AfterAWhenEntryOnTheSameLine_IsReportedOnce(string source, string[] expected)
     {
-        var source = "func Main() { let y = when 1 { 1 -> 2 outer@while (true) {} } }";
-
         Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics,
-        [
-            "Consecutive 'when' entries on a line must be separated by ';' or a newline@38+5",
-            "Expected '->'@59+0",
-        ]);
+        AssertDiagnostics(diagnostics, expected);
     }
 
-    [Fact]
-    public void LoopKeyword_AfterAWhenEntryOnTheSameLine_IsReportedOnce()
+    [Theory]
+    // A stray token skipped before an entry that starts with its arrow stands for the missing
+    // condition too.
+    [InlineData("func Main() { when (1) { ) -> 3 } }", "Unexpected ')'@25+1")]
+    [InlineData("func Main() { when (1) { ; -> 3 } }", "Unexpected ';'@25+1")]
+    [InlineData("func Main() { when (1) { , -> 3 } }", "Unexpected ','@25+1")]
+    [InlineData("func Main() { when (1) { 1 -> 2; : -> 3 } }", "Unexpected ':'@33+1")]
+    [InlineData("func Main() { when (1) { 1 -> 2\n , -> 3 } }", "Unexpected ','@33+1")]
+    public void WhenEntry_ArrowLedAfterASkippedToken_IsReportedOnce(string source, string expected)
     {
-        var source = "func Main() { when (1) { 1 -> 2 while (true) { } } }";
+        var unit = Parse(source, out var diagnostics);
 
-        Parse(source, out var diagnostics);
-
-        // The loop is the next entry's condition, so that entry still lacks its arrow.
-        AssertDiagnostics(diagnostics,
-        [
-            "Consecutive 'when' entries on a line must be separated by ';' or a newline@32+5",
-            "Expected '->'@48+0",
-        ]);
+        AssertDiagnostics(diagnostics, [expected]);
+        Assert.Equal(source.LastIndexOf("->", StringComparison.Ordinal), WhenEntriesOf(unit)[^1].Arrow.Span.Start);
     }
 
     [Fact]

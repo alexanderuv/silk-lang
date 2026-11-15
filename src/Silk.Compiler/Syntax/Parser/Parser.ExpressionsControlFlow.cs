@@ -103,11 +103,15 @@ internal sealed partial class Parser
     /// </summary>
     private WhenEntry ParseWhenEntry(Token openBrace)
     {
-        // An entry written as '-> body' lacks its condition: report it before the arrow,
-        // unless the arrow already has an error, and parse the arrow and body as usual.
+        // An entry written as '-> body' lacks its condition: report it before the arrow, unless
+        // the arrow or the stray token just skipped before it already has an error, and parse
+        // the arrow and body as usual.
         if (IsArrowNext())
         {
-            var condition = new ExpressionWhenCondition(MissingExpression(ArrowDescription));
+            var missing = _position > 0 && IsReportedAt(_position - 1)
+                ? new ErrorExpression(new TextSpan(PreviousTokenEnd, 0), _lastReportedMessage, [])
+                : MissingExpression(ArrowDescription);
+            var condition = new ExpressionWhenCondition(missing);
             var arrow = ExpectArrow();
             return new WhenEntry([condition], arrow, ParseWhenBody(arrow), isElse: false, null);
         }
