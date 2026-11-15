@@ -40,7 +40,9 @@ internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArra
     public ErrorNode? Skipped { get; } = skipped;
 
     /// <summary>
-    /// Returns this list with <paramref name="skippedTokens"/> as the tokens skipped before its closer.
+    /// Returns this list with <paramref name="skippedTokens"/> as the tokens skipped before its
+    /// closer, for a list a shared helper such as <c>ParseSeparatedList</c> built; a list built
+    /// in place takes them through the constructor.
     /// </summary>
     public SeparatedList<T> WithSkipped(ErrorNode? skippedTokens) => new(Items, Separators, skippedTokens);
 
