@@ -62,6 +62,13 @@ public sealed class BinderForTests
     }
 
     [Fact]
+    public void Annotation_IsTheExpectedTypeOfAConditionalBound()
+    {
+        var loop = BindFor("for i: Long in (if c { a } else { b })...5 { }", "let c = true\nlet a: Int16 = 1\nlet b: Int32 = 2");
+        Assert.Equal(TypeSymbol.Long, Assert.IsType<BoundIfExpression>(loop.Lower).Type);
+    }
+
+    [Fact]
     public void Annotation_SetsTheElementType()
     {
         var loop = BindFor("for i: Long in 1...3 { }");

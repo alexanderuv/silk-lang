@@ -378,8 +378,9 @@ internal sealed partial class Binder
     {
         // The annotation is bound before the bounds, so its diagnostics come first.
         var annotatedType = annotation is null ? null : BindType(annotation);
-        var lower = BindFlexible(range.Start, context, ExpressionUse.Value);
-        var upper = BindFlexible(range.End, context, ExpressionUse.Value);
+        var use = annotatedType is { IsInteger: true } ? ExpressionUse.Expecting(annotatedType) : ExpressionUse.Value;
+        var lower = BindFlexible(range.Start, context, use);
+        var upper = BindFlexible(range.End, context, use);
 
         if (annotation is not null && annotatedType is not null)
         {
