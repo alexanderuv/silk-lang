@@ -6,7 +6,8 @@ namespace Silk.Compiler.Syntax.Internal;
 /// <summary>
 /// Parser-only longest-prefix matcher for binary operators. Operates over a token
 /// list at a given position and returns the longest <see cref="BinaryOperatorInfo"/>
-/// whose <see cref="BinaryOperatorInfo.TokenSequence"/> matches there.
+/// whose <see cref="BinaryOperatorInfo.TokenSequence"/> matches there. The tokens of a
+/// multi-token operator must be written against each other, with no trivia between them.
 /// </summary>
 internal static class BinaryOperatorMatcher
 {
@@ -37,7 +38,8 @@ internal static class BinaryOperatorMatcher
             return false;
         for (var i = 0; i < seq.Length; i++)
         {
-            if (tokens[position + i].Kind != seq[i])
+            if (tokens[position + i].Kind != seq[i]
+                || (i > 0 && !tokens[position + i - 1].IsJoinedTo(tokens[position + i])))
                 return false;
         }
         return true;
