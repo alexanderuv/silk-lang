@@ -81,10 +81,23 @@ public sealed class SyntaxNodeChildrenTests
         Assert.Empty(block.Children);
     }
 
+    /// <summary>
+    /// The public properties of <paramref name="type"/> in declaration order, a base type's
+    /// before its derived type's.
+    /// </summary>
     private static IEnumerable<PropertyInfo> PublicProperties(Type type)
         => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.Name != nameof(SyntaxNode.Children))
-            .OrderBy(property => property.MetadataToken);
+            .OrderBy(property => InheritanceDepth(property.DeclaringType!))
+            .ThenBy(property => property.MetadataToken);
+
+    private static int InheritanceDepth(Type type)
+    {
+        var depth = 0;
+        for (var baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
+            depth++;
+        return depth;
+    }
 
     private static IEnumerable<PropertyInfo> ChildValuedProperties(Type type)
         => PublicProperties(type).Where(property => IsChildValued(property.PropertyType));
