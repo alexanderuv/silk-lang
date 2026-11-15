@@ -220,7 +220,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
     /// right. A part that is itself a concatenation is spliced in, an empty string
-    /// literal is dropped, and every other part is converted to text. What remains is
+    /// literal is dropped, an empty block is replaced by its value, and every other
+    /// part is converted to text. What remains is
     /// one <see cref="BoundConcatenationExpression"/>, or, with one part, that part's
     /// text, or, with none, the empty string.
     /// </summary>
@@ -230,8 +231,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// start: the concatenation, the empty string, and a lone part's conversion or
     /// literal. A lone <c>String</c> part that is not a literal, such as <c>t</c> in
     /// <c>"" + t</c>, is the value of an empty block that takes the syntax, which emits
-    /// nothing of its own; a lone <c>String</c> part that already is such a block, as
-    /// <c>"" + t</c> is in <c>"" + ("" + t)</c>, is rewrapped rather than nested.
+    /// nothing of its own. Since an empty block part is replaced by its value, such a
+    /// block from a nested concatenation, as <c>"" + t</c> is in <c>"a" + ("" + t)</c>,
+    /// never stays an operand and is never nested in another.
     /// </remarks>
     private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {
@@ -244,6 +246,9 @@ internal sealed class Lowerer : BoundTreeRewriter
                     operands.AddRange(nested.Operands);
                     break;
                 case BoundLiteralExpression { Value: "" }:
+                    break;
+                case BoundBlockExpression { Statements: [], Value: { } value }:
+                    operands.Add(value);
                     break;
                 default:
                     operands.Add(part);
@@ -260,7 +265,6 @@ internal sealed class Lowerer : BoundTreeRewriter
                 {
                     BoundLiteralExpression { Value: string text } => new BoundLiteralExpression(syntax, text, TypeSymbol.String),
                     { Type: var type } part when type != TypeSymbol.String => ToText(part, syntax),
-                    BoundBlockExpression { Statements: [], Value: { } value } => new BoundBlockExpression(syntax, [], value),
                     var part => new BoundBlockExpression(syntax, [], part),
                 };
             default:

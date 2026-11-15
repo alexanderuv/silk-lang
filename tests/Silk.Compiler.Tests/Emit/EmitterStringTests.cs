@@ -96,4 +96,12 @@ public sealed class EmitterStringTests
             ],
             ILReader.MainBody("let n = 2\nlet b = true\nlet s = \"a$n b$b c\"").Skip(4));
     }
+
+    [Fact]
+    public void ConcatenationOfFourStrings_UsesConcatOverload()
+    {
+        Assert.Equal(
+            ["ldstr \"a\"", "ldloc.0", "ldstr \" b\"", "ldloc.0", "call String::Concat", "stloc.1"],
+            ILReader.MainBody("let x = \"X\"\nlet s = \"a$x b$x\"").Skip(2));
+    }
 }

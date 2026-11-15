@@ -378,6 +378,16 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void NestedLoneString_IsAnOperandOfItsOwn()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"a\" + (\"\" + t)"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("t", VariableOf(operand).Name));
+    }
+
+    [Fact]
     public void NestedLoneString_IsWrappedOnce()
     {
         var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)");
