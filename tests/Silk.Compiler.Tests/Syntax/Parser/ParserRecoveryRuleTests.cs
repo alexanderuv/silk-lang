@@ -318,6 +318,20 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void AMissingCloseParenBeforeLaterLines_PairsWithASurplusCloserThere()
+    {
+        // The call's '(' pairs with the surplus ')' two lines down, so the lines between are
+        // skipped as the call's leftover content.
+        const string source = "func F() {\n    G(a, b\n    let x = H(1)\n    print(x))\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected 'let'", (3, 5), "let x = H(1)\n    print(x)");
+        Assert.Single(BodyOf(unit).Statements);
+    }
+
+    [Fact]
     public void AStringASkippedRunOpens_IsSkippedWhole()
     {
         const string source = "func F() {\n    G(1 \"${ ) }\")\n}";
