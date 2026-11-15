@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -749,20 +750,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     private void EmitUnary(BoundUnaryExpression unary)
     {
         Visit(unary.Operand);
-
-        switch (unary.Operator.Kind)
-        {
-            case BoundUnaryOperatorKind.Identity:
-                break;
-            case BoundUnaryOperatorKind.Negation:
-                IL.OpCode(ILOpCode.Neg);
-                break;
-            case BoundUnaryOperatorKind.LogicalNegation:
-                EmitLogicalNegation();
-                break;
-            default:
-                throw new UnreachableException($"Unknown unary operator '{unary.Operator.Kind}'.");
-        }
+        EmitOperator(unary.Operator.IL);
     }
 
     /// <summary>
@@ -771,15 +759,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     /// </summary>
     private void EmitIncrement(BoundIncrementExpression increment, bool valueUsed)
     {
-        var type = increment.Variable.Type;
-
         IL.LoadLocal(SlotOf(increment.Variable));
         if (valueUsed && !increment.IsPrefix)
             IL.OpCode(ILOpCode.Dup);
 
-        EmitOne(type);
-        IL.OpCode(increment.Operator.Kind == BoundUnaryOperatorKind.Increment ? ILOpCode.Add : ILOpCode.Sub);
-        EmitWrapToType(type);
+        EmitOperator(increment.Operator.IL);
 
         if (valueUsed && increment.IsPrefix)
             IL.OpCode(ILOpCode.Dup);
@@ -810,47 +794,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         }
     }
 
-    /// <summary>
-    /// Pushes the value 1 in the stack representation of numeric type <paramref name="type"/>.
-    /// </summary>
-    private void EmitOne(TypeSymbol type)
-    {
-        switch (type.NumericKind, type.BitWidth)
-        {
-            case (NumericKind.FloatingPoint, 32):
-                IL.LoadConstantR4(1);
-                break;
-            case (NumericKind.FloatingPoint, _):
-                IL.LoadConstantR8(1);
-                break;
-            case (_, 64):
-                IL.LoadConstantI8(1);
-                break;
-            default:
-                IL.LoadConstantI4(1);
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Truncates the 32-bit result of arithmetic on an 8- or 16-bit integer back
-    /// to that type, so the value wraps around like the type itself.
-    /// </summary>
-    private void EmitWrapToType(TypeSymbol type)
-    {
-        if (!type.IsNarrowInteger)
-            return;
-
-        var signed = type.NumericKind == NumericKind.SignedInteger;
-        IL.OpCode((type.BitWidth, signed) switch
-        {
-            (8, true) => ILOpCode.Conv_i1,
-            (8, false) => ILOpCode.Conv_u1,
-            (16, true) => ILOpCode.Conv_i2,
-            _ => ILOpCode.Conv_u2,
-        });
-    }
-
     private void EmitBinary(BoundBinaryExpression binary)
     {
         var kind = binary.Operator.Kind;
@@ -868,67 +811,24 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
 
         Visit(binary.Left);
         Visit(binary.Right);
+        EmitOperator(binary.Operator.IL);
+    }
 
-        // Unsigned operands use the .un forms. For floating-point operands, <= and >=
-        // are emitted as "not (unordered or >)" so that comparisons with NaN are false.
-        var operandType = binary.Operator.LeftType;
-        var unsigned = operandType.NumericKind == NumericKind.UnsignedInteger;
-        var unordered = unsigned || operandType.NumericKind == NumericKind.FloatingPoint;
-
-        switch (kind)
-        {
-            // Arithmetic is unchecked: integer overflow wraps around.
-            case BoundBinaryOperatorKind.Addition:
-                IL.OpCode(ILOpCode.Add);
-                break;
-            case BoundBinaryOperatorKind.Subtraction:
-                IL.OpCode(ILOpCode.Sub);
-                break;
-            case BoundBinaryOperatorKind.Multiplication:
-                IL.OpCode(ILOpCode.Mul);
-                break;
-            case BoundBinaryOperatorKind.Division:
-                IL.OpCode(unsigned ? ILOpCode.Div_un : ILOpCode.Div);
-                break;
-            case BoundBinaryOperatorKind.Remainder:
-                IL.OpCode(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem);
-                break;
-
-            case BoundBinaryOperatorKind.LessThan:
-                IL.OpCode(unsigned ? ILOpCode.Clt_un : ILOpCode.Clt);
-                break;
-            case BoundBinaryOperatorKind.GreaterThan:
-                IL.OpCode(unsigned ? ILOpCode.Cgt_un : ILOpCode.Cgt);
-                break;
-            case BoundBinaryOperatorKind.LessThanOrEqual:
-                IL.OpCode(unordered ? ILOpCode.Cgt_un : ILOpCode.Cgt);
-                EmitLogicalNegation();
-                break;
-            case BoundBinaryOperatorKind.GreaterThanOrEqual:
-                IL.OpCode(unordered ? ILOpCode.Clt_un : ILOpCode.Clt);
-                EmitLogicalNegation();
-                break;
-
-            case BoundBinaryOperatorKind.Equal:
-                IL.OpCode(ILOpCode.Ceq);
-                break;
-            case BoundBinaryOperatorKind.NotEqual:
-                IL.OpCode(ILOpCode.Ceq);
-                EmitLogicalNegation();
-                break;
-            case BoundBinaryOperatorKind.StringConcatenation:
-                throw new UnreachableException("Concatenation is emitted by EmitConcatenation.");
-
-            case BoundBinaryOperatorKind.StringEqual:
-                IL.Call(GetStringComparison("op_Equality"));
-                break;
-            case BoundBinaryOperatorKind.StringNotEqual:
-                IL.Call(GetStringComparison("op_Inequality"));
-                break;
-
-            default:
-                throw new UnreachableException($"Unknown binary operator '{kind}'.");
-        }
+    /// <summary>
+    /// Emits the IL of an operator whose operands are on the stack.
+    /// </summary>
+    private void EmitOperator(OperatorIL il)
+    {
+        if (il.Constant is { } constant)
+            EmitConstant(constant);
+        if (il.Method is { } method)
+            IL.Call(GetOperatorMethod(method));
+        if (il.OpCode is { } opCode)
+            IL.OpCode(opCode);
+        if (il.ResultConversion is { } conversion)
+            IL.OpCode(conversion);
+        if (il.NegatesResult)
+            EmitLogicalNegation();
     }
 
     /// <summary>
@@ -1010,28 +910,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     /// <summary>
     /// The branch that compares the operands of <paramref name="binary"/> and jumps
     /// when the comparison is <paramref name="jumpIfTrue"/>, or <see langword="null"/>
-    /// if it is not a comparison of integers (or of <c>Char</c> or <c>Bool</c> values).
-    /// Floating-point comparisons are left out: with NaN, a comparison and its
-    /// opposite can both be false, so a branch can't be negated by flipping it.
+    /// if its operator has none and its result is pushed and tested instead.
     /// </summary>
     private static ILOpCode? ComparisonBranch(BoundBinaryExpression binary, bool jumpIfTrue)
-    {
-        var operandType = binary.Operator.LeftType;
-        if (operandType.NumericKind == NumericKind.FloatingPoint)
-            return null;
-
-        var unsigned = operandType.NumericKind == NumericKind.UnsignedInteger;
-        return (binary.Operator.Kind, jumpIfTrue) switch
-        {
-            (BoundBinaryOperatorKind.LessThan, true) or (BoundBinaryOperatorKind.GreaterThanOrEqual, false) => unsigned ? ILOpCode.Blt_un : ILOpCode.Blt,
-            (BoundBinaryOperatorKind.LessThanOrEqual, true) or (BoundBinaryOperatorKind.GreaterThan, false) => unsigned ? ILOpCode.Ble_un : ILOpCode.Ble,
-            (BoundBinaryOperatorKind.GreaterThan, true) or (BoundBinaryOperatorKind.LessThanOrEqual, false) => unsigned ? ILOpCode.Bgt_un : ILOpCode.Bgt,
-            (BoundBinaryOperatorKind.GreaterThanOrEqual, true) or (BoundBinaryOperatorKind.LessThan, false) => unsigned ? ILOpCode.Bge_un : ILOpCode.Bge,
-            (BoundBinaryOperatorKind.Equal, true) or (BoundBinaryOperatorKind.NotEqual, false) => ILOpCode.Beq,
-            (BoundBinaryOperatorKind.NotEqual, true) or (BoundBinaryOperatorKind.Equal, false) => ILOpCode.Bne_un,
-            _ => null,
-        };
-    }
+        => jumpIfTrue ? binary.Operator.IL.BranchWhenTrue : binary.Operator.IL.BranchWhenFalse;
 
     /// <summary>
     /// Negates the Bool on top of the stack.
@@ -1091,52 +973,67 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
             },
             parameterCount: count);
 
-    private CallTarget GetStringComparison(string name) =>
-        GetMethodReference(_stringTypeRef, name,
-            type => type.Boolean(),
+    /// <summary>
+    /// A reference to the static method an operator calls. Built-in types are declared
+    /// in <c>System.Runtime</c>.
+    /// </summary>
+    private CallTarget GetOperatorMethod(OperatorMethod method)
+    {
+        var declaringType = method.DeclaringType.ClrType
+            ?? throw new UnreachableException($"'{method.DeclaringType.Name}' has no CLR type.");
+        return GetMethodReference(
+            GetTypeReference(_systemRuntimeRef, declaringType.Namespace ?? "", declaringType.Name),
+            method.Name,
+            type => TypeMapper.Encode(type, method.Result),
             parameters =>
             {
-                parameters.AddParameter().Type().String();
-                parameters.AddParameter().Type().String();
+                TypeMapper.Encode(parameters.AddParameter().Type(), method.Left);
+                TypeMapper.Encode(parameters.AddParameter().Type(), method.Right);
             },
             parameterCount: 2);
+    }
 
-    private void EmitLiteral(BoundLiteralExpression literal)
+    private void EmitLiteral(BoundLiteralExpression literal) => EmitConstant(literal.Value);
+
+    /// <summary>
+    /// Pushes <paramref name="value"/>, whose CLR type is that of a built-in type.
+    /// </summary>
+    private void EmitConstant(object value)
     {
-        switch (literal.Value)
+        switch (value)
         {
             // Integers up to 32 bits are pushed as int32, wider ones as int64; unsigned
             // values keep their bit pattern.
             case sbyte or byte or short or ushort or int:
-                IL.LoadConstantI4(Convert.ToInt32(literal.Value));
+                IL.LoadConstantI4(Convert.ToInt32(value, CultureInfo.InvariantCulture));
                 break;
-            case uint value:
-                IL.LoadConstantI4(unchecked((int)value));
+            case uint u:
+                IL.LoadConstantI4(unchecked((int)u));
                 break;
-            case long value:
-                IL.LoadConstantI8(value);
+            case long l:
+                IL.LoadConstantI8(l);
                 break;
-            case ulong value:
-                IL.LoadConstantI8(unchecked((long)value));
+            case ulong ul:
+                IL.LoadConstantI8(unchecked((long)ul));
                 break;
-            case bool value:
-                IL.LoadConstantI4(value ? 1 : 0);
+            case bool b:
+                IL.LoadConstantI4(b ? 1 : 0);
                 break;
-            case char value:
-                IL.LoadConstantI4(value);
+            case char c:
+                IL.LoadConstantI4(c);
                 break;
-            case float value:
-                IL.LoadConstantR4(value);
+            case float f:
+                IL.LoadConstantR4(f);
                 break;
-            case double value:
-                IL.LoadConstantR8(value);
+            case double d:
+                IL.LoadConstantR8(d);
                 break;
-            case string value:
-                IL.LoadString(_metadata.GetOrAddUserString(value));
+            case string text:
+                IL.LoadString(_metadata.GetOrAddUserString(text));
                 break;
             default:
                 throw new UnreachableException(
-                    $"Cannot emit a literal of type '{literal.Type.Name}'.");
+                    $"Cannot emit a constant of type '{value.GetType().Name}'.");
         }
     }
 

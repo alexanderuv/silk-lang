@@ -280,19 +280,10 @@ internal sealed class Lowerer : BoundTreeRewriter
         => Binary(syntax, kind, new BoundVariableExpression(syntax, left), new BoundVariableExpression(syntax, right));
 
     /// <summary>
-    /// Builds a binary operator from the operator table. Narrow integers are compared
-    /// as <c>Int</c>, as the binder compares them.
+    /// Builds a binary operator through the operator table, which converts the operands
+    /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
     /// </summary>
     private static BoundBinaryExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
-    {
-        if (left.Type.IsNarrowInteger && right.Type == left.Type)
-        {
-            left = new BoundConversionExpression(left, TypeSymbol.Int);
-            right = new BoundConversionExpression(right, TypeSymbol.Int);
-        }
-
-        var op = OperatorTable.LookupBinary(kind, left.Type, right.Type)
+        => OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
             ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");
-        return new BoundBinaryExpression(syntax, left, op, right);
-    }
 }
