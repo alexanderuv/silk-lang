@@ -33,37 +33,38 @@ internal sealed partial class Parser
     private readonly HashSet<int> _pairedOpeners = [];
 
     /// <summary>
-    /// Consumes the opener at the current token and awaits <paramref name="closer"/>, until
+    /// Consumes the opener at the current token and awaits its closer, until
     /// <see cref="ExpectCloser"/> closes it.
     /// </summary>
-    private Token OpenDelimiter(TokenKind closer)
+    private Token OpenDelimiter()
     {
         var opener = Advance();
-        _awaitedClosers.Add(closer);
+        _awaitedClosers.Add(CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing."));
         return opener;
     }
 
     /// <summary>
-    /// Expects the opener <paramref name="kind"/> and, when it is present, awaits
-    /// <paramref name="closer"/>. A missing opener opens nothing, so the caller parses no
-    /// content and closes it with <see cref="ExpectCloser"/>, which makes its closer missing too.
+    /// Expects the opener <paramref name="kind"/> and, when it is present, awaits its
+    /// closer. A missing opener opens nothing, so the caller parses no content and closes it
+    /// with <see cref="ExpectCloser"/>, which makes its closer missing too.
     /// </summary>
-    private Token ExpectOpener(TokenKind kind, TokenKind closer, string? construct = null)
+    private Token ExpectOpener(TokenKind kind, string? construct = null)
     {
         if (!Check(kind))
             return construct is null ? Expect(kind) : ExpectAfter(kind, construct);
 
-        return OpenDelimiter(closer);
+        return OpenDelimiter();
     }
 
     /// <summary>
-    /// Expects the closer <paramref name="kind"/> of the delimiter <paramref name="opener"/>
-    /// opened, reporting it after <paramref name="construct"/> when given. When the opener is
-    /// missing, so is the closer: it is placed where the opener is, which already has a
-    /// diagnostic, and a closer found here is left to whatever opened it.
+    /// Expects the closer of the delimiter <paramref name="opener"/> opened, reporting it
+    /// after <paramref name="construct"/> when given. When the opener is missing, so is the
+    /// closer: it is placed where the opener is, which already has a diagnostic, and a
+    /// closer found here is left to whatever opened it.
     /// </summary>
-    private Token ExpectCloser(Token opener, TokenKind kind, string? construct = null)
+    private Token ExpectCloser(Token opener, string? construct = null)
     {
+        var kind = CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing.");
         if (opener.IsMissing)
             return Token.Missing(kind, PreviousTokenEnd);
 
@@ -75,40 +76,21 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens left before the closer of the delimiter <paramref name="opener"/>
     /// opened, when its content ends early, and returns them as one error node reported
-    /// once, or <see langword="null"/> when none are left. When the source has the closer
-    /// (see <see cref="PairDelimiters"/>), a run reaches it, and the tokens up to it are
-    /// skipped. Otherwise the opener's closer is missing, and the
-    /// run stops, as one that opened the delimiter would, at what can follow the delimiter:
-    /// see <see cref="FollowsDelimiter"/>, and <paramref name="followedBy"/>, the token the
-    /// construct's grammar puts after the closer, when it is not a <c>{</c>.
+    /// once, or <see langword="null"/> when none are left. Only an opener whose closer is in
+    /// the source (see <see cref="PairDelimiters"/>) delimits anything: a run then reaches
+    /// that closer, and the tokens up to it are skipped. An opener with no closer delimits
+    /// nothing, so nothing is skipped; its closer is missing, and the construct around it
+    /// recovers from the tokens left.
     /// </summary>
-    private ErrorNode? SkipToCloser(Token opener, TokenKind? followedBy = null)
+    private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || IsAtRecoverySet(static _ => false))
+        if (opener.IsMissing || !_pairedOpeners.Contains(opener.Span.Start) || IsAtRecoverySet(static _ => false))
             return null;
 
-        if (_pairedOpeners.Contains(opener.Span.Start))
-        {
-            var skipped = SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-            Debug.Assert(Current.Kind == CloserOf(opener.Kind), "A paired opener's run ends at its closer.");
-            return skipped;
-        }
-
-        var delimiterFollows = FollowsDelimiter(opener.Kind);
-        Func<Parser, bool> follows = followedBy is { } kind ? p => delimiterFollows(p) || p.Check(kind) : delimiterFollows;
-        return follows(this)
-            ? null
-            : SkipToErrorNode(follows, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        var skipped = SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        Debug.Assert(Current.Kind == CloserOf(opener.Kind), "A paired opener's run ends at its closer.");
+        return skipped;
     }
-
-    /// <summary>
-    /// What can follow a delimiter <paramref name="opener"/> opens, when its closer is
-    /// missing: a declaration or a type member, and, after a <c>)</c>, a <c>{</c> that
-    /// opens a body or a trailing lambda.
-    /// </summary>
-    private static Func<Parser, bool> FollowsDelimiter(TokenKind opener) => opener == TokenKind.OpenParen
-        ? static p => IsAtDeclarationOrMemberStart(p) || p.Check(TokenKind.OpenBrace)
-        : IsAtDeclarationOrMemberStart;
 
     /// <summary>
     /// Whether the current token starts a declaration or a type member.
@@ -129,6 +111,9 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAtAwaitedCloser() => IsCloser(Current.Kind) && _awaitedClosers.Contains(Current.Kind);
 
+    /// <summary>
+    /// True if <paramref name="kind"/> closes a delimiter.
+    /// </summary>
     private static bool IsCloser(TokenKind kind) =>
         kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
             or TokenKind.StringEnd or TokenKind.InterpolationEnd;
@@ -191,16 +176,23 @@ internal sealed partial class Parser
     /// </summary>
     private void PairDelimiters()
     {
-        var open = new List<Token>();
+        // The open openers, innermost last, and for each closer kind the indices in 'open'
+        // of the openers awaiting it, so a closer finds its opener without a scan.
+        var open = new List<(TokenKind Closer, int Start)>();
+        var awaiting = new Dictionary<TokenKind, Stack<int>>();
         foreach (var token in _tokens)
         {
-            if (CloserOf(token.Kind) is not null)
+            if (CloserOf(token.Kind) is { } closer)
             {
-                open.Add(token);
+                open.Add((closer, token.Span.Start));
+                awaiting.TryAdd(closer, new Stack<int>());
+                awaiting[closer].Push(open.Count - 1);
             }
-            else if (IsCloser(token.Kind) && open.FindLastIndex(o => CloserOf(o.Kind) == token.Kind) is var at and >= 0)
+            else if (IsCloser(token.Kind) && awaiting.TryGetValue(token.Kind, out var indices) && indices.TryPop(out var at))
             {
-                _pairedOpeners.Add(open[at].Span.Start);
+                _pairedOpeners.Add(open[at].Start);
+                for (var inner = open.Count - 1; inner > at; inner--)
+                    awaiting[open[inner].Closer].Pop();
                 open.RemoveRange(at, open.Count - at);
             }
         }

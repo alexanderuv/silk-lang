@@ -18,9 +18,9 @@ internal sealed partial class Parser
     /// </summary>
     private Block ParseBlock()
     {
-        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace);
+        var openBrace = ExpectOpener(TokenKind.OpenBrace);
         return openBrace.IsMissing
-            ? new Block(openBrace, [], [], ExpectCloser(openBrace, TokenKind.CloseBrace))
+            ? new Block(openBrace, [], [], ExpectCloser(openBrace))
             : ParseBlockBody(openBrace);
     }
 
@@ -39,17 +39,25 @@ internal sealed partial class Parser
             statements.Add(ParseStatement());
             Debug.Assert(_position > start, "A statement consumed no token.");
 
-            // Statement terminator: explicit ';', a newline before the next token,
-            // or end of block. Two statements on one line without ';' is an error; a
-            // stray ';' skipped as an error statement terminates it too.
-            if (Check(TokenKind.Semicolon))
-                separators.Add(Advance());
-            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine() && PreviousKind != TokenKind.Semicolon)
-                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
+            ParseTerminator(separators, "statements");
         }
 
-        var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace);
+        var closeBrace = ExpectCloser(openBrace);
         return new Block(openBrace, statements.ToImmutable(), separators.ToImmutable(), closeBrace);
+    }
+
+    /// <summary>
+    /// Takes the terminator after a statement or <c>when</c> entry: a <c>;</c>, kept in
+    /// <paramref name="separators"/>, a new line before the next token, or the end of the
+    /// enclosing block. Two of <paramref name="items"/> on one line without one is an error;
+    /// a stray <c>;</c> skipped as an error statement terminates it too.
+    /// </summary>
+    private void ParseTerminator(ImmutableArray<Token>.Builder separators, string items)
+    {
+        if (Check(TokenKind.Semicolon))
+            separators.Add(Advance());
+        else if (!IsAtRecoverySet(static _ => false) && !IsAtStartOfLine() && PreviousKind != TokenKind.Semicolon)
+            ReportError(DiagnosticDescriptors.Parser.MissingSeparator, items);
     }
 
     /// <summary>
@@ -210,7 +218,7 @@ internal sealed partial class Parser
 
     private DestructuringPattern ParseDestructuringPattern()
     {
-        var openParen = OpenDelimiter(TokenKind.CloseParen);
+        var openParen = OpenDelimiter();
         var names = ImmutableArray.CreateBuilder<Token>();
         var commas = ImmutableArray.CreateBuilder<Token>();
         names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
@@ -220,8 +228,8 @@ internal sealed partial class Parser
             names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
-        var skipped = SkipToCloser(openParen, followedBy: TokenKind.InKeyword);
-        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen, "destructured names");
+        var skipped = SkipToCloser(openParen);
+        var closeParen = ExpectCloser(openParen, "destructured names");
         return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), skipped, closeParen);
     }
 

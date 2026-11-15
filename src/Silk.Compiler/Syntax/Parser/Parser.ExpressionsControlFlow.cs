@@ -41,7 +41,7 @@ internal sealed partial class Parser
             subject = ParseConditionExpression();
         }
 
-        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace);
+        var openBrace = ExpectOpener(TokenKind.OpenBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
@@ -51,14 +51,11 @@ internal sealed partial class Parser
             entries.Add(ParseWhenEntry());
             Debug.Assert(_position > start, "A 'when' entry consumed no token.");
 
-            // Entries are terminated like statements: ';', a newline, or the closing brace.
-            if (Check(TokenKind.Semicolon))
-                separators.Add(Advance());
-            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine())
-                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
+            // Entries are terminated like statements.
+            ParseTerminator(separators, "'when' entries");
         }
 
-        var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace);
+        var closeBrace = ExpectCloser(openBrace);
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), separators.ToImmutable(), closeBrace);
     }
@@ -284,9 +281,9 @@ internal sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace, "'object' header");
+        var openBrace = ExpectOpener(TokenKind.OpenBrace, "'object' header");
         var members = openBrace.IsMissing ? [] : ParseTypeMembers();
-        var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace, "'object' body");
+        var closeBrace = ExpectCloser(openBrace, "'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -295,12 +292,12 @@ internal sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        var openBracket = ExpectOpener(TokenKind.OpenBracket, TokenKind.CloseBracket, "'stackalloc' type");
+        var openBracket = ExpectOpener(TokenKind.OpenBracket, "'stackalloc' type");
         var size = openBracket.IsMissing
             ? null
             : ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
         var skipped = SkipToCloser(openBracket);
-        var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket, "'stackalloc' size");
+        var closeBracket = ExpectCloser(openBracket, "'stackalloc' size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, skipped, closeBracket);
     }
 
@@ -337,7 +334,7 @@ internal sealed partial class Parser
         // { -> ... } (no params)
         // { ... } (implicit 'it' parameter, treated as lambda with no explicit params)
 
-        var openBrace = OpenDelimiter(TokenKind.CloseBrace);
+        var openBrace = OpenDelimiter();
 
         // Check for lambda with arrow
         if (IsLambdaStart())

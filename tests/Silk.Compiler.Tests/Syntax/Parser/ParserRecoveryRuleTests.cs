@@ -224,6 +224,67 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void AnOpenerWithNoCloser_DelimitsNothing()
+    {
+        const string source = "func F() {\n    G(a\n    H()\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected ')', got 'H'", (2, 8), "");
+        Assert.Equal(2, BodyOf(unit).Statements.Length);
+    }
+
+    [Fact]
+    public void AStrayWhenSeparator_TerminatesTheEntry()
+    {
+        const string source = "func F(x: Int) { when (x) { 1 -> ; 2 -> 3 } }";
+
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected ';'", (1, 34), ";");
+    }
+
+    [Fact]
+    public void ModifiersBeforeDeinit_AreAnErrorDeclaration()
+    {
+        const string source = "class C { public deinit { } }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (1, 17), "");
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.IsType<DeinitializerDeclaration>(type.Members[1]);
+    }
+
+    [Fact]
+    public void AFunctionTypeMissingItsArrowInParentheses_TakesTheNextLinesType()
+    {
+        const string source = "func F(f: (Int, Int)\n    Int) { }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected '->' for function type", diagnostic.Message);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Null(function.Parameters.Skipped);
+    }
+
+    [Fact]
+    public void ManyUnpairedClosers_PairInLinearTime()
+    {
+        var source = "func F() {\n" + string.Concat(Enumerable.Repeat("    @ ( ]\n", 20000)) + "}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        parser.Parse();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Parsing took {watch.Elapsed}.");
+    }
+
+    [Fact]
     public void AStatementAfterAStraySemicolon_IsParsed()
     {
         const string source = "func F() { ; b }";
@@ -512,6 +573,7 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F(f: (Int, Int) -> Int, g: String?.() -> Int) { }")]
     [InlineData("func F(f: () -> Int = { 1 }) { }")]
     [InlineData("func F() {\n    let s = \"a ${x + 1} $y b\"\n    G() { x }\n}")]
+    [InlineData("class C {\n    subscript<T>(i: Int): Int { get = i }\n}")]
     [InlineData("class C(let a: Int) : B(a) {\n    var x: Int { get = 1 set { } }\n    init(a: Int) { }\n    subscript(i: Int): Int { get = i }\n}")]
     public void WellFormedProgram_GivesEveryTokenOneOwner(string source)
     {

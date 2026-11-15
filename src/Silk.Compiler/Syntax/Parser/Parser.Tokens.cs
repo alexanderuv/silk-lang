@@ -64,6 +64,14 @@ internal sealed partial class Parser
         !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
 
     /// <summary>
+    /// True if a new line ends the statement before the current token, for a construct that
+    /// has no <see cref="ExpressionContext"/>: the soft-terminator rule, suppressed inside
+    /// <c>(</c> or <c>[</c>, which the innermost awaited closer tells.
+    /// </summary>
+    private bool CurrentIsSoftTerminatorOutsideBrackets() =>
+        IsAtStartOfLine() && _awaitedClosers is not [.., TokenKind.CloseParen or TokenKind.CloseBracket];
+
+    /// <summary>
     /// True if the current token is written against the previous one, with no
     /// whitespace or comment between them.
     /// </summary>

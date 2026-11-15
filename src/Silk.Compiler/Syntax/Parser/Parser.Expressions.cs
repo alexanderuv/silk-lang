@@ -181,7 +181,7 @@ internal sealed partial class Parser
         }
 
         // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
-        var stringStart = OpenDelimiter(TokenKind.StringEnd);
+        var stringStart = OpenDelimiter();
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
         while (!IsAtEnd && !IsAtAwaitedCloser())
@@ -202,10 +202,10 @@ internal sealed partial class Parser
 
                 case TokenKind.InterpolationStart:
                     // Complex ${expression} interpolation
-                    var interpStart = OpenDelimiter(TokenKind.InterpolationEnd);
+                    var interpStart = OpenDelimiter();
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
                     var interpSkipped = SkipToCloser(interpStart);
-                    var interpEnd = ExpectCloser(interpStart, TokenKind.InterpolationEnd);
+                    var interpEnd = ExpectCloser(interpStart);
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpSkipped, interpEnd));
                     break;
 
@@ -217,7 +217,7 @@ internal sealed partial class Parser
             }
         }
 
-        var stringEnd = ExpectCloser(stringStart, TokenKind.StringEnd);
+        var stringEnd = ExpectCloser(stringStart);
         return new InterpolatedStringExpression(stringStart, parts.ToImmutable(), stringEnd);
     }
 
@@ -352,10 +352,10 @@ internal sealed partial class Parser
 
     private Expression ParseCallExpression(Expression callee, in ExpressionContext ctx)
     {
-        var openParen = OpenDelimiter(TokenKind.CloseParen);
+        var openParen = OpenDelimiter();
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(openParen, TokenKind.CloseParen, inner);
-        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
+        var arguments = ParseArgumentList(openParen, inner);
+        var closeParen = ExpectCloser(openParen);
 
         // Check for trailing lambda
         // Suppressed in top-level condition position (if/while/for/when), but lifted
@@ -388,20 +388,20 @@ internal sealed partial class Parser
 
     private Expression ParseIndexExpression(Expression target, in ExpressionContext ctx)
     {
-        var openBracket = OpenDelimiter(TokenKind.CloseBracket); // [ or ?[
+        var openBracket = OpenDelimiter(); // [ or ?[
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(openBracket, TokenKind.CloseBracket, inner);
-        var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket);
+        var arguments = ParseArgumentList(openBracket, inner);
+        var closeBracket = ExpectCloser(openBracket);
         return new IndexExpression(target, openBracket, arguments, closeBracket);
     }
 
     /// <summary>
-    /// Parses the arguments after <paramref name="opener"/>, up to its
-    /// <paramref name="endToken"/>. Tokens left before the closer are skipped.
+    /// Parses the arguments after <paramref name="opener"/>, up to its closer. Tokens left
+    /// before the closer are skipped.
     /// </summary>
-    private SeparatedList<Argument> ParseArgumentList(Token opener, TokenKind endToken, in ExpressionContext ctx)
+    private SeparatedList<Argument> ParseArgumentList(Token opener, in ExpressionContext ctx)
     {
-        if (Check(endToken))
+        if (Check(CloserOf(opener.Kind)!.Value))
             return SeparatedList<Argument>.Empty;
 
         var items = ImmutableArray.CreateBuilder<Argument>();
@@ -503,11 +503,11 @@ internal sealed partial class Parser
 
     private Expression ParseParenthesizedOrGroupedExpression(in ExpressionContext ctx)
     {
-        var openParen = OpenDelimiter(TokenKind.CloseParen);
+        var openParen = OpenDelimiter();
         var inner = ctx.EnteringBrackets();
         var expression = ParseExpressionCore((int)Precedence.None, inner);
         var skipped = SkipToCloser(openParen);
-        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
+        var closeParen = ExpectCloser(openParen);
         return new ParenthesizedExpression(openParen, expression, skipped, closeParen);
     }
 }

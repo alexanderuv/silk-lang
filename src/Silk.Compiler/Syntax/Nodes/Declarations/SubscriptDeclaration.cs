@@ -12,6 +12,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 internal sealed class SubscriptDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token subscriptKeyword,
+    TypeParameterList? typeParameters,
     Token openParen,
     SeparatedList<Parameter> parameters,
     Token closeParen,
@@ -21,6 +22,10 @@ internal sealed class SubscriptDeclaration(
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
     public Token SubscriptKeyword { get; } = subscriptKeyword;
+
+    /// <summary>Gets the subscript's type parameters, if it has any.</summary>
+    public TypeParameterList? TypeParameters { get; } = typeParameters;
+
     public Token OpenParen { get; } = openParen;
     public SeparatedList<Parameter> Parameters { get; } = parameters;
     public Token CloseParen { get; } = closeParen;
@@ -43,6 +48,8 @@ internal sealed class SubscriptDeclaration(
         {
             foreach (var mod in Modifiers)
                 yield return mod;
+            if (TypeParameters is not null)
+                yield return TypeParameters;
             foreach (var param in Parameters.Nodes)
                 yield return param;
             yield return ReturnType;

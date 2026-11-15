@@ -72,7 +72,7 @@ internal sealed partial class Parser
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
     {
-        var openParen = OpenDelimiter(TokenKind.CloseParen);
+        var openParen = OpenDelimiter();
         var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
@@ -87,7 +87,7 @@ internal sealed partial class Parser
         }
 
         var skipped = SkipToCloser(openParen);
-        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
+        var closeParen = ExpectCloser(openParen);
 
         // One type in parentheses with no '->' after it is a parenthesized type.
         if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null)
@@ -96,7 +96,7 @@ internal sealed partial class Parser
         // After a missing '->', a type on the next line starts the next statement, as an
         // expression does after a ternary's missing ':'.
         var arrow = ExpectArrow(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
-        var returnType = arrow[0].IsMissing && IsAtStartOfLine() ? MissingType() : ParseFullTypeSyntax();
+        var returnType = arrow[0].IsMissing && CurrentIsSoftTerminatorOutsideBrackets() ? MissingType() : ParseFullTypeSyntax();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable(), skipped);
         return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrow, returnType);
     }
