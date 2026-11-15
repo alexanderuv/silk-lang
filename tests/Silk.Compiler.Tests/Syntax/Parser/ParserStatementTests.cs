@@ -433,6 +433,15 @@ public sealed class ParserStatementTests
     [InlineData("foo@ println(1)", "Identifier", 5)]
     [InlineData("Print(a@)", "CloseParen", 8)]
     [InlineData("let x = a@", "CloseBrace", 11)]
+    [InlineData("let y = foo@ \"a\"", "StringStart", 13)]
+    [InlineData("let y = foo@ -1", "Minus", 13)]
+    [InlineData("let y = foo@ (1 + 2)", "OpenParen", 13)]
+    [InlineData("let y = foo@ { 1 }", "OpenBrace", 13)]
+    [InlineData("let y = foo@ if c { 1 } else { 2 }", "IfKeyword", 13)]
+    [InlineData("let y = foo@ if", "IfKeyword", 13)]
+    [InlineData("let y = F(foo@ 1, 2)", "IntegerLiteral", 15)]
+    [InlineData("let y = c ? foo@ 1 : 2", "IntegerLiteral", 17)]
+    [InlineData("while foo@ x { }", "Identifier", 11)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);
@@ -446,6 +455,11 @@ public sealed class ParserStatementTests
     [Theory]
     [InlineData("let x = foo@ 3")]
     [InlineData("let x = foo@")]
+    [InlineData("let x = foo@ \"a\"")]
+    [InlineData("let x = foo@ -1")]
+    [InlineData("let x = foo@ (1 + 2)")]
+    [InlineData("let x = foo@ { 1 }")]
+    [InlineData("let x = foo@ if c { 1 } else { 2 }")]
     public void Parse_LabelWithoutLoop_ErrorSpansAndKeepsWhatItConsumed(string source)
     {
         var block = ParseBlock(source, out _);

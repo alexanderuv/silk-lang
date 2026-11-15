@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 using Xunit;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -33,10 +34,9 @@ public sealed class ParserTernaryTests
 
     private static IReadOnlyList<Statement> ParseBody(string body)
     {
-        var (unit, diagnostics) = ParseUnit($"func F() {{\n{body}\n}}");
+        var block = ParseBlock(body, out var diagnostics);
         Assert.Empty(diagnostics);
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        return Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements;
+        return block.Statements;
     }
 
     private static string Name(Expression expression) => Assert.IsType<IdentifierExpression>(expression).Name;

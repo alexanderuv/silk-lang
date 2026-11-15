@@ -158,7 +158,7 @@ internal sealed partial class Parser
         // Loops are statements, so a loop or a label here is an error (see
         // ParseLoopInExpressionPosition).
         if (IsLoopKeyword(kind) || IsAtLabel())
-            return ParseLoopInExpressionPosition();
+            return ParseLoopInExpressionPosition(ctx);
 
         // A token added here must also be added to CanStartExpression.
         return kind switch
@@ -406,10 +406,10 @@ internal sealed partial class Parser
     /// Parses a loop, labeled or not, or a label, where an expression is expected.
     /// Loops are statements, so a loop is reported once, at its keyword, and parsed
     /// whole to recover. A label with no loop after it is reported at the token that
-    /// follows it, which is consumed if it could start an expression on the same line.
-    /// The error spans and keeps every token it consumed.
+    /// follows it, and what stands where the loop belongs is skipped
+    /// (<see cref="SkipMistypedLoop"/>). The error spans and keeps every token it consumed.
     /// </summary>
-    private ErrorExpression ParseLoopInExpressionPosition()
+    private ErrorExpression ParseLoopInExpressionPosition(in ExpressionContext ctx)
     {
         var start = _position;
         Token? label = null, atToken = null;
@@ -419,18 +419,48 @@ internal sealed partial class Parser
             atToken = Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
             {
-                // The token after '@' is taken as the mistyped loop only when it could
-                // start one on the same line; a closing token or a new line is left alone.
                 var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
-                var last = CanStartExpression(Current.Kind) && !IsAtStartOfLine() ? Advance() : atToken.Value;
-                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, last.Span.End), labelMessage,
-                    [.. _tokens.GetRange(start, _position - start)]);
+                SkipMistypedLoop(ctx);
+                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
+                    labelMessage, [.. _tokens.GetRange(start, _position - start)]);
             }
         }
 
         var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
         var loop = ParseLoopStatement(label, atToken);
         return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
+    }
+
+    /// <summary>
+    /// Skips what stands where a label's loop belongs: the rest of the line, with its
+    /// brackets balanced, up to a token that ends the enclosing construct (a closing
+    /// bracket, <c>,</c>, <c>:</c> or <c>;</c>) or, in a condition, the body's <c>{</c>.
+    /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
+    /// </summary>
+    private void SkipMistypedLoop(in ExpressionContext ctx)
+    {
+        var depth = 0;
+        var first = true;
+        while (!IsAtEnd)
+        {
+            var kind = Current.Kind;
+            if (depth == 0)
+            {
+                var endsConstruct = kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
+                    or TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon;
+                if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
+                    || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
+                    return;
+            }
+
+            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace)
+                depth++;
+            else if (kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace)
+                depth--;
+
+            Advance();
+            first = false;
+        }
     }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)

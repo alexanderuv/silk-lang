@@ -1,7 +1,9 @@
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 using Xunit;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -383,17 +385,8 @@ public sealed class ParserExpressionTests
     // Note: Assignments are statements in Silk, not expressions.
     // They can only appear in statement context (inside blocks/functions).
 
-    private static Silk.Compiler.Syntax.Nodes.Statements.AssignmentStatement ParseAssignmentInBlock(string assignment)
-    {
-        // Wrap in a function to create statement context
-        var source = $"func test() {{ {assignment} }}";
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        var unit = parser.Parse();
-        var func = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
-        var blockBody = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(func.Body);
-        return Assert.IsType<Silk.Compiler.Syntax.Nodes.Statements.AssignmentStatement>(blockBody.Block.Statements[0]);
-    }
+    private static AssignmentStatement ParseAssignmentInBlock(string assignment)
+        => Assert.IsType<AssignmentStatement>(ParseStatement(assignment));
 
     [Fact]
     public void Parse_SimpleAssignment()
