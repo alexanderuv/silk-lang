@@ -367,7 +367,7 @@ internal sealed partial class Binder
             // The body's top-level block shares the function scope with the parameters,
             // so a local cannot shadow a parameter.
             body = declaration.Body is BlockFunctionBody blockBody
-                ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block, context))
+                ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block.Statements, context))
                 : new BoundBlockStatement(null, []);
         }
 
@@ -375,10 +375,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the statements of <paramref name="block"/> in the scope of <paramref name="context"/>.
+    /// Binds <paramref name="statements"/> in the scope of <paramref name="context"/>.
     /// </summary>
-    private List<BoundStatement> BindStatements(Block block, BindingContext context)
-        => block.Statements.Select(statement => BindStatement(statement, context)).ToList();
+    private List<BoundStatement> BindStatements(IEnumerable<Statement> statements, BindingContext context)
+        => statements.Select(statement => BindStatement(statement, context)).ToList();
 
     private BoundStatement BindStatement(Statement syntax, BindingContext context) => syntax switch
     {

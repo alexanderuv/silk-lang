@@ -107,7 +107,7 @@ internal sealed partial class Binder
         var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
-        var statements = syntaxStatements.Take(count).Select(statement => BindStatement(statement, scope)).ToList();
+        var statements = BindStatements(syntaxStatements.Take(count), scope);
         var value = valueSyntax is null ? null : BindFlexible(valueSyntax, scope, use);
         return new FlexibleBlock(block, statements, value);
     }
@@ -177,12 +177,19 @@ internal sealed partial class Binder
     /// </summary>
     private static bool EndsInLiterals(FlexibleValue value) => value switch
     {
-        SettledValue { Expression: BoundLiteralExpression { AdaptsToTargetType: true } } => true,
+        _ when IsAdaptableLiteral(value) => true,
         FlexibleBlock { Value: { } blockValue } => EndsInLiterals(blockValue),
         FlexibleIf or FlexibleWhen when value.Type.HasValue
             => Branches(value).All(branch => !branch.Type.HasValue || EndsInLiterals(branch)),
         _ => false,
     };
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is an unsuffixed integer literal, whose type
+    /// adapts to its context.
+    /// </summary>
+    private static bool IsAdaptableLiteral(FlexibleValue value)
+        => value is SettledValue { Expression: BoundLiteralExpression { AdaptsToTargetType: true } };
 
     /// <summary>
     /// Gets whether <paramref name="value"/> can settle on <paramref name="type"/>: each
@@ -402,10 +409,7 @@ internal sealed partial class Binder
         if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
             return TypeSymbol.Error;
 
-        // Only a bound that is itself a literal yields to the other bound.
-        var lowerIsLiteral = lower is SettledValue && EndsInLiterals(lower);
-        var upperIsLiteral = upper is SettledValue && EndsInLiterals(upper);
-        if (CanSettle(upper, lower.Type) && !(lowerIsLiteral && !upperIsLiteral))
+        if (CanSettle(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper)))
             return lower.Type;
         if (CanSettle(lower, upper.Type))
             return upper.Type;

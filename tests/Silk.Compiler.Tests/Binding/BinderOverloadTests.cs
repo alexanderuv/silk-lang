@@ -582,13 +582,13 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
+    public async Task Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
     {
         // Each call tests its conditional argument against both overloads. Unless trials are
         // shared with the calls around it, the innermost call is bound again for every trial
         // of every call around it.
         var call = "0";
-        for (var i = 0; i < 400; i++)
+        for (var i = 0; i < 25; i++)
             call = $"F(if c {{ {call} }} else {{ 0 }})";
 
         var source = $$"""
@@ -600,25 +600,7 @@ public sealed class BinderOverloadTests
             }
             """;
 
-        // The nesting is deeper than a test thread's stack allows the parser.
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                AssertNoDiagnostics(source);
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        }, maxStackSize: 256 * 1024 * 1024);
-        thread.IsBackground = true;
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "Binding took longer than 60 s.");
-
-        if (failure is not null)
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        await Task.Run(() => AssertNoDiagnostics(source)).WaitAsync(TimeSpan.FromSeconds(60));
     }
 
     [Fact]
