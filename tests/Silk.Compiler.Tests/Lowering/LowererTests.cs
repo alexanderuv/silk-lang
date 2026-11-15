@@ -253,7 +253,7 @@ public sealed class LowererTests
         Assert.Equal([stored[0], stored[2]], [VariableOf(upper.Left), VariableOf(upper.Right)]);
     }
 
-    // ---- string templates and concatenation ----
+    // ---- string templates, concatenation and Print ----
 
     [Fact]
     public void Template_LowersToOneFlatConcatenation()

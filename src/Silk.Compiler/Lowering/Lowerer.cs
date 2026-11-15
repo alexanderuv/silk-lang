@@ -32,7 +32,8 @@ namespace Silk.Compiler.Lowering;
 /// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
 /// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
-/// error expression, but <c>Print</c> of an error keeps it, unconverted.
+/// error expression; the lowerer passes an error argument of <c>Print</c> on
+/// unconverted.
 /// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter

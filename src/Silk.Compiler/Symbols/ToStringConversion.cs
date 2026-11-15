@@ -7,7 +7,7 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal enum ToStringConversion
 {
-    /// <summary>The type has no value to convert (<c>Unit</c>, error type).</summary>
+    /// <summary>The type has no value to convert (<c>Unit</c>, <c>Nothing</c>, error type).</summary>
     None,
 
     /// <summary>The value already is a string.</summary>
