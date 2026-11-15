@@ -374,11 +374,14 @@ public sealed class ParserStatementTests
     [InlineData("let x = for i in items { }", "ForKeyword")]
     public void Parse_LoopInExpressionPosition_IsASyntaxError(string source, string token)
     {
-        ParseBlock(source, out var diagnostics);
+        var block = ParseBlock(source, out var diagnostics);
 
-        var first = diagnostics[0];
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, first.Descriptor);
-        Assert.Equal($"Unexpected token '{token}'", first.Message);
+        // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal($"Unexpected token '{token}'", only.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = ".Length, only.Span.Start);
+        Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
     }
 
     [Fact]

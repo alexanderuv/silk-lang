@@ -4,6 +4,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Internal;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
@@ -177,6 +178,10 @@ internal sealed partial class Parser
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
             TokenKind.ThrowKeyword => ParseThrowExpression(),
+
+            // Loops are statements; one here is an error, consumed whole to recover.
+            // (Not added to CanStartExpression, since no expression starts with one.)
+            TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword => ParseLoopInExpressionPosition(),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
@@ -392,6 +397,22 @@ internal sealed partial class Parser
         TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
         TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
+
+    /// <summary>
+    /// Reports a loop where an expression is expected and parses the whole loop, so the
+    /// mistake is reported once rather than as a cascade of separator errors.
+    /// </summary>
+    private ErrorExpression ParseLoopInExpressionPosition()
+    {
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+        Statement loop = Current.Kind switch
+        {
+            TokenKind.ForKeyword => ParseForStatement(null, null),
+            TokenKind.WhileKeyword => ParseWhileStatement(null, null),
+            _ => ParseDoWhileStatement(null, null),
+        };
+        return new ErrorExpression(loop.Span, message, []);
+    }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)
         => new(kind, operand, AdvanceTokens(2), isPostfix: true);
