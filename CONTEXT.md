@@ -25,7 +25,7 @@ The number of currently open expression brackets (`(` or `[`) surrounding the pa
 _Avoid_: paren count, nesting level
 
 **Abandoned construct**:
-A statement, declaration or type member whose parse failed. Its first error is reported once and ends it; it becomes one error node holding the tokens it consumed and the tokens skipped to its **recovery point**. The parser recovers nowhere else: an error inside an expression, list, type or string abandons the construct around it.
+A statement, declaration or type member whose parse failed. Its first error is reported once and ends it; it becomes one error node holding the tokens it consumed and the tokens skipped to its **recovery point**. The parser recovers nowhere else: an error inside an expression, list, type or string abandons the construct around it. The binder still binds the rest of the file and reports nothing for an abandoned construct: an abandoned declaration is skipped (and a missing `Main` is not reported, since it may have been `Main`), an abandoned statement binds as an error expression, and flow analysis reports nothing for a function body that holds one.
 _Avoid_: partial node, error production
 
 **Recovery point**:

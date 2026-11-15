@@ -3,6 +3,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
@@ -39,6 +40,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
 
+    // Whether the code walked holds a statement the parser abandoned.
+    private bool _hasAbandonedStatement;
+
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
@@ -54,7 +58,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Analyzes the parameter defaults and the body of every function of
     /// <paramref name="program"/>, and returns what it reports. The program may have
-    /// bound with errors: its flow diagnostics are reported with the binder's.
+    /// bound with errors: its flow diagnostics are reported with the binder's. A body
+    /// with a statement the parser abandoned reports nothing, since what that statement
+    /// would have assigned, returned or jumped to is unknown.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
     {
@@ -67,10 +73,17 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                     new FlowAnalysis(diagnostics).Visit(value);
             }
 
+            var body = new FlowAnalysis(new DiagnosticBag());
+            body.Visit(function.Body);
+            if (body._hasAbandonedStatement)
+                continue;
+
+            diagnostics.AddRange(body._diagnostics);
+
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (Analyze(function.Body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (body.IsEndReachable && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
@@ -82,18 +95,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/>,
-    /// and returns whether its end is reachable: the end of the block, or the
-    /// <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
+    /// Whether the end of the lowered body walked is reachable: the end of the block, or
+    /// the <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
     /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
-    {
-        var analysis = new FlowAnalysis(diagnostics);
-        analysis.Visit(body);
-        return analysis._reachesUnreachable || analysis._state.IsReachable;
-    }
+    private bool IsEndReachable => _reachesUnreachable || _state.IsReachable;
 
     // ---- Statements ----
 
@@ -334,7 +341,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => Jump(_continues, node.Target);
 
     /// <inheritdoc/>
-    protected internal override void VisitErrorExpression(BoundErrorExpression node) { }
+    /// <summary>
+    /// Records a statement the parser abandoned. Any other error was reported by the
+    /// binder and leaves the flow as it is.
+    /// </summary>
+    protected internal override void VisitErrorExpression(BoundErrorExpression node)
+        => _hasAbandonedStatement |= node.Syntax is ErrorExpression;
 
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)

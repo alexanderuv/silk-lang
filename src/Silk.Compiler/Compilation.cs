@@ -76,28 +76,25 @@ public sealed class Compilation
 
     private DiagnosticBag CompilePhases(IAssemblyOutput output)
     {
-        var diagnostics = new DiagnosticBag();
-
         // Phase 1: Lexing + Parsing
         var lexer = new Lexer.Lexer(_source);
         var parser = new Parser(lexer);
         var compilationUnit = parser.Parse();
-        diagnostics.AddRange(parser.Diagnostics);
 
-        if (diagnostics.HasErrors)
-            return diagnostics;
-
-        // Phase 2: Binding
+        // Phase 2: Binding, even after syntax errors: the binder skips the error nodes the
+        // parser built, so one syntax error does not hide the semantic errors elsewhere
         var binder = new Binder();
         var boundProgram = binder.Bind(compilationUnit);
-        diagnostics.AddRange(boundProgram.Diagnostics);
+        var semanticDiagnostics = new DiagnosticBag();
+        semanticDiagnostics.AddRange(boundProgram.Diagnostics);
 
-        // Phase 3: Lowering, even after binding errors, so that flow analysis still runs
+        // Phase 3: Lowering, even after errors, so that flow analysis still runs
         var loweredProgram = Lowerer.Lower(boundProgram);
 
         // Phase 4: Flow analysis, reported with the binder's diagnostics
-        diagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
+        semanticDiagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
 
+        var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
         if (diagnostics.HasErrors)
             return diagnostics;
 

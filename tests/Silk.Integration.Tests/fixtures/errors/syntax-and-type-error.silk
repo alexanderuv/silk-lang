@@ -1,0 +1,7 @@
+func Main() {
+    let x: Int = "text"
+}
+
+func F() {
+    let y =
+}

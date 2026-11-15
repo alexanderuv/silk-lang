@@ -61,16 +61,22 @@ internal sealed partial class Binder
     /// </summary>
     public BoundProgram Bind(CompilationUnit unit)
     {
-        // Pass 1: Collect function declarations
+        // Pass 1: Collect function declarations. A declaration the parser abandoned was
+        // already reported, so it is skipped.
+        var hasAbandonedDeclaration = false;
         foreach (var declaration in unit.Declarations)
         {
-            if (declaration is FunctionDeclaration funcDecl)
+            switch (declaration)
             {
-                BindFunctionDeclaration(funcDecl);
-            }
-            else
-            {
-                ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
+                case FunctionDeclaration funcDecl:
+                    BindFunctionDeclaration(funcDecl);
+                    break;
+                case ErrorNode:
+                    hasAbandonedDeclaration = true;
+                    break;
+                default:
+                    ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
+                    break;
             }
         }
 
@@ -92,13 +98,15 @@ internal sealed partial class Binder
             }
         }
 
-        if (mainFunction is null)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
-        }
-        else
+        // An abandoned declaration may have been Main, so a missing Main is only reported
+        // when every declaration parsed.
+        if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
+        }
+        else if (!hasAbandonedDeclaration)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
 
         return new BoundProgram(
@@ -531,6 +539,8 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
+        // The parser reported the error when it abandoned the statement.
+        ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
 

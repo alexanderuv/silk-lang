@@ -88,6 +88,64 @@ public sealed class CompilationTests
     }
 
     [Fact]
+    public void Compile_WithSyntaxErrors_WritesNothing()
+    {
+        var output = new InMemoryAssemblyOutput();
+        var emitted = false;
+        var compilation = new Compilation(SourceText.From("func Main() { let x = }"), CompilationOptions.Default, _ =>
+        {
+            emitted = true;
+            return [];
+        });
+
+        var diagnostics = compilation.Compile(output);
+
+        Assert.True(diagnostics.HasErrors);
+        Assert.False(emitted);
+        Assert.False(output.IsWritten);
+    }
+
+    [Fact]
+    public void Compile_SyntaxErrorBeforeTypeError_ReportsBothInSourceOrder()
+    {
+        const string source = """
+            func F() {
+                let y =
+            }
+
+            func Main() {
+                let x: Int = "text"
+            }
+            """;
+
+        var diagnostics = new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Parser.UnexpectedToken, DiagnosticDescriptors.Binder.TypeMismatch],
+            diagnostics.Select(diagnostic => diagnostic.Descriptor));
+    }
+
+    [Fact]
+    public void Compile_TypeErrorBeforeSyntaxError_ReportsBothInSourceOrder()
+    {
+        const string source = """
+            func Main() {
+                let x: Int = "text"
+            }
+
+            func F() {
+                let y =
+            }
+            """;
+
+        var diagnostics = new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.TypeMismatch, DiagnosticDescriptors.Parser.UnexpectedToken],
+            diagnostics.Select(diagnostic => diagnostic.Descriptor));
+    }
+
+    [Fact]
     public void Compile_ExceptionDuringCompilation_ReturnsInternalCompilerError()
     {
         var compilation = CompilationThatThrows(new InvalidOperationException("Unknown binary operator 'Foo'."));
