@@ -12,10 +12,10 @@ namespace Silk.Compiler.Tests.Binding;
 /// operand type they promote to, the result type, and the IL shape the emitter reads.
 /// </summary>
 /// <remarks>
-/// An IL shape is written in emit order: <c>push</c> and the constant pushed first (if
-/// any), then its instruction, <c>not</c> when the Bool result is negated, <c>wrap</c> and
-/// the conversion back to a narrow type, <c>call</c> and the method, and <c>branch</c> with
-/// the branch taken when the result is true / false.
+/// An IL shape is written in emit order: <c>push</c> and the constant (if any),
+/// <c>call</c> and the method, the instruction, <c>wrap</c> and the conversion back to
+/// a narrow type, <c>not</c> when the Bool result is negated, and <c>branch</c> with the
+/// branch taken when the result is true / false.
 /// An empty shape (nothing to emit, or the emitter handles the operator structurally)
 /// is <c>""</c>, and an undefined operator is <c>-</c>.
 /// </remarks>
@@ -71,11 +71,14 @@ public sealed class OperatorTableTests
 
     [Theory]
     [InlineData("Int8", "Int", "", "neg")]
+    [InlineData("Int16", "Int", "", "neg")]
     [InlineData("Int", "Int", "", "neg")]
     [InlineData("Long", "Long", "", "neg")]
     [InlineData("UInt8", "Int", "", "neg")]
+    [InlineData("UInt16", "Int", "", "neg")]
     [InlineData("UInt32", "UInt32", "", "-")]
     [InlineData("UInt64", "UInt64", "", "-")]
+    [InlineData("Float", "Float", "", "neg")]
     [InlineData("Double", "Double", "", "neg")]
     public void UnaryArithmetic_PromotesNarrowIntegers(string typeName, string operandTypeName, string plus, string minus)
     {
@@ -99,6 +102,8 @@ public sealed class OperatorTableTests
     [InlineData("Int16", "push Int16 1 add wrap conv.i2", "push Int16 1 sub wrap conv.i2")]
     [InlineData("UInt16", "push UInt16 1 add wrap conv.u2", "push UInt16 1 sub wrap conv.u2")]
     [InlineData("Int", "push Int32 1 add", "push Int32 1 sub")]
+    [InlineData("Long", "push Int64 1 add", "push Int64 1 sub")]
+    [InlineData("UInt32", "push UInt32 1 add", "push UInt32 1 sub")]
     [InlineData("UInt64", "push UInt64 1 add", "push UInt64 1 sub")]
     [InlineData("Float", "push Single 1 add", "push Single 1 sub")]
     [InlineData("Double", "push Double 1 add", "push Double 1 sub")]
@@ -192,7 +197,7 @@ public sealed class OperatorTableTests
             (binary.Left.Type.Name, binary.Right.Type.Name, binary.Type.Name));
 
         // A literal that fits is retyped rather than converted.
-        if (TypeNamed(variableTypeName).Name == rightTypeName)
+        if (variableTypeName == rightTypeName)
             Assert.IsType<BoundLiteralExpression>(binary.Right);
     }
 
@@ -269,14 +274,14 @@ public sealed class OperatorTableTests
         List<string> parts = [];
         if (il.Constant is { } constant)
             parts.Add($"push {constant.GetType().Name} {constant}");
-        if (il.OpCode is { } opCode)
-            parts.Add(Name(opCode));
-        if (il.NegatesResult)
-            parts.Add("not");
-        if (il.ResultConversion is { } conversion)
-            parts.Add($"wrap {Name(conversion)}");
         if (il.Method is { } method)
             parts.Add($"call {method.DeclaringType.Name}.{method.Name}({method.Left.Name}, {method.Right.Name}): {method.Result.Name}");
+        if (il.OpCode is { } opCode)
+            parts.Add(Name(opCode));
+        if (il.ResultConversion is { } conversion)
+            parts.Add($"wrap {Name(conversion)}");
+        if (il.NegatesResult)
+            parts.Add("not");
         if (il.BranchWhenTrue is { } whenTrue && il.BranchWhenFalse is { } whenFalse)
             parts.Add($"branch {Name(whenTrue)}/{Name(whenFalse)}");
         return string.Join(' ', parts);

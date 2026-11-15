@@ -221,17 +221,23 @@ internal static class OperatorTable
                 BranchWhenFalse = floatingPoint ? null : whenFalse,
             };
 
-            // <= and >= are emitted as "not >" and "not <". For floating-point operands
-            // that is "not (unordered or >)", so that comparisons with NaN are false.
-            var unordered = unsigned || floatingPoint;
-            AddSame(BinaryOperatorKind.LessThan, BoundBinaryOperatorKind.LessThan, type, TypeSymbol.Bool,
-                unsigned ? Comparison(ILOpCode.Clt_un, false, ILOpCode.Blt_un, ILOpCode.Bge_un) : Comparison(ILOpCode.Clt, false, ILOpCode.Blt, ILOpCode.Bge));
-            AddSame(BinaryOperatorKind.GreaterThan, BoundBinaryOperatorKind.GreaterThan, type, TypeSymbol.Bool,
-                unsigned ? Comparison(ILOpCode.Cgt_un, false, ILOpCode.Bgt_un, ILOpCode.Ble_un) : Comparison(ILOpCode.Cgt, false, ILOpCode.Bgt, ILOpCode.Ble));
-            AddSame(BinaryOperatorKind.LessThanOrEqual, BoundBinaryOperatorKind.LessThanOrEqual, type, TypeSymbol.Bool,
-                unsigned ? Comparison(ILOpCode.Cgt_un, true, ILOpCode.Ble_un, ILOpCode.Bgt_un) : Comparison(unordered ? ILOpCode.Cgt_un : ILOpCode.Cgt, true, ILOpCode.Ble, ILOpCode.Bgt));
-            AddSame(BinaryOperatorKind.GreaterThanOrEqual, BoundBinaryOperatorKind.GreaterThanOrEqual, type, TypeSymbol.Bool,
-                unsigned ? Comparison(ILOpCode.Clt_un, true, ILOpCode.Bge_un, ILOpCode.Blt_un) : Comparison(unordered ? ILOpCode.Clt_un : ILOpCode.Clt, true, ILOpCode.Bge, ILOpCode.Blt));
+            // Unsigned operands use the .un forms. <= and >= are emitted as "not >" and
+            // "not <"; for floating-point operands that is "not (unordered or >)", so that
+            // comparisons with NaN are false.
+            var (lessThan, greaterThan, lessThanOrEqual, greaterThanOrEqual) = unsigned
+                ? (Comparison(ILOpCode.Clt_un, false, ILOpCode.Blt_un, ILOpCode.Bge_un),
+                    Comparison(ILOpCode.Cgt_un, false, ILOpCode.Bgt_un, ILOpCode.Ble_un),
+                    Comparison(ILOpCode.Cgt_un, true, ILOpCode.Ble_un, ILOpCode.Bgt_un),
+                    Comparison(ILOpCode.Clt_un, true, ILOpCode.Bge_un, ILOpCode.Blt_un))
+                : (Comparison(ILOpCode.Clt, false, ILOpCode.Blt, ILOpCode.Bge),
+                    Comparison(ILOpCode.Cgt, false, ILOpCode.Bgt, ILOpCode.Ble),
+                    Comparison(floatingPoint ? ILOpCode.Cgt_un : ILOpCode.Cgt, true, ILOpCode.Ble, ILOpCode.Bgt),
+                    Comparison(floatingPoint ? ILOpCode.Clt_un : ILOpCode.Clt, true, ILOpCode.Bge, ILOpCode.Blt));
+
+            AddSame(BinaryOperatorKind.LessThan, BoundBinaryOperatorKind.LessThan, type, TypeSymbol.Bool, lessThan);
+            AddSame(BinaryOperatorKind.GreaterThan, BoundBinaryOperatorKind.GreaterThan, type, TypeSymbol.Bool, greaterThan);
+            AddSame(BinaryOperatorKind.LessThanOrEqual, BoundBinaryOperatorKind.LessThanOrEqual, type, TypeSymbol.Bool, lessThanOrEqual);
+            AddSame(BinaryOperatorKind.GreaterThanOrEqual, BoundBinaryOperatorKind.GreaterThanOrEqual, type, TypeSymbol.Bool, greaterThanOrEqual);
             AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, TypeSymbol.Bool,
                 Comparison(ILOpCode.Ceq, false, ILOpCode.Beq, ILOpCode.Bne_un));
             AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, TypeSymbol.Bool,
