@@ -338,7 +338,7 @@ public sealed class ParserRecoveryRuleTests
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         Assert.Equal(2, diagnostics.Count);
-        Assert.Equal("Unterminated string literal", diagnostics[0].Message);
+        AssertDiagnostic(source, diagnostics[0], "SILK0002", "Unterminated string literal", (2, 14), "");
         AssertDiagnostic(source, diagnostics[1], "SILK1002", "Unexpected ')'", (3, 5), ")");
     }
 

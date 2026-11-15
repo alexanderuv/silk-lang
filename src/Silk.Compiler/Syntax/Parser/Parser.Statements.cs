@@ -76,6 +76,8 @@ internal sealed partial class Parser
     /// Parses a statement: a declaration, a loop (labeled or not), an assignment or an
     /// expression. Loops and assignments are statements only, never expressions. A run of
     /// tokens that starts no statement is skipped into one error statement, reported once.
+    /// At the end of the file or an awaited closer, reachable from a <c>when</c> body, the
+    /// expression parser reports the missing statement in place.
     /// </summary>
     private Statement ParseStatement()
     {
