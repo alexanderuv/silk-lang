@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
@@ -14,7 +15,8 @@ namespace Silk.Compiler;
 public sealed class Compilation
 {
     private readonly SourceText _source;
-    private readonly Func<LoweredProgram, string, DiagnosticBag> _emit;
+    private readonly TargetFramework _target;
+    private readonly Func<LoweredProgram, ImmutableArray<byte>> _emit;
 
     /// <summary>
     /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>,
@@ -30,47 +32,49 @@ public sealed class Compilation
     /// shaped by <paramref name="options"/>.
     /// </summary>
     public Compilation(SourceText source, string moduleName, CompilationOptions options)
-        : this(source, (program, outputPath) =>
-            new Emitter(program, moduleName, options.TargetFramework).Emit(outputPath))
+        : this(source, options, program => new Emitter(program, moduleName, options.TargetFramework).Emit())
     {
     }
 
     /// <summary>
     /// Creates a compilation whose emission phase is <paramref name="emit"/>, which receives the
-    /// lowered program and the output path and returns the emission diagnostics.
+    /// lowered program and returns the PE image of the assembly for the target of <paramref name="options"/>.
     /// </summary>
-    internal Compilation(SourceText source, Func<LoweredProgram, string, DiagnosticBag> emit)
+    internal Compilation(SourceText source, CompilationOptions options, Func<LoweredProgram, ImmutableArray<byte>> emit)
     {
         _source = source;
+        _target = options.TargetFramework;
         _emit = emit;
     }
 
     /// <summary>
-    /// Compiles the source to a .NET assembly at the specified path.
+    /// Compiles the source and, if no phase reports an error, writes the assembly to <paramref name="output"/>.
     /// </summary>
     /// <remarks>
-    /// An unexpected exception thrown by any phase is reported as a single
-    /// <c>SILK9001</c> (internal compiler error) diagnostic, and the
-    /// assembly at <paramref name="outputPath"/> is deleted. Cancellation is not caught.
+    /// A failed compilation writes nothing to <paramref name="output"/>. An unexpected exception
+    /// thrown by any phase, or by <paramref name="output"/>, is reported as a single <c>SILK9001</c>
+    /// (internal compiler error) diagnostic. Cancellation is not caught.
     /// </remarks>
+    /// <param name="output">Where the assembly is written.</param>
     /// <returns>The combined diagnostics from all compilation phases.</returns>
-    public DiagnosticBag Compile(string outputPath)
+    /// <exception cref="ArgumentNullException"><paramref name="output"/> is <see langword="null"/>.</exception>
+    public DiagnosticBag Compile(IAssemblyOutput output)
     {
+        ArgumentNullException.ThrowIfNull(output);
+
         try
         {
-            return CompilePhases(outputPath);
+            return CompilePhases(output);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            DeleteOutput(outputPath);
-
             var diagnostics = new DiagnosticBag();
             diagnostics.Report(DiagnosticDescriptors.Internal.InternalCompilerError, default, exception.Message);
             return diagnostics;
         }
     }
 
-    private DiagnosticBag CompilePhases(string outputPath)
+    private DiagnosticBag CompilePhases(IAssemblyOutput output)
     {
         var diagnostics = new DiagnosticBag();
 
@@ -97,33 +101,9 @@ public sealed class Compilation
         if (diagnostics.HasErrors)
             return diagnostics;
 
-        // Phase 5: Emission
-        diagnostics.AddRange(_emit(loweredProgram, outputPath));
+        // Phase 5: Emission, to memory, then the one write of the output
+        output.Write(_emit(loweredProgram), _target);
 
         return diagnostics;
-    }
-
-    /// <summary>
-    /// Deletes the assembly and its runtime configuration after a failed compilation, so that a
-    /// partial or stale assembly is never mistaken for the result. A file that cannot be deleted
-    /// is left in place, so that the internal compiler error is still reported.
-    /// </summary>
-    private static void DeleteOutput(string outputPath)
-    {
-        DeleteIfExists(outputPath);
-        DeleteIfExists(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
-    }
-
-    private static void DeleteIfExists(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // The compilation has already failed; the internal compiler error takes precedence.
-        }
     }
 }

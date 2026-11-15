@@ -26,8 +26,8 @@ public sealed class ProgramTests : IDisposable
 
     private static DiagnosticBag CompileWithCrashingEmitter(
         SourceText source, string moduleName, string outputPath, CompilationOptions options) =>
-        new Compilation(source, (_, _) => throw new InvalidOperationException("Unknown binary operator 'Foo'."))
-            .Compile(outputPath);
+        new Compilation(source, options, _ => throw new InvalidOperationException("Unknown binary operator 'Foo'."))
+            .Compile(new DiskAssemblyOutput(outputPath));
 
     [Fact]
     public void Run_InternalCompilerError_PrintsDiagnosticWithoutStackTraceAndExitsNonZero()
@@ -53,7 +53,7 @@ public sealed class ProgramTests : IDisposable
 
         var exitCode = Program.Run(
             [_sourcePath, "-o", _outputPath], stdout, stderr,
-            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(outputPath));
+            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath)));
 
         Assert.Equal(0, exitCode);
         Assert.Empty(stderr.ToString());
@@ -72,7 +72,7 @@ public sealed class ProgramTests : IDisposable
             (source, moduleName, outputPath, options) =>
             {
                 received = options;
-                return new Compilation(source, moduleName, options).Compile(outputPath);
+                return new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath));
             });
 
         Assert.Equal(0, exitCode);

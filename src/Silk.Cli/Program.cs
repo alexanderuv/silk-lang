@@ -15,7 +15,7 @@ public static class Program
     /// <returns>The process exit code.</returns>
     public static int Main(string[] args) =>
         Run(args, Console.Out, Console.Error,
-            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(outputPath));
+            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath)));
 
     /// <summary>
     /// Runs the command line <paramref name="args"/>, writing to <paramref name="stdout"/> and
