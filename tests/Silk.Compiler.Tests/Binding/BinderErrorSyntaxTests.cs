@@ -62,11 +62,88 @@ public sealed class BinderErrorSyntaxTests
             """);
     }
 
+    [Theory]
+    [InlineData("func Main( { }")]
+    [InlineData("public func Main( { }")]
+    // The name may have been Main.
+    [InlineData("func ( { }")]
+    public void AbandonedMain_DoesNotReportAMissingMain(string source)
+    {
+        AssertOnlySyntaxErrors(source);
+    }
+
+    [Theory]
+    [InlineData("func F( { }")]
+    [InlineData("import\nfunc F() { }")]
+    [InlineData("class C { 1 }")]
+    public void AbandonedConstructThatIsNotMain_ReportsTheMissingMain(string source)
+    {
+        var (_, diagnostics) = BindWithSyntaxErrors(source);
+
+        Assert.Contains(diagnostics, d => d.Descriptor == DiagnosticDescriptors.Binder.MissingMainFunction);
+    }
+
     [Fact]
-    public void AbandonedDeclaration_DoesNotReportAMissingMain()
+    public void CallToAbandonedFunction_AddsNoDiagnostic()
     {
         AssertOnlySyntaxErrors("""
-            func Main( { }
+            func F(: Int) { }
+            func Main() {
+                F(1)
+            }
+            """);
+    }
+
+    [Fact]
+    public void CallToUndeclaredFunction_NextToAnAbandonedOne_IsReported()
+    {
+        var (_, diagnostics) = BindWithSyntaxErrors("""
+            func F(: Int) { }
+            func Main() {
+                G(1)
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UndefinedFunction, diagnostic.Descriptor);
+    }
+
+    [Theory]
+    [InlineData("let x = )\nPrint(x)")]
+    [InlineData("var x = )\nx = 1\nPrint(x + 1)")]
+    [InlineData("let x: = 1\nx = 2\nPrint(x)")]
+    public void UseOfAbandonedLocal_AddsNoDiagnostic(string body)
+    {
+        AssertOnlySyntaxErrors($$"""
+            func Main() {
+            {{body}}
+            }
+            """);
+    }
+
+    [Fact]
+    public void AbandonedLocal_BindsAsAnErrorTypedDeclaration()
+    {
+        var (program, _) = BindWithSyntaxErrors("""
+            func Main() {
+                let x = )
+            }
+            """);
+
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.MainFunction!.Body.Statements));
+        Assert.Equal("x", declaration.Variable.Name);
+        Assert.Same(TypeSymbol.Error, declaration.Variable.Type);
+    }
+
+    [Fact]
+    public void AbandonedLocalWithANameInScope_AddsNoDiagnostic()
+    {
+        AssertOnlySyntaxErrors("""
+            func Main() {
+                let x = 1
+                let x = )
+                Print(x)
+            }
             """);
     }
 
@@ -107,6 +184,37 @@ public sealed class BinderErrorSyntaxTests
                 Print(x)
             }
             """);
+    }
+
+    [Fact]
+    public void UnassignedReadBeforeAnAbandonedStatement_IsReported()
+    {
+        var (_, diagnostics) = BindWithSyntaxErrors("""
+            func Main() {
+                var x: Int
+                Print(x)
+                x = )
+                Print(x)
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
+    }
+
+    [Fact]
+    public void LocalDeclaredAfterAnAbandonedStatement_IsStillTracked()
+    {
+        var (_, diagnostics) = BindWithSyntaxErrors("""
+            func Main() {
+                Print(1 +)
+                var x: Int
+                Print(x)
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
     }
 
     [Fact]

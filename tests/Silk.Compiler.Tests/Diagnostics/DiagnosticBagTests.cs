@@ -20,23 +20,23 @@ public sealed class DiagnosticBagTests
     }
 
     [Fact]
-    public void MergeInSourceOrder_KeepsEachBagsOwnOrder()
+    public void MergeInSourceOrder_OrdersABagReportedOutOfOrder()
     {
-        // A phase may report a later position first; the merge does not reorder it.
-        var first = Bag((First, 15), (First, 14));
-        var second = Bag((Second, 0));
+        // A phase may report a later position first, as flow analysis does after binding.
+        var first = Bag((First, 15));
+        var second = Bag((Second, 20), (Second, 0));
 
         var merged = DiagnosticBag.MergeInSourceOrder(first, second);
 
-        Assert.Equal([0, 15, 14], merged.Select(d => d.Span.Start));
+        Assert.Equal([0, 15, 20], merged.Select(d => d.Span.Start));
     }
 
     [Fact]
-    public void MergeInSourceOrder_AtTheSamePosition_PutsTheFirstBagFirst()
+    public void MergeInSourceOrder_AtTheSamePosition_KeepsTheReportedOrder()
     {
-        var merged = DiagnosticBag.MergeInSourceOrder(Bag((First, 3)), Bag((Second, 3)));
+        var merged = DiagnosticBag.MergeInSourceOrder(Bag((Second, 3), (First, 3)), Bag((Second, 3)));
 
-        Assert.Equal([First, Second], merged.Select(d => d.Descriptor));
+        Assert.Equal([Second, First, Second], merged.Select(d => d.Descriptor));
     }
 
     private static DiagnosticBag Bag(params (DiagnosticDescriptor Descriptor, int Start)[] diagnostics)

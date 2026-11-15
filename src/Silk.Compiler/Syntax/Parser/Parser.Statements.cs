@@ -115,7 +115,7 @@ internal sealed partial class Parser
         return Peek(offset).Kind;
     }
 
-    private static bool IsDeclarationKeyword(TokenKind kind) =>
+    internal static bool IsDeclarationKeyword(TokenKind kind) =>
         kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
             or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
             or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;

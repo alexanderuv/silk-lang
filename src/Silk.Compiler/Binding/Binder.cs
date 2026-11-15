@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -44,6 +45,9 @@ internal sealed partial class Binder
     // The functions whose parameter defaults are being bound, so a cycle through one of
     // them is blamed on its defaults rather than its body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
+    // The names of the top-level functions the parser abandoned, which calls are not
+    // reported as undefined.
+    private readonly HashSet<string> _abandonedFunctionNames = [];
 
     /// <summary>
     /// Creates a binder whose program's top-level declarations sit at a lookup level
@@ -61,9 +65,10 @@ internal sealed partial class Binder
     /// </summary>
     public BoundProgram Bind(CompilationUnit unit)
     {
-        // Pass 1: Collect function declarations. A declaration the parser abandoned was
-        // already reported, so it is skipped.
-        var hasAbandonedDeclaration = false;
+        // Pass 1: Collect function declarations. A construct the parser abandoned was
+        // already reported, so it is skipped; the name of a function it declared is kept
+        // so that nothing is reported about that function again.
+        var mayHaveAbandonedMain = false;
         foreach (var declaration in unit.Declarations)
         {
             switch (declaration)
@@ -71,8 +76,12 @@ internal sealed partial class Binder
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
                     break;
+                case ErrorNode { Declaration: { Keyword: TokenKind.FuncKeyword } abandoned }:
+                    if (abandoned.NameText is { } name)
+                        _abandonedFunctionNames.Add(name);
+                    mayHaveAbandonedMain |= abandoned.NameText is null or "Main";
+                    break;
                 case ErrorNode:
-                    hasAbandonedDeclaration = true;
                     break;
                 default:
                     ReportUnsupported(declaration.Span, $"A top-level {declaration.Description}");
@@ -98,13 +107,12 @@ internal sealed partial class Binder
             }
         }
 
-        // An abandoned declaration may have been Main, so a missing Main is only reported
-        // when every declaration parsed.
+        // A missing Main is not reported when an abandoned function was, or may have been, Main.
         if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
         }
-        else if (!hasAbandonedDeclaration)
+        else if (!mayHaveAbandonedMain)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
@@ -493,8 +501,27 @@ internal sealed partial class Binder
         return new BoundVariableDeclaration(syntax, variable, boundInitializer);
     }
 
-    private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
-        => new(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
+    private BoundStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
+    {
+        if (syntax.Expression is ErrorExpression { Declaration: { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword, NameText: { } name } } error)
+            return BindAbandonedLocal(syntax, error, name, context);
+
+        return new BoundExpressionStatement(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
+    }
+
+    /// <summary>
+    /// Declares the local of a <c>let</c> or <c>var</c> the parser abandoned, with type
+    /// <c>Error</c>, so that its uses report nothing. It is mutable, so that assigning it
+    /// reports nothing either. A name already in scope is left to the declaration that
+    /// holds it.
+    /// </summary>
+    private BoundStatement BindAbandonedLocal(ExpressionStatement syntax, ErrorExpression error, string name, BindingContext context)
+    {
+        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: true);
+        return context.Scope.TryDeclareValue(variable)
+            ? new BoundVariableDeclaration(syntax, variable, new BoundErrorExpression(error))
+            : new BoundExpressionStatement(syntax, new BoundErrorExpression(error));
+    }
 
     /// <summary>
     /// Binds an expression whose value is used and takes its own type.
@@ -864,6 +891,9 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "parameter", parameter.Type.Name);
                     break;
                 case VariableSymbol or ParameterSymbol:
+                    break;
+                // The function's declaration failed to parse, which was reported there.
+                case null when _abandonedFunctionNames.Contains(functionName):
                     break;
                 default:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);

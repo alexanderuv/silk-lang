@@ -10,6 +10,12 @@ internal sealed class BoundErrorExpression(SyntaxNode? syntax) : BoundExpression
 {
     public override SyntaxNode? Syntax { get; } = syntax;
 
+    /// <summary>
+    /// Gets whether this stands for a statement the parser abandoned, rather than an
+    /// expression the binder rejected. What an abandoned statement would have done is unknown.
+    /// </summary>
+    public bool IsAbandonedStatement => Syntax is Syntax.Nodes.Expressions.ErrorExpression;
+
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitErrorExpression(this);
 

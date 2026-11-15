@@ -3,7 +3,6 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
@@ -43,6 +42,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the code walked holds a statement the parser abandoned.
     private bool _hasAbandonedStatement;
 
+    // The locals declared in the code walked so far.
+    private readonly HashSet<VariableSymbol> _declared = [];
+
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
@@ -58,9 +60,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Analyzes the parameter defaults and the body of every function of
     /// <paramref name="program"/>, and returns what it reports. The program may have
-    /// bound with errors: its flow diagnostics are reported with the binder's. A body
-    /// with a statement the parser abandoned reports nothing, since what that statement
-    /// would have assigned, returned or jumped to is unknown.
+    /// bound with errors: its flow diagnostics are reported with the binder's. What a
+    /// statement the parser abandoned would have assigned or returned is unknown, so
+    /// after one every local declared so far counts as assigned, and its function is
+    /// not reported for a missing return.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
     {
@@ -73,17 +76,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                     new FlowAnalysis(diagnostics).Visit(value);
             }
 
-            var body = new FlowAnalysis(new DiagnosticBag());
+            var body = new FlowAnalysis(diagnostics);
             body.Visit(function.Body);
-            if (body._hasAbandonedStatement)
-                continue;
-
-            diagnostics.AddRange(body._diagnostics);
 
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (body.IsEndReachable && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (body.IsEndReachable && !body._hasAbandonedStatement && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
@@ -159,6 +158,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         VisitOptional(node.Initializer);
         _state.Declare(node.Variable, assigned: node.Initializer is not null);
+        _declared.Add(node.Variable);
     }
 
     /// <inheritdoc/>
@@ -340,13 +340,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitContinueExpression(BoundContinueExpression node)
         => Jump(_continues, node.Target);
 
-    /// <inheritdoc/>
     /// <summary>
-    /// Records a statement the parser abandoned. Any other error was reported by the
-    /// binder and leaves the flow as it is.
+    /// Records a statement the parser abandoned, after which every local declared so far
+    /// counts as assigned: the statement may have assigned it. It does not count as
+    /// possibly assigned, so a later assignment of a <c>let</c> is not reported either.
+    /// Any other error was reported by the binder and leaves the flow as it is.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
-        => _hasAbandonedStatement |= node.Syntax is ErrorExpression;
+    {
+        if (!node.IsAbandonedStatement)
+            return;
+
+        _hasAbandonedStatement = true;
+        if (_state.IsReachable)
+            _state.Assigned.UnionWith(_declared);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)

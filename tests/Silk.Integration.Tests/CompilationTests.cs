@@ -60,8 +60,8 @@ public sealed class CompilationTests
         {
             "errors/backslash-at-line-end.silk",
             [
-                $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
                 $"{Lexer.UnterminatedString.Id} 2:14: Unterminated string literal",
+                $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },

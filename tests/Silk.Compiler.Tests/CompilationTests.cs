@@ -146,6 +146,27 @@ public sealed class CompilationTests
     }
 
     [Fact]
+    public void Compile_FlowErrorBeforeSyntaxAndTypeErrors_ReportsAllInSourceOrder()
+    {
+        // Flow analysis runs after binding, but its error comes first in the source.
+        const string source = """
+            func G(): Int {
+            }
+            func K() { let z = ) }
+            func H() {
+                let q: Int = "s"
+            }
+            func Main() { }
+            """;
+
+        var diagnostics = new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.MissingReturnValue, DiagnosticDescriptors.Parser.UnexpectedToken, DiagnosticDescriptors.Binder.TypeMismatch],
+            diagnostics.Select(diagnostic => diagnostic.Descriptor));
+    }
+
+    [Fact]
     public void Compile_ExceptionDuringCompilation_ReturnsInternalCompilerError()
     {
         var compilation = CompilationThatThrows(new InvalidOperationException("Unknown binary operator 'Foo'."));
