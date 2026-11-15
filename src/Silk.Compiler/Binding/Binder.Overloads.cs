@@ -150,6 +150,10 @@ internal sealed partial class Binder
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
+            // A parameter whose type failed to bind fits any argument, as in CanConvert.
+            if (type == TypeSymbol.Error)
+                return true;
+
             var expression = arguments[argument].Expression;
             if (!IsConditional(expression))
                 return CanConvert(ownTypes[argument], type);

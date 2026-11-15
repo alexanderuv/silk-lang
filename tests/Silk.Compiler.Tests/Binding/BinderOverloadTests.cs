@@ -597,6 +597,48 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
+    public void Call_WithAConditionalArgumentForAParameterOfAnUnknownType_ReportsOnlyTheErrors()
+    {
+        var (program, _) = Bind("""
+            func H(x: Foo): String = "f"
+            func H(x: Double): Int = 1
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt8 = 2
+                let q: String = H(if c { a } else { b })
+            }
+            """);
+
+        // The tie follows from Foo, so the call is not reported, and the branches, with no
+        // type of their own to unify to, are.
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.IncompatibleBranchTypes],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_NoOverloadAccepts_BindsItsArgumentsAgainstTheOneThatFitsByArity()
+    {
+        // F(Double, String) is the only overload two arguments fit, so the branches unify
+        // to Double and only the second argument is reported.
+        var (program, source) = Bind("""
+            func F(x: Double, y: String): Int = 0
+            func F(z: Int): Int = 1
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt8 = 2
+                F(if c { a } else { b }, 5)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, diagnostic.Descriptor);
+        Assert.Equal((7, 30), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
     public void Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
     {
         // Each call tests its conditional argument against both overloads. Unless trials are

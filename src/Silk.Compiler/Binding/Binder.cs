@@ -27,8 +27,8 @@ internal sealed partial class Binder
     private readonly Dictionary<FunctionSymbol, HeldDiagnostics> _heldInferenceDiagnostics = [];
     // The held diagnostics of the function body being bound, when a trial started its binding.
     private HeldDiagnostics? _holding;
-    // Trial bindings of conditional call arguments, by argument and the type expected of
-    // it (null for its own type). An argument binds the same wherever it is bound from,
+    // Trial bindings of call arguments, by argument and the type expected of it (null for
+    // its own type). An argument binds the same wherever it is bound from,
     // so nested calls do not repeat their trials for every trial of the call around them.
     private readonly Dictionary<(Expression Argument, TypeSymbol? ExpectedType), BoundExpression> _argumentTrials = [];
     private readonly GlobalScope _globalScope;
