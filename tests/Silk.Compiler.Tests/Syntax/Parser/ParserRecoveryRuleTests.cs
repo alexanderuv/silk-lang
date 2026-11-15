@@ -663,7 +663,8 @@ public sealed class ParserRecoveryRuleTests
     }
 
     /// <summary>
-    /// Malformed programs that exercise each recovery path. Each must keep to the rules.
+    /// Malformed programs that exercise each recovery path. Each must keep to the rules; this
+    /// theory checks the rules only, and the named tests above pin first diagnostics.
     /// </summary>
     [Theory]
     [InlineData("func Main() {\n    let x =\n}")]

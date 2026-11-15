@@ -9,7 +9,7 @@ The parser's notion of where in the token stream we are while parsing an express
 _Avoid_: parser state, parsing mode
 
 **Soft terminator**:
-A newline that acts as a statement terminator at the top level of expression parsing. Suppression is lifted inside `(` or `[` so multi-line argument lists and array literals work. Encoded by `ExpressionContext.IsSoftTerminatorSuppressed`. In a type, which has no `ExpressionContext`, suppression is read from the innermost **awaited closer** being `)` or `]`. A line that starts with a lone `?` or with `:` continues a ternary instead, since no statement starts with either.
+A newline that acts as a statement terminator at the top level of expression parsing. Suppressed inside `(` or `[` (a new line does not end the statement there) so multi-line argument lists and array literals work. Encoded by `ExpressionContext.IsSoftTerminatorSuppressed`. In a type, which has no `ExpressionContext`, suppression is read from the innermost **awaited closer** being `)` or `]`. A line that starts with a lone `?` or with `:` continues a ternary instead, since no statement starts with either.
 _Avoid_: implicit semicolon, line break terminator
 
 **Trailing-lambda suppression**:
@@ -47,7 +47,7 @@ _Avoid_: junk, garbage tokens
 ## Relationships
 
 - The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()`, both of which return a new value; the original is never modified.
-- **Soft terminator** suppression and **trailing-lambda** suppression are two instances of the same shape: a top-level expression-position rule lifted by entering **brackets**.
+- **Soft terminator** suppression and **trailing-lambda** suppression are both decided by **brackets**: entering them applies soft-terminator suppression and lifts trailing-lambda suppression.
 - Each source token has one owner: a node, or the error node of a **skipped run**. No token gets two diagnostics, so a **missing token** reported at a token that already has one adds no second.
 - **Condition position** alone never suppresses **soft terminators**; only **bracket depth** does. Conversely, **bracket depth** alone never suppresses **trailing lambdas**; **condition position** plus zero **bracket depth** does.
 

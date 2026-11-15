@@ -68,7 +68,7 @@ internal sealed partial class Parser
     {
         var kind = CloserOf(opener);
         if (opener.IsMissing)
-            return Token.Missing(kind, PreviousTokenEnd);
+            return Token.Missing(kind, opener.Span.Start);
 
         Debug.Assert(_awaitedClosers is [.., var awaited] && awaited == kind, $"The innermost open delimiter does not await {kind}.");
         _awaitedClosers.RemoveAt(_awaitedClosers.Count - 1);

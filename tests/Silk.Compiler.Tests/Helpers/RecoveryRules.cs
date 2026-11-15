@@ -164,34 +164,8 @@ internal static class RecoveryRules
     public static List<Token> TokensOf(SyntaxNode node)
     {
         var tokens = new List<Token>();
-        Collect(node);
+        Walk(node, tokens.Add, static _ => { });
         return tokens;
-
-        void Collect(object? value)
-        {
-            switch (value)
-            {
-                case Token token:
-                    tokens.Add(token);
-                    break;
-                case SyntaxNode child:
-                    foreach (var property in child.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-                    {
-                        if (IsStored(property))
-                            Collect(property.GetValue(child));
-                    }
-                    break;
-                case not null when value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(SeparatedList<>):
-                    Collect(type.GetProperty(nameof(SeparatedList<>.Items))!.GetValue(value));
-                    Collect(type.GetProperty(nameof(SeparatedList<>.Separators))!.GetValue(value));
-                    Collect(type.GetProperty(nameof(SeparatedList<>.Skipped))!.GetValue(value));
-                    break;
-                case IEnumerable items and not string:
-                    foreach (var item in items)
-                        Collect(item);
-                    break;
-            }
-        }
     }
 
     /// <summary>
@@ -221,30 +195,39 @@ internal static class RecoveryRules
     private static List<SyntaxNode> NodesOf(SyntaxNode node)
     {
         var nodes = new List<SyntaxNode>();
-        Collect(node);
+        Walk(node, static _ => { }, nodes.Add);
         return nodes;
+    }
 
-        void Collect(object? value)
+    /// <summary>
+    /// Visits <paramref name="value"/> and everything stored below it, through the nodes'
+    /// stored properties and the lists they hold, calling <paramref name="onToken"/> for each
+    /// token and <paramref name="onNode"/> for each node.
+    /// </summary>
+    private static void Walk(object? value, Action<Token> onToken, Action<SyntaxNode> onNode)
+    {
+        switch (value)
         {
-            switch (value)
-            {
-                case SyntaxNode child:
-                    nodes.Add(child);
-                    foreach (var property in child.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-                    {
-                        if (IsStored(property))
-                            Collect(property.GetValue(child));
-                    }
-                    break;
-                case not null when value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(SeparatedList<>):
-                    Collect(type.GetProperty(nameof(SeparatedList<>.Items))!.GetValue(value));
-                    Collect(type.GetProperty(nameof(SeparatedList<>.Skipped))!.GetValue(value));
-                    break;
-                case IEnumerable items and not string:
-                    foreach (var item in items)
-                        Collect(item);
-                    break;
-            }
+            case Token token:
+                onToken(token);
+                break;
+            case SyntaxNode node:
+                onNode(node);
+                foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (IsStored(property))
+                        Walk(property.GetValue(node), onToken, onNode);
+                }
+                break;
+            case not null when value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(SeparatedList<>):
+                Walk(type.GetProperty(nameof(SeparatedList<>.Items))!.GetValue(value), onToken, onNode);
+                Walk(type.GetProperty(nameof(SeparatedList<>.Separators))!.GetValue(value), onToken, onNode);
+                Walk(type.GetProperty(nameof(SeparatedList<>.Skipped))!.GetValue(value), onToken, onNode);
+                break;
+            case IEnumerable items and not string:
+                foreach (var item in items)
+                    Walk(item, onToken, onNode);
+                break;
         }
     }
 
