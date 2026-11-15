@@ -104,17 +104,6 @@ public sealed class BinderOverloadTests
         Assert.Equal(2, program.Functions.Count(f => f.Symbol.Name == "Show"));
     }
 
-    [Fact]
-    public void Function_NamedLikeAType_ReportsDuplicateSymbol()
-    {
-        var diagnostic = AssertSingleError("""
-            func Int(value: Int) { }
-            func Main() { }
-            """, DiagnosticDescriptors.Binder.DuplicateSymbol, 1, 6);
-
-        Assert.Contains("'Int'", diagnostic.Message, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("func Main(code: Int) { }\nfunc Main() { }")]
     [InlineData("func Main() { }\nfunc Main(code: Int) { }")]

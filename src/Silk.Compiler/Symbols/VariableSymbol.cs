@@ -8,7 +8,7 @@ internal sealed class VariableSymbol(
     TypeSymbol type,
     bool isMutable = false,
     bool hasInitializer = true,
-    bool isLoopVariable = false) : Symbol
+    bool isLoopVariable = false) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
