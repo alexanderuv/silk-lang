@@ -21,11 +21,15 @@ internal sealed partial class Binder
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = [];
-    private readonly Dictionary<FunctionSymbol, FunctionDeclaration> _functionDeclarations = new();
+    // The bodies bound to infer return types, kept for pass 2.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
-    private readonly HashSet<FunctionSymbol> _functionsBeingBound = [];
-    // The functions among those whose parameter defaults are being bound, so a cycle
-    // through one of them is blamed on its defaults rather than its body.
+    // The functions whose return types are being inferred, innermost last: when one is
+    // needed again, it and those after it form a cycle.
+    private readonly List<FunctionSymbol> _returnTypesBeingInferred = [];
+    // The functions found in a cycle of return-type inference, each reported once.
+    private readonly HashSet<FunctionSymbol> _functionsInCycles = [];
+    // The functions whose parameter defaults are being bound, so a cycle through one of
+    // them is blamed on its defaults rather than its body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
     /// <summary>
@@ -41,17 +45,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a compilation unit to produce a bound program.
     /// </summary>
-    public BoundProgram Bind(SyntaxNode compilationUnit)
+    public BoundProgram Bind(CompilationUnit unit)
     {
-        if (compilationUnit is not CompilationUnit unit)
-        {
-            return new BoundProgram(
-                functions: [],
-                mainFunction: null,
-                diagnostics: _diagnostics,
-                globalScope: _globalScope);
-        }
-
         // Pass 1: Collect function declarations
         foreach (var declaration in unit.Declarations)
         {
@@ -66,7 +61,7 @@ internal sealed partial class Binder
         }
 
         // Pass 2: Bind function bodies, in declaration order. A body may already have
-        // been bound on demand to infer its return type for an earlier caller.
+        // been bound to infer its return type for an earlier caller.
         List<BoundFunction> boundFunctions = [];
         BoundFunction? mainFunction = null;
 
@@ -89,7 +84,7 @@ internal sealed partial class Binder
         }
         else
         {
-            CheckEntryPoint(mainFunction.Symbol, _functionDeclarations[mainFunction.Symbol]);
+            CheckEntryPoint(mainFunction.Symbol);
         }
 
         return new BoundProgram(
@@ -107,7 +102,7 @@ internal sealed partial class Binder
         // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
         // without an annotation return Unit (rule 3.11).
         var functionSymbol = declaration is { ReturnType: null, Body: ExpressionFunctionBody }
-            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration)
+            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, ReportReturnTypeCycle)
             : new FunctionSymbol(
                 name: name,
                 parameters: parameters,
@@ -119,7 +114,6 @@ internal sealed partial class Binder
             return;
 
         _declaredFunctions.Add(functionSymbol);
-        _functionDeclarations[functionSymbol] = declaration;
     }
 
     private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters)
@@ -189,8 +183,9 @@ internal sealed partial class Binder
     /// Validates the entry point: no parameters, and a <c>Unit</c> or <c>Int</c>
     /// return type (an <c>Int</c> becomes the process exit code).
     /// </summary>
-    private void CheckEntryPoint(FunctionSymbol main, FunctionDeclaration declaration)
+    private void CheckEntryPoint(FunctionSymbol main)
     {
+        var declaration = DeclarationOf(main);
         if (declaration.Parameters.Count > 0)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MainHasParameters, declaration.Parameters[0].Span);
 
@@ -202,28 +197,73 @@ internal sealed partial class Binder
         }
     }
 
+    private static FunctionDeclaration DeclarationOf(FunctionSymbol symbol)
+        => symbol.Declaration ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
+
     /// <summary>
     /// Returns the bound body of <paramref name="symbol"/>, binding it first if needed.
     /// </summary>
     private BoundFunction GetOrBindFunction(FunctionSymbol symbol)
     {
-        if (!_boundFunctions.TryGetValue(symbol, out var boundFunction))
-        {
-            boundFunction = BindFunctionBody(symbol, _functionDeclarations[symbol]);
-            _boundFunctions[symbol] = boundFunction;
-        }
+        if (!symbol.IsReturnTypeInferred)
+            return BindFunction(symbol, out _);
 
-        return boundFunction;
+        // Inferring the return type, if no caller has yet, binds the body.
+        _ = symbol.ReturnType;
+        return _boundFunctions[symbol];
     }
 
-    private BoundFunction BindFunctionBody(FunctionSymbol symbol, FunctionDeclaration declaration)
+    /// <summary>
+    /// Infers the return type of <paramref name="symbol"/>, an expression-bodied function
+    /// without an annotation, by binding it. The symbol calls this on the first read of
+    /// its return type, which may come from inside another body being bound.
+    /// </summary>
+    private TypeSymbol InferReturnType(FunctionSymbol symbol)
     {
-        // A body can be bound on demand from inside another body (to infer a return
-        // type), so it starts from a context of its own, not the caller's.
-        _functionsBeingBound.Add(symbol);
+        _returnTypesBeingInferred.Add(symbol);
+        _boundFunctions[symbol] = BindFunction(symbol, out var bodyType);
+        _returnTypesBeingInferred.RemoveAt(_returnTypesBeingInferred.Count - 1);
+
+        return _functionsInCycles.Contains(symbol) ? TypeSymbol.Error : bodyType ?? TypeSymbol.Error;
+    }
+
+    /// <summary>
+    /// Reports that the return type of <paramref name="symbol"/> was read while being
+    /// inferred. It and every function whose inference started inside its own form the
+    /// cycle, and each is reported once, at its name, for the part of it being bound (its
+    /// defaults or its body), so the function a cycle is entered through does not matter.
+    /// </summary>
+    private void ReportReturnTypeCycle(FunctionSymbol symbol)
+    {
+        List<FunctionSymbol> newlyFound = [];
+        foreach (var function in _returnTypesBeingInferred[_returnTypesBeingInferred.IndexOf(symbol)..])
+        {
+            if (_functionsInCycles.Add(function))
+                newlyFound.Add(function);
+        }
+
+        newlyFound.Sort(static (first, second) => DeclarationOf(first).Span.Start.CompareTo(DeclarationOf(second).Span.Start));
+        foreach (var function in newlyFound)
+        {
+            var descriptor = _defaultsBeingBound.Contains(function)
+                ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
+                : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
+            _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span, function.Name);
+        }
+    }
+
+    /// <summary>
+    /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body,
+    /// <paramref name="bodyType"/> is the type of its expression before any conversion to
+    /// a declared return type; otherwise it is <see langword="null"/>.
+    /// </summary>
+    private BoundFunction BindFunction(FunctionSymbol symbol, out TypeSymbol? bodyType)
+    {
+        // A body can be bound from inside another body (to infer a return type), so it
+        // starts from a context of its own, not the caller's.
+        var declaration = DeclarationOf(symbol);
         var defaults = BindDefaultValues(symbol, declaration);
-        var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, DeclareParameters(symbol)));
-        _functionsBeingBound.Remove(symbol);
+        var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults,
             [.. defaults.Select(static value => value?.ConstantValue)]);
@@ -268,17 +308,18 @@ internal sealed partial class Binder
         return defaults;
     }
 
-    private BoundBlockStatement BindFunctionBodyStatements(FunctionDeclaration declaration, BindingContext context)
+    private BoundBlockStatement BindFunctionBodyStatements(FunctionDeclaration declaration, BindingContext context, out TypeSymbol? bodyType)
     {
         var symbol = context.Function;
         BoundBlockStatement body;
+        bodyType = null;
         if (declaration.Body is ExpressionFunctionBody exprBody)
         {
             var expression = BindExpression(exprBody.Expression, context);
+            bodyType = expression.Type;
 
-            if (symbol.IsReturnTypeInferred)
-                symbol.SetInferredReturnType(expression.Type);
-            else
+            // An inferred return type is the body's own type, so there is nothing to convert to.
+            if (!symbol.IsReturnTypeInferred)
                 expression = BindConversion(expression, symbol.ReturnType);
 
             // `func F() = expr` is `func F() { return expr }`, or `{ expr }` when the
@@ -805,22 +846,9 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (function.IsReturnTypeInferred && !_boundFunctions.ContainsKey(function))
-        {
-            // The caller needs the callee's inferred return type now. A function whose
-            // body is still being bound depends on itself and cannot be inferred.
-            if (_functionsBeingBound.Contains(function))
-            {
-                // What depends on the return type is the part of the callee being bound.
-                var descriptor = _defaultsBeingBound.Contains(function)
-                    ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
-                    : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
-                _diagnostics.Report(descriptor, syntax.Span, function.Name);
-                return new BoundErrorExpression(syntax);
-            }
-
-            GetOrBindFunction(function);
-        }
+        // The call's type is the callee's return type, so a callee that depends on its
+        // caller's inferred return type is a cycle even when the call fails below.
+        _ = function.ReturnType;
 
         if (MapArguments(syntax, function) is not { } mapping)
             return new BoundErrorExpression(syntax);
