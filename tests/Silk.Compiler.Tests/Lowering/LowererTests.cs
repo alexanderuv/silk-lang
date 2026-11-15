@@ -59,6 +59,21 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void Lower_KeepsTheBoundDefaultConstants()
+    {
+        var bound = AssertNoDiagnostics("""
+            func F(f: String = "" + "q", g: String = "q", h: String = "${"r"}", n: Long = 1) { }
+            func Main() { }
+            """);
+
+        var lowered = Lowerer.Lower(bound).Functions[0];
+
+        Assert.Equal("q", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[0]).Value);
+        Assert.Equal("r", Assert.IsType<BoundLiteralExpression>(lowered.Defaults[2]).Value);
+        Assert.Equal([null, "q", null, 1L], lowered.DefaultConstants);
+    }
+
+    [Fact]
     public void Lower_KeepsTheProgramsFunctionsAndMain()
     {
         var bound = AssertNoDiagnostics("""

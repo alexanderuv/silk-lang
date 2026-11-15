@@ -133,6 +133,27 @@ public sealed class StringTests
             """, expected + "\n");
     }
 
+    [Theory]
+    [InlineData("\"\" + if b { 1 } else { 2 }", "1")]
+    [InlineData("\"\" + if b { 2.5 } else { 1.0 }", "2.5")]
+    [InlineData("\"\" + if b { 'c' } else { 'd' }", "c")]
+    [InlineData("\"${if b { true } else { false }}\"", "true")]
+    [InlineData("\"${if b { \"s\" } else { \"t\" }}\"", "s")]
+    [InlineData("\"${\"$n\"}\"", "7")]
+    [InlineData("\"${\"${b}\"}\"", "true")]
+    [InlineData("\"${\"${\"${'x'}\"}\"}\"", "x")]
+    public async Task ConcatenationOfOneValue_IsItsText(string expression, string expected)
+    {
+        await AssertRunsAsync($$"""
+            func Main() {
+                let b = true
+                let n = 7
+                let t: String = {{expression}}
+                Print(t)
+            }
+            """, expected + "\n");
+    }
+
     [Fact]
     public async Task PrintTemplateAndConcatenation_AgreeOnEveryValue()
     {

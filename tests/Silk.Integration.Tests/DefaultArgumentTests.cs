@@ -178,6 +178,19 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
+    public async Task ConcatenationDefaults_AreComputedWhenOmitted()
+    {
+        await AssertRunsAsync("""
+            func F(a: Int, e: String = "" + "q", f: String = "" + "", g: String = "${""}s", h: String = "${"r"}"): String =
+                "$a<$e|$f|$g|$h>"
+
+            func Main() {
+                Print(F(1))
+            }
+            """, "1<q||s|r>\n");
+    }
+
+    [Fact]
     public async Task NamedArguments_SkipDefaultedParameters_AnywhereInTheList()
     {
         await AssertRunsAsync("""

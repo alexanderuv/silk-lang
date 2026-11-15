@@ -265,7 +265,11 @@ internal sealed class Lowerer : BoundTreeRewriter
                 };
             default:
                 for (var i = 0; i < operands.Count; i++)
-                    operands[i] = ToText(operands[i], SyntaxOf(operands[i]));
+                {
+                    if (operands[i].Type != TypeSymbol.String)
+                        operands[i] = ToText(operands[i], SyntaxOf(operands[i]));
+                }
+
                 return new BoundConcatenationExpression(syntax, operands.DrainToImmutable());
         }
     }
