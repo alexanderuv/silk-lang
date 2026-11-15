@@ -138,8 +138,8 @@ internal static class TokenSpelling
     /// <list type="bullet">
     /// <item>a token with no text, such as <c>end of file</c>;</item>
     /// <item>a string or character literal, a piece of one, or an unterminated raw
-    /// string (an invalid token that starts with <c>"</c>), whose text carries quotes
-    /// of its own and runs to the end of the line or file;</item>
+    /// string (an invalid token that starts with <c>"</c>), whose text may carry
+    /// quotes of its own, span lines, or run to the end of the line or file;</item>
     /// <item>text that does not print as written: a control, format, private-use or
     /// unassigned character, half of a surrogate pair, a space, line or paragraph
     /// separator other than an ordinary space, or a leading combining mark, which
@@ -160,7 +160,8 @@ internal static class TokenSpelling
 
     private static bool IsPrintable(string text)
     {
-        if (char.GetUnicodeCategory(text[0]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
+        if (char.GetUnicodeCategory(text[0]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+                or UnicodeCategory.EnclosingMark)
             return false;
 
         foreach (var c in text)
