@@ -194,7 +194,18 @@ internal static class ProgramRunner
             Assert.NotNull(entryPoint);
 
             var run = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var thread = new Thread(() => run.SetResult(Invoke(entryPoint, culture)))
+            var thread = new Thread(() =>
+            {
+                // An exception escaping a raw thread would end the test process.
+                try
+                {
+                    run.SetResult(Invoke(entryPoint, culture));
+                }
+                catch (Exception exception)
+                {
+                    run.SetException(exception);
+                }
+            })
             {
                 IsBackground = true,
                 Name = "silk-program",
