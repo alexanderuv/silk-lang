@@ -87,7 +87,7 @@ internal sealed partial class Parser
     {
         TokenKind.Equals => !CheckSequence(TokenKind.Equals, TokenKind.Equals), // = but not == or ===
         TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent
-            => Peek(1).Kind == TokenKind.Equals, // +=, -=, *=, /=, %=
+            => CheckSequence(Current.Kind, TokenKind.Equals), // +=, -=, *=, /=, %=
         _ => false,
     };
 

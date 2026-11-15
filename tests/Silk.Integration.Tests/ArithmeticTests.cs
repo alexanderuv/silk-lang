@@ -38,6 +38,19 @@ public sealed class ArithmeticTests
     }
 
     [Fact]
+    public async Task SpacedRepeatedSigns_AreBinaryOverUnary()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let a = 5
+                let b = 3
+                Print(a - -b)
+                Print(a + +b)
+            }
+            """, "8\n8\n");
+    }
+
+    [Fact]
     public async Task IntOverflow_WrapsAround()
     {
         await AssertRunsAsync("""

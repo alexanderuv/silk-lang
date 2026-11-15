@@ -71,11 +71,15 @@ internal sealed partial class Parser
     private bool IsAttachedToPrevious() =>
         _position > 0 && _tokens[_position - 1].Span.End == Current.Span.Start;
 
+    /// <summary>
+    /// True if the tokens from the current one spell <paramref name="kinds"/> and are
+    /// written against each other, so they form one multi-token operator.
+    /// </summary>
     private bool CheckSequence(params ReadOnlySpan<TokenKind> kinds)
     {
         for (var i = 0; i < kinds.Length; i++)
         {
-            if (Peek(i).Kind != kinds[i])
+            if (Peek(i).Kind != kinds[i] || (i > 0 && !Peek(i - 1).IsJoinedTo(Peek(i))))
                 return false;
         }
         return true;
