@@ -80,6 +80,8 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1002", "Unexpected token 'GreaterThan'", "> 2", 3)]
     [InlineData("let f = { x - > x }", "SILK1002", "Unexpected token 'GreaterThan'", "> x", 2)]
     [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected CloseParen, got Minus", "- > Int", 7)]
+    [InlineData("x = = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
+    [InlineData("let a = x = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "= = y", 2)]
     [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]
     [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 3)]
     [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 3)]
