@@ -272,6 +272,7 @@ internal sealed partial class Parser
         while (!IsAtEnd && !IsAtAwaitedCloser())
         {
             var start = _position;
+            var found = DescribeCurrent();
             var accessorMods = ParseModifiers();
             if (Check(TokenKind.GetKeyword) && getter is null)
             {
@@ -295,7 +296,7 @@ internal sealed partial class Parser
             }
             else
             {
-                skipped = SkipToDeclaration(RecoveryConstruct.Delimited, start, accessorMods, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+                skipped = SkipToDeclaration(RecoveryConstruct.Delimited, start, accessorMods, DiagnosticDescriptors.Parser.UnexpectedToken, found);
                 break;
             }
         }

@@ -198,7 +198,7 @@ public sealed class ParserTernaryTests
 
         Assert.IsType<ErrorExpression>(ternary.WhenTrue);
         Assert.Equal("b", Name(ternary.WhenFalse));
-        Assert.Equal("SILK1017", Assert.Single(parser.Diagnostics).Descriptor.Id);
+        Assert.Equal("SILK1018", Assert.Single(parser.Diagnostics).Descriptor.Id);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class ParserTernaryTests
         Assert.Contains(nodes, node => node is TernaryExpression);
         Assert.DoesNotContain(nodes, node => node is IndexExpression { IsSafeNavigation: true });
         var diagnostic = parser.Diagnostics.First();
-        Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
+        Assert.Equal("Expected expression, got '['", diagnostic.Message);
         Assert.Equal(new TextSpan(3, 0), diagnostic.Span);
     }
 
@@ -480,10 +480,10 @@ public sealed class ParserTernaryTests
     // A missing ':' is reported where it was expected.
     [InlineData("func F(c: Bool) = c ? 1", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
     [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
-    // A missing branch is reported right after the token it should follow.
-    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 21, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
+    // A missing branch is a missing expression, reported right after the token it should follow.
+    [InlineData("func F(c: Bool) = c ? : 2", "SILK1018", "Expected expression, got ':'", 21, 0)]
+    [InlineData("func F(c: Bool) = c ? 1 :", "SILK1018", "Expected expression, got end of file", 25, 0)]
+    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1018", "Expected expression, got ')'", 25, 0)]
     public void Error_ReportsWordingAndSpan(string source, string expectedId, string expectedMessage, int start, int length)
     {
         var (_, diagnostics) = ParseUnit(source);

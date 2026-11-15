@@ -66,7 +66,7 @@ internal sealed partial class Parser
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
                 separators.Add(Advance());
-            else if (!IsAtStartOfLine() && CanStartWhenEntry())
+            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
         return (entries.ToImmutable(), separators.ToImmutable());
@@ -369,8 +369,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.CloseBrace))
         {
             var closeBrace = Advance();
-            return new LambdaExpression(openBrace, [], [], null,
-                new Block(openBrace, [], [], closeBrace), closeBrace);
+            return new LambdaExpression([], [], null, new Block(openBrace, [], [], closeBrace));
         }
 
         // Check for lambda with arrow
@@ -381,7 +380,7 @@ internal sealed partial class Parser
 
         // Otherwise it's a lambda with implicit 'it' parameter (no explicit parameters)
         var blockBody = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, [], [], null, blockBody, blockBody.CloseBrace);
+        return new LambdaExpression([], [], null, blockBody);
     }
 
     /// <summary>
@@ -430,7 +429,7 @@ internal sealed partial class Parser
         arrowToken = ExpectArrow();
 
         var body = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, parameters.ToImmutable(), commas.ToImmutable(), arrowToken, body, body.CloseBrace);
+        return new LambdaExpression(parameters.ToImmutable(), commas.ToImmutable(), arrowToken, body);
     }
 
     private LambdaParameter ParseLambdaParameter()

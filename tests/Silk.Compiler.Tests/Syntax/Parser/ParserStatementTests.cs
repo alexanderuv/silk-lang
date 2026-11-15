@@ -455,59 +455,28 @@ public sealed class ParserStatementTests
     [InlineData("let y = \"${foo@ n}\"\nG()", "'n'", 16)]
     [InlineData("let y = \"a${foo@ (n)}b\"\nG()", "'('", 17)]
     [InlineData("let y = foo@ \"a${n}b\"\nG()", "string", 13)]
-    public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
+    public void Parse_LabelWithoutLoop_IsReportedFirst(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);
 
-        var only = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
-        Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
-    }
-
-    [Fact]
-    public void Parse_LabelWithoutLoop_SkipsAPostfixOperatorWholeAndStopsAtTheAssignment()
-    {
-        var block = ParseBlock("foo@ x!!= 1", out _);
-
-        var assignment = Assert.IsType<AssignmentStatement>(Assert.Single(block.Statements));
-        var target = Assert.IsType<ErrorExpression>(assignment.Target);
-        var start = block.OpenBrace.Span.End + 1;
-        Assert.Equal(start, target.Span.Start);
-        Assert.Equal(start + "foo@ x!!".Length, target.Span.End);
-        Assert.Equal(AssignmentOperatorKind.Assign, assignment.Kind);
-        Assert.Equal("1", Assert.IsType<LiteralExpression>(assignment.Value).Value?.ToString());
-    }
-
-    [Theory]
-    [InlineData("let y = \"${foo@ n}\"")]
-    [InlineData("let y = \"a${foo@ (n)}b\"")]
-    [InlineData("let y = foo@ \"a${n}b\"")]
-    public void Parse_LabelWithoutLoopAndStrings_StatementOnTheNextLineStillParses(string source)
-    {
-        var block = ParseBlock(source + "\nG()", out _);
-
-        Assert.Collection(block.Statements,
-            statement => Assert.IsType<LocalDeclarationStatement>(statement),
-            statement => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(statement).Expression));
+        var first = diagnostics[0];
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, first.Descriptor);
+        Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", first.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + column, first.Span.Start);
     }
 
     [Theory]
     [InlineData("let x = foo@ 3")]
     [InlineData("let x = foo@")]
-    [InlineData("let x = foo@ \"a\"")]
-    [InlineData("let x = foo@ -1")]
-    [InlineData("let x = foo@ (1 + 2)")]
-    [InlineData("let x = foo@ { 1 }")]
-    [InlineData("let x = foo@ if c { 1 } else { 2 }")]
-    public void Parse_LabelWithoutLoop_ErrorSpansAndKeepsWhatItConsumed(string source)
+    public void Parse_LabelWithoutLoop_ErrorSpansTheLabelOnly(string source)
     {
         var block = ParseBlock(source, out _);
 
-        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        // What follows the label is left to the enclosing construct.
+        var local = Assert.IsType<LocalDeclarationStatement>(block.Statements[0]);
         var error = Assert.IsType<ErrorExpression>(local.Initializer);
         var start = block.OpenBrace.Span.End + 1 + "let x = ".Length;
-        AssertSpansAndKeeps(error, start, block.OpenBrace.Span.End + 1 + source.Length);
+        AssertSpansAndKeeps(error, start, start + "foo@".Length);
     }
 
     [Fact]

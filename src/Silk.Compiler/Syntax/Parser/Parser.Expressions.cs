@@ -96,7 +96,7 @@ internal sealed partial class Parser
         // Loops are statements, so a loop or a label here is an error (see
         // ParseLoopInExpressionPosition).
         if (IsLoopKeyword(kind) || IsAtLabel())
-            return ParseLoopInExpressionPosition(ctx);
+            return ParseLoopInExpressionPosition();
 
         // A token added here must also be added to CanStartExpression.
         return kind switch
@@ -202,7 +202,7 @@ internal sealed partial class Parser
                 case TokenKind.InterpolationStart:
                     // Complex ${expression} interpolation
                     var interpStart = Advance();
-                    var expr = ParseDelimitedExpression(interpStart, () => ParseExpressionCore((int)Precedence.None, ExpressionContext.Default), RecoveryConstruct.Interpolation);
+                    var expr = ParseDelimitedExpression(interpStart, () => ParseExpressionCore((int)Precedence.None, ExpressionContext.Default));
                     var interpEnd = ExpectClosing(interpStart, TokenKind.InterpolationEnd, "the interpolated expression");
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
@@ -235,27 +235,11 @@ internal sealed partial class Parser
     private TernaryExpression ParseTernaryExpression(Expression condition, InfixOperator op, in ExpressionContext ctx)
     {
         var questionToken = Advance(); // ?
-        var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
-
-        // A missing ':' is followed by the second branch only on its line; on the next line
-        // an expression starts a new statement, and the second branch is missing too.
+        var whenTrue = ParseExpressionCore((int)Precedence.None, ctx);
         var colon = ExpectAfter(TokenKind.Colon, "the first branch of a ternary");
-        var whenFalse = colon.IsMissing && IsAtStartOfLine()
-            ? MissingTernaryBranch(colon)
-            : ParseTernaryBranch(colon, op.RightOperandPrecedence, ctx);
+        var whenFalse = ParseExpressionCore(op.RightOperandPrecedence, ctx);
         return new TernaryExpression(condition, questionToken, whenTrue, colon, whenFalse);
     }
-
-    private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx) =>
-        CanStartExpression(Current.Kind) ? ParseExpressionCore(minPrecedence, ctx) : MissingTernaryBranch(after);
-
-    /// <summary>
-    /// Builds the zero-width error expression for a ternary branch missing after
-    /// <paramref name="after"/>, leaving the current token in place: it may be the ':' that
-    /// follows a missing first branch.
-    /// </summary>
-    private ErrorExpression MissingTernaryBranch(Token after) =>
-        MissingExpression(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
     /// <summary>
     /// Whether a token can begin an expression: a prefix operator or any token
@@ -279,13 +263,10 @@ internal sealed partial class Parser
     /// Parses a loop, labeled or not, or a label, where an expression is expected.
     /// Loops are statements, so a loop is reported once, at its keyword, and parsed
     /// whole to recover. A label with no loop after it is reported at the token that
-    /// follows it, and what stands where the loop belongs is skipped up to the recovery set
-    /// of <see cref="RecoveryConstruct.LoopLabel"/>, or of
-    /// <see cref="RecoveryConstruct.LoopLabelInCondition"/> in a condition. The tokens are not
-    /// parsed, so a fragment such as a bare <c>if</c> adds no errors. The error spans and keeps
+    /// follows it, which is left to the enclosing construct. The error spans and keeps
     /// every token it consumed.
     /// </summary>
-    private ErrorExpression ParseLoopInExpressionPosition(in ExpressionContext ctx)
+    private ErrorExpression ParseLoopInExpressionPosition()
     {
         var start = _position;
         Token? label = null, atToken = null;
@@ -296,10 +277,8 @@ internal sealed partial class Parser
             if (!IsLoopKeyword(Current.Kind))
             {
                 var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
-                if (CanStartExpression(Current.Kind))
-                    SkipToRecoverySet(ctx.IsTrailingLambdaSuppressed ? RecoveryConstruct.LoopLabelInCondition : RecoveryConstruct.LoopLabel);
-                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
-                    labelMessage, [.. _tokens.GetRange(start, _position - start)]);
+                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, atToken.Value.Span.End),
+                    labelMessage, [label.Value, atToken.Value]);
             }
         }
 

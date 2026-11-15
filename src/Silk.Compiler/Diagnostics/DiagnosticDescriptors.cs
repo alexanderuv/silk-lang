@@ -188,13 +188,6 @@ internal static class DiagnosticDescriptors
 
         // SILK1016 is retired and must not be reused.
 
-        /// <summary>A branch of a ternary is missing. Argument: spelling of the token the branch follows.</summary>
-        public static readonly DiagnosticDescriptor ExpectedTernaryBranch = new(
-            id: "SILK1017",
-            title: "Expected ternary branch",
-            messageFormat: "Expected an expression after {0} in a ternary",
-            severity: DiagnosticSeverity.Error);
-
         /// <summary>
         /// An expression is missing before a closer an open delimiter awaits or before the end of
         /// the file, which recovery leaves in place. Argument: description of the token found.

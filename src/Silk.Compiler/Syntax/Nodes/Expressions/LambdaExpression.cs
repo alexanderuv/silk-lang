@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
@@ -9,21 +10,28 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// Represents a lambda expression.
 /// </summary>
 internal sealed class LambdaExpression(
-    Token openBrace,
     ImmutableArray<LambdaParameter> parameters,
     ImmutableArray<Token> commas,
     Token? arrowToken,
-    SyntaxNode body,
-    Token closeBrace) : Expression
+    Block body) : Expression
 {
-    public Token OpenBrace { get; } = openBrace;
+    /// <summary>Gets the lambda's <c>{</c>, which its <see cref="Body"/> holds.</summary>
+    public Token OpenBrace => Body.OpenBrace;
+
     public ImmutableArray<LambdaParameter> Parameters { get; } = parameters;
 
     /// <summary>Gets the <c>,</c> tokens between the parameters.</summary>
     public ImmutableArray<Token> Commas { get; } = commas;
     public Token? ArrowToken { get; } = arrowToken;
-    public SyntaxNode Body { get; } = body;
-    public Token CloseBrace { get; } = closeBrace;
+
+    /// <summary>
+    /// Gets the lambda's body: the block from its <c>{</c> to its <c>}</c>, whose statements
+    /// follow the parameters and arrow, if any.
+    /// </summary>
+    public Block Body { get; } = body;
+
+    /// <summary>Gets the lambda's <c>}</c>, which its <see cref="Body"/> holds.</summary>
+    public Token CloseBrace => Body.CloseBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
 

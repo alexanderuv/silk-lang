@@ -99,18 +99,6 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     }
 
     /// <summary>
-    /// Consumes a token that recovery skips. A skipped opener awaits nothing, since no
-    /// construct will take its closer, so it leaves no delimiter open.
-    /// </summary>
-    private Token SkipToken()
-    {
-        var openDelimiters = _awaitedClosers.Count;
-        var token = Advance();
-        CloseDelimitersAbove(openDelimiters);
-        return token;
-    }
-
-    /// <summary>
     /// Ends the delimiters opened since <paramref name="openDelimiters"/> were open, after
     /// recovery skips a run of tokens that may hold unclosed openers.
     /// </summary>
@@ -121,20 +109,10 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     }
 
     /// <summary>
-    /// Builds the error expression for a token that cannot start an expression. A closer an
-    /// open delimiter awaits, or the end of the file, is left to the construct that awaits it,
-    /// and the expression is missing before it. Any other token, a stray closer included, is
-    /// reported as unexpected and consumed.
+    /// Builds the error expression for a token that cannot start an expression: the expression
+    /// is missing before it, and the token is left to the recovery set of the enclosing construct.
     /// </summary>
-    private ErrorExpression CreateErrorExpression()
-    {
-        if (IsAtEnd || IsAtAwaitedCloser())
-            return MissingExpression();
-
-        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-        var token = SkipToken();
-        return new ErrorExpression(token.Span, message, [token]);
-    }
+    private ErrorExpression CreateErrorExpression() => MissingExpression();
 
     /// <summary>
     /// Builds a zero-width error expression at the end of the previous token for an expression

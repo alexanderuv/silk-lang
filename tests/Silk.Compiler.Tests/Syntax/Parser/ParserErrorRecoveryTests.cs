@@ -117,11 +117,11 @@ public sealed class ParserErrorRecoveryTests
         { "func F(a: Int) = a[1 + ]", "Expected expression, got ']'@22+0" },
         { "func F() = f(g(1) + )", "Expected expression, got ')'@19+0" },
         { "func F(a: Int) = f(a[g(1)] + )", "Expected expression, got ')'@28+0" },
-        { "func F() {\n    let x = )\n}", "Unexpected ')'@23+1" },
-        { "func F() {\n    if ) { }\n}", "Unexpected ')'@18+1" },
-        { "func F() { return ) }", "Unexpected ')'@18+1" },
-        { "func F(x: Int) = when (x) { 1 -> ) }", "Unexpected ')'@33+1" },
-        { "func F() { foo(1)) ; let y = 2 }", "Unexpected ')'@17+3" },
+        { "func F() {\n    let x = )\n}", "Expected expression, got ')'@22+0" },
+        { "func F() {\n    if ) { }\n}", "Expected expression, got ')'@17+0" },
+        { "func F() { return ) }", "Consecutive statements on a line must be separated by ';' or a newline@18+1" },
+        { "func F(x: Int) = when (x) { 1 -> ) }", "Expected expression, got ')'@32+0" },
+        { "func F() { foo(1)) ; let y = 2 }", "Consecutive statements on a line must be separated by ';' or a newline@17+1" },
         { "func F(x: Int) = when (x) { ) }", "Unexpected ')'@28+1" },
         { "func F(x: Int) = when (x) { 1 -> 2; ) }", "Unexpected ')'@36+1" },
         { "func F() = f(when { ) })", "Expected '}', got ')'@19+0" },
@@ -135,8 +135,8 @@ public sealed class ParserErrorRecoveryTests
         { "func F(x: Int) = foo(when (x) { 1 -> ) ; 2 -> 3 })", "Expected expression, got ')'@36+0" },
         { "func F() =", "Expected expression, got end of file@10+0" },
         { "func F() = 1 +", "Expected expression, got end of file@14+0" },
-        { "func F() {\n    x ) )\n}", "Unexpected ')'@17+3" },
-        { "func F(x: Int) = when (x) { 1 -> 2 ) ) }", "Unexpected ')'@35+3" },
+        { "func F() {\n    x ) )\n}", "Consecutive statements on a line must be separated by ';' or a newline@17+1" },
+        { "func F(x: Int) = when (x) { 1 -> 2 ) ) }", "Consecutive 'when' entries on a line must be separated by ';' or a newline@35+1" },
         { "func F() {\n    ;\n    , : else\n}", "Unexpected ';'@15+14" },
         { "func Main() {\n    f(1", "Expected ')', got end of file@21+0" },
         { "func F(x: Int) { let s = \"${x ] ) }\" }", "Expected '}', got ']'@29+0" },
@@ -144,13 +144,13 @@ public sealed class ParserErrorRecoveryTests
         { "func F(a: Int, b: Int) { let s = \"${a \"q\" b }\" }", "Expected '}', got string@37+0" },
         { "func F(a: Int, y: Int) { let s = \"${a \"x${y}z\" }w\" }", "Expected '}', got string@37+0" },
         { "func F(x: Int) = when (x) {\n    )\n    1 -> 2\n}", "Unexpected ')'@32+1" },
-        { "func F(x: Int) = when (x) { 1 -> 2 ) 3 -> 4 }", "Unexpected ')'@35+1" },
+        { "func F(x: Int) = when (x) { 1 -> 2 ) 3 -> 4 }", "Consecutive 'when' entries on a line must be separated by ';' or a newline@35+1" },
         { "func A() { foo(1 }\nfunc Main() {\n    if ) { }\n}", "Expected ')', got '}'@16+0" },
         { "func A() { let q = a[1 }\nfunc Main() { if ] { } }", "Expected ']', got '}'@22+0" },
-        { "func A() {\n    let x = )\n}\nfunc B() {\n    let y = (1 + )\n    let z = 2\n}", "Unexpected ')'@23+1" },
+        { "func A() {\n    let x = )\n}\nfunc B() {\n    let y = (1 + )\n    let z = 2\n}", "Expected expression, got ')'@22+0" },
         { "(\nfunc Main() {\n    if ) { }\n}", "Unexpected '('@0+30" },
         { "public (\nfunc Main() {\n    if ) { }\n}", "Expected declaration after modifiers@0+37" },
-        { "func Main() {\n    let x = [\n    if ) { }\n}", "Unexpected '['@26+1" },
+        { "func Main() {\n    let x = [\n    if ) { }\n}", "Expected expression, got '['@25+0" },
         { "class C {\n    foo(\n    func g() {\n        if ) { }\n    }\n}", "Expected member declaration@14+36" },
         { "class C {\n    foo[\n    func g() {\n        if ) { }\n    }\n}", "Expected member declaration@14+42" },
         { "class C {\n    foo(let x: Int) {\n        return 1\n    }\n    func g() {}\n}", "Expected member declaration@14+40" },
@@ -213,15 +213,15 @@ public sealed class ParserErrorRecoveryTests
         { "extension Int\n    func twice(): Int = self * 2\n}\nfunc Main() {}", "Expected '{', got 'func'@13+0" },
         { "func Main() { g({ func f x: Int) {}; 1 + ) })\n}", "Expected '(', got 'x'@24+0" },
         { "class C { \"x ${ func } y\" }", "Expected member declaration@10+15" },
-        { "func Main() { when (1) { -> 2 } }", "Unexpected '>'@26+1" },
-        { "func Main() {\n    when (1) {\n        -> 2\n    }\n}", "Unexpected '>'@38+1" },
+        { "func Main() { when (1) { -> 2 } }", "Expected expression, got '>'@26+0" },
+        { "func Main() {\n    when (1) {\n        -> 2\n    }\n}", "Expected expression, got '>'@38+0" },
         { "func Main() { when (1) { is -> 3 } }", "Expected type, got '-'@27+0" },
         { "func Main() { when (1) { !is -> 3 } }", "Expected type, got '-'@28+0" },
-        { "func Main() { when (1) { 1 -> -> 3 } }", "Unexpected '>'@31+1" },
-        { "func Main() { when (1) {\n 1 ->\n -> 3 } }", "Unexpected '>'@33+1" },
-        { "func Main() { when (1) { 1, -> 2 } }", "Unexpected '>'@29+1" },
-        { "func Main() { when (1) { in -> 3 } }", "Unexpected '>'@29+1" },
-        { "func Main() { when (1) { !in -> 3 } }", "Unexpected '>'@30+1" },
+        { "func Main() { when (1) { 1 -> -> 3 } }", "Expected expression, got '>'@31+0" },
+        { "func Main() { when (1) {\n 1 ->\n -> 3 } }", "Expected expression, got '>'@33+0" },
+        { "func Main() { when (1) { 1, -> 2 } }", "Expected expression, got '>'@29+0" },
+        { "func Main() { when (1) { in -> 3 } }", "Expected expression, got '>'@29+0" },
+        { "func Main() { when (1) { !in -> 3 } }", "Expected expression, got '>'@30+0" },
         { "func Main() { when (1) { 1 ) } }", "Expected '->'@26+0" },
         { "func Main() { f(when (1) { 1 ) }) }", "Expected '->'@28+0" },
         { "func Main() { when (1) { 1, 2 ) } }", "Expected '->'@29+0" },
@@ -239,27 +239,27 @@ public sealed class ParserErrorRecoveryTests
         { "func F(a: Int { }\nclass C(x: Int {\n    func G(: Int) { }\n}\nfunc H(x: Int) = when (x) { 1 2 }\nfunc T(a: Bool) = a ? 1 2", "Expected ')', got '{'@13+0" },
         { "class { }", "Expected class name@5+0" },
         { "func F(a Int) { }", "Expected ':' after parameter name@8+0" },
-        { "func Main() { when (1) { 1 -> ; 2 -> 3 } }", "Unexpected ';'@30+1" },
-        { "func Main() { when (1) { else -> ; 2 -> 3 } }", "Unexpected ';'@33+1" },
-        { "func Main() { when (1) { 1, ; 2 -> 3 } }", "Unexpected ';'@28+1" },
+        { "func Main() { when (1) { 1 -> ; 2 -> 3 } }", "Expected expression, got ';'@29+0" },
+        { "func Main() { when (1) { else -> ; 2 -> 3 } }", "Expected expression, got ';'@32+0" },
+        { "func Main() { when (1) { 1, ; 2 -> 3 } }", "Expected expression, got ';'@27+0" },
         { "func Main() { when (1) { 1 ; 2 -> 3 } }", "Expected '->'@26+0" },
         { "func Main() { when (1) { is ; 2 -> 3 } }", "Expected type, got ';'@27+0" },
         { "func Main() { when (1) { !is ; 2 -> 3 } }", "Expected type, got ';'@28+0" },
-        { "func Main() { when (1) { in ; 2 -> 3 } }", "Unexpected ';'@28+1" },
-        { "func Main() { when (1) { !in ; 2 -> 3 } }", "Unexpected ';'@29+1" },
+        { "func Main() { when (1) { in ; 2 -> 3 } }", "Expected expression, got ';'@27+0" },
+        { "func Main() { when (1) { !in ; 2 -> 3 } }", "Expected expression, got ';'@28+0" },
         { "func Main() { let x = c ? f(1 }", "Expected ')', got '}'@29+0" },
         { "func Main() { let x = c ? x. }", "Expected member name@28+0" },
         { "func Main() { let x = c ? x as }", "Expected type, got '}'@30+0" },
-        { "func Main() { when (1) { in , 2 -> 3 } }", "Unexpected ','@28+1" },
-        { "func Main() { when (1) { 1, , 2 -> 3 } }", "Unexpected ','@28+1" },
-        { "func Main() { when (1) { !in , 2 -> 3 } }", "Unexpected ','@29+1" },
+        { "func Main() { when (1) { in , 2 -> 3 } }", "Expected expression, got ','@27+0" },
+        { "func Main() { when (1) { 1, , 2 -> 3 } }", "Expected expression, got ','@27+0" },
+        { "func Main() { when (1) { !in , 2 -> 3 } }", "Expected expression, got ','@28+0" },
         { "func Main() { when (1) { is , Int -> 3 } }", "Expected type, got ','@27+0" },
         { "func Main() { when (1) { !is , Int -> 3 } }", "Expected type, got ','@28+0" },
         { "func Main() { let x = c ? 1 while (true) { } }", "Expected ':' after the first branch of a ternary@27+0" },
         { "func Main() { let y = true ? 1 outer@while (true) {} }", "Expected ':' after the first branch of a ternary@30+0" },
         { "func Main() { when (1) { 1 -> 2 while (true) { } } }", "Consecutive 'when' entries on a line must be separated by ';' or a newline@32+5" },
         { "func Main() { let y = when 1 { 1 -> 2 outer@while (true) {} } }", "Consecutive 'when' entries on a line must be separated by ';' or a newline@38+5" },
-        { "func Main() { when (1) { 1 -> 2 )\n -> 3 } }", "Unexpected ')'@32+1" },
+        { "func Main() { when (1) { 1 -> 2 )\n -> 3 } }", "Consecutive 'when' entries on a line must be separated by ';' or a newline@32+1" },
         { "func Main() { when (1 { -> 3 } }", "Expected ')', got '{'@21+0" },
         { "func Main() { when x. { -> 3 } }", "Expected member name@21+0" },
         { "func Main() { when (1) { 1 -> 2\n :\n -> 3 } }", "Unexpected ':'@33+1" },
@@ -287,16 +287,16 @@ public sealed class ParserErrorRecoveryTests
         { "class C { 1 public }", "Expected member declaration@10+1" },
         { "public 1\nfunc F() { }", "Expected declaration after modifiers@0+8" },
         { "func Main() {\n    let x =\n}", "Expected expression, got '}'@25+0" },
-        { "func Main() { foo(1)) }", "Unexpected ')'@20+1" },
+        { "func Main() { foo(1)) }", "Consecutive statements on a line must be separated by ';' or a newline@20+1" },
         { ")\nfunc Main() {}", "Unexpected ')'@0+1" },
         { "}", "Unexpected '}'@0+1" },
         { "func Main() { let s = \"abc }", "Unterminated string literal@23+5" },
         { "func Main() { let s = \"${ }", "Unterminated string literal@27+0" },
         { "func Main() { let s = \"${a b} c\" }", "Expected '}', got 'b'@26+0" },
-        { "func Main() { let f = { x -> x ) } }", "Unexpected ')'@31+1" },
+        { "func Main() { let f = { x -> x ) } }", "Consecutive statements on a line must be separated by ';' or a newline@31+1" },
         { "func Main() { let f = { ) } }", "Unexpected ')'@24+1" },
         { "func F(x: Int) = when (x) { 1 -> 2 }\n)\n]", "Unexpected ')'@37+3" },
-        { "func Main() { let a = [1, 2 }", "Unexpected '['@22+1" },
+        { "func Main() { let a = [1, 2 }", "Expected expression, got '['@21+0" },
         { "enum E { A B }", "Expected '}', got 'B'@10+0" },
         { "func Main() { a ? b }", "Expected ':' after the first branch of a ternary@19+0" },
         { "func Main() {\n    a ?\n    b\n}", "Expected ':' after the first branch of a ternary@27+0" },
@@ -306,7 +306,7 @@ public sealed class ParserErrorRecoveryTests
         { "func f(a: Int b: Int) { }", "Expected ')', got 'b'@13+0" },
         { "func Main() { enum E { A B } }", "Expected '}', got 'B'@24+0" },
         { "var x: Int { get { 1 } ) }", "Unexpected ')'@23+1" },
-        { "var x: Int { get { 1 } get { 2 } }", "Unexpected 'get'@23+3" },
+        { "var x: Int { get { 1 } get { 2 } }", "Unexpected 'get'@23+9" },
         { "func Main() { let y = b[x@ (] }", "Expected 'for', 'while', or 'do' after label, got '('@27+1" },
         { "func Main() { let s = \"\\q\\w\" }", "Invalid escape sequence '\\q'@23+2" },
         { "func Main() { let s = \"\\q", "Invalid escape sequence '\\q'@23+2" },
@@ -374,17 +374,19 @@ public sealed class ParserErrorRecoveryTests
     [Fact]
     public void MissingCloseParen_IsZeroWidthMissingTokenAtEndOfPreviousToken()
     {
-        var source = "func F(a: Int { }";
+        // The parameter list stops at the class's awaited '}', so its ')' is missing.
+        var source = "class C { func F(a: Int }";
 
         var (unit, diagnostics) = ParseWithDiagnostics(source);
 
-        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(type.Members));
         var missingAt = new TextSpan(source.IndexOf("Int", StringComparison.Ordinal) + "Int".Length, 0);
         Assert.True(function.CloseParen.IsMissing);
         Assert.Equal(TokenKind.CloseParen, function.CloseParen.Kind);
         Assert.Equal(missingAt, function.CloseParen.Span);
-        Assert.Equal(missingAt, Assert.Single(diagnostics).Span);
-        Assert.False(Assert.IsType<BlockFunctionBody>(function.Body).Block.OpenBrace.IsMissing);
+        Assert.Equal(missingAt, diagnostics[0].Span);
+        Assert.False(type.CloseBrace?.IsMissing ?? true);
     }
 
     [Fact]

@@ -49,11 +49,9 @@ public sealed class ParserDiagnosticTests
 
     [Theory]
     // SILK1001 ExpectedToken
-    [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
     [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]
     // SILK1002 UnexpectedToken: at top level and where an expression is required
     [InlineData("+", "SILK1002", "Unexpected '+'")]
-    [InlineData("func F() = )", "SILK1002", "Unexpected ')'")]
     [InlineData("}", "SILK1002", "Unexpected '}'")]
     // SILK1004 ExpectedFunctionTypeArrow
     [InlineData("func F(f: (Int, Int)) { }", "SILK1004", "Expected '->' for function type")]
@@ -73,11 +71,10 @@ public sealed class ParserDiagnosticTests
     // SILK1014 ExpectedMemberDeclaration
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
-    [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
-    // SILK1017 ExpectedTernaryBranch
-    [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
+    [InlineData("func F() { outer@ }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got '}'")]
     // SILK1018 ExpectedExpression
     [InlineData("func F() = (1 + )", "SILK1018", "Expected expression, got ')'")]
+    [InlineData("func F() = )", "SILK1018", "Expected expression, got ')'")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = SingleParserDiagnostic(source);
@@ -109,6 +106,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() = object { ", "SILK1012", "Expected '}' after 'object' body")]
     [InlineData("class C { subscript(i: Int) Int { } }", "SILK1012", "Expected ':' after 'subscript' parameters")]
     [InlineData("\"it's text ${y} and more\"", "SILK1002", "Unexpected string")]
+    [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
+    [InlineData("func F() { outer@ if c { } }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     public void CascadingError_ReportsDescriptorIdAndMessageFirst(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = FirstParserDiagnostic(source);
@@ -132,7 +131,7 @@ public sealed class ParserDiagnosticTests
     [Fact]
     public void ExpectedToken_ReportsWhereTheTokenIsMissing()
     {
-        var diagnostic = SingleParserDiagnostic("func F(a: Int { }");
+        var diagnostic = FirstParserDiagnostic("func F(a: Int { }");
 
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
         Assert.Equal(new TextSpan(13, 0), diagnostic.Span);

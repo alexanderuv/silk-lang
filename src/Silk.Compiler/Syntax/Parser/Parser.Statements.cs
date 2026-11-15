@@ -43,17 +43,13 @@ internal sealed partial class Parser
 
             var positionBefore = _position;
             statements.Add(ParseStatement());
-            // A statement consumes the token that starts it; the guard keeps release builds
-            // making progress should a parser bug break that.
             Debug.Assert(_position > positionBefore, "A statement consumes the token that starts it.");
-            if (_position == positionBefore)
-                statements.Add(new ExpressionStatement(CreateErrorExpression(), null));
 
             // Statement terminator: explicit ';', a newline before the next token, or the end
             // of the block. Two statements on one line without ';' is an error.
             if (Check(TokenKind.Semicolon))
                 separators.Add(Advance());
-            else if (!IsAtStartOfLine() && CanStartStatement())
+            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
         }
 

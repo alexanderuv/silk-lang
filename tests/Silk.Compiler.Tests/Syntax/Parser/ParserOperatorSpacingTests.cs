@@ -48,7 +48,8 @@ public sealed class ParserOperatorSpacingTests
     public void SpacedEqualsAfterEquality_IsSyntaxError()
     {
         // '==' takes the detached '=' as the start of its right operand.
-        AssertSpacedOperatorError("let b = a == = 2", "SILK1002", "Unexpected '='", "= 2", diagnosticCount: 2);
+        AssertSpacedOperatorError("let b = a == = 2", "SILK1018",
+            "Expected expression, got '='", " = 2", diagnosticCount: 1);
     }
 
     [Fact]
@@ -56,7 +57,7 @@ public sealed class ParserOperatorSpacingTests
     {
         // The initializer ends at 'a': a detached '!' is no infix operator.
         AssertSpacedOperatorError("let c = a ! = 2", "SILK1006",
-            "Consecutive statements on a line must be separated by ';' or a newline", "! = 2", diagnosticCount: 3);
+            "Consecutive statements on a line must be separated by ';' or a newline", "! = 2", diagnosticCount: 2);
     }
 
     /// <summary>
@@ -64,31 +65,31 @@ public sealed class ParserOperatorSpacingTests
     /// <paramref name="at"/> is the text at which the first diagnostic starts.
     /// </summary>
     [Theory]
-    [InlineData("x + = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("let a = x - > y", "SILK1002", "Unexpected '>'", "> y", 2)]
-    [InlineData("let a = x < = y", "SILK1002", "Unexpected '='", "= y", 2)]
+    [InlineData("x + = 1", "SILK1018", "Expected expression, got '='", " = 1", 1)]
+    [InlineData("let a = x - > y", "SILK1018", "Expected expression, got '>'", " > y", 1)]
+    [InlineData("let a = x < = y", "SILK1018", "Expected expression, got '='", " = y", 1)]
     [InlineData("let a = x . . . y", "SILK1007", "Expected member name", " . . y", 2)]
     [InlineData("let a = x . . < y", "SILK1007", "Expected member name", " . < y", 2)]
     [InlineData("let a = x .. . y", "SILK1007", "Expected member name", ". . y", 2)]
     [InlineData("let a = x .. < y", "SILK1007", "Expected member name", ". < y", 2)]
-    [InlineData("let a = x & & y", "SILK1002", "Unexpected '&'", "& & y", 1)]
-    [InlineData("let a = x | | y", "SILK1002", "Unexpected '|'", "| | y", 1)]
-    [InlineData("x - = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("x * = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("x / = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("x % = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("let a = x > = y", "SILK1002", "Unexpected '='", "= y", 2)]
+    [InlineData("let a = x & & y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "& & y", 1)]
+    [InlineData("let a = x | | y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "| | y", 1)]
+    [InlineData("x - = 1", "SILK1018", "Expected expression, got '='", " = 1", 1)]
+    [InlineData("x * = 1", "SILK1018", "Expected expression, got '='", " = 1", 1)]
+    [InlineData("x / = 1", "SILK1018", "Expected expression, got '='", " = 1", 1)]
+    [InlineData("x % = 1", "SILK1018", "Expected expression, got '='", " = 1", 1)]
+    [InlineData("let a = x > = y", "SILK1018", "Expected expression, got '='", " = y", 1)]
     [InlineData("let a = x ! !", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! !", 2)]
-    [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1002", "Unexpected '>'", "> 2", 3)]
-    [InlineData("let f = { x - > x }", "SILK1002", "Unexpected '>'", "> x", 2)]
-    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected ')', got '-'", " - > Int", 1)]
-    [InlineData("x = = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("let a = x = = y", "SILK1002", "Unexpected '='", "= = y", 1)]
-    [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]
-    [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 3)]
-    [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 3)]
-    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1002", "Unexpected 'is'", "is Int", 6)]
-    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1002", "Unexpected 'in'", "in y", 6)]
+    [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1018", "Expected expression, got '>'", " > 2 else -> 3 }", 2)]
+    [InlineData("let f = { x - > x }", "SILK1018", "Expected expression, got '>'", " > x }", 1)]
+    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected ')', got '-'", " - > Int) { }", 1)]
+    [InlineData("x = = 1", "SILK1018", "Expected expression, got '='", " = 1", 1)]
+    [InlineData("let a = x = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "= = y", 1)]
+    [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 3)]
+    [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 2)]
+    [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 2)]
+    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1018", "Expected expression, got 'is'", " is Int -> 1 else -> 2 }", 2)]
+    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1018", "Expected expression, got 'in'", " in y -> 1 else -> 2 }", 2)]
     public void SpacedOperatorTokens_AreSyntaxError(string line, string id, string message, string at, int diagnosticCount)
     {
         AssertSpacedOperatorError(line, id, message, at, diagnosticCount);

@@ -78,7 +78,6 @@ internal static class RecoveryRules
     /// <summary>
     /// Collects every token held by <paramref name="node"/> and its descendants, through the
     /// nodes' stored public properties; a computed property only exposes what another holds.
-    /// A lambda's braces are those of its block body, so they are collected once, from the block.
     /// </summary>
     public static List<Token> TokensOf(SyntaxNode node)
     {
@@ -97,8 +96,6 @@ internal static class RecoveryRules
                     foreach (var property in child.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
                     {
                         if (!IsStored(property))
-                            continue;
-                        if (child is LambdaExpression { Body: Block } && property.Name is nameof(LambdaExpression.OpenBrace) or nameof(LambdaExpression.CloseBrace))
                             continue;
                         Collect(property.GetValue(child));
                     }

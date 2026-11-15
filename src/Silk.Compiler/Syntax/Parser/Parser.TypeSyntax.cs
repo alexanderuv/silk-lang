@@ -81,7 +81,7 @@ internal sealed partial class Parser
             return new ParenthesizedTypeSyntax(openParen, paramList[0], closeParen);
 
         var arrow = ExpectArrow(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
-        var returnType = arrow.IsMissing ? CreateMissingType() : ParseFullTypeSyntax();
+        var returnType = ParseFullTypeSyntax();
         return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrow, returnType);
     }
 
