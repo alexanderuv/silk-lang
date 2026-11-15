@@ -90,6 +90,123 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Binds the arguments of a call, in source order, and chooses the overload it refers
+    /// to. Without a conditional argument, each argument has one type whatever the
+    /// overload, so the arguments are bound first. A conditional argument is bound against
+    /// the type of the parameter it fills, so its branches unify to it and its literals
+    /// adapt to it. With a single candidate, that parameter is known before the arguments
+    /// are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
+    /// are discarded, a conditional argument being tested against each candidate by a
+    /// trial against its parameter's type, and then every argument is bound against the
+    /// chosen overload.
+    /// </summary>
+    private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
+        CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
+    {
+        var arguments = syntax.Arguments;
+        if (!arguments.Any(static argument => IsConditional(argument.Expression)))
+        {
+            List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
+            return (boundFirst, ResolveOverload(levels, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type)));
+        }
+
+        // A name with a single candidate refers to it whatever the arguments.
+        var resolution = levels is [[var only]]
+            ? new OverloadResolution(only, [only])
+            : ResolveOverloadByTrials(arguments, levels, context);
+
+        var uses = resolution.Function is { } function ? ArgumentUses(function, arguments) : null;
+        List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
+            BindArgument(argument.Expression, uses?[i] ?? ExpressionUse.Value, context))];
+        return (bound, resolution);
+    }
+
+    /// <summary>
+    /// Chooses among several candidates by the types of trial bindings of the arguments:
+    /// each argument's own type, and, for a conditional argument, its type when bound
+    /// against each candidate's parameter type.
+    /// </summary>
+    private OverloadResolution ResolveOverloadByTrials(
+        SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
+    {
+        List<BoundExpression> boundWithOwnTypes = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
+
+        bool ArgumentConvertsTo(int argument, TypeSymbol type)
+        {
+            var expression = arguments[argument].Expression;
+            var trial = IsConditional(expression) ? BindInTrial(expression, type, context) : boundWithOwnTypes[argument];
+            return CanConvert(trial, type);
+        }
+
+        return ResolveOverload(levels, arguments, boundWithOwnTypes, ArgumentConvertsTo);
+    }
+
+    /// <summary>
+    /// Gets how each argument is used: converted to the type of the parameter of
+    /// <paramref name="function"/> it fills, or taking its own type when it fills none, as
+    /// with the built-in <c>Print</c>, which takes a value of any type.
+    /// </summary>
+    private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
+    {
+        if (function == BuiltInFunctions.Print)
+            return [.. arguments.Select(_ => ExpressionUse.Value)];
+
+        var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
+        return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
+            ? ExpressionUse.Expecting(function.Parameters[parameterForArgument[i]].Type)
+            : ExpressionUse.Value)];
+    }
+
+    /// <summary>
+    /// Binds an argument of a call whose overload is chosen. Inside a trial, where only the
+    /// result's type matters, the argument's own trial binding is reused, so calls nested
+    /// in arguments are not bound again for every trial of the calls around them.
+    /// </summary>
+    private BoundExpression BindArgument(Expression argument, ExpressionUse use, BindingContext context)
+        => _trialDepth == 0
+            ? BindExpression(argument, context, use)
+            : BindInTrial(argument, IsConditional(argument) ? use.ExpectedType : null, context);
+
+    /// <summary>
+    /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
+    /// </summary>
+    private static bool IsConditional(Expression argument)
+        => WithoutParentheses(argument) is IfExpression or WhenExpression or TernaryExpression;
+
+    /// <summary>
+    /// Binds an argument in a trial, against <paramref name="expectedType"/>, or with its
+    /// own type when <see langword="null"/>, once per argument and type: an argument binds
+    /// the same wherever it is bound from.
+    /// </summary>
+    private BoundExpression BindInTrial(Expression argument, TypeSymbol? expectedType, BindingContext context)
+    {
+        if (_argumentTrials.TryGetValue((argument, expectedType), out var bound))
+            return bound;
+
+        // A trial's diagnostics are discarded. A function body it binds to infer a return
+        // type is bound once, so that body's diagnostics are held instead (see
+        // ReportHeldInferenceDiagnostics).
+        var diagnostics = _diagnostics;
+        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+        bound = BindExpression(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
+        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
+
+        _argumentTrials.Add((argument, expectedType), bound);
+        return bound;
+    }
+
+    /// <summary>
+    /// Reports the diagnostics held from binding the body of <paramref name="function"/>
+    /// in a trial, at the first call to it outside a trial, where they would have been
+    /// reported without trials.
+    /// </summary>
+    private void ReportHeldInferenceDiagnostics(FunctionSymbol function)
+    {
+        if (_trialDepth == 0 && _heldInferenceDiagnostics.Remove(function, out var held))
+            _diagnostics.AddRange(held);
+    }
+
+    /// <summary>
     /// Chooses the overload a call refers to. Levels are tried innermost first, and the
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
@@ -106,10 +223,15 @@ internal sealed partial class Binder
     /// argument or parameter type may cause is not broken by defaults; it fails as
     /// following from that error.
     /// </remarks>
+    /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
+    /// <param name="arguments">The call's arguments.</param>
+    /// <param name="boundArguments">The arguments bound with their own types.</param>
+    /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         SeparatedList<Argument> arguments,
-        IReadOnlyList<BoundExpression> boundArguments)
+        IReadOnlyList<BoundExpression> boundArguments,
+        Func<int, TypeSymbol, bool> argumentConvertsTo)
     {
         var names = ArgumentNames(arguments);
         List<Fit> fitting = [];
@@ -121,7 +243,7 @@ internal sealed partial class Binder
                 .ToList();
             fitting.AddRange(levelFitting);
 
-            var applicable = levelFitting.Where(fit => ArgumentTypesFit(fit, boundArguments)).ToList();
+            var applicable = levelFitting.Where(fit => ArgumentTypesFit(fit, boundArguments, argumentConvertsTo)).ToList();
             if (applicable.Count == 0)
                 continue;
 
@@ -150,7 +272,7 @@ internal sealed partial class Binder
 
         return fitting.Count == 1
             ? new(fitting[0].Function, [fitting[0].Function])
-            : new(null, [], AreValuelessArgumentsAllThatFail(fitting, boundArguments));
+            : new(null, [], AreValuelessArgumentsAllThatFail(fitting, boundArguments, argumentConvertsTo));
     }
 
     /// <summary>
@@ -158,10 +280,11 @@ internal sealed partial class Binder
     /// value: some candidate that fits by arity and names accepts every other argument.
     /// Each such argument is reported on its own.
     /// </summary>
-    private static bool AreValuelessArgumentsAllThatFail(List<Fit> fitting, IReadOnlyList<BoundExpression> arguments)
+    private static bool AreValuelessArgumentsAllThatFail(
+        List<Fit> fitting, IReadOnlyList<BoundExpression> arguments, Func<int, TypeSymbol, bool> argumentConvertsTo)
         => arguments.Any(static argument => argument.Type == TypeSymbol.Unit)
             && fitting.Any(fit => Enumerable.Range(0, arguments.Count)
-                .All(i => arguments[i].Type == TypeSymbol.Unit || Accepts(fit, i, arguments[i])));
+                .All(i => arguments[i].Type == TypeSymbol.Unit || Accepts(fit, i, arguments[i], argumentConvertsTo)));
 
     /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
@@ -204,11 +327,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether each argument converts implicitly to the type of the parameter it fills.
     /// </summary>
-    private static bool ArgumentTypesFit(Fit fit, IReadOnlyList<BoundExpression> arguments)
+    private static bool ArgumentTypesFit(Fit fit, IReadOnlyList<BoundExpression> arguments, Func<int, TypeSymbol, bool> argumentConvertsTo)
     {
         for (var i = 0; i < arguments.Count; i++)
         {
-            if (!Accepts(fit, i, arguments[i]))
+            if (!Accepts(fit, i, arguments[i], argumentConvertsTo))
                 return false;
         }
 
@@ -222,10 +345,10 @@ internal sealed partial class Binder
     /// argument fits every parameter, as it does in <see cref="CanConvert"/>, and is
     /// reported once the call is bound.
     /// </summary>
-    private static bool Accepts(Fit fit, int argument, BoundExpression expression)
+    private static bool Accepts(Fit fit, int argument, BoundExpression expression, Func<int, TypeSymbol, bool> argumentConvertsTo)
         => fit.Function == BuiltInFunctions.Print
             ? expression.Type != TypeSymbol.Unit
-            : CanConvert(expression, fit.ParameterTypeFor(argument));
+            : argumentConvertsTo(argument, fit.ParameterTypeFor(argument));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>

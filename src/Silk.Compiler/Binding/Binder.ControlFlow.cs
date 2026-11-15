@@ -25,166 +25,242 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds an <c>if</c> in statement position: <c>else</c> is optional and the
-    /// branches' values, if any, are discarded.
-    /// </summary>
-    private BoundIfExpression BindIfStatement(IfExpression syntax, BindingContext context)
-    {
-        var condition = BindCondition(syntax.Condition, context);
-        var then = BindStatementBranch(syntax.ThenBranch, context);
-        BoundExpression? @else = syntax.ElseBranch switch
-        {
-            IfExpression elseIf => BindIfStatement(elseIf, context),
-            Block block => BindStatementBranch(block, context),
-            _ => null,
-        };
-
-        return new BoundIfExpression(syntax, condition, then, @else, TypeSymbol.Unit);
-    }
-
-    /// <summary>
-    /// Binds an <c>if</c> whose value is used. Its type is the unification of its
-    /// branches (<see cref="UnifyBranches"/>). Without <c>else</c> it has no value, which
+    /// Binds an <c>if</c>. Where its value is discarded, <c>else</c> is optional and the
+    /// branches need no value. Where it is used, its type is the unification of its
+    /// branches (<see cref="UnifyBranches"/>); without <c>else</c> it has no value, which
     /// is only allowed when the then branch has none either.
     /// </summary>
-    private BoundExpression BindIfExpression(IfExpression syntax, BindingContext context)
+    private FlexibleValue BindIf(IfExpression syntax, BindingContext context, ExpressionUse use)
     {
         var condition = BindCondition(syntax.Condition, context);
-        var then = BindValueBranch(syntax.ThenBranch, context);
+        var then = BindBranch(syntax.ThenBranch, context, use);
 
-        if (syntax.ElseBranch is null)
+        // The nested if of an `else if` is the branch itself, not a block holding it.
+        FlexibleValue? @else = syntax.ElseBranch switch
         {
-            if (then.Type.HasValue)
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.IfExpressionMissingElse, syntax.IfKeyword.Span);
-                return new BoundErrorExpression(syntax);
-            }
+            null => null,
+            IfExpression elseIf => BindIf(elseIf, context, use),
+            var branch => BindBranch(branch, context, use),
+        };
 
-            return new BoundIfExpression(syntax, condition, then, null, TypeSymbol.Unit);
+        if (!use.IsValueUsed)
+            return new FlexibleIf(syntax, condition, then, @else, TypeSymbol.Unit);
+
+        if (@else is null)
+        {
+            if (!then.Type.HasValue)
+                return new FlexibleIf(syntax, condition, then, null, TypeSymbol.Unit);
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.IfExpressionMissingElse, syntax.IfKeyword.Span);
+            return new SettledValue(new BoundErrorExpression(syntax));
         }
 
-        var @else = BindValueBranch(syntax.ElseBranch, context);
-        var (type, branches) = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else]);
+        var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use.ExpectedType);
         return type == TypeSymbol.Error
-            ? new BoundErrorExpression(syntax)
-            : new BoundIfExpression(syntax, condition, branches[0], branches[1], type);
+            ? new SettledValue(new BoundErrorExpression(syntax))
+            : new FlexibleIf(syntax, condition, then, @else, type);
     }
 
     /// <summary>
     /// Binds a ternary <c>condition ? whenTrue : whenFalse</c> as a conditional with
     /// both branches. Its type is the unification of its branches, as for an
-    /// <c>if</c> expression, and only the selected branch is evaluated.
+    /// <c>if</c> expression, and only the selected branch is evaluated. A ternary always
+    /// has a value, so its branches unify even where the value is discarded.
     /// </summary>
-    private BoundExpression BindTernary(TernaryExpression syntax, BindingContext context)
+    private FlexibleValue BindTernary(TernaryExpression syntax, BindingContext context, ExpressionUse use)
     {
+        var valueUse = use with { IsValueUsed = true };
         var condition = BindCondition(syntax.Condition, context);
-        var whenTrue = BindValueBranch(syntax.WhenTrue, context);
-        var whenFalse = BindValueBranch(syntax.WhenFalse, context);
-        var (type, branches) = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse]);
+        var whenTrue = BindBranch(syntax.WhenTrue, context, valueUse);
+        var whenFalse = BindBranch(syntax.WhenFalse, context, valueUse);
+        var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use.ExpectedType);
         return type == TypeSymbol.Error
-            ? new BoundErrorExpression(syntax)
-            : new BoundIfExpression(syntax, condition, branches[0], branches[1], type);
+            ? new SettledValue(new BoundErrorExpression(syntax))
+            : new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
     }
 
     /// <summary>
-    /// Binds a branch whose value is used: a block, whose value is its trailing
-    /// expression, an expression (the nested <c>if</c> of an <c>else if</c>, or a
+    /// Binds a branch of a conditional: a block, a single expression (such as a
     /// <c>when</c> body), or a statement such as an assignment, which has no value.
+    /// A branch whose value is discarded gets a scope of its own.
     /// </summary>
-    private BoundExpression BindValueBranch(SyntaxNode syntax, BindingContext context) => syntax switch
+    private FlexibleValue BindBranch(SyntaxNode syntax, BindingContext context, ExpressionUse use) => syntax switch
     {
-        Block block => BindValueBlock(block, context.WithBlockScope()),
-        Expression expression => BindExpression(expression, context),
-        _ => BindStatementBranch(syntax, context),
+        Block block => BindBlock(block, context, use),
+        Expression expression when use.IsValueUsed => BindFlexible(expression, context, use),
+        Expression expression => new FlexibleBlock(expression,
+            [new BoundExpressionStatement(expression, BindExpression(expression, context.WithBlockScope(), ExpressionUse.Discarded))], value: null),
+        Statement statement => new FlexibleBlock(statement, [BindStatement(statement, context.WithBlockScope())], value: null),
+        _ => throw new UnreachableException($"A branch is a block, an expression or a statement, not '{syntax.GetType().Name}'."),
     };
 
     /// <summary>
-    /// Binds a block in the scope of <paramref name="context"/>. If it ends in an
-    /// expression statement that expression is the block's value; otherwise the block
-    /// has no value.
+    /// Binds a nested block (a branch or a loop body) in a new scope, so its locals are
+    /// not visible after it and may shadow outer ones (rules 6.24–6.26). Where its value
+    /// is used and it ends in an expression statement, that expression is its value;
+    /// otherwise it has none.
     /// </summary>
-    private BoundBlockExpression BindValueBlock(Block block, BindingContext context)
+    private FlexibleBlock BindBlock(Block block, BindingContext context, ExpressionUse use)
     {
+        var scope = context.WithBlockScope();
         var syntaxStatements = block.Statements;
-        var valueSyntax = syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
+        var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
-        var statements = syntaxStatements.Take(count).Select(statement => BindStatement(statement, context)).ToList();
-        var value = valueSyntax is null ? null : BindExpression(valueSyntax, context);
-        return new BoundBlockExpression(block, statements, value);
+        var statements = BindStatements(syntaxStatements.Take(count), scope);
+        var value = valueSyntax is null ? null : BindFlexible(valueSyntax, scope, use);
+        return new FlexibleBlock(block, statements, value);
     }
 
     /// <summary>
-    /// Finds the type of a conditional expression from the types of its branches and
-    /// converts each branch to it. Branches of type <c>Nothing</c> (such as a
-    /// <c>return</c>) fit any type. The type is the branch type every other value
-    /// converts to implicitly (unsuffixed literals adapt), so only the exact
-    /// widenings apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, but <c>Int</c> and
-    /// <c>String</c> are an error. Branches without a value give <c>Unit</c>, and
-    /// mixing them with values is an error.
+    /// Binds the body of a loop, whose value is discarded.
+    /// </summary>
+    private BoundBlockStatement BindLoopBody(Block body, BindingContext context)
+        => new(body, BindBlock(body, context, ExpressionUse.Discarded).Statements);
+
+    /// <summary>
+    /// Finds the type of a conditional expression from its bound branches. Branches of
+    /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. The type is the
+    /// expected type when every branch settles on it (see <see cref="CanSettle"/>), and
+    /// otherwise the branch type every other branch settles on, preferring a branch that
+    /// does not end in unsuffixed literals, so only the exact widenings apply: <c>Int</c>
+    /// and <c>Long</c> give <c>Long</c>, but <c>Int</c> and <c>String</c> are an error.
+    /// Branches without a value give <c>Unit</c>, and mixing them with values is an error.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
     /// <param name="branches">The bound branches, in order.</param>
-    private (TypeSymbol Type, IReadOnlyList<BoundExpression> Branches) UnifyBranches(
-        Text.TextSpan keywordSpan, string construct, IReadOnlyList<BoundExpression> branches)
+    /// <param name="expectedType">The type the conditional's use expects, if any.</param>
+    /// <returns>The branches' type, or the error type after reporting why they have none.</returns>
+    private TypeSymbol UnifyBranches(
+        Text.TextSpan keywordSpan, string construct, IReadOnlyList<FlexibleValue> branches, TypeSymbol? expectedType)
     {
         if (branches.Any(b => b.Type == TypeSymbol.Error))
-            return (TypeSymbol.Error, branches);
+            return TypeSymbol.Error;
 
         var values = branches.Where(b => b.Type.HasValue).ToList();
         var units = branches.Where(b => b.Type == TypeSymbol.Unit).ToList();
 
         if (values.Count == 0)
-            return (units.Count > 0 ? TypeSymbol.Unit : TypeSymbol.Nothing, branches);
+            return units.Count > 0 ? TypeSymbol.Unit : TypeSymbol.Nothing;
 
         if (units.Count > 0)
         {
             foreach (var unit in units)
             {
-                var span = unit is BoundBlockExpression { Value: { } value } ? value.Syntax!.Span : unit.Syntax!.Span;
+                var span = unit is FlexibleBlock { Value: { } value } ? value.Syntax.Span : unit.Syntax.Span;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, span, TypeSymbol.Unit.Name);
             }
 
-            return (TypeSymbol.Error, branches);
+            return TypeSymbol.Error;
         }
 
-        // Prefer the type of a branch that isn't an adaptable literal.
-        var candidates = values.OrderBy(v => IsAdaptableLiteral(v) ? 1 : 0).Select(v => v.Type).Distinct();
-        var type = candidates.FirstOrDefault(t => values.All(v => CanConvert(v, t)));
+        if (expectedType is { HasValue: true } && values.All(v => CanSettle(v, expectedType)))
+            return expectedType;
+
+        var candidates = values.OrderBy(v => EndsInLiterals(v) ? 1 : 0).Select(v => v.Type).Distinct();
+        var type = candidates.FirstOrDefault(t => values.All(v => CanSettle(v, t)));
         if (type is null)
         {
             var first = values[0].Type;
-            var other = values.First(v => !CanConvert(v, first)).Type;
+            var other = values.First(v => !CanSettle(v, first)).Type;
             _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
-            return (TypeSymbol.Error, branches);
+            return TypeSymbol.Error;
         }
 
-        return (type, branches.Select(b => BindConversion(b, type)).ToList());
+        return type;
     }
 
-    private static bool IsAdaptableLiteral(BoundExpression expression)
-        => expression is BoundLiteralExpression { AdaptsToTargetType: true }
-            || expression is BoundBlockExpression { Value: { } value } && IsAdaptableLiteral(value);
+    /// <summary>
+    /// Gets whether every value <paramref name="value"/> can produce is an unsuffixed
+    /// integer literal, whose type adapts to its context.
+    /// </summary>
+    private static bool EndsInLiterals(FlexibleValue value) => value switch
+    {
+        _ when IsAdaptableLiteral(value) => true,
+        FlexibleBlock { Value: { } blockValue } => EndsInLiterals(blockValue),
+        FlexibleIf or FlexibleWhen when value.Type.HasValue
+            => Branches(value).All(branch => !branch.Type.HasValue || EndsInLiterals(branch)),
+        _ => false,
+    };
 
     /// <summary>
-    /// Binds a branch whose value is not used, in its own scope: a block, or a
-    /// single statement or expression.
+    /// Gets whether <paramref name="value"/> is an unsuffixed integer literal, whose type
+    /// adapts to its context.
     /// </summary>
-    private BoundBlockExpression BindStatementBranch(SyntaxNode syntax, BindingContext context) => syntax switch
+    private static bool IsAdaptableLiteral(FlexibleValue value)
+        => value is SettledValue { Expression: BoundLiteralExpression { AdaptsToTargetType: true } };
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> can settle on <paramref name="type"/>: each
+    /// expression it ends in converts to <paramref name="type"/> implicitly, an unsuffixed
+    /// literal when <paramref name="type"/> can represent it.
+    /// </summary>
+    private static bool CanSettle(FlexibleValue value, TypeSymbol type) => value switch
     {
-        Block block => new(block, BindStatements(block, context.WithBlockScope()), value: null),
-        Expression expression => new(expression,
-            [new BoundExpressionStatement(expression, BindStatementExpression(expression, context.WithBlockScope()))], value: null),
-        Statement statement => new(statement, [BindStatement(statement, context.WithBlockScope())], value: null),
-        _ => throw new UnreachableException($"A branch is a block, an expression or a statement, not '{syntax.GetType().Name}'."),
+        SettledValue settled => CanConvert(settled.Expression, type),
+        _ when !value.Type.HasValue => value.Type == type || value.Type == TypeSymbol.Nothing,
+        FlexibleBlock { Value: { } blockValue } => CanSettle(blockValue, type),
+        _ => Branches(value).All(branch => CanSettle(branch, type)),
     };
+
+    /// <summary>
+    /// Gets the branches of a conditional: those of an <c>if</c> or ternary, or the
+    /// bodies of a <c>when</c>.
+    /// </summary>
+    private static IEnumerable<FlexibleValue> Branches(FlexibleValue conditional) => conditional switch
+    {
+        FlexibleIf { Else: { } @else } ifValue => [ifValue.Then, @else],
+        FlexibleWhen { Else: { } @else } whenValue => [.. whenValue.Entries.Select(entry => entry.Body), @else],
+        FlexibleWhen whenValue => whenValue.Entries.Select(entry => entry.Body),
+        _ => throw new UnreachableException($"'{conditional.GetType().Name}' is not a conditional."),
+    };
+
+    /// <summary>
+    /// Builds the bound expression of <paramref name="value"/> with its own type.
+    /// </summary>
+    private BoundExpression Settle(FlexibleValue value) => SettleOn(value, value.Type);
+
+    /// <summary>
+    /// Builds the bound expression of <paramref name="value"/> with type
+    /// <paramref name="type"/>, which it can settle on, converting each expression it
+    /// ends in to <paramref name="type"/>. Something without a value of its own, such
+    /// as a branch that returns, keeps its own type.
+    /// </summary>
+    private BoundExpression SettleOn(FlexibleValue value, TypeSymbol type)
+    {
+        if (!value.Type.HasValue)
+            type = value.Type;
+
+        return value switch
+        {
+            SettledValue settled => type.HasValue ? BindConversion(settled.Expression, type) : settled.Expression,
+            FlexibleBlock block => new BoundBlockExpression(block.Syntax, block.Statements,
+                block.Value is null ? null : SettleOn(block.Value, type)),
+            FlexibleIf ifValue => new BoundIfExpression(ifValue.Syntax, ifValue.Condition,
+                SettleOn(ifValue.Then, type), ifValue.Else is null ? null : SettleOn(ifValue.Else, type), type),
+            FlexibleWhen whenValue => new BoundWhenExpression(whenValue.Syntax, whenValue.Subject, whenValue.SubjectVariable,
+                [.. whenValue.Entries.Select(entry => new BoundWhenEntry(entry.Syntax, entry.Conditions, SettleOn(entry.Body, type)))],
+                whenValue.Else is null ? null : SettleOn(whenValue.Else, type), whenValue.IsExhaustive, type),
+            _ => throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'."),
+        };
+    }
+
+    /// <summary>
+    /// Settles <paramref name="value"/> on <paramref name="targetType"/> when it can, and
+    /// converts it to <paramref name="targetType"/> by the rules of
+    /// <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>.
+    /// </summary>
+    private BoundExpression BindConversion(FlexibleValue value, TypeSymbol targetType)
+        => BindConversion(targetType.HasValue && CanSettle(value, targetType)
+            ? SettleOn(value, targetType)
+            : Settle(value), targetType);
 
     private BoundWhileStatement BindWhileStatement(WhileStatement syntax, BindingContext context)
     {
         var target = DeclareLoop(syntax.Label, context);
         var condition = BindCondition(syntax.Condition, context);
-        var body = BindBlock(syntax.Body, context.InLoop(target));
+        var body = BindLoopBody(syntax.Body, context.InLoop(target));
         return new BoundWhileStatement(syntax, target, condition, body);
     }
 
@@ -279,7 +355,7 @@ internal sealed partial class Binder
         var variable = new VariableSymbol(name, elementType, isMutable: false, isLoopVariable: true);
         var loopContext = context.WithBlockScope().InLoop(target);
         loopContext.Scope.TryDeclareValue(variable);
-        var body = BindBlock(syntax.Body, loopContext);
+        var body = BindLoopBody(syntax.Body, loopContext);
 
         return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);
     }
@@ -287,23 +363,24 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the bounds of a range and finds its element type: the type of
     /// <paramref name="annotation"/> if given, otherwise the type of a bound the other
-    /// converts to implicitly (an unsuffixed literal adapts to the other bound). The
-    /// element type must be an integer.
+    /// settles on (an unsuffixed literal adapts to the other bound). The element type
+    /// must be an integer.
     /// </summary>
     private (BoundExpression Lower, BoundExpression Upper, TypeSymbol ElementType) BindRangeBounds(
         RangeExpression range, Syntax.Nodes.Types.TypeSyntax? annotation, BindingContext context)
     {
         // The annotation is bound before the bounds, so its diagnostics come first.
         var annotatedType = annotation is null ? null : BindType(annotation);
-        var lower = BindExpression(range.Start, context);
-        var upper = BindExpression(range.End, context);
+        var use = annotatedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(annotatedType);
+        var lower = BindFlexible(range.Start, context, use);
+        var upper = BindFlexible(range.End, context, use);
 
         if (annotation is not null && annotatedType is not null)
         {
             if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotation.Span, annotatedType.Name);
-                return (lower, upper, TypeSymbol.Error);
+                return (Settle(lower), Settle(upper), TypeSymbol.Error);
             }
 
             return (BindConversion(lower, annotatedType), BindConversion(upper, annotatedType), annotatedType);
@@ -311,25 +388,24 @@ internal sealed partial class Binder
 
         var elementType = RangeElementType(range, lower, upper);
         return elementType == TypeSymbol.Error
-            ? (lower, upper, TypeSymbol.Error)
+            ? (Settle(lower), Settle(upper), TypeSymbol.Error)
             : (BindConversion(lower, elementType), BindConversion(upper, elementType), elementType);
     }
 
     /// <summary>
     /// Finds the element type of a range from its bound bounds: the type of a bound
-    /// the other converts to implicitly, preferring a bound that is not an unsuffixed
-    /// literal. Reports non-integer and incompatible bounds, and returns the error
-    /// type for them.
+    /// the other settles on, preferring a bound that is not an unsuffixed literal.
+    /// Reports non-integer and incompatible bounds, and returns the error type for them.
     /// </summary>
-    private TypeSymbol RangeElementType(RangeExpression range, BoundExpression lower, BoundExpression upper)
+    private TypeSymbol RangeElementType(RangeExpression range, FlexibleValue lower, FlexibleValue upper)
     {
         // One bad bound is enough to report.
         if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
             return TypeSymbol.Error;
 
-        if (CanConvert(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper)))
+        if (CanSettle(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper)))
             return lower.Type;
-        if (CanConvert(lower, upper.Type))
+        if (CanSettle(lower, upper.Type))
             return upper.Type;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
@@ -339,16 +415,16 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports a range bound that is not an integer. Error-typed bounds were already reported.
     /// </summary>
-    private bool CheckRangeBound(BoundExpression bound)
+    private bool CheckRangeBound(FlexibleValue bound)
     {
         if (bound.Type == TypeSymbol.Error)
             return false;
-        if (!CheckHasValue(bound))
-            return false;
+        if (!bound.Type.HasValue)
+            return CheckHasValue(Settle(bound));
         if (bound.Type.IsInteger)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, bound.Syntax!.Span, bound.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, bound.Syntax.Span, bound.Type.Name);
         return false;
     }
 
@@ -366,7 +442,7 @@ internal sealed partial class Binder
     {
         // The body's scope closes before the condition, as for every other block.
         var target = DeclareLoop(syntax.Label, context);
-        var body = BindBlock(syntax.Body, context.InLoop(target));
+        var body = BindLoopBody(syntax.Body, context.InLoop(target));
         var condition = BindCondition(syntax.Condition, context);
         return new BoundDoWhileStatement(syntax, target, body, condition);
     }

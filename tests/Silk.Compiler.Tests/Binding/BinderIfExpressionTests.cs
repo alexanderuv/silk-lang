@@ -65,6 +65,119 @@ public sealed class BinderIfExpressionTests
             """);
     }
 
+    [Theory]
+    [InlineData("Long")]
+    [InlineData("UInt8")]
+    public void LiteralBranches_AreBoundAsTheExpectedType(string typeName)
+    {
+        var ifExpression = Assert.IsType<BoundIfExpression>(BindLastInitializer($"let c = true\nlet v: {typeName} = if c {{ 1 }} else {{ 2 }}"));
+        Assert.Equal(typeName, ifExpression.Type.Name);
+        Assert.Equal(typeName, LiteralValueOf(ifExpression.Then).Type.Name);
+        Assert.Equal(typeName, LiteralValueOf(ifExpression.Else).Type.Name);
+    }
+
+    [Fact]
+    public void IfStatement_WithMismatchedBranchTypes_IsNotAnError()
+    {
+        AssertNoDiagnostics("""
+            func Main() {
+                let c = true
+                if c { 1 } else { "one" }
+            }
+            """);
+    }
+
+    [Fact]
+    public void ElseIfOfLiterals_AdaptsToAnEarlierBranch()
+    {
+        var ifExpression = BindIf("if c { b } else if !c { 1 } else { 2 }", "let c = true\nlet b: UInt8 = 7");
+        Assert.Equal(TypeSymbol.UInt8, ifExpression.Type);
+        var elseIf = Assert.IsType<BoundIfExpression>(ifExpression.Else);
+        Assert.Equal(TypeSymbol.UInt8, elseIf.Type);
+        Assert.Equal(TypeSymbol.UInt8, LiteralValueOf(elseIf.Then).Type);
+        Assert.Equal(TypeSymbol.UInt8, LiteralValueOf(elseIf.Else).Type);
+    }
+
+    [Fact]
+    public void NestedConditionalOfLiterals_AdaptsToALaterBranch()
+    {
+        // Int16 converts to Int, but the literals settle on Int16 rather than widen b.
+        var ifExpression = BindIf("if c { if !c { 1 } else { 2 } } else { b }", "let c = true\nlet b: Int16 = 7");
+        Assert.Equal(TypeSymbol.Int16, ifExpression.Type);
+        var inner = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Then).Value);
+        Assert.Equal(TypeSymbol.Int16, LiteralValueOf(inner.Then).Type);
+    }
+
+    [Fact]
+    public void LiteralsNothingSettles_DefaultToInt()
+    {
+        var ifExpression = BindIf("if c { if !c { 1 } else { 2 } } else { 3 }");
+        Assert.Equal(TypeSymbol.Int, ifExpression.Type);
+        var inner = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Then).Value);
+        Assert.Equal(TypeSymbol.Int, LiteralValueOf(inner.Then).Type);
+    }
+
+    [Fact]
+    public void ElseIfWithALiteralTooLargeForTheEarlierBranch_IsAnError()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let c = true
+                let b: UInt8 = 7
+                let v = if c { b } else if !c { 1 } else { 300 }
+            }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 4, 13);
+        Assert.Equal("The branches of 'if' have incompatible types 'UInt8' and 'Int'", d.Message);
+    }
+
+    [Fact]
+    public void BranchesWithoutACommonType_TakeAnExpectedTypeBothConvertTo()
+    {
+        var ifExpression = Assert.IsType<BoundIfExpression>(BindLastInitializer("""
+            let c = true
+            let a: Int16 = 1
+            let b: UInt16 = 2
+            let v: Double = if c { a } else { b }
+            """));
+        Assert.Equal(TypeSymbol.Double, ifExpression.Type);
+        Assert.IsType<BoundConversionExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Then).Value);
+        Assert.IsType<BoundConversionExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Else).Value);
+    }
+
+    [Theory]
+    [InlineData("func Main() {\n    var v: Double = 0.0\n    v = if c() { a() } else { b() }\n}")]
+    [InlineData("func F(): Double {\n    return if c() { a() } else { b() }\n}\nfunc Main() { }")]
+    [InlineData("func F(): Double = if c() { a() } else { b() }\nfunc Main() { }")]
+    [InlineData("func F(v: Double = if c() { a() } else { b() }) { }\nfunc Main() { }")]
+    [InlineData("func Show(v: Double) { }\nfunc Main() {\n    Show(if c() { a() } else { b() })\n}")]
+    [InlineData("func Main() {\n    let v: Double = when { c() -> a(); else -> b() }\n}")]
+    [InlineData("func Main() {\n    let v: Double = c() ? a() : b()\n}")]
+    public void BranchesWithoutACommonType_TakeTheExpectedTypeOfEveryUse(string program)
+    {
+        // Int16 and UInt16 have no common type, but both convert to Double.
+        AssertNoDiagnostics($$"""
+            func c(): Bool = true
+            func a(): Int16 = 1
+            func b(): UInt16 = 2
+            {{program}}
+            """);
+    }
+
+    [Fact]
+    public void NestedWhenOfLiterals_AdaptsToAnEarlierBranch()
+    {
+        var ifExpression = BindIf("if c { b } else { when { c -> 1; else -> 2 } }", "let c = true\nlet b: UInt8 = 7");
+        Assert.Equal(TypeSymbol.UInt8, ifExpression.Type);
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Else).Value);
+        Assert.Equal(TypeSymbol.UInt8, Assert.IsType<BoundLiteralExpression>(when.Entries[0].Body).Type);
+    }
+
+    /// <summary>
+    /// Gets the literal a branch block ends in.
+    /// </summary>
+    private static BoundLiteralExpression LiteralValueOf(BoundExpression? branch)
+        => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundBlockExpression>(branch).Value);
+
     [Fact]
     public void NothingBranch_TakesTheOtherBranchsType()
     {
@@ -116,6 +229,16 @@ public sealed class BinderIfExpressionTests
             }
             """, DiagnosticDescriptors.Binder.IfExpressionMissingElse, 2, 13);
         Assert.Equal("'if' must have an 'else' branch when its value is used", d.Message);
+    }
+
+    [Fact]
+    public void ParenthesizedIfWithoutElse_InAStatement_IsUsedAsAValue()
+    {
+        AssertSingleError("""
+            func Main() {
+                (if true { 1 })
+            }
+            """, DiagnosticDescriptors.Binder.IfExpressionMissingElse, 2, 6);
     }
 
     [Fact]

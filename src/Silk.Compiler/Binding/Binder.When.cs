@@ -18,12 +18,12 @@ internal sealed partial class Binder
     /// later rewrites into a chain of <c>if</c>s.
     /// </summary>
     /// <param name="syntax">The <c>when</c>.</param>
-    /// <param name="isUsedAsValue">
-    /// Whether the value is used: then the bodies must unify, and <c>else</c> is required
-    /// unless the entries cover every value of a <c>Bool</c> subject.
-    /// </param>
     /// <param name="context">The context at the <c>when</c>.</param>
-    private BoundExpression BindWhen(WhenExpression syntax, bool isUsedAsValue, BindingContext context)
+    /// <param name="use">
+    /// How the value is used: where it is, the bodies must unify, and <c>else</c> is
+    /// required unless the entries cover every value of a <c>Bool</c> subject.
+    /// </param>
+    private FlexibleValue BindWhen(WhenExpression syntax, BindingContext context, ExpressionUse use)
     {
         var entries = syntax.Entries;
         for (var i = 0; i < entries.Length - 1; i++)
@@ -46,23 +46,18 @@ internal sealed partial class Binder
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
         }
 
-        List<(WhenEntry Entry, IReadOnlyList<BoundExpression> Conditions)> tests = [];
-        List<BoundExpression> bodies = [];
-        BoundExpression? elseBody = null;
+        List<FlexibleWhenEntry> tests = [];
+        FlexibleValue? elseBody = null;
         HashSet<bool> coveredBools = [];
 
         foreach (var entry in entries)
         {
             var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools, context);
-            var body = isUsedAsValue ? BindValueBranch(entry.Body, context) : BindStatementBranch(entry.Body, context);
+            var body = BindBranch(entry.Body, context, use);
             if (conditions is null)
-            {
                 elseBody = body;
-                continue;
-            }
-
-            tests.Add((entry, conditions));
-            bodies.Add(body);
+            else
+                tests.Add(new FlexibleWhenEntry(entry, conditions, body));
         }
 
         // A Bool subject tested against both true and false is covered whatever its
@@ -70,27 +65,25 @@ internal sealed partial class Binder
         var isExhaustive = elseBody is null && tests.Count > 0 && coveredBools.Count == 2;
 
         TypeSymbol type = TypeSymbol.Unit;
-        if (isUsedAsValue)
+        if (use.IsValueUsed)
         {
             if (elseBody is null && !isExhaustive)
             {
                 // Only an exhaustive Bool subject can do without else (rule 5.10).
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
-                return new BoundErrorExpression(syntax);
+                return new SettledValue(new BoundErrorExpression(syntax));
             }
 
-            var branches = elseBody is null ? bodies : [.. bodies, elseBody];
-            (type, var unified) = UnifyBranches(syntax.WhenKeyword.Span, "when", branches);
-            if (type == TypeSymbol.Error)
-                return new BoundErrorExpression(syntax);
-
-            bodies = [.. unified.Take(bodies.Count)];
+            List<FlexibleValue> branches = [.. tests.Select(static test => test.Body)];
             if (elseBody is not null)
-                elseBody = unified[^1];
+                branches.Add(elseBody);
+
+            type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use.ExpectedType);
+            if (type == TypeSymbol.Error)
+                return new SettledValue(new BoundErrorExpression(syntax));
         }
 
-        var boundEntries = tests.Select((test, i) => new BoundWhenEntry(test.Entry, test.Conditions, bodies[i])).ToList();
-        return new BoundWhenExpression(syntax, subjectValue, subjectVariable, boundEntries, elseBody, isExhaustive, type);
+        return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);
     }
 
     /// <summary>
@@ -166,19 +159,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds <c>in range</c> or <c>!in range</c> on the subject. The bounds and the
-    /// subject are compared in the subject's type if the bounds convert to it (literals
+    /// subject are compared in the subject's type if the bounds settle on it (literals
     /// adapt), otherwise in the range's element type if the subject converts to it.
     /// </summary>
     private BoundExpression BindRangeTest(InWhenCondition condition, BoundExpression subject, RangeExpression range, BindingContext context)
     {
-        var lower = BindExpression(range.Start, context);
-        var upper = BindExpression(range.End, context);
+        var lower = BindFlexible(range.Start, context, ExpressionUse.Value);
+        var upper = BindFlexible(range.End, context, ExpressionUse.Value);
         if (subject.Type == TypeSymbol.Error)
             return new BoundErrorExpression(condition);
 
         var subjectType = subject.Type;
         TypeSymbol type;
-        if (subjectType.IsInteger && lower.Type.IsInteger && upper.Type.IsInteger && CanConvert(lower, subjectType) && CanConvert(upper, subjectType))
+        if (subjectType.IsInteger && lower.Type.IsInteger && upper.Type.IsInteger && CanSettle(lower, subjectType) && CanSettle(upper, subjectType))
         {
             type = subjectType;
         }

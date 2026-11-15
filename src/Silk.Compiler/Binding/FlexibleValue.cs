@@ -1,0 +1,149 @@
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// A value whose type may not be settled yet. A conditional's branches are bound before
+/// the type they unify to is known, so the integer literals they end in stay flexible
+/// until unification, or the expected type, settles that type (rule 5.9.2). Settling
+/// builds the bound expression once, with each literal bound as the settled type; a
+/// literal nothing settles keeps its own type, <c>Int</c> if it fits.
+/// </summary>
+internal abstract class FlexibleValue
+{
+    /// <summary>
+    /// Gets the syntax the value was bound from, where a missing value is reported.
+    /// </summary>
+    public abstract SyntaxNode Syntax { get; }
+
+    /// <summary>
+    /// Gets the value's own type: the type it settles on when nothing else settles it.
+    /// </summary>
+    public abstract TypeSymbol Type { get; }
+}
+
+/// <summary>
+/// A value whose type is settled: any bound expression but a conditional or block
+/// whose branches are still flexible.
+/// </summary>
+internal sealed class SettledValue(BoundExpression expression) : FlexibleValue
+{
+    /// <summary>
+    /// Gets the bound expression.
+    /// </summary>
+    public BoundExpression Expression { get; } = expression;
+
+    /// <inheritdoc/>
+    public override SyntaxNode Syntax => Expression.Syntax
+        ?? throw new InvalidOperationException("A value bound from source has syntax.");
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => Expression.Type;
+}
+
+/// <summary>
+/// A block, or a branch statement bound as one, whose value, if it has one, is its
+/// trailing expression.
+/// </summary>
+internal sealed class FlexibleBlock(SyntaxNode syntax, IReadOnlyList<BoundStatement> statements, FlexibleValue? value) : FlexibleValue
+{
+    /// <inheritdoc/>
+    public override SyntaxNode Syntax { get; } = syntax;
+
+    /// <summary>
+    /// Gets the statements before the value, or all of them when the block has no value.
+    /// </summary>
+    public IReadOnlyList<BoundStatement> Statements { get; } = statements;
+
+    /// <summary>
+    /// Gets the block's value, or <see langword="null"/> when it has none.
+    /// </summary>
+    public FlexibleValue? Value { get; } = value;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type => Value?.Type ?? TypeSymbol.Unit;
+}
+
+/// <summary>
+/// An <c>if</c> or a ternary. Its <see cref="Type"/> is the unification of its branches
+/// where its value is used, and <c>Unit</c> where it is discarded.
+/// </summary>
+internal sealed class FlexibleIf(SyntaxNode syntax, BoundExpression condition, FlexibleValue then, FlexibleValue? @else, TypeSymbol type)
+    : FlexibleValue
+{
+    /// <inheritdoc/>
+    public override SyntaxNode Syntax { get; } = syntax;
+
+    /// <summary>
+    /// Gets the bound condition.
+    /// </summary>
+    public BoundExpression Condition { get; } = condition;
+
+    /// <summary>
+    /// Gets the branch taken when the condition holds.
+    /// </summary>
+    public FlexibleValue Then { get; } = then;
+
+    /// <summary>
+    /// Gets the other branch, or <see langword="null"/> for an <c>if</c> without <c>else</c>.
+    /// </summary>
+    public FlexibleValue? Else { get; } = @else;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type { get; } = type;
+}
+
+/// <summary>
+/// A <c>when</c>. Its <see cref="Type"/> is the unification of its bodies where its value
+/// is used, and <c>Unit</c> where it is discarded.
+/// </summary>
+internal sealed class FlexibleWhen(
+    WhenExpression syntax,
+    BoundExpression? subject,
+    VariableSymbol? subjectVariable,
+    IReadOnlyList<FlexibleWhenEntry> entries,
+    FlexibleValue? @else,
+    bool isExhaustive,
+    TypeSymbol type) : FlexibleValue
+{
+    /// <inheritdoc/>
+    public override WhenExpression Syntax { get; } = syntax;
+
+    /// <summary>
+    /// Gets the subject's bound value, or <see langword="null"/> for a subjectless <c>when</c>.
+    /// </summary>
+    public BoundExpression? Subject { get; } = subject;
+
+    /// <summary>
+    /// Gets the local the subject is evaluated into, or <see langword="null"/> without a subject.
+    /// </summary>
+    public VariableSymbol? SubjectVariable { get; } = subjectVariable;
+
+    /// <summary>
+    /// Gets the entries other than <c>else</c>, in order.
+    /// </summary>
+    public IReadOnlyList<FlexibleWhenEntry> Entries { get; } = entries;
+
+    /// <summary>
+    /// Gets the body of the <c>else</c> entry, or <see langword="null"/> without one.
+    /// </summary>
+    public FlexibleValue? Else { get; } = @else;
+
+    /// <summary>
+    /// Gets whether the entries cover every value of the subject without <c>else</c>.
+    /// </summary>
+    public bool IsExhaustive { get; } = isExhaustive;
+
+    /// <inheritdoc/>
+    public override TypeSymbol Type { get; } = type;
+}
+
+/// <summary>
+/// An entry of a <see cref="FlexibleWhen"/>: its bound conditions and its body.
+/// </summary>
+/// <param name="Syntax">The entry.</param>
+/// <param name="Conditions">The bound conditions, in order.</param>
+/// <param name="Body">The body.</param>
+internal sealed record FlexibleWhenEntry(WhenEntry Syntax, IReadOnlyList<BoundExpression> Conditions, FlexibleValue Body);
