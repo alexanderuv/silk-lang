@@ -60,7 +60,7 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
-        // A backslash before a line break ends the literal, so errors stay on that line.
+        // A backslash does not continue a string onto the next line, so both errors stay on that line.
         {
             "errors/backslash-at-line-end.silk",
             [

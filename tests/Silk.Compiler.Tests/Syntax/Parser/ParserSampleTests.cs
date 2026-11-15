@@ -5,9 +5,10 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
 /// Parses the sample programs under <c>Samples/</c>. Samples use parts of the language the
-/// compiler cannot bind yet, so they are only parsed; a sample moves to the integration
-/// fixtures, which all run or fail with pinned diagnostics, once its vertical lands. Samples under <c>malformed/</c>
-/// must fail to parse with the error each pins, and every other sample must parse cleanly.
+/// compiler cannot bind, so they are only parsed and are not feature coverage; the
+/// integration fixtures, which all run or fail with pinned diagnostics, are. Samples under
+/// <c>malformed/</c> must fail to parse with the error each pins, and every other sample
+/// must parse cleanly.
 /// </summary>
 public sealed class ParserSampleTests
 {
