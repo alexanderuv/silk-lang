@@ -78,8 +78,8 @@ public sealed class CompilationTests
 
     [Theory]
     [MemberData(nameof(RunningFixtures))]
-    public async Task RunningFixture_PrintsItsOutput(string fixture, string expectedOutput)
-        => await AssertFixtureRunsAsync(fixture, expectedOutput);
+    public Task RunningFixture_PrintsItsOutput(string fixture, string expectedOutput)
+        => AssertFixtureRunsAsync(fixture, expectedOutput);
 
     [Theory]
     [MemberData(nameof(FailingFixtures))]
@@ -90,13 +90,13 @@ public sealed class CompilationTests
 
         var diagnostics = new Compilation(sourceText, "err").Compile(output);
 
+        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
         Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
         Assert.Equal(expectedDiagnostics, diagnostics.Select(d =>
         {
             var (line, column) = sourceText.GetLineAndColumn(d.Span.Start);
             return $"{d.Descriptor.Id} {line}:{column}: {d.Message}";
         }));
-        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
     }
 
     [Fact]

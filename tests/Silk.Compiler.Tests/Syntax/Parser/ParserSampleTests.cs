@@ -15,6 +15,8 @@ public sealed class ParserSampleTests
 
     private static readonly string SamplesDirectory = Path.Combine(AppContext.BaseDirectory, "Syntax", "Parser", "Samples");
 
+    private static readonly string MalformedSamplesDirectory = Path.Combine(SamplesDirectory, MalformedDirectory);
+
     /// <summary>
     /// The first error each malformed sample reports: its line, column and message.
     /// </summary>
@@ -25,18 +27,11 @@ public sealed class ParserSampleTests
         { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name" },
     };
 
-    public static TheoryData<string> ValidSamples()
-    {
-        var samples = new TheoryData<string>();
-        foreach (var file in Directory.GetFiles(SamplesDirectory, "*.silk", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-        {
-            var relativePath = Path.GetRelativePath(SamplesDirectory, file).Replace('\\', '/');
-            if (!relativePath.StartsWith($"{MalformedDirectory}/", StringComparison.Ordinal))
-                samples.Add(relativePath);
-        }
-
-        return samples;
-    }
+    /// <summary>
+    /// Every sample outside <c>malformed/</c>, as a path relative to <c>Samples/</c>.
+    /// </summary>
+    public static TheoryData<string> ValidSamples { get; } = new(
+        SilkFilesUnder(SamplesDirectory).Where(path => !path.StartsWith($"{MalformedDirectory}/", StringComparison.Ordinal)));
 
     [Theory]
     [MemberData(nameof(ValidSamples))]
@@ -62,12 +57,13 @@ public sealed class ParserSampleTests
     [Fact]
     public void EveryMalformedSample_PinsItsFirstError()
     {
-        var onDisk = Directory.GetFiles(Path.Combine(SamplesDirectory, MalformedDirectory), "*.silk", SearchOption.AllDirectories)
-            .Select(file => Path.GetRelativePath(Path.Combine(SamplesDirectory, MalformedDirectory), file).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal);
-
-        Assert.Equal(MalformedSamples.Select(row => (string)row[0]).Order(StringComparer.Ordinal), onDisk);
+        Assert.Equal(MalformedSamples.Select(row => (string)row[0]).Order(StringComparer.Ordinal), SilkFilesUnder(MalformedSamplesDirectory));
     }
+
+    private static IEnumerable<string> SilkFilesUnder(string directory)
+        => Directory.GetFiles(directory, "*.silk", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(directory, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
 
     private static (SourceText Source, IReadOnlyList<Diagnostic> Diagnostics) Parse(string relativePath)
     {
