@@ -402,7 +402,10 @@ internal sealed partial class Binder
         if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
             return TypeSymbol.Error;
 
-        if (CanSettle(upper, lower.Type) && !(IsLiteral(lower) && !IsLiteral(upper)))
+        // Only a bound that is itself a literal yields to the other bound.
+        var lowerIsLiteral = lower is SettledValue && EndsInLiterals(lower);
+        var upperIsLiteral = upper is SettledValue && EndsInLiterals(upper);
+        if (CanSettle(upper, lower.Type) && !(lowerIsLiteral && !upperIsLiteral))
             return lower.Type;
         if (CanSettle(lower, upper.Type))
             return upper.Type;
@@ -410,12 +413,6 @@ internal sealed partial class Binder
         _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
         return TypeSymbol.Error;
     }
-
-    /// <summary>
-    /// Gets whether a range bound is an unsuffixed integer literal, whose type adapts to the other bound.
-    /// </summary>
-    private static bool IsLiteral(FlexibleValue bound)
-        => bound is SettledValue { Expression: BoundLiteralExpression { AdaptsToTargetType: true } };
 
     /// <summary>
     /// Reports a range bound that is not an integer. Error-typed bounds were already reported.

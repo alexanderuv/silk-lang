@@ -188,17 +188,9 @@ internal sealed partial class Binder
         // type is bound once, so that body's diagnostics are held instead (see
         // ReportHeldInferenceDiagnostics).
         var diagnostics = _diagnostics;
-        _diagnostics = new DiagnosticBag();
-        _trialDepth++;
-        try
-        {
-            bound = BindExpression(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
-        }
-        finally
-        {
-            _trialDepth--;
-            _diagnostics = diagnostics;
-        }
+        (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
+        bound = BindExpression(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
+        (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
         _argumentTrials.Add((argument, expectedType), bound);
         return bound;
