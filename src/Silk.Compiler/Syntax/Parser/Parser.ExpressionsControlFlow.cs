@@ -129,10 +129,10 @@ internal sealed partial class Parser
             Advance(); // ,
 
             // A condition missing after the comma is reported before the arrow, which is left
-            // to the entry.
-            if (IsArrowNext())
+            // to the entry, or before a ';', which is left to separate the entries.
+            if (IsArrowNext() || Check(TokenKind.Semicolon))
             {
-                conditions.Add(new ExpressionWhenCondition(MissingExpression(ArrowDescription)));
+                conditions.Add(new ExpressionWhenCondition(MissingExpression(IsArrowNext() ? ArrowDescription : null)));
                 break;
             }
 
@@ -153,7 +153,7 @@ internal sealed partial class Parser
     /// </summary>
     private const string ArrowDescription = "'->'";
 
-    private bool IsArrowNext() => CheckSequence(TokenKind.Minus, TokenKind.GreaterThan);
+    private bool IsArrowNext() => IsArrowAt(0);
 
     /// <summary>
     /// Skips the closers other than <c>}</c> before a 'when' entry's arrow, each reported as
@@ -164,15 +164,11 @@ internal sealed partial class Parser
     /// </summary>
     private void SkipClosersBeforeArrow(Token openBrace)
     {
-        var ahead = _position;
-        while (ahead < _tokens.Count && _tokens[ahead].Kind != TokenKind.CloseBrace && IsClosingDelimiter(_tokens[ahead].Kind))
+        var ahead = 0;
+        while (Peek(ahead).Kind != TokenKind.CloseBrace && IsClosingDelimiter(Peek(ahead).Kind))
             ahead++;
-        if (ahead == _position || ahead + 1 >= _tokens.Count
-            || _tokens[ahead].Kind != TokenKind.Minus || _tokens[ahead + 1].Kind != TokenKind.GreaterThan
-            || !_tokens[ahead].IsJoinedTo(_tokens[ahead + 1]))
-        {
+        if (ahead == 0 || !IsArrowAt(ahead))
             return;
-        }
 
         while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
             SkipUnexpectedToken();
@@ -228,7 +224,7 @@ internal sealed partial class Parser
     /// next line is not taken for a containment test. When the arrow is missing at the end
     /// of a line or before a <c>;</c>, another entry follows, so the body is a zero-width error
     /// expression standing with the missing arrow's error. A body missing before another
-    /// arrow is a zero-width error expression before that arrow.
+    /// arrow or a <c>;</c> is a zero-width error expression before it.
     /// </summary>
     /// <param name="arrow">The entry's <c>-&gt;</c>, real or missing.</param>
     private SyntaxNode ParseWhenBody(Token arrow)
@@ -237,9 +233,11 @@ internal sealed partial class Parser
             return new ErrorExpression(arrow.Span, _lastReportedMessage, []);
 
         // A body missing before the next entry's arrow is reported before that arrow, which
-        // is left to the next entry.
+        // is left to the next entry; one missing before a ';' leaves the ';' to separate them.
         if (IsArrowNext())
             return MissingExpression(ArrowDescription);
+        if (Check(TokenKind.Semicolon))
+            return MissingExpression();
 
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();

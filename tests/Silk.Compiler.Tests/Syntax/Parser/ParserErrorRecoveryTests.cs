@@ -876,7 +876,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func Main() { when (1) { 1 ) 2 -> 3 } }", new[] { "Expected '->'@26+0", "Consecutive 'when' entries on a line must be separated by ';' or a newline@29+1" })]
     [InlineData("func Main() { when (1) { 1 ) ] -> 3 } }", new[] { "Unexpected ')'@27+1", "Unexpected ']'@29+1" })]
     [InlineData("func Main() { when (1) { else ) -> 3 } }", new[] { "Unexpected ')'@30+1" })]
-    [InlineData("func Main() { when (1) { 1 ; 2 -> 3 } }", new[] { "Expected '->'@26+0" })]
     [InlineData("func Main() { f(when (1) 1 )\n}", new[] { "Expected '{', got '1'@24+0", "Expected '->'@26+0" })]
     public void WhenEntry_ClosersBeforeTheArrow_AreSkippedOnlyBeforeAnArrow(string source, string[] expected)
     {
@@ -1024,6 +1023,37 @@ public sealed class ParserErrorRecoveryTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("Expected ':' after parameter name", diagnostic.Message);
         Assert.Equal(missingAt, diagnostic.Span);
+    }
+
+    [Theory]
+    // A part of an entry missing before a ';' is reported once at the gap before it, and the
+    // ';' still separates the entry from the next one.
+    [InlineData("func Main() { when (1) { 1 -> ; 2 -> 3 } }", "Expected expression, got ';'@29+0")]
+    [InlineData("func Main() { when (1) { else -> ; 2 -> 3 } }", "Expected expression, got ';'@32+0")]
+    [InlineData("func Main() { when (1) { 1, ; 2 -> 3 } }", "Expected expression, got ';'@27+0")]
+    [InlineData("func Main() { when (1) { 1 ; 2 -> 3 } }", "Expected '->'@26+0")]
+    public void WhenEntry_PartMissingBeforeASemicolon_LeavesTheSemicolonAsSeparator(string source, string expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+        var entries = WhenEntriesOf(unit);
+        Assert.Equal(2, entries.Length);
+        Assert.False(entries[1].Arrow.IsMissing);
+        Assert.Equal(source.LastIndexOf("->", StringComparison.Ordinal), entries[1].Arrow.Span.Start);
+    }
+
+    [Fact]
+    public void WhenEntry_MissingArrowBeforeSemicolon_HasAZeroWidthErrorBody()
+    {
+        var source = "func Main() { when (1) { 1 ; 2 -> 3 } }";
+
+        var unit = Parse(source, out _);
+
+        var first = WhenEntriesOf(unit)[0];
+        Assert.True(first.Arrow.IsMissing);
+        var body = Assert.IsType<ErrorExpression>(first.Body);
+        Assert.Equal(new TextSpan(26, 0), body.Span);
     }
 
     [Fact]
