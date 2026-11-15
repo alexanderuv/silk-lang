@@ -136,6 +136,51 @@ public sealed class BinderFunctionDeclarationTests
     }
 
     [Theory]
+    [InlineData("func A() = B()\nfunc B() = C() + A()\nfunc C() = B()")]
+    [InlineData("func C() = B()\nfunc B() = C() + A()\nfunc A() = B()")]
+    public void OverlappingCycles_ReportEveryFunctionInThem(string functions)
+    {
+        var (program, diagnostics, source) = Analyze($"{functions}\nfunc Main() {{ }}");
+
+        Assert.Equal(
+            [
+                ("SILK2028", "A", "The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation"),
+                ("SILK2028", "B", "The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation"),
+                ("SILK2028", "C", "The return type of 'C' cannot be inferred because its body depends on it; add a return type annotation"),
+            ],
+            diagnostics.Select(d => (d.Descriptor.Id, source.GetText(d.Span), d.Message)).Order());
+        Assert.All(program.Functions.Where(f => f.Symbol.Name != "Main"), f => Assert.Same(TypeSymbol.Error, f.Symbol.ReturnType));
+    }
+
+    [Fact]
+    public void FunctionCallingIntoACycle_IsNotReported_AndHasTheErrorType()
+    {
+        var (program, diagnostics, source) = Analyze("""
+            func K() = F() + 1
+            func F() = G()
+            func G() = F()
+            func Main() { }
+            """);
+
+        Assert.Equal(["F", "G"], diagnostics.Select(d => source.GetText(d.Span)));
+        Assert.Same(TypeSymbol.Error, ReturnTypeOf(program, "K"));
+    }
+
+    [Fact]
+    public void CycleThroughAnOverload_ReportsOnlyTheOverloadInIt()
+    {
+        var (program, diagnostics, source) = Analyze("""
+            func F() = G("x")
+            func F(s: String) = 1
+            func G(s: String) = F()
+            func Main() { }
+            """);
+
+        Assert.Equal([(1, 6), (3, 6)], diagnostics.Select(d => source.GetLineAndColumn(d.Span.Start)));
+        Assert.Same(TypeSymbol.Int, program.Functions.Single(f => f.Symbol.Name == "F" && f.Symbol.Parameters.Count == 1).Symbol.ReturnType);
+    }
+
+    [Theory]
     [InlineData("func F() = G()", "func G() = 1")]
     [InlineData("func F() = G()", "func G() = F()")]
     [InlineData("func F(a: Int = G()) = a", "func G() = F(1)")]

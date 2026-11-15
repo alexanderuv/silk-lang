@@ -21,6 +21,7 @@ internal sealed partial class Binder
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = [];
+    // The bodies bound to infer return types, kept for pass 2.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     // The functions whose return types are being inferred, innermost last: when one is
     // needed again, it and those after it form a cycle.
@@ -204,17 +205,12 @@ internal sealed partial class Binder
     /// </summary>
     private BoundFunction GetOrBindFunction(FunctionSymbol symbol)
     {
-        // Inferring a return type binds the body.
-        if (symbol.IsReturnTypeInferred)
-            _ = symbol.ReturnType;
+        if (!symbol.IsReturnTypeInferred)
+            return BindFunction(symbol, out _);
 
-        if (!_boundFunctions.TryGetValue(symbol, out var boundFunction))
-        {
-            boundFunction = BindFunction(symbol, out _);
-            _boundFunctions[symbol] = boundFunction;
-        }
-
-        return boundFunction;
+        // Inferring the return type, if no caller has yet, binds the body.
+        _ = symbol.ReturnType;
+        return _boundFunctions[symbol];
     }
 
     /// <summary>
@@ -239,11 +235,15 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportReturnTypeCycle(FunctionSymbol symbol)
     {
-        var cycle = _returnTypesBeingInferred[_returnTypesBeingInferred.IndexOf(symbol)..]
-            .Where(_functionsInCycles.Add)
-            .OrderBy(static function => DeclarationOf(function).Span.Start);
+        List<FunctionSymbol> newlyFound = [];
+        foreach (var function in _returnTypesBeingInferred[_returnTypesBeingInferred.IndexOf(symbol)..])
+        {
+            if (_functionsInCycles.Add(function))
+                newlyFound.Add(function);
+        }
 
-        foreach (var function in cycle)
+        newlyFound.Sort(static (first, second) => DeclarationOf(first).Span.Start.CompareTo(DeclarationOf(second).Span.Start));
+        foreach (var function in newlyFound)
         {
             var descriptor = _defaultsBeingBound.Contains(function)
                 ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault

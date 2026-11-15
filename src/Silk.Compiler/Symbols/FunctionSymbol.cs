@@ -27,7 +27,8 @@ internal sealed class FunctionSymbol(
     /// </summary>
     public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
 
-    // Null until an inferred return type has been inferred, and only then is _inference set.
+    // _returnType is null exactly while an inferred return type is pending; _inference
+    // holds the binder's callbacks for that time and is cleared once it is inferred.
     private TypeSymbol? _returnType = returnType;
     private ReturnTypeInference? _inference;
     private bool _isInferringReturnType;
