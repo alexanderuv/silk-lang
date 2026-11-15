@@ -81,22 +81,6 @@ internal sealed partial class Parser
         return new UnaryExpression(op.Kind, operand, tokens, isPostfix: false);
     }
 
-    /// <summary>
-    /// The longest prefix unary operator at the current token, or <see langword="null"/>.
-    /// </summary>
-    private UnaryOperatorInfo? MatchPrefixOperator()
-    {
-        UnaryOperatorInfo? longest = null;
-        foreach (var op in UnaryOperatorTable.ByKind.Values)
-        {
-            if (!op.IsPostfix && op.TokenSequence.Length > (longest?.TokenSequence.Length ?? 0)
-                && CheckSequence(op.TokenSequence.AsSpan()))
-                longest = op;
-        }
-
-        return longest;
-    }
-
     private ImmutableArray<Token> AdvanceTokens(int count)
     {
         var tokens = ImmutableArray.CreateBuilder<Token>(count);
@@ -349,7 +333,7 @@ internal sealed partial class Parser
             {
                 var endsConstruct = IsSkipCloser(kind)
                     || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
-                    || IsArrowNext() || IsAssignmentOperator();
+                    || MatchInfixOperator() is { Parse: null }; // an assignment operator or '->'
                 if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
                     || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
                     return;

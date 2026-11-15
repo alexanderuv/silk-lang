@@ -22,7 +22,7 @@ internal sealed partial class Parser
     /// How tightly the operator binds. <see cref="Syntax.Precedence.None"/> marks a
     /// token sequence that ends the expression: an assignment operator or <c>-&gt;</c>.
     /// </param>
-    /// <param name="Associativity">How operators of equal precedence group.</param>
+    /// <param name="Associativity">How operators of equal precedence group; unused when <paramref name="Parse"/> is <see langword="null"/>.</param>
     /// <param name="Parse">
     /// Parses the form; <see langword="null"/> exactly when <paramref name="Precedence"/>
     /// is <see cref="Syntax.Precedence.None"/>.
@@ -53,7 +53,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// The infix operator at the current token, or <see langword="null"/> when no
-    /// entry's tokens are there, written against each other.
+    /// entry's tokens appear here, each written against the next.
     /// </summary>
     private InfixOperator? MatchInfixOperator()
     {
@@ -112,14 +112,48 @@ internal sealed partial class Parser
         // Assignments are statements, not expressions: their operators end the
         // expression, and statement parsing reads the assignment that follows.
         foreach (var assignment in AssignmentOperatorTable.ByKind.Values)
-            entries.Add(new(assignment.TokenSequence, Precedence.None, Associativity.Right, Parse: null, assignment));
+            entries.Add(new(assignment.TokenSequence, Precedence.None, Associativity.Left, Parse: null, assignment));
 
-        return entries
-            .GroupBy(entry => entry.Tokens[0])
+        return ByFirstTokenLongestFirst(entries, entry => entry.Tokens);
+    }
+
+    /// <summary>
+    /// The prefix unary operators, keyed by first token kind and ordered longest token
+    /// sequence first (<c>++</c> before <c>+</c>).
+    /// </summary>
+    private static readonly FrozenDictionary<TokenKind, ImmutableArray<UnaryOperatorInfo>> PrefixOperators =
+        ByFirstTokenLongestFirst(UnaryOperatorTable.ByKind.Values.Where(unary => !unary.IsPostfix), unary => unary.TokenSequence);
+
+    /// <summary>
+    /// The prefix unary operator at the current token, or <see langword="null"/> when no
+    /// operator's tokens appear here, each written against the next.
+    /// </summary>
+    private UnaryOperatorInfo? MatchPrefixOperator()
+    {
+        if (!PrefixOperators.TryGetValue(Current.Kind, out var candidates))
+            return null;
+
+        foreach (var candidate in candidates)
+        {
+            if (CheckSequence(candidate.TokenSequence.AsSpan()))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private static FrozenDictionary<TokenKind, ImmutableArray<T>> ByFirstTokenLongestFirst<T>(
+        IEnumerable<T> entries, Func<T, ImmutableArray<TokenKind>> tokens)
+        => entries
+            .GroupBy(entry => tokens(entry)[0])
             .ToFrozenDictionary(
                 group => group.Key,
-                group => group.OrderByDescending(entry => entry.Tokens.Length).ToImmutableArray());
-    }
+                group => group.OrderByDescending(entry => tokens(entry).Length).ToImmutableArray());
+
+    /// <summary>
+    /// Whether the current tokens spell <c>-&gt;</c>.
+    /// </summary>
+    private bool IsArrowNext() => MatchInfixOperator() is { Tokens: [TokenKind.Minus, TokenKind.GreaterThan] };
 
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);

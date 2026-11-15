@@ -10,12 +10,9 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 /// <param name="Kind">The operator's kind.</param>
 /// <param name="Spelling">The canonical textual form of the operator.</param>
+/// <param name="IsPostfix">Whether the operator follows its operand (<c>x++</c>) rather than preceding it (<c>-x</c>).</param>
 /// <param name="TokenSequence">The token kinds that spell the operator, in order.</param>
-internal sealed record UnaryOperatorInfo(UnaryOperatorKind Kind, string Spelling, ImmutableArray<TokenKind> TokenSequence)
-{
-    /// <summary>Whether the operator follows its operand (<c>x++</c>) rather than preceding it (<c>-x</c>).</summary>
-    public bool IsPostfix => Kind is UnaryOperatorKind.PostfixIncrement or UnaryOperatorKind.PostfixDecrement or UnaryOperatorKind.NotNull;
-}
+internal sealed record UnaryOperatorInfo(UnaryOperatorKind Kind, string Spelling, bool IsPostfix, ImmutableArray<TokenKind> TokenSequence);
 
 /// <summary>
 /// Canonical metadata for Silk's unary operators: the parser reads their token
@@ -25,14 +22,14 @@ internal static class UnaryOperatorTable
 {
     private static readonly FrozenDictionary<UnaryOperatorKind, UnaryOperatorInfo> _byKind = new UnaryOperatorInfo[]
     {
-        Make(UnaryOperatorKind.Plus,             "+",  TokenKind.Plus),
-        Make(UnaryOperatorKind.Minus,            "-",  TokenKind.Minus),
-        Make(UnaryOperatorKind.Not,              "!",  TokenKind.Bang),
-        Make(UnaryOperatorKind.PrefixIncrement,  "++", TokenKind.Plus, TokenKind.Plus),
-        Make(UnaryOperatorKind.PrefixDecrement,  "--", TokenKind.Minus, TokenKind.Minus),
-        Make(UnaryOperatorKind.PostfixIncrement, "++", TokenKind.Plus, TokenKind.Plus),
-        Make(UnaryOperatorKind.PostfixDecrement, "--", TokenKind.Minus, TokenKind.Minus),
-        Make(UnaryOperatorKind.NotNull,          "!!", TokenKind.Bang, TokenKind.Bang),
+        Make(UnaryOperatorKind.Plus,             "+",  isPostfix: false, TokenKind.Plus),
+        Make(UnaryOperatorKind.Minus,            "-",  isPostfix: false, TokenKind.Minus),
+        Make(UnaryOperatorKind.Not,              "!",  isPostfix: false, TokenKind.Bang),
+        Make(UnaryOperatorKind.PrefixIncrement,  "++", isPostfix: false, TokenKind.Plus, TokenKind.Plus),
+        Make(UnaryOperatorKind.PrefixDecrement,  "--", isPostfix: false, TokenKind.Minus, TokenKind.Minus),
+        Make(UnaryOperatorKind.PostfixIncrement, "++", isPostfix: true,  TokenKind.Plus, TokenKind.Plus),
+        Make(UnaryOperatorKind.PostfixDecrement, "--", isPostfix: true,  TokenKind.Minus, TokenKind.Minus),
+        Make(UnaryOperatorKind.NotNull,          "!!", isPostfix: true,  TokenKind.Bang, TokenKind.Bang),
     }.ToFrozenDictionary(entry => entry.Kind);
 
     /// <summary>
@@ -41,6 +38,6 @@ internal static class UnaryOperatorTable
     /// </summary>
     public static IReadOnlyDictionary<UnaryOperatorKind, UnaryOperatorInfo> ByKind => _byKind;
 
-    private static UnaryOperatorInfo Make(UnaryOperatorKind kind, string spelling, params ReadOnlySpan<TokenKind> tokenSequence)
-        => new(kind, spelling, [.. tokenSequence]);
+    private static UnaryOperatorInfo Make(UnaryOperatorKind kind, string spelling, bool isPostfix, params ReadOnlySpan<TokenKind> tokenSequence)
+        => new(kind, spelling, isPostfix, [.. tokenSequence]);
 }

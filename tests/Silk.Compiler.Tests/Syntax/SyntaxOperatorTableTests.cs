@@ -28,6 +28,8 @@ public sealed class SyntaxOperatorTableTests
     [InlineData(UnaryOperatorKind.Minus, "-")]
     [InlineData(UnaryOperatorKind.Not, "!")]
     [InlineData(UnaryOperatorKind.PrefixIncrement, "++")]
+    [InlineData(UnaryOperatorKind.PrefixDecrement, "--")]
+    [InlineData(UnaryOperatorKind.PostfixIncrement, "++")]
     [InlineData(UnaryOperatorKind.PostfixDecrement, "--")]
     [InlineData(UnaryOperatorKind.NotNull, "!!")]
     public void UnaryOperator_IsSpelledByItsTokens(Enum kind, string spelling)

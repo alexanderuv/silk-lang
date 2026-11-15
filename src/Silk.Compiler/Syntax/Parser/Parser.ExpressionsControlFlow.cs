@@ -85,8 +85,6 @@ internal sealed partial class Parser
         return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
     }
 
-    private bool IsArrowNext() => CheckSequence(TokenKind.Minus, TokenKind.GreaterThan);
-
     private Token ExpectArrow()
     {
         if (IsArrowNext())

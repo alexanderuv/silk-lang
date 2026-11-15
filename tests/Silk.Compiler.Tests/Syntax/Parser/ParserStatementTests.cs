@@ -450,6 +450,8 @@ public sealed class ParserStatementTests
     [InlineData("let y = foo@ a <= 1", "'a'", 13)]
     [InlineData("let y = foo@ a === b", "'a'", 13)]
     [InlineData("while foo@ a >= 1 { }", "'a'", 11)]
+    [InlineData("foo@ x!!= 1", "'x'", 5)]
+    [InlineData("for i in foo@ a..<b { }", "'a'", 14)]
     [InlineData("let y = \"${foo@ n}\"\nG()", "'n'", 16)]
     [InlineData("let y = \"a${foo@ (n)}b\"\nG()", "'('", 17)]
     [InlineData("let y = foo@ \"a${n}b\"\nG()", "string", 13)]
