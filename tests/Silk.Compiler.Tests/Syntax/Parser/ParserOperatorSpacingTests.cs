@@ -29,6 +29,21 @@ public sealed class ParserOperatorSpacingTests
         Assert.IsType<IdentifierExpression>(unaryExpression.Operand);
     }
 
+    [Theory]
+    [InlineData("- -b", "Minus")]
+    [InlineData("+ +b", "Plus")]
+    public void SpacedRepeatedPrefixSign_ParsesAsNestedUnary(string source, string unary)
+    {
+        var expression = ParseExpression(source, out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        var outer = Assert.IsType<UnaryExpression>(expression);
+        Assert.Equal(unary, outer.Kind.ToString());
+        var inner = Assert.IsType<UnaryExpression>(outer.Operand);
+        Assert.Equal(unary, inner.Kind.ToString());
+        Assert.IsType<IdentifierExpression>(inner.Operand);
+    }
+
     [Fact]
     public void SpacedEqualsAfterEquality_IsSyntaxError()
     {
@@ -56,6 +71,15 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("let a = x . . < y", "SILK1007", "Expected member name", ". < y", 2)]
     [InlineData("let a = x & & y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "& & y", 5)]
     [InlineData("let a = x | | y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "| | y", 5)]
+    [InlineData("x - = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
+    [InlineData("x * = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
+    [InlineData("x / = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
+    [InlineData("x % = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
+    [InlineData("let a = x > = y", "SILK1002", "Unexpected token 'Equals'", "= y", 2)]
+    [InlineData("let a = x ! !", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! !", 3)]
+    [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1002", "Unexpected token 'GreaterThan'", "> 2", 3)]
+    [InlineData("let f = { x - > x }", "SILK1002", "Unexpected token 'GreaterThan'", "> x", 2)]
+    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected CloseParen, got Minus", "- > Int", 7)]
     [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]
     [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 3)]
     [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 3)]
@@ -73,6 +97,8 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("a >= b", "GreaterThanOrEqual")]
     [InlineData("a <= b", "LessThanOrEqual")]
     [InlineData("a && b", "And")]
+    [InlineData("a || b", "Or")]
+    [InlineData("a !== b", "ReferenceNotEquals")]
     public void AttachedTokens_FormOneOperator(string source, string kind)
     {
         var expression = ParseExpression(source, out var diagnostics);
