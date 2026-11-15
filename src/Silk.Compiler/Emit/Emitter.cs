@@ -18,10 +18,9 @@ namespace Silk.Compiler.Emit;
 internal sealed class Emitter(LoweredProgram program, string moduleName, TargetFramework target)
 {
     /// <summary>
-    /// The attributes of every emitted function. A <c>$default</c> stub shares them, so
-    /// it has the accessibility of its function.
+    /// The attributes of every emitted function.
     /// </summary>
-    internal const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+    private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
 
     /// <summary>
     /// The value blob of a custom attribute without arguments: the prolog and a count of
@@ -52,9 +51,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         var programMethods = ImmutableArray.CreateBuilder<EmittedMethod>();
         foreach (var function in _program.Functions)
         {
-            programMethods.Add(methods[function.Symbol] = DefineMethod(function));
+            var method = DefineMethod(function);
+            programMethods.Add(methods[function.Symbol] = method);
             if (function.Symbol.HasDefaults)
-                programMethods.Add(stubs[function.Symbol] = DefaultStub.Define(function));
+                programMethods.Add(stubs[function.Symbol] = DefaultStub.Define(function, method));
         }
 
         var programType = new EmittedType(

@@ -23,10 +23,10 @@ internal static class DefaultStub
     private const int ParametersPerMask = 32;
 
     /// <summary>
-    /// The stub of <paramref name="function"/>, with the attributes of its function so it
-    /// has the same accessibility.
+    /// The stub of <paramref name="function"/>, whose method is <paramref name="method"/>.
+    /// The stub shares the method's attributes, so it has the accessibility of its function.
     /// </summary>
-    public static EmittedMethod Define(BoundFunction function)
+    public static EmittedMethod Define(BoundFunction function, EmittedMethod method)
     {
         var count = function.Parameters.Count;
         var parameters = ImmutableArray.CreateBuilder<EmittedParameter>();
@@ -34,7 +34,7 @@ internal static class DefaultStub
         for (var mask = 0; mask < MaskCount(count); mask++)
             parameters.Add(new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
 
-        return new EmittedMethod(function.Symbol.Name + Suffix, Emitter.FunctionAttributes, parameters.DrainToImmutable(), function.Symbol.ReturnType);
+        return new EmittedMethod(method.Name + Suffix, method.Attributes, parameters.DrainToImmutable(), method.ReturnType);
     }
 
     /// <summary>
