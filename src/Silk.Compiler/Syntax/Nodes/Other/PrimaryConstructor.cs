@@ -22,6 +22,8 @@ internal sealed class PrimaryConstructor(
 
     public override IEnumerable<SyntaxNode> Children => Parameters;
 
+    public override string Description => "primary constructor";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPrimaryConstructor(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructor(this);
 }
@@ -71,6 +73,8 @@ internal sealed class PrimaryConstructorParameter(
                 yield return DefaultValue;
         }
     }
+
+    public override string Description => "primary constructor parameter";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPrimaryConstructorParameter(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructorParameter(this);

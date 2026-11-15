@@ -464,7 +464,7 @@ internal sealed partial class Parser
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
 
-        var colon = ExpectAfter(TokenKind.Colon, "subscript parameters");
+        var colon = ExpectAfter(TokenKind.Colon, "'subscript' parameters");
         var returnType = ParseFullTypeSyntax();
         var accessors = ParsePropertyAccessors();
 

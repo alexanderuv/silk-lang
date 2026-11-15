@@ -16,6 +16,8 @@ internal sealed class Block(Token openBrace, ImmutableArray<Statement> statement
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
     public override IEnumerable<SyntaxNode> Children => Statements;
 
+    public override string Description => "block";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitBlock(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitBlock(this);
 }

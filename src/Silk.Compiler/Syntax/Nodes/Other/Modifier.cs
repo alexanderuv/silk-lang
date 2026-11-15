@@ -14,6 +14,8 @@ internal sealed class Modifier(Token token, ModifierKind kind) : SyntaxNode
     public override TextSpan Span => Token.Span;
     public override IEnumerable<SyntaxNode> Children => [];
 
+    public override string Description => "modifier";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitModifier(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitModifier(this);
 }

@@ -39,6 +39,8 @@ internal sealed class IfExpression(
         }
     }
 
+    public override string Description => "'if' expression";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIfExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIfExpression(this);
 }

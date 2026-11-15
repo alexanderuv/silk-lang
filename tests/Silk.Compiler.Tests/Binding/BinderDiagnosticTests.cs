@@ -59,14 +59,103 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
-    public void UnsupportedExpression_ReportsItsKind()
+    public void UnsupportedExpression_IsDescribedInWords()
     {
         var d = AssertSingleError("""
             func Main() {
                 let x = { 1 }
             }
             """, DiagnosticDescriptors.Binder.UnsupportedExpression, 2, 13);
-        Assert.Equal("Expressions of kind 'LambdaExpression' are not yet supported by the compiler", d.Message);
+        Assert.Equal("A lambda expression is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void UnsupportedMemberAccess_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let s = "a"
+                let n = s.Length
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedExpression, 3, 13);
+        Assert.Equal("A member access is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void UnsupportedCallee_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let s = "a"
+                s.Trim()
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
+        Assert.Equal("Calling a member is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void CallingTheResultOfACall_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func F() { }
+            func Main() {
+                F()()
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
+        Assert.Equal("Calling the result of a call is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void CallingOtherExpression_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func F() { }
+            func Main() {
+                (F)()
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
+        Assert.Equal("Calling a parenthesized expression is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void UnsupportedTopLevelDeclaration_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            class C { }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 1);
+        Assert.Equal("A top-level class declaration is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void UnsupportedTypeSyntax_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func F(x: Int?) { }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 11);
+        Assert.Equal("A nullable type is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void UnsupportedGenericType_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func F(x: List<Int>) { }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 11);
+        Assert.Equal("A generic type is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void UnsupportedNullLiteral_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                Print(null)
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 11);
+        Assert.Equal("The 'null' literal is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

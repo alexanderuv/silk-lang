@@ -96,7 +96,7 @@ internal sealed partial class Parser
         // Report error and skip unknown tokens to prevent infinite loops
         if (!IsAtEnd)
         {
-            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
             Advance();
         }
         return null;

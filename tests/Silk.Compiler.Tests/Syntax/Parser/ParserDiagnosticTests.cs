@@ -49,10 +49,12 @@ public sealed class ParserDiagnosticTests
 
     [Theory]
     // SILK1001 ExpectedToken
-    [InlineData("func F(a: Int { }", "SILK1001", "Expected CloseParen, got OpenBrace")]
+    [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
+    [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]
     // SILK1002 UnexpectedToken: at top level and where an expression is required
-    [InlineData("+", "SILK1002", "Unexpected token 'Plus'")]
-    [InlineData("func F() = )", "SILK1002", "Unexpected token 'CloseParen'")]
+    [InlineData("+", "SILK1002", "Unexpected '+'")]
+    [InlineData("func F() = )", "SILK1002", "Unexpected ')'")]
+    [InlineData("}", "SILK1002", "Unexpected '}'")]
     // SILK1004 ExpectedFunctionTypeArrow
     [InlineData("func F(f: (Int, Int)) { }", "SILK1004", "Expected '->' for function type")]
     // SILK1005 ExpectedArrow
@@ -71,7 +73,7 @@ public sealed class ParserDiagnosticTests
     // SILK1014 ExpectedMemberDeclaration
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
-    [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got IfKeyword")]
+    [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
     public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
@@ -87,12 +89,24 @@ public sealed class ParserDiagnosticTests
     /// first diagnostic is pinned, since recovery behavior is out of scope here.
     /// </summary>
     [Theory]
-    [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got IntegerLiteral")]
+    [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
+    [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
+    [InlineData("\"a\"", "SILK1002", "Unexpected string")]
+    [InlineData("func F(a: \"abc\") { }", "SILK1003", "Expected type, got string")]
+    [InlineData("func F(a: 'x') { }", "SILK1003", "Expected type, got character literal")]
+    [InlineData("func F(a: \"\"\"\nhello\n\"\"\") { }", "SILK1003", "Expected type, got raw string")]
     [InlineData("func (", "SILK1007", "Expected function name")]
     [InlineData("import ;", "SILK1010", "Expected identifier")]
     [InlineData("import a.;", "SILK1011", "Expected identifier after '.'")]
     [InlineData("func F(a Int) { }", "SILK1012", "Expected ':' after parameter name")]
-    [InlineData("func F() { do { } }", "SILK1012", "Expected 'while' after do block")]
+    [InlineData("func F() { do { } }", "SILK1012", "Expected 'while' after 'do' block")]
+    [InlineData("func F() = stackalloc Int 3", "SILK1012", "Expected '[' after 'stackalloc' type")]
+    [InlineData("func F() = stackalloc Int[3", "SILK1012", "Expected ']' after 'stackalloc' size")]
+    [InlineData("func F() { try { } catch e Int { } }", "SILK1012", "Expected ':' after 'catch' parameter name")]
+    [InlineData("func F() = object : Foo", "SILK1012", "Expected '{' after 'object' header")]
+    [InlineData("func F() = object { ", "SILK1012", "Expected '}' after 'object' body")]
+    [InlineData("class C { subscript(i: Int) Int { } }", "SILK1012", "Expected ':' after 'subscript' parameters")]
+    [InlineData("\"it's text ${y} and more\"", "SILK1002", "Unexpected string")]
     public void CascadingError_ReportsDescriptorIdAndMessageFirst(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = FirstParserDiagnostic(source);
@@ -120,5 +134,19 @@ public sealed class ParserDiagnosticTests
 
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
         Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
+    }
+
+    [Theory]
+    [InlineData("func F() {\n    let s = \"\"\"abc\nline two\n")]
+    [InlineData("func F() { let s = \"\"\"abc }")]
+    [InlineData("func F() { }\n\"\"\"abc")]
+    public void UnterminatedRawString_IsDescribedNotQuoted(string source)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        parser.Parse();
+
+        var unexpected = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
+        Assert.Equal("Unexpected invalid token", unexpected.Message);
     }
 }

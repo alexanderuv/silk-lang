@@ -58,6 +58,8 @@ internal sealed class LocalDeclarationStatement(
         }
     }
 
+    public override string Description => "local variable declaration";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLocalDeclarationStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLocalDeclarationStatement(this);
 }

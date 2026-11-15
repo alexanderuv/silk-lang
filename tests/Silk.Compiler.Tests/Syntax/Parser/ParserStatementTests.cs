@@ -351,9 +351,9 @@ public sealed class ParserStatementTests
     }
 
     [Theory]
-    [InlineData("let x = while c { }", "WhileKeyword")]
-    [InlineData("let x = do { } while c", "DoKeyword")]
-    [InlineData("let x = for i in items { }", "ForKeyword")]
+    [InlineData("let x = while c { }", "'while'")]
+    [InlineData("let x = do { } while c", "'do'")]
+    [InlineData("let x = for i in items { }", "'for'")]
     public void Parse_LoopInExpressionPosition_IsASyntaxError(string source, string token)
     {
         var block = ParseBlock(source, out var diagnostics);
@@ -361,15 +361,15 @@ public sealed class ParserStatementTests
         // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected token '{token}'", only.Message);
+        Assert.Equal($"Unexpected {token}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = ".Length, only.Span.Start);
         AssertCoversTheLoop(block, source);
     }
 
     [Theory]
-    [InlineData("let x = outer@ while c { }", "WhileKeyword")]
-    [InlineData("let x = outer@ do { } while c", "DoKeyword")]
-    [InlineData("let x = outer@ for i in items { }", "ForKeyword")]
+    [InlineData("let x = outer@ while c { }", "'while'")]
+    [InlineData("let x = outer@ do { } while c", "'do'")]
+    [InlineData("let x = outer@ for i in items { }", "'for'")]
     public void Parse_LabeledLoopInExpressionPosition_IsASyntaxError(string source, string token)
     {
         var block = ParseBlock(source, out var diagnostics);
@@ -377,7 +377,7 @@ public sealed class ParserStatementTests
         // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected token '{token}'", only.Message);
+        Assert.Equal($"Unexpected {token}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
         AssertCoversTheLoop(block, source);
     }
@@ -404,21 +404,21 @@ public sealed class ParserStatementTests
     }
 
     [Theory]
-    [InlineData("let x = c ? while c { } : 1", "WhileKeyword", 12)]
-    [InlineData("let x = c ? do { } while c : 1", "DoKeyword", 12)]
-    [InlineData("let x = c ? for i in items { } : 1", "ForKeyword", 12)]
-    [InlineData("let x = c ? outer@ while c { } : 1", "WhileKeyword", 19)]
-    [InlineData("let x = c ? 1 : while c { }", "WhileKeyword", 16)]
-    [InlineData("let x = c ? 1 : do { } while c", "DoKeyword", 16)]
-    [InlineData("let x = c ? 1 : for i in items { }", "ForKeyword", 16)]
-    [InlineData("let x = c ? 1 : outer@ for i in items { }", "ForKeyword", 23)]
+    [InlineData("let x = c ? while c { } : 1", "'while'", 12)]
+    [InlineData("let x = c ? do { } while c : 1", "'do'", 12)]
+    [InlineData("let x = c ? for i in items { } : 1", "'for'", 12)]
+    [InlineData("let x = c ? outer@ while c { } : 1", "'while'", 19)]
+    [InlineData("let x = c ? 1 : while c { }", "'while'", 16)]
+    [InlineData("let x = c ? 1 : do { } while c", "'do'", 16)]
+    [InlineData("let x = c ? 1 : for i in items { }", "'for'", 16)]
+    [InlineData("let x = c ? 1 : outer@ for i in items { }", "'for'", 23)]
     public void Parse_LoopInTernaryBranch_IsReportedOnce(string source, string token, int column)
     {
         var block = ParseBlock(source, out var diagnostics);
 
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
-        Assert.Equal($"Unexpected token '{token}'", only.Message);
+        Assert.Equal($"Unexpected {token}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
         var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements)).Initializer);
         var error = Assert.IsType<ErrorExpression>(ternary.WhenTrue as ErrorExpression ?? ternary.WhenFalse);
@@ -429,30 +429,30 @@ public sealed class ParserStatementTests
     }
 
     [Theory]
-    [InlineData("let y = foo@ 3", "IntegerLiteral", 13)]
-    [InlineData("foo@ println(1)", "Identifier", 5)]
-    [InlineData("Print(a@)", "CloseParen", 8)]
-    [InlineData("let x = a@", "CloseBrace", 11)]
-    [InlineData("let y = foo@ \"a\"", "StringStart", 13)]
-    [InlineData("let y = foo@ -1", "Minus", 13)]
-    [InlineData("let y = foo@ (1 + 2)", "OpenParen", 13)]
-    [InlineData("let y = foo@ { 1 }", "OpenBrace", 13)]
-    [InlineData("let y = foo@ if c { 1 } else { 2 }", "IfKeyword", 13)]
-    [InlineData("let y = foo@ if", "IfKeyword", 13)]
-    [InlineData("let y = F(foo@ 1, 2)", "IntegerLiteral", 15)]
-    [InlineData("let y = c ? foo@ 1 : 2", "IntegerLiteral", 17)]
-    [InlineData("while foo@ x { }", "Identifier", 11)]
-    [InlineData("when { foo@ x -> 1; else -> 2 }", "Identifier", 12)]
-    [InlineData("when x { foo@ 1 -> 1; else -> 2 }", "IntegerLiteral", 14)]
-    [InlineData("foo@ x = 1", "Identifier", 5)]
-    [InlineData("let y = foo@ a == 1", "Identifier", 13)]
-    [InlineData("let y = foo@ a != 1", "Identifier", 13)]
-    [InlineData("let y = foo@ a <= 1", "Identifier", 13)]
-    [InlineData("let y = foo@ a === b", "Identifier", 13)]
-    [InlineData("while foo@ a >= 1 { }", "Identifier", 11)]
-    [InlineData("let y = \"${foo@ n}\"\nG()", "Identifier", 16)]
-    [InlineData("let y = \"a${foo@ (n)}b\"\nG()", "OpenParen", 17)]
-    [InlineData("let y = foo@ \"a${n}b\"\nG()", "StringStart", 13)]
+    [InlineData("let y = foo@ 3", "'3'", 13)]
+    [InlineData("foo@ println(1)", "'println'", 5)]
+    [InlineData("Print(a@)", "')'", 8)]
+    [InlineData("let x = a@", "'}'", 11)]
+    [InlineData("let y = foo@ \"a\"", "string", 13)]
+    [InlineData("let y = foo@ -1", "'-'", 13)]
+    [InlineData("let y = foo@ (1 + 2)", "'('", 13)]
+    [InlineData("let y = foo@ { 1 }", "'{'", 13)]
+    [InlineData("let y = foo@ if c { 1 } else { 2 }", "'if'", 13)]
+    [InlineData("let y = foo@ if", "'if'", 13)]
+    [InlineData("let y = F(foo@ 1, 2)", "'1'", 15)]
+    [InlineData("let y = c ? foo@ 1 : 2", "'1'", 17)]
+    [InlineData("while foo@ x { }", "'x'", 11)]
+    [InlineData("when { foo@ x -> 1; else -> 2 }", "'x'", 12)]
+    [InlineData("when x { foo@ 1 -> 1; else -> 2 }", "'1'", 14)]
+    [InlineData("foo@ x = 1", "'x'", 5)]
+    [InlineData("let y = foo@ a == 1", "'a'", 13)]
+    [InlineData("let y = foo@ a != 1", "'a'", 13)]
+    [InlineData("let y = foo@ a <= 1", "'a'", 13)]
+    [InlineData("let y = foo@ a === b", "'a'", 13)]
+    [InlineData("while foo@ a >= 1 { }", "'a'", 11)]
+    [InlineData("let y = \"${foo@ n}\"\nG()", "'n'", 16)]
+    [InlineData("let y = \"a${foo@ (n)}b\"\nG()", "'('", 17)]
+    [InlineData("let y = foo@ \"a${n}b\"\nG()", "string", 13)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);

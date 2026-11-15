@@ -33,6 +33,8 @@ internal sealed class WhenExpression(
         }
     }
 
+    public override string Description => "'when' expression";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitWhenExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhenExpression(this);
 }
@@ -78,6 +80,8 @@ internal sealed class WhenEntry(
             yield return Body;
         }
     }
+
+    public override string Description => "'when' entry";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitWhenEntry(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhenEntry(this);

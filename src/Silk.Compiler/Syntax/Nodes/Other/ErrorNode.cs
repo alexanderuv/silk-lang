@@ -20,6 +20,8 @@ internal sealed class ErrorNode(
 
     public override IEnumerable<SyntaxNode> Children => PartialChildren;
 
+    public override string Description => "invalid syntax";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitErrorNode(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorNode(this);
 }

@@ -33,6 +33,8 @@ internal sealed class LambdaExpression(
         }
     }
 
+    public override string Description => "lambda expression";
+
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLambdaExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLambdaExpression(this);
 }
@@ -63,6 +65,8 @@ internal sealed class LambdaParameter(Token name, Token? colon, TypeSyntax? type
                 yield return Type;
         }
     }
+
+    public override string Description => "lambda parameter";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLambdaParameter(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLambdaParameter(this);

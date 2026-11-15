@@ -18,6 +18,19 @@ internal abstract class SyntaxNode
     public abstract IEnumerable<SyntaxNode> Children { get; }
 
     /// <summary>
+    /// Gets the user-facing name of this kind of node, such as <c>class declaration</c>
+    /// or <c>member access</c>, for use in diagnostics.
+    /// </summary>
+    public abstract string Description { get; }
+
+    /// <summary>
+    /// Gets <see cref="Description"/> with its indefinite article, such as
+    /// <c>a class declaration</c> or <c>an 'if' expression</c>.
+    /// </summary>
+    public string DescriptionWithArticle =>
+        $"{(Description.AsSpan().TrimStart('\'')[0] is 'a' or 'e' or 'i' or 'o' ? "an" : "a")} {Description}";
+
+    /// <summary>
     /// Accepts a visitor for the visitor pattern.
     /// </summary>
     public abstract void Accept(SyntaxNodeVisitor visitor);
