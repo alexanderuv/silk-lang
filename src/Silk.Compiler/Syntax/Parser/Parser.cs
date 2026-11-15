@@ -98,21 +98,23 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// <summary>
     /// Reports a diagnostic at <paramref name="span"/>, which belongs to the token its start
     /// is in (see <see cref="TokenIndexAt"/>), and returns its message. A token that already
-    /// has a diagnostic gets no second one, so the message is then only formatted, for the
-    /// error node to keep.
+    /// has a diagnostic gets no second one: the diagnostic is then not added, and only its
+    /// message is kept, for the error node.
     /// </summary>
     private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
         Debug.Assert(descriptor.Severity == DiagnosticSeverity.Error, "One diagnostic per token assumes the parser reports only errors.");
-        return _tokensWithDiagnostic.Add(TokenIndexAt(span.Start))
-            ? _diagnostics.Report(descriptor, span, args).Message
-            : new Diagnostic(descriptor, span, [], args).Message;
+        var diagnostic = new Diagnostic(descriptor, span, [], args);
+        if (_tokensWithDiagnostic.Add(TokenIndexAt(span.Start)))
+            _diagnostics.Add(diagnostic);
+        return diagnostic.Message;
     }
 
     /// <summary>
     /// Reports that no expression starts at the current token and returns an error
-    /// expression in its place. The token is skipped into the error, as a skipped run of
-    /// one token and the delimiter it opens, unless it is in the expression's recovery set:
+    /// expression in its place. The token is skipped into the error as a skipped run (the
+    /// token, through its closer when it is a paired opener, or a whole operator spelled by
+    /// several tokens), unless it is in the expression's recovery set:
     /// the end of the file, a closer an open delimiter awaits, the start of a declaration
     /// or member, which an expression that ends early is followed by in a block, a type body
     /// or the file, or an infix or postfix operator that is not an opener, which the operator
@@ -120,7 +122,6 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// before it, in which case the construct around it skips it. The error then leaves the
     /// token to the construct around it: it is zero-width at the start of the token its
     /// diagnostic names.
-    /// An opener such as <c>[</c> is skipped, with its closer when it has one.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
