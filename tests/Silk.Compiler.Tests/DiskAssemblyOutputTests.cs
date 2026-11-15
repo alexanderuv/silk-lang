@@ -27,9 +27,27 @@ public sealed class DiskAssemblyOutputTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Constructor_EmptyPath_Throws(string assemblyPath)
+    public void Constructor_EmptyOrWhiteSpacePath_Throws(string assemblyPath)
     {
         Assert.Throws<ArgumentException>("assemblyPath", () => new DiskAssemblyOutput(assemblyPath));
+    }
+
+    [Fact]
+    public void Write_DefaultImage_ThrowsAndWritesNothing()
+    {
+        Assert.Throws<ArgumentException>("image", () => _output.Write(default, TargetFramework.Net10));
+
+        Assert.False(File.Exists(_output.AssemblyPath));
+        Assert.False(File.Exists(_output.RuntimeConfigPath));
+    }
+
+    [Fact]
+    public void Write_NullTarget_ThrowsAndWritesNothing()
+    {
+        Assert.Throws<ArgumentNullException>("target", () => _output.Write(Image, null!));
+
+        Assert.False(File.Exists(_output.AssemblyPath));
+        Assert.False(File.Exists(_output.RuntimeConfigPath));
     }
 
     [Fact]

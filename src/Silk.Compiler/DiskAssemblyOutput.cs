@@ -38,6 +38,10 @@ public sealed class DiskAssemblyOutput : IAssemblyOutput
     /// </remarks>
     public void Write(ImmutableArray<byte> image, TargetFramework target)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        if (image.IsDefault)
+            throw new ArgumentException("The image must be initialized.", nameof(image));
+
         try
         {
             File.WriteAllBytes(AssemblyPath, image.AsSpan());

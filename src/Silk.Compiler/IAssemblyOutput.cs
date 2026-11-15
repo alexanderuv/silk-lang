@@ -15,5 +15,7 @@ public interface IAssemblyOutput
     /// Writes the assembly whose PE image is <paramref name="image"/>, together with whatever
     /// the runtime host needs to run it on <paramref name="target"/>.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="image"/> is the default (uninitialized) array.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
     void Write(ImmutableArray<byte> image, TargetFramework target);
 }
