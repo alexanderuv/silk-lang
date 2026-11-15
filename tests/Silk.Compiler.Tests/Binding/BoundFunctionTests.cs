@@ -35,4 +35,18 @@ public sealed class BoundFunctionTests
         Assert.StartsWith(message, exception.Message);
         Assert.Equal(parameterName, exception.ParamName);
     }
+
+    [Fact]
+    public void Function_WithADefaultConstantButNoDefault_Throws()
+    {
+        var function = AssertNoDiagnostics("""
+            func F(a: Int, b: Int = 1) { }
+            func Main() { }
+            """).Functions[0];
+
+        var exception = Assert.Throws<ArgumentException>(() => new BoundFunction(
+            function.Symbol, function.Parameters, function.Body, function.Defaults, [0, 1]));
+        Assert.StartsWith("Parameter 0 has a default constant but no default.", exception.Message);
+        Assert.Equal("defaultConstants", exception.ParamName);
+    }
 }

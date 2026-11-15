@@ -21,7 +21,7 @@ internal sealed class BoundFunction
     /// </param>
     /// <exception cref="ArgumentException">
     /// <paramref name="defaults"/> or <paramref name="defaultConstants"/> does not have
-    /// one entry per parameter.
+    /// one entry per parameter, or a parameter has a default constant but no default.
     /// </exception>
     public BoundFunction(
         FunctionSymbol symbol,
@@ -34,6 +34,11 @@ internal sealed class BoundFunction
             throw new ArgumentException("A function has one default entry per parameter.", nameof(defaults));
         if (defaultConstants.Count != parameters.Count)
             throw new ArgumentException("A function has one default constant entry per parameter.", nameof(defaultConstants));
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            if (defaultConstants[i] is not null && defaults[i] is null)
+                throw new ArgumentException($"Parameter {i} has a default constant but no default.", nameof(defaultConstants));
+        }
 
         Symbol = symbol;
         Parameters = parameters;
