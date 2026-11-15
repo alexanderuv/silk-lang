@@ -83,14 +83,18 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     }
 
     /// <summary>
-    /// Reports a parser diagnostic at the current token and returns its formatted message.
+    /// Reports a parser diagnostic at the current token and returns its formatted message,
+    /// unless that token already has a diagnostic (see <see cref="ReportAt"/>), in which case
+    /// only the message is returned.
     /// </summary>
     private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
         => ReportAt(descriptor, Current.Span, args);
 
     /// <summary>
     /// Reports a piece of syntax the source lacks before the current token, at the zero-width
-    /// span at the end of the previous token, and returns the diagnostic's message.
+    /// span at the end of the previous token, and returns the diagnostic's message, unless
+    /// that token already has a diagnostic (see <see cref="ReportAt"/>), in which case only
+    /// the message is returned.
     /// </summary>
     private string ReportMissing(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
         => ReportAt(descriptor, new TextSpan(PreviousTokenEnd, 0), args);

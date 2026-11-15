@@ -129,8 +129,9 @@ internal sealed partial class Parser
     private TokenKind? PreviousKind => _position > 0 ? _tokens[_position - 1].Kind : null;
 
     /// <summary>
-    /// Reports a token the source lacks at the end of the previous token, and returns a
-    /// zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
+    /// Reports a token the source lacks at the end of the previous token, unless that token
+    /// already has a diagnostic (see <see cref="ReportAt"/>), and returns a zero-width
+    /// <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
     /// </summary>
     private Token MissingToken(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
