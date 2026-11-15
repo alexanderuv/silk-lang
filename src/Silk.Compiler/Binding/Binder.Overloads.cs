@@ -90,76 +90,75 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the arguments of a call and chooses the overload it refers to. Arguments are
-    /// bound in source order, even when they cannot be matched to parameters. Each is
-    /// bound against the type of the parameter it fills, so a conditional's branches unify
-    /// to it and their literals adapt to it. With a single candidate, that parameter is
-    /// known before the arguments are bound. Otherwise the overload depends on the
-    /// arguments' types: a conditional argument is tested against each candidate by a
-    /// trial binding against its parameter's type, whose diagnostics are discarded, its
-    /// own type comes from one more trial, and it is bound once the overload is chosen.
-    /// Each argument's diagnostics are held back until every argument is bound, so they
-    /// are reported in source order.
+    /// Binds the arguments of a call and chooses the overload it refers to. Each argument
+    /// is bound against the type of the parameter it fills, so a conditional's branches
+    /// unify to it and their literals adapt to it. With a single candidate, that parameter
+    /// is known before the arguments are bound. Otherwise the overload depends on the
+    /// arguments' types, which come from trial bindings whose diagnostics are discarded: a
+    /// conditional argument is tested against each candidate by a trial against its
+    /// parameter's type. Once the overload is chosen, every argument is bound in source
+    /// order, even one that fills no parameter.
     /// </summary>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
         var arguments = syntax.Arguments;
-        if (levels is [[var only]])
-        {
-            // A name with a single candidate refers to it whatever the arguments.
-            var parameterForArgument = ParameterForArgument(only, arguments);
-            List<BoundExpression> boundForOnly = [.. arguments.Select((argument, i) =>
-                BindExpression(argument.Expression, context, ArgumentUse(only, parameterForArgument, i)))];
-            return (boundForOnly, new OverloadResolution(only, [only]));
-        }
 
-        List<BoundExpression> bound = new(arguments.Count);
-        var diagnostics = new DiagnosticBag[arguments.Count];
-        for (var i = 0; i < arguments.Count; i++)
-        {
-            var expression = arguments[i].Expression;
-            diagnostics[i] = new DiagnosticBag();
-            bound.Add(IsConditional(expression)
-                ? TrialBinding(expression, null, context)
-                : HoldingBack(diagnostics[i], () => BindExpression(expression, context)));
-        }
+        // A name with a single candidate refers to it whatever the arguments.
+        var resolution = levels is [[var only]]
+            ? new OverloadResolution(only, [only])
+            : ResolveOverloadByTrials(arguments, levels, context);
+
+        var parameters = resolution.Function is { } function ? ParameterForArgument(function, arguments) : [];
+        List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
+            BindArgument(argument.Expression, ArgumentUse(resolution.Function, parameters, i), context))];
+        return (bound, resolution);
+    }
+
+    /// <summary>
+    /// Chooses among several candidates by the types of trial bindings of the arguments:
+    /// each argument's own type, and, for a conditional argument, its type when bound
+    /// against each candidate's parameter type.
+    /// </summary>
+    private OverloadResolution ResolveOverloadByTrials(
+        SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
+    {
+        List<BoundExpression> ownTypes = [.. arguments.Select(argument => TrialBinding(argument.Expression, null, context))];
 
         var names = ArgumentNames(arguments);
-        var candidates = levels.SelectMany(static level => level).Where(static candidate => candidate != BuiltInFunctions.Print).ToList();
+        var parameterTypes = levels.SelectMany(static level => level)
+            .Where(static candidate => candidate != BuiltInFunctions.Print)
+            .Select(candidate => (candidate, ArgumentMapping.Map(candidate.Parameters, names).ParameterForArgument))
+            .ToList();
+        Dictionary<int, bool> failsAgainstEveryCandidate = [];
+
+        bool FailsAgainstEveryCandidate(int argument)
+        {
+            if (!failsAgainstEveryCandidate.TryGetValue(argument, out var fails))
+            {
+                var expression = arguments[argument].Expression;
+                fails = parameterTypes.All(fit => fit.ParameterForArgument[argument] < 0
+                    || TrialBinding(expression, fit.candidate.Parameters[fit.ParameterForArgument[argument]].Type, context).Type == TypeSymbol.Error);
+                failsAgainstEveryCandidate.Add(argument, fails);
+            }
+
+            return fails;
+        }
+
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
             var expression = arguments[argument].Expression;
             if (!IsConditional(expression))
-                return CanConvert(bound[argument], type);
-
-            var trial = TrialBinding(expression, type, context);
-            if (trial.Type != TypeSymbol.Error)
-                return CanConvert(trial, type);
+                return CanConvert(ownTypes[argument], type);
 
             // A failed trial reported nothing, so its error type would fit any parameter. It
             // fits only when the argument fails against every candidate, as it does when the
             // error is the argument's own rather than the parameter type's.
-            return candidates.All(candidate =>
-                ArgumentMapping.Map(candidate.Parameters, names).ParameterForArgument is var parameters
-                && (parameters[argument] < 0
-                    || TrialBinding(expression, candidate.Parameters[parameters[argument]].Type, context).Type == TypeSymbol.Error));
+            var trial = TrialBinding(expression, type, context);
+            return trial.Type != TypeSymbol.Error ? CanConvert(trial, type) : FailsAgainstEveryCandidate(argument);
         }
 
-        var resolution = ResolveOverload(levels, arguments, bound, ArgumentConvertsTo);
-
-        var parameters = resolution.Function is { } function ? ParameterForArgument(function, arguments) : [];
-        for (var i = 0; i < arguments.Count; i++)
-        {
-            var expression = arguments[i].Expression;
-            if (IsConditional(expression))
-                bound[i] = HoldingBack(diagnostics[i], () => BindExpression(expression, context, ArgumentUse(resolution.Function, parameters, i)));
-        }
-
-        foreach (var argumentDiagnostics in diagnostics)
-            _diagnostics.AddRange(argumentDiagnostics);
-
-        return (bound, resolution);
+        return ResolveOverload(levels, arguments, ownTypes, ArgumentConvertsTo);
     }
 
     /// <summary>
@@ -180,14 +179,25 @@ internal sealed partial class Binder
             : ExpressionUse.Value;
 
     /// <summary>
+    /// Binds an argument of a call whose overload is chosen. Inside a trial, whose result
+    /// only its type matters for, the argument's own trial binding is reused, so calls
+    /// nested in arguments are not bound again for every trial of the calls around them.
+    /// </summary>
+    private BoundExpression BindArgument(Expression argument, ExpressionUse use, BindingContext context)
+        => _trialDepth == 0
+            ? BindExpression(argument, context, use)
+            : TrialBinding(argument, IsConditional(argument) ? use.ExpectedType : null, context);
+
+    /// <summary>
     /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
     /// </summary>
     private static bool IsConditional(Expression argument)
         => WithoutParentheses(argument) is IfExpression or WhenExpression or TernaryExpression;
 
     /// <summary>
-    /// Binds a conditional argument in a trial, against <paramref name="expectedType"/>,
-    /// or its own type when <see langword="null"/>, once per argument and type.
+    /// Binds an argument in a trial, against <paramref name="expectedType"/>, or with its
+    /// own type when <see langword="null"/>, once per argument and type: an argument binds
+    /// the same wherever it is bound from.
     /// </summary>
     private BoundExpression TrialBinding(Expression argument, TypeSymbol? expectedType, BindingContext context)
     {
@@ -223,31 +233,55 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds with its diagnostics reported into <paramref name="bag"/>, to be reported later.
-    /// </summary>
-    private T HoldingBack<T>(DiagnosticBag bag, Func<T> bind)
-    {
-        var diagnostics = _diagnostics;
-        _diagnostics = bag;
-        try
-        {
-            return bind();
-        }
-        finally
-        {
-            _diagnostics = diagnostics;
-        }
-    }
-
-    /// <summary>
     /// Reports the diagnostics held from binding the body of <paramref name="function"/>
-    /// in a trial, at the first call to it outside one.
+    /// in a trial, at the first call to it outside a trial, where they would have been
+    /// reported without trials. Inside another held body, which is reported later, only
+    /// the place is marked, and the diagnostics go there unless an earlier call reports them.
     /// </summary>
     private void ReportHeldInferenceDiagnostics(FunctionSymbol function)
     {
-        if (_trialDepth == 0 && _heldInferenceDiagnostics.Remove(function, out var held))
-            _diagnostics.AddRange(held);
+        if (_trialDepth > 0 || !_heldInferenceDiagnostics.ContainsKey(function))
+            return;
+
+        if (_holding is { } holding)
+            holding.Placeholders.Add((holding.Diagnostics.Count, function));
+        else
+            ReleaseHeldInferenceDiagnostics(function);
     }
+
+    /// <summary>
+    /// Reports the held diagnostics of <paramref name="function"/>, unless already reported,
+    /// with those of the functions marked in them at their places.
+    /// </summary>
+    private void ReleaseHeldInferenceDiagnostics(FunctionSymbol function)
+    {
+        if (!_heldInferenceDiagnostics.Remove(function, out var held))
+            return;
+
+        var placeholders = 0;
+        var position = 0;
+        foreach (var diagnostic in held.Diagnostics)
+        {
+            for (; placeholders < held.Placeholders.Count && held.Placeholders[placeholders].Position == position; placeholders++)
+                ReleaseHeldInferenceDiagnostics(held.Placeholders[placeholders].Function);
+
+            _diagnostics.Add(diagnostic);
+            position++;
+        }
+
+        for (; placeholders < held.Placeholders.Count; placeholders++)
+            ReleaseHeldInferenceDiagnostics(held.Placeholders[placeholders].Function);
+    }
+
+    /// <summary>
+    /// The diagnostics of a function body a trial bound to infer its return type, with the
+    /// places in them where the held diagnostics of other functions it calls belong.
+    /// </summary>
+    /// <param name="Diagnostics">The body's own diagnostics.</param>
+    /// <param name="Placeholders">
+    /// The functions whose held diagnostics belong before the diagnostic at each position, in order.
+    /// </param>
+    private sealed record HeldDiagnostics(DiagnosticBag Diagnostics, List<(int Position, FunctionSymbol Function)> Placeholders);
 
     /// <summary>
     /// Chooses the overload a call refers to. Levels are tried innermost first, and the

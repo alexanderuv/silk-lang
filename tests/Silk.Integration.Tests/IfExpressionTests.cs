@@ -167,6 +167,34 @@ public sealed class IfExpressionTests
     }
 
     [Fact]
+    public async Task BranchesWithoutACommonType_TakeTheExpectedType()
+    {
+        await AssertRunsAsync("""
+            func Show(value: Double): String = "Double $value"
+
+            func Main() {
+                let a: Int16 = -3
+                let b: UInt16 = 40000
+                for i in 0..<2 {
+                    let c = i == 0
+                    let v: Double = if c { a } else { b }
+                    Print(v)
+                    Print(Show(when { c -> a; else -> b }))
+                    Print(Show(c ? a : b))
+                }
+            }
+            """, """
+            -3
+            Double -3
+            Double -3
+            40000
+            Double 40000
+            Double 40000
+
+            """);
+    }
+
+    [Fact]
     public async Task ElseIfOfLiterals_AdaptsToAnEarlierBranch()
     {
         await AssertRunsAsync("""

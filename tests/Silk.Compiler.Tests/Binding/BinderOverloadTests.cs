@@ -565,20 +565,44 @@ public sealed class BinderOverloadTests
     [Fact]
     public void Call_BindsDeeplyNestedConditionalArgumentsInLinearTime()
     {
-        // Each call tests its conditional argument against both overloads; without sharing
-        // trials across the calls around it, this would bind the innermost call 4^24 times.
+        // Each call tests its conditional argument against both overloads. Unless trials are
+        // shared with the calls around it, the innermost call is bound for every trial of
+        // every call around it: exponentially, or quadratically, often.
         var call = "0";
-        for (var i = 0; i < 24; i++)
+        for (var i = 0; i < 400; i++)
             call = $"F(if c {{ {call} }} else {{ 0 }})";
 
-        AssertNoDiagnostics($$"""
+        var source = $$"""
             func F(x: Int): Int = x
             func F(x: Long): Int = 1
             func Main() {
                 let c = true
                 let v = {{call}}
             }
-            """);
+            """;
+
+        // The nesting is deeper than a test thread's stack allows the parser.
+        var elapsed = TimeSpan.Zero;
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                AssertNoDiagnostics(source);
+                elapsed = stopwatch.Elapsed;
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        }, maxStackSize: 256 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"Binding took {elapsed}.");
     }
 
     [Fact]
@@ -632,6 +656,45 @@ public sealed class BinderOverloadTests
 
         Assert.Equal(
             [(5, 13), (7, 16)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersAtItsFirstCallOutsideATrial()
+    {
+        // H() is first read in a trial of Show's argument, and later bound for real in the
+        // body of G, which a trial also infers. The first call outside a trial is H()'s own.
+        var (program, source) = Bind("""
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if c { H() } else { mid + G() })
+            }
+            func G() = H() + missingG
+            func H() = missingH
+            """);
+
+        Assert.Equal(
+            [(8, 12), (5, 30), (7, 18)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersBeforeThoseOfLaterArguments()
+    {
+        var (program, source) = Bind("""
+            func Show(value: Int, other: Int) { }
+            func Show(value: String, other: Int) { }
+            func Main() {
+                let c = true
+                Show(if c { H() } else { 1 }, mid + H())
+            }
+            func H() = missingH
+            """);
+
+        Assert.Equal(
+            [(7, 12), (5, 35)],
             program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
     }
 

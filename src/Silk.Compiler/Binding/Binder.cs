@@ -17,15 +17,16 @@ internal sealed partial class Binder
 {
     // The program's diagnostics.
     private readonly DiagnosticBag _programDiagnostics = new();
-    // Where diagnostics are reported now: the program's bag, a bag holding back one call
-    // argument's diagnostics, the discarded bag of a trial binding, or the held bag of a
-    // function body a trial binds.
+    // Where diagnostics are reported now: the program's bag, the discarded bag of a trial
+    // binding, or the held bag of a function body a trial binds.
     private DiagnosticBag _diagnostics;
     // How many trial bindings enclose the binding in progress.
     private int _trialDepth;
     // The diagnostics of function bodies a trial bound to infer their return types, held
     // until a binding that is not a trial first calls the function.
-    private readonly Dictionary<FunctionSymbol, DiagnosticBag> _heldInferenceDiagnostics = [];
+    private readonly Dictionary<FunctionSymbol, HeldDiagnostics> _heldInferenceDiagnostics = [];
+    // The held diagnostics of the function body being bound, when a trial started its binding.
+    private HeldDiagnostics? _holding;
     // Trial bindings of conditional call arguments, by argument and the type expected of
     // it (null for its own type). An argument binds the same wherever it is bound from,
     // so nested calls do not repeat their trials for every trial of the call around them.
@@ -241,15 +242,16 @@ internal sealed partial class Binder
         // the function, where they would have been reported without the trial.
         // The held diagnostics are registered once the body is bound, so a call to the
         // function inside its own body does not report them.
-        var (diagnostics, trialDepth) = (_diagnostics, _trialDepth);
-        var held = trialDepth > 0 ? new DiagnosticBag() : null;
-        _diagnostics = held ?? diagnostics;
+        var (diagnostics, trialDepth, holding) = (_diagnostics, _trialDepth, _holding);
+        var held = trialDepth > 0 ? new HeldDiagnostics(new DiagnosticBag(), []) : null;
+        if (held is not null)
+            (_diagnostics, _holding) = (held.Diagnostics, held);
         _trialDepth = 0;
 
         _returnTypesBeingInferred.Add(symbol);
         _boundFunctions[symbol] = BindFunction(symbol, out var bodyType);
         _returnTypesBeingInferred.RemoveAt(_returnTypesBeingInferred.Count - 1);
-        (_diagnostics, _trialDepth) = (diagnostics, trialDepth);
+        (_diagnostics, _trialDepth, _holding) = (diagnostics, trialDepth, holding);
         if (held is not null)
             _heldInferenceDiagnostics.Add(symbol, held);
 

@@ -144,6 +144,25 @@ public sealed class BinderIfExpressionTests
         Assert.IsType<BoundConversionExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Else).Value);
     }
 
+    [Theory]
+    [InlineData("func Main() {\n    var v: Double = 0.0\n    v = if c() { a() } else { b() }\n}")]
+    [InlineData("func F(): Double {\n    return if c() { a() } else { b() }\n}\nfunc Main() { }")]
+    [InlineData("func F(): Double = if c() { a() } else { b() }\nfunc Main() { }")]
+    [InlineData("func F(v: Double = if c() { a() } else { b() }) { }\nfunc Main() { }")]
+    [InlineData("func Show(v: Double) { }\nfunc Main() {\n    Show(if c() { a() } else { b() })\n}")]
+    [InlineData("func Main() {\n    let v: Double = when { c() -> a(); else -> b() }\n}")]
+    [InlineData("func Main() {\n    let v: Double = c() ? a() : b()\n}")]
+    public void BranchesWithoutACommonType_TakeTheExpectedTypeOfEveryUse(string program)
+    {
+        // Int16 and UInt16 have no common type, but both convert to Double.
+        AssertNoDiagnostics($$"""
+            func c(): Bool = true
+            func a(): Int16 = 1
+            func b(): UInt16 = 2
+            {{program}}
+            """);
+    }
+
     [Fact]
     public void NestedWhenOfLiterals_AdaptsToAnEarlierBranch()
     {
