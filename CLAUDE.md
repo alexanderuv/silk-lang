@@ -9,7 +9,7 @@ src/Silk.Compiler/      Lexer, Parser (Syntax/), Binder (Binding/, Symbols/), Lo
 src/Silk.Cli/           `silk <file.silk> [-o out.dll]` command-line driver
 tests/Silk.Cli.Tests/           CLI driver tests
 tests/Silk.Compiler.Tests/      Unit tests per compiler phase
-tests/Silk.Integration.Tests/   End-to-end tests over fixtures/*.silk
+tests/Silk.Integration.Tests/   End-to-end tests; each fixtures/**/*.silk runs or fails under test
 docs/language-principles.md  Design principles, scope and non-goals
 docs/lang-spec/         Language specification (what the language is)
 docs/dotnet-runtime-semantics.md  How Silk constructs map onto the CLR
@@ -44,7 +44,7 @@ Every language feature is tested at two levels:
 Also:
 - Compiler changes include regression tests, and diagnostics are tested for wording and accuracy.
 - .NET interop is verified by integration tests.
-- `.silk` sample files are documentation, not tests; a fixture counts only when a test executes it.
+- A `.silk` file counts as a test only when a test executes it: every integration fixture runs or fails with pinned diagnostics. Parser samples under `tests/Silk.Compiler.Tests/Syntax/Parser/Samples/` are parse-only checks, not feature coverage.
 
 ## Code Quality
 

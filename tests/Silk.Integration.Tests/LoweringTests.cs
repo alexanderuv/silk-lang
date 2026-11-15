@@ -7,48 +7,50 @@ using Silk.Compiler.Text;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The lowerer leaves only the lowered node set in real programs. Every program the other
-/// integration tests compile is also checked, by <see cref="ProgramRunner"/>.
+/// The lowerer leaves only the lowered node set in real programs. Programs compiled through
+/// <see cref="ProgramRunner"/> are checked there; this class checks the running fixtures,
+/// which <see cref="CompilationTests"/> compiles directly.
 /// </summary>
 public sealed class LoweringTests
 {
     private static readonly string FixturesDirectory = Path.Combine(AppContext.BaseDirectory, "fixtures");
 
-    [Fact]
-    public void EveryFixtureThatBinds_LowersToTheLoweredNodeSetOnly()
+    private static readonly string[] RunningFixtureNames = [.. CompilationTests.RunningFixtures.Select(row => (string)row[0])];
+
+    /// <summary>
+    /// The fixtures in <see cref="CompilationTests.RunningFixtures"/>, each of which must bind and lower.
+    /// </summary>
+    public static TheoryData<string> RunningFixtures { get; } = new(RunningFixtureNames);
+
+    [Theory]
+    [MemberData(nameof(RunningFixtures))]
+    public void RunningFixture_LowersToTheLoweredNodeSetOnly(string fixture)
     {
-        var highLevelNodesBeforeLowering = 0;
-        List<string> lowered = [];
+        var program = Bind(File.ReadAllText(Path.Combine(FixturesDirectory, fixture)));
 
-        foreach (var file in Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories))
-        {
-            var program = BindWithoutErrors(File.ReadAllText(file));
-            if (program is null)
-                continue;
+        Assert.Empty(LoweredTree.HighLevelNodes(Lowerer.Lower(program)).Select(node => node.GetType().Name));
+    }
 
-            highLevelNodesBeforeLowering += LoweredTree.HighLevelNodes(program).Count;
-            Assert.Empty(LoweredTree.HighLevelNodes(Lowerer.Lower(program))
-                .Select(node => $"{Path.GetRelativePath(FixturesDirectory, file)}: {node.GetType().Name}"));
-            lowered.Add(file);
-        }
+    [Fact]
+    public void RunningFixtures_HoldNodesTheLowererRewrites()
+    {
+        var highLevelNodes = RunningFixtureNames
+            .Sum(fixture => LoweredTree.HighLevelNodes(Bind(File.ReadAllText(Path.Combine(FixturesDirectory, fixture)))).Count);
 
-        Assert.Contains(lowered, file => Path.GetFileName(file) == "control-flow.silk");
-        Assert.True(highLevelNodesBeforeLowering > 0, "No fixture holds a node the lowerer rewrites.");
+        Assert.True(highLevelNodes > 0, "No fixture holds a node the lowerer rewrites.");
     }
 
     /// <summary>
-    /// Parses and binds <paramref name="source"/>, returning <see langword="null"/> if
-    /// either reports an error: many fixtures use parts of the language that do not
-    /// bind yet.
+    /// Parses and binds <paramref name="source"/>, asserting neither reports an error.
     /// </summary>
-    private static BoundProgram? BindWithoutErrors(string source)
+    private static BoundProgram Bind(string source)
     {
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         var syntax = parser.Parse();
-        if (parser.Diagnostics.HasErrors)
-            return null;
+        Assert.False(parser.Diagnostics.HasErrors, string.Join(", ", parser.Diagnostics));
 
         var program = new Binder().Bind(syntax);
-        return program.Diagnostics.HasErrors ? null : program;
+        Assert.False(program.Diagnostics.HasErrors, string.Join(", ", program.Diagnostics));
+        return program;
     }
 }
