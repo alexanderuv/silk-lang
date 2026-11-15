@@ -1,11 +1,10 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Text.Json;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Emit;
 
-public sealed class EmitterTargetFrameworkTests : IDisposable
+public sealed class EmitterTargetFrameworkTests
 {
     private const string Source = """
         func Main() {
@@ -13,26 +12,19 @@ public sealed class EmitterTargetFrameworkTests : IDisposable
         }
         """;
 
-    private readonly string _outputPath = Path.Combine(Path.GetTempPath(), $"target_{Guid.NewGuid():N}.dll");
-
-    public void Dispose()
+    private static PEReader Compile(CompilationOptions options)
     {
-        File.Delete(_outputPath);
-        File.Delete(Path.ChangeExtension(_outputPath, ".runtimeconfig.json"));
-    }
-
-    private void Compile(CompilationOptions options)
-    {
-        var diagnostics = new Compilation(SourceText.From(Source), "program", options).Compile(_outputPath);
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(SourceText.From(Source), "program", options).Compile(output);
         Assert.False(diagnostics.HasErrors, string.Join(", ", diagnostics));
+        Assert.Same(options.TargetFramework, output.Target);
+        return new PEReader(output.Image);
     }
 
     [Fact]
     public void Emit_Net10_ReferencesFrameworkAssembliesAtVersion10()
     {
-        Compile(new CompilationOptions(TargetFramework.Net10));
-
-        using var pe = new PEReader(File.OpenRead(_outputPath));
+        using var pe = Compile(new CompilationOptions(TargetFramework.Net10));
         var reader = pe.GetMetadataReader();
         var references = reader.AssemblyReferences
             .Select(reader.GetAssemblyReference)
@@ -43,19 +35,6 @@ public sealed class EmitterTargetFrameworkTests : IDisposable
         Assert.Equal(
             [("System.Console", new Version(10, 0, 0, 0)), ("System.Runtime", new Version(10, 0, 0, 0))],
             references);
-    }
-
-    [Fact]
-    public void Emit_Net10_WritesNet10RuntimeConfig()
-    {
-        Compile(new CompilationOptions(TargetFramework.Net10));
-
-        using var config = JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(_outputPath, ".runtimeconfig.json")));
-        var runtimeOptions = config.RootElement.GetProperty("runtimeOptions");
-        var framework = runtimeOptions.GetProperty("framework");
-        Assert.Equal("net10.0", runtimeOptions.GetProperty("tfm").GetString());
-        Assert.Equal("Microsoft.NETCore.App", framework.GetProperty("name").GetString());
-        Assert.Equal("10.0.0", framework.GetProperty("version").GetString());
     }
 
     [Fact]

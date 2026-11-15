@@ -17,175 +17,60 @@ public sealed class CompilationTests
     [Fact]
     public async Task Functions_CompilesAndRuns()
     {
-        // Arrange
-        var sourcePath = GetFixturePath("functions.silk");
-        var sourceText = SourceText.From(File.ReadAllText(sourcePath));
-        var outputPath = Path.Combine(Path.GetTempPath(), $"functions_{Guid.NewGuid()}.dll");
-
-        try
-        {
-            // Act
-            var compilation = new Compilation(sourceText, "functions");
-            var diagnostics = compilation.Compile(outputPath);
-
-            // Assert - Compilation succeeds
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            Assert.True(File.Exists(outputPath), "Output assembly was not created");
-
-            // Act - Run the assembly
-            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
-
-            // Assert - Program runs and produces correct output
-            Assert.Equal(0, exitCode);
-            Assert.Equal("Hi\n", output);
-            Assert.Empty(error);
-        }
-        finally
-        {
-            // Cleanup
-            if (File.Exists(outputPath))
-                File.Delete(outputPath);
-
-            var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
-            if (File.Exists(runtimeConfigPath))
-                File.Delete(runtimeConfigPath);
-        }
+        await AssertFixtureRunsAsync("functions.silk", "Hi\n");
     }
 
     [Fact]
     public async Task Variables_CompilesAndRuns()
     {
-        // Arrange
-        var sourcePath = GetFixturePath("variables.silk");
-        var sourceText = SourceText.From(File.ReadAllText(sourcePath));
-        var outputPath = Path.Combine(Path.GetTempPath(), $"variables_{Guid.NewGuid()}.dll");
-
-        try
-        {
-            // Act
-            var compilation = new Compilation(sourceText, "variables");
-            var diagnostics = compilation.Compile(outputPath);
-
-            // Assert - Compilation succeeds
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            Assert.True(File.Exists(outputPath), "Output assembly was not created");
-
-            // Act - Run the assembly
-            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
-
-            // Assert - Program runs and produces correct output
-            Assert.Equal(0, exitCode);
-            Assert.Equal("Silk\n", output);
-            Assert.Empty(error);
-        }
-        finally
-        {
-            // Cleanup
-            if (File.Exists(outputPath))
-                File.Delete(outputPath);
-
-            var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
-            if (File.Exists(runtimeConfigPath))
-                File.Delete(runtimeConfigPath);
-        }
+        await AssertFixtureRunsAsync("variables.silk", "Silk\n");
     }
 
     [Fact]
     public async Task HelloWorld_CompilesAndRuns()
     {
-        // Arrange
-        var sourcePath = GetFixturePath("hello-world.silk");
-        var sourceText = SourceText.From(File.ReadAllText(sourcePath));
-        var outputPath = Path.Combine(Path.GetTempPath(), $"hello-world_{Guid.NewGuid()}.dll");
-
-        try
-        {
-            // Act
-            var compilation = new Compilation(sourceText, "hello-world");
-            var diagnostics = compilation.Compile(outputPath);
-
-            // Assert - Compilation succeeds
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            Assert.True(File.Exists(outputPath), "Output assembly was not created");
-
-            // Act - Run the assembly
-            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
-
-            // Assert - Program runs and produces correct output
-            Assert.Equal(0, exitCode);
-            Assert.Equal("Hello, World!\n", output);
-            Assert.Empty(error);
-        }
-        finally
-        {
-            // Cleanup
-            if (File.Exists(outputPath))
-                File.Delete(outputPath);
-
-            // Clean up runtimeconfig.json if created
-            var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
-            if (File.Exists(runtimeConfigPath))
-                File.Delete(runtimeConfigPath);
-        }
+        await AssertFixtureRunsAsync("hello-world.silk", "Hello, World!\n");
     }
+
     // ---- Helpers for fixture-driven e2e tests ----
 
-    private static void DeleteOutputs(string outputPath)
-    {
-        if (File.Exists(outputPath))
-            File.Delete(outputPath);
-
-        var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
-        if (File.Exists(runtimeConfigPath))
-            File.Delete(runtimeConfigPath);
-    }
-
+    /// <summary>
+    /// Compiles <paramref name="fixture"/> to disk, as the command line does, passes the path of
+    /// the assembly to <paramref name="inspectAssembly"/>, runs it and asserts on its output.
+    /// </summary>
     private static async Task AssertFixtureRunsAsync(string fixture, string expectedOutput, Action<string>? inspectAssembly = null)
     {
         var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(fixture)));
         var moduleName = Path.GetFileNameWithoutExtension(fixture);
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{moduleName}_{Guid.NewGuid()}.dll");
+        using var directory = new TemporaryDirectory();
+        var outputPath = directory.Combine($"{moduleName}.dll");
 
-        try
-        {
-            var diagnostics = new Compilation(sourceText, moduleName).Compile(outputPath);
+        var diagnostics = new Compilation(sourceText, moduleName).Compile(new DiskAssemblyOutput(outputPath));
 
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            Assert.True(File.Exists(outputPath), "Output assembly was not created");
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
-            inspectAssembly?.Invoke(outputPath);
+        inspectAssembly?.Invoke(outputPath);
 
-            var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
+        var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
 
-            Assert.Empty(error);
-            Assert.Equal(0, exitCode);
-            Assert.Equal(expectedOutput, output);
-        }
-        finally
-        {
-            DeleteOutputs(outputPath);
-        }
+        Assert.Empty(error);
+        Assert.Equal(0, exitCode);
+        Assert.Equal(expectedOutput, output);
     }
 
     private static void AssertFixtureFails(string fixture, DiagnosticDescriptor expected, int line, int column)
     {
         var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(Path.Combine("errors", fixture))));
-        var outputPath = Path.Combine(Path.GetTempPath(), $"err_{Guid.NewGuid()}.dll");
+        var output = new InMemoryAssemblyOutput();
 
-        try
-        {
-            var diagnostics = new Compilation(sourceText, "err").Compile(outputPath);
+        var diagnostics = new Compilation(sourceText, "err").Compile(output);
 
-            Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
-            Assert.False(File.Exists(outputPath), "No assembly should be emitted when there are errors");
-            Assert.Contains(diagnostics, d =>
-                d.Descriptor.Id == expected.Id &&
-                sourceText.GetLineAndColumn(d.Span.Start) == (line, column));
-        }
-        finally
-        {
-            DeleteOutputs(outputPath);
-        }
+        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
+        Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
+        Assert.Contains(diagnostics, d =>
+            d.Descriptor.Id == expected.Id &&
+            sourceText.GetLineAndColumn(d.Span.Start) == (line, column));
     }
 
     // ---- Runtime bugs: parameters, Print(Bool), returns, many locals ----

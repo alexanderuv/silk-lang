@@ -33,18 +33,10 @@ internal static class ILReader
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "il")
     {
-        var outputPath = Path.Combine(Path.GetTempPath(), $"il_{Guid.NewGuid():N}.dll");
-        try
-        {
-            var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(outputPath);
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            return File.ReadAllBytes(outputPath);
-        }
-        finally
-        {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
-        }
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(SourceText.From(source), moduleName).Compile(output);
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        return [.. output.Image];
     }
 
     /// <summary>

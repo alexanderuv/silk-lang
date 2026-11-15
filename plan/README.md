@@ -73,7 +73,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
   → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, templates and function ends into basic bound nodes
   → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
-  → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → .dll + runtimeconfig
+  → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → in-memory PE image
+  → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)
 ```
 
 | Aspect | Choice |

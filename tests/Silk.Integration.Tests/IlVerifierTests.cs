@@ -57,17 +57,10 @@ public sealed class IlVerifierTests
     /// </summary>
     private static byte[] CompileUnverified(string source)
     {
-        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            var diagnostics = new Compilation(SourceText.From(source), "program").Compile(outputPath);
-            Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-            return File.ReadAllBytes(outputPath);
-        }
-        finally
-        {
-            ProgramRunner.DeleteOutputs(outputPath);
-        }
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(SourceText.From(source), "program").Compile(output);
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        return [.. output.Image];
     }
 
     /// <summary>

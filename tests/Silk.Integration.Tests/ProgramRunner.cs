@@ -27,18 +27,9 @@ internal static class ProgramRunner
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "program")
     {
-        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            CompileTo(source, moduleName, outputPath);
-            var assembly = File.ReadAllBytes(outputPath);
-            IlVerifier.AssertVerifies(assembly);
-            return assembly;
-        }
-        finally
-        {
-            DeleteOutputs(outputPath);
-        }
+        var assembly = CompileToImage(source, moduleName);
+        IlVerifier.AssertVerifies(assembly);
+        return assembly;
     }
 
     /// <summary>
@@ -73,18 +64,24 @@ internal static class ProgramRunner
         IReadOnlyDictionary<string, string>? environment = null,
         Action<byte[]>? inspectAssembly = null)
     {
-        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            CompileTo(source, "program", outputPath);
-            inspectAssembly?.Invoke(File.ReadAllBytes(outputPath));
+        var assembly = CompileToImage(source, "program");
+        inspectAssembly?.Invoke(assembly);
 
-            return await RunAssemblyAsync(outputPath, environment);
-        }
-        finally
-        {
-            DeleteOutputs(outputPath);
-        }
+        return await RunImageAsync(assembly, environment);
+    }
+
+    /// <summary>
+    /// Writes the assembly <paramref name="image"/> for the default target to a temporary
+    /// directory and runs it as <see cref="RunAssemblyAsync"/> does. The directory is deleted
+    /// afterwards.
+    /// </summary>
+    public static async Task<RunResult> RunImageAsync(byte[] image, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        using var directory = new TemporaryDirectory();
+        var output = new DiskAssemblyOutput(directory.Combine("program.dll"));
+        output.Write([.. image], CompilationOptions.Default.TargetFramework);
+
+        return await RunAssemblyAsync(output.AssemblyPath, environment);
     }
 
     /// <summary>
@@ -143,33 +140,29 @@ internal static class ProgramRunner
     public static (DiagnosticBag Diagnostics, SourceText Source) CompileWithErrors(string source)
     {
         var text = SourceText.From(source);
-        var outputPath = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            var diagnostics = new Compilation(text, "program").Compile(outputPath);
-            Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
-            Assert.False(File.Exists(outputPath), "No assembly should be emitted when there are errors");
-            return (diagnostics, text);
-        }
-        finally
-        {
-            DeleteOutputs(outputPath);
-        }
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(text, "program").Compile(output);
+        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
+        Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
+        return (diagnostics, text);
     }
 
     /// <summary>
     /// Compiles <paramref name="source"/> as <see cref="Compilation"/> does by default,
     /// asserting there are no errors and that the program reaching the emitter holds
-    /// only the basic nodes lowering leaves.
+    /// only the basic nodes lowering leaves, and returns the PE image of the assembly.
     /// </summary>
-    private static void CompileTo(string source, string moduleName, string outputPath)
+    private static byte[] CompileToImage(string source, string moduleName)
     {
-        var diagnostics = new Compilation(SourceText.From(source), (program, path) =>
+        var options = CompilationOptions.Default;
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(SourceText.From(source), options, program =>
         {
             LoweredTree.AssertLowered(program);
-            return new Emitter(program, moduleName, CompilationOptions.Default.TargetFramework).Emit(path);
-        }).Compile(outputPath);
+            return new Emitter(program, moduleName, options.TargetFramework).Emit();
+        }).Compile(output);
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        return [.. output.Image];
     }
 
     /// <summary>
@@ -179,23 +172,14 @@ internal static class ProgramRunner
     public static LoweredProgram Lower(string source)
     {
         LoweredProgram? lowered = null;
-        var diagnostics = new Compilation(SourceText.From(source), (program, _) =>
+        var diagnostics = new Compilation(SourceText.From(source), CompilationOptions.Default, program =>
         {
             lowered = program;
-            return new DiagnosticBag();
-        }).Compile(Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll"));
+            return [];
+        }).Compile(new InMemoryAssemblyOutput());
 
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
         Assert.NotNull(lowered);
         return lowered;
-    }
-
-    /// <summary>
-    /// Deletes the assembly at <paramref name="outputPath"/> and its runtime configuration.
-    /// </summary>
-    public static void DeleteOutputs(string outputPath)
-    {
-        File.Delete(outputPath);
-        File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
     }
 }

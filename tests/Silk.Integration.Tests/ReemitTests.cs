@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler;
 using Silk.Compiler.Emit;
 using static Silk.Integration.Tests.ProgramRunner;
@@ -46,27 +47,17 @@ public sealed class ReemitTests
     public async Task SameLoweredProgram_EmittedTwice_BothRun()
     {
         var program = Lower(Source);
-        var first = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        var second = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll");
-        try
-        {
-            Assert.Empty(new Emitter(program, "program", TargetFramework.Net10).Emit(first));
-            Assert.Empty(new Emitter(program, "program", TargetFramework.Net10).Emit(second));
+        var first = new Emitter(program, "program", TargetFramework.Net10).Emit();
+        var second = new Emitter(program, "program", TargetFramework.Net10).Emit();
 
-            Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
-            string[] paths = [first, second];
-            foreach (var path in paths)
-            {
-                var result = await RunAssemblyAsync(path);
-                Assert.Empty(result.Error);
-                Assert.Equal(0, result.ExitCode);
-                Assert.Equal("big\n2\n1\n10\n", result.Output);
-            }
-        }
-        finally
+        Assert.Equal(first.ToArray(), second.ToArray());
+        ImmutableArray<byte>[] images = [first, second];
+        foreach (var image in images)
         {
-            DeleteOutputs(first);
-            DeleteOutputs(second);
+            var result = await RunImageAsync([.. image]);
+            Assert.Empty(result.Error);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("big\n2\n1\n10\n", result.Output);
         }
     }
 }
