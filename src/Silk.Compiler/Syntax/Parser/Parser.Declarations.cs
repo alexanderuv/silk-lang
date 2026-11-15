@@ -238,7 +238,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the parameters after <paramref name="openParen"/>, up to its <c>)</c>. Tokens
-    /// left before the <c>)</c> are skipped up to it.
+    /// left before the <c>)</c> are skipped up to it when the source gives it one (see
+    /// <see cref="SkipToCloser"/>); otherwise nothing is skipped and the <c>)</c> is missing.
     /// </summary>
     private SeparatedList<Parameter> ParseParameterList(Token openParen)
     {

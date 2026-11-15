@@ -114,14 +114,13 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// Reports that no expression starts at the current token and returns an error
     /// expression in its place. The token is skipped into the error as a skipped run (the
     /// token, through its closer when it is a paired opener, or a whole operator spelled by
-    /// several tokens), unless it is in the expression's recovery set:
-    /// the end of the file, a closer an open delimiter awaits, the start of a declaration
-    /// or member, which an expression that ends early is followed by in a block, a type body
-    /// or the file, or an infix or postfix operator that is not an opener, which the operator
-    /// loop takes with the error as its left operand unless a new line ends the statement
-    /// before it, in which case the construct around it skips it. The error then leaves the
-    /// token to the construct around it: it is zero-width at the start of the token its
-    /// diagnostic names.
+    /// several tokens), unless it is in the expression's recovery set: the end of the file,
+    /// a closer an open delimiter awaits, the start of a declaration or member, which an
+    /// expression that ends early is followed by in a block, a type body or the file, or an
+    /// infix or postfix operator that is not an opener, which the operator loop takes with
+    /// the error as its left operand unless a new line ends the statement before it, in
+    /// which case the construct around it skips it. The error then leaves the token to the
+    /// construct around it: it is zero-width at the start of the token its diagnostic names.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {

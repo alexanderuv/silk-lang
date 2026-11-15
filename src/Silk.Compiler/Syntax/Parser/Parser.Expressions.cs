@@ -391,7 +391,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the arguments after <paramref name="opener"/>, up to its closer. Tokens left
-    /// before the closer are skipped.
+    /// before the closer are skipped up to it when the source gives it one (see
+    /// <see cref="SkipToCloser"/>); otherwise nothing is skipped and the closer is missing.
     /// </summary>
     private SeparatedList<Argument> ParseArgumentList(Token opener, in ExpressionContext ctx)
     {

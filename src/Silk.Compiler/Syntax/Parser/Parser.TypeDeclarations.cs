@@ -277,7 +277,7 @@ internal sealed partial class Parser
         PropertyAccessor? setter = null;
 
         // Anything but an accessor not yet written ends the accessors, and is skipped up to
-        // their '}'.
+        // their '}' when the source has one.
         while (!openBrace.IsMissing && AccessorKeywordAhead() is { } accessorKind
             && (accessorKind == TokenKind.GetKeyword ? getter : setter) is null)
         {
