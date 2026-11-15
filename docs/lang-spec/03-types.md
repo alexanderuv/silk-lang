@@ -386,6 +386,13 @@ func Countdown(n: Int) = Countdown(n - 1)        // Error: add a return type ann
 func Countdown(n: Int): Int = Countdown(n - 1)   // OK
 ```
 
+The dependency can run through other functions. Every function in such a cycle is reported, whatever order the functions are declared in, and annotating any one of them breaks the cycle:
+
+```silk
+func IsEven(n: Int) = n == 0 || IsOdd(n - 1)     // Error: add a return type annotation
+func IsOdd(n: Int) = n != 0 && IsEven(n - 1)     // Error: add a return type annotation
+```
+
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
 > **Rule 3.11.1:** A function whose return type is not `Unit` must not be able to reach the end of its body: every path ends in a `return` or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.

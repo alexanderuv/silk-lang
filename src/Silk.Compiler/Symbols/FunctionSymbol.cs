@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 
 namespace Silk.Compiler.Symbols;
@@ -26,12 +27,18 @@ internal sealed class FunctionSymbol(
     /// </summary>
     public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
 
+    // Null until an inferred return type has been inferred, and only then is _inference set.
+    private TypeSymbol? _returnType = returnType;
+    private ReturnTypeInference? _inference;
+    private bool _isInferringReturnType;
+
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is
-    /// inferred (<see cref="IsReturnTypeInferred"/>), this is the error type until the
-    /// binder has bound its body.
+    /// inferred (<see cref="IsReturnTypeInferred"/>), the first read infers it by binding
+    /// the body; a read while that inference is under way is a cycle, which is reported
+    /// and reads as the error type.
     /// </summary>
-    public TypeSymbol ReturnType { get; private set; } = returnType;
+    public TypeSymbol ReturnType => _returnType ?? InferReturnType();
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the
@@ -40,24 +47,48 @@ internal sealed class FunctionSymbol(
     public bool IsReturnTypeInferred { get; private init; }
 
     /// <summary>
-    /// Creates a function whose return type will be inferred from its expression body.
+    /// Creates a function whose return type is inferred from its expression body on the
+    /// first read of <see cref="ReturnType"/>.
     /// </summary>
+    /// <param name="name">The function's name.</param>
+    /// <param name="parameters">The function's parameters.</param>
+    /// <param name="declaration">The declaration, whose expression body gives the return type.</param>
+    /// <param name="inferReturnType">Binds the function's body and returns its type; called once.</param>
+    /// <param name="reportCycle">Reports that the return type was read while being inferred.</param>
     public static FunctionSymbol WithInferredReturnType(
         string name,
         IReadOnlyList<ParameterSymbol> parameters,
-        FunctionDeclaration declaration)
-        => new(name, parameters, TypeSymbol.Error, isBuiltIn: false, declaration) { IsReturnTypeInferred = true };
+        FunctionDeclaration declaration,
+        Func<FunctionSymbol, TypeSymbol> inferReturnType,
+        Action<FunctionSymbol> reportCycle)
+        => new(name, parameters, TypeSymbol.Error, isBuiltIn: false, declaration)
+        {
+            IsReturnTypeInferred = true,
+            _returnType = null,
+            _inference = new(inferReturnType, reportCycle),
+        };
+
+    private TypeSymbol InferReturnType()
+    {
+        Debug.Assert(_inference is not null, $"Function '{Name}' has neither a return type nor a way to infer one.");
+
+        if (_isInferringReturnType)
+        {
+            _inference.ReportCycle(this);
+            return TypeSymbol.Error;
+        }
+
+        _isInferringReturnType = true;
+        var inferred = _inference.Infer(this);
+        _isInferringReturnType = false;
+        _inference = null;
+        return _returnType = inferred;
+    }
 
     /// <summary>
-    /// Records the return type inferred from the function's body.
+    /// The binder's callbacks that infer a return type and report a cycle in inferring it.
     /// </summary>
-    internal void SetInferredReturnType(TypeSymbol returnType)
-    {
-        if (!IsReturnTypeInferred)
-            throw new InvalidOperationException($"Function '{Name}' has a declared return type.");
-
-        ReturnType = returnType;
-    }
+    private sealed record ReturnTypeInference(Func<FunctionSymbol, TypeSymbol> Infer, Action<FunctionSymbol> ReportCycle);
 
     /// <summary>
     /// Gets whether this is a built-in function.

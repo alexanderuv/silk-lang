@@ -108,10 +108,54 @@ public sealed class BinderFunctionDeclarationTests
             func Main() {
                 F()
             }
-            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, 1, 12);
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, 1, 6);
         Assert.Equal(
             "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
             d.Message);
+    }
+
+    [Fact]
+    public void MutuallyRecursiveExpressionBodies_WithoutAnnotations_ReportEachFunctionAtItsName()
+    {
+        var (program, diagnostics, source) = Analyze("""
+            func F() = G()
+            func G() = F()
+            func Main() {
+                F()
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("SILK2028", (1, 6), "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation"),
+                ("SILK2028", (2, 6), "The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation"),
+            ],
+            diagnostics.Select(d => (d.Descriptor.Id, source.GetLineAndColumn(d.Span.Start), d.Message)));
+        Assert.Same(TypeSymbol.Error, ReturnTypeOf(program, "F"));
+        Assert.Same(TypeSymbol.Error, ReturnTypeOf(program, "G"));
+    }
+
+    [Theory]
+    [InlineData("func F() = G()", "func G() = 1")]
+    [InlineData("func F() = G()", "func G() = F()")]
+    [InlineData("func F(a: Int = G()) = a", "func G() = F(1)")]
+    [InlineData("func F() = G()", "func G(a: Int = F()) = a")]
+    [InlineData("func F() = if true { G() } else { 1 }", "func G() = F() + 1")]
+    public void TwoFunctions_DeclaredInEitherOrder_GetTheSameTypesAndDiagnostics(string first, string second)
+    {
+        var inOrder = Outcome($"{first}\n{second}\nfunc Main() {{ }}");
+        var swapped = Outcome($"{second}\n{first}\nfunc Main() {{ }}");
+
+        Assert.Equal(inOrder.Types, swapped.Types);
+        Assert.Equal(inOrder.Diagnostics.Order(), swapped.Diagnostics.Order());
+
+        static (IEnumerable<(string, string)> Types, IEnumerable<(string, string)> Diagnostics) Outcome(string source)
+        {
+            var (program, diagnostics, _) = Analyze(source);
+            return (
+                [.. program.Functions.Select(f => (f.Symbol.Name, f.Symbol.ReturnType.Name)).Order()],
+                [.. diagnostics.Select(d => (d.Descriptor.Id, d.Message))]);
+        }
     }
 
     [Fact]
