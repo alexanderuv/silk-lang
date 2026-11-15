@@ -478,12 +478,70 @@ public sealed class ParserErrorRecoveryTests
         new[] { "Expected '{' after object@32+0", "Expected member declaration@37+3" })]
     [InlineData("func Main() {\n    let a = b[if c x]\n}",
         new[] { "Expected OpenBrace, got Identifier@32+0" })]
+    [InlineData("func Main() { let s = \"${if c x}\" }",
+        new[] { "Expected OpenBrace, got Identifier@29+0" })]
+    [InlineData("func Main() { let s = \"${when x 1 -> 2}\" }",
+        new[] { "Expected OpenBrace, got IntegerLiteral@31+0" })]
     public void BodyWithoutOpenBrace_EndsAtAnAwaitedCloser(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
 
         AssertDiagnostics(diagnostics, expected);
         Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Fact]
+    public void BodyWithoutOpenBrace_EndingAtAnAwaitedCloser_HasAMissingCloseBrace()
+    {
+        var source = "func Main() {\n    f(if c x)\n}";
+
+        var unit = Parse(source, out _);
+
+        var main = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements));
+        var call = Assert.IsType<CallExpression>(statement.Expression);
+        var ifExpression = Assert.IsType<IfExpression>(Assert.Single(call.Arguments.Items).Expression);
+        var thenBranch = Assert.IsType<Block>(ifExpression.ThenBranch);
+        Assert.True(thenBranch.CloseBrace.IsMissing);
+        Assert.Equal(new TextSpan(26, 0), thenBranch.CloseBrace.Span);
+        Assert.False(call.CloseParen.IsMissing);
+        Assert.Equal(source.LastIndexOf(')'), call.CloseParen.Span.Start);
+    }
+
+    [Fact]
+    public void TypeBodyWithoutOpenBrace_SkippedRun_TakesItsMismatchedBracketsWhole()
+    {
+        // The run's '(' is closed by ')' after a stray ']', so the ')' is the run's own, not
+        // one an enclosing construct awaits. 'foo' already has the missing '{' error, so the
+        // run's diagnostic starts after it.
+        var source = "func Main() { let o = object : Any foo(1] ) func f() {} }";
+
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics,
+        [
+            "Expected '{' after object@34+0",
+            "Expected member declaration@38+5",
+            "Expected CloseBrace, got EndOfFile@57+0",
+        ]);
+    }
+
+    [Fact]
+    public void EnumBodyWithoutOpenBrace_EndsAtAnAwaitedCloser()
+    {
+        // The enum's body ends at the call's ')', which the object, whose '{' is real, then
+        // skips as a stray token up to its own '}'.
+        var source = "func Main() { f(object : Any { enum E A, B ) }";
+
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics,
+        [
+            "Expected OpenBrace, got Identifier@37+0",
+            "Expected member declaration@43+1",
+            "Expected CloseParen, got EndOfFile@46+0",
+            "Expected CloseBrace, got EndOfFile@46+0",
+        ]);
     }
 
     [Theory]

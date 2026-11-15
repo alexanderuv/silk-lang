@@ -32,7 +32,7 @@ internal sealed partial class Parser
     {
         var statements = ImmutableArray.CreateBuilder<Statement>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd && !EndsBodyWithoutOpenBrace(openBrace))
+        while (!IsAtBodyEnd(openBrace))
         {
             var positionBefore = _position;
             statements.Add(ParseStatement());
@@ -43,9 +43,10 @@ internal sealed partial class Parser
             while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
                 SkipUnexpectedToken();
 
-            // A statement that consumed nothing stopped at such a closer, now skipped; the
-            // skip below only guards release builds against a parser bug.
-            Debug.Assert(_position > positionBefore, "A statement consumes a token or stops at a closer other than '}', which is skipped.");
+            // A statement that consumed nothing stopped at a closer other than '}' that this
+            // block does not end at, now skipped; the skip below only guards release builds
+            // against a parser bug.
+            Debug.Assert(_position > positionBefore, "A statement consumes a token or stops at a closer other than '}' that the block does not end at, which is skipped.");
             if (_position == positionBefore)
                 SkipUnexpectedToken();
 

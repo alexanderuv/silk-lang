@@ -47,13 +47,13 @@ internal sealed partial class Parser
         // A 'when' whose '{' is missing before the file ends or an awaited closer has no
         // entries, so that closer is left to the enclosing construct.
         var skipsBody = SkipsBody(openBrace);
-        while (!skipsBody && !IsAtWhenBodyEnd(openBrace))
+        while (!skipsBody && !IsAtBodyEnd(openBrace))
         {
             // A token that cannot start an entry is skipped and reported, rather than parsed
             // as a condition with no arrow.
-            while (!IsAtWhenBodyEnd(openBrace) && !CanStartWhenEntry())
+            while (!IsAtBodyEnd(openBrace) && !CanStartWhenEntry())
                 SkipUnexpectedToken();
-            if (IsAtWhenBodyEnd(openBrace))
+            if (IsAtBodyEnd(openBrace))
                 break;
 
             var positionBefore = _position;
@@ -85,14 +85,6 @@ internal sealed partial class Parser
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
     }
-
-    /// <summary>
-    /// True if the entries of a 'when' after <paramref name="openBrace"/> end at the current
-    /// token: its <c>}</c>, the end of the file, or, when its <c>{</c> is missing, a closer an
-    /// enclosing construct awaits.
-    /// </summary>
-    private bool IsAtWhenBodyEnd(Token openBrace) =>
-        Check(TokenKind.CloseBrace) || IsAtEnd || EndsBodyWithoutOpenBrace(openBrace);
 
     /// <summary>
     /// True if a 'when' entry can start at the current token: <c>else</c>, an <c>is</c> or

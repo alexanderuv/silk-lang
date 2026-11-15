@@ -207,7 +207,8 @@ internal sealed partial class Parser
     /// True if the body after <paramref name="openBrace"/> is not parsed: its <c>{</c> is missing
     /// and nothing follows it, the file ending or a closer an enclosing construct awaits coming
     /// next, so a body would only take that closer. Otherwise the body, likely written with its
-    /// own <c>}</c>, is parsed through that <c>}</c>.
+    /// own <c>}</c>, is parsed through that <c>}</c>, or up to a closer an enclosing construct
+    /// awaits (see <see cref="EndsBodyWithoutOpenBrace"/>).
     /// </summary>
     private bool SkipsBody(Token openBrace) => openBrace.IsMissing && (IsAtEnd || IsAtAwaitedCloser());
 
@@ -217,6 +218,14 @@ internal sealed partial class Parser
     /// <c>{</c> opened no delimiter, so the body has no claim on that closer.
     /// </summary>
     private bool EndsBodyWithoutOpenBrace(Token openBrace) => openBrace.IsMissing && IsAtAwaitedCloser();
+
+    /// <summary>
+    /// True if a body after <paramref name="openBrace"/> ends at the current token: its
+    /// <c>}</c>, the end of the file, or, when its <c>{</c> is missing, a closer an enclosing
+    /// construct awaits.
+    /// </summary>
+    private bool IsAtBodyEnd(Token openBrace) =>
+        Check(TokenKind.CloseBrace) || IsAtEnd || EndsBodyWithoutOpenBrace(openBrace);
 
     /// <summary>
     /// Takes the <c>}</c> of a parsed body after <paramref name="openBrace"/>, reporting it after
