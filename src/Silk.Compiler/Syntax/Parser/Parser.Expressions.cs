@@ -4,6 +4,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Internal;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
@@ -154,11 +155,10 @@ internal sealed partial class Parser
     {
         var kind = Current.Kind;
 
-        // Check for labeled statement first: identifier @ for/while/do
-        if (kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At)
-        {
-            return ParseLabeledStatement();
-        }
+        // Loops are statements, so a loop or a label here is an error (see
+        // ParseLoopInExpressionPosition).
+        if (IsLoopKeyword(kind) || IsAtLabel())
+            return ParseLoopInExpressionPosition(ctx);
 
         // A token added here must also be added to CanStartExpression.
         return kind switch
@@ -183,11 +183,6 @@ internal sealed partial class Parser
             TokenKind.BreakKeyword => ParseBreakExpression(),
             TokenKind.ContinueKeyword => ParseContinueExpression(),
             TokenKind.ThrowKeyword => ParseThrowExpression(),
-
-            // Loop expressions
-            TokenKind.ForKeyword => ParseForStatement(null, null),
-            TokenKind.WhileKeyword => ParseWhileStatement(null, null),
-            TokenKind.DoKeyword => ParseDoWhileStatement(null, null),
 
             // Self/super expressions
             TokenKind.SelfKeyword => ParseSelfExpression(),
@@ -293,13 +288,6 @@ internal sealed partial class Parser
         // operator sequences sharing prefixes with binary operators are recognized
         // correctly (e.g. ++ is postfix, not Add followed by unary +).
 
-        // Compound and simple assignments (statements, not binary expressions).
-        if (IsAssignmentOperator())
-        {
-            var (assignmentKind, tokenCount) = CurrentAssignmentOperator();
-            return ParseAssignmentExpression(left, assignmentKind, tokenCount, ctx);
-        }
-
         // Postfix unary
         if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
             return ParsePostfixUnary(UnaryOperatorKind.PostfixIncrement, left);
@@ -400,6 +388,8 @@ internal sealed partial class Parser
     /// Whether a token can begin an expression: a prefix operator or any token
     /// <see cref="ParsePrimaryExpression"/> accepts. Keep it in step with
     /// <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
+    /// A loop keyword is included: no expression is a loop, but a loop where one is
+    /// expected is parsed to report it once.
     /// </summary>
     private static bool CanStartExpression(TokenKind kind) => kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
@@ -412,15 +402,87 @@ internal sealed partial class Parser
         TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
 
-    private Expression ParseAssignmentExpression(Expression target, AssignmentOperatorKind kind, int tokenCount, in ExpressionContext ctx)
+    /// <summary>
+    /// Parses a loop, labeled or not, or a label, where an expression is expected.
+    /// Loops are statements, so a loop is reported once, at its keyword, and parsed
+    /// whole to recover. A label with no loop after it is reported at the token that
+    /// follows it, and what stands where the loop belongs is skipped
+    /// (<see cref="SkipMistypedLoop"/>). The error spans and keeps every token it consumed.
+    /// </summary>
+    private ErrorExpression ParseLoopInExpressionPosition(in ExpressionContext ctx)
     {
-        var tokens = AdvanceTokens(tokenCount);
+        var start = _position;
+        Token? label = null, atToken = null;
+        if (IsAtLabel())
+        {
+            label = Advance(); // identifier
+            atToken = Advance(); // @
+            if (!IsLoopKeyword(Current.Kind))
+            {
+                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
+                SkipMistypedLoop(ctx);
+                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
+                    labelMessage, [.. _tokens.GetRange(start, _position - start)]);
+            }
+        }
 
-        // Assignment is right-associative
-        var value = ParseExpressionCore((int)Precedence.Assignment, ctx);
-
-        return new AssignmentExpression(target, tokens, kind, value);
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+        var loop = ParseLoopStatement(label, atToken);
+        return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
     }
+
+    /// <summary>
+    /// Skips what stands where a label's loop belongs: the rest of the line, with its
+    /// brackets, strings and interpolations balanced, up to a token that ends the
+    /// enclosing construct (a closing bracket, the end of a string or interpolation,
+    /// <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
+    /// assignment operator) or, in a condition, the body's <c>{</c>.
+    /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
+    /// </summary>
+    private void SkipMistypedLoop(in ExpressionContext ctx)
+    {
+        var depth = 0;
+        var first = true;
+        while (!IsAtEnd)
+        {
+            var kind = Current.Kind;
+            if (depth == 0)
+            {
+                var endsConstruct = IsSkipCloser(kind)
+                    || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
+                    || IsArrowNext() || IsAssignmentOperator();
+                if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
+                    || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
+                    return;
+            }
+
+            first = false;
+
+            // A binary operator is skipped whole, so the '=' that ends '<=' or '!=' is
+            // not taken for an assignment.
+            if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var op))
+            {
+                AdvanceTokens(op.TokenSequence.Length);
+                continue;
+            }
+
+            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket
+                or TokenKind.OpenBrace or TokenKind.StringStart or TokenKind.InterpolationStart)
+                depth++;
+            else if (IsSkipCloser(kind))
+                depth--;
+
+            Advance();
+        }
+    }
+
+    /// <summary>
+    /// Whether a token closes a bracket, a string or an interpolation, for
+    /// <see cref="SkipMistypedLoop"/>.
+    /// </summary>
+    private static bool IsSkipCloser(TokenKind kind) =>
+        kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
+            or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)
         => new(kind, operand, AdvanceTokens(2), isPostfix: true);

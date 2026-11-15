@@ -117,6 +117,17 @@ public sealed class BinderJumpTests
         Assert.Equal("A labeled return ('return@label') is not yet supported by the compiler", d.Message);
     }
 
+    [Fact]
+    public void LocalFunction_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                func Inner() { }
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
+        Assert.Equal("Local declaration of kind 'FunctionDeclaration' is not yet supported by the compiler", d.Message);
+    }
+
     // ---- Flow analysis ----
 
     [Fact]

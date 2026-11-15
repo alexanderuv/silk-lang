@@ -49,7 +49,14 @@ internal sealed class WhenEntry(
 {
     public ImmutableArray<WhenCondition> Conditions { get; } = conditions;
     public Token Arrow { get; } = arrow;
+
+    /// <summary>
+    /// Gets the entry's body: a <c>Block</c>, an <see cref="Expression"/> (an expression
+    /// statement's expression, unwrapped), or another <c>Statement</c> such as an
+    /// assignment, a loop or a local.
+    /// </summary>
     public SyntaxNode Body { get; } = body;
+
     public bool IsElse { get; } = isElse;
     public Token? ElseKeyword { get; } = elseKeyword;
 
