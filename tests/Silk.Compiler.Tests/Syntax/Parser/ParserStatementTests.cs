@@ -1,7 +1,9 @@
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -358,10 +360,10 @@ public sealed class ParserStatementTests
 
         // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
         var only = Assert.Single(diagnostics);
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected token '{token}'", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = ".Length, only.Span.Start);
-        Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        AssertCoversTheLoop(block, source);
     }
 
     [Theory]
@@ -374,10 +376,31 @@ public sealed class ParserStatementTests
 
         // The whole loop is consumed, so the mistake is reported once, at the loop keyword.
         var only = Assert.Single(diagnostics);
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected token '{token}'", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
-        Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        AssertCoversTheLoop(block, source);
+    }
+
+    /// <summary>
+    /// Asserts that the initializer of the only statement, <c>let x = ...</c>, is an
+    /// error that spans and keeps every token of the loop after <c>let x = </c>,
+    /// label included.
+    /// </summary>
+    private static void AssertCoversTheLoop(Block block, string source)
+    {
+        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        var error = Assert.IsType<ErrorExpression>(local.Initializer);
+        var start = block.OpenBrace.Span.End + 1 + "let x = ".Length;
+        var end = block.OpenBrace.Span.End + 1 + source.Length;
+        AssertSpansAndKeeps(error, start, end);
+    }
+
+    private static void AssertSpansAndKeeps(ErrorExpression error, int start, int end)
+    {
+        Assert.Equal(TextSpan.FromBounds(start, end), error.Span);
+        Assert.Equal(start, error.SkippedTokens[0].Span.Start);
+        Assert.Equal(end, error.SkippedTokens[^1].Span.End);
     }
 
     [Theory]
@@ -394,22 +417,43 @@ public sealed class ParserStatementTests
         var block = ParseBlock(source, out var diagnostics);
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected token '{token}'", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+        var ternary = Assert.IsType<TernaryExpression>(Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements)).Initializer);
+        var error = Assert.IsType<ErrorExpression>(ternary.WhenTrue as ErrorExpression ?? ternary.WhenFalse);
+        // The error starts at the label or loop keyword and ends where the loop does.
+        var loopStart = source.Contains('@') ? source.IndexOf("outer@", StringComparison.Ordinal) : column;
+        var loopEnd = source.EndsWith(" : 1", StringComparison.Ordinal) ? source.Length - " : 1".Length : source.Length;
+        AssertSpansAndKeeps(error, block.OpenBrace.Span.End + 1 + loopStart, block.OpenBrace.Span.End + 1 + loopEnd);
     }
 
     [Theory]
     [InlineData("let y = foo@ 3", "IntegerLiteral", 13)]
     [InlineData("foo@ println(1)", "Identifier", 5)]
+    [InlineData("Print(a@)", "CloseParen", 8)]
+    [InlineData("let x = a@", "CloseBrace", 11)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
         Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+    }
+
+    [Theory]
+    [InlineData("let x = foo@ 3")]
+    [InlineData("let x = foo@")]
+    public void Parse_LabelWithoutLoop_ErrorSpansAndKeepsWhatItConsumed(string source)
+    {
+        var block = ParseBlock(source, out _);
+
+        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        var error = Assert.IsType<ErrorExpression>(local.Initializer);
+        var start = block.OpenBrace.Span.End + 1 + "let x = ".Length;
+        AssertSpansAndKeeps(error, start, block.OpenBrace.Span.End + 1 + source.Length);
     }
 
     [Fact]
@@ -447,14 +491,14 @@ public sealed class ParserStatementTests
         ParseLambdaBody("{ a b }", out var diagnostics);
 
         var only = Assert.Single(diagnostics);
-        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.MissingSeparator, only.Descriptor);
+        Assert.Equal(DiagnosticDescriptors.Parser.MissingSeparator, only.Descriptor);
         Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", only.Message);
     }
 
     /// <summary>
     /// Parses <paramref name="lambda"/> as the argument of a call and returns its body.
     /// </summary>
-    private static Block ParseLambdaBody(string lambda, out IReadOnlyList<Silk.Compiler.Diagnostics.Diagnostic> diagnostics)
+    private static Block ParseLambdaBody(string lambda, out IReadOnlyList<Diagnostic> diagnostics)
     {
         var statement = Assert.IsType<ExpressionStatement>(Assert.Single(ParseBlock($"f({lambda})", out diagnostics).Statements));
         var call = Assert.IsType<CallExpression>(statement.Expression);

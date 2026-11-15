@@ -406,7 +406,8 @@ internal sealed partial class Parser
     /// Parses a loop, labeled or not, or a label, where an expression is expected.
     /// Loops are statements, so a loop is reported once, at its keyword, and parsed
     /// whole to recover. A label with no loop after it is reported at the token that
-    /// follows it, which is consumed. The error keeps every token it consumed.
+    /// follows it, which is consumed if it could start an expression on the same line.
+    /// The error spans and keeps every token it consumed.
     /// </summary>
     private ErrorExpression ParseLoopInExpressionPosition()
     {
@@ -418,9 +419,11 @@ internal sealed partial class Parser
             atToken = Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
             {
+                // The token after '@' is taken as the mistyped loop only when it could
+                // start one on the same line; a closing token or a new line is left alone.
                 var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
-                var found = Advance();
-                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, found.Span.End), labelMessage,
+                var last = CanStartExpression(Current.Kind) && !IsAtStartOfLine() ? Advance() : atToken.Value;
+                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, last.Span.End), labelMessage,
                     [.. _tokens.GetRange(start, _position - start)]);
             }
         }
