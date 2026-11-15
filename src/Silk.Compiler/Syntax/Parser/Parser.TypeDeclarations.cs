@@ -409,47 +409,35 @@ internal sealed partial class Parser
     /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
     /// before them, which start at token <paramref name="start"/>. When the body's
     /// <paramref name="openBrace"/> is missing, a closer an enclosing construct awaits also ends
-    /// the run, unless it is inside a brace or string the run opened, or a delimiter the run
-    /// opened awaits a closer of that kind.
+    /// the run, unless it is inside a brace or string the run opened.
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers, Token openBrace)
     {
-        // Brackets and strings in the run are skipped whole, so the parameters and body of a
-        // malformed member, or a keyword in an interpolation, do not split the run or end the
-        // type at their '}'. Inside parentheses or square brackets, a member that starts a
-        // line still ends the run, in case the bracket was never closed; inside braces
+        // Brackets, braces and strings in the run are skipped whole, so the parameters and
+        // body of a malformed member, or a keyword in an interpolation, do not split the run
+        // or end the type at their '}'. The delimiters the run opens are those it adds to
+        // the awaited closers, and a closer one of them awaits ends it with everything opened
+        // inside it. Inside parentheses or square brackets, a member that starts a line still
+        // ends the run, in case the bracket was never closed; inside braces or strings
         // nothing does.
         var skipped = ImmutableArray.CreateBuilder<Token>();
         var openDelimiters = _awaitedClosers.Count;
-        var braces = 0;
-        var brackets = 0;
-        var strings = 0;
-        while (!IsAtEnd
-            && !(braces == 0 && strings == 0 && EndsBodyWithoutOpenBrace(openBrace)
-                && _awaitedClosers.LastIndexOf(Current.Kind) < openDelimiters)
-            && (braces > 0 || strings > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
+        while (!IsAtEnd)
         {
-            switch (Current.Kind)
+            if (IsClosingDelimiter(Current.Kind) && _awaitedClosers.LastIndexOf(Current.Kind) >= openDelimiters)
             {
-                case TokenKind.StringStart:
-                    strings++;
-                    break;
-                case TokenKind.StringEnd when strings > 0:
-                    strings--;
-                    break;
-                case TokenKind.OpenBrace:
-                    braces++;
-                    break;
-                case TokenKind.CloseBrace:
-                    braces--;
-                    break;
-                case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket:
-                    brackets++;
-                    break;
-                case TokenKind.CloseParen or TokenKind.CloseBracket when brackets > 0:
-                    brackets--;
-                    break;
+                skipped.Add(TakeExpected(Current.Kind));
+                continue;
             }
+
+            if (!IsInBraceOrStringOpenedAbove(openDelimiters)
+                && (Check(TokenKind.CloseBrace)
+                    || EndsBodyWithoutOpenBrace(openBrace)
+                    || skipped.Count > 0 && IsAtSkippedRunEnd(_awaitedClosers.Count > openDelimiters)))
+            {
+                break;
+            }
+
             skipped.Add(Advance());
         }
         CloseDelimitersAbove(openDelimiters);
@@ -468,12 +456,26 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// True if a skipped run in a type body, with <paramref name="openBrackets"/> parentheses or
-    /// square brackets open in it, ends at the current token: a member starts there, and on a
-    /// new line when a bracket is open.
+    /// True if a skipped run in a type body ends at the current token: a member starts there,
+    /// and on a new line when <paramref name="bracketOpen"/>, a parenthesis or square bracket
+    /// the run opened being still open.
     /// </summary>
-    private bool IsAtSkippedRunEnd(int openBrackets) =>
-        IsAtTypeMemberStart() && (openBrackets == 0 || IsAtStartOfLine());
+    private bool IsAtSkippedRunEnd(bool bracketOpen) =>
+        IsAtTypeMemberStart() && (!bracketOpen || IsAtStartOfLine());
+
+    /// <summary>
+    /// True if a brace or string opened after the first <paramref name="depth"/> awaited
+    /// closers is still open, so nothing but its closer can end what is inside it.
+    /// </summary>
+    private bool IsInBraceOrStringOpenedAbove(int depth)
+    {
+        for (var i = depth; i < _awaitedClosers.Count; i++)
+        {
+            if (_awaitedClosers[i] is TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// True if a type member starts at the current token, with or without modifiers.

@@ -546,12 +546,39 @@ public sealed class ParserErrorRecoveryTests
         new[] { "Expected '{' after object@32+0", "Expected member declaration@37+5" })]
     [InlineData("func Main() {\n    f(object : Any foo \"${ ) }\")\n}",
         new[] { "Expected '{' after object@32+0", "Expected member declaration@37+8" })]
+    [InlineData("func Main() {\n    f(object : Any foo { ( })\n    print(1)\n}\nfunc G() {}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+5" })]
+    [InlineData("func Main() {\n    f(object : Any foo \"${ ( }\" bar)\n}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+12" })]
+    [InlineData("func Main() {\n    f(object : Any foo { } bar)\n}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+7" })]
+    [InlineData("func Main() {\n    f(object : Any foo \"a\" bar)\n}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+7" })]
     public void TypeBodyWithoutOpenBrace_SkippedRun_KeepsClosersInsideItsBracesAndStrings(string source, string[] expected)
     {
         var unit = Parse(source, out var diagnostics);
 
         AssertDiagnostics(diagnostics, expected);
-        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        Assert.All(unit.Declarations, d => Assert.IsType<FunctionDeclaration>(d));
+    }
+
+    [Theory]
+    // A brace or string the run closes also closes the brackets opened inside it, so a
+    // member after it still ends the run.
+    [InlineData("class C { foo { ( } func g() {} public 1 }",
+        new[] { "Expected member declaration@10+9", "Expected member declaration@32+8" })]
+    [InlineData("class C { foo \"${ ( }\" func g() {} public 1 }",
+        new[] { "Expected member declaration@10+12", "Expected member declaration@35+8" })]
+    public void TypeBody_SkippedRun_ClosesTheBracketsInsideItsBracesAndStrings(string source, string[] expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            m => Assert.IsType<ErrorNode>(m),
+            m => Assert.IsType<FunctionDeclaration>(m),
+            m => Assert.IsType<ErrorNode>(m));
     }
 
     [Fact]
