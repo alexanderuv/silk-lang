@@ -281,9 +281,10 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     private BoundCallExpression LowerPrint(BoundCallExpression node)
     {
-        var argument = node.Arguments is [var value]
-            ? RewriteExpression(value)
-            : throw new UnreachableException("Print takes one argument.");
+        if (node.Arguments is not [var value])
+            throw new UnreachableException("Print takes one argument.");
+
+        var argument = RewriteExpression(value);
         var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, SyntaxOf(argument));
         return text == value ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
     }

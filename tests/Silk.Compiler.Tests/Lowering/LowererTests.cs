@@ -380,10 +380,12 @@ public sealed class LowererTests
     [Fact]
     public void NestedLoneString_IsWrappedOnce()
     {
-        var block = Assert.IsType<BoundBlockExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)"));
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)");
 
+        var block = Assert.IsType<BoundBlockExpression>(lowered);
         Assert.Empty(block.Statements);
         Assert.Equal("t", VariableOf(block.Value!).Name);
+        Assert.Same(bound.Syntax, block.Syntax);
     }
 
     [Fact]
