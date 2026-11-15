@@ -425,8 +425,9 @@ internal sealed partial class Parser
         var openDelimiters = _awaitedClosers.Count;
         while (!IsAtEnd)
         {
-            var awaitedAt = _awaitedClosers.LastIndexOf(Current.Kind);
-            if (IsClosingDelimiter(Current.Kind) && awaitedAt >= openDelimiters && !IsInBraceOrStringOpenedAbove(awaitedAt + 1))
+            if (IsClosingDelimiter(Current.Kind)
+                && _awaitedClosers.LastIndexOf(Current.Kind) is var awaitedAt && awaitedAt >= openDelimiters
+                && !IsInBraceOrStringOpenedAbove(awaitedAt + 1))
             {
                 skipped.Add(TakeExpected(Current.Kind));
                 continue;
