@@ -51,13 +51,17 @@ internal sealed partial class Parser
         {
             // A token that cannot start an entry is skipped and reported, rather than parsed
             // as a condition with no arrow.
+            var skipped = false;
             while (!IsAtBodyEnd(openBrace) && !CanStartWhenEntry())
+            {
                 SkipUnexpectedToken();
+                skipped = true;
+            }
             if (IsAtBodyEnd(openBrace))
                 break;
 
             var positionBefore = _position;
-            entries.Add(ParseWhenEntry(openBrace));
+            entries.Add(ParseWhenEntry(openBrace, skippedBefore: skipped && !IsAtStartOfLine()));
 
             // A closer other than '}' left after the entry cannot end the 'when': skip it,
             // without reporting it twice. A newline before it still ends the entry.
@@ -99,16 +103,18 @@ internal sealed partial class Parser
     /// <c>is</c> type, <c>in</c> range or body missing before an arrow or a <c>;</c>, or a
     /// condition, type or range missing before a <c>,</c>, is reported at the gap before it;
     /// the arrow is left to the entry, the <c>;</c> to separate the entries and the <c>,</c>
-    /// to separate the conditions.
+    /// to separate the conditions. When <paramref name="skippedBefore"/>, a stray token was
+    /// skipped and reported right before the entry on its line, and stands for a missing
+    /// condition.
     /// </summary>
-    private WhenEntry ParseWhenEntry(Token openBrace)
+    private WhenEntry ParseWhenEntry(Token openBrace, bool skippedBefore)
     {
         // An entry written as '-> body' lacks its condition: report it before the arrow, unless
-        // the arrow or the stray token just skipped before it already has an error, and parse
-        // the arrow and body as usual.
+        // the arrow already has an error or a stray token skipped right before it on the same
+        // line stands for the condition, and parse the arrow and body as usual.
         if (IsArrowNext())
         {
-            var missing = _position > 0 && IsReportedAt(_position - 1)
+            var missing = skippedBefore
                 ? new ErrorExpression(new TextSpan(PreviousTokenEnd, 0), _lastReportedMessage, [])
                 : MissingExpression(ArrowDescription);
             var condition = new ExpressionWhenCondition(missing);

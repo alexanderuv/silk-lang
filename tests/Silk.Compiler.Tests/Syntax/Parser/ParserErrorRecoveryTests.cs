@@ -1116,6 +1116,24 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    // An earlier error that is not a stray token skipped right before the arrow on its line
+    // does not stand for a missing condition, which is still reported.
+    [InlineData("func Main() { when (1) { 1 -> 2 )\n -> 3 } }",
+        new[] { "Unexpected ')'@32+1", "Expected expression, got '->'@33+0" })]
+    [InlineData("func Main() { when (1 { -> 3 } }",
+        new[] { "Expected ')', got '{'@21+0", "Expected expression, got '->'@23+0" })]
+    [InlineData("func Main() { when x. { -> 3 } }",
+        new[] { "Expected member name@21+0", "Expected expression, got '->'@23+0" })]
+    [InlineData("func Main() { when (1) { 1 -> 2\n :\n -> 3 } }",
+        new[] { "Unexpected ':'@33+1", "Expected expression, got '->'@34+0" })]
+    public void WhenEntry_ArrowLedAfterAnUnrelatedError_StillReportsItsCondition(string source, string[] expected)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+    }
+
+    [Theory]
     // A stray token skipped before an entry that starts with its arrow stands for the missing
     // condition too.
     [InlineData("func Main() { when (1) { ) -> 3 } }", "Unexpected ')'@25+1")]
