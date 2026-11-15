@@ -177,7 +177,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Identifier))
         {
             name = Advance();
-            colon = ExpectAfter(TokenKind.Colon, "catch parameter name");
+            colon = ExpectAfter(TokenKind.Colon, "'catch' parameter name");
             exceptionType = ParseTypeSyntax();
         }
 
@@ -280,9 +280,9 @@ internal sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = ExpectAfter(TokenKind.OpenBrace, "object");
+        var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
         var members = ParseTypeMembers();
-        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "object body");
+        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }

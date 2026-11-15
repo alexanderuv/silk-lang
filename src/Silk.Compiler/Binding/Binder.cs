@@ -749,9 +749,12 @@ internal sealed partial class Binder
         // Only calls to top-level functions by name are supported so far.
         if (syntax.Callee is not IdentifierExpression identifier)
         {
-            ReportUnsupported(syntax.Callee.Span, syntax.Callee is CallExpression
-                ? "Calling the result of a call"
-                : $"Calling {syntax.Callee.DescriptionWithArticle}");
+            ReportUnsupported(syntax.Callee.Span, syntax.Callee switch
+            {
+                CallExpression => "Calling the result of a call",
+                MemberAccessExpression => "Calling a member",
+                _ => $"Calling {syntax.Callee.DescriptionWithArticle}",
+            });
             return new BoundErrorExpression(syntax);
         }
 

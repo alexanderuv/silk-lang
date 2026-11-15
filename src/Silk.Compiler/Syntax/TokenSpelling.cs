@@ -135,14 +135,15 @@ internal static class TokenSpelling
     /// Describes the token actually found in <paramref name="source"/>: its source
     /// text in quotes, or the spelling of its kind when quoting its text would not
     /// read well: a token with no text (<c>end of file</c>), a character or string
-    /// literal, which carries quotes of its own, or text that does not print as
+    /// literal or a piece of one, whose text carries quotes or runs on, or text that does not print as
     /// written: a line break (an unterminated raw string runs to the end of the
     /// file), another control or format character, or half of a surrogate pair.
     /// </summary>
     public static string Of(Token token, SourceText source)
     {
         if (token.Span.Length == 0 || token.Kind is TokenKind.CharacterLiteral or TokenKind.StringLiteral
-                or TokenKind.RawStringLiteral or TokenKind.StringStart)
+                or TokenKind.RawStringLiteral or TokenKind.StringStart or TokenKind.StringContent
+                or TokenKind.StringEnd)
             return Of(token.Kind);
 
         var text = source.GetText(token.Span);

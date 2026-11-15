@@ -90,7 +90,7 @@ public sealed class BinderDiagnosticTests
                 s.Trim()
             }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
-        Assert.Equal("Calling a member access is not yet supported by the compiler", d.Message);
+        Assert.Equal("Calling a member is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

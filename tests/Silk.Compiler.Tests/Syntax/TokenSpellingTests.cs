@@ -87,4 +87,15 @@ public sealed class TokenSpellingTests
 
         Assert.Equal("invalid token", TokenSpelling.Of(token, source));
     }
+
+    [Fact]
+    public void FoundStringPieces_AreDescribedByTheirKind()
+    {
+        var source = SourceText.From("\"it's text ${y}\"");
+        var content = new Token(TokenKind.StringContent, new TextSpan(1, 10), "it's text ", [], []);
+        var end = new Token(TokenKind.StringEnd, new TextSpan(15, 1), null, [], []);
+
+        Assert.Equal("string text", TokenSpelling.Of(content, source));
+        Assert.Equal("end of string", TokenSpelling.Of(end, source));
+    }
 }
