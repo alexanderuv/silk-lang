@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.Loader;
@@ -27,7 +28,7 @@ internal static class ProgramRunner
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "program")
     {
-        var assembly = CompileToImage(source, moduleName);
+        byte[] assembly = [.. CompileToImage(source, moduleName)];
         IlVerifier.AssertVerifies(assembly);
         return assembly;
     }
@@ -64,10 +65,10 @@ internal static class ProgramRunner
         IReadOnlyDictionary<string, string>? environment = null,
         Action<byte[]>? inspectAssembly = null)
     {
-        var assembly = CompileToImage(source, "program");
-        inspectAssembly?.Invoke(assembly);
+        var image = CompileToImage(source, "program");
+        inspectAssembly?.Invoke([.. image]);
 
-        return await RunImageAsync(assembly, environment);
+        return await RunImageAsync(image, environment);
     }
 
     /// <summary>
@@ -75,11 +76,11 @@ internal static class ProgramRunner
     /// directory and runs it as <see cref="RunAssemblyAsync"/> does. The directory is deleted
     /// afterwards.
     /// </summary>
-    public static async Task<RunResult> RunImageAsync(byte[] image, IReadOnlyDictionary<string, string>? environment = null)
+    public static async Task<RunResult> RunImageAsync(ImmutableArray<byte> image, IReadOnlyDictionary<string, string>? environment = null)
     {
         using var directory = new TemporaryDirectory();
         var output = new DiskAssemblyOutput(directory.Combine("program.dll"));
-        output.Write([.. image], CompilationOptions.Default.TargetFramework);
+        output.Write(image, CompilationOptions.Default.TargetFramework);
 
         return await RunAssemblyAsync(output.AssemblyPath, environment);
     }
@@ -152,7 +153,7 @@ internal static class ProgramRunner
     /// asserting there are no errors and that the program reaching the emitter holds
     /// only the basic nodes lowering leaves, and returns the PE image of the assembly.
     /// </summary>
-    private static byte[] CompileToImage(string source, string moduleName)
+    private static ImmutableArray<byte> CompileToImage(string source, string moduleName)
     {
         var options = CompilationOptions.Default;
         var output = new InMemoryAssemblyOutput();
@@ -162,7 +163,7 @@ internal static class ProgramRunner
             return new Emitter(program, moduleName, options.TargetFramework).Emit();
         }).Compile(output);
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-        return [.. output.Image];
+        return output.Image;
     }
 
     /// <summary>

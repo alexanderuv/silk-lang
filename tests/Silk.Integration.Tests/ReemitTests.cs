@@ -54,7 +54,7 @@ public sealed class ReemitTests
         ImmutableArray<byte>[] images = [first, second];
         foreach (var image in images)
         {
-            var result = await RunImageAsync([.. image]);
+            var result = await RunImageAsync(image);
             Assert.Empty(result.Error);
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("big\n2\n1\n10\n", result.Output);

@@ -69,4 +69,18 @@ public sealed class DiskAssemblyOutputTests : IDisposable
         Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception: {exception}");
         Assert.False(File.Exists(_output.AssemblyPath));
     }
+
+    [Fact]
+    public void Write_AssemblyCannotBeWritten_LeavesNoRuntimeConfigFromAnEarlierBuild()
+    {
+        // A directory where the assembly belongs makes its write fail, beside the runtime
+        // configuration of an earlier build.
+        Directory.CreateDirectory(_output.AssemblyPath);
+        File.WriteAllText(_output.RuntimeConfigPath, "{}");
+
+        var exception = Record.Exception(() => _output.Write(Image, TargetFramework.Net10));
+
+        Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected exception: {exception}");
+        Assert.False(File.Exists(_output.RuntimeConfigPath));
+    }
 }
