@@ -104,4 +104,12 @@ public sealed class EmitterStringTests
             ["ldstr \"a\"", "ldloc.0", "ldstr \" b\"", "ldloc.0", "call String::Concat", "stloc.1"],
             ILReader.MainBody("let x = \"X\"\nlet s = \"a$x b$x\"").Skip(2));
     }
+
+    [Fact]
+    public void ConcatenationInsideABranchBlock_IsOneConcat()
+    {
+        Assert.Single(
+            ILReader.MainBody("let n = 2\nlet s = \"x\" + when { else -> { \"a$n\" } }"),
+            instruction => instruction == "call String::Concat");
+    }
 }

@@ -9,8 +9,8 @@ namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
 /// <see cref="Lowerer"/> rewrites <c>when</c>, <c>for</c> over ranges, range tests,
-/// string templates and concatenations, the text of printed values, and function
-/// ends into basic nodes.
+/// string templates and concatenations, the text of printed values, calls with named
+/// arguments out of parameter order, and function ends into the lowered node set.
 /// </summary>
 public sealed class LowererTests
 {
@@ -375,6 +375,28 @@ public sealed class LowererTests
         Assert.Empty(block.Statements);
         Assert.Equal("t", VariableOf(block.Value!).Name);
         Assert.Same(bound.Syntax, block.Syntax);
+    }
+
+    [Fact]
+    public void ConcatenationInsideAnEmptyBlock_IsSplicedIn()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(
+            LowerLastInitializer("let n = 2\nlet s = \"x\" + when { else -> { \"a$n\" } }"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.IsType<BoundConvertToStringExpression>(operand));
+    }
+
+    [Fact]
+    public void EmptyStringInsideAnEmptyBlock_IsDropped()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { \"\" } }");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("x", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
     }
 
     [Fact]

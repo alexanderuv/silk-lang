@@ -501,7 +501,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     /// </summary>
     private int SlotOf(VariableSymbol variable) => _localSlots[variable];
 
-    // ---- Visitor: one method per basic bound node type ----
+    // ---- Visitor: one method per node type of the lowered node set ----
 
     /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)

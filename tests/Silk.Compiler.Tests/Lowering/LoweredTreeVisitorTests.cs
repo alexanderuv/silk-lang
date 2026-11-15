@@ -8,7 +8,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
-/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the basic node kinds and errors,
+/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the lowered node set and errors,
 /// and the emitter handles nothing else.
 /// </summary>
 public sealed class LoweredTreeVisitorTests

@@ -9,8 +9,8 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// Rewrites a bound program, function bodies and parameter defaults alike, into the
-/// basic nodes that flow analysis and the emitter handle. It runs after binding and
-/// before flow analysis and emitting.
+/// lowered node set that flow analysis and the emitter handle. It runs after binding
+/// and before flow analysis and emitting.
 /// </summary>
 /// <remarks>
 /// It rewrites:
@@ -240,18 +240,20 @@ internal sealed class Lowerer : BoundTreeRewriter
         var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
         foreach (var part in parts)
         {
-            switch (part)
+            // An empty block is only its value, which is then spliced or dropped like any part.
+            var value = part;
+            while (value is BoundBlockExpression { Statements: [], Value: { } inner })
+                value = inner;
+
+            switch (value)
             {
                 case BoundConcatenationExpression nested:
                     operands.AddRange(nested.Operands);
                     break;
                 case BoundLiteralExpression { Value: "" }:
                     break;
-                case BoundBlockExpression { Statements: [], Value: { } value }:
-                    operands.Add(value);
-                    break;
                 default:
-                    operands.Add(part);
+                    operands.Add(value);
                     break;
             }
         }

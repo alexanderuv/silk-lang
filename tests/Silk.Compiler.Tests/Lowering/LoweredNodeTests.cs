@@ -35,15 +35,16 @@ public sealed class LoweredNodeTests
         Assert.Equal("operands", exception.ParamName);
     }
 
-    [Theory]
-    [InlineData("String")]
-    [InlineData("Bool")]
-    public void ConvertToString_OfAValueThatDoesNotConvertWithTheInvariantCulture_Throws(string typeName)
-    {
-        BoundExpression operand = typeName == "String"
-            ? Literal("a")
-            : new BoundLiteralExpression(Syntax, true, TypeSymbol.Bool);
+    [Fact]
+    public void ConvertToString_OfAString_Throws()
+        => AssertConvertToStringThrows(Literal("a"), "String");
 
+    [Fact]
+    public void ConvertToString_OfABool_Throws()
+        => AssertConvertToStringThrows(new BoundLiteralExpression(Syntax, true, TypeSymbol.Bool), "Bool");
+
+    private static void AssertConvertToStringThrows(BoundExpression operand, string typeName)
+    {
         var exception = Assert.Throws<ArgumentException>(() => new BoundConvertToStringExpression(Syntax, operand));
         Assert.StartsWith($"A value of type '{typeName}' does not convert with the invariant culture.", exception.Message);
         Assert.Equal("operand", exception.ParamName);

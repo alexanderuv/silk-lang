@@ -7,8 +7,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
-/// Checks that a program holds only the basic nodes the emitter handles: those
-/// <see cref="LoweredTreeVisitor{TResult}"/> has a method for.
+/// Checks that a program holds only the lowered node set the emitter handles: the
+/// node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for.
 /// </summary>
 /// <remarks>
 /// Shared with the integration tests, which link this file.
@@ -30,7 +30,7 @@ internal static class LoweredTree
     /// that the lowerer rewrites.
     /// </summary>
     /// <remarks>
-    /// Some nodes of basic types also count: a call whose arguments are out of parameter
+    /// Some nodes of lowered types also count: a call whose arguments are out of parameter
     /// order, which the lowerer rewrites into one that passes them in parameter order;
     /// a <c>String + value</c>, which it rewrites into a concatenation; and a
     /// <c>Print</c> of a value that is neither a <c>String</c> nor an error, whose
