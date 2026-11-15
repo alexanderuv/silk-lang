@@ -149,6 +149,23 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
+    public async Task WhenConditionThatNeverCompletes_ReturnsFromTheFunction()
+    {
+        await AssertRunsAsync("""
+            func F(x: Bool) {
+                when {
+                    x, (return) -> Print("matched")
+                }
+                Print("after")
+            }
+            func Main() {
+                F(true)
+                F(false)
+            }
+            """, "matched\nafter\n");
+    }
+
+    [Fact]
     public void FlowErrors_AreReportedWithBindingErrors()
     {
         var (diagnostics, text) = CompileWithErrors("""

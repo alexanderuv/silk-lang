@@ -297,8 +297,10 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Builds a binary operator through the operator table, which converts the operands
     /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
-    /// <c>&amp;&amp;</c> and <c>||</c> take their operands as <c>Bool</c>s, unconverted;
-    /// any other operator with an operand of type <c>Error</c> is an error.
+    /// <c>&amp;&amp;</c> and <c>||</c> join conditions, which may be of type <c>Nothing</c>
+    /// (a condition that never completes) or <c>Error</c>, so they take their operands
+    /// as <c>Bool</c>s, unconverted. Any other operator with an operand of type
+    /// <c>Error</c> is an error.
     /// </summary>
     private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
     {

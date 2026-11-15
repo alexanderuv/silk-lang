@@ -569,6 +569,21 @@ public sealed class LowererTests
         Assert.IsType<BoundBinaryExpression>(alternatives.Right);
     }
 
+    [Fact]
+    public void WhenEntryWithAConditionThatNeverCompletes_JoinsItsAlternativesAsBools()
+    {
+        var statements = LowerMain("""
+            let c = true
+            when { c, (return) -> Print(1) }
+            """);
+
+        var entry = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(statements[1]).Expression);
+        var alternatives = Assert.IsType<BoundBinaryExpression>(entry.Condition);
+        Assert.Equal(BoundBinaryOperatorKind.LogicalOr, alternatives.Operator.Kind);
+        Assert.Equal(TypeSymbol.Bool, alternatives.Operator.RightType);
+        Assert.IsType<BoundReturnExpression>(alternatives.Right);
+    }
+
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)
         => MainOf(Lowerer.Lower(bound)).Body.Statements;
 
