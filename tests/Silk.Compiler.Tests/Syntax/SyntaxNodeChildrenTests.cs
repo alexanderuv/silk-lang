@@ -218,12 +218,9 @@ public sealed class SyntaxNodeChildrenTests
         public Expression First { get; } = first;
     }
 
-    /// <summary>
-    /// A node type that holds its children in an array, which <see cref="SyntaxNode.Children"/> does not read.
-    /// </summary>
-    private sealed class ArrayNode(Expression[] items) : Expression
+    private sealed class DerivedNode(Expression first, Expression second) : BaseNode(first)
     {
-        public Expression[] Items { get; } = items;
+        public Expression Second { get; } = second;
 
         public override TextSpan Span => default;
 
@@ -232,9 +229,12 @@ public sealed class SyntaxNodeChildrenTests
         public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.DefaultVisit(this);
     }
 
-    private sealed class DerivedNode(Expression first, Expression second) : BaseNode(first)
+    /// <summary>
+    /// A node type that holds its children in an array, which <see cref="SyntaxNode.Children"/> does not read.
+    /// </summary>
+    private sealed class ArrayNode(Expression[] items) : Expression
     {
-        public Expression Second { get; } = second;
+        public Expression[] Items { get; } = items;
 
         public override TextSpan Span => default;
 
