@@ -131,13 +131,14 @@ internal sealed class Lexer(SourceText source)
         var kind = TokenKind.Invalid;
         object? value = null;
 
-        if (IsAtEnd)
-        {
-            kind = TokenKind.EndOfFile;
-        }
-        else if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
+        // A string still open at the end of the file is ended by its content scanner.
+        if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
         {
             return ScanInterpolatedStringContent(raw: CurrentMode == LexerMode.InInterpolatedRawString);
+        }
+        else if (IsAtEnd)
+        {
+            kind = TokenKind.EndOfFile;
         }
         else if (CurrentMode == LexerMode.InExpression)
         {
@@ -243,7 +244,6 @@ internal sealed class Lexer(SourceText source)
     {
         var start = _position;
         var sb = new StringBuilder();
-        var delimiterLength = raw ? 3 : 1;
 
         while (!IsAtEnd && !AtStringEnd(raw) && (raw || Current != '\n'))
         {
@@ -328,47 +328,36 @@ internal sealed class Lexer(SourceText source)
             }
         }
 
-        // End of string content
-        if (sb.Length > 0)
-        {
-            var contentSpan = new TextSpan(start, _position - start);
-            var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
+        // End of string content: the content, if any, then the end of the string.
+        var lastContentSpan = new TextSpan(start, _position - start);
+        var stringEnd = ScanStringEnd(raw, lastContentSpan);
+        if (sb.Length == 0)
+            return stringEnd;
 
-            // Queue the StringEnd token
-            if (AtStringEnd(raw))
-            {
-                var endStart = _position;
-                _position += delimiterLength;
-                _modeStack.Pop(); // Back to normal mode
-                var trailingTrivia = ScanTrivia(leading: false);
-                _pendingTokens.Enqueue(new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null, [], trailingTrivia));
-            }
-            else
-            {
-                ReportUnterminatedString(new TextSpan(start, _position - start));
-                _modeStack.Pop();
-            }
+        _pendingTokens.Enqueue(stringEnd);
+        return new Token(TokenKind.StringContent, lastContentSpan, sb.ToString(), [], []);
+    }
 
-            return contentToken;
-        }
+    /// <summary>
+    /// Scans the closing delimiter of the string being scanned and returns to the
+    /// enclosing mode. An unterminated string, one that reaches the end of its line
+    /// or of the file, is reported against its last content
+    /// (<paramref name="contentSpan"/>) and ends in a zero-length
+    /// <see cref="TokenKind.StringEnd"/>, so that the parser closes it there and the
+    /// next line is read as usual.
+    /// </summary>
+    private Token ScanStringEnd(bool raw, TextSpan contentSpan)
+    {
+        var endStart = _position;
+        if (AtStringEnd(raw))
+            _position += raw ? 3 : 1;
         else
-        {
-            // No content, just StringEnd
-            if (AtStringEnd(raw))
-            {
-                var endStart = _position;
-                _position += delimiterLength;
-                _modeStack.Pop(); // Back to normal mode
-                var trailingTrivia = ScanTrivia(leading: false);
-                return new Token(TokenKind.StringEnd, new TextSpan(endStart, delimiterLength), null, [], trailingTrivia);
-            }
-            else
-            {
-                ReportUnterminatedString(new TextSpan(start, _position - start));
-                _modeStack.Pop();
-                return new Token(TokenKind.Invalid, new TextSpan(start, 0), null, [], []);
-            }
-        }
+            ReportUnterminatedString(contentSpan);
+
+        var endSpan = new TextSpan(endStart, _position - endStart);
+        _modeStack.Pop(); // Back to the enclosing mode
+        var trailingTrivia = ScanTrivia(leading: false);
+        return new Token(TokenKind.StringEnd, endSpan, null, [], trailingTrivia);
     }
 
     private Token ScanExpressionToken()
@@ -760,8 +749,9 @@ internal sealed class Lexer(SourceText source)
     }
 
     /// <summary>
-    /// Scans a character literal. A malformed one reports a single error, skips to
-    /// its closing quote on the same line, and still yields a character token so
+    /// Scans a character literal. A malformed one reports its error (a malformed
+    /// escape, and the literal itself when it has no closing quote), skips to its
+    /// closing quote on the same line, and still yields a character token so
     /// that the parser does not report follow-on errors.
     /// </summary>
     private (TokenKind Kind, object? Value) ScanCharacter()
@@ -772,11 +762,13 @@ internal sealed class Lexer(SourceText source)
         char? value;
         if (Current == '\\')
         {
-            // A malformed escape has already been reported.
+            // A malformed escape has already been reported; the literal itself is
+            // reported only when it is also unterminated.
             value = ScanEscapeSequence();
             if (value is null)
             {
-                SkipToClosingQuote();
+                if (!SkipToClosingQuote())
+                    ReportInvalidCharacterLiteral(new TextSpan(start, _position - start));
                 return (TokenKind.CharacterLiteral, '\0');
             }
         }
@@ -805,21 +797,31 @@ internal sealed class Lexer(SourceText source)
     /// Advances past the closing <c>'</c> of a malformed character literal, stopping
     /// at the end of the line if there is none.
     /// </summary>
-    private void SkipToClosingQuote()
+    /// <returns>Whether the literal has a closing <c>'</c>.</returns>
+    private bool SkipToClosingQuote()
     {
         while (!IsAtEnd && Current is not ('\'' or '\n'))
             _position++;
 
-        if (Current == '\'')
-            _position++;
+        if (Current != '\'')
+            return false;
+
+        _position++;
+        return true;
     }
 
     private char? ScanEscapeSequence()
     {
         _position++; // Skip backslash
 
-        if (IsAtEnd)
+        // A backslash at the end of a line or of the file escapes nothing: the line
+        // break is left to the enclosing literal, which then reports itself
+        // unterminated. SourceText has already normalized line endings to '\n'.
+        if (IsAtEnd || Current == '\n')
+        {
+            Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, new TextSpan(_position - 1, 1), string.Empty);
             return null;
+        }
 
         if (Current == 'u')
             return ScanUnicodeEscape();
