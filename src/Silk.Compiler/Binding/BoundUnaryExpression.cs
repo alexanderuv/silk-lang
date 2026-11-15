@@ -16,8 +16,6 @@ internal sealed class BoundUnaryExpression(
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitUnaryExpression(this);
 
-    /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitUnaryExpression(this);
 
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitUnaryExpression(this);

@@ -17,8 +17,6 @@ internal sealed class BoundAssignmentStatement(
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitAssignmentStatement(this);
 
-    /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitAssignmentStatement(this);
 
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitAssignmentStatement(this);

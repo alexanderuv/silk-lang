@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
 /// Checks that a program holds only the lowered node set the emitter handles: the
-/// node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for.
+/// node types <see cref="LoweredTreeVisitor"/> has a method for.
 /// </summary>
 /// <remarks>
 /// Shared with the integration tests, which link this file.
@@ -16,11 +16,11 @@ namespace Silk.Compiler.Tests.Helpers;
 internal static class LoweredTree
 {
     /// <summary>
-    /// The node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for: the
+    /// The node types <see cref="LoweredTreeVisitor"/> has a method for: the
     /// lowered node set, the only types that may remain after lowering (though not
     /// every node of them may; see <see cref="HighLevelNodes(BoundProgram)"/>).
     /// </summary>
-    public static readonly IReadOnlySet<Type> LoweredNodeTypes = typeof(LoweredTreeVisitor<object>)
+    public static readonly IReadOnlySet<Type> LoweredNodeTypes = typeof(LoweredTreeVisitor)
         .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
         .Where(method => method.IsAbstract)
         .Select(method => method.GetParameters().Single().ParameterType)

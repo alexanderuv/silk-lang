@@ -16,8 +16,6 @@ internal sealed class BoundVariableDeclaration(
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableDeclaration(this);
 
-    /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitVariableDeclaration(this);
 
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitVariableDeclaration(this);

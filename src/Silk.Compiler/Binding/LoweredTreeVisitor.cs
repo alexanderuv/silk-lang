@@ -3,9 +3,10 @@ using System.Diagnostics;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Visits a lowered tree without returning a value. It has the methods of
-/// <see cref="LoweredTreeVisitor{TResult}"/>, one per bound node type that implements
-/// <see cref="ILoweredNode"/>, and none for a kind the lowerer rewrites.
+/// Visits a lowered tree, with one abstract method per bound node type the lowerer
+/// leaves in place or makes: those that implement <see cref="ILoweredNode"/>. It has
+/// no method for a kind the lowerer rewrites, so a pass deriving from it cannot
+/// handle one, and adding such a kind changes no such pass.
 /// </summary>
 internal abstract class LoweredTreeVisitor
 {

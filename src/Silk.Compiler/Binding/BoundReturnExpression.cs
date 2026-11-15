@@ -14,8 +14,6 @@ internal sealed class BoundReturnExpression(SyntaxNode syntax, BoundExpression? 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitReturnExpression(this);
 
-    /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitReturnExpression(this);
 
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitReturnExpression(this);

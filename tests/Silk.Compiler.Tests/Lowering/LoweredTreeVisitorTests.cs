@@ -8,7 +8,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
-/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the lowered node set and errors,
+/// <see cref="LoweredTreeVisitor"/> admits only the lowered node set and errors,
 /// and the emitter handles nothing else.
 /// </summary>
 public sealed class LoweredTreeVisitorTests
@@ -59,75 +59,8 @@ public sealed class LoweredTreeVisitorTests
             }
             """)).Body;
 
-        var exception = Assert.Throws<UnreachableException>(() => new NodeCounter().Visit(body));
-        Assert.Equal($"'{nameof(BoundForRangeStatement)}' is not expected after lowering.", exception.Message);
-    }
-
-    [Fact]
-    public void Visit_OfANodeTheLowererRewrites_WithAVisitorThatReturnsNothing_Throws()
-    {
-        var body = MainOf(AssertNoDiagnostics("""
-            func Main() {
-                for i in 1...3 { }
-            }
-            """)).Body;
-
         var exception = Assert.Throws<UnreachableException>(() => new StatementWalker().Visit(body));
         Assert.Equal($"'{nameof(BoundForRangeStatement)}' is not expected after lowering.", exception.Message);
-    }
-
-    /// <summary>
-    /// Counts the nodes of a lowered tree.
-    /// </summary>
-    private sealed class NodeCounter : LoweredTreeVisitor<int>
-    {
-        private int VisitAll(IEnumerable<BoundNode?> nodes) => 1 + nodes.Sum(node => node is null ? 0 : Visit(node));
-
-        protected internal override int VisitBlockStatement(BoundBlockStatement node) => VisitAll(node.Statements);
-
-        protected internal override int VisitExpressionStatement(BoundExpressionStatement node) => VisitAll([node.Expression]);
-
-        protected internal override int VisitVariableDeclaration(BoundVariableDeclaration node) => VisitAll([node.Initializer]);
-
-        protected internal override int VisitAssignmentStatement(BoundAssignmentStatement node) => VisitAll([node.Value]);
-
-        protected internal override int VisitWhileStatement(BoundWhileStatement node) => VisitAll([node.Condition, node.Body]);
-
-        protected internal override int VisitDoWhileStatement(BoundDoWhileStatement node) => VisitAll([node.Body, node.Condition]);
-
-        protected internal override int VisitUnreachableStatement(BoundUnreachableStatement node) => 1;
-
-        protected internal override int VisitLiteralExpression(BoundLiteralExpression node) => 1;
-
-        protected internal override int VisitVariableExpression(BoundVariableExpression node) => 1;
-
-        protected internal override int VisitParameterExpression(BoundParameterExpression node) => 1;
-
-        protected internal override int VisitCallExpression(BoundCallExpression node) => VisitAll(node.Arguments);
-
-        protected internal override int VisitUnaryExpression(BoundUnaryExpression node) => VisitAll([node.Operand]);
-
-        protected internal override int VisitBinaryExpression(BoundBinaryExpression node) => VisitAll([node.Left, node.Right]);
-
-        protected internal override int VisitIncrementExpression(BoundIncrementExpression node) => 1;
-
-        protected internal override int VisitConversionExpression(BoundConversionExpression node) => VisitAll([node.Operand]);
-
-        protected internal override int VisitConcatenationExpression(BoundConcatenationExpression node) => VisitAll(node.Operands);
-
-        protected internal override int VisitConvertToStringExpression(BoundConvertToStringExpression node) => VisitAll([node.Operand]);
-
-        protected internal override int VisitIfExpression(BoundIfExpression node) => VisitAll([node.Condition, node.Then, node.Else]);
-
-        protected internal override int VisitBlockExpression(BoundBlockExpression node) => VisitAll([.. node.Statements, node.Value]);
-
-        protected internal override int VisitReturnExpression(BoundReturnExpression node) => VisitAll([node.Value]);
-
-        protected internal override int VisitBreakExpression(BoundBreakExpression node) => 1;
-
-        protected internal override int VisitContinueExpression(BoundContinueExpression node) => 1;
-
-        protected internal override int VisitErrorExpression(BoundErrorExpression node) => 1;
     }
 
     /// <summary>

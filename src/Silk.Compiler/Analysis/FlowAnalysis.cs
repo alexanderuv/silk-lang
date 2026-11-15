@@ -31,7 +31,7 @@ namespace Silk.Compiler.Analysis;
 /// and then once more to report.
 /// </para>
 /// </remarks>
-internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
+internal sealed class FlowAnalysis : LoweredTreeVisitor
 {
     private readonly DiagnosticBag _diagnostics;
     private State _state = State.Start();
@@ -140,34 +140,31 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitBlockStatement(BoundBlockStatement node)
+    protected internal override void VisitBlockStatement(BoundBlockStatement node)
     {
         VisitSequence(node.Statements, value: null);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitExpressionStatement(BoundExpressionStatement node)
+    protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
         => Visit(node.Expression);
 
     /// <inheritdoc/>
-    protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
+    protected internal override void VisitVariableDeclaration(BoundVariableDeclaration node)
     {
         VisitOptional(node.Initializer);
         _state.Declare(node.Variable, assigned: node.Initializer is not null);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
+    protected internal override void VisitAssignmentStatement(BoundAssignmentStatement node)
     {
         Visit(node.Value);
         Assign(node.Variable, node.Syntax is AssignmentStatement a ? a.Target.Span : node.Syntax.Span);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitWhileStatement(BoundWhileStatement loop)
+    protected internal override void VisitWhileStatement(BoundWhileStatement loop)
     {
         var head = FindLoopHead(state =>
         {
@@ -184,11 +181,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
         var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state.Clone();
         VisitLoopBody(loop.Target, loop.Body);
         _state = JoinBreaks(loop.Target, conditionFalse);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitDoWhileStatement(BoundDoWhileStatement loop)
+    protected internal override void VisitDoWhileStatement(BoundDoWhileStatement loop)
     {
         var head = FindLoopHead(state =>
         {
@@ -205,18 +201,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
 
         var conditionFalse = IsConstant(loop.Condition, true) ? State.Unreachable() : _state;
         _state = JoinBreaks(loop.Target, conditionFalse);
-        return null;
     }
 
     /// <summary>
     /// Records whether the end of a function that returns a value, which the lowerer
     /// marks as unreachable, can be reached. Nothing runs after it.
     /// </summary>
-    protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node)
+    protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node)
     {
         _reachesUnreachable |= _state.IsReachable;
         _state = State.Unreachable();
-        return null;
     }
 
     /// <summary>
@@ -283,102 +277,96 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
     // ---- Expressions ----
 
     /// <inheritdoc/>
-    protected internal override object? VisitLiteralExpression(BoundLiteralExpression node) => null;
+    protected internal override void VisitLiteralExpression(BoundLiteralExpression node) { }
 
     /// <inheritdoc/>
-    protected internal override object? VisitVariableExpression(BoundVariableExpression node)
+    protected internal override void VisitVariableExpression(BoundVariableExpression node)
     {
         Read(node.Variable, node.Syntax.Span);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitParameterExpression(BoundParameterExpression node) => null;
+    protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
 
     /// <inheritdoc/>
-    protected internal override object? VisitCallExpression(BoundCallExpression node)
+    protected internal override void VisitCallExpression(BoundCallExpression node)
     {
         foreach (var argument in node.Arguments)
             Visit(argument);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitUnaryExpression(BoundUnaryExpression node)
+    protected internal override void VisitUnaryExpression(BoundUnaryExpression node)
         => Visit(node.Operand);
 
     /// <inheritdoc/>
-    protected internal override object? VisitIncrementExpression(BoundIncrementExpression node)
+    protected internal override void VisitIncrementExpression(BoundIncrementExpression node)
     {
         Read(node.Variable, node.Syntax.Span);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitConversionExpression(BoundConversionExpression node)
+    protected internal override void VisitConversionExpression(BoundConversionExpression node)
         => Visit(node.Operand);
 
     /// <inheritdoc/>
-    protected internal override object? VisitConcatenationExpression(BoundConcatenationExpression node)
+    protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node)
     {
         foreach (var operand in node.Operands)
             Visit(operand);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node)
         => Visit(node.Operand);
 
     /// <inheritdoc/>
-    protected internal override object? VisitBlockExpression(BoundBlockExpression node)
+    protected internal override void VisitBlockExpression(BoundBlockExpression node)
     {
         VisitSequence(node.Statements, node.Value);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitReturnExpression(BoundReturnExpression node)
+    protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
         VisitOptional(node.Value);
         _state = State.Unreachable();
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitBreakExpression(BoundBreakExpression node)
+    protected internal override void VisitBreakExpression(BoundBreakExpression node)
     {
         Jump(_breaks, node.Target);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitContinueExpression(BoundContinueExpression node)
+    protected internal override void VisitContinueExpression(BoundContinueExpression node)
     {
         Jump(_continues, node.Target);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitErrorExpression(BoundErrorExpression node) => null;
+    protected internal override void VisitErrorExpression(BoundErrorExpression node) { }
 
     /// <inheritdoc/>
-    protected internal override object? VisitBinaryExpression(BoundBinaryExpression binary)
+    protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)
     {
         Visit(binary.Left);
 
         // The right operand of && and || only runs on some paths.
         if (binary.Operator.Kind is not (BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr))
-            return Visit(binary.Right);
+        {
+            Visit(binary.Right);
+            return;
+        }
 
         var skipped = _state.Clone();
         Visit(binary.Right);
         _state = State.Join(skipped, _state);
-        return null;
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitIfExpression(BoundIfExpression ifExpression)
+    protected internal override void VisitIfExpression(BoundIfExpression ifExpression)
     {
         Visit(ifExpression.Condition);
         var conditionFalse = _state.Clone();
@@ -390,7 +378,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
         VisitOptional(ifExpression.Else);
 
         _state = State.Join(afterThen, _state);
-        return null;
     }
 
     private void VisitOptional(BoundNode? node)

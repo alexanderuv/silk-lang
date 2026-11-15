@@ -118,6 +118,22 @@ public sealed class MetadataLayoutTests
     }
 
     [Fact]
+    public void InstanceMethod_TakesItsInstance_InItsSignatureAndCalls()
+    {
+        var area = new EmittedMethod("Area", MethodAttributes.Public | MethodAttributes.HideBySig,
+            [new EmittedParameter("scale", TypeSymbol.Double)], TypeSymbol.Double);
+        var shape = new EmittedType("Shapes", "Shape", TypeAttributes.Public | TypeAttributes.Abstract, [], [area]);
+        var layout = MetadataLayout.Create([shape]);
+        using var pe = Write(layout);
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(new CallTarget(layout.GetHandle(area), 2, ReturnsValue: true), layout.GetCallTarget(area));
+        var signature = reader.GetMethodDefinition(layout.GetHandle(area)).DecodeSignature(new TypeNames(), genericContext: null);
+        Assert.True(signature.Header.IsInstance);
+        Assert.Equal<string>(["Double"], signature.ParameterTypes);
+    }
+
+    [Fact]
     public void Create_RejectsAMemberDefinedTwice()
     {
         var twice = new EmittedType("", "Twice", TypeAttributes.Public, [], [_reset, _reset]);

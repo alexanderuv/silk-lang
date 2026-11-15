@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -23,15 +22,15 @@ internal static class DefaultStub
     private const int ParametersPerMask = 32;
 
     /// <summary>
-    /// The stub of <paramref name="function"/>, whose method is <paramref name="method"/>.
-    /// The stub shares the method's attributes, so it has the accessibility of its function.
+    /// The stub of the function whose method is <paramref name="method"/>. The stub shares
+    /// the method's attributes, so it has the accessibility of its function, and its
+    /// parameters, which carry no constant default since every caller passes them.
     /// </summary>
-    public static EmittedMethod Define(BoundFunction function, EmittedMethod method)
+    public static EmittedMethod Define(EmittedMethod method)
     {
-        var count = function.Parameters.Count;
         var parameters = ImmutableArray.CreateBuilder<EmittedParameter>();
-        parameters.AddRange(function.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type)));
-        for (var mask = 0; mask < MaskCount(count); mask++)
+        parameters.AddRange(method.Parameters.Select(static parameter => parameter with { Constant = null }));
+        for (var mask = 0; mask < MaskCount(method.Parameters.Length); mask++)
             parameters.Add(new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
 
         return new EmittedMethod(method.Name + Suffix, method.Attributes, parameters.DrainToImmutable(), method.ReturnType);

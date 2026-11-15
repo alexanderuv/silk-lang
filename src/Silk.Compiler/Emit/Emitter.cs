@@ -54,7 +54,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
             var method = DefineMethod(function);
             programMethods.Add(methods[function.Symbol] = method);
             if (function.Symbol.HasDefaults)
-                programMethods.Add(stubs[function.Symbol] = DefaultStub.Define(function, method));
+                programMethods.Add(stubs[function.Symbol] = DefaultStub.Define(method));
         }
 
         var programType = new EmittedType(
