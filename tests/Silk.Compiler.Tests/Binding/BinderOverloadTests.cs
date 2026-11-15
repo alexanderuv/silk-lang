@@ -545,24 +545,6 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_SelectsAnOverloadAConditionalArgumentsBranchesBothConvertTo()
-    {
-        // The branches have no common type, but both convert to Double.
-        var program = AssertNoDiagnostics("""
-            func Show(value: Double) { }
-            func Show(value: String) { }
-            func Main() {
-                let c = true
-                let a: Int16 = 1
-                let b: UInt16 = 2
-                Show(if c { a } else { b })
-            }
-            """);
-
-        Assert.Equal("Double", CallInMain(program, 3).Function.Parameters[0].Type.Name);
-    }
-
-    [Fact]
     public void Call_WithAWhenArgumentAdaptingToEitherOverload_IsAmbiguous()
     {
         // As for a literal, adapting the literals of a when to UInt8 is not an exact match.
@@ -576,45 +558,6 @@ public sealed class BinderOverloadTests
             """);
 
         Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
-    }
-
-    [Fact]
-    public void Call_WithAConditionalArgumentWhoseBranchesUnifyOnlyAgainstEitherOverload_IsAmbiguous()
-    {
-        // The branches have no common type of their own, but unify to Double or to Float.
-        var (program, _) = Bind("""
-            func Show(value: Double) { }
-            func Show(value: Float) { }
-            func Main() {
-                let c = true
-                let a: Int16 = 1
-                let b: UInt8 = 2
-                Show(if c { a } else { b })
-            }
-            """);
-
-        Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
-    }
-
-    [Fact]
-    public void Call_WithAConditionalArgumentForAParameterOfAnUnknownType_ReportsOnlyTheErrors()
-    {
-        var (program, _) = Bind("""
-            func H(x: Foo): String = "f"
-            func H(x: Double): Int = 1
-            func Main() {
-                let c = true
-                let a: Int16 = 1
-                let b: UInt8 = 2
-                let q: String = H(if c { a } else { b })
-            }
-            """);
-
-        // The tie follows from Foo, so the call is not reported, and the branches, with no
-        // type of their own to unify to, are.
-        Assert.Equal(
-            [DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.IncompatibleBranchTypes],
-            program.Diagnostics.Select(d => d.Descriptor));
     }
 
     [Fact]
@@ -639,30 +582,11 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_WithAConditionalArgumentThatFitsOnlyAnOverloadOfAnotherArity_ReportsOnlyItsOwnError()
-    {
-        // F(Double) takes the branches, but the call never fits it by arity.
-        var (program, _) = Bind("""
-            func F(x: UInt8, y: Int) { }
-            func F(x: Int8, y: Int) { }
-            func F(x: Double) { }
-            func Main() {
-                let c = true
-                let a: Int16 = 1
-                let b: UInt8 = 2
-                F(if c { a } else { b }, 1)
-            }
-            """);
-
-        Assert.Equal([DiagnosticDescriptors.Binder.IncompatibleBranchTypes], program.Diagnostics.Select(d => d.Descriptor));
-    }
-
-    [Fact]
     public void Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
     {
         // Each call tests its conditional argument against both overloads. Unless trials are
-        // shared with the calls around it, the innermost call is bound for every trial of
-        // every call around it: exponentially, or quadratically, often.
+        // shared with the calls around it, the innermost call is bound again for every trial
+        // of every call around it.
         var call = "0";
         for (var i = 0; i < 400; i++)
             call = $"F(if c {{ {call} }} else {{ 0 }})";
@@ -677,27 +601,24 @@ public sealed class BinderOverloadTests
             """;
 
         // The nesting is deeper than a test thread's stack allows the parser.
-        var elapsed = TimeSpan.Zero;
         Exception? failure = null;
         var thread = new Thread(() =>
         {
             try
             {
-                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
                 AssertNoDiagnostics(source);
-                elapsed = stopwatch.Elapsed;
             }
             catch (Exception exception)
             {
                 failure = exception;
             }
         }, maxStackSize: 256 * 1024 * 1024);
+        thread.IsBackground = true;
         thread.Start();
-        thread.Join();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "Binding took longer than 5 s.");
 
         if (failure is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
-        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"Binding took {elapsed}.");
     }
 
     [Fact]
@@ -751,27 +672,6 @@ public sealed class BinderOverloadTests
 
         Assert.Equal(
             [(5, 13), (7, 16)],
-            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
-    }
-
-    [Fact]
-    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersAtItsFirstCallOutsideATrial()
-    {
-        // H() is first read in a trial of Show's argument, and later bound for real in the
-        // body of G, which a trial also infers. The first call outside a trial is H()'s own.
-        var (program, source) = Bind("""
-            func Show(value: Int) { }
-            func Show(value: String) { }
-            func Main() {
-                let c = true
-                Show(if c { H() } else { mid + G() })
-            }
-            func G() = H() + missingG
-            func H() = missingH
-            """);
-
-        Assert.Equal(
-            [(8, 12), (5, 30), (7, 18)],
             program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
     }
 

@@ -102,36 +102,16 @@ internal sealed partial class Binder
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
-        _callsBindingArguments++;
-        try
-        {
-            return BindArgumentsAndResolveOverloadCore(syntax.Arguments, levels, context);
-        }
-        finally
-        {
-            // Nothing outside the outermost call reuses its trials.
-            if (--_callsBindingArguments == 0)
-                _argumentTrials.Clear();
-        }
-    }
+        var arguments = syntax.Arguments;
 
-    /// <summary>
-    /// Does the work of <see cref="BindArgumentsAndResolveOverload"/>.
-    /// </summary>
-    private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverloadCore(
-        SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
-    {
         // A name with a single candidate refers to it whatever the arguments.
         var resolution = levels is [[var only]]
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, context);
 
-        // A call ambiguous between overloads binds its arguments against the first of them,
-        // whose parameter types they all fit.
-        var function = resolution.Function ?? resolution.Best.FirstOrDefault();
-        var parameters = function is null ? [] : ParameterForArgument(function, arguments);
+        var parameters = resolution.Function is { } function ? ParameterForArgument(function, arguments) : [];
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
-            BindArgument(argument.Expression, ArgumentUse(function, parameters, i), context))];
+            BindArgument(argument.Expression, ArgumentUse(resolution.Function, parameters, i), context))];
         return (bound, resolution);
     }
 
@@ -143,56 +123,16 @@ internal sealed partial class Binder
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
-        List<BoundExpression> ownTypes = [.. arguments.Select(argument => TrialBinding(argument.Expression, null, context))];
-
-        var names = ArgumentNames(arguments);
-        // The candidates the call fits by arity and names, with the parameter each argument fills.
-        var mappings = levels.SelectMany(static level => level)
-            .Where(static candidate => candidate != BuiltInFunctions.Print)
-            .Select(candidate => (Candidate: candidate, Mapping: ArgumentMapping.Map(candidate.Parameters, names)))
-            .Where(static fit => fit.Mapping.Succeeded)
-            .Select(static fit => (fit.Candidate, fit.Mapping.ParameterForArgument))
-            .ToList();
-        Dictionary<int, bool> failsAgainstEveryCandidate = [];
-
-        bool FailsAgainstEveryCandidate(int argument)
-        {
-            if (!failsAgainstEveryCandidate.TryGetValue(argument, out var fails))
-            {
-                var expression = arguments[argument].Expression;
-                fails = mappings.All(mapping => mapping.ParameterForArgument[argument] < 0
-                    || TrialBinding(expression, mapping.Candidate.Parameters[mapping.ParameterForArgument[argument]].Type, context).Type == TypeSymbol.Error);
-                failsAgainstEveryCandidate.Add(argument, fails);
-            }
-
-            return fails;
-        }
+        List<BoundExpression> boundWithOwnTypes = [.. arguments.Select(argument => TrialBinding(argument.Expression, null, context))];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
-            // A parameter whose type failed to bind fits any argument, as in CanConvert.
-            if (type == TypeSymbol.Error)
-                return true;
-
             var expression = arguments[argument].Expression;
-            if (!IsConditional(expression))
-                return CanConvert(ownTypes[argument], type);
-
-            // A failed trial reported nothing, so its error type would fit any parameter. It
-            // fits only when the argument fails against every candidate the call fits by arity
-            // and names, as it does when the error is the argument's own rather than the
-            // parameter type's.
-            var trial = TrialBinding(expression, type, context);
-            return trial.Type != TypeSymbol.Error ? CanConvert(trial, type) : FailsAgainstEveryCandidate(argument);
+            var trial = IsConditional(expression) ? TrialBinding(expression, type, context) : boundWithOwnTypes[argument];
+            return CanConvert(trial, type);
         }
 
-        // A conditional argument whose branches unify only against a parameter type has no
-        // own type, but no error either, unless it fails against every candidate.
-        bool ArgumentIsErroneous(int argument)
-            => ownTypes[argument].Type == TypeSymbol.Error
-                && (!IsConditional(arguments[argument].Expression) || FailsAgainstEveryCandidate(argument));
-
-        return ResolveOverload(levels, arguments, ownTypes, ArgumentConvertsTo, ArgumentIsErroneous);
+        return ResolveOverload(levels, arguments, boundWithOwnTypes, ArgumentConvertsTo);
     }
 
     /// <summary>
@@ -269,53 +209,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the diagnostics held from binding the body of <paramref name="function"/>
     /// in a trial, at the first call to it outside a trial, where they would have been
-    /// reported without trials. Inside another held body, which is reported later, only
-    /// the place is marked, and the diagnostics go there unless an earlier call reports them.
+    /// reported without trials.
     /// </summary>
     private void ReportHeldInferenceDiagnostics(FunctionSymbol function)
     {
-        if (_trialDepth > 0 || !_heldInferenceDiagnostics.ContainsKey(function))
-            return;
-
-        if (_holding is { } holding)
-            holding.Placeholders.Add((holding.Diagnostics.Count, function));
-        else
-            ReleaseHeldInferenceDiagnostics(function);
+        if (_trialDepth == 0 && _heldInferenceDiagnostics.Remove(function, out var held))
+            _diagnostics.AddRange(held);
     }
-
-    /// <summary>
-    /// Reports the held diagnostics of <paramref name="function"/>, unless already reported,
-    /// with those of the functions marked in them at their places.
-    /// </summary>
-    private void ReleaseHeldInferenceDiagnostics(FunctionSymbol function)
-    {
-        if (!_heldInferenceDiagnostics.Remove(function, out var held))
-            return;
-
-        var placeholders = 0;
-        var position = 0;
-        foreach (var diagnostic in held.Diagnostics)
-        {
-            for (; placeholders < held.Placeholders.Count && held.Placeholders[placeholders].Position == position; placeholders++)
-                ReleaseHeldInferenceDiagnostics(held.Placeholders[placeholders].Function);
-
-            _diagnostics.Add(diagnostic);
-            position++;
-        }
-
-        for (; placeholders < held.Placeholders.Count; placeholders++)
-            ReleaseHeldInferenceDiagnostics(held.Placeholders[placeholders].Function);
-    }
-
-    /// <summary>
-    /// The diagnostics of a function body a trial bound to infer its return type, with the
-    /// places in them where the held diagnostics of other functions it calls belong.
-    /// </summary>
-    /// <param name="Diagnostics">The body's own diagnostics.</param>
-    /// <param name="Placeholders">
-    /// The functions whose held diagnostics belong before the diagnostic at each position, in order.
-    /// </param>
-    private sealed record HeldDiagnostics(DiagnosticBag Diagnostics, List<(int Position, FunctionSymbol Function)> Placeholders);
 
     /// <summary>
     /// Chooses the overload a call refers to. Levels are tried innermost first, and the
@@ -338,13 +238,11 @@ internal sealed partial class Binder
     /// <param name="arguments">The call's arguments.</param>
     /// <param name="boundArguments">The arguments bound with their own types.</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
-    /// <param name="argumentIsErroneous">Gets whether an argument, by index, has an error already reported.</param>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
-        Func<int, TypeSymbol, bool> argumentConvertsTo,
-        Func<int, bool> argumentIsErroneous)
+        Func<int, TypeSymbol, bool> argumentConvertsTo)
     {
         var names = ArgumentNames(arguments);
         List<Fit> fitting = [];
@@ -368,7 +266,7 @@ internal sealed partial class Binder
 
             // A tie an earlier error may cause is left unbroken: fixing that error could make
             // any of the tied candidates, with or without defaults, the right one.
-            if (IsAmbiguityFromErrors(best, boundArguments.Count, argumentIsErroneous))
+            if (IsAmbiguityFromErrors(best, boundArguments))
                 return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
             // On a tie, the candidates that fill no parameter from a default win.
@@ -405,9 +303,9 @@ internal sealed partial class Binder
     /// type failed to bind, and the tied candidates' parameter types there may differ.
     /// Fixing that error could then make the argument match one of them exactly.
     /// </summary>
-    private static bool IsAmbiguityFromErrors(List<Fit> tied, int argumentCount, Func<int, bool> argumentIsErroneous)
-        => Enumerable.Range(0, argumentCount).Any(i =>
-            (argumentIsErroneous(i) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
+    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments)
+        => Enumerable.Range(0, arguments.Count).Any(i =>
+            (arguments[i].Type == TypeSymbol.Error || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
             && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
 
     /// <summary>
