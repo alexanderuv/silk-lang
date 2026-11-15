@@ -525,6 +525,57 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
+    public void Call_TestingCandidatesForAConditionalArgument_ReportsItsDiagnosticsOnce()
+    {
+        var (program, _) = Bind("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(if missing { 1 } else { 2 })
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
+        Assert.Equal("UInt8", CallInMain(program).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_TestingCandidatesForAConditionalArgument_KeepsTheDiagnosticsOfAFunctionItInfers()
+    {
+        // Twice() is first read inside a trial, which binds its body to infer its return type.
+        var (program, source) = Bind("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if c { Twice() } else { 2 })
+            }
+            func Twice() = missing * 2
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
+        Assert.Equal((7, 16), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAConditionalArgumentInSourceOrder()
+    {
+        var (program, source) = Bind("""
+            func Show(value: UInt8, count: Int) { }
+            func Show(value: String, count: Int) { }
+            func Main() {
+                Show(if first { 1 } else { 2 }, second)
+            }
+            """);
+
+        Assert.Equal(
+            [(4, 13), (4, 37)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
     public void Call_MatchesTypesOfNamedArgumentsByParameter()
     {
         // By argument position, "x" and 1 would fit Show(a: String, b: Int); by parameter,

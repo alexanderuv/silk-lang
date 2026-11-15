@@ -15,7 +15,14 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    private readonly DiagnosticBag _diagnostics = new();
+    // The program's diagnostics.
+    private readonly DiagnosticBag _programDiagnostics = new();
+    // Where diagnostics are reported now: the program's bag, the bag holding back one
+    // call argument's diagnostics, or the bag of a trial binding, which is discarded.
+    private DiagnosticBag _diagnostics;
+    // Where diagnostics that outlive a trial binding go, such as those of a function
+    // whose return type the trial infers: _diagnostics, outside trials.
+    private DiagnosticBag _keptDiagnostics;
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes
@@ -40,6 +47,7 @@ internal sealed partial class Binder
     {
         _globalScope = new GlobalScope();
         _topLevelScope = new TopLevelScope(_globalScope);
+        _diagnostics = _keptDiagnostics = _programDiagnostics;
     }
 
     /// <summary>
@@ -90,7 +98,7 @@ internal sealed partial class Binder
         return new BoundProgram(
             functions: boundFunctions,
             mainFunction: mainFunction,
-            diagnostics: _diagnostics,
+            diagnostics: _programDiagnostics,
             globalScope: _globalScope);
     }
 
@@ -220,9 +228,14 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol InferReturnType(FunctionSymbol symbol)
     {
+        // The read may come from a trial binding, but the body is bound once, so its
+        // diagnostics are kept.
+        var diagnostics = _diagnostics;
+        _diagnostics = _keptDiagnostics;
         _returnTypesBeingInferred.Add(symbol);
         _boundFunctions[symbol] = BindFunction(symbol, out var bodyType);
         _returnTypesBeingInferred.RemoveAt(_returnTypesBeingInferred.Count - 1);
+        _diagnostics = diagnostics;
 
         return _functionsInCycles.Contains(symbol) ? TypeSymbol.Error : bodyType ?? TypeSymbol.Error;
     }
@@ -248,7 +261,7 @@ internal sealed partial class Binder
             var descriptor = _defaultsBeingBound.Contains(function)
                 ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
                 : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
-            _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span, function.Name);
+            _keptDiagnostics.Report(descriptor, DeclarationOf(function).Name.Span, function.Name);
         }
     }
 
@@ -297,7 +310,8 @@ internal sealed partial class Binder
 
             // Each default gets a scope of its own, so nothing one declares reaches another.
             var parameter = symbol.Parameters[i];
-            var bound = BindExpression(syntax, BindingContext.ForDefaultValue(symbol, parameter, DeclareParameters(symbol)));
+            var context = BindingContext.ForDefaultValue(symbol, parameter, DeclareParameters(symbol));
+            var bound = BindExpression(syntax, context, ExpressionUse.Expecting(parameter.Type));
             var value = BindConversion(bound, parameter.Type, () =>
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span,
                     parameter.Name, symbol.Name, bound.Type.Name, parameter.Type.Name));
@@ -315,10 +329,11 @@ internal sealed partial class Binder
         bodyType = null;
         if (declaration.Body is ExpressionFunctionBody exprBody)
         {
-            var expression = BindExpression(exprBody.Expression, context);
+            // An inferred return type is the body's own type, so nothing is expected of it.
+            var use = symbol.IsReturnTypeInferred ? ExpressionUse.Value : ExpressionUse.Expecting(symbol.ReturnType);
+            var expression = BindExpression(exprBody.Expression, context, use);
             bodyType = expression.Type;
 
-            // An inferred return type is the body's own type, so there is nothing to convert to.
             if (!symbol.IsReturnTypeInferred)
                 expression = BindConversion(expression, symbol.ReturnType);
 
@@ -340,13 +355,6 @@ internal sealed partial class Binder
 
         return body;
     }
-
-    /// <summary>
-    /// Binds a nested block (a branch or loop body) in a new scope, so its locals
-    /// are not visible after it and may shadow outer ones (rules 6.24–6.26).
-    /// </summary>
-    private BoundBlockStatement BindBlock(Block block, BindingContext context)
-        => new(block, BindStatements(block, context.WithBlockScope()));
 
     /// <summary>
     /// Binds the statements of <paramref name="block"/> in the scope of <paramref name="context"/>.
@@ -411,7 +419,8 @@ internal sealed partial class Binder
             return new BoundReturnExpression(syntax, null);
         }
 
-        var value = BindConversion(BindExpression(syntax.Value, context), function.ReturnType);
+        var returnType = function.ReturnType;
+        var value = BindConversion(BindExpression(syntax.Value, context, ExpressionUse.Expecting(returnType)), returnType);
         return new BoundReturnExpression(syntax, value);
     }
 
@@ -427,7 +436,8 @@ internal sealed partial class Binder
 
         if (syntax.Initializer is not null)
         {
-            boundInitializer = BindExpression(syntax.Initializer, context);
+            var use = declaredType is null ? ExpressionUse.Value : ExpressionUse.Expecting(declaredType);
+            boundInitializer = BindExpression(syntax.Initializer, context, use);
 
             if (declaredType is not null)
             {
@@ -460,40 +470,53 @@ internal sealed partial class Binder
     }
 
     private BoundExpressionStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
-        => new(syntax, BindStatementExpression(syntax.Expression, context));
+        => new(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
 
     /// <summary>
-    /// Binds an expression whose value is discarded. <c>if</c> and <c>when</c> are then
-    /// statements: their branches need no value and need not unify.
+    /// Binds an expression whose value is used and takes its own type.
     /// </summary>
-    private BoundExpression BindStatementExpression(Expression syntax, BindingContext context) => syntax switch
+    private BoundExpression BindExpression(Expression syntax, BindingContext context)
+        => BindExpression(syntax, context, ExpressionUse.Value);
+
+    /// <summary>
+    /// Binds an expression used as <paramref name="use"/> says. A conditional with a
+    /// value settles on the expected type when it can; anything else keeps its own type,
+    /// for the caller to convert.
+    /// </summary>
+    private BoundExpression BindExpression(Expression syntax, BindingContext context, ExpressionUse use)
+        => Settle(BindFlexible(syntax, context, use), use.ExpectedType);
+
+    /// <summary>
+    /// Binds an expression without settling its type, so the literals a conditional's
+    /// branches end in can still adapt to the type its use settles.
+    /// </summary>
+    private FlexibleValue BindFlexible(Expression syntax, BindingContext context, ExpressionUse use) => syntax switch
     {
-        IfExpression ifExpression => BindIfStatement(ifExpression, context),
-        WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: false, context),
-        _ => BindExpression(syntax, context),
+        // What parentheses hold is a value, even in an expression statement.
+        ParenthesizedExpression parenthesized => BindFlexible(parenthesized.Expression, context, use with { IsValueUsed = true }),
+        IfExpression ifExpression => BindIf(ifExpression, context, use),
+        TernaryExpression ternary => BindTernary(ternary, context, use),
+        WhenExpression whenExpression => BindWhen(whenExpression, context, use),
+        _ => new SettledValue(BindSettledExpression(syntax, context)),
     };
 
-    private BoundExpression BindExpression(Expression syntax, BindingContext context)
+    /// <summary>
+    /// Binds an expression that is not a conditional, whose type is settled as it is bound.
+    /// </summary>
+    private BoundExpression BindSettledExpression(Expression syntax, BindingContext context) => syntax switch
     {
-        return syntax switch
-        {
-            LiteralExpression literal => BindLiteralExpression(literal),
-            InterpolatedStringExpression template => BindStringTemplate(template, context),
-            IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
-            CallExpression call => BindCallExpression(call, context),
-            ParenthesizedExpression parenthesized => BindExpression(parenthesized.Expression, context),
-            UnaryExpression unary => BindUnaryExpression(unary, context),
-            BinaryExpression binary => BindBinaryExpression(binary, context),
-            ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
-            IfExpression ifExpression => BindIfExpression(ifExpression, context),
-            TernaryExpression ternary => BindTernary(ternary, context),
-            WhenExpression whenExpression => BindWhen(whenExpression, isUsedAsValue: true, context),
-            BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
-            ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
-            RangeExpression range => BindRangeValue(range),
-            _ => BindUnsupportedExpression(syntax)
-        };
-    }
+        LiteralExpression literal => BindLiteralExpression(literal),
+        InterpolatedStringExpression template => BindStringTemplate(template, context),
+        IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
+        CallExpression call => BindCallExpression(call, context),
+        UnaryExpression unary => BindUnaryExpression(unary, context),
+        BinaryExpression binary => BindBinaryExpression(binary, context),
+        ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
+        BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
+        ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
+        RangeExpression range => BindRangeValue(range),
+        _ => BindUnsupportedExpression(syntax)
+    };
 
     private BoundExpression BindUnsupportedExpression(Expression syntax)
     {
@@ -654,10 +677,12 @@ internal sealed partial class Binder
     private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
         var variable = BindAssignmentTarget(syntax.Target, context, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
-        var value = BindExpression(syntax.Value, context);
 
-        // `x op= e` means `x = x op e`.
+        // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
+        var use = assignment.Compound is null && variable is not null ? ExpressionUse.Expecting(variable.Type) : ExpressionUse.Value;
+        var value = BindExpression(syntax.Value, context, use);
+
         if (assignment.Compound is { } compound && variable is not null)
         {
             value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
@@ -822,11 +847,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        // Arguments are bound in source order, even when they cannot be matched to
-        // parameters, and before the overload is chosen, which depends on their types.
-        List<BoundExpression> boundArguments = [.. syntax.Arguments.Select(arg => BindExpression(arg.Expression, context))];
-
-        var resolution = ResolveOverload(levels, syntax.Arguments, boundArguments);
+        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, levels, context);
         if (resolution.Function is not { } function)
         {
             // An argument without a value fits no overload, and says why better than the
@@ -940,7 +961,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports when an expression of type <c>Unit</c> or <c>Nothing</c> is used where a
     /// value is required. (A <c>Nothing</c> expression can still stand in for a value of
-    /// a known type; see <see cref="BindConversion"/>.)
+    /// a known type; see <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>.)
     /// </summary>
     private bool CheckHasValue(BoundExpression expression)
     {

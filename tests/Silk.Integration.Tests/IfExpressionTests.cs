@@ -167,6 +167,28 @@ public sealed class IfExpressionTests
     }
 
     [Fact]
+    public async Task ElseIfOfLiterals_AdaptsToAnEarlierBranch()
+    {
+        await AssertRunsAsync("""
+            func Describe(value: UInt8): String = "UInt8 $value"
+            func Describe(value: Int): String = "Int $value"
+
+            func Main() {
+                let b: UInt8 = 7
+                for i in 0..<3 {
+                    let v = if i == 0 { b } else if i == 1 { 1 } else { 255 }
+                    Print(Describe(v))
+                }
+            }
+            """, """
+            UInt8 7
+            UInt8 1
+            UInt8 255
+
+            """);
+    }
+
+    [Fact]
     public void IfWithoutElseUsedAsValue_ProducesNoAssembly()
     {
         var (diagnostics, text) = CompileWithErrors("""

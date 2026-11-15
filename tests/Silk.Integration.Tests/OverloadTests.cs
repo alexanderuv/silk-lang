@@ -59,6 +59,23 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task ConditionalArgument_SelectsTheOverloadItsLiteralsAdaptTo()
+    {
+        await AssertRunsAsync("""
+            func Describe(value: UInt8): String = "UInt8 $value"
+            func Describe(value: String): String = "String $value"
+
+            func Main() {
+                let c = false
+                Print(Describe(if c { 1 } else { 250 }))
+            }
+            """, """
+            UInt8 250
+
+            """);
+    }
+
+    [Fact]
     public async Task OverloadsChosenByType_CallTheirOwnDefaultStub()
     {
         await AssertRunsAsync("""
