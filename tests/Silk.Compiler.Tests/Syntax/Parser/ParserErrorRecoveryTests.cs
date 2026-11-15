@@ -354,6 +354,19 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(0, "import A.".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
     }
 
+    [Theory]
+    [InlineData("123 ref func f() {}\n", "SILK1002", "Unexpected '123'")]
+    [InlineData("class C { 123 ref func f() {} }", "SILK1014", "Expected member declaration")]
+    public void RunBeforeARefDeclaration_StopsAtTheModifier(string source, string id, string message)
+    {
+        var unit = ParseWithOneError(source, id, message, "123");
+
+        var declarations = unit.Declarations[0] is ClassDeclaration type ? type.Members : unit.Declarations;
+        Assert.Equal(2, declarations.Length);
+        var function = Assert.IsType<FunctionDeclaration>(declarations[1]);
+        Assert.Equal(TokenKind.RefKeyword, Assert.Single(function.Modifiers).Token.Kind);
+    }
+
     [Fact]
     public void TopLevelTokensThatStartNoDeclaration_AreOneErrorOverTheRun()
     {

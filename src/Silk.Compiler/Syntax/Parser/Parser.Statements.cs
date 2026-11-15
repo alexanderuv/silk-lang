@@ -45,7 +45,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatement()
     {
-        if (IsAtDeclarationStart())
+        if (IsAtLocalDeclarationStart())
             return ParseDeclarationStatement();
 
         if (IsLoopKeyword(Current.Kind))
@@ -88,21 +88,26 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a declaration: a declaration keyword, after any modifiers.
+    /// Whether the current token starts a declaration in a block: a declaration keyword,
+    /// after any modifiers but <c>ref</c>, which does not start a local declaration.
     /// </summary>
-    private bool IsAtDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers());
+    private bool IsAtLocalDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers(passRef: false));
+
+    /// <summary>
+    /// Whether the current token starts a top-level declaration: a declaration keyword, after any modifiers.
+    /// </summary>
+    private bool IsAtDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers(passRef: true));
 
     /// <summary>
     /// Whether the current token starts a type member: a member keyword, after any modifiers.
     /// </summary>
-    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers());
+    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers(passRef: true));
 
     /// <summary>
-    /// The kind of the first token from the current one that is not a modifier. A
-    /// <c>ref</c> is passed over only when <paramref name="passRef"/> is set: it does not
-    /// start a declaration or member.
+    /// The kind of the first token from the current one that is not a modifier, passing
+    /// over <c>ref</c> only when <paramref name="passRef"/> is set.
     /// </summary>
-    private TokenKind PeekPastModifiers(bool passRef = false)
+    private TokenKind PeekPastModifiers(bool passRef)
     {
         var offset = 0;
         while (Peek(offset).Kind is var kind && IsModifier(kind) && (passRef || kind != TokenKind.RefKeyword))

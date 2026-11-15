@@ -70,7 +70,8 @@ public sealed class ParserSampleTests
     /// Each error abandons one statement or declaration, which becomes one error node: the
     /// diagnostics pair off with the error nodes in order, each at or after its node's start
     /// (an error at the token that ends the construct is reported there) and before the
-    /// next node's, and every token still has exactly one owner.
+    /// next node's; no abandoned statement holds a <c>}</c> it did not open, so a block's
+    /// <c>}</c> stays with the block; and every token still has exactly one owner.
     /// </summary>
     [Theory]
     [MemberData(nameof(MalformedSampleFiles))]
@@ -89,7 +90,27 @@ public sealed class ParserSampleTests
         var nextStarts = errorSpans.Skip(1).Select(span => span.Start).Append(source.Length + 1);
         Assert.All(parser.Diagnostics.Zip(errorSpans, nextStarts), error =>
             Assert.InRange(error.First.Span.Start, error.Second.Start, error.Third - 1));
+        Assert.All(Descendants(unit).OfType<ErrorExpression>(), statement =>
+            Assert.True(ClosesOnlyBracesItOpens(statement.SkippedTokens), $"The statement at {statement.Span} holds a '}}' it did not open."));
         TokenOwnership.AssertEveryTokenHasOneOwner(source, unit);
+    }
+
+    private static bool ClosesOnlyBracesItOpens(IEnumerable<Silk.Compiler.Lexer.Token> tokens)
+    {
+        var depth = 0;
+        foreach (var token in tokens)
+        {
+            depth += token.Kind switch
+            {
+                Silk.Compiler.Lexer.TokenKind.OpenBrace => 1,
+                Silk.Compiler.Lexer.TokenKind.CloseBrace => -1,
+                _ => 0,
+            };
+            if (depth < 0)
+                return false;
+        }
+
+        return true;
     }
 
     private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
