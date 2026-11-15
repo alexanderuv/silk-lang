@@ -111,13 +111,15 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// one token and the delimiter it opens, unless it is in the expression's recovery set:
     /// the end of the file, a closer an open delimiter awaits, the start of a declaration
     /// or member, which an expression that ends early is followed by in a block, a type body
-    /// or the file, or an operator that follows an operand. The error then leaves the token
-    /// to the construct around it, the operator to the operator loop with the error as its
-    /// operand: it is zero-width at the start of the token its diagnostic names.
+    /// or the file, or an infix or postfix operator that is not an opener, which the operator
+    /// loop takes with the error as its left operand. The error then leaves the token to the
+    /// construct around it: it is zero-width at the start of the token its diagnostic names.
+    /// An opener such as <c>[</c> is skipped, with its closer when it has one.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtRecoverySet(static p => IsAtTopLevelDeclarationStart(p) || IsAtTypeMemberStart(p) || p.MatchInfixOperator() is { Parse: not null }))
+        if (IsAtRecoverySet(static p => IsAtTopLevelDeclarationStart(p) || IsAtTypeMemberStart(p)
+            || p.MatchInfixOperator() is { Parse: not null } && CloserOf(p.Current.Kind) is null))
             return new ErrorExpression(new TextSpan(Current.Span.Start, 0), ReportError(descriptor, args), []);
 
         var (skipped, span, message) = SkipRun(static _ => true, descriptor, args);

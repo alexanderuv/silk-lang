@@ -262,7 +262,7 @@ internal sealed partial class Parser
 
         // Property accessors (optional)
         PropertyAccessors? accessors = null;
-        if (Check(TokenKind.OpenBrace) && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
+        if (Check(TokenKind.OpenBrace) && AccessorKeywordAhead(1) is not null)
         {
             accessors = ParsePropertyAccessors();
         }
@@ -302,12 +302,11 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The <c>get</c> or <c>set</c> keyword of the accessor that starts at the current token,
-    /// after any modifiers, or <see langword="null"/> when no accessor starts here.
+    /// The <c>get</c> or <c>set</c> keyword of the accessor that starts <paramref name="offset"/>
+    /// tokens ahead, after any modifiers, or <see langword="null"/> when no accessor starts there.
     /// </summary>
-    private TokenKind? AccessorKeywordAhead()
+    private TokenKind? AccessorKeywordAhead(int offset = 0)
     {
-        var offset = 0;
         while (IsModifierKeyword(Peek(offset).Kind))
             offset++;
         return Peek(offset).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword ? Peek(offset).Kind : null;

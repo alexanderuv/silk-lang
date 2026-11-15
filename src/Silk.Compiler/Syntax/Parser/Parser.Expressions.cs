@@ -69,11 +69,12 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a prefix unary operator and its operand, or a primary expression. The
     /// operand is parsed at <see cref="Precedence.Prefix"/>, so call, member access and
-    /// index bind to it: <c>-foo()</c> is <c>-(foo())</c>.
+    /// index bind to it: <c>-foo()</c> is <c>-(foo())</c>. The <c>-</c> of <c>-&gt;</c> is
+    /// part of that terminal, never a prefix operator.
     /// </summary>
     private Expression ParsePrefixExpression(in ExpressionContext ctx)
     {
-        if (MatchPrefixOperator() is not { } op)
+        if (IsArrowNext() || MatchPrefixOperator() is not { } op)
             return ParsePrimaryExpression(ctx);
 
         var tokens = AdvanceTokens(op.TokenSequence.Length);

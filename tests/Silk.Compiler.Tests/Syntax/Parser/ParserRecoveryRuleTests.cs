@@ -286,7 +286,7 @@ public sealed class ParserRecoveryRuleTests
 
     [Theory]
     [InlineData("func F() {\n    G(\"${ a ) }\")\n}", ")", 1)]
-    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "]", 2)]
+    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "[\"${ a ] }\"]", 1)]
     public void ACloserInsideAnInterpolation_PairsOnlyInsideIt(string source, string spanned, int count)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
@@ -341,6 +341,105 @@ public sealed class ParserRecoveryRuleTests
         Assert.Equal(2, diagnostics.Count);
         Assert.Equal("Unterminated string literal", diagnostics[0].Message);
         AssertDiagnostic(source, diagnostics[1], "SILK1002", "Unexpected ')'", (3, 5), ")");
+    }
+
+    [Fact]
+    public void AnArrowWhereAWhenConditionStarts_IsSkippedAndTheEntriesAfterItParse()
+    {
+        const string source = "func F(x: Int) {\n    let r = when (x) {\n        1, -> 3\n        4 -> 6\n        7 -> 8\n    }\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Equal(2, diagnostics.Count);
+        AssertDiagnostic(source, diagnostics[0], "SILK1002", "Unexpected '-'", (3, 12), "->");
+        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(BodyOf(unit).Statements));
+        Assert.Equal(3, Assert.IsType<WhenExpression>(local.Initializer).Entries.Length);
+    }
+
+    [Fact]
+    public void ATernaryMissingItsColon_LeavesTheNextLineToTheNextStatement()
+    {
+        const string source = "func F() {\n    let a = c ? 1\n    b()\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1012", "Expected ':' after the first branch of a ternary", (2, 18), "");
+        Assert.Equal(2, BodyOf(unit).Statements.Length);
+    }
+
+    [Fact]
+    public void ATernaryMissingItsColonInParentheses_TakesTheNextLineAsItsBranch()
+    {
+        const string source = "func F() {\n    G(c ? 1\n        2)\n}";
+
+        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+
+        var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
+        var ternary = Assert.IsType<TernaryExpression>(Assert.Single(call.Arguments).Expression);
+        Assert.Equal("2", source.Substring(ternary.WhenFalse.Span.Start, ternary.WhenFalse.Span.Length));
+    }
+
+    [Fact]
+    public void AWhenMissingItsBrace_HasNoEntries()
+    {
+        const string source = "func F(x: Int) {\n    let a = when (x)\n    G()\n    H()\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected '{', got 'G'", diagnostic.Message);
+        var statements = BodyOf(unit).Statements;
+        Assert.Equal(3, statements.Length);
+        Assert.Empty(Assert.IsType<WhenExpression>(Assert.IsType<LocalDeclarationStatement>(statements[0]).Initializer).Entries);
+    }
+
+    [Fact]
+    public void AFunctionMissingItsOpenParen_ParsesNoParameters()
+    {
+        const string source = "func F a: Int) { }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Equal(["Expected '(', got 'a'"], diagnostics.Select(d => d.Message).Take(1));
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        Assert.Empty(function.Parameters);
+    }
+
+    [Fact]
+    public void AnObjectLiteralMissingItsBrace_LeavesTheNextDeclarationToTheBlock()
+    {
+        const string source = "func F() {\n    let o = object : B\n    func G() { }\n}";
+
+        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+
+        var statements = BodyOf(unit).Statements;
+        Assert.Equal(2, statements.Length);
+        Assert.IsType<DeclarationStatement>(statements[1]);
+    }
+
+    [Fact]
+    public void AnEnumMissingItsBrace_HasNoMembers()
+    {
+        const string source = "enum E\nfunc F() { }";
+
+        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Empty(Assert.IsType<EnumDeclaration>(unit.Declarations[0]).Members);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void AccessorsMissingTheirBrace_HaveNoAccessors()
+    {
+        const string source = "class C {\n    subscript(i: Int): Int get set\n}";
+
+        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var accessors = Assert.IsType<SubscriptDeclaration>(type.Members[0]).Accessors;
+        Assert.Null(accessors.Getter);
+        Assert.Null(accessors.Setter);
     }
 
     [Fact]
@@ -432,14 +531,14 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
-    public void AnOpenerThatIsAnOperator_IsLeftToTheOperatorLoop()
+    public void AnOpenerWhereAnExpressionStarts_IsSkippedWithItsCloser()
     {
         const string source = "func F() {\n    let a = [1, 2]\n}";
 
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '['", (2, 13), "[");
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '['", (2, 13), "[1, 2]");
     }
 
     [Theory]
@@ -457,13 +556,14 @@ public sealed class ParserRecoveryRuleTests
     [Theory]
     [InlineData("func F() =\nfunc G() { }", "func")]
     [InlineData("func F() =\npublic func G() { }", "public")]
+    [InlineData("func F() =\nextension E { }", "extension")]
     public void AMissingExpression_LeavesTheNextDeclarationToTheFile(string source, string next)
     {
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
         AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{next}'", (2, 1), next);
-        Assert.Equal(2, unit.Declarations.Count(d => d is FunctionDeclaration));
+        Assert.Equal(2, unit.Declarations.Length);
     }
 
     [Fact]
@@ -642,6 +742,7 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F(f: () -> Int = { 1 }) { }")]
     [InlineData("func F() {\n    let s = \"a ${x + 1} $y b\"\n    G() { x }\n}")]
     [InlineData("class C {\n    subscript<T>(i: Int): Int { get = i }\n}")]
+    [InlineData("class C {\n    var x: Int { get private set }\n    var y: Int { private get }\n}")]
     [InlineData("class C(let a: Int) : B(a) {\n    var x: Int { get = 1 set { } }\n    init(a: Int) { }\n    subscript(i: Int): Int { get = i }\n}")]
     public void WellFormedProgram_ObeysTheRecoveryRules(string source)
     {
