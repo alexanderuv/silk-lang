@@ -268,43 +268,41 @@ internal sealed partial class Parser
         return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, accessors);
     }
 
+    /// <summary>
+    /// Parses <c>{ getter [ setter ] }</c> or <c>{ setter [ getter ] }</c>. Anything else
+    /// before the <c>}</c>, such as a repeated accessor or modifiers with no accessor after
+    /// them, is reported where the <c>}</c> is expected.
+    /// </summary>
     private PropertyAccessors ParsePropertyAccessors()
     {
         var openBrace = Advance();
         PropertyAccessor? getter = null;
         PropertyAccessor? setter = null;
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (PeekPastModifiers() is var kind
+            && (kind == TokenKind.GetKeyword && getter is null || kind == TokenKind.SetKeyword && setter is null))
         {
-            var accessorMods = ParseModifiers();
-            if (Check(TokenKind.GetKeyword))
-            {
-                var getKeyword = Advance();
-                FunctionBody? body = null;
-                if (Check(TokenKind.OpenBrace))
-                    body = ParseBlockFunctionBody();
-                else if (Check(TokenKind.Equals))
-                    body = ParseExpressionFunctionBody();
-                getter = new PropertyAccessor(accessorMods, getKeyword, body);
-            }
-            else if (Check(TokenKind.SetKeyword))
-            {
-                var setKeyword = Advance();
-                FunctionBody? body = null;
-                if (Check(TokenKind.OpenBrace))
-                    body = ParseBlockFunctionBody();
-                else if (Check(TokenKind.Equals))
-                    body = ParseExpressionFunctionBody();
-                setter = new PropertyAccessor(accessorMods, setKeyword, body);
-            }
+            var accessor = ParsePropertyAccessor();
+            if (kind == TokenKind.GetKeyword)
+                getter = accessor;
             else
-            {
-                break;
-            }
+                setter = accessor;
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
         return new PropertyAccessors(openBrace, getter, setter, closeBrace);
+    }
+
+    private PropertyAccessor ParsePropertyAccessor()
+    {
+        var modifiers = ParseModifiers();
+        var keyword = Advance(); // get or set
+        FunctionBody? body = null;
+        if (Check(TokenKind.OpenBrace))
+            body = ParseBlockFunctionBody();
+        else if (Check(TokenKind.Equals))
+            body = ParseExpressionFunctionBody();
+        return new PropertyAccessor(modifiers, keyword, body);
     }
 
     private PrimaryConstructor ParsePrimaryConstructor()

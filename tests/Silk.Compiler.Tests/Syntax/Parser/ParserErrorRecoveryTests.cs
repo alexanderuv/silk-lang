@@ -209,6 +209,37 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
+    public void MissingArrow_AbandonsTheStatement()
+    {
+        const string source = "func Main() {\n    let y = when (x) { 1 2 }\n    G()\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1005", "Expected '->'", "2");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let y = when (x) { 1 2 }");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Theory]
+    // propertyAccessors = getter [ setter ] | setter [ getter ]: modifiers with no
+    // accessor after them, or a second accessor of a kind, are where the '}' belongs.
+    [InlineData("class C { var x: Int { get { return 1 } public } }", "public")]
+    [InlineData("class C { var x: Int { get { return 1 } get { return 2 } } }", "get { return 2 }")]
+    [InlineData("class C { var x: Int { set { } get { return 1 } set { } } }", "set { } }")]
+    public void PropertyAccessors_HoldOneGetterAndOneSetter(string source, string at)
+    {
+        var start = source.IndexOf(at, StringComparison.Ordinal);
+        var found = at.StartsWith("public", StringComparison.Ordinal) ? "public" : at[..3];
+
+        var unit = ParseWithOneError(source, "SILK1001", $"Expected '}}', got '{found}'", found, start);
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
+        Assert.Equal(TextSpan.FromBounds(source.IndexOf("var", StringComparison.Ordinal), source.Length - 2), error.Span);
+    }
+
+    [Fact]
     public void AbandonedStatement_StopsAtTheEndOfItsLine()
     {
         const string source = "func Main() {\n    let x = * 3\n    G()\n}\n";
