@@ -17,20 +17,15 @@ internal sealed partial class Binder
     /// <summary>
     /// Declares <paramref name="function"/> in the top-level scope, beside earlier overloads
     /// of its name when their parameter types differ. Reports and returns false when the
-    /// name is a built-in type's, or taken by an overload with the same parameter types.
-    /// A built-in function's name is free: the built-in sits at an outer lookup level.
+    /// name is taken by an overload with the same parameter types. A built-in function's
+    /// name is free, since the built-in sits at an outer lookup level, and so is a type's,
+    /// since types live in their own namespace.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
     {
-        if (_globalScope.TryLookupLocal(function.Name, out var builtIn) && builtIn is TypeSymbol)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, declaration.Name.Span, function.Name);
-            return false;
-        }
-
-        var existing = _topLevelScope.LookupLocalCandidates(function.Name);
+        var existing = _topLevelScope.LookupLocalValueCandidates(function.Name);
         if (existing.IsEmpty)
-            return _topLevelScope.TryDeclare(function);
+            return _topLevelScope.TryDeclareValue(function);
 
         foreach (var symbol in existing)
         {
@@ -46,7 +41,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        _topLevelScope.AddCandidate(function);
+        _topLevelScope.AddValueCandidate(function);
         return true;
     }
 
@@ -86,7 +81,7 @@ internal sealed partial class Binder
         var levels = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
         for (Scope? level = scope; level is not null; level = level.Parent)
         {
-            var functions = level.LookupLocalCandidates(name).OfType<FunctionSymbol>().ToImmutableArray();
+            var functions = level.LookupLocalValueCandidates(name).OfType<FunctionSymbol>().ToImmutableArray();
             if (!functions.IsEmpty)
                 levels.Add(functions);
         }

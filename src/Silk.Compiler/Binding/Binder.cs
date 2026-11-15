@@ -162,7 +162,7 @@ internal sealed partial class Binder
 
             case Syntax.Nodes.Types.SimpleTypeSyntax { TypeArguments: null } simple:
                 var name = simple.Name.Value as string ?? "";
-                if (_globalScope.TryLookup(name, out var symbol) && symbol is TypeSymbol type)
+                if (_topLevelScope.LookupType(name) is { } type)
                     return type;
 
                 // A function returning Nothing needs IL that can never fall through a call.
@@ -237,7 +237,7 @@ internal sealed partial class Binder
     {
         var scope = new FunctionScope(_topLevelScope);
         foreach (var parameter in symbol.Parameters)
-            scope.TryDeclare(parameter);
+            scope.TryDeclareValue(parameter);
         return scope;
     }
 
@@ -410,7 +410,7 @@ internal sealed partial class Binder
 
         var variable = new VariableSymbol(name, type, isMutable, hasInitializer: syntax.Initializer is not null);
 
-        if (!context.Scope.TryDeclare(variable))
+        if (!context.Scope.TryDeclareValue(variable))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, syntax.Name.Span, name);
         }
@@ -650,7 +650,7 @@ internal sealed partial class Binder
             return null;
         }
 
-        switch (context.Scope.TryLookup(identifier.Name, out var symbol) ? symbol : null)
+        switch (context.Scope.LookupValue(identifier.Name))
         {
             case VariableSymbol { IsMutable: true } variable:
                 return variable;
@@ -721,7 +721,7 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
 
-        switch (context.Scope.TryLookup(name, out var symbol) ? symbol : null)
+        switch (context.Scope.LookupValue(name))
         {
             case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
@@ -763,7 +763,7 @@ internal sealed partial class Binder
         {
             // No function has the name. A variable or parameter of it cannot be called;
             // one whose type failed to bind has already been reported.
-            switch (context.Scope.TryLookup(functionName, out var symbol) ? symbol : null)
+            switch (context.Scope.LookupValue(functionName))
             {
                 case VariableSymbol variable when variable.Type != TypeSymbol.Error:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "variable", variable.Type.Name);

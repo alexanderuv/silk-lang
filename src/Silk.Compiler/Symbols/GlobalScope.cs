@@ -15,12 +15,12 @@ internal sealed class GlobalScope : Scope
     {
         foreach (var type in TypeSymbol.BuiltInTypes)
         {
-            TryDeclare(type);
+            TryDeclareType(type);
             foreach (var alias in type.Aliases)
-                TryDeclare(alias, type);
+                TryDeclareType(alias, type);
         }
 
         foreach (var function in BuiltInFunctions.GetAll())
-            TryDeclare(function);
+            TryDeclareValue(function);
     }
 }

@@ -101,28 +101,22 @@ public sealed class SymbolTests
     }
 
     [Fact]
-    public void GlobalScope_ContainsBuiltInTypes()
+    public void GlobalScope_DeclaresBuiltInTypesAsTypes()
     {
         var scope = new GlobalScope();
 
-        Assert.True(scope.TryLookup("Int", out var intType));
-        Assert.True(scope.TryLookup("String", out var stringType));
-        Assert.True(scope.TryLookup("Bool", out var boolType));
-        Assert.True(scope.TryLookup("Unit", out var unitType));
-
-        Assert.Same(TypeSymbol.Int, intType);
-        Assert.Same(TypeSymbol.String, stringType);
-        Assert.Same(TypeSymbol.Bool, boolType);
-        Assert.Same(TypeSymbol.Unit, unitType);
+        Assert.Same(TypeSymbol.Int, scope.LookupType("Int"));
+        Assert.Same(TypeSymbol.String, scope.LookupType("String"));
+        Assert.Same(TypeSymbol.Bool, scope.LookupType("Bool"));
+        Assert.Same(TypeSymbol.Unit, scope.LookupType("Unit"));
     }
 
     [Fact]
-    public void GlobalScope_ContainsPrintFunction()
+    public void GlobalScope_DeclaresPrintAsAValue()
     {
         var scope = new GlobalScope();
 
-        Assert.True(scope.TryLookup("Print", out var symbol));
-        var print = Assert.IsType<FunctionSymbol>(symbol);
+        var print = Assert.IsType<FunctionSymbol>(scope.LookupValue("Print"));
         Assert.True(print.IsBuiltIn);
         Assert.Single(print.Parameters);
         Assert.Same(TypeSymbol.String, print.Parameters[0].Type);
