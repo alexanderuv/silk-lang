@@ -18,6 +18,9 @@ internal sealed class BoundConversionExpression(BoundExpression operand, TypeSym
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitConversionExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitConversionExpression(this);
+
     /// <summary>
     /// Gets the expression being converted.
     /// </summary>

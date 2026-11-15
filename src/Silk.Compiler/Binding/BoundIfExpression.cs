@@ -23,6 +23,9 @@ internal sealed class BoundIfExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitIfExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitIfExpression(this);
+
     /// <summary>
     /// Gets the condition, of type <c>Bool</c>.
     /// </summary>

@@ -15,6 +15,9 @@ internal sealed class BoundBlockStatement(SyntaxNode? syntax, IReadOnlyList<Boun
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBlockStatement(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitBlockStatement(this);
+
     /// <summary>
     /// Gets the statements in this block.
     /// </summary>

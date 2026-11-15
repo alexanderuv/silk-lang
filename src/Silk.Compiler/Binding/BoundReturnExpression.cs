@@ -17,6 +17,9 @@ internal sealed class BoundReturnExpression(SyntaxNode syntax, BoundExpression? 
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitReturnExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitReturnExpression(this);
+
     /// <summary>
     /// Gets the returned value, already of the function's return type, or
     /// <see langword="null"/> in a <c>Unit</c> function.

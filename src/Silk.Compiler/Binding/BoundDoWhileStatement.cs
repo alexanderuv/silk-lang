@@ -20,6 +20,9 @@ internal sealed class BoundDoWhileStatement(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitDoWhileStatement(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitDoWhileStatement(this);
+
     /// <summary>
     /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
     /// </summary>

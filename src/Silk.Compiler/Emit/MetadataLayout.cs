@@ -1,0 +1,196 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+namespace Silk.Compiler.Emit;
+
+/// <summary>
+/// The definition handles of a module's types, fields, methods and parameters, all
+/// given before any IL is written, so a method body can refer to any definition.
+/// </summary>
+/// <remarks>
+/// <para>
+/// ECMA-335 II.22 gives each type a contiguous run of Field and MethodDef rows and
+/// each method a contiguous run of Param rows. The layout numbers them in one walk:
+/// the module type <c>&lt;Module&gt;</c> is TypeDef row 1 and owns no members (II.22.37),
+/// then each type in order, its fields, its methods and each method's parameters.
+/// </para>
+/// <para>
+/// <see cref="Write"/> adds the rows in that same order, so each row lands at the
+/// handle the layout gave it.
+/// </para>
+/// </remarks>
+internal sealed class MetadataLayout
+{
+    private readonly ImmutableArray<EmittedType> _types;
+    private readonly Dictionary<EmittedType, TypeDefinitionHandle> _typeHandles = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EmittedField, FieldDefinitionHandle> _fieldHandles = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EmittedMethod, MethodDefinitionHandle> _methodHandles = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EmittedMethod, ParameterHandle> _firstParameters = new(ReferenceEqualityComparer.Instance);
+
+    // The start of each type's field and method lists. A list starts at the row its
+    // first member takes or, when it has none, at the row the next member of that
+    // kind would take, which is how an empty run is written.
+    private readonly Dictionary<EmittedType, (FieldDefinitionHandle Fields, MethodDefinitionHandle Methods)> _memberLists = new(ReferenceEqualityComparer.Instance);
+
+    private MetadataLayout(ImmutableArray<EmittedType> types)
+    {
+        _types = types;
+
+        // Rows are numbered from 1, and <Module> takes TypeDef row 1.
+        var nextType = 2;
+        var nextField = 1;
+        var nextMethod = 1;
+        var nextParameter = 1;
+        foreach (var type in types)
+        {
+            _typeHandles.Add(type, MetadataTokens.TypeDefinitionHandle(nextType++));
+            _memberLists.Add(type, (MetadataTokens.FieldDefinitionHandle(nextField), MetadataTokens.MethodDefinitionHandle(nextMethod)));
+
+            foreach (var field in type.Fields)
+                _fieldHandles.Add(field, MetadataTokens.FieldDefinitionHandle(nextField++));
+
+            foreach (var method in type.Methods)
+            {
+                _methodHandles.Add(method, MetadataTokens.MethodDefinitionHandle(nextMethod++));
+                _firstParameters.Add(method, MetadataTokens.ParameterHandle(nextParameter));
+                nextParameter += method.Parameters.Length;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lays out <paramref name="types"/>, in order, after the module type.
+    /// </summary>
+    /// <exception cref="ArgumentException">A type, field or method appears more than once.</exception>
+    public static MetadataLayout Create(ImmutableArray<EmittedType> types) => new(types);
+
+    /// <summary>The TypeDef handle of <paramref name="type"/>.</summary>
+    public TypeDefinitionHandle GetHandle(EmittedType type) => _typeHandles[type];
+
+    /// <summary>The Field handle of <paramref name="field"/>.</summary>
+    public FieldDefinitionHandle GetHandle(EmittedField field) => _fieldHandles[field];
+
+    /// <summary>The MethodDef handle of <paramref name="method"/>.</summary>
+    public MethodDefinitionHandle GetHandle(EmittedMethod method) => _methodHandles[method];
+
+    /// <summary>
+    /// The Param handle of the first parameter of <paramref name="method"/>; for a method
+    /// without parameters, the row the next parameter takes.
+    /// </summary>
+    public ParameterHandle GetFirstParameter(EmittedMethod method) => _firstParameters[method];
+
+    /// <summary>
+    /// A call of <paramref name="method"/>: it pops the arguments (and, for an instance
+    /// method, the instance) and pushes the result unless the method returns <c>void</c>.
+    /// </summary>
+    public CallTarget GetCallTarget(EmittedMethod method)
+        => new(
+            GetHandle(method),
+            method.Parameters.Length + (method.Attributes.HasFlag(MethodAttributes.Static) ? 0 : 1),
+            TypeMapper.ReturnsValue(method.ReturnType));
+
+    /// <summary>
+    /// Adds the TypeDef, Field, MethodDef, Param and Constant rows of the layout to
+    /// <paramref name="metadata"/>, each at its handle.
+    /// </summary>
+    /// <param name="metadata">The builder, which must have no TypeDef, Field, MethodDef or Param rows yet.</param>
+    /// <param name="bodyOffset">The offset of a method's body in the IL stream, or -1 for a method without one.</param>
+    /// <exception cref="InvalidOperationException"><paramref name="metadata"/> already has definition rows.</exception>
+    public void Write(MetadataBuilder metadata, Func<EmittedMethod, int> bodyOffset)
+    {
+        if (metadata.GetRowCount(TableIndex.TypeDef) != 0
+            || metadata.GetRowCount(TableIndex.Field) != 0
+            || metadata.GetRowCount(TableIndex.MethodDef) != 0
+            || metadata.GetRowCount(TableIndex.Param) != 0)
+        {
+            throw new InvalidOperationException("The layout numbers definitions from the first row, so the builder must have none yet.");
+        }
+
+        // Other languages and reflection skip the first type, so without the module
+        // type there the first emitted type would be hidden.
+        metadata.AddTypeDefinition(
+            attributes: default,
+            @namespace: default,
+            name: metadata.GetOrAddString("<Module>"),
+            baseType: default,
+            fieldList: MetadataTokens.FieldDefinitionHandle(1),
+            methodList: MetadataTokens.MethodDefinitionHandle(1));
+
+        foreach (var type in _types)
+        {
+            var (fieldList, methodList) = _memberLists[type];
+            var handle = metadata.AddTypeDefinition(
+                type.Attributes,
+                @namespace: type.Namespace.Length == 0 ? default : metadata.GetOrAddString(type.Namespace),
+                name: metadata.GetOrAddString(type.Name),
+                type.BaseType,
+                fieldList,
+                methodList);
+            Debug.Assert(handle == GetHandle(type), "Types are added in layout order.");
+
+            foreach (var field in type.Fields)
+                WriteField(metadata, field);
+        }
+
+        foreach (var method in _types.SelectMany(static type => type.Methods))
+            WriteMethod(metadata, method, bodyOffset(method));
+    }
+
+    private void WriteField(MetadataBuilder metadata, EmittedField field)
+    {
+        var signature = new BlobBuilder();
+        TypeMapper.Encode(new BlobEncoder(signature).Field().Type(), field.Type);
+
+        var handle = metadata.AddFieldDefinition(
+            field.Attributes,
+            metadata.GetOrAddString(field.Name),
+            metadata.GetOrAddBlob(signature));
+        Debug.Assert(handle == GetHandle(field), "Fields are added in layout order.");
+    }
+
+    /// <summary>
+    /// Adds the Param rows of <paramref name="method"/>, so parameter names and constant
+    /// defaults are visible to other .NET languages, and then its MethodDef row.
+    /// </summary>
+    private void WriteMethod(MetadataBuilder metadata, EmittedMethod method, int bodyOffset)
+    {
+        var parameters = method.Parameters;
+        var firstParameter = GetFirstParameter(method);
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var constant = parameters[i].Constant;
+            var parameter = metadata.AddParameter(
+                attributes: constant is null ? ParameterAttributes.None : ParameterAttributes.Optional | ParameterAttributes.HasDefault,
+                name: metadata.GetOrAddString(parameters[i].Name),
+                sequenceNumber: i + 1);
+            Debug.Assert(
+                MetadataTokens.GetRowNumber(parameter) == MetadataTokens.GetRowNumber(firstParameter) + i,
+                "Parameters are added in layout order.");
+            if (constant is not null)
+                metadata.AddConstant(parameter, constant.BoxedValue);
+        }
+
+        var signature = new BlobBuilder();
+        new BlobEncoder(signature)
+            .MethodSignature(isInstanceMethod: !method.Attributes.HasFlag(MethodAttributes.Static))
+            .Parameters(parameters.Length,
+                returnType => TypeMapper.EncodeReturn(returnType, method.ReturnType),
+                parameterTypes =>
+                {
+                    foreach (var parameter in parameters)
+                        TypeMapper.Encode(parameterTypes.AddParameter().Type(), parameter.Type);
+                });
+
+        var handle = metadata.AddMethodDefinition(
+            method.Attributes,
+            MethodImplAttributes.IL | MethodImplAttributes.Managed,
+            metadata.GetOrAddString(method.Name),
+            metadata.GetOrAddBlob(signature),
+            bodyOffset,
+            parameterList: firstParameter);
+        Debug.Assert(handle == GetHandle(method), "Methods are added in layout order.");
+    }
+}

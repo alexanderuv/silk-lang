@@ -20,6 +20,9 @@ internal sealed class BoundLiteralExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitLiteralExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitLiteralExpression(this);
+
     /// <summary>
     /// Gets the literal value.
     /// </summary>

@@ -31,6 +31,9 @@ internal sealed class BoundCallExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitCallExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitCallExpression(this);
+
     /// <summary>
     /// Gets the function being called.
     /// </summary>

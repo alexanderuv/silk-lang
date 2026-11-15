@@ -17,5 +17,8 @@ internal sealed class BoundErrorExpression(SyntaxNode? syntax) : BoundExpression
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitErrorExpression(this);
 
     /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitErrorExpression(this);
+
+    /// <inheritdoc/>
     public override TypeSymbol Type => TypeSymbol.Error;
 }

@@ -17,4 +17,7 @@ internal sealed class BoundUnreachableStatement(SyntaxNode? syntax) : BoundState
 
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitUnreachableStatement(this);
+
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitUnreachableStatement(this);
 }

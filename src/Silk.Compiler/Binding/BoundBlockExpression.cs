@@ -29,6 +29,9 @@ internal sealed class BoundBlockExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBlockExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitBlockExpression(this);
+
     /// <summary>
     /// Gets the statements that run before the value is computed.
     /// </summary>

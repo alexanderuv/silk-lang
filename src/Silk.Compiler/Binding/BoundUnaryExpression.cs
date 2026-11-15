@@ -19,6 +19,9 @@ internal sealed class BoundUnaryExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitUnaryExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitUnaryExpression(this);
+
     /// <summary>
     /// Gets the resolved operator.
     /// </summary>

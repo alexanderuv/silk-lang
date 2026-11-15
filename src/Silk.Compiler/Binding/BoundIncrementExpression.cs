@@ -22,6 +22,9 @@ internal sealed class BoundIncrementExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitIncrementExpression(this);
+
     /// <summary>
     /// Gets the variable being incremented or decremented.
     /// </summary>

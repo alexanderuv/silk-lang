@@ -36,9 +36,9 @@ public sealed class LoweredTreeVisitorTests
     }
 
     [Fact]
-    public void Emitter_HasNoMethodThatTakesAHighLevelNode()
+    public void MethodBodyEmitter_HasNoMethodThatTakesAHighLevelNode()
     {
-        var parameterTypes = typeof(Emitter)
+        var parameterTypes = typeof(MethodBodyEmitter)
             .GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             .SelectMany(method => method.GetParameters())
             .Select(parameter => parameter.ParameterType)

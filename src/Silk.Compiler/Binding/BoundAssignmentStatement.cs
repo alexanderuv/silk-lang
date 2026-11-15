@@ -20,6 +20,9 @@ internal sealed class BoundAssignmentStatement(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitAssignmentStatement(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitAssignmentStatement(this);
+
     /// <summary>
     /// Gets the variable being assigned to.
     /// </summary>

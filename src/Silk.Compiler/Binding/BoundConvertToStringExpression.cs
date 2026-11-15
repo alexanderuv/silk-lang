@@ -35,6 +35,9 @@ internal sealed class BoundConvertToStringExpression : BoundExpression, ILowered
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitConvertToStringExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitConvertToStringExpression(this);
+
     /// <summary>
     /// Gets the value to convert, whose type picks the <c>Convert.ToString</c> overload.
     /// </summary>

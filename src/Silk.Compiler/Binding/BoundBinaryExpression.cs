@@ -20,6 +20,9 @@ internal sealed class BoundBinaryExpression(
     /// <inheritdoc/>
     TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBinaryExpression(this);
 
+    /// <inheritdoc/>
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitBinaryExpression(this);
+
     /// <summary>
     /// Gets the left operand, already of the operator's left type.
     /// </summary>
