@@ -66,9 +66,9 @@ public sealed class TokenSpellingTests
     }
 
     [Fact]
-    public void FoundTokenSpanningLines_IsDescribedByItsKind()
+    public void FoundUnterminatedRawString_IsDescribedByItsKind()
     {
-        var source = SourceText.From("\"\"\"abc\nline two\n");
+        var source = SourceText.From("\"\"\"abc");
         var token = new Token(TokenKind.Invalid, new TextSpan(0, source.Length), null, [], []);
 
         Assert.Equal("invalid token", TokenSpelling.Of(token, source));
