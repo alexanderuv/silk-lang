@@ -284,6 +284,40 @@ public sealed class ParserRecoveryRuleTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Parsing took {watch.Elapsed}.");
     }
 
+    [Theory]
+    [InlineData("func F() {\n    G(\"${ a ) }\")\n}", ")", 1)]
+    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "]", 2)]
+    public void ACloserInsideAnInterpolation_PairsOnlyInsideIt(string source, string spanned, int count)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Equal(count, diagnostics.Count);
+        Assert.Equal(spanned, source.Substring(diagnostics[^1].Span.Start, diagnostics[^1].Span.Length));
+    }
+
+    [Theory]
+    [InlineData("func F() {\n    G(. x)\n}")]
+    [InlineData("func F() {\n    G(* b)\n}")]
+    [InlineData("func F() {\n    for i in ..<10 { }\n}")]
+    public void AMissingOperandBeforeAnOperator_IsOneError(string source)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void AMissingLoopBraceBeforeLaterLines_LeavesItsCloserToTheFunction()
+    {
+        // The loop's '}' pairs with the function's '{', so the function's own '}' is stray.
+        const string source = "func F() {\n    for i in 0..<10\n        print(i)\n    }\n}";
+
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Equal(2, diagnostics.Count);
+        AssertDiagnostic(source, diagnostics[0], "SILK1001", "Expected '{', got 'print'", (2, 20), "");
+    }
+
     [Fact]
     public void AStatementAfterAStraySemicolon_IsParsed()
     {
@@ -373,14 +407,14 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
-    public void AnOpenerAnErrorExpressionSkips_TakesItsCloserWithIt()
+    public void AnOpenerThatIsAnOperator_IsLeftToTheOperatorLoop()
     {
         const string source = "func F() {\n    let a = [1, 2]\n}";
 
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '['", (2, 13), "[1, 2]");
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '['", (2, 13), "[");
     }
 
     [Theory]
@@ -547,6 +581,8 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    try { } catch e { }\n}")]
     [InlineData("namespace\nimport\nfunc F() { }")]
     [InlineData("func F() { ; }")]
+    [InlineData("func F() {\n    let a = \"\\q\n}")]
+    [InlineData("func F() {\n    \"\n    ( \"${ a ) }\"\n}")]
     [InlineData("func F() { a[[1]] }")]
     [InlineData("func F() { x[ [ ] }")]
     [InlineData("func F() {\n    G(c ? 1\n        2)\n}")]

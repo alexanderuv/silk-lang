@@ -45,7 +45,7 @@ internal sealed partial class Parser
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        while (!openBrace.IsMissing && !IsAtEnd && !IsAtAwaitedCloser())
+        while (!openBrace.IsMissing && !IsAtEndOrAwaitedCloser)
         {
             var start = _position;
             entries.Add(ParseWhenEntry());

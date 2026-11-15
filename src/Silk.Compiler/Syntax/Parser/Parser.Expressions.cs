@@ -184,7 +184,7 @@ internal sealed partial class Parser
         var stringStart = OpenDelimiter();
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
-        while (!IsAtEnd && !IsAtAwaitedCloser())
+        while (!IsAtEndOrAwaitedCloser)
         {
             switch (Current.Kind)
             {
@@ -401,7 +401,7 @@ internal sealed partial class Parser
     /// </summary>
     private SeparatedList<Argument> ParseArgumentList(Token opener, in ExpressionContext ctx)
     {
-        if (Check(CloserOf(opener.Kind)!.Value))
+        if (Check(CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing.")))
             return SeparatedList<Argument>.Empty;
 
         var items = ImmutableArray.CreateBuilder<Argument>();

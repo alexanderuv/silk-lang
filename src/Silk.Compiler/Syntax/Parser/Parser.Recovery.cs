@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Other;
@@ -84,7 +85,7 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || !_pairedOpeners.Contains(opener.Span.Start) || IsAtRecoverySet(static _ => false))
+        if (opener.IsMissing || !_pairedOpeners.Contains(opener.Span.Start) || IsAtEndOrAwaitedCloser)
             return null;
 
         var skipped = SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
@@ -104,12 +105,35 @@ internal sealed partial class Parser
     /// <paramref name="isInRecoverySet"/> holds.
     /// </summary>
     private bool IsAtRecoverySet(Func<Parser, bool> isInRecoverySet) =>
-        IsAtEnd || IsAtAwaitedCloser() || isInRecoverySet(this);
+        IsAtEndOrAwaitedCloser || isInRecoverySet(this);
+
+    /// <summary>
+    /// True at the end of the file or at a closer an open delimiter awaits, where every
+    /// parse loop and skipped run stops.
+    /// </summary>
+    private bool IsAtEndOrAwaitedCloser => IsAtEnd || IsAtAwaitedCloser();
 
     /// <summary>
     /// True if the current token is a closer an open delimiter awaits.
     /// </summary>
-    private bool IsAtAwaitedCloser() => IsCloser(Current.Kind) && _awaitedClosers.Contains(Current.Kind);
+    private bool IsAtAwaitedCloser() => IsAwaited(Current.Kind);
+
+    /// <summary>
+    /// True if an open delimiter awaits the closer <paramref name="kind"/>. A string or an
+    /// interpolation is a closed world: a delimiter opened outside it is not awaited inside.
+    /// </summary>
+    private bool IsAwaited(TokenKind kind)
+    {
+        for (var i = _awaitedClosers.Count - 1; i >= 0; i--)
+        {
+            if (_awaitedClosers[i] == kind)
+                return true;
+            if (_awaitedClosers[i] is TokenKind.StringEnd or TokenKind.InterpolationEnd)
+                return false;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// True if <paramref name="kind"/> closes a delimiter.
@@ -149,7 +173,7 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             if (IsCloser(kind) && opened.LastIndexOf(kind) is var at and >= 0)
                 opened.RemoveRange(at, opened.Count - at);
-            else if (IsCloser(kind) && _awaitedClosers.Contains(kind))
+            else if (IsCloser(kind) && IsAwaited(kind))
                 break;
             else if (opened.Count == 0 && isInRecoverySet(this))
                 break;
@@ -164,12 +188,14 @@ internal sealed partial class Parser
             _position++;
         }
 
-        return [.. _tokens.GetRange(start, _position - start)];
+        return [.. CollectionsMarshal.AsSpan(_tokens)[start.._position]];
     }
 
     /// <summary>
     /// Pairs the source's delimiters: a closer pairs with the innermost open opener of its
-    /// kind, closing the openers inside it, which then have no closer. Records the start of
+    /// kind, closing the openers inside it, which then have no closer. A string or an
+    /// interpolation is a closed world, as the lexer nests them: a closer inside one pairs
+    /// only with an opener inside it. Records the start of
     /// each opener that has one in <see cref="_pairedOpeners"/>. A run reaches an opener's
     /// closer exactly when the opener is paired: an awaited closer before it would have
     /// paired with the opener itself or closed it.
@@ -185,17 +211,21 @@ internal sealed partial class Parser
             if (CloserOf(token.Kind) is { } closer)
             {
                 open.Add((closer, token.Span.Start));
-                awaiting.TryAdd(closer, new Stack<int>());
-                awaiting[closer].Push(open.Count - 1);
+                (CollectionsMarshal.GetValueRefOrAddDefault(awaiting, closer, out _) ??= []).Push(open.Count - 1);
             }
-            else if (IsCloser(token.Kind) && awaiting.TryGetValue(token.Kind, out var indices) && indices.TryPop(out var at))
+            else if (IsCloser(token.Kind) && awaiting.TryGetValue(token.Kind, out var indices)
+                && indices.TryPeek(out var at) && at >= InnermostOf(TokenKind.StringEnd) && at >= InnermostOf(TokenKind.InterpolationEnd))
             {
+                indices.Pop();
                 _pairedOpeners.Add(open[at].Start);
                 for (var inner = open.Count - 1; inner > at; inner--)
                     awaiting[open[inner].Closer].Pop();
                 open.RemoveRange(at, open.Count - at);
             }
         }
+
+        int InnermostOf(TokenKind closer) =>
+            awaiting.TryGetValue(closer, out var indices) && indices.TryPeek(out var index) ? index : -1;
     }
 
     /// <summary>

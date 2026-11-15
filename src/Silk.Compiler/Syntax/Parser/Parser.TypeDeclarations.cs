@@ -398,7 +398,7 @@ internal sealed partial class Parser
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
-        while (!IsAtEnd && !IsAtAwaitedCloser())
+        while (!IsAtEndOrAwaitedCloser)
         {
             members.Add(IsAtTypeMemberStart(this)
                 ? ParseTypeMember()

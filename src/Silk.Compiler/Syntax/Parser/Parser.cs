@@ -52,8 +52,11 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         _tokens.AddRange(_lexer.Tokenize());
 
         foreach (var diagnostic in _lexer.Diagnostics)
-            _tokensWithDiagnostic.Add(TokenIndexAt(diagnostic.Span.Start));
-        _diagnostics.AddRange(_lexer.Diagnostics);
+        {
+            if (_tokensWithDiagnostic.Add(TokenIndexAt(diagnostic.Span.Start)))
+                _diagnostics.Add(diagnostic);
+        }
+
         PairDelimiters();
         _tokensInitialized = true;
     }
@@ -105,14 +108,15 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// Reports that no expression starts at the current token and returns an error
     /// expression in its place. The token is skipped into the error, as a skipped run of
     /// one token and the delimiter it opens, unless it is in the expression's recovery set:
-    /// the end of the file, a closer an open delimiter awaits, or the start of a declaration
+    /// the end of the file, a closer an open delimiter awaits, the start of a declaration
     /// or member, which an expression that ends early is followed by in a block, a type body
-    /// or the file. The error then leaves the token to the construct around it: it is
-    /// zero-width at the start of the token its diagnostic names.
+    /// or the file, or an operator that follows an operand. The error then leaves the token
+    /// to the construct around it, the operator to the operator loop with the error as its
+    /// operand: it is zero-width at the start of the token its diagnostic names.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtRecoverySet(IsAtDeclarationOrMemberStart))
+        if (IsAtRecoverySet(static p => IsAtDeclarationOrMemberStart(p) || p.MatchInfixOperator() is { Parse: not null }))
             return new ErrorExpression(new TextSpan(Current.Span.Start, 0), ReportError(descriptor, args), []);
 
         var (skipped, span, message) = SkipRun(static _ => true, descriptor, args);

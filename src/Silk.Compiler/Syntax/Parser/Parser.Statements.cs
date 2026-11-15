@@ -33,7 +33,7 @@ internal sealed partial class Parser
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        while (!IsAtEnd && !IsAtAwaitedCloser())
+        while (!IsAtEndOrAwaitedCloser)
         {
             var start = _position;
             statements.Add(ParseStatement());
@@ -56,7 +56,7 @@ internal sealed partial class Parser
     {
         if (Check(TokenKind.Semicolon))
             separators.Add(Advance());
-        else if (!IsAtRecoverySet(static _ => false) && !IsAtStartOfLine() && PreviousKind != TokenKind.Semicolon)
+        else if (!IsAtEndOrAwaitedCloser && !IsAtStartOfLine() && PreviousKind != TokenKind.Semicolon)
             ReportError(DiagnosticDescriptors.Parser.MissingSeparator, items);
     }
 

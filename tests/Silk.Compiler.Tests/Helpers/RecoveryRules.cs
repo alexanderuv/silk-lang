@@ -10,7 +10,8 @@ namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
 /// Checks the parser's recovery rules on a parsed file: every source token has one owner,
-/// missing tokens are zero-width and reported, and no two diagnostics share a token.
+/// every stored node is a child, closers belong to their openers, missing tokens are
+/// zero-width and reported, and no two diagnostics share a token.
 /// </summary>
 internal static class RecoveryRules
 {
@@ -57,9 +58,8 @@ internal static class RecoveryRules
     /// Asserts that closers belong to their openers. A closer pairs with the innermost open
     /// opener of its kind, closing the openers inside it; a closer with no open opener of
     /// its kind pairs with nothing and must be skipped. A paired closer is held by the node
-    /// that holds its opener, or skipped with it. The one exception is an opener whose node
-    /// holds its closer as missing, having stopped before a declaration: its closer may then
-    /// be held by the construct that owns it after the stop, but not skipped.
+    /// that holds its opener, or skipped with it. A string or an interpolation is a closed
+    /// world: a closer inside one pairs only with an opener inside it.
     /// </summary>
     public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
     {
@@ -71,7 +71,7 @@ internal static class RecoveryRules
         SyntaxNode OwnerOf(Token token) => owned.First(o => o.Span.Start <= token.Span.Start && token.Span.Start < o.Span.End).node;
 
         var open = new List<Token>();
-        foreach (var token in SourceTokens(source).Where(t => t.Span.Length > 0))
+        foreach (var token in SourceTokens(source))
         {
             if (CloserOf(token.Kind) is not null)
             {
@@ -82,9 +82,18 @@ internal static class RecoveryRules
             if (!IsCloser(token.Kind))
                 continue;
 
-            var closerOwner = OwnerOf(token);
+            var world = open.FindLastIndex(opener => opener.Kind is TokenKind.StringStart or TokenKind.InterpolationStart);
             var at = open.FindLastIndex(opener => CloserOf(opener.Kind) == token.Kind);
-            if (at < 0)
+            if (token.Span.Length == 0)
+            {
+                // A zero-width closer the lexer supplied for an unterminated string has no owner.
+                if (at >= 0 && at >= world)
+                    open.RemoveRange(at, open.Count - at);
+                continue;
+            }
+
+            var closerOwner = OwnerOf(token);
+            if (at < 0 || at < world)
             {
                 Assert.True(IsError(closerOwner),
                     $"The {token.Kind} at {token.Span.Start} closes nothing but is held by {closerOwner.GetType().Name}, in:\n{source}");
@@ -94,12 +103,7 @@ internal static class RecoveryRules
             var opener = open[at];
             open.RemoveRange(at, open.Count - at);
             var openerOwner = OwnerOf(opener);
-            if (ReferenceEquals(openerOwner, closerOwner) || IsError(openerOwner) && IsError(closerOwner))
-                continue;
-
-            var closedMissing = !IsError(openerOwner) && !IsError(closerOwner)
-                && DirectTokensOf(openerOwner).Any(t => t.IsMissing && t.Kind == token.Kind);
-            Assert.True(closedMissing,
+            Assert.True(ReferenceEquals(openerOwner, closerOwner) || IsError(openerOwner) && IsError(closerOwner),
                 $"{closerOwner.GetType().Name} holds the {token.Kind} at {token.Span.Start}, which closes the opener at {opener.Span.Start} held by {openerOwner.GetType().Name}, in:\n{source}");
         }
     }
