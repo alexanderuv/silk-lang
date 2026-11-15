@@ -98,7 +98,7 @@ public sealed class EmitterStringTests
     }
 
     [Fact]
-    public void ConcatenationOfFourStrings_UsesConcatOverload()
+    public void ConcatenationOfFourStrings_PassesThemAsArguments()
     {
         Assert.Equal(
             ["ldstr \"a\"", "ldloc.0", "ldstr \" b\"", "ldloc.0", "call String::Concat", "stloc.1"],

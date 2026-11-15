@@ -18,7 +18,10 @@ internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNo
     /// <summary>
     /// Creates the concatenation of <paramref name="operands"/>.
     /// </summary>
-    /// <param name="syntax">The syntax of the template or <c>String + value</c> chain the concatenation replaces.</param>
+    /// <param name="syntax">
+    /// The syntax of the expression the concatenation replaces: a template, a
+    /// <c>String + value</c> chain or a compound <c>+=</c>.
+    /// </param>
     /// <param name="operands">The strings to join, left to right; at least two.</param>
     /// <exception cref="ArgumentException">
     /// <paramref name="operands"/> is default, holds fewer than two operands, or holds one that is not a <c>String</c>.
