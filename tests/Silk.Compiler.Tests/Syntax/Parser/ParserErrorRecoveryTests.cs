@@ -1032,6 +1032,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func Main() { when (1) { else -> ; 2 -> 3 } }", "Expected expression, got ';'@32+0")]
     [InlineData("func Main() { when (1) { 1, ; 2 -> 3 } }", "Expected expression, got ';'@27+0")]
     [InlineData("func Main() { when (1) { 1 ; 2 -> 3 } }", "Expected '->'@26+0")]
+    [InlineData("func Main() { when (1) { is ; 2 -> 3 } }", "Expected type, got ';'@27+0")]
+    [InlineData("func Main() { when (1) { !is ; 2 -> 3 } }", "Expected type, got ';'@28+0")]
+    [InlineData("func Main() { when (1) { in ; 2 -> 3 } }", "Expected expression, got ';'@27+0")]
+    [InlineData("func Main() { when (1) { !in ; 2 -> 3 } }", "Expected expression, got ';'@28+0")]
     public void WhenEntry_PartMissingBeforeASemicolon_LeavesTheSemicolonAsSeparator(string source, string expected)
     {
         var unit = Parse(source, out var diagnostics);

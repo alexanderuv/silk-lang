@@ -157,6 +157,12 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsArrowNext() => ReferenceEquals(MatchInfixOperator(), Arrow);
 
+    /// <summary>
+    /// Whether the tokens <paramref name="offset"/> past the current one spell <c>-&gt;</c>,
+    /// for lookahead past other tokens.
+    /// </summary>
+    private bool IsArrowAt(int offset) => CheckSequenceAt(offset, Arrow.Tokens.AsSpan());
+
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);
 }

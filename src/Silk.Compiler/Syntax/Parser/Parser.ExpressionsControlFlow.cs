@@ -205,8 +205,8 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = IsArrowNext()
-                ? MissingExpression(ArrowDescription)
+            var range = IsArrowNext() || Check(TokenKind.Semicolon)
+                ? MissingExpression(IsArrowNext() ? ArrowDescription : null)
                 : ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
@@ -456,12 +456,12 @@ internal sealed partial class Parser
 
     /// <summary>
     /// True if the brace just consumed starts a lambda with parameters: its parameters end at
-    /// <c>-></c>, as in <c>{ -></c>, <c>{ x -></c>, <c>{ x, y -></c> or <c>{ x: Type -></c>.
+    /// <c>-&gt;</c>, as in <c>{ -&gt;</c>, <c>{ x -&gt;</c>, <c>{ x, y -&gt;</c> or <c>{ x: Type -&gt;</c>.
     /// Looks ahead without consuming anything.
     /// </summary>
     private bool IsLambdaStart()
     {
-        if (IsArrowAt(0))
+        if (IsArrowNext())
             return true;
         if (!Check(TokenKind.Identifier))
             return false;
@@ -477,13 +477,6 @@ internal sealed partial class Parser
         }
         return false;
     }
-
-    /// <summary>
-    /// True if the tokens at <paramref name="offset"/> from the current one spell <c>-></c>.
-    /// </summary>
-    private bool IsArrowAt(int offset) =>
-        Peek(offset).Kind == TokenKind.Minus && Peek(offset + 1).Kind == TokenKind.GreaterThan
-        && Peek(offset).IsJoinedTo(Peek(offset + 1));
 
     private LambdaExpression ParseLambdaExpressionBody(Token openBrace)
     {

@@ -77,11 +77,17 @@ internal sealed partial class Parser
     /// True if the tokens from the current one spell <paramref name="kinds"/> and are
     /// written against each other, so they form one multi-token operator.
     /// </summary>
-    private bool CheckSequence(params ReadOnlySpan<TokenKind> kinds)
+    private bool CheckSequence(params ReadOnlySpan<TokenKind> kinds) => CheckSequenceAt(0, kinds);
+
+    /// <summary>
+    /// True if the tokens from <paramref name="offset"/> past the current one spell
+    /// <paramref name="kinds"/> and are written against each other.
+    /// </summary>
+    private bool CheckSequenceAt(int offset, ReadOnlySpan<TokenKind> kinds)
     {
         for (var i = 0; i < kinds.Length; i++)
         {
-            if (Peek(i).Kind != kinds[i] || (i > 0 && !Peek(i - 1).IsJoinedTo(Peek(i))))
+            if (Peek(offset + i).Kind != kinds[i] || (i > 0 && !Peek(offset + i - 1).IsJoinedTo(Peek(offset + i))))
                 return false;
         }
         return true;
