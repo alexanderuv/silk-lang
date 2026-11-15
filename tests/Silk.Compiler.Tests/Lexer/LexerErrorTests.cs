@@ -61,6 +61,89 @@ public sealed class LexerErrorTests
         Assert.Contains(diagnostics, d => d.Message.Contains("Invalid escape sequence"));
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void BackslashAtEndOfLine_InString_IsReportedAndLexingResumesOnTheNextLine(string newline)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics($"\"a\\{newline}x");
+
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Invalid escape sequence '\\'", start: 2, length: 1),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 1, length: 2));
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.StringContent, TokenKind.StringEnd, TokenKind.Identifier, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Equal(new TextSpan(3, 0), tokens[2].Span);
+        Assert.Equal("x", tokens[3].Value);
+    }
+
+    [Fact]
+    public void BackslashAtEndOfFile_InString_IsReported()
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics("\"a\\");
+
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Invalid escape sequence '\\'", start: 2, length: 1),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 1, length: 2));
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.StringContent, TokenKind.StringEnd, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Equal(new TextSpan(3, 0), tokens[2].Span);
+    }
+
+    [Theory]
+    [InlineData("\"a")]
+    [InlineData("\"$a")]
+    [InlineData("\"${a}")]
+    public void UnterminatedString_EndsAtItsLine(string text)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics(text + "\nx");
+
+        Assert.Equal("Unterminated string literal", Assert.Single(diagnostics).Message);
+        var stringEnd = Assert.Single(tokens, t => t.Kind == TokenKind.StringEnd);
+        Assert.Equal(new TextSpan(text.Length, 0), stringEnd.Span);
+        Assert.Contains(stringEnd.TrailingTrivia, t => t.Kind == SyntaxTriviaKind.EndOfLine);
+        Assert.Equal([TokenKind.Identifier, TokenKind.EndOfFile], tokens[^2..].Select(t => t.Kind));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void BackslashAtEndOfLine_InCharacter_IsReportedAndLexingResumesOnTheNextLine(string newline)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics($"'\\{newline}x");
+
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Invalid escape sequence '\\'", start: 1, length: 1),
+            d => AssertDiagnostic(d, "Invalid character literal", start: 0, length: 2));
+        Assert.Equal(
+            [TokenKind.CharacterLiteral, TokenKind.Identifier, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Equal("x", tokens[1].Value);
+    }
+
+    [Fact]
+    public void BackslashAtEndOfFile_InCharacter_IsReported()
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics("'\\");
+
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Invalid escape sequence '\\'", start: 1, length: 1),
+            d => AssertDiagnostic(d, "Invalid character literal", start: 0, length: 2));
+        Assert.Equal([TokenKind.CharacterLiteral, TokenKind.EndOfFile], tokens.Select(t => t.Kind));
+    }
+
+    private static void AssertDiagnostic(Diagnostic diagnostic, string message, int start, int length)
+    {
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(new TextSpan(start, length), diagnostic.Span);
+    }
+
     [Fact]
     public void MultipleErrors_AreAllReported()
     {

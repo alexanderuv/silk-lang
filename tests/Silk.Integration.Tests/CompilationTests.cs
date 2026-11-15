@@ -180,4 +180,25 @@ public sealed class CompilationTests
     [Fact]
     public void UndefinedVariable_ReportsRealLocation()
         => AssertFixtureFails("undefined-variable.silk", DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 11);
+
+    [Fact]
+    public void BackslashAtEndOfLine_ReportsErrorsOnThatLineOnly()
+    {
+        var sourceText = SourceText.From("""
+            func Main() {
+                let s = "a\
+                Print(1)
+                Print("b")
+            }
+            """);
+
+        var diagnostics = new Compilation(sourceText, "err").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [
+                (DiagnosticDescriptors.Lexer.InvalidEscapeSequence.Id, (2, 15)),
+                (DiagnosticDescriptors.Lexer.UnterminatedString.Id, (2, 14)),
+            ],
+            diagnostics.Select(d => (d.Descriptor.Id, sourceText.GetLineAndColumn(d.Span.Start))));
+    }
 }
