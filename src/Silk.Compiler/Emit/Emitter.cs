@@ -298,7 +298,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
         => AddMethod(
             function.Symbol.Name,
-            [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.Defaults[i]?.ConstantValue))],
+            [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.DefaultConstants[i]))],
             function.Symbol.ReturnType,
             () => EmitBlockStatement(function.Body));
 
@@ -501,7 +501,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     /// </summary>
     private int SlotOf(VariableSymbol variable) => _localSlots[variable];
 
-    // ---- Visitor: one method per basic bound node type ----
+    // ---- Visitor: one method per node type of the lowered node set ----
 
     /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
@@ -624,6 +624,21 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     {
         Visit(node.Operand);
         EmitNumericConversion(node.Operand.Type, node.Type);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitConcatenationExpression(BoundConcatenationExpression node)
+    {
+        EmitConcatenation(node.Operands);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    {
+        Visit(node.Operand);
+        EmitConvertToString(node.Operand.Type);
         return null;
     }
 
@@ -797,10 +812,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         }
 
         if (kind == BoundBinaryOperatorKind.StringConcatenation)
-        {
-            EmitConcatenation(Concatenation.Operands(binary));
-            return;
-        }
+            throw new UnreachableException("A string concatenation is not expected after lowering.");
 
         Visit(binary.Left);
         Visit(binary.Right);
@@ -918,35 +930,28 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     }
 
     /// <summary>
-    /// Emits the concatenation of the text of <paramref name="operands"/> with one call:
+    /// Emits the concatenation of the strings <paramref name="operands"/> with one call:
     /// <c>String.Concat</c> of up to four strings, or of an array of them.
     /// </summary>
-    private void EmitConcatenation(IReadOnlyList<BoundExpression> operands)
+    private void EmitConcatenation(ImmutableArray<BoundExpression> operands)
     {
-        if (operands.Count <= MaxConcatArguments)
+        if (operands.Length <= MaxConcatArguments)
         {
-            for (var i = 0; i < operands.Count; i++)
-            {
-                Visit(operands[i]);
-                EmitValueToString(operands[i].Type);
-            }
+            foreach (var operand in operands)
+                Visit(operand);
 
-            if (operands.Count == 0)
-                IL.LoadString(_metadata.GetOrAddUserString(""));
-            else if (operands.Count > 1)
-                IL.Call(GetStringConcat(operands.Count));
+            IL.Call(GetStringConcat(operands.Length));
             return;
         }
 
-        IL.LoadConstantI4(operands.Count);
+        IL.LoadConstantI4(operands.Length);
         IL.OpCode(ILOpCode.Newarr);
         IL.Token(_stringTypeRef);
-        for (var i = 0; i < operands.Count; i++)
+        for (var i = 0; i < operands.Length; i++)
         {
             IL.OpCode(ILOpCode.Dup);
             IL.LoadConstantI4(i);
             Visit(operands[i]);
-            EmitValueToString(operands[i].Type);
             IL.OpCode(ILOpCode.Stelem_ref);
         }
 
@@ -1034,11 +1039,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     {
         if (call.Function == BuiltInFunctions.Print)
         {
-            // Print(value) is Console.WriteLine(String) of the value's text, so it
-            // agrees with every other value-to-string conversion.
-            var argument = call.Arguments[0];
+            // Print(text) is Console.WriteLine(String): lowering has converted the value to text.
+            if (call.Arguments is not [var argument] || argument.Type != TypeSymbol.String)
+                throw new UnreachableException("Print of anything but one String is not expected after lowering.");
+
             Visit(argument);
-            EmitValueToString(argument.Type);
             IL.Call(GetMethodReference(_consoleTypeRef, "WriteLine",
                 returnType: null,
                 parameters => parameters.AddParameter().Type().String(),
@@ -1134,53 +1139,26 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     }
 
     /// <summary>
-    /// Converts the value of type <paramref name="type"/> on top of the stack to a
-    /// <c>String</c>, as defined by the type's <see cref="TypeSymbol.ToStringConversion"/>.
-    /// This is the only place values become text.
+    /// Converts the number or <c>Char</c> of type <paramref name="type"/> on top of the
+    /// stack to a <c>String</c> with <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
     /// </summary>
-    private void EmitValueToString(TypeSymbol type)
+    private void EmitConvertToString(TypeSymbol type)
     {
-        switch (type.ToStringConversion)
-        {
-            case ToStringConversion.Identity:
-                break;
+        var cultureInfo = GetTypeReference(_systemRuntimeRef, "System.Globalization", "CultureInfo");
+        var formatProvider = GetTypeReference(_systemRuntimeRef, "System", "IFormatProvider");
+        var convert = GetTypeReference(_systemRuntimeRef, "System", "Convert");
 
-            case ToStringConversion.BoolKeyword:
+        IL.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
+            returnType => returnType.Type(cultureInfo, isValueType: false),
+            parameters => { },
+            parameterCount: 0));
+        IL.Call(GetMethodReference(convert, "ToString",
+            returnType => returnType.String(),
+            parameters =>
             {
-                var isTrue = IL.DefineLabel();
-                var end = IL.DefineLabel();
-                IL.Branch(ILOpCode.Brtrue, isTrue);
-                IL.LoadString(_metadata.GetOrAddUserString("false"));
-                IL.Branch(ILOpCode.Br, end);
-                IL.MarkLabel(isTrue);
-                IL.LoadString(_metadata.GetOrAddUserString("true"));
-                IL.MarkLabel(end);
-                break;
-            }
-
-            case ToStringConversion.InvariantCulture:
-            {
-                var cultureInfo = GetTypeReference(_systemRuntimeRef, "System.Globalization", "CultureInfo");
-                var formatProvider = GetTypeReference(_systemRuntimeRef, "System", "IFormatProvider");
-                var convert = GetTypeReference(_systemRuntimeRef, "System", "Convert");
-
-                IL.Call(GetMethodReference(cultureInfo, "get_InvariantCulture",
-                    type => type.Type(cultureInfo, isValueType: false),
-                    parameters => { },
-                    parameterCount: 0));
-                IL.Call(GetMethodReference(convert, "ToString",
-                    type => type.String(),
-                    parameters =>
-                    {
-                        TypeMapper.Encode(parameters.AddParameter().Type(), type);
-                        parameters.AddParameter().Type().Type(formatProvider, isValueType: false);
-                    },
-                    parameterCount: 2));
-                break;
-            }
-
-            default:
-                throw new UnreachableException($"Type '{type.Name}' has no conversion to String.");
-        }
+                TypeMapper.Encode(parameters.AddParameter().Type(), type);
+                parameters.AddParameter().Type().Type(formatProvider, isValueType: false);
+            },
+            parameterCount: 2));
     }
 }

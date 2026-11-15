@@ -151,7 +151,7 @@ internal static class ProgramRunner
     /// <summary>
     /// Compiles <paramref name="source"/> as <see cref="Compilation"/> does by default,
     /// asserting there are no errors and that the program reaching the emitter holds
-    /// only the basic nodes lowering leaves, and returns the PE image of the assembly.
+    /// only the lowered node set, and returns the PE image of the assembly.
     /// </summary>
     private static ImmutableArray<byte> CompileToImage(string source, string moduleName)
     {

@@ -61,7 +61,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - The ternary `c ? a : b` is the inline conditional; `if` always takes braces. Only the selected branch is evaluated, and its type unifies the branches like an `if` expression's.
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
 - **Diagnostics:** report real `line:col` positions. Anything outside V1–V3 is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 2254, all passing.
+- **Tests:** 2495, all passing.
 - **Next:** V4 (consuming .NET). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
@@ -71,7 +71,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Lexer      (src/Silk.Compiler/Lexer)       tokens, string interpolation, soft terminators
   → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
-  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, templates and function ends into basic bound nodes
+  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), Print's argument, out-of-order named arguments and function ends into the lowered node set
   → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
   → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → in-memory PE image
   → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)

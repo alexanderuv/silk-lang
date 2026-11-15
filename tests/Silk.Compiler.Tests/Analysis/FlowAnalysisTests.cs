@@ -512,6 +512,65 @@ public sealed class FlowAnalysisTests
         Assert.Equal((5, 5), text.GetLineAndColumn(d.Span.Start));
     }
 
+    [Theory]
+    [InlineData("\"$x\"")]
+    [InlineData("\"${x > 0}\"")]
+    [InlineData("\"\" + \"q\"")]
+    [InlineData("\"\" + x")]
+    [InlineData("\"a$x\"")]
+    [InlineData("\"\" + t")]
+    [InlineData("\"$t\"")]
+    [InlineData("\"\" + t + \"\"")]
+    [InlineData("\"\" + \"\"")]
+    [InlineData("\"${\"\"}\"")]
+    public void TextAfterReturn_IsReportedAtItsStart(string text)
+    {
+        var (_, diagnostics, source) = Analyze($$"""
+            func F(x: Int, t: String): String {
+                let s = if x > 0 {
+                    return "early"
+                    {{text}}
+                } else {
+                    "b"
+                }
+                return s
+            }
+            func Main() { }
+            """);
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
+        Assert.Equal((4, 9), source.GetLineAndColumn(d.Span.Start));
+    }
+
+    [Theory]
+    [InlineData("let x: Int", "Print(\"a$x\")", 13)]
+    [InlineData("let x: Int", "let s = \"a\" + x", 19)]
+    [InlineData("let x: Int", "let s = \"a\" + 1 + x", 23)]
+    [InlineData("let b: Bool", "Print(b)", 11)]
+    [InlineData("let b: Bool", "let s = \"a$b\"", 15)]
+    public void UseOfUnassignedLetInTheTextOfAValue_IsAnError(string declaration, string use, int column)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                {{declaration}}
+                {{use}}
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, column);
+        Assert.Equal($"Variable '{declaration[4]}' must be assigned before it is used", d.Message);
+    }
+
+    [Fact]
+    public void UseOfUnassignedLetInACompoundStringAssignment_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x: Int
+                var s = ""
+                s += x
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 10);
+    }
+
     // ---- Programs with binding errors ----
 
     [Fact]

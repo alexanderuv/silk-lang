@@ -8,7 +8,7 @@ internal static class BuiltInFunctions
     /// <summary>
     /// The Print function: writes the text form of a value of any type to the
     /// console. Its declared String parameter documents what is printed; the binder
-    /// accepts any value, and the emitter converts it to text.
+    /// accepts any value, and the lowerer converts it to text.
     /// </summary>
     public static readonly FunctionSymbol Print = new(
         name: "Print",

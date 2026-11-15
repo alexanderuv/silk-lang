@@ -1,13 +1,13 @@
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// How a value of a type is turned into text. Every place that converts a value
-/// to a <c>String</c> (Print, string templates, <c>String + value</c>) uses this,
-/// so they always agree.
+/// How a value of a type is turned into text. The lowerer converts every value that
+/// becomes text (in Print, string templates and <c>String + value</c>) by this, so
+/// they always agree.
 /// </summary>
 internal enum ToStringConversion
 {
-    /// <summary>The type has no value to convert (<c>Unit</c>, error type).</summary>
+    /// <summary>The type has no value to convert (<c>Unit</c>, <c>Nothing</c>, error type).</summary>
     None,
 
     /// <summary>The value already is a string.</summary>

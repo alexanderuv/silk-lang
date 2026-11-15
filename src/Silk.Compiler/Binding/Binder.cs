@@ -221,7 +221,8 @@ internal sealed partial class Binder
         var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, DeclareParameters(symbol)));
         _functionsBeingBound.Remove(symbol);
 
-        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults);
+        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults,
+            [.. defaults.Select(static value => value?.ConstantValue)]);
     }
 
     /// <summary>

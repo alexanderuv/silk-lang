@@ -73,6 +73,12 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits an implicit numeric conversion.</summary>
     protected internal abstract TResult VisitConversionExpression(BoundConversionExpression node);
 
+    /// <summary>Visits the concatenation of strings the lowerer makes.</summary>
+    protected internal abstract TResult VisitConcatenationExpression(BoundConcatenationExpression node);
+
+    /// <summary>Visits the conversion of a number or a <c>Char</c> to text the lowerer makes.</summary>
+    protected internal abstract TResult VisitConvertToStringExpression(BoundConvertToStringExpression node);
+
     /// <summary>Visits an <c>if</c>.</summary>
     protected internal abstract TResult VisitIfExpression(BoundIfExpression node);
 

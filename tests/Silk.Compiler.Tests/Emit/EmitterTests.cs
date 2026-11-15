@@ -38,17 +38,38 @@ public sealed class EmitterTests
     }
 
     [Fact]
+    public void Emitter_RejectsAStringConcatenation()
+    {
+        AssertEmittingUnloweredThrows("func Main() { let s = \"a\" + 1 }", "A string concatenation is not expected after lowering.");
+    }
+
+    [Fact]
+    public void Emitter_RejectsAPrintOfAValueThatIsNotAString()
+    {
+        AssertEmittingUnloweredThrows("func Main() { Print(1) }", "Print of anything but one String is not expected after lowering.");
+    }
+
+    [Fact]
     public void Emitter_RejectsACallWithArgumentsOutOfParameterOrder()
     {
-        var bound = BinderTestHelper.AssertNoDiagnostics("""
+        AssertEmittingUnloweredThrows("""
             func Pair(first: Int, second: Int): Int = first - second
             func Main() {
                 Pair(second: 1, first: 2)
             }
-            """);
+            """, "A call to 'Pair' with arguments out of parameter order is not expected after lowering.");
+    }
+
+    /// <summary>
+    /// Asserts that emitting <paramref name="source"/>, bound but not lowered, throws
+    /// with <paramref name="message"/>.
+    /// </summary>
+    private static void AssertEmittingUnloweredThrows(string source, string message)
+    {
+        var bound = BinderTestHelper.AssertNoDiagnostics(source);
         var program = new LoweredProgram(bound.Functions, bound.MainFunction);
         var exception = Assert.Throws<UnreachableException>(
             () => new Emitter(program, "test", TargetFramework.Net10).Emit());
-        Assert.Equal("A call to 'Pair' with arguments out of parameter order is not expected after lowering.", exception.Message);
+        Assert.Equal(message, exception.Message);
     }
 }

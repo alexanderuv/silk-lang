@@ -2,12 +2,13 @@ using System.Collections.Frozen;
 using System.Reflection;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
-/// Checks that a program holds only the basic nodes the emitter handles: those
-/// <see cref="LoweredTreeVisitor{TResult}"/> has a method for.
+/// Checks that a program holds only the lowered node set the emitter handles: the
+/// node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for.
 /// </summary>
 /// <remarks>
 /// Shared with the integration tests, which link this file.
@@ -15,10 +16,11 @@ namespace Silk.Compiler.Tests.Helpers;
 internal static class LoweredTree
 {
     /// <summary>
-    /// The node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for, which
-    /// are the only ones that may remain after lowering.
+    /// The node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for: the
+    /// lowered node set, the only types that may remain after lowering (though not
+    /// every node of them may; see <see cref="HighLevelNodes(BoundProgram)"/>).
     /// </summary>
-    public static readonly IReadOnlySet<Type> BasicNodeTypes = typeof(LoweredTreeVisitor<object>)
+    public static readonly IReadOnlySet<Type> LoweredNodeTypes = typeof(LoweredTreeVisitor<object>)
         .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
         .Where(method => method.IsAbstract)
         .Select(method => method.GetParameters().Single().ParameterType)
@@ -29,8 +31,11 @@ internal static class LoweredTree
     /// that the lowerer rewrites.
     /// </summary>
     /// <remarks>
-    /// A call whose arguments are out of parameter order also counts: the lowerer
-    /// rewrites it into one that passes them in parameter order.
+    /// Some nodes of lowered types also count: a call whose arguments are out of parameter
+    /// order, which the lowerer rewrites into one that passes them in parameter order;
+    /// a <c>String + value</c>, which it rewrites into a concatenation; and a
+    /// <c>Print</c> of a value that is neither a <c>String</c> nor an error, whose
+    /// argument it converts to text.
     /// </remarks>
     public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
         => HighLevelNodes(program.Functions);
@@ -43,7 +48,11 @@ internal static class LoweredTree
         => Nodes(functions).Where(IsHighLevel).ToList();
 
     private static bool IsHighLevel(BoundNode node)
-        => !BasicNodeTypes.Contains(node.GetType()) || node is BoundCallExpression { IsInParameterOrder: false };
+        => !LoweredNodeTypes.Contains(node.GetType())
+            || node is BoundCallExpression { IsInParameterOrder: false }
+            || node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation }
+            || (node is BoundCallExpression { Arguments: [var argument] } call
+                && call.Function == BuiltInFunctions.Print && argument.Type != TypeSymbol.String && argument.Type != TypeSymbol.Error);
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in

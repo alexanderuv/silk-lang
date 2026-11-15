@@ -20,9 +20,9 @@ internal sealed record OperatorMethod(TypeSymbol DeclaringType, string Name, Typ
 /// operand type, so the emitter only reads it.
 /// </summary>
 /// <remarks>
-/// Unary <c>+</c> emits nothing, and <c>&amp;&amp;</c>, <c>||</c> and string
-/// concatenation are emitted from the shape of their operands, so their IL shape is
-/// <see cref="None"/>.
+/// Unary <c>+</c> emits nothing, <c>&amp;&amp;</c> and <c>||</c> are emitted from the
+/// shape of their operands, and the lowerer rewrites string concatenation, so their IL
+/// shape is <see cref="None"/>.
 /// </remarks>
 internal sealed record OperatorIL
 {

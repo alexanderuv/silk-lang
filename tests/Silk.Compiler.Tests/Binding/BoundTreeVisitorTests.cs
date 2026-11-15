@@ -8,14 +8,15 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <see cref="BoundTreeWalker"/> and <see cref="BoundTreeRewriter"/> over bound programs.
+/// <see cref="BoundTreeWalker"/> and <see cref="BoundTreeRewriter"/> over bound and lowered programs.
 /// </summary>
 public sealed class BoundTreeVisitorTests
 {
     /// <summary>
-    /// A program whose bound tree holds every concrete bound node type except
-    /// <see cref="BoundErrorExpression"/> and <see cref="BoundUnreachableStatement"/>,
-    /// which its lowered tree holds.
+    /// A program whose bound and lowered trees together hold every concrete bound node
+    /// type except <see cref="BoundErrorExpression"/>. Only its lowered tree holds
+    /// <see cref="BoundUnreachableStatement"/>, <see cref="BoundConcatenationExpression"/>
+    /// and <see cref="BoundConvertToStringExpression"/>, which only the lowerer makes.
     /// </summary>
     private const string EveryNodeProgram = """
         func Twice(n: Int): Int {
@@ -40,6 +41,7 @@ public sealed class BoundTreeVisitorTests
                 else -> "other"
             }
             Print(label)
+            Print(label + "!")
             Print(y)
             Print(Pair(b: 1, a: x))
         }
@@ -48,9 +50,7 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Walker_VisitsEveryNodeOfAProgram()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
-
-        foreach (var function in program.Functions)
+        foreach (var function in BoundAndLoweredFunctions())
         {
             var walker = new RecordingWalker();
             walker.Visit(function.Body);
@@ -62,9 +62,8 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Walker_ReachesEveryNodeType()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
         var walker = new RecordingWalker();
-        foreach (var function in program.Functions.Concat(Lowerer.Lower(program).Functions))
+        foreach (var function in BoundAndLoweredFunctions())
             walker.Visit(function.Body);
 
         var expected = ConcreteNodeTypes().Where(t => t != typeof(BoundErrorExpression));
@@ -90,9 +89,7 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Rewriter_ThatChangesNothing_ReturnsTheSameInstance()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
-
-        foreach (var function in program.Functions)
+        foreach (var function in BoundAndLoweredFunctions())
             Assert.Same(function.Body, new IdentityRewriter().Visit(function.Body));
     }
 
@@ -134,9 +131,7 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Rewriter_ThatReplacesEveryLiteral_RebuildsEachNodeAboveOneWithAllItsFields()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
-
-        foreach (var function in program.Functions)
+        foreach (var function in BoundAndLoweredFunctions())
         {
             var rewritten = new LiteralCopier().Visit(function.Body);
             AssertRebuiltAboveLiterals(function.Body, rewritten);
@@ -215,6 +210,16 @@ public sealed class BoundTreeVisitorTests
     /// </summary>
     private static IEnumerable<PropertyInfo> PropertiesInDeclarationOrder(BoundNode node)
         => node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).OrderBy(p => p.MetadataToken);
+
+    /// <summary>
+    /// The functions of <see cref="EveryNodeProgram"/> as bound, then as lowered, so a
+    /// test over them also covers the node types only the lowerer makes.
+    /// </summary>
+    private static IEnumerable<BoundFunction> BoundAndLoweredFunctions()
+    {
+        var program = AssertNoDiagnostics(EveryNodeProgram);
+        return program.Functions.Concat(Lowerer.Lower(program).Functions);
+    }
 
     private static IEnumerable<Type> ConcreteNodeTypes()
         => typeof(BoundNode).Assembly.GetTypes()
