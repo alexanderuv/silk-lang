@@ -30,6 +30,46 @@ public sealed class FunctionDeclarationTests
     }
 
     [Fact]
+    public async Task InferredReturnType_OfACalleeDeclaredAfterItsCaller_Runs()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                Print(Twice(Base()))
+            }
+            func Twice(n: Int) = n * 2
+            func Base() = 21
+            """, "42\n");
+    }
+
+    [Fact]
+    public async Task MutualRecursion_WithOneAnnotation_Runs()
+    {
+        await AssertRunsAsync("""
+            func IsEven(n: Int) = n == 0 || IsOdd(n - 1)
+            func IsOdd(n: Int): Bool = n != 0 && IsEven(n - 1)
+            func Main() {
+                Print(IsEven(4))
+                Print(IsOdd(4))
+            }
+            """, "true\nfalse\n");
+    }
+
+    [Fact]
+    public void MutualRecursion_WithoutAnnotations_ProducesNoAssembly()
+    {
+        var (diagnostics, _) = CompileWithErrors("""
+            func IsEven(n: Int) = n == 0 || IsOdd(n - 1)
+            func IsOdd(n: Int) = n != 0 && IsEven(n - 1)
+            func Main() {
+                Print(IsEven(4))
+            }
+            """);
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred.Id, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred.Id],
+            diagnostics.Select(d => d.Descriptor.Id));
+    }
+
+    [Fact]
     public async Task MainReturningInt_BecomesTheExitCode()
     {
         var result = await RunAsync("""

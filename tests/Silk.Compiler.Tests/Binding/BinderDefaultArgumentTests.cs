@@ -204,39 +204,43 @@ public sealed class BinderDefaultArgumentTests
         var d = AssertSingleError("""
             func F(a: Int = F()) = a
             func Main() { }
-            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F()");
+            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F");
 
         Assert.Equal(
             "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
             d.Message);
     }
 
-    [Fact]
-    public void DefaultDependingOnItsFunctionThroughAnother_IsBlamedOnTheDefault()
+    [Theory]
+    [InlineData("func F(a: Int = G()) = a\nfunc G() = F(1)\nfunc Main() { }")]
+    [InlineData("func G() = F(1)\nfunc F(a: Int = G()) = a\nfunc Main() { }")]
+    public void DefaultDependingOnItsFunctionThroughAnother_IsBlamedOnTheDefault(string source)
     {
-        var d = AssertSingleError("""
-            func F(a: Int = G()) = a
-            func G() = F(1)
-            func Main() { }
-            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault, "F(1)");
+        var (program, text) = Bind(source);
 
         Assert.Equal(
-            "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
-            d.Message);
+            [
+                ("F", "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation"),
+                ("G", "The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation"),
+            ],
+            program.Diagnostics.Select(d => (text.GetText(d.Span), d.Message)).Order());
     }
 
     [Fact]
-    public void BodyDependingOnItsFunctionThroughAnotherFunctionsDefault_IsBlamedOnTheBody()
+    public void CycleThroughAnotherFunctionsDefault_BlamesThePartOfEachFunctionInIt()
     {
-        var d = AssertSingleError("""
+        var (program, text) = Bind("""
             func F() = G()
             func G(a: Int = F()) = a
             func Main() { }
-            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, "F()");
+            """);
 
         Assert.Equal(
-            "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
-            d.Message);
+            [
+                ("F", "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation"),
+                ("G", "The return type of 'G' cannot be inferred because a default value depends on it; add a return type annotation"),
+            ],
+            program.Diagnostics.Select(d => (text.GetText(d.Span), d.Message)));
     }
 
     [Fact]

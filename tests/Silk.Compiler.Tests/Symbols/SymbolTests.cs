@@ -1,5 +1,8 @@
 using System.Reflection;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Symbols;
 
@@ -98,6 +101,37 @@ public sealed class SymbolTests
         var function = new FunctionSymbol("Print", [], TypeSymbol.Unit, isBuiltIn: true);
 
         Assert.True(function.IsBuiltIn);
+    }
+
+    private static FunctionSymbol Inferred(Func<FunctionSymbol, TypeSymbol> infer, Action<FunctionSymbol> reportCycle)
+    {
+        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("func F() = 1")));
+        var declaration = (FunctionDeclaration)parser.Parse().Declarations[0];
+        return FunctionSymbol.WithInferredReturnType("F", [], declaration, infer, reportCycle);
+    }
+
+    [Fact]
+    public void FunctionSymbol_InferredReturnType_IsInferredOnFirstReadAndCached()
+    {
+        var inferences = 0;
+        var function = Inferred(_ => { inferences++; return TypeSymbol.Int; }, _ => Assert.Fail("No cycle expected."));
+
+        Assert.Equal(0, inferences);
+        Assert.Same(TypeSymbol.Int, function.ReturnType);
+        Assert.Same(TypeSymbol.Int, function.ReturnType);
+        Assert.Equal(1, inferences);
+    }
+
+    [Fact]
+    public void FunctionSymbol_InferredReturnType_ReadWhileInferring_ReportsACycleAndIsTheErrorType()
+    {
+        List<FunctionSymbol> cycles = [];
+        TypeSymbol? readWhileInferring = null;
+        var function = Inferred(self => { readWhileInferring = self.ReturnType; return TypeSymbol.String; }, cycles.Add);
+
+        Assert.Same(TypeSymbol.String, function.ReturnType);
+        Assert.Same(TypeSymbol.Error, readWhileInferring);
+        Assert.Same(function, Assert.Single(cycles));
     }
 
     [Fact]
