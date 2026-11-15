@@ -459,7 +459,8 @@ public sealed class ParserRecoveryRuleTests
 
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        AssertDiagnostic(source, diagnostics[0], "SILK1001", "Expected '{', got 'get'", (2, 27), "");
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected '{', got 'get'", (2, 27), "");
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         var accessors = Assert.IsType<SubscriptDeclaration>(type.Members[0]).Accessors;
@@ -624,7 +625,8 @@ public sealed class ParserRecoveryRuleTests
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        AssertDiagnostic(source, diagnostics[0], id, message, (line, column), "");
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, id, message, (line, column), "");
     }
 
     [Fact]
