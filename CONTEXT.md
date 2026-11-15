@@ -29,7 +29,7 @@ A statement, declaration or type member whose parse failed. Its first error is r
 _Avoid_: partial node, error production
 
 **Recovery point**:
-Where skipping after an **abandoned construct** stops, outside any bracket opened while skipping: for a statement, a new line or `;` outside the brackets it opened, or the `}` that closes its block; for a declaration or member, the next declaration or member start, the `}` that closes the enclosing type body, or just past the `}` that closes its own body if it opened one.
+Where skipping after an **abandoned construct** stops, outside any bracket opened while skipping: for a statement, a new line or `;` outside the brackets it opened, or the `}` that closes its block, except that a token at the start of a new line that the error was reported at and that starts no statement is kept in the statement; for a declaration or member, the next declaration or member start (at the top level, also `import`), the `}` that closes the enclosing type body, or just past the `}` that closes its own body if it opened one. A diagnostic at a position that already has one is not reported again.
 _Avoid_: sync point, resync token
 
 ## Relationships

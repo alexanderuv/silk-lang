@@ -20,14 +20,6 @@ public sealed class ParserDiagnosticTests
         return Assert.Single(parser.Diagnostics);
     }
 
-    private static Diagnostic FirstParserDiagnostic(string source)
-    {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        parser.Parse();
-        return parser.Diagnostics.First();
-    }
-
     private static IReadOnlyList<DiagnosticDescriptor> AllDescriptors() =>
         typeof(DiagnosticDescriptors.Parser)
             .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -76,19 +68,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
-    public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
-    {
-        var diagnostic = SingleParserDiagnostic(source);
-
-        Assert.Equal(expectedId, diagnostic.Descriptor.Id);
-        Assert.Equal(expectedMessage, diagnostic.Message);
-    }
-
-    /// <summary>
-    /// Cases where recovery reports further errors after the first; only the
-    /// first diagnostic is pinned, since recovery behavior is out of scope here.
-    /// </summary>
-    [Theory]
+    // Each case abandons its statement or declaration at its first error.
     [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
     [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
     [InlineData("\"a\"", "SILK1002", "Unexpected string")]
@@ -107,9 +87,9 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() = object { ", "SILK1012", "Expected '}' after 'object' body")]
     [InlineData("class C { subscript(i: Int) Int { } }", "SILK1012", "Expected ':' after 'subscript' parameters")]
     [InlineData("\"it's text ${y} and more\"", "SILK1002", "Unexpected string")]
-    public void CascadingError_ReportsDescriptorIdAndMessageFirst(string source, string expectedId, string expectedMessage)
+    public void Error_ReportsDescriptorIdAndMessage(string source, string expectedId, string expectedMessage)
     {
-        var diagnostic = FirstParserDiagnostic(source);
+        var diagnostic = SingleParserDiagnostic(source);
 
         Assert.Equal(expectedId, diagnostic.Descriptor.Id);
         Assert.Equal(expectedMessage, diagnostic.Message);
@@ -118,7 +98,7 @@ public sealed class ParserDiagnosticTests
     [Fact]
     public void EveryDescriptor_IsCoveredByAnErrorCase()
     {
-        string[] cases = [nameof(Error_ReportsDescriptorIdAndMessage), nameof(CascadingError_ReportsDescriptorIdAndMessageFirst)];
+        string[] cases = [nameof(Error_ReportsDescriptorIdAndMessage)];
         var covered = cases
             .Select(name => typeof(ParserDiagnosticTests).GetMethod(name) ?? throw new UnreachableException())
             .SelectMany(method => method.GetCustomAttributes<InlineDataAttribute>().Select(a => Assert.IsType<string>(a.GetData(method).Single()[1])))
