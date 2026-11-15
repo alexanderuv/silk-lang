@@ -1,6 +1,6 @@
-using System.Globalization;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using System.Globalization;
 
 namespace Silk.Compiler.Binding;
 
@@ -9,12 +9,15 @@ namespace Silk.Compiler.Binding;
 /// inserted by the binder. It never loses information: it is a widening
 /// conversion, or the promotion of an 8- or 16-bit integer operand to <c>Int</c>.
 /// </summary>
-internal sealed class BoundConversionExpression(BoundExpression operand, TypeSymbol type) : BoundExpression
+internal sealed class BoundConversionExpression(BoundExpression operand, TypeSymbol type) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode? Syntax => Operand.Syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitConversionExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitConversionExpression(this);
 
     /// <summary>
     /// Gets the expression being converted.

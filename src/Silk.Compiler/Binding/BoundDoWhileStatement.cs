@@ -10,12 +10,15 @@ internal sealed class BoundDoWhileStatement(
     SyntaxNode syntax,
     LoopTarget target,
     BoundBlockStatement body,
-    BoundExpression condition) : BoundStatement
+    BoundExpression condition) : BoundStatement, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitDoWhileStatement(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitDoWhileStatement(this);
 
     /// <summary>
     /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.

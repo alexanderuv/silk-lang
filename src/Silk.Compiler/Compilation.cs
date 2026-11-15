@@ -13,7 +13,7 @@ namespace Silk.Compiler;
 public sealed class Compilation
 {
     private readonly SourceText _source;
-    private readonly Func<BoundProgram, string, DiagnosticBag> _emit;
+    private readonly Func<LoweredProgram, string, DiagnosticBag> _emit;
 
     /// <summary>
     /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>,
@@ -36,9 +36,9 @@ public sealed class Compilation
 
     /// <summary>
     /// Creates a compilation whose emission phase is <paramref name="emit"/>, which receives the
-    /// bound program and the output path and returns the emission diagnostics.
+    /// lowered program and the output path and returns the emission diagnostics.
     /// </summary>
-    internal Compilation(SourceText source, Func<BoundProgram, string, DiagnosticBag> emit)
+    internal Compilation(SourceText source, Func<LoweredProgram, string, DiagnosticBag> emit)
     {
         _source = source;
         _emit = emit;

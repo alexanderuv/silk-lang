@@ -12,12 +12,15 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundBlockExpression(
     SyntaxNode? syntax,
     IReadOnlyList<BoundStatement> statements,
-    BoundExpression? value) : BoundExpression
+    BoundExpression? value) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode? Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBlockExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBlockExpression(this);
 
     /// <summary>
     /// Gets the statements that run before the value is computed.

@@ -13,12 +13,15 @@ internal sealed class BoundIfExpression(
     BoundExpression condition,
     BoundExpression then,
     BoundExpression? @else,
-    TypeSymbol type) : BoundExpression
+    TypeSymbol type) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIfExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitIfExpression(this);
 
     /// <summary>
     /// Gets the condition, of type <c>Bool</c>.

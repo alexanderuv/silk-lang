@@ -1,6 +1,6 @@
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
 
@@ -12,12 +12,15 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundIncrementExpression(
     SyntaxNode syntax,
     VariableSymbol variable,
-    BoundUnaryOperator op) : BoundExpression
+    BoundUnaryOperator op) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
 
     /// <summary>
     /// Gets the variable being incremented or decremented.

@@ -1,5 +1,6 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
@@ -54,6 +55,15 @@ internal static class BinderTestHelper
     /// Returns <paramref name="program"/>'s <c>Main</c>, asserting that it has one.
     /// </summary>
     public static BoundFunction MainOf(BoundProgram program)
+    {
+        Assert.NotNull(program.MainFunction);
+        return program.MainFunction;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="program"/>'s lowered <c>Main</c>, asserting that it has one.
+    /// </summary>
+    public static BoundFunction MainOf(LoweredProgram program)
     {
         Assert.NotNull(program.MainFunction);
         return program.MainFunction;
