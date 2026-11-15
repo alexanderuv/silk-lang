@@ -1,0 +1,665 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+
+namespace Silk.Compiler.Emit;
+
+/// <summary>
+/// Emits the IL of one method body. An instance lives for one method and holds its
+/// state: the IL with its stack tracking, the types and slots of its locals, and where
+/// <c>break</c> and <c>continue</c> go in each loop.
+/// </summary>
+internal sealed class MethodBodyEmitter : LoweredTreeVisitor
+{
+    /// <summary>
+    /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
+    /// </summary>
+    private const int MaxConcatArguments = 4;
+
+    private readonly MethodBodyContext _context;
+
+    // The IL, which tracks its stack depth: a jump out of an expression pops the values
+    // enclosing expressions left below it
+    private readonly StackTrackingEncoder _il;
+
+    // The types of the locals by slot, and the slot of each variable
+    private readonly List<TypeSymbol> _locals = [];
+    private readonly Dictionary<VariableSymbol, int> _localSlots = new();
+
+    // Where break and continue go for each loop, and the stack depth at the loop, which
+    // a jump from inside an expression must restore
+    private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
+
+    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType)
+    {
+        _context = context;
+        _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
+    }
+
+    /// <summary>
+    /// Emits the body of <paramref name="function"/>.
+    /// </summary>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitFunction(MethodBodyContext context, BoundFunction function)
+    {
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType);
+        emitter.EmitBlockStatement(function.Body);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Emits the body of the <see cref="DefaultStub"/> of <paramref name="function"/>: it
+    /// computes the default of each omitted parameter, in parameter order, into that
+    /// parameter, and then calls the function.
+    /// </summary>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitDefaultStub(MethodBodyContext context, BoundFunction function)
+    {
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType);
+        var il = emitter._il;
+        var count = function.Parameters.Count;
+        for (var i = 0; i < count; i++)
+        {
+            if (function.Defaults[i] is not { } value)
+                continue;
+
+            var given = il.DefineLabel();
+            il.LoadArgument(count + DefaultStub.MaskOf(i));
+            il.LoadConstantI4(DefaultStub.MaskBit(i));
+            il.OpCode(ILOpCode.And);
+            il.Branch(ILOpCode.Brfalse, given);
+            emitter.Visit(value);
+            il.StoreArgument(i);
+            il.MarkLabel(given);
+        }
+
+        for (var i = 0; i < count; i++)
+            il.LoadArgument(i);
+        il.Call(context.Functions[function.Symbol]);
+        il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Adds the body, with the signature of its locals ordered by slot, to the IL stream.
+    /// </summary>
+    private int AddMethodBody()
+    {
+        StandaloneSignatureHandle localsSignature = default;
+        if (_locals.Count > 0)
+        {
+            var signature = new BlobBuilder();
+            var encoder = new BlobEncoder(signature).LocalVariableSignature(_locals.Count);
+            foreach (var type in _locals)
+                TypeMapper.Encode(encoder.AddVariable().Type(), type);
+
+            localsSignature = _context.Metadata.AddStandaloneSignature(_context.Metadata.GetOrAddBlob(signature));
+        }
+
+        return _il.AddMethodBody(_context.Bodies, localsSignature);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="variable"/> the next IL slot. Every declaration gets its own
+    /// slot, so locals of sibling blocks never share one.
+    /// </summary>
+    private void DeclareLocal(VariableSymbol variable)
+    {
+        _localSlots.Add(variable, _locals.Count);
+        _locals.Add(variable.Type);
+    }
+
+    /// <summary>
+    /// The IL slot <see cref="DeclareLocal"/> gave <paramref name="variable"/>.
+    /// </summary>
+    private int SlotOf(VariableSymbol variable) => _localSlots[variable];
+
+    // ---- Visitor: one method per node type of the lowered node set ----
+
+    /// <inheritdoc/>
+    protected internal override void VisitBlockStatement(BoundBlockStatement node) => EmitBlockStatement(node);
+
+    /// <inheritdoc/>
+    protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
+    {
+        if (node.Expression is BoundIncrementExpression increment)
+        {
+            EmitIncrement(increment, valueUsed: false);
+            return;
+        }
+
+        Visit(node.Expression);
+        if (node.Expression.Type.HasValue)
+            _il.OpCode(ILOpCode.Pop);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitVariableDeclaration(BoundVariableDeclaration node)
+    {
+        DeclareLocal(node.Variable);
+        if (node.Initializer is not null)
+        {
+            Visit(node.Initializer);
+            _il.StoreLocal(SlotOf(node.Variable));
+        }
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitAssignmentStatement(BoundAssignmentStatement node)
+    {
+        Visit(node.Value);
+        _il.StoreLocal(SlotOf(node.Variable));
+    }
+
+    /// <summary>
+    /// Emits <c>while</c>, testing the condition before each iteration.
+    /// </summary>
+    protected internal override void VisitWhileStatement(BoundWhileStatement node)
+    {
+        var (end, condition) = DefineLoopLabels(node.Target);
+
+        _il.MarkLabel(condition);
+        EmitBranch(node.Condition, jumpIfTrue: false, end);
+        EmitBlockStatement(node.Body);
+        _il.Branch(ILOpCode.Br, condition);
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits <c>do-while</c>: the body runs first and the condition, tested after
+    /// it, branches back to the top.
+    /// </summary>
+    protected internal override void VisitDoWhileStatement(BoundDoWhileStatement node)
+    {
+        var top = _il.DefineLabel();
+        var (end, condition) = DefineLoopLabels(node.Target);
+
+        _il.MarkLabel(top);
+        EmitBlockStatement(node.Body);
+        _il.MarkLabel(condition);
+        EmitBranch(node.Condition, jumpIfTrue: true, top);
+        _il.MarkLabel(end);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node)
+    {
+        // An instruction for branches and fall-throughs to land on; it never runs.
+        _il.OpCode(ILOpCode.Ldnull);
+        _il.OpCode(ILOpCode.Throw);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitLiteralExpression(BoundLiteralExpression node) => EmitConstant(node.Value);
+
+    /// <inheritdoc/>
+    protected internal override void VisitVariableExpression(BoundVariableExpression node) => _il.LoadLocal(SlotOf(node.Variable));
+
+    /// <inheritdoc/>
+    protected internal override void VisitParameterExpression(BoundParameterExpression node)
+    {
+        // Functions are static, so argument 0 is the first parameter.
+        _il.LoadArgument(node.Parameter.Ordinal);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitCallExpression(BoundCallExpression node) => EmitCall(node);
+
+    /// <inheritdoc/>
+    protected internal override void VisitUnaryExpression(BoundUnaryExpression node)
+    {
+        Visit(node.Operand);
+        EmitOperator(node.Operator.IL);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitBinaryExpression(BoundBinaryExpression node)
+    {
+        var kind = node.Operator.Kind;
+        if (kind is BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr)
+        {
+            EmitShortCircuit(node);
+            return;
+        }
+
+        if (kind == BoundBinaryOperatorKind.StringConcatenation)
+            throw new UnreachableException("A string concatenation is not expected after lowering.");
+
+        Visit(node.Left);
+        Visit(node.Right);
+        EmitOperator(node.Operator.IL);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitIncrementExpression(BoundIncrementExpression node) => EmitIncrement(node, valueUsed: true);
+
+    /// <inheritdoc/>
+    protected internal override void VisitConversionExpression(BoundConversionExpression node)
+    {
+        Visit(node.Operand);
+        EmitNumericConversion(node.Operand.Type, node.Type);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) => EmitConcatenation(node.Operands);
+
+    /// <summary>
+    /// Converts the number or <c>Char</c> operand to a <c>String</c> with
+    /// <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
+    /// </summary>
+    protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    {
+        Visit(node.Operand);
+        _il.Call(_context.References.GetInvariantCulture());
+        _il.Call(_context.References.GetConvertToString(node.Operand.Type));
+    }
+
+    /// <summary>
+    /// Emits <c>if</c>: the condition branches to the else branch (or past the then
+    /// branch) when false. As an expression, both branches leave their value on the
+    /// stack at the join point.
+    /// </summary>
+    protected internal override void VisitIfExpression(BoundIfExpression node)
+    {
+        var elseLabel = _il.DefineLabel();
+        var end = _il.DefineLabel();
+
+        EmitBranch(node.Condition, jumpIfTrue: false, elseLabel);
+        Visit(node.Then);
+
+        if (node.Else is null)
+        {
+            _il.MarkLabel(elseLabel);
+            return;
+        }
+
+        // A then branch that never completes needs no jump over the else branch.
+        if (node.Then.Type != TypeSymbol.Nothing)
+            _il.Branch(ILOpCode.Br, end);
+        _il.MarkLabel(elseLabel);
+        Visit(node.Else);
+        _il.MarkLabel(end);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitBlockExpression(BoundBlockExpression node)
+    {
+        foreach (var statement in node.Statements)
+            Visit(statement);
+
+        if (node.Value is not null)
+            Visit(node.Value);
+    }
+
+    /// <summary>
+    /// Emits <c>return</c>. The values enclosing expressions left on the stack are
+    /// dropped first, since <c>ret</c> requires a stack holding only the return value.
+    /// </summary>
+    protected internal override void VisitReturnExpression(BoundReturnExpression node)
+    {
+        for (var below = _il.Depth; below > 0; below--)
+            _il.OpCode(ILOpCode.Pop);
+
+        if (node.Value is not null)
+            Visit(node.Value);
+
+        _il.OpCode(ILOpCode.Ret);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitBreakExpression(BoundBreakExpression node) => EmitJump(node.Target, isBreak: true);
+
+    /// <inheritdoc/>
+    protected internal override void VisitContinueExpression(BoundContinueExpression node) => EmitJump(node.Target, isBreak: false);
+
+    /// <inheritdoc/>
+    protected internal override void VisitErrorExpression(BoundErrorExpression node)
+        => throw new UnreachableException("A program that bound with errors is not emitted.");
+
+    private void EmitBlockStatement(BoundBlockStatement block)
+    {
+        foreach (var statement in block.Statements)
+            Visit(statement);
+    }
+
+    /// <summary>
+    /// Emits <c>break</c> or <c>continue</c>, dropping the values that expressions
+    /// inside the loop left on the stack.
+    /// </summary>
+    private void EmitJump(LoopTarget target, bool isBreak)
+    {
+        var loop = _loops[target];
+        for (var above = _il.Depth - loop.StackDepth; above > 0; above--)
+            _il.OpCode(ILOpCode.Pop);
+
+        _il.Branch(ILOpCode.Br, isBreak ? loop.Break : loop.Continue);
+    }
+
+    /// <summary>
+    /// Defines the exit and continue labels of a loop for the jumps in its body.
+    /// </summary>
+    private (LabelHandle Break, LabelHandle Continue) DefineLoopLabels(LoopTarget target)
+    {
+        var labels = (Break: _il.DefineLabel(), Continue: _il.DefineLabel());
+        _loops[target] = (labels.Break, labels.Continue, _il.Depth);
+        return labels;
+    }
+
+    /// <summary>
+    /// Emits <c>++</c>/<c>--</c> on a local. When the value is used, the old value
+    /// (postfix) or the new value (prefix) is left on the stack.
+    /// </summary>
+    private void EmitIncrement(BoundIncrementExpression increment, bool valueUsed)
+    {
+        _il.LoadLocal(SlotOf(increment.Variable));
+        if (valueUsed && !increment.IsPrefix)
+            _il.OpCode(ILOpCode.Dup);
+
+        EmitOperator(increment.Operator.IL);
+
+        if (valueUsed && increment.IsPrefix)
+            _il.OpCode(ILOpCode.Dup);
+        _il.StoreLocal(SlotOf(increment.Variable));
+    }
+
+    /// <summary>
+    /// Converts the value of numeric type <paramref name="from"/> on top of the stack to
+    /// numeric type <paramref name="to"/>. The binder only inserts exact conversions:
+    /// widenings, and promotions of 8- and 16-bit integers (and <c>Char</c>) to <c>Int</c>,
+    /// which need no code because those values are already int32 on the stack.
+    /// </summary>
+    private void EmitNumericConversion(TypeSymbol from, TypeSymbol to)
+    {
+        // Char is an unsigned 16-bit code unit.
+        var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger || from == TypeSymbol.Char;
+
+        if (to.NumericKind == NumericKind.FloatingPoint)
+        {
+            // conv.r.un reads the integer as unsigned before converting.
+            if (fromUnsigned && from.BitWidth >= 32)
+                _il.OpCode(ILOpCode.Conv_r_un);
+            _il.OpCode(to.BitWidth == 32 ? ILOpCode.Conv_r4 : ILOpCode.Conv_r8);
+        }
+        else if (to.BitWidth == 64 && from.BitWidth < 64)
+        {
+            _il.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
+        }
+    }
+
+    /// <summary>
+    /// Emits the IL of an operator whose operands are on the stack.
+    /// </summary>
+    private void EmitOperator(OperatorIL il)
+    {
+        if (il.Constant is { } constant)
+            EmitConstant(constant);
+        if (il.Method is { } method)
+            _il.Call(_context.References.GetOperatorMethod(method));
+        if (il.OpCode is { } opCode)
+            _il.OpCode(opCode);
+        if (il.ResultConversion is { } conversion)
+            _il.OpCode(conversion);
+        if (il.NegatesResult)
+            EmitLogicalNegation();
+    }
+
+    /// <summary>
+    /// Emits <c>&amp;&amp;</c> or <c>||</c>: when the left operand alone decides the
+    /// result, the right operand is skipped and that result is pushed instead.
+    /// </summary>
+    private void EmitShortCircuit(BoundBinaryExpression binary)
+    {
+        var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
+        var decided = _il.DefineLabel();
+        var end = _il.DefineLabel();
+
+        EmitBranch(binary.Left, jumpIfTrue: !isAnd, decided);
+        Visit(binary.Right);
+        _il.Branch(ILOpCode.Br, end);
+        _il.MarkLabel(decided);
+        _il.LoadConstantI4(isAnd ? 0 : 1);
+        _il.MarkLabel(end);
+    }
+
+    /// <summary>
+    /// Emits <paramref name="condition"/> and a branch to <paramref name="target"/> taken
+    /// when the condition is <paramref name="jumpIfTrue"/>. Comparisons of integers branch
+    /// on the comparison itself, <c>!</c>, <c>&amp;&amp;</c> and <c>||</c> branch on their
+    /// operands, and a constant either always or never branches, so no <c>Bool</c> is
+    /// pushed for them. Any other condition is pushed and tested.
+    /// </summary>
+    private void EmitBranch(BoundExpression condition, bool jumpIfTrue, LabelHandle target)
+    {
+        switch (condition)
+        {
+            case BoundLiteralExpression { Value.Type: SpecialType.Bool } literal:
+                if (literal.Value.BooleanValue == jumpIfTrue)
+                    _il.Branch(ILOpCode.Br, target);
+                return;
+
+            case BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.LogicalNegation } not:
+                EmitBranch(not.Operand, !jumpIfTrue, target);
+                return;
+
+            case BoundBlockExpression { Value: not null } block:
+                foreach (var statement in block.Statements)
+                    Visit(statement);
+                EmitBranch(block.Value, jumpIfTrue, target);
+                return;
+
+            case BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr } binary:
+                {
+                    // `a && b` jumps when false as soon as either is false, and when true
+                    // only if both are; `a || b` is the mirror image.
+                    var isAnd = binary.Operator.Kind == BoundBinaryOperatorKind.LogicalAnd;
+                    if (jumpIfTrue != isAnd)
+                    {
+                        EmitBranch(binary.Left, jumpIfTrue, target);
+                        EmitBranch(binary.Right, jumpIfTrue, target);
+                        return;
+                    }
+
+                    var skip = _il.DefineLabel();
+                    EmitBranch(binary.Left, !jumpIfTrue, skip);
+                    EmitBranch(binary.Right, jumpIfTrue, target);
+                    _il.MarkLabel(skip);
+                    return;
+                }
+
+            case BoundBinaryExpression binary when ComparisonBranch(binary, jumpIfTrue) is { } branch:
+                Visit(binary.Left);
+                Visit(binary.Right);
+                _il.Branch(branch, target);
+                return;
+
+            default:
+                Visit(condition);
+                _il.Branch(jumpIfTrue ? ILOpCode.Brtrue : ILOpCode.Brfalse, target);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// The branch that compares the operands of <paramref name="binary"/> and jumps
+    /// when the comparison is <paramref name="jumpIfTrue"/>, or <see langword="null"/>
+    /// if its operator has none and its result is pushed and tested instead.
+    /// </summary>
+    private static ILOpCode? ComparisonBranch(BoundBinaryExpression binary, bool jumpIfTrue)
+        => jumpIfTrue ? binary.Operator.IL.BranchWhenTrue : binary.Operator.IL.BranchWhenFalse;
+
+    /// <summary>
+    /// Negates the Bool on top of the stack.
+    /// </summary>
+    private void EmitLogicalNegation()
+    {
+        _il.LoadConstantI4(0);
+        _il.OpCode(ILOpCode.Ceq);
+    }
+
+    /// <summary>
+    /// Emits the concatenation of the strings <paramref name="operands"/> with one call:
+    /// <c>String.Concat</c> of up to four strings, or of an array of them.
+    /// </summary>
+    private void EmitConcatenation(ImmutableArray<BoundExpression> operands)
+    {
+        if (operands.Length <= MaxConcatArguments)
+        {
+            foreach (var operand in operands)
+                Visit(operand);
+
+            _il.Call(_context.References.GetStringConcat(operands.Length));
+            return;
+        }
+
+        _il.LoadConstantI4(operands.Length);
+        _il.OpCode(ILOpCode.Newarr);
+        _il.Token(_context.References.GetString());
+        for (var i = 0; i < operands.Length; i++)
+        {
+            _il.OpCode(ILOpCode.Dup);
+            _il.LoadConstantI4(i);
+            Visit(operands[i]);
+            _il.OpCode(ILOpCode.Stelem_ref);
+        }
+
+        _il.Call(_context.References.GetStringConcatOfArray());
+    }
+
+    /// <summary>
+    /// Pushes <paramref name="value"/>.
+    /// </summary>
+    private void EmitConstant(ConstantValue value)
+    {
+        switch (value.Type)
+        {
+            // Integers up to 32 bits are pushed as int32, wider ones as int64; unsigned
+            // values keep their bit pattern.
+            case SpecialType.Int8 or SpecialType.Int16 or SpecialType.Int
+                or SpecialType.UInt8 or SpecialType.UInt16 or SpecialType.UInt32:
+                _il.LoadConstantI4(unchecked((int)value.Int64Value));
+                break;
+            case SpecialType.Long or SpecialType.UInt64:
+                _il.LoadConstantI8(value.Int64Value);
+                break;
+            case SpecialType.Bool:
+                _il.LoadConstantI4(value.BooleanValue ? 1 : 0);
+                break;
+            case SpecialType.Char:
+                _il.LoadConstantI4(value.CharValue);
+                break;
+            case SpecialType.Float:
+                _il.LoadConstantR4(value.SingleValue);
+                break;
+            case SpecialType.Double:
+                _il.LoadConstantR8(value.DoubleValue);
+                break;
+            case SpecialType.String:
+                _il.LoadString(_context.Metadata.GetOrAddUserString(value.StringValue));
+                break;
+            default:
+                throw new UnreachableException($"Cannot emit a constant of type '{value.Type}'.");
+        }
+    }
+
+    private void EmitCall(BoundCallExpression call)
+    {
+        if (call.Function == BuiltInFunctions.Print)
+        {
+            // Print(text) is Console.WriteLine(String): lowering has converted the value to text.
+            if (call.Arguments is not [var argument] || argument.Type != TypeSymbol.String)
+                throw new UnreachableException("Print of anything but one String is not expected after lowering.");
+
+            Visit(argument);
+            _il.Call(_context.References.GetConsoleWriteLine());
+            return;
+        }
+
+        if (call.Function.IsBuiltIn)
+            throw new UnreachableException($"Unknown built-in function '{call.Function.Name}'.");
+
+        if (!call.IsInParameterOrder)
+            throw new UnreachableException($"A call to '{call.Function.Name}' with arguments out of parameter order is not expected after lowering.");
+
+        if (call.UsesDefaults)
+        {
+            EmitCallThroughDefaultStub(call);
+            return;
+        }
+
+        if (!_context.Functions.TryGetValue(call.Function, out var method))
+            throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
+
+        foreach (var argument in call.Arguments)
+            Visit(argument);
+
+        _il.Call(method);
+    }
+
+    /// <summary>
+    /// Emits a call that leaves parameters to their defaults: it passes, in parameter
+    /// order, each argument where the call has one and the zero value of the parameter
+    /// where it does not, then the masks that mark the parameters without an argument,
+    /// and calls the function's <c>$default</c> stub.
+    /// </summary>
+    private void EmitCallThroughDefaultStub(BoundCallExpression call)
+    {
+        if (!_context.DefaultStubs.TryGetValue(call.Function, out var stub))
+            throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for function '{call.Function.Name}'.");
+
+        var parameters = call.Function.Parameters;
+        var arguments = call.Arguments;
+        var masks = new int[DefaultStub.MaskCount(parameters.Count)];
+        var next = 0;
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            // The arguments are in parameter order, so the next one fills this parameter or a later one.
+            if (next < arguments.Count && (call.ParameterForArgument?[next] ?? next) == i)
+            {
+                Visit(arguments[next++]);
+                continue;
+            }
+
+            EmitZeroValue(parameters[i].Type);
+            masks[DefaultStub.MaskOf(i)] |= DefaultStub.MaskBit(i);
+        }
+
+        foreach (var mask in masks)
+            _il.LoadConstantI4(mask);
+
+        _il.Call(stub);
+    }
+
+    /// <summary>
+    /// Pushes the zero value of <paramref name="type"/>: <c>null</c> for a reference
+    /// type, and all bits zero otherwise.
+    /// </summary>
+    private void EmitZeroValue(TypeSymbol type)
+    {
+        switch ((type as PrimitiveTypeSymbol)?.SpecialType)
+        {
+            case SpecialType.String:
+                _il.OpCode(ILOpCode.Ldnull);
+                break;
+            case SpecialType.Long or SpecialType.UInt64:
+                _il.LoadConstantI8(0);
+                break;
+            case SpecialType.Float:
+                _il.LoadConstantR4(0);
+                break;
+            case SpecialType.Double:
+                _il.LoadConstantR8(0);
+                break;
+            case SpecialType.Bool or SpecialType.Char
+                or SpecialType.Int8 or SpecialType.UInt8
+                or SpecialType.Int16 or SpecialType.UInt16
+                or SpecialType.Int or SpecialType.UInt32:
+                _il.LoadConstantI4(0);
+                break;
+            default:
+                throw new UnreachableException($"Type '{type.Name}' has no zero value to pass.");
+        }
+    }
+}

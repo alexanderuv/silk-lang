@@ -14,7 +14,7 @@ internal sealed class BoundBreakExpression(SyntaxNode syntax, LoopTarget target)
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBreakExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBreakExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitBreakExpression(this);
 
     /// <summary>
     /// Gets the loop to leave.
@@ -38,7 +38,7 @@ internal sealed class BoundContinueExpression(SyntaxNode syntax, LoopTarget targ
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitContinueExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitContinueExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitContinueExpression(this);
 
     /// <summary>
     /// Gets the loop to continue.

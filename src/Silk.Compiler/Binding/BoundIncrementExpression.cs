@@ -20,7 +20,7 @@ internal sealed class BoundIncrementExpression(
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitIncrementExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitIncrementExpression(this);
 
     /// <summary>
     /// Gets the variable being incremented or decremented.

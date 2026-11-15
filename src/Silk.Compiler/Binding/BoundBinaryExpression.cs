@@ -18,7 +18,7 @@ internal sealed class BoundBinaryExpression(
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBinaryExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBinaryExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitBinaryExpression(this);
 
     /// <summary>
     /// Gets the left operand, already of the operator's left type.

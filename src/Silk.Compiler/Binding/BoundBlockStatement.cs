@@ -13,7 +13,7 @@ internal sealed class BoundBlockStatement(SyntaxNode? syntax, IReadOnlyList<Boun
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitBlockStatement(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitBlockStatement(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitBlockStatement(this);
 
     /// <summary>
     /// Gets the statements in this block.

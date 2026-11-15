@@ -8,91 +8,93 @@ namespace Silk.Compiler.Binding;
 /// no method for a kind the lowerer rewrites, so a pass deriving from it cannot
 /// handle one, and adding such a kind changes no such pass.
 /// </summary>
-/// <typeparam name="TResult">The result of visiting a node.</typeparam>
-internal abstract class LoweredTreeVisitor<TResult>
+internal abstract class LoweredTreeVisitor
 {
     /// <summary>
     /// Visits <paramref name="node"/> with the method for its type.
     /// </summary>
     /// <exception cref="UnreachableException"><paramref name="node"/> is of a kind the lowerer rewrites.</exception>
-    protected internal TResult Visit(BoundNode node)
-        => node is ILoweredNode lowered
-            ? lowered.Accept(this)
-            : throw new UnreachableException($"'{node.GetType().Name}' is not expected after lowering.");
+    protected internal void Visit(BoundNode node)
+    {
+        if (node is not ILoweredNode lowered)
+            throw new UnreachableException($"'{node.GetType().Name}' is not expected after lowering.");
+
+        lowered.Accept(this);
+    }
 
     // ---- Statements ----
 
     /// <summary>Visits a block statement.</summary>
-    protected internal abstract TResult VisitBlockStatement(BoundBlockStatement node);
+    protected internal abstract void VisitBlockStatement(BoundBlockStatement node);
 
     /// <summary>Visits an expression statement.</summary>
-    protected internal abstract TResult VisitExpressionStatement(BoundExpressionStatement node);
+    protected internal abstract void VisitExpressionStatement(BoundExpressionStatement node);
 
     /// <summary>Visits a local declaration.</summary>
-    protected internal abstract TResult VisitVariableDeclaration(BoundVariableDeclaration node);
+    protected internal abstract void VisitVariableDeclaration(BoundVariableDeclaration node);
 
     /// <summary>Visits an assignment to a local.</summary>
-    protected internal abstract TResult VisitAssignmentStatement(BoundAssignmentStatement node);
+    protected internal abstract void VisitAssignmentStatement(BoundAssignmentStatement node);
 
     /// <summary>Visits a <c>while</c> loop.</summary>
-    protected internal abstract TResult VisitWhileStatement(BoundWhileStatement node);
+    protected internal abstract void VisitWhileStatement(BoundWhileStatement node);
 
     /// <summary>Visits a <c>do-while</c> loop.</summary>
-    protected internal abstract TResult VisitDoWhileStatement(BoundDoWhileStatement node);
+    protected internal abstract void VisitDoWhileStatement(BoundDoWhileStatement node);
 
     /// <summary>Visits the unreachable end the lowerer gives a function that returns a value.</summary>
-    protected internal abstract TResult VisitUnreachableStatement(BoundUnreachableStatement node);
+    protected internal abstract void VisitUnreachableStatement(BoundUnreachableStatement node);
 
     // ---- Expressions ----
 
     /// <summary>Visits a literal.</summary>
-    protected internal abstract TResult VisitLiteralExpression(BoundLiteralExpression node);
+    protected internal abstract void VisitLiteralExpression(BoundLiteralExpression node);
 
     /// <summary>Visits a reference to a local.</summary>
-    protected internal abstract TResult VisitVariableExpression(BoundVariableExpression node);
+    protected internal abstract void VisitVariableExpression(BoundVariableExpression node);
 
     /// <summary>Visits a reference to a parameter.</summary>
-    protected internal abstract TResult VisitParameterExpression(BoundParameterExpression node);
+    protected internal abstract void VisitParameterExpression(BoundParameterExpression node);
 
     /// <summary>Visits a function call, whose arguments are in parameter order.</summary>
-    protected internal abstract TResult VisitCallExpression(BoundCallExpression node);
+    protected internal abstract void VisitCallExpression(BoundCallExpression node);
 
     /// <summary>Visits a unary operator.</summary>
-    protected internal abstract TResult VisitUnaryExpression(BoundUnaryExpression node);
+    protected internal abstract void VisitUnaryExpression(BoundUnaryExpression node);
 
     /// <summary>Visits a binary operator.</summary>
-    protected internal abstract TResult VisitBinaryExpression(BoundBinaryExpression node);
+    protected internal abstract void VisitBinaryExpression(BoundBinaryExpression node);
 
     /// <summary>Visits an increment or decrement of a local.</summary>
-    protected internal abstract TResult VisitIncrementExpression(BoundIncrementExpression node);
+    protected internal abstract void VisitIncrementExpression(BoundIncrementExpression node);
 
     /// <summary>Visits an implicit numeric conversion.</summary>
-    protected internal abstract TResult VisitConversionExpression(BoundConversionExpression node);
+    protected internal abstract void VisitConversionExpression(BoundConversionExpression node);
 
     /// <summary>Visits the concatenation of strings.</summary>
-    protected internal abstract TResult VisitConcatenationExpression(BoundConcatenationExpression node);
+    protected internal abstract void VisitConcatenationExpression(BoundConcatenationExpression node);
 
     /// <summary>Visits the conversion of a number or a <c>Char</c> to text with the invariant culture.</summary>
-    protected internal abstract TResult VisitConvertToStringExpression(BoundConvertToStringExpression node);
+    protected internal abstract void VisitConvertToStringExpression(BoundConvertToStringExpression node);
 
     /// <summary>Visits an <c>if</c>.</summary>
-    protected internal abstract TResult VisitIfExpression(BoundIfExpression node);
+    protected internal abstract void VisitIfExpression(BoundIfExpression node);
 
     /// <summary>Visits a block used as a branch.</summary>
-    protected internal abstract TResult VisitBlockExpression(BoundBlockExpression node);
+    protected internal abstract void VisitBlockExpression(BoundBlockExpression node);
 
     /// <summary>Visits a <c>return</c>.</summary>
-    protected internal abstract TResult VisitReturnExpression(BoundReturnExpression node);
+    protected internal abstract void VisitReturnExpression(BoundReturnExpression node);
 
     /// <summary>Visits a <c>break</c>.</summary>
-    protected internal abstract TResult VisitBreakExpression(BoundBreakExpression node);
+    protected internal abstract void VisitBreakExpression(BoundBreakExpression node);
 
     /// <summary>Visits a <c>continue</c>.</summary>
-    protected internal abstract TResult VisitContinueExpression(BoundContinueExpression node);
+    protected internal abstract void VisitContinueExpression(BoundContinueExpression node);
 
     /// <summary>
     /// Visits an error, which only a program that bound with errors has. Such a program
     /// is lowered for flow analysis but never emitted.
     /// </summary>
-    protected internal abstract TResult VisitErrorExpression(BoundErrorExpression node);
+    protected internal abstract void VisitErrorExpression(BoundErrorExpression node);
 }

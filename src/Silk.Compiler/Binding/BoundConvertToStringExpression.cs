@@ -33,7 +33,7 @@ internal sealed class BoundConvertToStringExpression : BoundExpression, ILowered
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitConvertToStringExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitConvertToStringExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitConvertToStringExpression(this);
 
     /// <summary>
     /// Gets the value to convert, whose type picks the <c>Convert.ToString</c> overload.

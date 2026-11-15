@@ -17,5 +17,5 @@ internal interface ILoweredNode
     /// <summary>
     /// Calls the method of <paramref name="visitor"/> for this node's type.
     /// </summary>
-    TResult Accept<TResult>(LoweredTreeVisitor<TResult> visitor);
+    void Accept(LoweredTreeVisitor visitor);
 }
