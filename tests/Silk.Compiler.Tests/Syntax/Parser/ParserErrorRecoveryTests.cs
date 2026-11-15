@@ -193,6 +193,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F(x: Int) = when (x) { 1 -> ) }", 33)]
     // A ';' after a skipped closer still separates what follows.
     [InlineData("func F() { foo(1)) ; let y = 2 }", 17)]
+    // A closer where a 'when' entry would start is skipped before the entry.
+    [InlineData("func F(x: Int) = when (x) { ) }", 28)]
+    [InlineData("func F(x: Int) = when (x) { 1 -> 2; ) }", 36)]
+    [InlineData("func F() = f(when { ) })", 20)]
     public void ErrorExpression_AtStrayCloser_IsReportedOnce(string source, int closerAt)
     {
         Parse(source, out var diagnostics);
@@ -209,7 +213,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F() = f({ let x = ) })", 22)]
     [InlineData("func F() = f(when { 1 -> ) })", 24)]
     [InlineData("func F() = f({ ) })", 14)]
-    [InlineData("func F() = f(when { ) })", 19)]
     // A ';' after a skipped closer still separates what follows.
     [InlineData("func F(x: Int) = foo(when (x) { 1 -> ) ; 2 -> 3 })", 36)]
     public void ErrorExpression_AtAwaitedCloser_IsReportedOnce(string source, int missingAt)
@@ -293,6 +296,21 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
+    public void WhenEntry_AfterStrayCloserOnItsOwnLine_ParsesWithItsArrow()
+    {
+        var source = "func F(x: Int) = when (x) {\n    )\n    1 -> 2\n}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Unexpected token 'CloseParen'", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf(')', source.IndexOf('{')), 1), diagnostic.Span);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
+        Assert.False(Assert.Single(when.Entries).Arrow.IsMissing);
+    }
+
+    [Fact]
     public void WhenEntry_AfterSkippedCloserOnTheSameLine_ReportsMissingSeparator()
     {
         var source = "func F(x: Int) = when (x) { 1 -> 2 ) 3 -> 4 }";
@@ -332,6 +350,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("public (\nfunc Main() {\n    if ) { }\n}", "Expected declaration after modifiers", 0, 8, 30)]
     [InlineData("func Main() {\n    let x = [\n    if ) { }\n}", "Unexpected token 'OpenBracket'", 26, 27, 35)]
     [InlineData("class C {\n    foo(\n    func g() {\n        if ) { }\n    }\n}", "Expected member declaration", 14, 18, 45)]
+    [InlineData("class C {\n    foo[\n    func g() {\n        if ) { }\n    }\n}", "Expected member declaration", 14, 18, 45)]
     public void DelimiterTracking_IgnoresSkippedOpeners(string source, string firstMessage, int firstStart, int firstEnd, int closerAt)
     {
         Parse(source, out var diagnostics);
@@ -341,11 +360,11 @@ public sealed class ParserErrorRecoveryTests
             diagnostics.Select(d => (d.Message, d.Span)));
     }
 
-    [Fact]
-    public void TypeBody_SkippedRun_TakesItsParenthesesWhole()
+    [Theory]
+    [InlineData("class C {\n    foo(let x: Int) {\n        return 1\n    }\n    func g() {}\n}")]
+    [InlineData("class C {\n    foo[let x: Int] {\n        return 1\n    }\n    func g() {}\n}")]
+    public void TypeBody_SkippedRun_TakesItsBracketsWhole(string source)
     {
-        var source = "class C {\n    foo(let x: Int) {\n        return 1\n    }\n    func g() {}\n}";
-
         var unit = Parse(source, out var diagnostics);
 
         var skipped = TextSpan.FromBounds(source.IndexOf("foo", StringComparison.Ordinal), source.IndexOf("    }", StringComparison.Ordinal) + 5);
@@ -684,9 +703,9 @@ public sealed class ParserErrorRecoveryTests
         var interpolation = Assert.IsType<InterpolatedStringInterpolation>(Assert.Single(text.Parts));
         Assert.True(interpolation.InterpolationEnd?.IsMissing);
         Assert.Equal(missingAt, interpolation.InterpolationEnd?.Span);
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected '}' after the interpolated expression", diagnostic.Message);
-        Assert.Equal(missingAt, diagnostic.Span);
+        Assert.Equal(
+            [("Unterminated string literal", missingAt), ("Expected '}' after the interpolated expression", missingAt)],
+            diagnostics.Select(d => (d.Message, d.Span)));
     }
 
     [Fact]
@@ -696,9 +715,12 @@ public sealed class ParserErrorRecoveryTests
 
         Parse(source, out var diagnostics);
 
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected '}' after the interpolated expression", diagnostic.Message);
-        Assert.Equal(new TextSpan(source.IndexOf(']'), 1), diagnostic.Span);
+        Assert.Equal(
+            [
+                ("Unterminated string literal", new TextSpan(source.Length, 0)),
+                ("Expected '}' after the interpolated expression", new TextSpan(source.IndexOf(']'), 1)),
+            ],
+            diagnostics.Select(d => (d.Message, d.Span)));
     }
 
     [Fact]

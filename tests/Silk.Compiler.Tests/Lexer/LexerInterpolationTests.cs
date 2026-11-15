@@ -233,6 +233,20 @@ public sealed class LexerInterpolationTests
         Assert.Equal("a\"b", tokens[2].Value);
     }
 
+    [Theory]
+    [InlineData("\"a${x")]
+    [InlineData("\"a${x \n")]
+    [InlineData("\"a${x // c")]
+    public void EndOfFileInsideInterpolation_ReportsUnterminatedStringAtTheEnd(string text)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(text));
+        _ = lexer.Tokenize().ToList();
+
+        var diagnostic = Assert.Single(lexer.Diagnostics);
+        Assert.Equal("Unterminated string literal", diagnostic.Message);
+        Assert.Equal(new TextSpan(text.Length, 0), diagnostic.Span);
+    }
+
     [Fact]
     public void UnterminatedInterpolatedRawString_ReportsUnterminatedString()
     {

@@ -138,6 +138,9 @@ internal sealed class Lexer(SourceText source)
         }
         else if (IsAtEnd)
         {
+            // The file ends inside an interpolation, so its string is never closed.
+            if (CurrentMode == LexerMode.InExpression)
+                ReportUnterminatedString(new TextSpan(_position, 0));
             kind = TokenKind.EndOfFile;
         }
         else if (CurrentMode == LexerMode.InExpression)
@@ -369,7 +372,9 @@ internal sealed class Lexer(SourceText source)
 
         if (IsAtEnd)
         {
-            // Unexpected end in expression
+            // The file ends inside an interpolation, after trailing whitespace or comments,
+            // so its string is never closed.
+            ReportUnterminatedString(new TextSpan(_position, 0));
             _modeStack.Pop();
             _braceDepthStack.TryPop(out _);
             return new Token(TokenKind.EndOfFile, new TextSpan(_position, 0), null, leadingTrivia, []);

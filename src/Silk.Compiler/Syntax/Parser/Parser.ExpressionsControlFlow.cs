@@ -45,6 +45,13 @@ internal sealed partial class Parser
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
+            // A closer other than '}' cannot start an entry: skip it rather than parse it
+            // as a condition with no arrow.
+            while (IsAtForeignCloser())
+                SkipUnexpectedToken();
+            if (Check(TokenKind.CloseBrace) || IsAtEnd)
+                break;
+
             var positionBefore = _position;
             entries.Add(ParseWhenEntry());
 
