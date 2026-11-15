@@ -25,7 +25,7 @@ internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNo
     {
         if (operands.IsDefault || operands.Length < 2)
             throw new ArgumentException("A concatenation has at least two operands.", nameof(operands));
-        if (operands.FirstOrDefault(static operand => operand.Type != TypeSymbol.String) is { } operand)
+        if (operands.FirstOrDefault(static candidate => candidate.Type != TypeSymbol.String) is { } operand)
             throw new ArgumentException($"A concatenation operand is of type '{operand.Type.Name}', not 'String'.", nameof(operands));
 
         Syntax = syntax;
