@@ -8,8 +8,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Lowering;
 
 /// <summary>
-/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the basic node kinds, and the
-/// emitter handles nothing else.
+/// <see cref="LoweredTreeVisitor{TResult}"/> admits only the basic node kinds and errors,
+/// and the emitter handles nothing else.
 /// </summary>
 public sealed class LoweredTreeVisitorTests
 {
@@ -29,7 +29,6 @@ public sealed class LoweredTreeVisitorTests
     [InlineData(typeof(BoundForRangeStatement))]
     [InlineData(typeof(BoundRangeTestExpression))]
     [InlineData(typeof(BoundStringTemplateExpression))]
-    [InlineData(typeof(BoundErrorExpression))]
     public void Visitor_HasNoMethodForAKindThatIsNotEmitted(Type nodeType)
     {
         Assert.DoesNotContain(nodeType, LoweredTree.BasicNodeTypes);
@@ -114,5 +113,7 @@ public sealed class LoweredTreeVisitorTests
         protected internal override int VisitBreakExpression(BoundBreakExpression node) => 1;
 
         protected internal override int VisitContinueExpression(BoundContinueExpression node) => 1;
+
+        protected internal override int VisitErrorExpression(BoundErrorExpression node) => 1;
     }
 }

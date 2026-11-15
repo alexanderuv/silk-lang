@@ -1,3 +1,4 @@
+using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
@@ -87,13 +88,16 @@ public sealed class Compilation
         var boundProgram = binder.Bind(compilationUnit);
         diagnostics.AddRange(boundProgram.Diagnostics);
 
+        // Phase 3: Lowering, even after binding errors, so that flow analysis still runs
+        var loweredProgram = Lowerer.Lower(boundProgram);
+
+        // Phase 4: Flow analysis, reported with the binder's diagnostics
+        diagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
+
         if (diagnostics.HasErrors)
             return diagnostics;
 
-        // Phase 3: Lowering
-        var loweredProgram = Lowerer.Lower(boundProgram);
-
-        // Phase 4: Emission
+        // Phase 5: Emission
         diagnostics.AddRange(_emit(loweredProgram, outputPath));
 
         return diagnostics;
