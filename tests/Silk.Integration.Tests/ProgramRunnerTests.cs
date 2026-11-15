@@ -11,15 +11,16 @@ public sealed class ProgramRunnerTests
     [Fact]
     public async Task ProgramsRunningAtTheSameTime_EachCaptureOnlyTheirOwnOutput()
     {
-        var runs = Enumerable.Range(0, 16).Select(n => RunAsync($$"""
+        // Compiled first, so the runs overlap.
+        var images = Enumerable.Range(0, 16).Select(n => CompileToBytes($$"""
             func Main() {
-                for i in 1...50 { Print({{n}}) }
+                for i in 1...2000 { Print({{n}}) }
             }
-            """));
+            """)).ToList();
 
-        var results = await Task.WhenAll(runs);
+        var results = await Task.WhenAll(images.Select(image => RunImageAsync([.. image])));
 
-        Assert.All(results.Index(), run => Assert.Equal(string.Concat(Enumerable.Repeat($"{run.Index}\n", 50)), run.Item.Output));
+        Assert.All(results.Index(), run => Assert.Equal(string.Concat(Enumerable.Repeat($"{run.Index}\n", 2000)), run.Item.Output));
     }
 
     [Fact]
@@ -40,7 +41,7 @@ public sealed class ProgramRunnerTests
     }
 
     [Fact]
-    public async Task Culture_StaysWithTheRun()
+    public async Task Culture_AppliesToTheRunOnly()
     {
         var before = CultureInfo.CurrentCulture;
 
@@ -51,6 +52,7 @@ public sealed class ProgramRunnerTests
             """, CultureInfo.GetCultureInfo("de-DE"));
 
         Assert.Null(result.Exception);
+        Assert.Equal("de-DE", result.Culture.Name);
         Assert.Same(before, CultureInfo.CurrentCulture);
     }
 }

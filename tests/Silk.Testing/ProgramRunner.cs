@@ -18,7 +18,7 @@ namespace Silk.Testing;
 /// Every compilation that succeeds is checked twice on the way: the program reaching the emitter
 /// holds only the lowered node set (<see cref="LoweredTree.AssertLowered"/>), and the assembly it
 /// emits passes ILVerify (<see cref="IlVerifier.AssertVerifies(byte[])"/>). A program runs in a
-/// collectible <see cref="AssemblyLoadContext"/>, with what it writes to <see cref="Console.Out"/>
+/// collectible <see cref="AssemblyLoadContext"/> on a thread of its own, with what it writes to <see cref="Console.Out"/>
 /// captured for that run alone. <see cref="ProcessRunner"/> runs programs as processes instead.
 /// </remarks>
 internal static class ProgramRunner
@@ -34,7 +34,8 @@ internal static class ProgramRunner
     /// </param>
     /// <param name="Output">What the program wrote to stdout, with <c>\n</c> line endings.</param>
     /// <param name="Exception">The exception <c>Main</c> threw, if any.</param>
-    public sealed record RunResult(int? ExitCode, string Output, Exception? Exception);
+    /// <param name="Culture">The culture the program ran under.</param>
+    public sealed record RunResult(int? ExitCode, string Output, Exception? Exception, CultureInfo Culture);
 
     /// <summary>
     /// Compiles <paramref name="source"/> as module <paramref name="moduleName"/>, asserting
@@ -160,11 +161,17 @@ internal static class ProgramRunner
     {
         var options = CompilationOptions.Default;
         var output = new InMemoryAssemblyOutput();
+        LoweredProgram? emitted = null;
         var diagnostics = new Compilation(SourceText.From(source), options, program =>
         {
-            LoweredTree.AssertLowered(program);
+            emitted = program;
             return new Emitter(program, moduleName, options.TargetFramework).Emit();
         }).Compile(output);
+
+        // Asserted after compiling: Compilation reports an exception thrown while emitting as
+        // an internal compiler error, which would hide the assertion's message.
+        if (emitted is not null)
+            LoweredTree.AssertLowered(emitted);
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
         Assert.True(output.IsWritten, "Compilation succeeded without writing an assembly");
         return output.Image;
@@ -172,8 +179,12 @@ internal static class ProgramRunner
 
     /// <summary>
     /// Loads <paramref name="assembly"/>, which has passed ILVerify, into a collectible load
-    /// context, runs its entry point on a thread-pool thread and unloads the context.
+    /// context, runs its entry point on a thread of its own and unloads the context.
     /// </summary>
+    /// <remarks>
+    /// A program that does not finish within <see cref="Timeout"/> fails the test and is
+    /// abandoned: its background thread keeps running until the test process ends.
+    /// </remarks>
     private static async Task<RunResult> RunVerifiedAsync(byte[] assembly, CultureInfo? culture)
     {
         var context = new AssemblyLoadContext("silk-program", isCollectible: true);
@@ -182,10 +193,16 @@ internal static class ProgramRunner
             var entryPoint = context.LoadFromStream(new MemoryStream(assembly)).EntryPoint;
             Assert.NotNull(entryPoint);
 
-            var run = Task.Run(() => Invoke(entryPoint, culture));
+            var run = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() => run.SetResult(Invoke(entryPoint, culture)))
+            {
+                IsBackground = true,
+                Name = "silk-program",
+            };
+            thread.Start();
             try
             {
-                return await run.WaitAsync(Timeout);
+                return await run.Task.WaitAsync(Timeout);
             }
             catch (TimeoutException)
             {
@@ -221,6 +238,6 @@ internal static class ProgramRunner
             }
         }
 
-        return new RunResult(exitCode, output.ToString().Replace("\r\n", "\n", StringComparison.Ordinal), exception);
+        return new RunResult(exitCode, output.ToString().Replace("\r\n", "\n", StringComparison.Ordinal), exception, CultureInfo.CurrentCulture);
     }
 }

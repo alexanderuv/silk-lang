@@ -44,7 +44,9 @@ public sealed class EmitterAssignmentTests
     public void IncrementStatement_LeavesNothingOnTheStack(string statement)
     {
         var il = ILReader.MainBody($"var i = 0\n{statement}");
+        var store = Assert.Single(Stores(il).Distinct());
 
+        ILReader.AssertInOrder(il, store, LoadOf(store), "add", store);
         Assert.DoesNotContain("dup", il);
         Assert.DoesNotContain("pop", il);
     }

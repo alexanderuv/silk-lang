@@ -4,7 +4,8 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The programs that run as <c>dotnet</c> processes, for what only a process shows. Every other
-/// test runs its program in the test process.
+/// integration test runs its program in the test process; the CLI test that runs the CLI's
+/// output is the only other process run.
 /// </summary>
 public sealed class ProcessTests
 {

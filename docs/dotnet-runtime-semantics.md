@@ -47,7 +47,7 @@ Silk source → Silk compiler → IL + metadata (.dll) → JIT / AOT → native 
 | Feature | Notes for Silk |
 |---------|----------------|
 | Garbage collection | Generational, with a separate Large Object Heap for objects of 85,000 bytes or more |
-| Type safety | Enforced by checked operations at runtime: `castclass`, `unbox`, array bounds checks, and covariant array stores. **CoreCLR does not verify IL.** Invalid IL either fails at JIT time with `InvalidProgramException` or misbehaves silently, so the compiler must emit correct IL. The test harness (`tests/Silk.Testing`) runs `ILVerify` (`Microsoft.ILVerification`) on every assembly the tests compile to catch such mistakes early. |
+| Type safety | Enforced by checked operations at runtime: `castclass`, `unbox`, array bounds checks, and covariant array stores. **CoreCLR does not verify IL.** Invalid IL either fails at JIT time with `InvalidProgramException` or misbehaves silently, so the compiler must emit correct IL. The test harness (`tests/Silk.Testing`) runs `ILVerify` (`Microsoft.ILVerification`) on every assembly it compiles or runs to catch such mistakes early. |
 | Exception handling | Two-pass: the first pass finds a handler and runs `filter` blocks, and the second pass unwinds through `finally`/`fault` blocks. Filters therefore run before inner `finally` blocks. |
 | Generics | Reified: type arguments exist at runtime. Code for value-type instantiations is specialized per type, while reference-type instantiations share one body. |
 | Metadata | Every type, member, and signature is described in tables that reflection and other compilers read. Anything Silk wants another compiler to see, such as nullability, `readonly`-ness, or Silk-only modifiers, must be written into metadata. |
