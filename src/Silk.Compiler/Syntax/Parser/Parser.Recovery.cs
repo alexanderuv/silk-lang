@@ -168,8 +168,8 @@ internal sealed partial class Parser
         var start = _position;
         while (!IsAtEndOrAwaitedCloser && !isInRecoverySet(this))
         {
-            if (_closerIndexOf.TryGetValue(Current.Span.Start, out var closerIndex) && CloserOf(Current.Kind) is not null)
-                _position = closerIndex + 1;
+            if (_closerIndexOf.TryGetValue(Current.Span.Start, out var closerIndex))
+                _position = Math.Min(closerIndex + 1, _tokens.Count - 1);
             else
                 _position += MatchInfixOperator() is { Tokens.Length: > 1 } op ? op.Tokens.Length : 1;
         }
@@ -181,8 +181,9 @@ internal sealed partial class Parser
     /// Pairs the source's delimiters: a closer pairs with the innermost open opener of its
     /// kind, closing the openers inside it, which then have no closer. A string or an
     /// interpolation is a closed world, as the lexer nests them: a closer inside one pairs
-    /// only with an opener inside it. Records each paired opener's closer in
-    /// <see cref="_closerIndexOf"/>.
+    /// only with an opener inside it. The lexer leaves a string or interpolation open only
+    /// at the end of the file, so one left open closes there: its closer is the end of the
+    /// file. Records each paired opener's closer in <see cref="_closerIndexOf"/>.
     /// </summary>
     private void PairDelimiters()
     {
@@ -207,6 +208,12 @@ internal sealed partial class Parser
                     awaiting[open[inner].Closer].Pop();
                 open.RemoveRange(at, open.Count - at);
             }
+        }
+
+        foreach (var (closer, start) in open)
+        {
+            if (closer is TokenKind.StringEnd or TokenKind.InterpolationEnd)
+                _closerIndexOf[start] = _tokens.Count - 1;
         }
 
         int InnermostOf(TokenKind closer) =>

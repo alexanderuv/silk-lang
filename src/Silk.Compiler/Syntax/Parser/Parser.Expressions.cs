@@ -415,7 +415,7 @@ internal sealed partial class Parser
             items.Add(ParseArgument(ctx));
         }
 
-        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable()).WithSkipped(SkipToCloser(opener));
+        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable(), SkipToCloser(opener));
     }
 
     private Argument ParseArgument(in ExpressionContext ctx)

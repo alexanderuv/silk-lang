@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
@@ -106,6 +107,7 @@ internal sealed partial class Parser
     private ErrorNode CreateErrorDeclaration(
         ImmutableArray<Modifier> modifiers, Func<Parser, bool> isInRecoverySet, DiagnosticDescriptor descriptor)
     {
+        Debug.Assert(!modifiers.IsEmpty, "A declaration start with no modifiers is a declaration keyword the switch parses.");
         if (IsAtRecoverySet(isInRecoverySet))
         {
             var missing = ReportMissing(descriptor);

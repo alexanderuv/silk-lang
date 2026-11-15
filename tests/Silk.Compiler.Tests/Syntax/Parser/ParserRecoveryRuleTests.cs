@@ -594,6 +594,8 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    try { } catch e { }\n}")]
     [InlineData("namespace\nimport\nfunc F() { }")]
     [InlineData("func F() { ; }")]
+    [InlineData("func F() {\n    @ \"a ${ ( { ) }")]
+    [InlineData("func F() {\n    a@ \"s ${ ( { ) }")]
     [InlineData("func F() {\n    let x = (1 \"${ ) }\" )\n}")]
     [InlineData("func F(a: Int b \"${ ) }\") { }")]
     [InlineData("func F() { G( \"${ a }\" \"${ ) }\" ) }")]
