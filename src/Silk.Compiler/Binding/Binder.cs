@@ -28,9 +28,12 @@ internal sealed partial class Binder
     // The held diagnostics of the function body being bound, when a trial started its binding.
     private HeldDiagnostics? _holding;
     // Trial bindings of call arguments, by argument and the type expected of it (null for
-    // its own type). An argument binds the same wherever it is bound from,
-    // so nested calls do not repeat their trials for every trial of the call around them.
+    // its own type), kept while the arguments of one outermost call are bound. An argument
+    // binds the same wherever it is bound from, so nested calls do not repeat their trials
+    // for every trial of the calls around them.
     private readonly Dictionary<(Expression Argument, TypeSymbol? ExpectedType), BoundExpression> _argumentTrials = [];
+    // How many calls around the binding in progress are binding their arguments.
+    private int _callsBindingArguments;
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes

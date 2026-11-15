@@ -102,7 +102,25 @@ internal sealed partial class Binder
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
-        var arguments = syntax.Arguments;
+        _callsBindingArguments++;
+        try
+        {
+            return BindArgumentsAndResolveOverloadCore(syntax.Arguments, levels, context);
+        }
+        finally
+        {
+            // Nothing outside the outermost call reuses its trials.
+            if (--_callsBindingArguments == 0)
+                _argumentTrials.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Does the work of <see cref="BindArgumentsAndResolveOverload"/>.
+    /// </summary>
+    private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverloadCore(
+        SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
+    {
 
         // A name with a single candidate refers to it whatever the arguments.
         var resolution = levels is [[var only]]
@@ -192,9 +210,9 @@ internal sealed partial class Binder
             : ExpressionUse.Value;
 
     /// <summary>
-    /// Binds an argument of a call whose overload is chosen. Inside a trial, whose result
-    /// only its type matters for, the argument's own trial binding is reused, so calls
-    /// nested in arguments are not bound again for every trial of the calls around them.
+    /// Binds an argument of a call whose overload is chosen. Inside a trial, where only the
+    /// result's type matters, the argument's own trial binding is reused, so calls nested
+    /// in arguments are not bound again for every trial of the calls around them.
     /// </summary>
     private BoundExpression BindArgument(Expression argument, ExpressionUse use, BindingContext context)
         => _trialDepth == 0
