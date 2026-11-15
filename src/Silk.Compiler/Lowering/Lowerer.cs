@@ -222,16 +222,16 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// literal is dropped, and every other part is converted to text. What remains is
     /// one <see cref="BoundConcatenationExpression"/>, or, with one part, that part's
     /// text, or, with none, the empty string.
-    /// <para>
+    /// </summary>
+    /// <remarks>
     /// A result that the lowerer builds in place of the whole expression takes its
     /// <paramref name="syntax"/>, so a diagnostic about it points at the expression's
     /// start: the concatenation, the empty string, and a lone part's conversion or
     /// literal. A lone <c>String</c> part that is not a literal, such as <c>t</c> in
     /// <c>"" + t</c>, is the value of an empty block that takes the syntax, which emits
-    /// nothing of its own; a lone part that already is such a block, as
+    /// nothing of its own; a lone <c>String</c> part that already is such a block, as
     /// <c>"" + t</c> is in <c>"" + ("" + t)</c>, is rewrapped rather than nested.
-    /// </para>
-    /// </summary>
+    /// </remarks>
     private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {
         var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
@@ -258,9 +258,9 @@ internal sealed class Lowerer : BoundTreeRewriter
                 return operands[0] switch
                 {
                     BoundLiteralExpression { Value: string text } => new BoundLiteralExpression(syntax, text, TypeSymbol.String),
+                    { Type: var type } part when type != TypeSymbol.String => ToText(part, syntax),
                     BoundBlockExpression { Statements: [], Value: { } value } => new BoundBlockExpression(syntax, [], value),
-                    { Type: var type } part when type == TypeSymbol.String => new BoundBlockExpression(syntax, [], part),
-                    var part => ToText(part, syntax),
+                    var part => new BoundBlockExpression(syntax, [], part),
                 };
             default:
                 for (var i = 0; i < operands.Count; i++)

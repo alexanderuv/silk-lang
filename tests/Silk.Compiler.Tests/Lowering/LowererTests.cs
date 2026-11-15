@@ -341,12 +341,12 @@ public sealed class LowererTests
     [Fact]
     public void Template_OfOneString_IsThatStringWithTheTemplatesSyntax()
     {
-        var template = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics(InMain("let t = \"x\"\nlet s = \"$t\""))).Body.Statements[1]).Initializer;
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"$t\"");
 
-        var block = Assert.IsType<BoundBlockExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"$t\""));
+        var block = Assert.IsType<BoundBlockExpression>(lowered);
         Assert.Empty(block.Statements);
         Assert.Equal("t", VariableOf(block.Value!).Name);
-        Assert.Equal(template!.Syntax!.Span, block.Syntax!.Span);
+        Assert.Same(bound.Syntax, block.Syntax);
     }
 
     [Fact]
@@ -361,11 +361,22 @@ public sealed class LowererTests
     [Fact]
     public void LoneLiteralLeftAfterPruning_TakesTheExpressionsSyntax()
     {
-        var bound = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics(InMain("let s = \"\" + \"q\""))).Body.Statements[0]).Initializer;
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"\" + \"q\"");
 
-        var literal = Assert.IsType<BoundLiteralExpression>(LowerLastInitializer("let s = \"\" + \"q\""));
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
         Assert.Equal("q", literal.Value);
-        Assert.Equal(bound!.Syntax!.Span, literal.Syntax!.Span);
+        Assert.Same(bound.Syntax, literal.Syntax);
+    }
+
+    [Theory]
+    [InlineData("let n = 42", typeof(BoundConvertToStringExpression))]
+    [InlineData("let n = true", typeof(BoundIfExpression))]
+    public void LoneBlockThatIsNotAString_IsConvertedToText(string declaration, Type textType)
+    {
+        var text = LowerLastInitializer($"{declaration}\nlet s: String = \"\" + when {{ else -> {{ n }} }}");
+
+        Assert.IsType(textType, text);
+        Assert.Equal(TypeSymbol.String, text.Type);
     }
 
     [Fact]
@@ -747,6 +758,18 @@ public sealed class LowererTests
 
         var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[0]).Expression);
         Assert.IsType<BoundErrorExpression>(Assert.Single(call.Arguments));
+    }
+
+    /// <summary>
+    /// Binds <paramref name="body"/> as Main's body once, and returns the initializer of
+    /// its last declaration as bound and as lowered from that same tree.
+    /// </summary>
+    private static (BoundExpression Bound, BoundExpression Lowered) BoundAndLoweredLastInitializer(string body)
+    {
+        var program = AssertNoDiagnostics(InMain(body));
+        var bound = Assert.IsType<BoundVariableDeclaration>(MainOf(program).Body.Statements[^1]).Initializer;
+        var lowered = Assert.IsType<BoundVariableDeclaration>(LoweredMainOf(program)[^2]).Initializer;
+        return (Assert.IsAssignableFrom<BoundExpression>(bound), Assert.IsAssignableFrom<BoundExpression>(lowered));
     }
 
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)

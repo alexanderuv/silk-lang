@@ -114,6 +114,22 @@ public sealed class StringTests
             """, "silk\nsilk\nsilk\nsilk\n");
     }
 
+    [Theory]
+    [InlineData("42", "42")]
+    [InlineData("true", "true")]
+    public async Task ConcatenationOfOneBlockValue_IsItsText(string value, string expected)
+    {
+        await AssertRunsAsync($$"""
+            func Main() {
+                let n = {{value}}
+                let t: String = "" + when {
+                    else -> { n }
+                }
+                Print(t)
+            }
+            """, expected + "\n");
+    }
+
     [Fact]
     public async Task PrintTemplateAndConcatenation_AgreeOnEveryValue()
     {
