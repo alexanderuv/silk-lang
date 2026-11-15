@@ -171,7 +171,7 @@ internal sealed partial class Parser
 
         // Parameters
         var openParen = ExpectOpener(TokenKind.OpenParen, TokenKind.CloseParen);
-        var parameters = openParen.IsMissing ? SeparatedList<Parameter>.Empty : ParseParameterList();
+        var parameters = ParseParameterList(openParen);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
 
         // Return type
@@ -237,12 +237,19 @@ internal sealed partial class Parser
         return new TypeParameter(inKeyword, outKeyword, name);
     }
 
-    private SeparatedList<Parameter> ParseParameterList()
+    /// <summary>
+    /// Parses the parameters after <paramref name="openParen"/>, up to its <c>)</c>. Tokens
+    /// left before the <c>)</c> are skipped, up to a <c>{</c> that starts the body.
+    /// </summary>
+    private SeparatedList<Parameter> ParseParameterList(Token openParen)
     {
-        if (Check(TokenKind.CloseParen))
+        if (openParen.IsMissing)
             return SeparatedList<Parameter>.Empty;
 
-        return ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
+        var parameters = Check(TokenKind.CloseParen)
+            ? SeparatedList<Parameter>.Empty
+            : ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
+        return parameters.WithSkipped(SkipToCloser(openParen, TokenKind.CloseParen, static p => p.Check(TokenKind.OpenBrace)));
     }
 
     private Parameter ParseParameter()

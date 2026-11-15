@@ -22,31 +22,80 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
+    /// A closer an open delimiter awaits, and whether it closes a type body.
+    /// </summary>
+    private readonly record struct AwaitedCloser(TokenKind Kind, bool ClosesTypeBody);
+
+    /// <summary>
     /// The closers the open delimiters await, innermost last.
     /// </summary>
-    private readonly List<TokenKind> _awaitedClosers = [];
+    private readonly List<AwaitedCloser> _awaitedClosers = [];
 
     /// <summary>
     /// Consumes the opener at the current token and awaits <paramref name="closer"/>.
     /// </summary>
-    private Token OpenDelimiter(TokenKind closer)
+    private Token OpenDelimiter(TokenKind closer, bool closesTypeBody = false)
     {
         var opener = Advance();
-        _awaitedClosers.Add(closer);
+        AwaitCloser(closer, closesTypeBody);
         return opener;
     }
+
+    /// <summary>
+    /// Awaits <paramref name="closer"/> for the opener just consumed, until
+    /// <see cref="ExpectCloser"/> closes it.
+    /// </summary>
+    private void AwaitCloser(TokenKind closer, bool closesTypeBody = false) => _awaitedClosers.Add(new(closer, closesTypeBody));
+
+    /// <summary>
+    /// True if an open delimiter awaits <paramref name="closer"/>.
+    /// </summary>
+    private bool IsAwaited(TokenKind closer) => _awaitedClosers.Exists(awaited => awaited.Kind == closer);
+
+    /// <summary>
+    /// True if the innermost open brace is a type body's, so a member can start here.
+    /// </summary>
+    private bool IsInTypeBody => _awaitedClosers.FindLast(awaited => awaited.Kind == TokenKind.CloseBrace).ClosesTypeBody;
+
+    /// <summary>
+    /// Skips what is left before the closer <paramref name="kind"/> of the delimiter
+    /// <paramref name="opener"/> opened, when its content ends early, and returns it as one
+    /// error node reported once, or <see langword="null"/> when nothing is left. The skipping
+    /// stops at the closer, a closer an enclosing delimiter awaits, the end of the file, the
+    /// start of a declaration, or where <paramref name="isInFollowSet"/> holds: a token that
+    /// follows the delimiter when its closer is missing, such as a parameter list's body.
+    /// </summary>
+    private ErrorNode? SkipToCloser(Token opener, TokenKind kind, Func<Parser, bool>? isInFollowSet = null)
+    {
+        if (opener.IsMissing || IsAtEnd || IsAtAwaitedCloser() || IsAtCloserRecoveryPoint(this))
+            return null;
+
+        return SkipToErrorNode(IsAtCloserRecoveryPoint, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+
+        bool IsAtCloserRecoveryPoint(Parser parser) =>
+            parser.Check(kind) || IsAtDeclarationOrMemberStart(parser) || isInFollowSet?.Invoke(parser) == true;
+    }
+
+    /// <summary>
+    /// Whether a declaration, or in a type body a member, starts at the current token on a
+    /// new line. Recovery inside a construct leaves such a token to the block, type body or
+    /// file around it, where it parses.
+    /// </summary>
+    private static bool IsAtDeclarationOrMemberStart(Parser parser) =>
+        parser.IsAtStartOfLine()
+            && (parser.IsAtDeclarationStart() || parser.IsInTypeBody && IsAtTypeMemberStart(parser));
 
     /// <summary>
     /// Expects the opener <paramref name="kind"/> and, when it is present, awaits
     /// <paramref name="closer"/>. A missing opener opens nothing, so the caller parses no
     /// content and closes it with <see cref="ExpectCloser"/>, which makes its closer missing too.
     /// </summary>
-    private Token ExpectOpener(TokenKind kind, TokenKind closer, string? construct = null)
+    private Token ExpectOpener(TokenKind kind, TokenKind closer, string? construct = null, bool closesTypeBody = false)
     {
         if (!Check(kind))
             return construct is null ? Expect(kind) : ExpectAfter(kind, construct);
 
-        return OpenDelimiter(closer);
+        return OpenDelimiter(closer, closesTypeBody);
     }
 
     /// <summary>
@@ -60,7 +109,7 @@ internal sealed partial class Parser
         if (opener.IsMissing)
             return Token.Missing(kind, PreviousTokenEnd);
 
-        Debug.Assert(_awaitedClosers is [.., var awaited] && awaited == kind, $"The innermost open delimiter does not await {kind}.");
+        Debug.Assert(_awaitedClosers is [.., var awaited] && awaited.Kind == kind, $"The innermost open delimiter does not await {kind}.");
         _awaitedClosers.RemoveAt(_awaitedClosers.Count - 1);
         return construct is null ? Expect(kind) : ExpectAfter(kind, construct);
     }
@@ -68,7 +117,7 @@ internal sealed partial class Parser
     /// <summary>
     /// True if the current token is a closer an open delimiter awaits.
     /// </summary>
-    private bool IsAtAwaitedCloser() => IsCloser(Current.Kind) && _awaitedClosers.Contains(Current.Kind);
+    private bool IsAtAwaitedCloser() => IsCloser(Current.Kind) && IsAwaited(Current.Kind);
 
     private static bool IsCloser(TokenKind kind) =>
         kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
@@ -102,7 +151,7 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             if (IsCloser(kind) && opened.LastIndexOf(kind) is var at and >= 0)
                 opened.RemoveRange(at, opened.Count - at);
-            else if (IsCloser(kind) && _awaitedClosers.Contains(kind))
+            else if (IsCloser(kind) && IsAwaited(kind))
                 break;
             else if (opened.Count == 0 && isInRecoverySet(this))
                 break;
@@ -138,6 +187,6 @@ internal sealed partial class Parser
         var skipped = SkipToRecoverySet(isInRecoverySet);
         Debug.Assert(skipped.Length > 0, "A skipped run takes at least the token it starts at.");
         var span = TextSpan.FromBounds(skipped[0].Span.Start, skipped[^1].Span.End);
-        return (skipped, span, Report(descriptor, span, start, args));
+        return (skipped, span, ReportAtToken(start, descriptor, span, args));
     }
 }

@@ -25,6 +25,7 @@ internal static class RecoveryRules
         IReadOnlyList<Diagnostic> diagnostics = [.. parser.Diagnostics];
 
         AssertEveryTokenHasOneOwner(source, unit);
+        AssertClosersBelongToTheirOpeners(source, unit);
         AssertMissingTokensAreZeroWidthAndReported(source, unit, diagnostics);
         AssertOneDiagnosticPerToken(source, diagnostics);
         return (unit, diagnostics);
@@ -50,6 +51,50 @@ internal static class RecoveryRules
             }
         }
     }
+
+    /// <summary>
+    /// Asserts that every closer a node holds, other than in skipped tokens, closes the
+    /// opener the same node holds: the opener it pairs with in the source, matching kinds
+    /// innermost first. A construct that holds a closer some other opener opened took a
+    /// closer it did not open.
+    /// </summary>
+    public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
+    {
+        var openerOf = new Dictionary<int, int>();
+        var open = new List<Token>();
+        foreach (var token in SourceTokens(source))
+        {
+            if (CloserOf(token.Kind) is not null)
+            {
+                open.Add(token);
+            }
+            else if (open.FindLastIndex(o => CloserOf(o.Kind) == token.Kind) is var at and >= 0)
+            {
+                openerOf[token.Span.Start] = open[at].Span.Start;
+                open.RemoveRange(at, open.Count - at);
+            }
+        }
+
+        foreach (var node in NodesOf(unit).Where(n => n is not (ErrorNode or Silk.Compiler.Syntax.Nodes.Expressions.ErrorExpression)))
+        {
+            var held = DirectTokensOf(node).Where(t => !t.IsMissing && t.Span.Length > 0).ToList();
+            foreach (var closer in held.Where(t => openerOf.ContainsKey(t.Span.Start) && t.Span.Length == 1))
+            {
+                Assert.True(held.Any(t => t.Span.Start == openerOf[closer.Span.Start]),
+                    $"{node.GetType().Name} holds the {closer.Kind} at {closer.Span.Start}, which closes the opener at {openerOf[closer.Span.Start]}, in:\n{source}");
+            }
+        }
+    }
+
+    private static TokenKind? CloserOf(TokenKind opener) => opener switch
+    {
+        TokenKind.OpenParen => TokenKind.CloseParen,
+        TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,
+        TokenKind.OpenBrace => TokenKind.CloseBrace,
+        TokenKind.StringStart => TokenKind.StringEnd,
+        TokenKind.InterpolationStart => TokenKind.InterpolationEnd,
+        _ => null,
+    };
 
     /// <summary>
     /// Asserts that every missing token in <paramref name="unit"/> is zero-width at the end
@@ -110,6 +155,7 @@ internal static class RecoveryRules
                 case not null when value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(SeparatedList<>):
                     Collect(type.GetProperty(nameof(SeparatedList<>.Items))!.GetValue(value));
                     Collect(type.GetProperty(nameof(SeparatedList<>.Separators))!.GetValue(value));
+                    Collect(type.GetProperty(nameof(SeparatedList<>.Skipped))!.GetValue(value));
                     break;
                 case IEnumerable items and not string:
                     foreach (var item in items)
@@ -117,6 +163,62 @@ internal static class RecoveryRules
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// <paramref name="node"/> and every node below it, through the nodes' stored properties.
+    /// </summary>
+    private static List<SyntaxNode> NodesOf(SyntaxNode node)
+    {
+        var nodes = new List<SyntaxNode>();
+        Collect(node);
+        return nodes;
+
+        void Collect(object? value)
+        {
+            switch (value)
+            {
+                case SyntaxNode child:
+                    nodes.Add(child);
+                    foreach (var property in child.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (IsStored(property))
+                            Collect(property.GetValue(child));
+                    }
+                    break;
+                case not null when value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(SeparatedList<>):
+                    Collect(type.GetProperty(nameof(SeparatedList<>.Items))!.GetValue(value));
+                    Collect(type.GetProperty(nameof(SeparatedList<>.Skipped))!.GetValue(value));
+                    break;
+                case IEnumerable items and not string:
+                    foreach (var item in items)
+                        Collect(item);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The tokens <paramref name="node"/> holds itself, not through a node below it.
+    /// </summary>
+    private static List<Token> DirectTokensOf(SyntaxNode node)
+    {
+        var tokens = new List<Token>();
+        foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!IsStored(property))
+                continue;
+            switch (property.GetValue(node))
+            {
+                case Token token:
+                    tokens.Add(token);
+                    break;
+                case IEnumerable<Token> many:
+                    tokens.AddRange(many);
+                    break;
+            }
+        }
+        return tokens;
     }
 
     private static bool IsStored(PropertyInfo property) =>

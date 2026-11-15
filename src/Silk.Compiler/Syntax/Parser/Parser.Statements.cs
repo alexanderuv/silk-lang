@@ -221,8 +221,9 @@ internal sealed partial class Parser
             names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
+        var skipped = SkipToCloser(openParen, TokenKind.CloseParen, static p => p.Current.Kind is TokenKind.InKeyword or TokenKind.OpenBrace);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen, "destructured names");
-        return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), closeParen);
+        return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), skipped, closeParen);
     }
 
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)

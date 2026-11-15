@@ -1,4 +1,5 @@
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
@@ -12,12 +13,20 @@ internal sealed class StackallocExpression(
     TypeSyntax type,
     Token openBracket,
     Expression size,
+    ErrorNode? skipped,
     Token closeBracket) : Expression
 {
     public Token StackallocKeyword { get; } = stackallocKeyword;
     public TypeSyntax Type { get; } = type;
     public Token OpenBracket { get; } = openBracket;
     public Expression Size { get; } = size;
+
+    /// <summary>
+    /// Gets the tokens recovery skipped before the closer, as one error node, or
+    /// <see langword="null"/> when none were skipped.
+    /// </summary>
+    public ErrorNode? Skipped { get; } = skipped;
+
     public Token CloseBracket { get; } = closeBracket;
 
     public override TextSpan Span => TextSpan.FromBounds(StackallocKeyword.Span.Start, CloseBracket.Span.End);

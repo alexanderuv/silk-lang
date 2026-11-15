@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -46,7 +47,9 @@ internal sealed partial class Parser
 
         while (!openBrace.IsMissing && !IsAtEnd && !IsAtAwaitedCloser())
         {
+            var start = _position;
             entries.Add(ParseWhenEntry());
+            Debug.Assert(_position > start, "A 'when' entry consumed no token.");
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
@@ -294,7 +297,7 @@ internal sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace, "'object' header");
+        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace, "'object' header", closesTypeBody: true);
         var members = openBrace.IsMissing ? [] : ParseTypeMembers();
         var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace, "'object' body");
 
@@ -305,10 +308,24 @@ internal sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        var openBracket = ExpectOpener(TokenKind.OpenBracket, TokenKind.CloseBracket, "'stackalloc' type");
-        var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
+        Token openBracket;
+        Expression size;
+        if (Check(TokenKind.OpenBracket))
+        {
+            openBracket = OpenDelimiter(TokenKind.CloseBracket);
+            size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
+        }
+        else
+        {
+            // With no '[', the size and ']' are missing where the '[' is.
+            var message = ReportMissing(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.OpenBracket), "'stackalloc' type");
+            openBracket = Token.Missing(TokenKind.OpenBracket, PreviousTokenEnd);
+            size = new ErrorExpression(openBracket.Span, message, []);
+        }
+
+        var skipped = SkipToCloser(openBracket, TokenKind.CloseBracket);
         var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket, "'stackalloc' size");
-        return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
+        return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, skipped, closeBracket);
     }
 
     private KeyPathExpression ParseKeyPathExpression()

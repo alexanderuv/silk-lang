@@ -181,7 +181,7 @@ internal sealed partial class Parser
         }
 
         // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
-        _awaitedClosers.Add(TokenKind.StringEnd);
+        AwaitCloser(TokenKind.StringEnd);
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
         while (!IsAtEnd && !IsAtAwaitedCloser())
@@ -197,21 +197,22 @@ internal sealed partial class Parser
                     // Simple $identifier interpolation
                     var identToken = Advance();
                     var identExpr = new IdentifierExpression(identToken);
-                    parts.Add(new InterpolatedStringInterpolation(null, identExpr, null));
+                    parts.Add(new InterpolatedStringInterpolation(null, identExpr, null, null));
                     break;
 
                 case TokenKind.InterpolationStart:
                     // Complex ${expression} interpolation
                     var interpStart = OpenDelimiter(TokenKind.InterpolationEnd);
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+                    var interpSkipped = SkipToCloser(interpStart, TokenKind.InterpolationEnd);
                     var interpEnd = ExpectCloser(interpStart, TokenKind.InterpolationEnd);
-                    parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
+                    parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpSkipped, interpEnd));
                     break;
 
                 default:
                     // Tokens left over from an interpolation are skipped into one error part.
                     var (skipped, span, message) = SkipRun(IsAtStringPartStart, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-                    parts.Add(new InterpolatedStringInterpolation(null, new ErrorExpression(span, message, skipped), null));
+                    parts.Add(new InterpolatedStringInterpolation(null, new ErrorExpression(span, message, skipped), null, null));
                     break;
             }
         }
@@ -323,32 +324,39 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips what stands where a label's loop belongs: the rest of the line, with its
-    /// brackets, strings and interpolations balanced, up to a token that ends the
-    /// enclosing construct (a closing bracket, the end of a string or interpolation,
-    /// <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
-    /// assignment operator) or, in a condition, the body's <c>{</c>.
+    /// Skips what stands where a label's loop belongs: the rest of the line, up to a token
+    /// that ends the enclosing construct (<c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's
+    /// <c>-&gt;</c> or an assignment operator, or, in a condition, the body's <c>{</c>), a
+    /// closer, or the end of the file. A delimiter the skipped tokens open is skipped whole,
+    /// and a closer an enclosing delimiter awaits is left to it.
     /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
     /// </summary>
     private void SkipMistypedLoop(in ExpressionContext ctx)
     {
-        var depth = 0;
-        var first = true;
+        if (!CanStartExpression(Current.Kind))
+            return;
+
+        var opened = new List<TokenKind>();
+        var conditionBodyStops = ctx.IsTrailingLambdaSuppressed;
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
-            var op = MatchInfixOperator();
-            if (depth == 0)
+            if (IsCloser(kind))
             {
-                var endsConstruct = IsSkipCloser(kind)
-                    || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
-                    || op is { Parse: null }; // an assignment operator or '->'
-                if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
-                    || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
+                // A closer the skipped tokens opened is skipped with them; any other ends the run.
+                if (opened.LastIndexOf(kind) is not (var at and >= 0))
                     return;
+                opened.RemoveRange(at, opened.Count - at);
+                Advance();
+                continue;
             }
 
-            first = false;
+            var op = MatchInfixOperator();
+            if (opened.Count == 0 && (IsAtStartOfLine()
+                || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
+                || op is { Parse: null } // an assignment operator or '->'
+                || kind == TokenKind.OpenBrace && conditionBodyStops))
+                return;
 
             // A multi-token operator is skipped whole, so the '=' that ends '<=' or '!='
             // is not taken for an assignment.
@@ -358,23 +366,11 @@ internal sealed partial class Parser
                 continue;
             }
 
-            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket
-                or TokenKind.OpenBrace or TokenKind.StringStart or TokenKind.InterpolationStart)
-                depth++;
-            else if (IsSkipCloser(kind))
-                depth--;
-
+            if (CloserOf(kind) is { } closer)
+                opened.Add(closer);
             Advance();
         }
     }
-
-    /// <summary>
-    /// Whether a token closes a bracket, a string or an interpolation, for
-    /// <see cref="SkipMistypedLoop"/>.
-    /// </summary>
-    private static bool IsSkipCloser(TokenKind kind) =>
-        kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
-            or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand, InfixOperator op)
         => new(kind, operand, AdvanceTokens(op.Tokens.Length), isPostfix: true);
@@ -400,7 +396,7 @@ internal sealed partial class Parser
     {
         var openParen = OpenDelimiter(TokenKind.CloseParen);
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(TokenKind.CloseParen, inner);
+        var arguments = ParseArgumentList(openParen, TokenKind.CloseParen, inner);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
 
         // Check for trailing lambda
@@ -436,12 +432,16 @@ internal sealed partial class Parser
     {
         var openBracket = OpenDelimiter(TokenKind.CloseBracket); // [ or ?[
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
+        var arguments = ParseArgumentList(openBracket, TokenKind.CloseBracket, inner);
         var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket);
         return new IndexExpression(target, openBracket, arguments, closeBracket);
     }
 
-    private SeparatedList<Argument> ParseArgumentList(TokenKind endToken, in ExpressionContext ctx)
+    /// <summary>
+    /// Parses the arguments after <paramref name="opener"/>, up to its
+    /// <paramref name="endToken"/>. Tokens left before the closer are skipped.
+    /// </summary>
+    private SeparatedList<Argument> ParseArgumentList(Token opener, TokenKind endToken, in ExpressionContext ctx)
     {
         if (Check(endToken))
             return SeparatedList<Argument>.Empty;
@@ -457,7 +457,7 @@ internal sealed partial class Parser
             items.Add(ParseArgument(ctx));
         }
 
-        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable());
+        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable(), SkipToCloser(opener, endToken));
     }
 
     private Argument ParseArgument(in ExpressionContext ctx)
@@ -548,7 +548,8 @@ internal sealed partial class Parser
         var openParen = OpenDelimiter(TokenKind.CloseParen);
         var inner = ctx.EnteringBrackets();
         var expression = ParseExpressionCore((int)Precedence.None, inner);
+        var skipped = SkipToCloser(openParen, TokenKind.CloseParen);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
-        return new ParenthesizedExpression(openParen, expression, closeParen);
+        return new ParenthesizedExpression(openParen, expression, skipped, closeParen);
     }
 }

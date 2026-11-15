@@ -176,6 +176,83 @@ public sealed class ParserRecoveryRuleTests
         Assert.IsType<ExpressionStatement>(statements[1]);
     }
 
+    [Theory]
+    [InlineData("class K {\n    enum E { A B }\n    func F() { }\n}", "Unexpected 'B'", "B")]
+    [InlineData("class K {\n    var x: Int { get foo }\n    func F() { }\n}", "Unexpected 'foo'", "foo")]
+    [InlineData("class K {\n    var x: Int { get set get }\n    func F() { }\n}", "Unexpected 'get'", "get")]
+    public void ListContentThatEndsEarly_IsSkippedUpToItsOwnCloser(string source, string message, string spanned)
+    {
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(new TextSpan(0, source.Length), type.Span);
+        Assert.Equal(2, type.Members.Length);
+        Assert.IsType<FunctionDeclaration>(type.Members[1]);
+    }
+
+    [Theory]
+    [InlineData("func F() {\n    G(a b)\n}", "b")]
+    [InlineData("func F(a: Int b: Int) { }", "b: Int")]
+    public void TokensLeftInAList_AreSkippedAndTheListKeepsItsCloser(string source, string spanned)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1002", diagnostic.Descriptor.Id);
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+    }
+
+    [Theory]
+    [InlineData("func F() =\nfunc G() { }")]
+    [InlineData("func F() =\npublic func G() { }")]
+    public void AMissingExpression_LeavesTheNextDeclarationToTheFile(string source)
+    {
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1002", diagnostic.Descriptor.Id);
+        Assert.Equal(2, unit.Declarations.Count(d => d is FunctionDeclaration));
+    }
+
+    [Fact]
+    public void AMissingInitializer_LeavesTheNextLocalToTheBlock()
+    {
+        const string source = "func F() {\n    let x =\n    let y = 1\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected 'let'", (3, 5), "let");
+        Assert.Equal(2, BodyOf(unit).Statements.Length);
+    }
+
+    [Fact]
+    public void AMissingInitializer_LeavesTheNextMemberToTheTypeBody()
+    {
+        const string source = "class C {\n    let x =\n    init() { }\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Single(diagnostics);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.IsType<InitializerDeclaration>(type.Members[1]);
+    }
+
+    [Fact]
+    public void ALabelWithNoLoop_LeavesTheBlocksCloseBrace()
+    {
+        const string source = "func F() {\n    a@ (x }\n";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1015", diagnostic.Descriptor.Id);
+        Assert.False(BodyOf(unit).CloseBrace.IsMissing);
+    }
+
     [Fact]
     public void ADiagnosticAlreadyAtAToken_GetsNoSecondOneThere()
     {
@@ -229,6 +306,15 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("extension E\nfunc F() { }")]
     [InlineData("func F() {\n    let o = object { 1 )\n}")]
     [InlineData("func F() {\n    let p = stackalloc Int 5]\n}")]
+    [InlineData("func F() {\n    let p = stackalloc Int 5\n}")]
+    [InlineData("func F() {\n    let p = stackalloc Int[5 6]\n}")]
+    [InlineData("func F() { a@ (x } }")]
+    [InlineData("func F() {\n    let x = (1 2)\n}")]
+    [InlineData("func F(f: (Int Int) -> Int, g: (Int Int)) { }")]
+    [InlineData("class C(a: Int b) { }")]
+    [InlineData("class C : B(1 2) { }")]
+    [InlineData("func F() {\n    when (x) { init -> 1 }\n}")]
+    [InlineData("func F() {\n    let s = \"${a b}\"\n}")]
     [InlineData("func F() {\n    a@ b\n}")]
     [InlineData("func F() {\n    1 @ ; 2\n}")]
     [InlineData("func F() {\n    try { } catch e { }\n}")]

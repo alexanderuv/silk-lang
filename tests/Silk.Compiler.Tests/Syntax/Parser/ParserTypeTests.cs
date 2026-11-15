@@ -116,10 +116,10 @@ public sealed class ParserTypeTests
 
     [Theory]
     // The nullable '?' touches its type: with whitespace or a comment before it, it
-    // is not part of the type and gets the ordinary errors. A missing ')' is reported
-    // where it belongs, at the end of the type.
-    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected ')', got '?'", 13, 0)]
-    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected ')', got '?'", 13, 0)]
+    // is not part of the type and gets the ordinary errors: in a parameter list it is
+    // skipped up to the ')'.
+    [InlineData("func F(x: Int ?) { }", "SILK1002", "Unexpected '?'", 14, 1)]
+    [InlineData("func F(x: Int/*c*/?) { }", "SILK1002", "Unexpected '?'", 18, 1)]
     [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11, 8)]
     public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start, int length)
     {
@@ -134,18 +134,18 @@ public sealed class ParserTypeTests
 
     [Theory]
     // A receiver's '?.' must touch its type too; separated, it is not a nullable receiver,
-    // and the ')' is missing at the end of the type.
-    [InlineData("func W(f: String ?.() -> Int) { }", 16)]
-    [InlineData("func W(f: String/*c*/?.() -> Int) { }", 16)]
+    // and the rest of the parameter is skipped up to the ')'.
+    [InlineData("func W(f: String ?.() -> Int) { }", 17)]
+    [InlineData("func W(f: String/*c*/?.() -> Int) { }", 21)]
     public void Parse_SeparatedQuestionDot_IsNotANullableReceiver(string source, int start)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
         var first = parser.Diagnostics.First();
-        Assert.Equal("SILK1001", first.Descriptor.Id);
-        Assert.Equal("Expected ')', got '?.'", first.Message);
-        Assert.Equal(new TextSpan(start, 0), first.Span);
+        Assert.Equal("SILK1002", first.Descriptor.Id);
+        Assert.Equal("Unexpected '?.'", first.Message);
+        Assert.Equal(new TextSpan(start, "?.() -> Int".Length), first.Span);
     }
 
     [Fact]

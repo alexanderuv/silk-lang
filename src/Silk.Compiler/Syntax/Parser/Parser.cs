@@ -63,8 +63,17 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// </summary>
     private int TokenIndexAt(int offset)
     {
-        var index = _tokens.FindIndex(token => token.Span.End > offset);
-        return index >= 0 ? index : _tokens.Count - 1;
+        // The tokens are in source order, so their ends ascend: find the first past the offset.
+        int low = 0, high = _tokens.Count - 1;
+        while (low < high)
+        {
+            var mid = low + ((high - low) / 2);
+            if (_tokens[mid].Span.End > offset)
+                high = mid;
+            else
+                low = mid + 1;
+        }
+        return low;
     }
 
     /// <summary>
@@ -85,7 +94,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// returns its message.
     /// </summary>
     private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
-        => Report(descriptor, span, _position, args);
+        => ReportAtToken(_position, descriptor, span, args);
 
     /// <summary>
     /// Reports a diagnostic at <paramref name="span"/> that belongs to the token at
@@ -93,21 +102,21 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// diagnostic gets no second one, so the message is then only formatted, for the error
     /// node to keep.
     /// </summary>
-    private string Report(DiagnosticDescriptor descriptor, TextSpan span, int tokenIndex, params ReadOnlySpan<object> args)
+    private string ReportAtToken(int tokenIndex, DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
         => _tokensWithDiagnostic.Add(tokenIndex)
             ? _diagnostics.Report(descriptor, span, args).Message
             : new Diagnostic(descriptor, span, [], args).Message;
 
     /// <summary>
     /// Reports that no expression starts at the current token and returns an error
-    /// expression in its place. The token is skipped into the error unless it ends the file
-    /// or is a closer an enclosing construct awaits, which the error leaves to its owner
-    /// and spans no text.
+    /// expression in its place. The token is skipped into the error unless it ends the file,
+    /// is a closer an enclosing construct awaits, or starts a declaration or member: the
+    /// error then leaves it to the construct around it and spans no text.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var message = ReportError(descriptor, args);
-        if (IsAtEnd || IsAtAwaitedCloser())
+        if (IsAtEnd || IsAtAwaitedCloser() || IsAtDeclarationOrMemberStart(this))
             return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
 
         var token = Advance();

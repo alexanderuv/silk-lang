@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Expressions;
@@ -56,10 +57,18 @@ internal sealed class InterpolatedStringText(Token textToken) : InterpolatedStri
 internal sealed class InterpolatedStringInterpolation(
     Token? interpolationStart,
     Expression expression,
+    ErrorNode? skipped,
     Token? interpolationEnd) : InterpolatedStringPart
 {
     public Token? InterpolationStart { get; } = interpolationStart;
     public Expression Expression { get; } = expression;
+
+    /// <summary>
+    /// Gets the tokens recovery skipped before the closer, as one error node, or
+    /// <see langword="null"/> when none were skipped.
+    /// </summary>
+    public ErrorNode? Skipped { get; } = skipped;
+
     public Token? InterpolationEnd { get; } = interpolationEnd;
 
     public override TextSpan Span

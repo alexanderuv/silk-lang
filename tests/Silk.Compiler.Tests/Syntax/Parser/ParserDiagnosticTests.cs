@@ -90,7 +90,7 @@ public sealed class ParserDiagnosticTests
     /// </summary>
     [Theory]
     [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
-    [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
+    [InlineData("func F(a: Int b) { }", "SILK1002", "Unexpected 'b'")]
     [InlineData("\"a\"", "SILK1002", "Unexpected string")]
     [InlineData("func F(a: \"abc\") { }", "SILK1003", "Expected type, got string")]
     [InlineData("func F(a: 'x') { }", "SILK1003", "Expected type, got character literal")]
