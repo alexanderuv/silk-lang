@@ -12,35 +12,35 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 public sealed class ParserOperatorSpacingTests
 {
     [Theory]
-    [InlineData("a - -b", "Subtract", "Minus")]
-    [InlineData("a + +b", "Add", "Plus")]
-    [InlineData("a - /* c */-b", "Subtract", "Minus")]
-    public void SpacedRepeatedSign_ParsesAsBinaryOverUnary(string source, string binary, string unary)
+    [InlineData("a - -b", BinaryOperatorKind.Subtract, UnaryOperatorKind.Minus)]
+    [InlineData("a + +b", BinaryOperatorKind.Add, UnaryOperatorKind.Plus)]
+    [InlineData("a - /* c */-b", BinaryOperatorKind.Subtract, UnaryOperatorKind.Minus)]
+    public void SpacedRepeatedSign_ParsesAsBinaryOverUnary(string source, Enum binary, Enum unary)
     {
         var expression = ParseExpression(source, out var diagnostics);
 
         Assert.Empty(diagnostics);
         var binaryExpression = Assert.IsType<BinaryExpression>(expression);
-        Assert.Equal(binary, binaryExpression.Operator.Kind.ToString());
+        Assert.Equal(binary, binaryExpression.Operator.Kind);
         Assert.IsType<IdentifierExpression>(binaryExpression.Left);
         var unaryExpression = Assert.IsType<UnaryExpression>(binaryExpression.Right);
-        Assert.Equal(unary, unaryExpression.Kind.ToString());
+        Assert.Equal(unary, unaryExpression.Kind);
         Assert.True(unaryExpression.IsPrefix);
         Assert.IsType<IdentifierExpression>(unaryExpression.Operand);
     }
 
     [Theory]
-    [InlineData("- -b", "Minus")]
-    [InlineData("+ +b", "Plus")]
-    public void SpacedRepeatedPrefixSign_ParsesAsNestedUnary(string source, string unary)
+    [InlineData("- -b", UnaryOperatorKind.Minus)]
+    [InlineData("+ +b", UnaryOperatorKind.Plus)]
+    public void SpacedRepeatedPrefixSign_ParsesAsNestedUnary(string source, Enum unary)
     {
         var expression = ParseExpression(source, out var diagnostics);
 
         Assert.Empty(diagnostics);
         var outer = Assert.IsType<UnaryExpression>(expression);
-        Assert.Equal(unary, outer.Kind.ToString());
+        Assert.Equal(unary, outer.Kind);
         var inner = Assert.IsType<UnaryExpression>(outer.Operand);
-        Assert.Equal(unary, inner.Kind.ToString());
+        Assert.Equal(unary, inner.Kind);
         Assert.IsType<IdentifierExpression>(inner.Operand);
     }
 
@@ -91,20 +91,20 @@ public sealed class ParserOperatorSpacingTests
     }
 
     [Theory]
-    [InlineData("a == b", "Equals")]
-    [InlineData("a === b", "ReferenceEquals")]
-    [InlineData("a != b", "NotEquals")]
-    [InlineData("a >= b", "GreaterThanOrEqual")]
-    [InlineData("a <= b", "LessThanOrEqual")]
-    [InlineData("a && b", "And")]
-    [InlineData("a || b", "Or")]
-    [InlineData("a !== b", "ReferenceNotEquals")]
-    public void AttachedTokens_FormOneOperator(string source, string kind)
+    [InlineData("a == b", BinaryOperatorKind.Equals)]
+    [InlineData("a === b", BinaryOperatorKind.ReferenceEquals)]
+    [InlineData("a != b", BinaryOperatorKind.NotEquals)]
+    [InlineData("a >= b", BinaryOperatorKind.GreaterThanOrEqual)]
+    [InlineData("a <= b", BinaryOperatorKind.LessThanOrEqual)]
+    [InlineData("a && b", BinaryOperatorKind.And)]
+    [InlineData("a || b", BinaryOperatorKind.Or)]
+    [InlineData("a !== b", BinaryOperatorKind.ReferenceNotEquals)]
+    public void AttachedTokens_FormOneOperator(string source, Enum kind)
     {
         var expression = ParseExpression(source, out var diagnostics);
 
         Assert.Empty(diagnostics);
-        Assert.Equal(kind, Assert.IsType<BinaryExpression>(expression).Operator.Kind.ToString());
+        Assert.Equal(kind, Assert.IsType<BinaryExpression>(expression).Operator.Kind);
     }
 
     [Fact]
