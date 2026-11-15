@@ -98,20 +98,6 @@ internal sealed partial class Parser
         return false;
     }
 
-    /// <summary>
-    /// A position to return to after lookahead: the token and the delimiters open there.
-    /// </summary>
-    private readonly record struct ParserMark(int Position, TokenKind[] AwaitedClosers);
-
-    private ParserMark Mark() => new(_position, [.. _awaitedClosers]);
-
-    private void Reset(ParserMark mark)
-    {
-        _position = mark.Position;
-        _awaitedClosers.Clear();
-        _awaitedClosers.AddRange(mark.AwaitedClosers);
-    }
-
     private Token Expect(TokenKind kind)
     {
         if (Check(kind))
@@ -164,11 +150,12 @@ internal sealed partial class Parser
     /// Reports a token the source lacks where it belongs, at the end of the previous token,
     /// and returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
     /// It is not reported when the current token already has an error, which then stands
-    /// for both. A missing closer ends the delimiter that awaited it.
+    /// for both, except for a closer missing at the end of the file: each delimiter left
+    /// open there is its own error. A missing closer ends the delimiter that awaited it.
     /// </summary>
     private Token MissingToken(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (!IsReportedAt(_position))
+        if (!IsReportedAt(_position) || IsAtEnd && IsClosingDelimiter(kind))
             ReportAt(descriptor, new TextSpan(PreviousTokenEnd, 0), args);
         return UnreportedMissingToken(kind);
     }

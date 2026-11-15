@@ -283,17 +283,22 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips the tokens between an interpolation's expression and its <c>}</c>, reporting the
-    /// first as unexpected unless an error is already reported at it.
+    /// Skips the tokens between an interpolation's expression and its <c>}</c>, reporting one
+    /// diagnostic over them. A first token an earlier error already reported is not reported
+    /// again; the tokens after it are.
     /// </summary>
     private void SkipToInterpolationEnd()
     {
-        if (Check(TokenKind.InterpolationEnd) || Check(TokenKind.StringEnd) || IsAtEnd)
-            return;
-
-        SkipUnexpectedToken();
+        var start = _position;
         while (!Check(TokenKind.InterpolationEnd) && !Check(TokenKind.StringEnd) && !IsAtEnd)
             Advance();
+
+        var reportFrom = IsReportedAt(start) ? start + 1 : start;
+        if (reportFrom < _position)
+        {
+            var span = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, _tokens[_position - 1].Span.End);
+            ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedTokenAfter, span, "}", "the interpolated expression");
+        }
     }
 
     private Expression ParseInfixExpression(Expression left, in ExpressionContext ctx)

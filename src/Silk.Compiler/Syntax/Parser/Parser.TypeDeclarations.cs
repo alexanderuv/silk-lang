@@ -416,7 +416,7 @@ internal sealed partial class Parser
         // report, the node carries the earlier error's message.
         var reportFrom = IsReportedAt(start) ? start + 1 : start;
         var message = reportFrom < _position
-            ? ReportAt(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end))
+            ? ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end))
             : _lastReportedMessage;
 
         return new ErrorNode(TextSpan.FromBounds(_tokens[start].Span.Start, end), message, [.. modifiers], skipped.ToImmutable());

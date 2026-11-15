@@ -59,20 +59,28 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         => ReportAt(descriptor, Current.Span, args);
 
     /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/>, records that an error was
-    /// reported while the parser stood at the current token, and returns the message.
-    /// Every parser diagnostic goes through here, so <see cref="IsReportedAt"/> sees it.
+    /// Reports a parser diagnostic at <paramref name="span"/> about the current token, records
+    /// it, and returns the message.
     /// </summary>
     private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
+        => ReportAbout(_position, descriptor, span, args);
+
+    /// <summary>
+    /// Reports a parser diagnostic at <paramref name="span"/> about the token at
+    /// <paramref name="position"/>, records that the error belongs to that token, and returns
+    /// the message. Every parser diagnostic goes through here, so <see cref="IsReportedAt"/>
+    /// sees it.
+    /// </summary>
+    private string ReportAbout(int position, DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
-        _lastReportedPosition = _position;
+        _lastReportedPosition = position;
         _lastReportedMessage = _diagnostics.Report(descriptor, span, args).Message;
         return _lastReportedMessage;
     }
 
     /// <summary>
-    /// True if the last error the parser reported was reported while it stood at the token
-    /// at <paramref name="position"/>, so recovery at that token need not report it again.
+    /// True if the last error the parser reported belongs to the token at
+    /// <paramref name="position"/>, so recovery at that token need not report it again.
     /// <see cref="_lastReportedMessage"/> then holds that error's message.
     /// </summary>
     private bool IsReportedAt(int position) => _lastReportedPosition == position;

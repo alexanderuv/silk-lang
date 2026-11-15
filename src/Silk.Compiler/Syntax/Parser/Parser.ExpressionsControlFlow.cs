@@ -51,15 +51,17 @@ internal sealed partial class Parser
             // A closer other than '}' left after the entry cannot end the 'when': skip it,
             // without reporting it twice. An entry consumes something unless it stops at
             // such a closer.
-            if (IsAtForeignCloser())
+            while (IsAtForeignCloser())
                 SkipUnexpectedToken();
             Debug.Assert(_position > positionBefore, "A 'when' entry that consumed nothing stops at a closer other than '}'.");
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
-            // A missing separator is reported unless the next token already has an error.
+            // A missing separator is reported when an entry can start at the next token and
+            // that token has no error yet; any other token is left for the next entry to report.
             if (Check(TokenKind.Semicolon))
                 Advance();
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine() && !IsReportedAt(_position))
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine()
+                && CanStartWhenEntry() && !IsReportedAt(_position))
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
@@ -67,6 +69,14 @@ internal sealed partial class Parser
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
     }
+
+    /// <summary>
+    /// True if a 'when' entry can start at the current token: <c>else</c>, an <c>is</c> or
+    /// <c>in</c> condition, or an expression condition.
+    /// </summary>
+    private bool CanStartWhenEntry() =>
+        Current.Kind is TokenKind.ElseKeyword or TokenKind.IsKeyword or TokenKind.InKeyword
+        || CanStartExpression(Current.Kind);
 
     private WhenEntry ParseWhenEntry()
     {
@@ -361,77 +371,36 @@ internal sealed partial class Parser
         return new LambdaExpression(openBrace, [], null, blockBody, blockBody.CloseBrace);
     }
 
+    /// <summary>
+    /// True if the brace just consumed starts a lambda with parameters: its parameters end at
+    /// <c>-></c>, as in <c>{ -></c>, <c>{ x -></c>, <c>{ x, y -></c> or <c>{ x: Type -></c>.
+    /// Looks ahead without consuming anything.
+    /// </summary>
     private bool IsLambdaStart()
     {
-        // Save position for lookahead
-        var mark = Mark();
-
-        // Check patterns:
-        // identifier ->
-        // identifier, ...
-        // identifier: Type ->
-        // ->
-
-        // Check for immediate arrow
-        if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        if (IsArrowAt(0))
             return true;
+        if (!Check(TokenKind.Identifier))
+            return false;
+        if (IsArrowAt(1))
+            return true;
+        if (Peek(1).Kind is not (TokenKind.Comma or TokenKind.Colon))
+            return false;
 
-        // Check for identifier patterns
-        if (Check(TokenKind.Identifier))
+        for (var offset = 2; Peek(offset).Kind is not (TokenKind.EndOfFile or TokenKind.CloseBrace); offset++)
         {
-            Advance();
-
-            // identifier ->
-            if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
-            {
-                Reset(mark);
+            if (IsArrowAt(offset))
                 return true;
-            }
-
-            // identifier, ... -> (multiple params)
-            if (Check(TokenKind.Comma))
-            {
-                // Skip ahead to find ->
-                while (!IsAtEnd && !Check(TokenKind.CloseBrace))
-                {
-                    if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
-                    {
-                        Reset(mark);
-                        return true;
-                    }
-                    Advance();
-                }
-                Reset(mark);
-                return false;
-            }
-
-            // identifier: Type ->
-            if (Check(TokenKind.Colon))
-            {
-                // Skip type and check for ->
-                Advance(); // :
-                while (!IsAtEnd && !Check(TokenKind.CloseBrace))
-                {
-                    if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
-                    {
-                        Reset(mark);
-                        return true;
-                    }
-                    if (Check(TokenKind.Comma))
-                    {
-                        Advance();
-                        continue;
-                    }
-                    Advance();
-                }
-                Reset(mark);
-                return false;
-            }
         }
-
-        Reset(mark);
         return false;
     }
+
+    /// <summary>
+    /// True if the tokens at <paramref name="offset"/> from the current one spell <c>-></c>.
+    /// </summary>
+    private bool IsArrowAt(int offset) =>
+        Peek(offset).Kind == TokenKind.Minus && Peek(offset + 1).Kind == TokenKind.GreaterThan
+        && Peek(offset).IsJoinedTo(Peek(offset + 1));
 
     private LambdaExpression ParseLambdaExpressionBody(Token openBrace)
     {

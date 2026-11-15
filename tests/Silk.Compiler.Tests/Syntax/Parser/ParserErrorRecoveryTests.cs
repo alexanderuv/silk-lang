@@ -191,7 +191,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F() {\n    if ) { }\n}", 18, "CloseParen")]
     [InlineData("func F() { return ) }", 18, "CloseParen")]
     [InlineData("func F(x: Int) = when (x) { 1 -> ) }", 33, "CloseParen")]
-    [InlineData("func F() { let s = \"${\"x\" ) }\" }", 26, "CloseParen")]
     // A closer an enclosing construct opened is left to it, then skipped by the block or
     // 'when' without a second report, even when the statement or entry consumed nothing.
     [InlineData("func F() = f({ let x = ) })", 23, "CloseParen")]
@@ -208,6 +207,62 @@ public sealed class ParserErrorRecoveryTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal($"Unexpected token '{kind}'", diagnostic.Message);
         Assert.Equal(new TextSpan(closerAt, 1), diagnostic.Span);
+    }
+
+    [Theory]
+    // Each stray token gets its own error, not a missing-separator error.
+    [InlineData("func F() {\n    x ) )\n}", "CloseParen", 17, "CloseParen", 19)]
+    [InlineData("func F(x: Int) = when (x) { 1 -> 2 ) ) }", "CloseParen", 35, "CloseParen", 37)]
+    public void ConsecutiveStrayClosers_AreEachUnexpected(string source, string firstKind, int firstAt, string secondKind, int secondAt)
+    {
+        Parse(source, out var diagnostics);
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal(($"Unexpected token '{firstKind}'", new TextSpan(firstAt, 1)), (d.Message, d.Span)),
+            d => Assert.Equal(($"Unexpected token '{secondKind}'", new TextSpan(secondAt, 1)), (d.Message, d.Span)));
+    }
+
+    [Fact]
+    public void TokensThatCannotStartAStatement_AreUnexpected_NotMissingSeparators()
+    {
+        var source = "func F() {\n    ;\n    , : else\n}";
+
+        Parse(source, out var diagnostics);
+
+        Assert.Equal(
+            [
+                ("Unexpected token 'Semicolon'", new TextSpan(source.IndexOf(';'), 1)),
+                ("Unexpected token 'Comma'", new TextSpan(source.IndexOf(','), 1)),
+                ("Unexpected token 'Colon'", new TextSpan(source.IndexOf(':'), 1)),
+                ("Unexpected token 'ElseKeyword'", new TextSpan(source.IndexOf("else", StringComparison.Ordinal), 4)),
+            ],
+            diagnostics.Select(d => (d.Message, d.Span)));
+    }
+
+    [Fact]
+    public void ClosersMissingAtEndOfFile_AreEachReported()
+    {
+        var source = "func Main() {\n    f(1";
+
+        Parse(source, out var diagnostics);
+
+        var end = new TextSpan(source.Length, 0);
+        Assert.Equal(
+            [("Expected CloseParen, got EndOfFile", end), ("Expected CloseBrace, got EndOfFile", end)],
+            diagnostics.Select(d => (d.Message, d.Span)));
+    }
+
+    [Theory]
+    // The interpolation's skipped tokens get one diagnostic over all of them.
+    [InlineData("func F(x: Int) { let s = \"${x ] ) }\" }", "] )")]
+    [InlineData("func F() { let s = \"${\"x\" ) }\" }", ")")]
+    public void Interpolation_SkippedTokens_GetOneDiagnostic(string source, string skipped)
+    {
+        Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected '}' after the interpolated expression", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf(skipped + " }", StringComparison.Ordinal), skipped.Length), diagnostic.Span);
     }
 
     [Fact]
@@ -486,6 +541,36 @@ public sealed class ParserErrorRecoveryTests
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.Equal(modifier, Assert.IsType<ErrorNode>(Assert.Single(type.Members)).Span);
         Assert.Equal(new TextSpan(source.Length - 1, 1), type.CloseBrace?.Span);
+    }
+
+    [Fact]
+    public void TopLevel_TokenAfterErrorDeclaration_IsStillReported()
+    {
+        var source = "public 1 2";
+
+        Parse(source, out var diagnostics);
+
+        Assert.Equal(
+            [
+                ("Expected declaration after modifiers", TextSpan.FromBounds(0, source.IndexOf('1') + 1)),
+                ("Unexpected token 'IntegerLiteral'", new TextSpan(source.IndexOf('2'), 1)),
+            ],
+            diagnostics.Select(d => (d.Message, d.Span)));
+    }
+
+    [Fact]
+    public void TypeBody_ModifierAfterSkippedRun_IsStillReported()
+    {
+        var source = "class C { 1 public }";
+
+        Parse(source, out var diagnostics);
+
+        Assert.Equal(
+            [
+                ("Expected member declaration", new TextSpan(source.IndexOf('1'), 1)),
+                ("Expected member declaration", new TextSpan(source.IndexOf("public", StringComparison.Ordinal), "public".Length)),
+            ],
+            diagnostics.Select(d => (d.Message, d.Span)));
     }
 
     [Fact]

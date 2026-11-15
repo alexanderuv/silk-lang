@@ -28,18 +28,20 @@ internal sealed partial class Parser
             // A closer other than '}' left after the statement cannot end the block: skip
             // it, without reporting it twice. A statement consumes something unless it
             // stops at such a closer.
-            if (IsAtForeignCloser())
+            while (IsAtForeignCloser())
                 SkipUnexpectedToken();
             Debug.Assert(_position > positionBefore, "A statement that consumed nothing stops at a closer other than '}'.");
 
             // Statement terminator: explicit ';', a newline before the next token,
             // or end of block. Two statements on one line without ';' is an error,
-            // reported unless the next statement's first token already has one.
+            // reported when a statement can start at the next token and that token has
+            // no error yet; any other token is left for the next statement to report.
             if (Check(TokenKind.Semicolon))
             {
                 Advance();
             }
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine() && !IsReportedAt(_position))
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine()
+                && CanStartStatement() && !IsReportedAt(_position))
             {
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
             }
@@ -118,6 +120,13 @@ internal sealed partial class Parser
         var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return new AssignmentStatement(target, tokens, opKind, value);
     }
+
+    /// <summary>
+    /// True if a statement can start at the current token: a declaration, a loop or an
+    /// expression, which covers a label and an assignment target.
+    /// </summary>
+    private bool CanStartStatement() =>
+        IsAtDeclarationStart() || IsLoopKeyword(Current.Kind) || CanStartExpression(Current.Kind);
 
     private bool IsAtDeclarationStart()
     {

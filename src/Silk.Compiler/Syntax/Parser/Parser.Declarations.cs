@@ -104,9 +104,9 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorNode CreateErrorDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        ImmutableArray<Token> skipped = IsAtEnd ? [] : [Advance()];
-        var span = TextSpan.FromBounds(modifiers[0].Span.Start, skipped.IsEmpty ? modifiers[^1].Span.End : skipped[0].Span.End);
+        var span = TextSpan.FromBounds(modifiers[0].Span.Start, IsAtEnd ? modifiers[^1].Span.End : Current.Span.End);
         var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers, span);
+        ImmutableArray<Token> skipped = IsAtEnd ? [] : [Advance()];
         return new ErrorNode(span, message, [.. modifiers], skipped);
     }
 
