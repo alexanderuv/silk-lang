@@ -260,11 +260,15 @@ public sealed class OperatorTableTests
         Assert.Same(TypeSymbol.Int, Assert.IsType<BoundConversionExpression>(unary.Operand).Type);
     }
 
-    [Fact]
-    public void ApplyUnary_RejectsIncrements()
+    [Theory]
+    [InlineData(UnaryOperatorKind.PrefixIncrement)]
+    [InlineData(UnaryOperatorKind.PostfixIncrement)]
+    [InlineData(UnaryOperatorKind.PrefixDecrement)]
+    [InlineData(UnaryOperatorKind.PostfixDecrement)]
+    public void ApplyUnary_RejectsIncrements(Enum kind)
     {
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => OperatorTable.ApplyUnary(Syntax, UnaryOperatorKind.PrefixIncrement, Variable(TypeSymbol.Int)));
+            () => OperatorTable.ApplyUnary(Syntax, (UnaryOperatorKind)kind, Variable(TypeSymbol.Int)));
     }
 
     private static BoundVariableExpression Variable(TypeSymbol type) => new(Syntax, new VariableSymbol("x", type));
