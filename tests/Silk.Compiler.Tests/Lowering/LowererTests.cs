@@ -303,6 +303,30 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void EachConversion_TakesTheSyntaxOfTheValueItConverts()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet b = true\nlet s = \"a\" + n + b"));
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
+        Assert.Same(converted.Operand.Syntax, converted.Syntax);
+        var conditional = Assert.IsType<BoundIfExpression>(concatenation.Operands[2]);
+        Assert.Same(conditional.Condition.Syntax, conditional.Syntax);
+        Assert.Same(conditional.Condition.Syntax, conditional.Then.Syntax);
+        Assert.Same(conditional.Condition.Syntax, conditional.Else!.Syntax);
+        Assert.NotSame(concatenation.Syntax, converted.Syntax);
+    }
+
+    [Fact]
+    public void PrintArgumentConversion_TakesTheSyntaxOfTheArgument()
+    {
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain("Print(2)")[0]).Expression);
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(Assert.Single(call.Arguments));
+        Assert.Same(converted.Operand.Syntax, converted.Syntax);
+        Assert.NotSame(call.Syntax, converted.Syntax);
+    }
+
+    [Fact]
     public void EmptyStringLiterals_AreDropped()
     {
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"\" + t + \"\" + 1"));

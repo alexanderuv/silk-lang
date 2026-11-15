@@ -48,9 +48,7 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Walker_VisitsEveryNodeOfAProgram()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
-
-        foreach (var function in program.Functions)
+        foreach (var function in BoundAndLoweredFunctions())
         {
             var walker = new RecordingWalker();
             walker.Visit(function.Body);
@@ -90,9 +88,7 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Rewriter_ThatChangesNothing_ReturnsTheSameInstance()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
-
-        foreach (var function in program.Functions)
+        foreach (var function in BoundAndLoweredFunctions())
             Assert.Same(function.Body, new IdentityRewriter().Visit(function.Body));
     }
 
@@ -134,9 +130,7 @@ public sealed class BoundTreeVisitorTests
     [Fact]
     public void Rewriter_ThatReplacesEveryLiteral_RebuildsEachNodeAboveOneWithAllItsFields()
     {
-        var program = AssertNoDiagnostics(EveryNodeProgram);
-
-        foreach (var function in program.Functions)
+        foreach (var function in BoundAndLoweredFunctions())
         {
             var rewritten = new LiteralCopier().Visit(function.Body);
             AssertRebuiltAboveLiterals(function.Body, rewritten);
@@ -215,6 +209,16 @@ public sealed class BoundTreeVisitorTests
     /// </summary>
     private static IEnumerable<PropertyInfo> PropertiesInDeclarationOrder(BoundNode node)
         => node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).OrderBy(p => p.MetadataToken);
+
+    /// <summary>
+    /// The functions of <see cref="EveryNodeProgram"/> as bound, then as lowered, so a
+    /// test over them also covers the node types only the lowerer makes.
+    /// </summary>
+    private static IEnumerable<BoundFunction> BoundAndLoweredFunctions()
+    {
+        var program = AssertNoDiagnostics(EveryNodeProgram);
+        return program.Functions.Concat(Lowerer.Lower(program).Functions);
+    }
 
     private static IEnumerable<Type> ConcreteNodeTypes()
         => typeof(BoundNode).Assembly.GetTypes()

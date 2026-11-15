@@ -50,8 +50,8 @@ internal static class LoweredTree
         => !BasicNodeTypes.Contains(node.GetType())
             || node is BoundCallExpression { IsInParameterOrder: false }
             || node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation }
-            || node is BoundCallExpression { Arguments: [{ Type: var type }] } call
-                && call.Function == BuiltInFunctions.Print && type != TypeSymbol.String;
+            || node is BoundCallExpression { Arguments: [var argument] } call
+                && call.Function == BuiltInFunctions.Print && argument.Type != TypeSymbol.String;
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in
