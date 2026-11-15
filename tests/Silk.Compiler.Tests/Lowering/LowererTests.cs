@@ -350,6 +350,15 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void NestedLoneString_IsWrappedOnce()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"\" + (\"\" + t)"));
+
+        Assert.Empty(block.Statements);
+        Assert.Equal("t", VariableOf(block.Value!).Name);
+    }
+
+    [Fact]
     public void LoneLiteralLeftAfterPruning_TakesTheExpressionsSyntax()
     {
         var bound = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics(InMain("let s = \"\" + \"q\""))).Body.Statements[0]).Initializer;

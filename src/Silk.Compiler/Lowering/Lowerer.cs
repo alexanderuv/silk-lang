@@ -228,7 +228,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// start: the concatenation, the empty string, and a lone part's conversion or
     /// literal. A lone <c>String</c> part that is not a literal, such as <c>t</c> in
     /// <c>"" + t</c>, is the value of an empty block that takes the syntax, which emits
-    /// nothing of its own.
+    /// nothing of its own; a lone part that already is such a block, as
+    /// <c>"" + t</c> is in <c>"" + ("" + t)</c>, is rewrapped rather than nested.
     /// </para>
     /// </summary>
     private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
@@ -257,8 +258,8 @@ internal sealed class Lowerer : BoundTreeRewriter
                 return operands[0] switch
                 {
                     BoundLiteralExpression { Value: string text } => new BoundLiteralExpression(syntax, text, TypeSymbol.String),
-                    { Type: var type } part when type == TypeSymbol.String && part.Syntax != syntax
-                        => new BoundBlockExpression(syntax, [], part),
+                    BoundBlockExpression { Statements: [], Value: { } value } => new BoundBlockExpression(syntax, [], value),
+                    { Type: var type } part when type == TypeSymbol.String => new BoundBlockExpression(syntax, [], part),
                     var part => ToText(part, syntax),
                 };
             default:
