@@ -1,0 +1,8 @@
+// Malformed: an operand missing at the end of a line, before a closer on the next
+
+func Test() {
+    let x = 1 +
+    )
+    let y = (2
+    Print(y)
+}

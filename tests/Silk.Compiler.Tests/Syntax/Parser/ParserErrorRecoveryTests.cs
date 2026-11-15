@@ -31,85 +31,15 @@ public sealed class ParserErrorRecoveryTests
         return parser.ParseExpression();
     }
 
-    // ========== T190: Error Recovery Tests ==========
-
-    [Fact]
-    public void ErrorRecovery_MissingClosingBrace_RecoversToNextDeclaration()
-    {
-        // Missing closing brace in function body
-        var source = """
-
-            func Foo() {
-                let x = 1
-
-            func Bar() { }
-
-            """;
-        var unit = Parse(source);
-        // Parser should recover and find the second function
-        Assert.True(unit.Declarations.Length >= 1);
-    }
-
-    [Fact]
-    public void ErrorRecovery_MissingClosingParen_RecoversAtSemicolon()
-    {
-        var source = "func Foo(x: Int { }";
-        var unit = Parse(source);
-        // Should still parse something
-        Assert.NotNull(unit);
-    }
-
-    [Fact]
-    public void ErrorRecovery_UnexpectedToken_SkipsToSync()
-    {
-        var source = """
-
-            func Foo() { }
-            !!!
-            func Bar() { }
-
-            """;
-        var unit = Parse(source);
-        // Should recover after unexpected tokens
-        Assert.True(unit.Declarations.Length >= 1);
-    }
-
-    [Fact]
-    public void ErrorRecovery_MalformedExpression_CreatesErrorNode()
-    {
-        var source = "func Foo() = + + +";
-        var unit = Parse(source);
-        Assert.NotEmpty(unit.Declarations);
-    }
-
-    [Fact]
-    public void ErrorRecovery_MultipleErrors_CollectsAll()
-    {
-        var source = """
-
-            func Foo(
-            func Bar(
-            func Baz() { }
-
-            """;
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        var unit = parser.Parse();
-
-        // Should have collected diagnostics
-        // Note: the actual number depends on recovery implementation
-        Assert.NotNull(unit);
-    }
-
     // ========== Coarse recovery: statements and declarations are abandoned whole ==========
 
     /// <summary>
     /// Parses <paramref name="source"/>, asserts that it reports exactly one diagnostic,
     /// with <paramref name="message"/> over the first occurrence of <paramref name="at"/>
-    /// (an empty <paramref name="at"/> is the end of the file), and that every token has
-    /// exactly one owner.
+    /// (an empty <paramref name="at"/> is the end of the file), or at <paramref name="atOffset"/>
+    /// when given, and that every token has exactly one owner.
     /// </summary>
-    private static CompilationUnit ParseWithOneError(string source, string id, string message, string at)
+    private static CompilationUnit ParseWithOneError(string source, string id, string message, string at, int? atOffset = null)
     {
         var text = SourceText.From(source);
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
@@ -118,7 +48,7 @@ public sealed class ParserErrorRecoveryTests
         var only = Assert.Single(parser.Diagnostics);
         Assert.Equal(id, only.Descriptor.Id);
         Assert.Equal(message, only.Message);
-        var start = at.Length == 0 ? source.Length : source.IndexOf(at, StringComparison.Ordinal);
+        var start = atOffset ?? (at.Length == 0 ? source.Length : source.IndexOf(at, StringComparison.Ordinal));
         Assert.Equal(new TextSpan(start, at.Length), only.Span);
         TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
         return unit;
@@ -171,6 +101,90 @@ public sealed class ParserErrorRecoveryTests
         var block = BodyOf(Assert.Single(unit.Declarations));
         AssertAbandoned(Assert.Single(block.Statements), source, "G(1");
         Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+    }
+
+    [Theory]
+    [InlineData(")")]
+    [InlineData("]")]
+    [InlineData("* 3")]
+    public void ErrorAtTheStartOfTheNextLine_ThatStartsNoStatement_BelongsToTheAbandonedStatement(string next)
+    {
+        // The initializer continues onto the next line, where the error is reported. The
+        // token there is kept in the abandoned statement, so no statement fails at it again.
+        var source = $"func Main() {{\n    let x = 1 +\n    {next}\n    G()\n}}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", $"Unexpected '{next[0]}'", next[..1],
+            source.IndexOf($"\n    {next}", StringComparison.Ordinal) + "\n    ".Length);
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, $"let x = 1 +\n    {next}");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Fact]
+    public void ErrorAtTheStartOfTheNextLine_ThatStartsAStatement_EndsTheAbandonedStatement()
+    {
+        const string source = "func Main() {\n    let x =\n    let y = 2\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected 'let'", "let",
+            source.IndexOf("let y", StringComparison.Ordinal));
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, "let x =");
+        Assert.IsType<LocalDeclarationStatement>(block.Statements[1]);
+    }
+
+    [Fact]
+    public void MissingCloseBrace_BeforeTheNextFunction_AbandonsTheFirst()
+    {
+        const string source = "func Foo() {\n    let x = 1\n\nfunc Bar() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected '}', got end of file", "");
+
+        Assert.Equal(new TextSpan(0, source.Length - 1), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
+    }
+
+    [Fact]
+    public void TopLevelOperators_AreOneErrorOverTheRun()
+    {
+        const string source = "func Foo() { }\n!!!\nfunc Bar() { }\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected '!'", "!!!");
+
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.IsType<FunctionDeclaration>(declaration),
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<FunctionDeclaration>(declaration));
+    }
+
+    [Fact]
+    public void MalformedExpressionBody_AbandonsTheFunction()
+    {
+        const string source = "func Foo() = + + +";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected end of file", "");
+
+        Assert.Equal(new TextSpan(0, source.Length), Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations)).Span);
+    }
+
+    [Fact]
+    public void UnclosedParameterLists_EachAbandonTheirFunction()
+    {
+        const string source = "func Foo(\nfunc Bar(\nfunc Baz() { }\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(
+            [("SILK1007", "Expected parameter name", source.IndexOf("func Bar", StringComparison.Ordinal)),
+             ("SILK1007", "Expected parameter name", source.IndexOf("func Baz", StringComparison.Ordinal))],
+            parser.Diagnostics.Select(d => (d.Descriptor.Id, d.Message, d.Span.Start)));
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<FunctionDeclaration>(declaration));
     }
 
     [Fact]

@@ -29,9 +29,15 @@ public sealed class ParserSampleTests
     public static TheoryData<string, int, int, string> MalformedSamples { get; } = new()
     {
         { "bad-expression.silk", 8, 5, "Unexpected 'let'" },
+        { "dangling-operator.silk", 5, 5, "Unexpected ')'" },
         { "missing-brace.silk", 10, 1, "Expected '}', got end of file" },
         { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name" },
     };
+
+    /// <summary>
+    /// The file name of each malformed sample.
+    /// </summary>
+    public static TheoryData<string> MalformedSampleFiles { get; } = new(MalformedSamples.Select(row => (string)row[0]));
 
     /// <summary>
     /// Every sample outside <c>malformed/</c>, as a path relative to <c>Samples/</c>.
@@ -67,10 +73,9 @@ public sealed class ParserSampleTests
     /// next node's, and every token still has exactly one owner.
     /// </summary>
     [Theory]
-    [MemberData(nameof(MalformedSamples))]
-    public void MalformedSample_ReportsOneErrorPerAbandonedConstruct(string fileName, int line, int column, string message)
+    [MemberData(nameof(MalformedSampleFiles))]
+    public void MalformedSample_ReportsOneErrorPerAbandonedConstruct(string fileName)
     {
-        _ = (line, column, message);
         var source = SourceText.From(File.ReadAllText(Path.Combine(MalformedSamplesDirectory, fileName)));
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(source));
 

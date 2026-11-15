@@ -52,7 +52,7 @@ internal sealed partial class Parser
             return ParseLoopStatement(null, null);
 
         // A label names the loop after it; a label with no loop is reported by
-        // expression parsing, which then carries on from the error.
+        // expression parsing, which abandons the statement.
         if (IsAtLabel() && IsLoopKeyword(Peek(2).Kind))
         {
             var label = Advance(); // identifier

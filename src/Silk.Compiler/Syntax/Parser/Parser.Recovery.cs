@@ -161,9 +161,15 @@ internal sealed partial class Parser
         }
     }
 
+    /// <summary>
+    /// Whether skipping stops at the current token. A statement keeps the token its error
+    /// was reported at when that token starts no statement, so the next statement does not
+    /// fail at it again with no diagnostic of its own.
+    /// </summary>
     private bool IsAtRecoveryPoint(RecoveryScope scope) => scope switch
     {
-        RecoveryScope.Statement => Check(TokenKind.Semicolon) || IsAtStartOfLine(),
+        RecoveryScope.Statement => (Check(TokenKind.Semicolon) || IsAtStartOfLine())
+            && (Current.Span.Start != _lastErrorStart || CanStartExpression(Current.Kind) || IsAtDeclarationStart()),
         RecoveryScope.TypeMember => IsAtMemberStart(),
         _ => IsAtDeclarationStart() || Check(TokenKind.ImportKeyword),
     };

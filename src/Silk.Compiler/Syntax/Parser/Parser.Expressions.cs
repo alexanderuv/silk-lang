@@ -20,13 +20,14 @@ internal sealed partial class Parser
     public Expression ParseExpression(int minPrecedence = 0)
     {
         EnsureTokensInitialized();
+        var start = _position;
         try
         {
             return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
         }
         catch (AbandonedSyntaxException abandoned)
         {
-            return new ErrorExpression(SpanFrom(0), abandoned.Message, TokensFrom(0));
+            return new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
 
