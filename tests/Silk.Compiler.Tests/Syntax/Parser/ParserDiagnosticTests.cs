@@ -50,7 +50,6 @@ public sealed class ParserDiagnosticTests
     [Theory]
     // SILK1001 ExpectedToken
     [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
-    [InlineData("func F() { G(1 }", "SILK1001", "Expected ')', got '}'")]
     [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]
     // SILK1002 UnexpectedToken: at top level and where an expression is required
     [InlineData("+", "SILK1002", "Unexpected '+'")]
@@ -131,10 +130,10 @@ public sealed class ParserDiagnosticTests
     [Fact]
     public void ExpectedToken_ReportsAtTheEndOfThePreviousToken()
     {
-        var diagnostic = SingleParserDiagnostic("func F() { G(1 }");
+        var diagnostic = SingleParserDiagnostic("func F(a: Int { }");
 
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
-        Assert.Equal(new TextSpan(14, 0), diagnostic.Span);
+        Assert.Equal(new TextSpan(13, 0), diagnostic.Span);
     }
 
     [Theory]

@@ -223,8 +223,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips the tokens from the current one up to <paramref name="isInRecoverySet"/>, as
-    /// <see cref="SkipToRecoverySet"/> does, and returns them as one error node.
+    /// Skips a run as <see cref="SkipRun"/> does (at least the current token, reported once
+    /// over the run) and returns it as one error node.
     /// </summary>
     private ErrorNode SkipToErrorNode(Func<Parser, bool> isInRecoverySet, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {

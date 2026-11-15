@@ -41,7 +41,7 @@ The tokens at which a construct stops skipping: the end of the file, the awaited
 _Avoid_: sync set, follow set
 
 **Skipped run**:
-The tokens a construct skips up to its **recovery set**, kept as one error node with one diagnostic over the whole run unless one already sits at its first token. A **paired delimiter** the run opens is skipped whole, through its closer; an unpaired opener opens nothing.
+The tokens a construct skips up to its **recovery set**, kept as one error node with one diagnostic over the whole run unless one already sits at its first token (a label's run joins the label's error, reported at its first token). A **paired delimiter** the run opens is skipped whole, through its closer; an unpaired opener opens nothing.
 _Avoid_: junk, garbage tokens
 
 ## Relationships

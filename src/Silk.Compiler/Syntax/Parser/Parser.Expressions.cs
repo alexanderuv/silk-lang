@@ -308,9 +308,10 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips and returns what stands where a label's loop belongs, up to a recovery set that
     /// is what ends the expression there: a new line, <c>,</c>, <c>:</c>, <c>;</c>, an
-    /// assignment operator or <c>-&gt;</c>, or, in a condition, the body's <c>{</c>. The
-    /// tokens join the label's error, reported at the first of them; they are not parsed,
-    /// so a fragment such as a bare <c>if</c> adds no errors.
+    /// assignment operator or <c>-&gt;</c>, or, in a condition, the body's <c>{</c>. A first
+    /// token that starts no expression is not skipped but left to the enclosing construct.
+    /// The tokens join the label's error, reported at the first of them; they are not
+    /// parsed, so a fragment such as a bare <c>if</c> adds no errors.
     /// </summary>
     private ImmutableArray<Token> SkipMistypedLoop(in ExpressionContext ctx)
     {
