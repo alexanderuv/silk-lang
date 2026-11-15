@@ -23,7 +23,6 @@ public sealed class ParserControlFlowTests
         return result;
     }
 
-
     private static Silk.Compiler.Syntax.Nodes.Other.CompilationUnit ParseUnit(string source)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));

@@ -405,8 +405,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a loop, labeled or not, or a label, where an expression is expected.
     /// Loops are statements, so a loop is reported once, at its keyword, and parsed
-    /// whole to recover; its tokens are kept as the error's skipped tokens. A label
-    /// with no loop after it is reported as such.
+    /// whole to recover. A label with no loop after it is reported at the token that
+    /// follows it, which is consumed. The error keeps every token it consumed.
     /// </summary>
     private ErrorExpression ParseLoopInExpressionPosition()
     {
@@ -417,7 +417,12 @@ internal sealed partial class Parser
             label = Advance(); // identifier
             atToken = Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
-                return CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
+            {
+                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
+                var found = Advance();
+                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, found.Span.End), labelMessage,
+                    [.. _tokens.GetRange(start, _position - start)]);
+            }
         }
 
         var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);

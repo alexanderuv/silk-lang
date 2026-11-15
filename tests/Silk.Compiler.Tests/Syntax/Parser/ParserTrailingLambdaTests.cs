@@ -24,7 +24,6 @@ public sealed class ParserTrailingLambdaTests
         return result;
     }
 
-
     [Fact]
     public void Parse_If_WithTrailingLambdaInsideCallArgument()
     {

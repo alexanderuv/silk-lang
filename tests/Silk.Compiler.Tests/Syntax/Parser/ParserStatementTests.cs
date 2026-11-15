@@ -400,15 +400,16 @@ public sealed class ParserStatementTests
     }
 
     [Theory]
-    [InlineData("let y = foo@ 3", "IntegerLiteral")]
-    [InlineData("foo@ println(1)", "Identifier")]
-    public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found)
+    [InlineData("let y = foo@ 3", "IntegerLiteral", 13)]
+    [InlineData("foo@ println(1)", "Identifier", 5)]
+    public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
-        ParseBlock(source, out var diagnostics);
+        var block = ParseBlock(source, out var diagnostics);
 
         var only = Assert.Single(diagnostics);
         Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
         Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", only.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
     }
 
     [Fact]
