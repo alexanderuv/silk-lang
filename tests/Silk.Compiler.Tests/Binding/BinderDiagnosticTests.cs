@@ -1,8 +1,7 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
-using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -13,33 +12,6 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 public sealed class BinderDiagnosticTests
 {
-    private static (BoundProgram Program, SourceText Source) Bind(string source)
-    {
-        var sourceText = SourceText.From(source);
-        var lexer = new Silk.Compiler.Lexer.Lexer(sourceText);
-        var parser = new Parser(lexer);
-        var compilationUnit = parser.Parse();
-        Assert.Empty(parser.Diagnostics);
-        var binder = new Binder();
-        return (binder.Bind(compilationUnit), sourceText);
-    }
-
-    private static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, int line, int column)
-    {
-        var (program, text) = Bind(source);
-        var diagnostic = Assert.Single(program.Diagnostics);
-        Assert.Equal(expected.Id, diagnostic.Descriptor.Id);
-        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Equal((line, column), text.GetLineAndColumn(diagnostic.Span.Start));
-        return diagnostic;
-    }
-
-    private static void AssertNoDiagnostics(string source)
-    {
-        var (program, _) = Bind(source);
-        Assert.Empty(program.Diagnostics);
-    }
-
     // ---- Bug 1: parameters bind to a dedicated parameter expression ----
 
     [Fact]

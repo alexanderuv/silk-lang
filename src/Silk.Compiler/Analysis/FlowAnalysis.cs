@@ -1,34 +1,43 @@
 using System.Diagnostics;
+using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 
-namespace Silk.Compiler.Binding;
+namespace Silk.Compiler.Analysis;
 
 /// <summary>
-/// Follows every path through a bound function body to find out which code is
+/// Follows every path through a lowered function body to find out which code is
 /// reachable and which locals are assigned at each point. It reports:
 /// <list type="bullet">
 /// <item>reading a local that is not assigned on every path to the read (rules 6.3, 6.7);</item>
 /// <item>assigning a <c>let</c> that may already have been assigned (rule 6.2);</item>
-/// <item>unreachable statements, as a warning (rule 6.28).</item>
+/// <item>unreachable statements, as a warning (rule 6.28);</item>
+/// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
-/// It also tells the binder whether the end of the body is reachable, which decides
-/// whether a non-<c>Unit</c> function is missing a return.
 /// </summary>
 /// <remarks>
-/// The analysis walks the structured bound tree with an abstract <see cref="State"/>.
-/// Branches split the state and join it again afterwards. A loop can be left through
-/// its condition or a <c>break</c>, and its head is reached from its entry, the end of
-/// its body, or a <c>continue</c>; it is walked repeatedly, without reporting, until
-/// the state at its head stops changing, and then once more to report. Nodes that
-/// neither read, assign nor jump are walked by <see cref="BoundTreeWalker"/>.
+/// The analysis runs on the lowered program, so it only follows <c>if</c>, loops,
+/// blocks and jumps: <c>when</c>, <c>for</c> and range tests reach it as the code they
+/// run as. Lowered nodes keep the syntax of the source they came from, so diagnostics
+/// point at the source.
+/// <para>
+/// It walks the tree with an abstract <see cref="State"/>. Branches split the state and
+/// join it again afterwards. A loop can be left through its condition or a <c>break</c>,
+/// and its head is reached from its entry, the end of its body, or a <c>continue</c>; it
+/// is walked repeatedly, without reporting, until the state at its head stops changing,
+/// and then once more to report.
+/// </para>
 /// </remarks>
-internal sealed class FlowAnalysis : BoundTreeWalker
+internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
 {
     private readonly DiagnosticBag _diagnostics;
     private State _state = State.Start();
+
+    // Whether the point the lowerer marked unreachable can be reached.
+    private bool _reachesUnreachable;
 
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
@@ -43,14 +52,47 @@ internal sealed class FlowAnalysis : BoundTreeWalker
     }
 
     /// <summary>
-    /// Analyzes <paramref name="body"/>, reporting into <paramref name="diagnostics"/>,
-    /// and returns whether its end is reachable.
+    /// Analyzes the parameter defaults and the body of every function of
+    /// <paramref name="program"/>, and returns what it reports. The program may have
+    /// bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
-    public static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
+    public static DiagnosticBag Analyze(LoweredProgram program)
+    {
+        var diagnostics = new DiagnosticBag();
+        foreach (var function in program.Functions)
+        {
+            foreach (var value in function.Defaults)
+            {
+                if (value is not null)
+                    new FlowAnalysis(diagnostics).Visit(value);
+            }
+
+            // A function that returns a value must not be able to fall off its end.
+            var symbol = function.Symbol;
+            var returnType = symbol.ReturnType;
+            if (Analyze(function.Body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            {
+                var declaration = symbol.Declaration
+                    ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
+                diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
+            }
+        }
+
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/>,
+    /// and returns whether its end is reachable: the end of the block, or the
+    /// <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
+    /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
+    /// function with makes the end of its body unreachable.
+    /// </summary>
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
     {
         var analysis = new FlowAnalysis(diagnostics);
         analysis.Visit(body);
-        return analysis._state.IsReachable;
+        return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
 
     // ---- Statements ----
@@ -58,53 +100,73 @@ internal sealed class FlowAnalysis : BoundTreeWalker
     /// <summary>
     /// Visits a block's statements and, for a block expression, its trailing value.
     /// The first statement that can't be reached in a block that could be entered is
-    /// reported once.
+    /// reported once, if the source wrote it.
     /// </summary>
     private void VisitSequence(IReadOnlyList<BoundStatement> statements, BoundExpression? value)
     {
         var mayReport = _state.IsReachable;
+        TextSpan? previous = null;
         foreach (var statement in statements)
         {
-            mayReport = ReportIfUnreachable(statement.Syntax?.Span, mayReport);
+            mayReport = ReportIfUnreachable(statement.Syntax?.Span, previous, mayReport);
             Visit(statement);
+            previous = statement.Syntax?.Span ?? previous;
         }
 
         if (value is not null)
         {
-            ReportIfUnreachable(value.Syntax?.Span, mayReport);
+            ReportIfUnreachable(value.Syntax?.Span, previous, mayReport);
             Visit(value);
         }
     }
 
-    private bool ReportIfUnreachable(TextSpan? span, bool mayReport)
+    /// <summary>
+    /// Reports the code at <paramref name="span"/> if it is the first of its block that
+    /// can't be reached, and returns whether a later one may still be reported.
+    /// </summary>
+    /// <remarks>
+    /// Code that the lowerer adds for a construct has the construct's span, so code it
+    /// adds before or after the code it keeps does not start after the code before it.
+    /// Statements the source wrote do, so only those are reported.
+    /// </remarks>
+    private bool ReportIfUnreachable(TextSpan? span, TextSpan? previous, bool mayReport)
     {
-        if (!mayReport || _state.IsReachable || span is null)
+        if (!mayReport || _state.IsReachable)
             return mayReport;
 
-        Report(DiagnosticDescriptors.Binder.UnreachableCode, span.Value);
+        if (span is { } current && previous is { } before && current.Start >= before.End)
+            Report(DiagnosticDescriptors.Binder.UnreachableCode, current);
         return false;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
     {
         VisitSequence(node.Statements, value: null);
         return null;
     }
 
+    /// <inheritdoc/>
+    protected internal override object? VisitExpressionStatement(BoundExpressionStatement node)
+        => Visit(node.Expression);
+
+    /// <inheritdoc/>
     protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
     {
-        base.VisitVariableDeclaration(node);
+        VisitOptional(node.Initializer);
         _state.Declare(node.Variable, assigned: node.Initializer is not null);
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitAssignmentStatement(BoundAssignmentStatement node)
     {
-        base.VisitAssignmentStatement(node);
+        Visit(node.Value);
         Assign(node.Variable, node.Syntax is AssignmentExpression a ? a.Target.Span : node.Syntax.Span);
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitWhileStatement(BoundWhileStatement loop)
     {
         var head = FindLoopHead(state =>
@@ -125,6 +187,7 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitDoWhileStatement(BoundDoWhileStatement loop)
     {
         var head = FindLoopHead(state =>
@@ -145,25 +208,14 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         return null;
     }
 
-    protected internal override object? VisitForRangeStatement(BoundForRangeStatement loop)
+    /// <summary>
+    /// Records whether the end of a function that returns a value, which the lowerer
+    /// marks as unreachable, can be reached. Nothing runs after it.
+    /// </summary>
+    protected internal override object? VisitUnreachableStatement(BoundUnreachableStatement node)
     {
-        Visit(loop.Lower);
-        Visit(loop.Upper);
-
-        var head = FindLoopHead(state =>
-        {
-            _state = state;
-            _state.Declare(loop.Variable, assigned: true);
-            return VisitLoopBody(loop.Target, loop.Body);
-        });
-
-        _state = head.Clone();
-        _breaks[loop.Target] = [];
-        _state.Declare(loop.Variable, assigned: true);
-        VisitLoopBody(loop.Target, loop.Body);
-
-        // The range may be empty, so the body may not run at all.
-        _state = JoinBreaks(loop.Target, head);
+        _reachesUnreachable |= _state.IsReachable;
+        _state = State.Unreachable();
         return null;
     }
 
@@ -230,56 +282,90 @@ internal sealed class FlowAnalysis : BoundTreeWalker
 
     // ---- Expressions ----
 
+    /// <inheritdoc/>
+    protected internal override object? VisitLiteralExpression(BoundLiteralExpression node) => null;
+
+    /// <inheritdoc/>
     protected internal override object? VisitVariableExpression(BoundVariableExpression node)
     {
         Read(node.Variable, node.Syntax.Span);
         return null;
     }
 
+    /// <inheritdoc/>
+    protected internal override object? VisitParameterExpression(BoundParameterExpression node) => null;
+
+    /// <inheritdoc/>
+    protected internal override object? VisitCallExpression(BoundCallExpression node)
+    {
+        foreach (var argument in node.Arguments)
+            Visit(argument);
+        return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitUnaryExpression(BoundUnaryExpression node)
+        => Visit(node.Operand);
+
+    /// <inheritdoc/>
     protected internal override object? VisitIncrementExpression(BoundIncrementExpression node)
     {
         Read(node.Variable, node.Syntax.Span);
         return null;
     }
 
+    /// <inheritdoc/>
+    protected internal override object? VisitConversionExpression(BoundConversionExpression node)
+        => Visit(node.Operand);
+
+    /// <inheritdoc/>
     protected internal override object? VisitBlockExpression(BoundBlockExpression node)
     {
         VisitSequence(node.Statements, node.Value);
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitReturnExpression(BoundReturnExpression node)
     {
-        base.VisitReturnExpression(node);
+        VisitOptional(node.Value);
         _state = State.Unreachable();
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitBreakExpression(BoundBreakExpression node)
     {
         Jump(_breaks, node.Target);
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitContinueExpression(BoundContinueExpression node)
     {
         Jump(_continues, node.Target);
         return null;
     }
 
+    /// <inheritdoc/>
+    protected internal override object? VisitErrorExpression(BoundErrorExpression node) => null;
+
+    /// <inheritdoc/>
     protected internal override object? VisitBinaryExpression(BoundBinaryExpression binary)
     {
+        Visit(binary.Left);
+
         // The right operand of && and || only runs on some paths.
         if (binary.Operator.Kind is not (BoundBinaryOperatorKind.LogicalAnd or BoundBinaryOperatorKind.LogicalOr))
-            return base.VisitBinaryExpression(binary);
+            return Visit(binary.Right);
 
-        Visit(binary.Left);
         var skipped = _state.Clone();
         Visit(binary.Right);
         _state = State.Join(skipped, _state);
         return null;
     }
 
+    /// <inheritdoc/>
     protected internal override object? VisitIfExpression(BoundIfExpression ifExpression)
     {
         Visit(ifExpression.Condition);
@@ -289,66 +375,16 @@ internal sealed class FlowAnalysis : BoundTreeWalker
         var afterThen = _state;
 
         _state = conditionFalse;
-        if (ifExpression.Else is not null)
-            Visit(ifExpression.Else);
+        VisitOptional(ifExpression.Else);
 
         _state = State.Join(afterThen, _state);
         return null;
     }
 
-    /// <summary>
-    /// Visits a <c>when</c> as the chain of <c>if</c>s it runs as. The subject is stored
-    /// first. Then each entry's conditions are tested in turn, its body runs from the
-    /// state after them, and the next entry is tried from that same state. The last
-    /// entry of an exhaustive <c>when</c> is its <c>else</c>, whose conditions are not tested.
-    /// </summary>
-    protected internal override object? VisitWhenExpression(BoundWhenExpression node)
+    private void VisitOptional(BoundNode? node)
     {
-        var tested = node.IsExhaustive ? node.Entries.Count - 1 : node.Entries.Count;
-        var elseBody = node.IsExhaustive ? node.Entries[^1].Body : node.Else;
-
-        if (node.Subject is { } subject)
-        {
-            var subjectVariable = node.SubjectVariable ?? throw new UnreachableException("A subject has a local.");
-            var mayReport = _state.IsReachable;
-            Visit(subject);
-            _state.Declare(subjectVariable, assigned: true);
-
-            // Nothing after a subject that never completes runs.
-            var rest = tested > 0 ? node.Entries[0].Syntax : elseBody is null ? node.Syntax : elseBody.Syntax;
-            ReportIfUnreachable(rest?.Span, mayReport);
-        }
-
-        var afterBodies = State.Unreachable();
-        for (var i = 0; i < tested; i++)
-        {
-            VisitAlternatives(node.Entries[i].Conditions);
-            var noMatch = _state.Clone();
-            Visit(node.Entries[i].Body);
-            afterBodies = State.Join(afterBodies, _state);
-            _state = noMatch;
-        }
-
-        if (elseBody is not null)
-            Visit(elseBody);
-
-        _state = State.Join(afterBodies, _state);
-        return null;
-    }
-
-    /// <summary>
-    /// Visits conditions tested in order until one holds, like the operands of <c>||</c>:
-    /// each one after the first only runs on some paths.
-    /// </summary>
-    private void VisitAlternatives(IReadOnlyList<BoundExpression> conditions)
-    {
-        Visit(conditions[0]);
-        foreach (var condition in conditions.Skip(1))
-        {
-            var skipped = _state.Clone();
-            Visit(condition);
-            _state = State.Join(skipped, _state);
-        }
+        if (node is not null)
+            Visit(node);
     }
 
     // ---- Variables ----

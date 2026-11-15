@@ -1,3 +1,4 @@
+using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
@@ -21,10 +22,21 @@ internal static class BinderTestHelper
         return (new Binder().Bind(compilationUnit), sourceText);
     }
 
-    public static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, int line, int column)
+    /// <summary>
+    /// Binds <paramref name="source"/>, lowers it and runs flow analysis on it, as a
+    /// compilation does, and returns the binder's diagnostics followed by flow analysis's.
+    /// </summary>
+    public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics, SourceText Source) Analyze(string source)
     {
         var (program, text) = Bind(source);
-        var diagnostic = Assert.Single(program.Diagnostics);
+        var flow = FlowAnalysis.Analyze(Lowerer.Lower(program));
+        return (program, [.. program.Diagnostics, .. flow], text);
+    }
+
+    public static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, int line, int column)
+    {
+        var (_, diagnostics, text) = Analyze(source);
+        var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(expected.Id, diagnostic.Descriptor.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal((line, column), text.GetLineAndColumn(diagnostic.Span.Start));
@@ -33,8 +45,8 @@ internal static class BinderTestHelper
 
     public static BoundProgram AssertNoDiagnostics(string source)
     {
-        var (program, _) = Bind(source);
-        Assert.Empty(program.Diagnostics);
+        var (program, diagnostics, _) = Analyze(source);
+        Assert.Empty(diagnostics);
         return program;
     }
 

@@ -147,4 +147,66 @@ public sealed class FlowAnalysisTests
             """);
         Assert.Contains(diagnostics, d => d.Descriptor.Id == DiagnosticDescriptors.Binder.MissingReturnValue.Id);
     }
+
+    [Fact]
+    public async Task WhenConditionThatNeverCompletes_ReturnsFromTheFunction()
+    {
+        await AssertRunsAsync("""
+            func F(x: Bool) {
+                when {
+                    x, (return) -> Print("matched")
+                }
+                Print("after")
+            }
+            func Main() {
+                F(true)
+                F(false)
+            }
+            """, "matched\nafter\n");
+    }
+
+    [Fact]
+    public async Task WhenConditionThatNeverCompletesFirst_ReturnsBeforeTheOthers()
+    {
+        await AssertRunsAsync("""
+            func F(x: Bool) {
+                when {
+                    (return), x -> Print("matched")
+                }
+                Print("after")
+            }
+            func Main() {
+                F(true)
+                Print("done")
+            }
+            """, "done\n");
+    }
+
+    [Fact]
+    public void FlowErrors_AreReportedWithBindingErrors()
+    {
+        var (diagnostics, text) = CompileWithErrors("""
+            func F(x: Int): Int {
+                when x {
+                    "a" -> return 1
+                }
+            }
+            func Main() {
+                var y: Int
+                Print(y)
+            }
+            """);
+        Assert.Collection(diagnostics,
+            d => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedBinaryOperator.Id, d.Descriptor.Id),
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Binder.MissingReturnValue.Id, d.Descriptor.Id);
+                Assert.Equal((1, 6), text.GetLineAndColumn(d.Span.Start));
+            },
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, d.Descriptor.Id);
+                Assert.Equal((8, 11), text.GetLineAndColumn(d.Span.Start));
+            });
+    }
 }

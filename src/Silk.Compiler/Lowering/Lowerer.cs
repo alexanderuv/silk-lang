@@ -8,9 +8,8 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// Rewrites a bound program, function bodies and parameter defaults alike, into the
-/// basic nodes the emitter handles. It runs after
-/// binding and flow analysis, which see the tree as the source wrote it, and before
-/// emitting.
+/// basic nodes that flow analysis and the emitter handle. It runs after binding and
+/// before flow analysis and emitting.
 /// </summary>
 /// <remarks>
 /// It rewrites:
@@ -25,6 +24,11 @@ namespace Silk.Compiler.Lowering;
 /// function that returns a value, an unreachable end.</item>
 /// </list>
 /// Every rewrite evaluates the operands it keeps exactly once, in source order.
+/// <para>
+/// A program that bound with errors is lowered too, so that flow analysis runs on it.
+/// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
+/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps.
+/// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
 {
@@ -34,8 +38,8 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Returns the functions and Main of <paramref name="program"/>, with every body and
-    /// parameter default lowered; its diagnostics and global scope, which emitting does
-    /// not use, are not carried over. The program must have bound without errors.
+    /// parameter default lowered; its diagnostics and global scope, which flow analysis
+    /// and emitting do not use, are not carried over.
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
     {
@@ -57,7 +61,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Lowers a function body and ends it explicitly unless it already ends in a
     /// <c>return</c>: a <c>Unit</c> function may fall off its end, so it returns there;
-    /// flow analysis proved that no other function can, so its end is unreachable.
+    /// no other function may, so its end is marked unreachable, which flow analysis checks.
     /// </summary>
     private BoundBlockStatement LowerBody(BoundFunction function)
     {
@@ -125,9 +129,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         var variable = node.Variable;
         var end = new VariableSymbol("<end>", variable.Type);
 
-        var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
-            ?? throw new UnreachableException($"No increment for '{variable.Type.Name}'.");
-        BoundStatement step = new BoundExpressionStatement(syntax, new BoundIncrementExpression(syntax, variable, increment));
+        BoundStatement step = new BoundExpressionStatement(syntax, Increment(syntax, variable));
         BoundExpression next = node.IsInclusive
             ? Binary(syntax, BinaryOperatorKind.And,
                 Compare(syntax, BinaryOperatorKind.NotEquals, variable, end),
@@ -254,7 +256,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             var parameter = parameters[index];
             // The local has the parameter's type, which an argument of type Nothing lacks.
             var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
-            declarations.Add(new BoundVariableDeclaration(arguments[i].Syntax ?? syntax, variable, arguments[i]));
+            declarations.Add(new BoundVariableDeclaration(syntax, variable, arguments[i]));
             passedByParameter[index] = new BoundVariableExpression(syntax, variable);
         }
 
@@ -276,14 +278,43 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <summary>
     /// Compares two locals, each read by a node of its own, so the lowered tree shares no node.
     /// </summary>
-    private static BoundBinaryExpression Compare(SyntaxNode syntax, BinaryOperatorKind kind, VariableSymbol left, VariableSymbol right)
+    private static BoundExpression Compare(SyntaxNode syntax, BinaryOperatorKind kind, VariableSymbol left, VariableSymbol right)
         => Binary(syntax, kind, new BoundVariableExpression(syntax, left), new BoundVariableExpression(syntax, right));
+
+    /// <summary>
+    /// Builds <c>++variable</c>, or an error for a variable of type <c>Error</c>.
+    /// </summary>
+    private static BoundExpression Increment(SyntaxNode syntax, VariableSymbol variable)
+    {
+        if (variable.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(syntax);
+
+        var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
+            ?? throw new UnreachableException($"No increment for '{variable.Type.Name}'.");
+        return new BoundIncrementExpression(syntax, variable, increment);
+    }
 
     /// <summary>
     /// Builds a binary operator through the operator table, which converts the operands
     /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
+    /// <c>&amp;&amp;</c> and <c>||</c> join conditions, which may be of type <c>Nothing</c>
+    /// (a condition that never completes) or <c>Error</c>, so they take their operands
+    /// as <c>Bool</c>s, unconverted. Any other operator with an operand of type
+    /// <c>Error</c> is an error.
     /// </summary>
-    private static BoundBinaryExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
-        => OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
+    private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+    {
+        if (kind is BinaryOperatorKind.And or BinaryOperatorKind.Or)
+        {
+            var logical = OperatorTable.LookupBinary(kind, TypeSymbol.Bool, TypeSymbol.Bool)
+                ?? throw new UnreachableException($"No operator '{kind}' for 'Bool'.");
+            return new BoundBinaryExpression(syntax, left, logical, right);
+        }
+
+        if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
+            return new BoundErrorExpression(syntax);
+
+        return OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
             ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");
+    }
 }

@@ -122,7 +122,7 @@ public sealed class BinderJumpTests
     [Fact]
     public void CodeAfterBreak_IsUnreachable()
     {
-        var (program, text) = Bind("""
+        var (_, diagnostics, text) = Analyze("""
             func Main() {
                 while true {
                     break
@@ -130,7 +130,7 @@ public sealed class BinderJumpTests
                 }
             }
             """);
-        var d = Assert.Single(program.Diagnostics);
+        var d = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal((4, 9), text.GetLineAndColumn(d.Span.Start));
     }
