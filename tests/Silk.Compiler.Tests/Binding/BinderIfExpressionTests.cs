@@ -130,6 +130,29 @@ public sealed class BinderIfExpressionTests
         Assert.Equal("The branches of 'if' have incompatible types 'UInt8' and 'Int'", d.Message);
     }
 
+    [Fact]
+    public void BranchesWithoutACommonType_TakeAnExpectedTypeBothConvertTo()
+    {
+        var ifExpression = Assert.IsType<BoundIfExpression>(BindLastInitializer("""
+            let c = true
+            let a: Int16 = 1
+            let b: UInt16 = 2
+            let v: Double = if c { a } else { b }
+            """));
+        Assert.Equal(TypeSymbol.Double, ifExpression.Type);
+        Assert.IsType<BoundConversionExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Then).Value);
+        Assert.IsType<BoundConversionExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Else).Value);
+    }
+
+    [Fact]
+    public void NestedWhenOfLiterals_AdaptsToAnEarlierBranch()
+    {
+        var ifExpression = BindIf("if c { b } else { when { c -> 1; else -> 2 } }", "let c = true\nlet b: UInt8 = 7");
+        Assert.Equal(TypeSymbol.UInt8, ifExpression.Type);
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundBlockExpression>(ifExpression.Else).Value);
+        Assert.Equal(TypeSymbol.UInt8, Assert.IsType<BoundLiteralExpression>(when.Entries[0].Body).Type);
+    }
+
     /// <summary>
     /// Gets the literal a branch block ends in.
     /// </summary>

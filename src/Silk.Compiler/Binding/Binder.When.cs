@@ -78,7 +78,7 @@ internal sealed partial class Binder
             if (elseBody is not null)
                 branches.Add(elseBody);
 
-            type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches);
+            type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use.ExpectedType);
             if (type == TypeSymbol.Error)
                 return new SettledValue(new BoundErrorExpression(syntax));
         }

@@ -17,12 +17,19 @@ internal sealed partial class Binder
 {
     // The program's diagnostics.
     private readonly DiagnosticBag _programDiagnostics = new();
-    // Where diagnostics are reported now: the program's bag, the bag holding back one
-    // call argument's diagnostics, or the bag of a trial binding, which is discarded.
+    // Where diagnostics are reported now: the program's bag, a bag holding back one call
+    // argument's diagnostics, the discarded bag of a trial binding, or the held bag of a
+    // function body a trial binds.
     private DiagnosticBag _diagnostics;
-    // Where diagnostics that outlive a trial binding go, such as those of a function
-    // whose return type the trial infers: _diagnostics, outside trials.
-    private DiagnosticBag _keptDiagnostics;
+    // How many trial bindings enclose the binding in progress.
+    private int _trialDepth;
+    // The diagnostics of function bodies a trial bound to infer their return types, held
+    // until a binding that is not a trial first calls the function.
+    private readonly Dictionary<FunctionSymbol, DiagnosticBag> _heldInferenceDiagnostics = [];
+    // Trial bindings of conditional call arguments, by argument and the type expected of
+    // it (null for its own type). An argument binds the same wherever it is bound from,
+    // so nested calls do not repeat their trials for every trial of the call around them.
+    private readonly Dictionary<(Expression Argument, TypeSymbol? ExpectedType), BoundExpression> _argumentTrials = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes
@@ -47,7 +54,7 @@ internal sealed partial class Binder
     {
         _globalScope = new GlobalScope();
         _topLevelScope = new TopLevelScope(_globalScope);
-        _diagnostics = _keptDiagnostics = _programDiagnostics;
+        _diagnostics = _programDiagnostics;
     }
 
     /// <summary>
@@ -218,6 +225,7 @@ internal sealed partial class Binder
 
         // Inferring the return type, if no caller has yet, binds the body.
         _ = symbol.ReturnType;
+        ReportHeldInferenceDiagnostics(symbol);
         return _boundFunctions[symbol];
     }
 
@@ -228,14 +236,22 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol InferReturnType(FunctionSymbol symbol)
     {
-        // The read may come from a trial binding, but the body is bound once, so its
-        // diagnostics are kept.
-        var diagnostics = _diagnostics;
-        _diagnostics = _keptDiagnostics;
+        // The body is bound once, outside any trial. When a trial reads the return type
+        // first, the body's diagnostics are held until a binding that is not a trial calls
+        // the function, where they would have been reported without the trial.
+        // The held diagnostics are registered once the body is bound, so a call to the
+        // function inside its own body does not report them.
+        var (diagnostics, trialDepth) = (_diagnostics, _trialDepth);
+        var held = trialDepth > 0 ? new DiagnosticBag() : null;
+        _diagnostics = held ?? diagnostics;
+        _trialDepth = 0;
+
         _returnTypesBeingInferred.Add(symbol);
         _boundFunctions[symbol] = BindFunction(symbol, out var bodyType);
         _returnTypesBeingInferred.RemoveAt(_returnTypesBeingInferred.Count - 1);
-        _diagnostics = diagnostics;
+        (_diagnostics, _trialDepth) = (diagnostics, trialDepth);
+        if (held is not null)
+            _heldInferenceDiagnostics.Add(symbol, held);
 
         return _functionsInCycles.Contains(symbol) ? TypeSymbol.Error : bodyType ?? TypeSymbol.Error;
     }
@@ -248,6 +264,10 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportReturnTypeCycle(FunctionSymbol symbol)
     {
+        // The binding that keeps a trial's result reads the return type again.
+        if (_trialDepth > 0)
+            return;
+
         List<FunctionSymbol> newlyFound = [];
         foreach (var function in _returnTypesBeingInferred[_returnTypesBeingInferred.IndexOf(symbol)..])
         {
@@ -261,7 +281,7 @@ internal sealed partial class Binder
             var descriptor = _defaultsBeingBound.Contains(function)
                 ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
                 : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
-            _keptDiagnostics.Report(descriptor, DeclarationOf(function).Name.Span, function.Name);
+            _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span, function.Name);
         }
     }
 
@@ -870,6 +890,7 @@ internal sealed partial class Binder
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
         _ = function.ReturnType;
+        ReportHeldInferenceDiagnostics(function);
 
         if (MapArguments(syntax, function) is not { } mapping)
             return new BoundErrorExpression(syntax);

@@ -524,6 +524,63 @@ public sealed class BinderOverloadTests
         Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
     }
 
+    [Theory]
+    [InlineData("when { c -> 1; else -> 2 }")]
+    [InlineData("c ? 1 : 2")]
+    [InlineData("(if c { 1 } else { 2 })")]
+    public void Call_SelectsTheOverloadEveryConditionalArgumentAdaptsTo(string argument)
+    {
+        var program = AssertNoDiagnostics($$"""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show({{argument}})
+            }
+            """);
+
+        var call = CallInMain(program, 1);
+        Assert.Equal("UInt8", call.Function.Parameters[0].Type.Name);
+        Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
+    }
+
+    [Fact]
+    public void Call_SelectsAnOverloadAConditionalArgumentsBranchesBothConvertTo()
+    {
+        // The branches have no common type, but both convert to Double.
+        var program = AssertNoDiagnostics("""
+            func Show(value: Double) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+            }
+            """);
+
+        Assert.Equal("Double", CallInMain(program, 3).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_BindsDeeplyNestedConditionalArgumentsInLinearTime()
+    {
+        // Each call tests its conditional argument against both overloads; without sharing
+        // trials across the calls around it, this would bind the innermost call 4^24 times.
+        var call = "0";
+        for (var i = 0; i < 24; i++)
+            call = $"F(if c {{ {call} }} else {{ 0 }})";
+
+        AssertNoDiagnostics($$"""
+            func F(x: Int): Int = x
+            func F(x: Long): Int = 1
+            func Main() {
+                let c = true
+                let v = {{call}}
+            }
+            """);
+    }
+
     [Fact]
     public void Call_TestingCandidatesForAConditionalArgument_ReportsItsDiagnosticsOnce()
     {
@@ -557,6 +614,41 @@ public sealed class BinderOverloadTests
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
         Assert.Equal((7, 16), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersWhereTheCallIsBound()
+    {
+        // Twice() is first read inside a trial; its body's error follows the argument's own.
+        var (program, source) = Bind("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if missing { Twice() } else { 2 })
+            }
+            func Twice() = undefined * 2
+            """);
+
+        Assert.Equal(
+            [(5, 13), (7, 16)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_ReportsAReturnTypeCycleATrialFindsOnce()
+    {
+        // A trial in Loop's body reads Loop's return type while it is being inferred.
+        var (program, source) = Bind("""
+            func Show(value: UInt8): Int = 0
+            func Show(value: String): Int = 1
+            func Loop() = Show(if true { Loop() } else { 2 })
+            func Main() { }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, diagnostic.Descriptor);
+        Assert.Equal((3, 6), LineAndColumn(source, diagnostic.Span));
     }
 
     [Fact]

@@ -55,7 +55,7 @@ internal sealed partial class Binder
             return new SettledValue(new BoundErrorExpression(syntax));
         }
 
-        var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else]);
+        var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use.ExpectedType);
         return type == TypeSymbol.Error
             ? new SettledValue(new BoundErrorExpression(syntax))
             : new FlexibleIf(syntax, condition, then, @else, type);
@@ -73,7 +73,7 @@ internal sealed partial class Binder
         var condition = BindCondition(syntax.Condition, context);
         var whenTrue = BindBranch(syntax.WhenTrue, context, valueUse);
         var whenFalse = BindBranch(syntax.WhenFalse, context, valueUse);
-        var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse]);
+        var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use.ExpectedType);
         return type == TypeSymbol.Error
             ? new SettledValue(new BoundErrorExpression(syntax))
             : new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
@@ -120,18 +120,20 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type of a conditional expression from its bound branches. Branches of
-    /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. The type is the branch
-    /// type every other branch settles on (see <see cref="CanSettle"/>), preferring a
-    /// branch that does not end in unsuffixed literals, so only the exact widenings
-    /// apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, but <c>Int</c> and
-    /// <c>String</c> are an error. Branches without a value give <c>Unit</c>, and mixing
-    /// them with values is an error.
+    /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. The type is the
+    /// expected type when every branch settles on it (see <see cref="CanSettle"/>), and
+    /// otherwise the branch type every other branch settles on, preferring a branch that
+    /// does not end in unsuffixed literals, so only the exact widenings apply: <c>Int</c>
+    /// and <c>Long</c> give <c>Long</c>, but <c>Int</c> and <c>String</c> are an error.
+    /// Branches without a value give <c>Unit</c>, and mixing them with values is an error.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
     /// <param name="branches">The bound branches, in order.</param>
+    /// <param name="expectedType">The type the conditional's use expects, if any.</param>
     /// <returns>The branches' type, or the error type after reporting why they have none.</returns>
-    private TypeSymbol UnifyBranches(Text.TextSpan keywordSpan, string construct, IReadOnlyList<FlexibleValue> branches)
+    private TypeSymbol UnifyBranches(
+        Text.TextSpan keywordSpan, string construct, IReadOnlyList<FlexibleValue> branches, TypeSymbol? expectedType)
     {
         if (branches.Any(b => b.Type == TypeSymbol.Error))
             return TypeSymbol.Error;
@@ -152,6 +154,9 @@ internal sealed partial class Binder
 
             return TypeSymbol.Error;
         }
+
+        if (expectedType is { HasValue: true } && values.All(v => CanSettle(v, expectedType)))
+            return expectedType;
 
         var candidates = values.OrderBy(v => EndsInLiterals(v) ? 1 : 0).Select(v => v.Type).Distinct();
         var type = candidates.FirstOrDefault(t => values.All(v => CanSettle(v, t)));

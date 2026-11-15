@@ -55,6 +55,14 @@ public sealed class BinderForTests
     }
 
     [Fact]
+    public void ConditionalOfLiteralsBound_AdaptsToTheOtherBound()
+    {
+        // Int16 converts to Int, but the literals settle on Int16 rather than widen n.
+        var loop = BindFor("for i in (if c { 0 } else { 1 })...n { }", "let c = true\nlet n: Int16 = 9");
+        Assert.Equal(TypeSymbol.Int16, loop.Variable.Type);
+    }
+
+    [Fact]
     public void Annotation_SetsTheElementType()
     {
         var loop = BindFor("for i: Long in 1...3 { }");
