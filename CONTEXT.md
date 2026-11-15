@@ -25,7 +25,7 @@ The number of currently open expression brackets (`(` or `[`) surrounding the pa
 _Avoid_: paren count, nesting level
 
 **Missing token**:
-A zero-width token the parser synthesizes where the source lacks one, at the end of the previous token, marked `Token.IsMissing`. It is reported there once; a missing opener makes its closer missing too.
+A zero-width token the parser synthesizes where the grammar requires a token the source lacks, at the end of the previous token, marked `Token.IsMissing`. It is reported there once; a missing opener makes its closer missing too.
 _Avoid_: fake token, placeholder token
 
 **Awaited closer**:

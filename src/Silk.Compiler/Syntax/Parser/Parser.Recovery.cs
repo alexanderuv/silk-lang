@@ -166,7 +166,7 @@ internal sealed partial class Parser
     private ImmutableArray<Token> SkipToRecoverySet(Func<Parser, bool> isInRecoverySet)
     {
         var start = _position;
-        while (!IsAtEndOrAwaitedCloser && !isInRecoverySet(this))
+        while (!IsAtRecoverySet(isInRecoverySet))
         {
             if (_closerIndexOf.TryGetValue(Current.Span.Start, out var closerIndex))
                 _position = Math.Min(closerIndex + 1, _tokens.Count - 1);

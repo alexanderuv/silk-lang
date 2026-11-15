@@ -152,8 +152,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected '}', got ')'", diagnostic.Message);
-        Assert.Equal(new TextSpan(source.IndexOf("x )", StringComparison.Ordinal) + 1, 0), diagnostic.Span);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected '}', got ')'", (2, 10), "");
         var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
         Assert.False(call.CloseParen.IsMissing);
         var lambda = Assert.IsType<LambdaExpression>(Assert.Single(call.Arguments).Expression);
@@ -168,7 +167,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected '{', got 'G'", diagnostic.Message);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected '{', got 'G'", (2, 15), "");
         var statements = BodyOf(unit).Statements;
         var loop = Assert.IsType<WhileStatement>(statements[0]);
         Assert.True(loop.Body.OpenBrace.IsMissing);
@@ -178,16 +177,15 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Theory]
-    [InlineData("class K {\n    enum E { A B }\n    func F() { }\n}", "Unexpected 'B'", "B")]
-    [InlineData("class K {\n    var x: Int { get foo }\n    func F() { }\n}", "Unexpected 'foo'", "foo")]
-    [InlineData("class K {\n    var x: Int { get set get }\n    func F() { }\n}", "Unexpected 'get'", "get")]
-    public void ListContentThatEndsEarly_IsSkippedUpToItsOwnCloser(string source, string message, string spanned)
+    [InlineData("class K {\n    enum E { A B }\n    func F() { }\n}", "B", 16)]
+    [InlineData("class K {\n    var x: Int { get foo }\n    func F() { }\n}", "foo", 22)]
+    [InlineData("class K {\n    var x: Int { get set get }\n    func F() { }\n}", "get", 26)]
+    public void ListContentThatEndsEarly_IsSkippedUpToItsOwnCloser(string source, string spanned, int column)
     {
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(message, diagnostic.Message);
-        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+        AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{spanned}'", (2, column), spanned);
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.Equal(new TextSpan(0, source.Length), type.Span);
         Assert.Equal(2, type.Members.Length);
@@ -267,7 +265,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected '->' for function type", diagnostic.Message);
+        AssertDiagnostic(source, diagnostic, "SILK1004", "Expected '->' for function type", (1, 21), "");
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         Assert.Null(function.Parameters.Skipped);
     }
@@ -285,25 +283,26 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Theory]
-    [InlineData("func F() {\n    G(\"${ a ) }\")\n}", ")")]
-    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "[\"${ a ] }\"]")]
-    public void ACloserInsideAnInterpolation_PairsOnlyInsideIt(string source, string spanned)
+    [InlineData("func F() {\n    G(\"${ a ) }\")\n}", "Unexpected ')'", ")")]
+    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "Unexpected '['", "[\"${ a ] }\"]")]
+    public void ACloserInsideAnInterpolation_PairsOnlyInsideIt(string source, string message, string spanned)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+        AssertDiagnostic(source, diagnostic, "SILK1002", message, (2, 13), spanned);
     }
 
     [Theory]
-    [InlineData("func F() {\n    G(. x)\n}")]
-    [InlineData("func F() {\n    G(* b)\n}")]
-    [InlineData("func F() {\n    for i in ..<10 { }\n}")]
-    public void AMissingOperandBeforeAnOperator_IsOneError(string source)
+    [InlineData("func F() {\n    G(. x)\n}", ".", 7)]
+    [InlineData("func F() {\n    G(* b)\n}", "*", 7)]
+    [InlineData("func F() {\n    for i in ..<10 { }\n}", ".", 14)]
+    public void AMissingOperandBeforeAnOperator_IsOneError(string source, string spanned, int column)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        Assert.Single(diagnostics);
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{spanned}'", (2, column), spanned);
     }
 
     [Fact]
@@ -373,7 +372,10 @@ public sealed class ParserRecoveryRuleTests
     {
         const string source = "func F() {\n    G(c ? 1\n        2)\n}";
 
-        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1012", "Expected ':' after the first branch of a ternary", (2, 12), "");
 
         var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
         var ternary = Assert.IsType<TernaryExpression>(Assert.Single(call.Arguments).Expression);
@@ -388,7 +390,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected '{', got 'G'", diagnostic.Message);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected '{', got 'G'", (2, 21), "");
         var statements = BodyOf(unit).Statements;
         Assert.Equal(3, statements.Length);
         Assert.Empty(Assert.IsType<WhenExpression>(Assert.IsType<LocalDeclarationStatement>(statements[0]).Initializer).Entries);
@@ -401,7 +403,8 @@ public sealed class ParserRecoveryRuleTests
 
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        Assert.Equal(["Expected '(', got 'a'"], diagnostics.Select(d => d.Message).Take(1));
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected '(', got 'a'", (1, 7), "");
         var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
         Assert.Empty(function.Parameters);
     }
@@ -411,7 +414,10 @@ public sealed class ParserRecoveryRuleTests
     {
         const string source = "func F() {\n    let o = object : B\n    func G() { }\n}";
 
-        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1012", "Expected '{' after 'object' header", (2, 23), "");
 
         var statements = BodyOf(unit).Statements;
         Assert.Equal(2, statements.Length);
@@ -423,7 +429,10 @@ public sealed class ParserRecoveryRuleTests
     {
         const string source = "enum E\nfunc F() { }";
 
-        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected '{', got 'func'", (1, 7), "");
 
         Assert.Empty(Assert.IsType<EnumDeclaration>(unit.Declarations[0]).Members);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
@@ -434,7 +443,9 @@ public sealed class ParserRecoveryRuleTests
     {
         const string source = "class C {\n    subscript(i: Int): Int get set\n}";
 
-        var (unit, _) = RecoveryRules.ParseObeyingRules(source);
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        AssertDiagnostic(source, diagnostics[0], "SILK1001", "Expected '{', got 'get'", (2, 27), "");
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         var accessors = Assert.IsType<SubscriptDeclaration>(type.Members[0]).Accessors;
@@ -494,40 +505,41 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Theory]
-    [InlineData("func F(a: Int public) { }", "public")]
-    [InlineData("class C {\n    var x: Int { get public }\n}", "public")]
-    [InlineData("func F() {\n    G(a let)\n}", "let")]
-    [InlineData("func F() {\n    let s = \"a ${b let} c\"\n}", "let")]
-    public void ADelimitersOwnCloser_EndsWhatItSkips(string source, string spanned)
+    [InlineData("func F(a: Int public) { }", "public", 1, 15)]
+    [InlineData("class C {\n    var x: Int { get public }\n}", "public", 2, 22)]
+    [InlineData("func F() {\n    G(a let)\n}", "let", 2, 9)]
+    [InlineData("func F() {\n    let s = \"a ${b let} c\"\n}", "let", 2, 20)]
+    public void ADelimitersOwnCloser_EndsWhatItSkips(string source, string spanned, int line, int column)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+        AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{spanned}'", (line, column), spanned);
     }
 
     [Theory]
-    [InlineData("@ (\nfunc F() { }\nfunc G() { }", "@ (", 3)]
-    [InlineData("class C {\n    123 (\n    func F() { }\n}", "123 (", 1)]
-    public void AnOpenerASkippedRunNeverCloses_OpensNothing(string source, string spanned, int declarations)
+    [InlineData("@ (\nfunc F() { }\nfunc G() { }", "SILK1002", "Unexpected '@'", 1, 1, "@ (", 3)]
+    [InlineData("class C {\n    123 (\n    func F() { }\n}", "SILK1014", "Expected member declaration", 2, 5, "123 (", 1)]
+    public void AnOpenerASkippedRunNeverCloses_OpensNothing(
+        string source, string id, string message, int line, int column, string spanned, int declarations)
     {
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, id, message, (line, column), spanned);
         Assert.Equal(declarations, unit.Declarations.Length);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[^1] is ClassDeclaration type ? type.Members[^1] : unit.Declarations[^1]);
-        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
     }
 
     [Theory]
-    [InlineData("func F() { @ G() }", "@ G()")]
-    [InlineData("func F() { ::x }", "::x")]
-    public void TokensThatStartNoStatement_AreSkippedToTheEndOfTheStatement(string source, string spanned)
+    [InlineData("func F() { @ G() }", "Unexpected '@'", "@ G()")]
+    [InlineData("func F() { ::x }", "Unexpected ':'", "::x")]
+    public void TokensThatStartNoStatement_AreSkippedToTheEndOfTheStatement(string source, string message, string spanned)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+        AssertDiagnostic(source, diagnostic, "SILK1002", message, (1, 12), spanned);
     }
 
     [Fact]
@@ -542,15 +554,14 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Theory]
-    [InlineData("func F() {\n    G(a b)\n}", "b")]
-    [InlineData("func F(a: Int b: Int) { }", "b: Int")]
-    public void TokensLeftInAList_AreSkippedAndTheListKeepsItsCloser(string source, string spanned)
+    [InlineData("func F() {\n    G(a b)\n}", 2, 9, "b")]
+    [InlineData("func F(a: Int b: Int) { }", 1, 15, "b: Int")]
+    public void TokensLeftInAList_AreSkippedAndTheListKeepsItsCloser(string source, int line, int column, string spanned)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1002", diagnostic.Descriptor.Id);
-        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected 'b'", (line, column), spanned);
     }
 
     [Theory]
@@ -608,7 +619,8 @@ public sealed class ParserRecoveryRuleTests
 
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        Assert.Single(diagnostics);
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected 'init'", (3, 5), "init");
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         Assert.IsType<InitializerDeclaration>(type.Members[1]);
     }
@@ -621,7 +633,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1015", diagnostic.Descriptor.Id);
+        AssertDiagnostic(source, diagnostic, "SILK1015", "Expected 'for', 'while', or 'do' after label, got '('", (2, 8), "(");
         Assert.False(BodyOf(unit).CloseBrace.IsMissing);
     }
 
@@ -633,7 +645,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1015", diagnostic.Descriptor.Id);
+        AssertDiagnostic(source, diagnostic, "SILK1015", "Expected 'for', 'while', or 'do' after label, got string", (2, 8), "\"");
         var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
         Assert.Equal(TokenKind.StringEnd, error.SkippedTokens[^1].Kind);
     }
