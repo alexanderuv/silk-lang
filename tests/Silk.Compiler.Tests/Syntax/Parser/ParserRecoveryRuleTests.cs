@@ -194,10 +194,70 @@ public sealed class ParserRecoveryRuleTests
         Assert.IsType<FunctionDeclaration>(type.Members[1]);
     }
 
+    [Fact]
+    public void ADeclarationInAList_EndsTheListAndIsParsed()
+    {
+        const string source = "func F() {\n    G(1,\n        let y = 2\n    H()\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected 'let'", (3, 9), "let");
+        var statements = BodyOf(unit).Statements;
+        Assert.Equal(3, statements.Length);
+        Assert.IsType<LocalDeclarationStatement>(statements[1]);
+    }
+
+    [Fact]
+    public void AMissingCloseParenBeforeABody_LeavesTheFollowingDeclarations()
+    {
+        const string source = "func F(a: Int {\n    G()\n}\nfunc H() { }\nclass K { }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        AssertDiagnostic(source, diagnostics[0], "SILK1002", "Unexpected '{'", (1, 15), "{\n    G()\n}");
+        Assert.Equal(3, unit.Declarations.Length);
+        Assert.IsType<ClassDeclaration>(unit.Declarations[2]);
+    }
+
+    [Theory]
+    [InlineData("@ (\nfunc F() { }\nfunc G() { }", "@ (", 3)]
+    [InlineData("class C {\n    123 (\n    func F() { }\n}", "123 (", 1)]
+    public void AnOpenerASkippedRunNeverCloses_OpensNothing(string source, string spanned, int declarations)
+    {
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(declarations, unit.Declarations.Length);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1] is ClassDeclaration type ? type.Members[^1] : unit.Declarations[^1]);
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+    }
+
+    [Theory]
+    [InlineData("func F() { @ G() }", "@ G()")]
+    [InlineData("func F() { ::x }", "::x")]
+    public void TokensThatStartNoStatement_AreSkippedToTheEndOfTheStatement(string source, string spanned)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+    }
+
+    [Fact]
+    public void AnOpenerAnErrorExpressionSkips_TakesItsCloserWithIt()
+    {
+        const string source = "func F() {\n    let a = [1, 2]\n}";
+
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '['", (2, 13), "[1, 2]");
+    }
+
     [Theory]
     [InlineData("func F() {\n    G(a b)\n}", "b")]
     [InlineData("func F(a: Int b: Int) { }", "b: Int")]
-    [InlineData("func F() {\n    G(\n        let y = 1)\n}", "let")]
     public void TokensLeftInAList_AreSkippedAndTheListKeepsItsCloser(string source, string spanned)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
@@ -359,6 +419,10 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    try { } catch e { }\n}")]
     [InlineData("namespace\nimport\nfunc F() { }")]
     [InlineData("func F() { ; }")]
+    [InlineData("func F() { a[[1]] }")]
+    [InlineData("func F() { x[ [ ] }")]
+    [InlineData("func F() {\n    G(c ? 1\n        2)\n}")]
+    [InlineData("func F() {\n    let s = \"${a let}\"\n}")]
     [InlineData("func F() {\n    ;\n}")]
     [InlineData("func F() {\n    let a = 1;;\n}")]
     [InlineData("func F(x: Int) {\n    when (x) { ; }\n}")]

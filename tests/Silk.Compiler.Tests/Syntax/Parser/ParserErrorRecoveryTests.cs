@@ -19,9 +19,8 @@ public sealed class ParserErrorRecoveryTests
 
     private static Expression ParseExpression(string source)
     {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        return parser.ParseExpression();
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(Parse($"func F() = {source}").Declarations));
+        return Assert.IsType<ExpressionFunctionBody>(function.Body).Expression;
     }
 
     // ========== T190: Error Recovery Tests ==========

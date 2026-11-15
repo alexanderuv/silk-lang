@@ -52,20 +52,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a statement: an expression, a loop, a declaration,
-    /// or a <c>;</c> that ends a statement. Tokens skipped in a block stop here.
-    /// </summary>
-    private static bool CanStartStatement(Parser parser) =>
-        CanStartExpression(parser.Current.Kind) || parser.IsAtDeclarationStart()
-            || parser.Current.Kind == TokenKind.Semicolon;
-
-    /// <summary>
-    /// Skips the tokens from the current one up to the next that starts a statement, and
-    /// returns them as one error statement, reported once.
+    /// Skips the tokens from the current one up to what can follow a statement, a <c>;</c>
+    /// or a new line, and returns them as one error statement, reported once.
     /// </summary>
     private ExpressionStatement SkipToErrorStatement()
     {
-        var (skipped, span, message) = SkipRun(CanStartStatement, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        var (skipped, span, message) = SkipRun(
+            static p => p.IsAtStartOfLine() || p.Check(TokenKind.Semicolon),
+            DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         return new ExpressionStatement(new ErrorExpression(span, message, skipped), null);
     }
 
@@ -76,7 +70,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatement()
     {
-        if (!CanStartStatement(this) && !IsAtEnd && !IsAtAwaitedCloser())
+        if (!CanStartExpression(Current.Kind) && !IsAtDeclarationStart() && !IsAtEnd && !IsAtAwaitedCloser())
             return SkipToErrorStatement();
 
         if (IsAtDeclarationStart())

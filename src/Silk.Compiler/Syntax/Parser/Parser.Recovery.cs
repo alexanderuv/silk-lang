@@ -75,17 +75,24 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens left before the closer of the delimiter <paramref name="opener"/>
     /// opened, when its content ends early, and returns them as one error node reported
-    /// once, or <see langword="null"/> when none are left. Nothing but its content can
-    /// follow inside a delimiter, so its recovery set adds nothing to the closers the open
-    /// delimiters await.
+    /// once, or <see langword="null"/> when none are left. The run stops at its closer, a
+    /// closer an enclosing delimiter awaits, or the start of a declaration or member: what
+    /// can follow the expression the content ended with.
     /// </summary>
     private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || IsAtEnd || IsAtAwaitedCloser())
+        if (opener.IsMissing || IsAtEnd || IsAtAwaitedCloser() || IsAtDeclarationOrMemberStart(this))
             return null;
 
-        return SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        return SkipToErrorNode(IsAtDeclarationOrMemberStart, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
     }
+
+    /// <summary>
+    /// Whether the current token starts a declaration or a type member, which can follow an
+    /// expression wherever one ends early.
+    /// </summary>
+    private static bool IsAtDeclarationOrMemberStart(Parser parser) =>
+        IsAtTopLevelDeclarationStart(parser) || IsAtTypeMemberStart(parser);
 
     /// <summary>
     /// True if the current token is a closer an open delimiter awaits.
@@ -113,35 +120,44 @@ internal sealed partial class Parser
     /// Skips the tokens from the current one up to the end of the file, a closer an open
     /// delimiter awaits, or a token at which <paramref name="isInRecoverySet"/> holds, and
     /// returns them. A delimiter the skipped tokens open is skipped whole, up to its own
-    /// closer, the recovery set not applying inside it. A closer nothing awaits is skipped.
-    /// An operator spelled by several tokens is skipped as one, so the <c>=</c> that ends
-    /// <c>&lt;=</c> is not taken for an assignment.
+    /// closer, the recovery set not applying inside it. A closer nothing awaits is skipped,
+    /// and an opener whose closer the run does not reach opens nothing: the run is skipped
+    /// again from just after it. An operator spelled by several tokens is skipped as one,
+    /// so the <c>=</c> that ends <c>&lt;=</c> is not taken for an assignment.
     /// </summary>
     private ImmutableArray<Token> SkipToRecoverySet(Func<Parser, bool> isInRecoverySet)
     {
-        var skipped = ImmutableArray.CreateBuilder<Token>();
-        var opened = new List<TokenKind>();
-        while (!IsAtEnd)
+        var start = _position;
+        var unclosed = new HashSet<int>();
+        while (true)
         {
-            var kind = Current.Kind;
-            if (IsCloser(kind) && opened.LastIndexOf(kind) is var at and >= 0)
-                opened.RemoveRange(at, opened.Count - at);
-            else if (IsCloser(kind) && _awaitedClosers.Contains(kind))
-                break;
-            else if (opened.Count == 0 && isInRecoverySet(this))
-                break;
-            else if (CloserOf(kind) is { } closer)
-                opened.Add(closer);
-            else if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
+            var opened = new List<(TokenKind Closer, int Position)>();
+            while (!IsAtEnd)
             {
-                skipped.AddRange(AdvanceTokens(op.Tokens.Length));
-                continue;
+                var kind = Current.Kind;
+                if (IsCloser(kind) && opened.FindLastIndex(o => o.Closer == kind) is var at and >= 0)
+                    opened.RemoveRange(at, opened.Count - at);
+                else if (IsCloser(kind) && _awaitedClosers.Contains(kind))
+                    break;
+                else if (opened.Count == 0 && isInRecoverySet(this))
+                    break;
+                else if (CloserOf(kind) is { } closer && !unclosed.Contains(_position))
+                    opened.Add((closer, _position));
+                else if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
+                {
+                    _position += op.Tokens.Length;
+                    continue;
+                }
+
+                _position++;
             }
 
-            skipped.Add(Advance());
-        }
+            if (opened is not [var outermost, ..])
+                return [.. _tokens.GetRange(start, _position - start)];
 
-        return skipped.ToImmutable();
+            unclosed.Add(outermost.Position);
+            _position = outermost.Position + 1;
+        }
     }
 
     /// <summary>
@@ -155,16 +171,16 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips the tokens from the current one up to <paramref name="isInRecoverySet"/>, as
-    /// <see cref="SkipToRecoverySet"/> does, and reports the run once, with
-    /// <paramref name="descriptor"/> over the whole of it. The current token must not be in
-    /// the recovery set, so that at least it is skipped.
+    /// Skips the current token and those after it up to <paramref name="isInRecoverySet"/>,
+    /// as <see cref="SkipToRecoverySet"/> does, and reports the run once, with
+    /// <paramref name="descriptor"/> over the whole of it. The run always takes the token it
+    /// starts at, which is not the end of the file or a closer an open delimiter awaits.
     /// </summary>
     private (ImmutableArray<Token> Skipped, TextSpan Span, string Message) SkipRun(
         Func<Parser, bool> isInRecoverySet, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var start = _position;
-        var skipped = SkipToRecoverySet(isInRecoverySet);
+        var skipped = SkipToRecoverySet(p => p._position > start && isInRecoverySet(p));
         Debug.Assert(skipped.Length > 0, "A skipped run takes at least the token it starts at.");
         var span = TextSpan.FromBounds(skipped[0].Span.Start, skipped[^1].Span.End);
         return (skipped, span, ReportAtToken(start, descriptor, span, args));

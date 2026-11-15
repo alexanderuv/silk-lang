@@ -56,16 +56,28 @@ internal static class RecoveryRules
     /// Asserts that every closer a node holds, other than in skipped tokens, closes the
     /// opener the same node holds, and that a closer nothing opened is skipped. A closer
     /// pairs with the innermost open opener of its kind, closing the openers inside it;
-    /// a closer with no open opener of its kind pairs with nothing.
+    /// a closer with no open opener of its kind pairs with nothing. An opener whose node
+    /// holds its closer as missing is closed there, so it is not open.
     /// </summary>
     public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
     {
+        var closedMissing = NodesOf(unit)
+            .Where(node => !IsError(node))
+            .Select(DirectTokensOf)
+            .SelectMany(held => held.Where(opener => !opener.IsMissing && CloserOf(opener.Kind) is { } closer
+                && held.Any(t => t.IsMissing && t.Kind == closer)))
+            .Select(opener => opener.Span.Start)
+            .ToHashSet();
         var openerOf = new Dictionary<int, int>();
         var unpaired = new List<Token>();
         var open = new List<Token>();
         foreach (var token in SourceTokens(source))
         {
-            if (CloserOf(token.Kind) is not null)
+            if (CloserOf(token.Kind) is not null && closedMissing.Contains(token.Span.Start))
+            {
+                continue;
+            }
+            else if (CloserOf(token.Kind) is not null)
             {
                 open.Add(token);
             }

@@ -252,12 +252,12 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a ternary branch after <paramref name="after"/>. After a missing <c>:</c>, an
-    /// expression on the same line is taken as the second branch; one on the next line
-    /// starts the next statement, so the branch is missing too.
+    /// expression is taken as the second branch unless a new line ends the statement before
+    /// it: it then starts the next statement, so the branch is missing too.
     /// </summary>
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
-        if (CanStartExpression(Current.Kind) && !(after.IsMissing && IsAtStartOfLine()))
+        if (CanStartExpression(Current.Kind) && !(after.IsMissing && CurrentIsSoftTerminator(ctx)))
             return ParseExpressionCore(minPrecedence, ctx);
 
         // Leave the token in place: it may be the ':' that follows a missing first branch.
@@ -415,7 +415,7 @@ internal sealed partial class Parser
             items.Add(ParseArgument(ctx));
         }
 
-        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable(), SkipToCloser(opener));
+        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable()).WithSkipped(SkipToCloser(opener));
     }
 
     private Argument ParseArgument(in ExpressionContext ctx)
