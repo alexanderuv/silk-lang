@@ -58,5 +58,5 @@ internal readonly struct Token(
     public bool IsJoinedTo(Token next) =>
         TrailingTrivia.IsDefaultOrEmpty && next.LeadingTrivia.IsDefaultOrEmpty;
 
-    public override string ToString() => IsMissing ? $"missing {Kind}@{Span}" : $"{Kind}@{Span}";
+    public override string ToString() => $"{Kind}@{Span}";
 }

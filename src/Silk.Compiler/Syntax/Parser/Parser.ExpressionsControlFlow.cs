@@ -93,22 +93,14 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Expects <c>-&gt;</c>, and returns it as one <see cref="TokenKind.Minus"/> token that
-    /// spans both its tokens, or a missing one.
+    /// spans both its tokens, or a missing one reported with <paramref name="descriptor"/>,
+    /// <see cref="DiagnosticDescriptors.Parser.ExpectedArrow"/> by default.
     /// </summary>
-    private Token ExpectArrow()
+    private Token ExpectArrow(DiagnosticDescriptor? descriptor = null)
     {
-        if (IsArrowNext())
-            return AdvanceArrow();
+        if (!IsArrowNext())
+            return MissingToken(TokenKind.Minus, descriptor ?? DiagnosticDescriptors.Parser.ExpectedArrow);
 
-        return MissingToken(TokenKind.Minus, DiagnosticDescriptors.Parser.ExpectedArrow);
-    }
-
-    /// <summary>
-    /// Consumes the <c>-&gt;</c> at the current token as one <see cref="TokenKind.Minus"/>
-    /// token that spans both its tokens.
-    /// </summary>
-    private Token AdvanceArrow()
-    {
         var minus = Advance();
         var greaterThan = Advance();
         return new Token(TokenKind.Minus, TextSpan.FromBounds(minus.Span.Start, greaterThan.Span.End), null,
@@ -297,7 +289,7 @@ internal sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace, "'object' header", closesTypeBody: true);
+        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace, "'object' header");
         var members = openBrace.IsMissing ? [] : ParseTypeMembers();
         var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace, "'object' body");
 
@@ -308,22 +300,11 @@ internal sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        Token openBracket;
-        Expression size;
-        if (Check(TokenKind.OpenBracket))
-        {
-            openBracket = OpenDelimiter(TokenKind.CloseBracket);
-            size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
-        }
-        else
-        {
-            // With no '[', the size and ']' are missing where the '[' is.
-            var message = ReportMissing(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.OpenBracket), "'stackalloc' type");
-            openBracket = Token.Missing(TokenKind.OpenBracket, PreviousTokenEnd);
-            size = new ErrorExpression(openBracket.Span, message, []);
-        }
-
-        var skipped = SkipToCloser(openBracket, TokenKind.CloseBracket);
+        var openBracket = ExpectOpener(TokenKind.OpenBracket, TokenKind.CloseBracket, "'stackalloc' type");
+        var size = openBracket.IsMissing
+            ? null
+            : ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
+        var skipped = SkipToCloser(openBracket);
         var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket, "'stackalloc' size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, skipped, closeBracket);
     }

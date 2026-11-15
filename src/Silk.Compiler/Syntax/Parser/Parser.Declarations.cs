@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
@@ -77,7 +76,7 @@ internal sealed partial class Parser
     /// declaration keyword. Tokens skipped at top level stop here.
     /// </summary>
     private static bool IsAtTopLevelDeclarationStart(Parser parser) =>
-        ModifierKindOf(parser.Current.Kind) is not null || IsDeclarationKeyword(parser.Current.Kind);
+        IsModifierKeyword(parser.Current.Kind) || IsDeclarationKeyword(parser.Current.Kind);
 
     private SyntaxNode ParseDeclaration()
     {
@@ -106,7 +105,6 @@ internal sealed partial class Parser
     private ErrorNode CreateErrorDeclaration(
         ImmutableArray<Modifier> modifiers, Func<Parser, bool> isInRecoverySet, DiagnosticDescriptor descriptor)
     {
-        Debug.Assert(modifiers.Length > 0, "Only modifiers with no declaration after them are an error declaration.");
         var message = ReportError(descriptor);
         var skipped = SkipToRecoverySet(isInRecoverySet);
         var end = skipped.Length > 0 ? skipped[^1].Span.End : modifiers[^1].Span.End;
@@ -127,7 +125,28 @@ internal sealed partial class Parser
 
     private bool TryParseModifier([NotNullWhen(true)] out Modifier? modifier)
     {
-        if (ModifierKindOf(Current.Kind) is { } kind)
+        ModifierKind? modifierKind = Current.Kind switch
+        {
+            TokenKind.PublicKeyword => ModifierKind.Public,
+            TokenKind.PrivateKeyword => ModifierKind.Private,
+            TokenKind.ProtectedKeyword => ModifierKind.Protected,
+            TokenKind.InternalKeyword => ModifierKind.Internal,
+            TokenKind.AbstractKeyword => ModifierKind.Abstract,
+            TokenKind.FinalKeyword => ModifierKind.Final,
+            TokenKind.OpenKeyword => ModifierKind.Open,
+            TokenKind.SealedKeyword => ModifierKind.Sealed,
+            TokenKind.OverrideKeyword => ModifierKind.Override,
+            TokenKind.ConstKeyword => ModifierKind.Const,
+            TokenKind.MutatingKeyword => ModifierKind.Mutating,
+            TokenKind.LocalKeyword => ModifierKind.Local,
+            TokenKind.OperatorKeyword => ModifierKind.Operator,
+            TokenKind.InfixKeyword => ModifierKind.Infix,
+            TokenKind.RefKeyword => ModifierKind.Ref,
+            TokenKind.VarargKeyword => ModifierKind.Vararg,
+            _ => null
+        };
+
+        if (modifierKind is { } kind)
         {
             modifier = new Modifier(Advance(), kind);
             return true;
@@ -136,30 +155,6 @@ internal sealed partial class Parser
         modifier = null;
         return false;
     }
-
-    /// <summary>
-    /// The modifier a token kind spells, or <see langword="null"/> when it spells none.
-    /// </summary>
-    private static ModifierKind? ModifierKindOf(TokenKind kind) => kind switch
-    {
-        TokenKind.PublicKeyword => ModifierKind.Public,
-        TokenKind.PrivateKeyword => ModifierKind.Private,
-        TokenKind.ProtectedKeyword => ModifierKind.Protected,
-        TokenKind.InternalKeyword => ModifierKind.Internal,
-        TokenKind.AbstractKeyword => ModifierKind.Abstract,
-        TokenKind.FinalKeyword => ModifierKind.Final,
-        TokenKind.OpenKeyword => ModifierKind.Open,
-        TokenKind.SealedKeyword => ModifierKind.Sealed,
-        TokenKind.OverrideKeyword => ModifierKind.Override,
-        TokenKind.ConstKeyword => ModifierKind.Const,
-        TokenKind.MutatingKeyword => ModifierKind.Mutating,
-        TokenKind.LocalKeyword => ModifierKind.Local,
-        TokenKind.OperatorKeyword => ModifierKind.Operator,
-        TokenKind.InfixKeyword => ModifierKind.Infix,
-        TokenKind.RefKeyword => ModifierKind.Ref,
-        TokenKind.VarargKeyword => ModifierKind.Vararg,
-        _ => null
-    };
 
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
     {
@@ -249,7 +244,7 @@ internal sealed partial class Parser
         var parameters = Check(TokenKind.CloseParen)
             ? SeparatedList<Parameter>.Empty
             : ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
-        return parameters.WithSkipped(SkipToCloser(openParen, TokenKind.CloseParen, static p => p.Check(TokenKind.OpenBrace)));
+        return parameters.WithSkipped(SkipToCloser(openParen, bodyFollows: true));
     }
 
     private Parameter ParseParameter()

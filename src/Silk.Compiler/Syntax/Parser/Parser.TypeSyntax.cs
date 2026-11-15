@@ -86,29 +86,15 @@ internal sealed partial class Parser
             }
         }
 
-        var skipped = SkipToCloser(openParen, TokenKind.CloseParen);
+        var skipped = SkipToCloser(openParen);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
 
-        // One type in parentheses with no '->' after it is a parenthesized type. With tokens
-        // skipped after it, it is kept as a function type's parameter list, which holds them.
-        if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null && skipped is null)
-            return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
+        // One type in parentheses with no '->' after it is a parenthesized type.
+        if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null)
+            return new ParenthesizedTypeSyntax(openParen, paramTypes[0], skipped, closeParen);
 
-        // Otherwise it is a function type, whose missing '->' leaves its return type missing too.
-        Token arrow;
-        TypeSyntax returnType;
-        if (IsArrowNext())
-        {
-            arrow = AdvanceArrow();
-            returnType = ParseFullTypeSyntax();
-        }
-        else
-        {
-            var message = ReportMissing(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
-            arrow = Token.Missing(TokenKind.Minus, PreviousTokenEnd);
-            returnType = new ErrorTypeSyntax(arrow.Span, message, []);
-        }
-
+        var arrow = ExpectArrow(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
+        var returnType = ParseFullTypeSyntax();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable(), skipped);
         return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrow, returnType);
     }

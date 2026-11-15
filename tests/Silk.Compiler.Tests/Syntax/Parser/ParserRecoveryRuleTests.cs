@@ -196,6 +196,7 @@ public sealed class ParserRecoveryRuleTests
     [Theory]
     [InlineData("func F() {\n    G(a b)\n}", "b")]
     [InlineData("func F(a: Int b: Int) { }", "b: Int")]
+    [InlineData("func F() {\n    G(\n        let y = 1)\n}", "let")]
     public void TokensLeftInAList_AreSkippedAndTheListKeepsItsCloser(string source, string spanned)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
@@ -254,6 +255,19 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void ALabelWithNoLoop_SkipsAStringWholeWithAStrayCloserInside()
+    {
+        const string source = "func F() {\n    a@ \"s ${ x ) }\"\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("SILK1015", diagnostic.Descriptor.Id);
+        var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
+        Assert.Equal(TokenKind.StringEnd, error.SkippedTokens[^1].Kind);
+    }
+
+    [Fact]
     public void ADiagnosticAlreadyAtAToken_GetsNoSecondOneThere()
     {
         // The missing argument and the missing ')' both belong to the '}'.
@@ -307,6 +321,7 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    let o = object { 1 )\n}")]
     [InlineData("func F() {\n    let p = stackalloc Int 5]\n}")]
     [InlineData("func F() {\n    let p = stackalloc Int 5\n}")]
+    [InlineData("class C {\n    var x: Int { get\n    func f() { }\n}")]
     [InlineData("func F() {\n    let p = stackalloc Int[5 6]\n}")]
     [InlineData("func F() { a@ (x } }")]
     [InlineData("func F() {\n    let x = (1 2)\n}")]

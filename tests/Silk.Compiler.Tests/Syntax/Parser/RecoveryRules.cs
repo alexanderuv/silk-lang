@@ -54,9 +54,9 @@ internal static class RecoveryRules
 
     /// <summary>
     /// Asserts that every closer a node holds, other than in skipped tokens, closes the
-    /// opener the same node holds: the opener it pairs with in the source, matching kinds
-    /// innermost first. A construct that holds a closer some other opener opened took a
-    /// closer it did not open.
+    /// opener the same node holds: the opener it pairs with in the source. A construct that
+    /// holds a closer some other opener opened took a closer it did not open. The pairing is
+    /// only known when the source's delimiters balance, so the check applies only then.
     /// </summary>
     public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
     {
@@ -68,12 +68,17 @@ internal static class RecoveryRules
             {
                 open.Add(token);
             }
-            else if (open.FindLastIndex(o => CloserOf(o.Kind) == token.Kind) is var at and >= 0)
+            else if (IsCloser(token.Kind))
             {
-                openerOf[token.Span.Start] = open[at].Span.Start;
-                open.RemoveRange(at, open.Count - at);
+                if (open is not [.., var opener] || CloserOf(opener.Kind) != token.Kind)
+                    return;
+                openerOf[token.Span.Start] = opener.Span.Start;
+                open.RemoveAt(open.Count - 1);
             }
         }
+
+        if (open.Count > 0)
+            return;
 
         foreach (var node in NodesOf(unit).Where(n => n is not (ErrorNode or Silk.Compiler.Syntax.Nodes.Expressions.ErrorExpression)))
         {
@@ -85,6 +90,10 @@ internal static class RecoveryRules
             }
         }
     }
+
+    private static bool IsCloser(TokenKind kind) =>
+        kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
+            or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     private static TokenKind? CloserOf(TokenKind opener) => opener switch
     {

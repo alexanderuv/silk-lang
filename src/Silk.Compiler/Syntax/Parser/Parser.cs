@@ -63,38 +63,22 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// </summary>
     private int TokenIndexAt(int offset)
     {
-        // The tokens are in source order, so their ends ascend: find the first past the offset.
-        int low = 0, high = _tokens.Count - 1;
-        while (low < high)
-        {
-            var mid = low + ((high - low) / 2);
-            if (_tokens[mid].Span.End > offset)
-                high = mid;
-            else
-                low = mid + 1;
-        }
-        return low;
+        var index = _tokens.FindIndex(token => token.Span.End > offset);
+        return index >= 0 ? index : _tokens.Count - 1;
     }
 
     /// <summary>
     /// Reports a parser diagnostic at the current token and returns its formatted message.
     /// </summary>
     private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => Report(descriptor, Current.Span, args);
+        => ReportAtToken(_position, descriptor, Current.Span, args);
 
     /// <summary>
     /// Reports a piece of syntax the source lacks before the current token, at the zero-width
     /// span at the end of the previous token, and returns the diagnostic's message.
     /// </summary>
     private string ReportMissing(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => Report(descriptor, new TextSpan(PreviousTokenEnd, 0), args);
-
-    /// <summary>
-    /// Reports a diagnostic at <paramref name="span"/> that belongs to the current token, and
-    /// returns its message.
-    /// </summary>
-    private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
-        => ReportAtToken(_position, descriptor, span, args);
+        => ReportAtToken(_position, descriptor, new TextSpan(PreviousTokenEnd, 0), args);
 
     /// <summary>
     /// Reports a diagnostic at <paramref name="span"/> that belongs to the token at
@@ -109,14 +93,15 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
     /// <summary>
     /// Reports that no expression starts at the current token and returns an error
-    /// expression in its place. The token is skipped into the error unless it ends the file,
-    /// is a closer an enclosing construct awaits, or starts a declaration or member: the
-    /// error then leaves it to the construct around it and spans no text.
+    /// expression in its place. The token is skipped into the error unless it is in the
+    /// expression's recovery set: the end of the file, a closer an open delimiter awaits, or
+    /// the start of a declaration or member, which can follow an expression. The error then
+    /// leaves it to the construct around it and spans no text.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var message = ReportError(descriptor, args);
-        if (IsAtEnd || IsAtAwaitedCloser() || IsAtDeclarationOrMemberStart(this))
+        if (IsAtEnd || IsAtAwaitedCloser() || IsAtTopLevelDeclarationStart(this) || IsAtTypeMemberStart(this))
             return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
 
         var token = Advance();

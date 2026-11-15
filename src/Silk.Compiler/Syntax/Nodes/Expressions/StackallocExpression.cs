@@ -12,14 +12,17 @@ internal sealed class StackallocExpression(
     Token stackallocKeyword,
     TypeSyntax type,
     Token openBracket,
-    Expression size,
+    Expression? size,
     ErrorNode? skipped,
     Token closeBracket) : Expression
 {
     public Token StackallocKeyword { get; } = stackallocKeyword;
     public TypeSyntax Type { get; } = type;
     public Token OpenBracket { get; } = openBracket;
-    public Expression Size { get; } = size;
+    /// <summary>
+    /// Gets the size, or <see langword="null"/> when the <c>[</c> is missing, so no size was parsed.
+    /// </summary>
+    public Expression? Size { get; } = size;
 
     /// <summary>
     /// Gets the tokens recovery skipped before the closer, as one error node, or
@@ -30,7 +33,15 @@ internal sealed class StackallocExpression(
     public Token CloseBracket { get; } = closeBracket;
 
     public override TextSpan Span => TextSpan.FromBounds(StackallocKeyword.Span.Start, CloseBracket.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [Type, Size];
+    public override IEnumerable<SyntaxNode> Children
+    {
+        get
+        {
+            yield return Type;
+            if (Size is not null)
+                yield return Size;
+        }
+    }
 
     public override string Description => "'stackalloc' expression";
 

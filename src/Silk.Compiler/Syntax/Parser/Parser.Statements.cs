@@ -26,8 +26,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the statements of a block whose <c>{</c> has been consumed and awaits its
-    /// <c>}</c>, through that <c>}</c>. Each run of tokens that starts no statement is
-    /// skipped into one error statement, reported once.
+    /// <c>}</c>, through that <c>}</c>.
     /// </summary>
     private Block ParseBlockBody(Token openBrace)
     {
@@ -37,7 +36,7 @@ internal sealed partial class Parser
         while (!IsAtEnd && !IsAtAwaitedCloser())
         {
             var start = _position;
-            statements.Add(CanStartStatement(this) ? ParseStatement() : SkipToErrorStatement());
+            statements.Add(ParseStatement());
             Debug.Assert(_position > start, "A statement consumed no token.");
 
             // Statement terminator: explicit ';', a newline before the next token,
@@ -72,10 +71,14 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a statement: a declaration, a loop (labeled or not), an assignment or an
-    /// expression. Loops and assignments are statements only, never expressions.
+    /// expression. Loops and assignments are statements only, never expressions. A run of
+    /// tokens that starts no statement is skipped into one error statement, reported once.
     /// </summary>
     private Statement ParseStatement()
     {
+        if (!CanStartStatement(this) && !IsAtEnd && !IsAtAwaitedCloser())
+            return SkipToErrorStatement();
+
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
@@ -221,7 +224,7 @@ internal sealed partial class Parser
             names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
-        var skipped = SkipToCloser(openParen, TokenKind.CloseParen, static p => p.Current.Kind is TokenKind.InKeyword or TokenKind.OpenBrace);
+        var skipped = SkipToCloser(openParen);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen, "destructured names");
         return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), skipped, closeParen);
     }

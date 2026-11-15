@@ -525,7 +525,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor
         Append("stackalloc ");
         node.Type.Accept(this);
         Append("[");
-        node.Size.Accept(this);
+        node.Size?.Accept(this);
         Append("]");
     }
 
