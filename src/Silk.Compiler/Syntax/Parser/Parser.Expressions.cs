@@ -455,13 +455,22 @@ internal sealed partial class Parser
                     return;
             }
 
+            first = false;
+
+            // A binary operator is skipped whole, so the '=' that ends '<=' or '!=' is
+            // not taken for an assignment.
+            if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var op))
+            {
+                AdvanceTokens(op.TokenSequence.Length);
+                continue;
+            }
+
             if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace)
                 depth++;
             else if (kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace)
                 depth--;
 
             Advance();
-            first = false;
         }
     }
 

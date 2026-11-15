@@ -445,6 +445,11 @@ public sealed class ParserStatementTests
     [InlineData("when { foo@ x -> 1; else -> 2 }", "Identifier", 12)]
     [InlineData("when x { foo@ 1 -> 1; else -> 2 }", "IntegerLiteral", 14)]
     [InlineData("foo@ x = 1", "Identifier", 5)]
+    [InlineData("let y = foo@ a == 1", "Identifier", 13)]
+    [InlineData("let y = foo@ a != 1", "Identifier", 13)]
+    [InlineData("let y = foo@ a <= 1", "Identifier", 13)]
+    [InlineData("let y = foo@ a === b", "Identifier", 13)]
+    [InlineData("while foo@ a >= 1 { }", "Identifier", 11)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);
