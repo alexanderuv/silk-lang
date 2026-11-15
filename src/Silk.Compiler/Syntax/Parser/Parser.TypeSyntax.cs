@@ -68,7 +68,7 @@ internal sealed partial class Parser
         }
 
         var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
-        return new ErrorTypeSyntax(Current.Span, message, []);
+        return new ErrorTypeSyntax(new TextSpan(PreviousTokenEnd, 0), message, []);
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
@@ -150,7 +150,7 @@ internal sealed partial class Parser
         }
 
         var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
-        return new ErrorTypeSyntax(Current.Span, message, []);
+        return new ErrorTypeSyntax(new TextSpan(PreviousTokenEnd, 0), message, []);
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

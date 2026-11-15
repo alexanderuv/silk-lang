@@ -6,6 +6,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
@@ -388,20 +389,51 @@ internal sealed partial class Parser
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
-            var member = ParseTypeMember();
-            if (member is not null)
-                members.Add(member);
-            else if (!IsAtEnd && !Check(TokenKind.CloseBrace))
-                Advance(); // Skip unknown token
+            var start = _position;
+            var modifiers = ParseModifiers();
+            members.Add(ParseTypeMember(modifiers) ?? SkipToTypeMember(start, modifiers));
         }
 
         return members.ToImmutable();
     }
 
-    private SyntaxNode? ParseTypeMember()
+    /// <summary>
+    /// Skips the tokens from the current one up to the next member, the type's <c>}</c> or the
+    /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
+    /// before them, which start at token <paramref name="start"/>.
+    /// </summary>
+    private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers)
     {
-        var modifiers = ParseModifiers();
+        var skipped = ImmutableArray.CreateBuilder<Token>();
+        while (!Check(TokenKind.CloseBrace) && !IsAtEnd && (skipped.Count == 0 || !IsAtTypeMemberStart()))
+            skipped.Add(Advance());
 
+        var end = _tokens[_position - 1].Span.End;
+        var message = DiagnosticDescriptors.Parser.ExpectedMemberDeclaration.MessageFormat;
+
+        // A first token an earlier error already reported, such as the ')' an initializer
+        // stopped at, is not reported again; the tokens after it are.
+        var reportFrom = IsReportedAt(start) ? start + 1 : start;
+        if (reportFrom < _position)
+        {
+            var reported = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end);
+            message = _diagnostics.Report(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, reported).Message;
+        }
+
+        return new ErrorNode(TextSpan.FromBounds(_tokens[start].Span.Start, end), message, [.. modifiers], skipped.ToImmutable());
+    }
+
+    private bool IsAtTypeMemberStart() => ModifierKindOf(Current.Kind) is not null || Current.Kind is
+        TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.InitKeyword
+        or TokenKind.DeinitKeyword or TokenKind.SubscriptKeyword or TokenKind.ClassKeyword
+        or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.EnumKeyword;
+
+    /// <summary>
+    /// Parses the member that <paramref name="modifiers"/> introduce, or returns null if no
+    /// member starts at the current token.
+    /// </summary>
+    private SyntaxNode? ParseTypeMember(ImmutableArray<Modifier> modifiers)
+    {
         return Current.Kind switch
         {
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
@@ -414,7 +446,6 @@ internal sealed partial class Parser
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LocalKeyword when Peek(1).Kind == TokenKind.StructKeyword => ParseLocalStruct(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             _ => null
         };
     }

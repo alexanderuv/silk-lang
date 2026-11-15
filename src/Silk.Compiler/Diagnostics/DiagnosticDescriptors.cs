@@ -172,7 +172,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "Expected declaration after modifiers",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Member modifiers inside a type body are not followed by a member declaration.</summary>
+        /// <summary>Tokens inside a type body, after any modifiers, do not start a member declaration.</summary>
         public static readonly DiagnosticDescriptor ExpectedMemberDeclaration = new(
             id: "SILK1014",
             title: "Expected member declaration",

@@ -44,7 +44,16 @@ internal sealed partial class Parser
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
+            var positionBefore = _position;
             entries.Add(ParseWhenEntry());
+
+            // An entry that consumed nothing stopped at a token closing some other
+            // construct, such as a stray ')': skip it so the 'when' can go on.
+            if (_position == positionBefore)
+            {
+                SkipUnexpectedToken();
+                continue;
+            }
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
@@ -95,8 +104,7 @@ internal sealed partial class Parser
             Advance(); // >
             return minus;
         }
-        ReportError(DiagnosticDescriptors.Parser.ExpectedArrow);
-        return Current;
+        return MissingToken(TokenKind.Minus, DiagnosticDescriptors.Parser.ExpectedArrow);
     }
 
     private WhenCondition ParseWhenCondition()

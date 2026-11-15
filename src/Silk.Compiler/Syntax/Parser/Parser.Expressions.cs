@@ -276,7 +276,7 @@ internal sealed partial class Parser
             }
         }
 
-        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Current;
+        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Token.Missing(TokenKind.StringEnd, PreviousTokenEnd);
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
     }
 
@@ -448,7 +448,7 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             if (depth == 0)
             {
-                var endsConstruct = IsSkipCloser(kind)
+                var endsConstruct = IsClosingDelimiter(kind)
                     || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
                     || IsArrowNext() || IsAssignmentOperator();
                 if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
@@ -469,7 +469,7 @@ internal sealed partial class Parser
             if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket
                 or TokenKind.OpenBrace or TokenKind.StringStart or TokenKind.InterpolationStart)
                 depth++;
-            else if (IsSkipCloser(kind))
+            else if (IsClosingDelimiter(kind))
                 depth--;
 
             Advance();
@@ -477,10 +477,10 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether a token closes a bracket, a string or an interpolation, for
-    /// <see cref="SkipMistypedLoop"/>.
+    /// Whether a token closes a bracket, a string or an interpolation, so recovery inside
+    /// the construct leaves it to the construct.
     /// </summary>
-    private static bool IsSkipCloser(TokenKind kind) =>
+    private static bool IsClosingDelimiter(TokenKind kind) =>
         kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
             or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 

@@ -100,8 +100,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
-        return Current;
+        return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
     }
 
     private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
@@ -109,8 +108,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(descriptor, args);
-        return Current;
+        return MissingToken(kind, descriptor, args);
     }
 
     /// <summary>
@@ -122,8 +120,23 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
-        return Current;
+        return MissingToken(kind, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
+    }
+
+    /// <summary>
+    /// The end of the last consumed token, where a token the source lacks belongs.
+    /// </summary>
+    private int PreviousTokenEnd => _position > 0 ? _tokens[_position - 1].Span.End : Current.Span.Start;
+
+    /// <summary>
+    /// Reports a token the source lacks where it belongs, at the end of the previous token,
+    /// and returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
+    /// </summary>
+    private Token MissingToken(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    {
+        var missing = Token.Missing(kind, PreviousTokenEnd);
+        _diagnostics.Report(descriptor, missing.Span, args);
+        return missing;
     }
 
     private static string TokenText(TokenKind kind) => kind switch
@@ -161,8 +174,7 @@ internal sealed partial class Parser
         if (IsNameToken())
             return Advance();
 
-        ReportError(descriptor, args);
-        return Current;
+        return MissingToken(TokenKind.Identifier, descriptor, args);
     }
 
     private SeparatedList<T> ParseSeparatedList<T>(

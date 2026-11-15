@@ -86,27 +86,28 @@ internal sealed partial class Parser
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
+            _ when modifiers.Length > 0 => CreateErrorDeclaration(modifiers),
             _ => SkipUnknownToken()
         };
     }
 
     private SyntaxNode? SkipUnknownToken()
     {
-        // Report error and skip unknown tokens to prevent infinite loops
         if (!IsAtEnd)
-        {
-            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
-            Advance();
-        }
+            SkipUnexpectedToken();
         return null;
     }
 
-    private SyntaxNode CreateErrorDeclaration(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    /// <summary>
+    /// Builds the error declaration for top-level <paramref name="modifiers"/> that no
+    /// declaration follows, covering the modifiers and the token after them.
+    /// </summary>
+    private ErrorNode CreateErrorDeclaration(ImmutableArray<Modifier> modifiers)
     {
-        var message = ReportError(descriptor, args);
-        Advance();
-        return new ErrorNode(Current.Span, message, [], []);
+        ImmutableArray<Token> skipped = IsAtEnd ? [] : [Advance()];
+        var span = TextSpan.FromBounds(modifiers[0].Span.Start, skipped.IsEmpty ? modifiers[^1].Span.End : skipped[0].Span.End);
+        var message = _diagnostics.Report(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers, span).Message;
+        return new ErrorNode(span, message, [.. modifiers], skipped);
     }
 
     private ImmutableArray<Modifier> ParseModifiers()
@@ -123,28 +124,7 @@ internal sealed partial class Parser
 
     private bool TryParseModifier([NotNullWhen(true)] out Modifier? modifier)
     {
-        ModifierKind? modifierKind = Current.Kind switch
-        {
-            TokenKind.PublicKeyword => ModifierKind.Public,
-            TokenKind.PrivateKeyword => ModifierKind.Private,
-            TokenKind.ProtectedKeyword => ModifierKind.Protected,
-            TokenKind.InternalKeyword => ModifierKind.Internal,
-            TokenKind.AbstractKeyword => ModifierKind.Abstract,
-            TokenKind.FinalKeyword => ModifierKind.Final,
-            TokenKind.OpenKeyword => ModifierKind.Open,
-            TokenKind.SealedKeyword => ModifierKind.Sealed,
-            TokenKind.OverrideKeyword => ModifierKind.Override,
-            TokenKind.ConstKeyword => ModifierKind.Const,
-            TokenKind.MutatingKeyword => ModifierKind.Mutating,
-            TokenKind.LocalKeyword => ModifierKind.Local,
-            TokenKind.OperatorKeyword => ModifierKind.Operator,
-            TokenKind.InfixKeyword => ModifierKind.Infix,
-            TokenKind.RefKeyword => ModifierKind.Ref,
-            TokenKind.VarargKeyword => ModifierKind.Vararg,
-            _ => null
-        };
-
-        if (modifierKind is { } kind)
+        if (ModifierKindOf(Current.Kind) is { } kind)
         {
             modifier = new Modifier(Advance(), kind);
             return true;
@@ -153,6 +133,30 @@ internal sealed partial class Parser
         modifier = null;
         return false;
     }
+
+    /// <summary>
+    /// The modifier a token of <paramref name="kind"/> spells, or null if it spells none.
+    /// </summary>
+    private static ModifierKind? ModifierKindOf(TokenKind kind) => kind switch
+    {
+        TokenKind.PublicKeyword => ModifierKind.Public,
+        TokenKind.PrivateKeyword => ModifierKind.Private,
+        TokenKind.ProtectedKeyword => ModifierKind.Protected,
+        TokenKind.InternalKeyword => ModifierKind.Internal,
+        TokenKind.AbstractKeyword => ModifierKind.Abstract,
+        TokenKind.FinalKeyword => ModifierKind.Final,
+        TokenKind.OpenKeyword => ModifierKind.Open,
+        TokenKind.SealedKeyword => ModifierKind.Sealed,
+        TokenKind.OverrideKeyword => ModifierKind.Override,
+        TokenKind.ConstKeyword => ModifierKind.Const,
+        TokenKind.MutatingKeyword => ModifierKind.Mutating,
+        TokenKind.LocalKeyword => ModifierKind.Local,
+        TokenKind.OperatorKeyword => ModifierKind.Operator,
+        TokenKind.InfixKeyword => ModifierKind.Infix,
+        TokenKind.RefKeyword => ModifierKind.Ref,
+        TokenKind.VarargKeyword => ModifierKind.Vararg,
+        _ => null
+    };
 
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
     {

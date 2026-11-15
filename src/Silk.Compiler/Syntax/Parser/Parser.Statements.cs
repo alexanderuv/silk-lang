@@ -25,6 +25,14 @@ internal sealed partial class Parser
             var positionBefore = _position;
             statements.Add(ParseStatement());
 
+            // A statement that consumed nothing stopped at a token closing some other
+            // construct, such as a stray ')': skip it so the block can go on.
+            if (_position == positionBefore)
+            {
+                SkipUnexpectedToken();
+                continue;
+            }
+
             // Statement terminator: explicit ';', a newline before the next token,
             // or end of block. Two statements on one line without ';' is an error.
             if (Check(TokenKind.Semicolon))
@@ -35,11 +43,6 @@ internal sealed partial class Parser
             {
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
             }
-
-            // Defensive: if ParseStatement made no progress, advance to avoid an
-            // infinite loop on malformed input.
-            if (_position == positionBefore && !IsAtEnd)
-                Advance();
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);

@@ -114,11 +114,11 @@ public sealed class ParserDiagnosticTests
     }
 
     [Fact]
-    public void ExpectedToken_ReportsAtOffendingToken()
+    public void ExpectedToken_ReportsWhereTheTokenIsMissing()
     {
         var diagnostic = SingleParserDiagnostic("func F(a: Int { }");
 
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
-        Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(13, 0), diagnostic.Span);
     }
 }

@@ -11,8 +11,16 @@ internal readonly struct Token(
     TextSpan span,
     object? value,
     ImmutableArray<SyntaxTrivia> leadingTrivia,
-    ImmutableArray<SyntaxTrivia> trailingTrivia)
+    ImmutableArray<SyntaxTrivia> trailingTrivia,
+    bool isMissing = false)
 {
+    /// <summary>
+    /// Creates a zero-width token of <paramref name="kind"/> at <paramref name="position"/> that
+    /// stands in for a token the source lacks.
+    /// </summary>
+    public static Token Missing(TokenKind kind, int position) =>
+        new(kind, new TextSpan(position, 0), null, [], [], isMissing: true);
+
     /// <summary>
     /// Gets the kind of this token.
     /// </summary>
@@ -37,6 +45,11 @@ internal readonly struct Token(
     /// Gets the trivia after this token.
     /// </summary>
     public ImmutableArray<SyntaxTrivia> TrailingTrivia { get; } = trailingTrivia;
+
+    /// <summary>
+    /// True if the parser synthesized this token for one the source lacks; it covers no text.
+    /// </summary>
+    public bool IsMissing { get; } = isMissing;
 
     /// <summary>
     /// True if <paramref name="next"/> is written against this token, with no trivia

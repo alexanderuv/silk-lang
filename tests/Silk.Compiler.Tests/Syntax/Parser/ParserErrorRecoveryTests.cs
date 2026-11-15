@@ -1,8 +1,12 @@
+using System.Collections;
+using System.Reflection;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using Xunit;
 
@@ -96,6 +100,279 @@ public sealed class ParserErrorRecoveryTests
         // Should have collected diagnostics
         // Note: the actual number depends on recovery implementation
         Assert.NotNull(unit);
+    }
+
+    // ========== Closing delimiters, missing tokens and skipped members ==========
+
+    private static CompilationUnit Parse(string source, out IReadOnlyList<Diagnostic> diagnostics)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
+        diagnostics = [.. parser.Diagnostics];
+        return unit;
+    }
+
+    /// <summary>
+    /// Collects every token held by <paramref name="node"/> and its descendants, through
+    /// the nodes' public properties.
+    /// </summary>
+    private static List<Token> TokensOf(SyntaxNode node)
+    {
+        var tokens = new List<Token>();
+        Collect(node);
+        return tokens;
+
+        void Collect(object? value)
+        {
+            switch (value)
+            {
+                case Token token:
+                    tokens.Add(token);
+                    break;
+                case SyntaxNode child:
+                    foreach (var property in child.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (property.Name != nameof(SyntaxNode.Children) && property.GetIndexParameters().Length == 0)
+                            Collect(property.GetValue(child));
+                    }
+                    break;
+                case not null when value.GetType().IsGenericType && value.GetType().GetGenericTypeDefinition() == typeof(SeparatedList<>):
+                    Collect(value.GetType().GetProperty("Items")!.GetValue(value));
+                    Collect(value.GetType().GetProperty("Separators")!.GetValue(value));
+                    break;
+                case IEnumerable items and not string:
+                    foreach (var item in items)
+                        Collect(item);
+                    break;
+            }
+        }
+    }
+
+    [Fact]
+    public void ErrorExpression_BeforeCloseBrace_LeavesTheBraceToTheBlock()
+    {
+        var source = "func F() {\n    let x =\n}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var closeBrace = source.LastIndexOf('}');
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, diagnostic.Descriptor);
+        Assert.Equal("Unexpected token 'CloseBrace'", diagnostic.Message);
+        Assert.Equal(new TextSpan(closeBrace, 1), diagnostic.Span);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
+        Assert.False(block.CloseBrace.IsMissing);
+        Assert.Equal(new TextSpan(closeBrace, 1), block.CloseBrace.Span);
+        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        var error = Assert.IsType<ErrorExpression>(local.Initializer);
+        Assert.Empty(error.SkippedTokens);
+        Assert.Equal(new TextSpan(source.IndexOf('=') + 1, 0), error.Span);
+    }
+
+    [Theory]
+    [InlineData("func F() = (1 + )", ")", "CloseParen")]
+    [InlineData("func F(a: Int) = a[1 + ]", "]", "CloseBracket")]
+    public void ErrorExpression_BeforeCloseDelimiter_LeavesTheDelimiterToItsConstruct(string source, string closer, string kind)
+    {
+        Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal($"Unexpected token '{kind}'", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.LastIndexOf(closer, StringComparison.Ordinal), 1), diagnostic.Span);
+    }
+
+    [Fact]
+    public void MissingCloseParen_IsZeroWidthMissingTokenAtEndOfPreviousToken()
+    {
+        var source = "func F(a: Int { }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var missingAt = new TextSpan(source.IndexOf("Int", StringComparison.Ordinal) + "Int".Length, 0);
+        Assert.True(function.CloseParen.IsMissing);
+        Assert.Equal(TokenKind.CloseParen, function.CloseParen.Kind);
+        Assert.Equal(missingAt, function.CloseParen.Span);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected CloseParen, got OpenBrace", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
+        Assert.Equal(TextSpan.FromBounds(0, source.Length), function.Span);
+    }
+
+    [Fact]
+    public void MissingTokens_NoRealTokenBelongsToTwoNodes()
+    {
+        var unit = Parse("func F(a: Int { }\nclass C(x: Int {\n    func G(: Int) { }\n}\nfunc H(x: Int) = when (x) { 1 2 }", out var diagnostics);
+
+        Assert.NotEmpty(diagnostics);
+        var realTokens = TokensOf(unit).Where(t => !t.IsMissing && t.Kind != TokenKind.EndOfFile).ToList();
+        Assert.Equal(realTokens.Count, realTokens.Select(t => t.Span).Distinct().Count());
+    }
+
+    [Fact]
+    public void MissingName_IsZeroWidthMissingIdentifier()
+    {
+        var source = "class { }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var missingAt = new TextSpan("class".Length, 0);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.True(type.Name.IsMissing);
+        Assert.Equal(TokenKind.Identifier, type.Name.Kind);
+        Assert.Equal(missingAt, type.Name.Span);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected class name", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
+    }
+
+    [Fact]
+    public void MissingTokenAfterConstruct_IsZeroWidthMissingToken()
+    {
+        var source = "func F(a Int) { }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var missingAt = new TextSpan("func F(a".Length, 0);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var colon = Assert.Single(function.Parameters).Colon;
+        Assert.True(colon.IsMissing);
+        Assert.Equal(missingAt, colon.Span);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected ':' after parameter name", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
+    }
+
+    [Fact]
+    public void MissingArrow_IsZeroWidthMissingToken()
+    {
+        var source = "func F(x: Int) = when (x) { 1 2 }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var missingAt = new TextSpan(source.IndexOf(" 2", StringComparison.Ordinal), 0);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
+        var entry = Assert.Single(when.Entries);
+        Assert.True(entry.Arrow.IsMissing);
+        Assert.Equal(missingAt, entry.Arrow.Span);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected '->'", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
+    }
+
+    [Fact]
+    public void TypeBody_RunOfSkippedTokens_IsOneErrorNodeWithOneDiagnostic()
+    {
+        var source = "class C { 123 456 }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var skipped = TextSpan.FromBounds(source.IndexOf("123", StringComparison.Ordinal), source.IndexOf("456", StringComparison.Ordinal) + 3);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, diagnostic.Descriptor);
+        Assert.Equal("Expected member declaration", diagnostic.Message);
+        Assert.Equal(skipped, diagnostic.Span);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
+        Assert.Equal(skipped, error.Span);
+        Assert.Equal([TokenKind.IntegerLiteral, TokenKind.IntegerLiteral], error.SkippedTokens.Select(t => t.Kind));
+        Assert.Equal(new TextSpan(source.Length - 1, 1), type.CloseBrace?.Span);
+    }
+
+    [Fact]
+    public void TypeBody_SkippedRunsAroundAMember_EachGetOneDiagnostic()
+    {
+        var source = "class C {\n    1 2\n    func F() { }\n    3\n}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        Assert.Equal(
+            [TextSpan.FromBounds(source.IndexOf('1'), source.IndexOf('2') + 1), new TextSpan(source.IndexOf('3'), 1)],
+            diagnostics.Select(d => d.Span));
+        Assert.All(diagnostics, d => Assert.Equal("Expected member declaration", d.Message));
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            m => Assert.IsType<ErrorNode>(m),
+            m => Assert.IsType<FunctionDeclaration>(m),
+            m => Assert.IsType<ErrorNode>(m));
+    }
+
+    [Fact]
+    public void TypeBody_CloserAnInitializerStoppedAt_IsNotReportedTwice()
+    {
+        var source = "class C { let x = ) }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var closer = new TextSpan(source.IndexOf(')'), 1);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Unexpected token 'CloseParen'", diagnostic.Message);
+        Assert.Equal(closer, diagnostic.Span);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            m => Assert.IsType<PropertyDeclaration>(m),
+            m => Assert.Equal(closer, Assert.IsType<ErrorNode>(m).Span));
+    }
+
+    [Fact]
+    public void TypeBody_TokensAfterAReportedCloser_AreReported()
+    {
+        var source = "class C { let x = ) 1 2 }";
+
+        Parse(source, out var diagnostics);
+
+        Assert.Collection(diagnostics,
+            d => Assert.Equal(("Unexpected token 'CloseParen'", new TextSpan(source.IndexOf(')'), 1)), (d.Message, d.Span)),
+            d => Assert.Equal(("Expected member declaration", TextSpan.FromBounds(source.IndexOf('1'), source.IndexOf('2') + 1)), (d.Message, d.Span)));
+    }
+
+    [Fact]
+    public void TypeBody_ModifiersWithoutMember_ErrorNodeSpansModifiersAndSkippedTokens()
+    {
+        var source = "class C { public 1 }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var covered = TextSpan.FromBounds(source.IndexOf("public", StringComparison.Ordinal), source.IndexOf('1') + 1);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected member declaration", diagnostic.Message);
+        Assert.Equal(covered, diagnostic.Span);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(covered, Assert.IsType<ErrorNode>(Assert.Single(type.Members)).Span);
+    }
+
+    [Fact]
+    public void TypeBody_ModifiersBeforeCloseBrace_LeaveTheBraceToTheType()
+    {
+        var source = "class C { public }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var modifier = new TextSpan(source.IndexOf("public", StringComparison.Ordinal), "public".Length);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected member declaration", diagnostic.Message);
+        Assert.Equal(modifier, diagnostic.Span);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(modifier, Assert.IsType<ErrorNode>(Assert.Single(type.Members)).Span);
+        Assert.Equal(new TextSpan(source.Length - 1, 1), type.CloseBrace?.Span);
+    }
+
+    [Fact]
+    public void TopLevel_ModifiersWithoutDeclaration_ErrorNodeSpansTheTokensItCovers()
+    {
+        var source = "public 1\nfunc F() { }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var covered = TextSpan.FromBounds(0, source.IndexOf('1') + 1);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected declaration after modifiers", diagnostic.Message);
+        Assert.Equal(covered, diagnostic.Span);
+        Assert.Collection(unit.Declarations,
+            d => Assert.Equal(covered, Assert.IsType<ErrorNode>(d).Span),
+            d => Assert.IsType<FunctionDeclaration>(d));
     }
 
     // ========== T191: Namespace/Import Directive Tests ==========

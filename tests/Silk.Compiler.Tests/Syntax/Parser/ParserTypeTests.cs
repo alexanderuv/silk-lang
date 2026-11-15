@@ -116,11 +116,12 @@ public sealed class ParserTypeTests
 
     [Theory]
     // The nullable '?' touches its type: with whitespace or a comment before it, it
-    // is not part of the type and gets the ordinary errors.
-    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected CloseParen, got Question", 14)]
-    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected CloseParen, got Question", 18)]
-    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected token 'Question'", 11)]
-    public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start)
+    // is not part of the type and gets the ordinary errors: a missing ')' is reported
+    // where it belongs, after the type, and an unexpected '?' on the '?' itself.
+    [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected CloseParen, got Question", 13, 0)]
+    [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected CloseParen, got Question", 13, 0)]
+    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected token 'Question'", 11, 1)]
+    public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start, int length)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
@@ -128,13 +129,14 @@ public sealed class ParserTypeTests
         var first = parser.Diagnostics.First();
         Assert.Equal(id, first.Descriptor.Id);
         Assert.Equal(message, first.Message);
-        Assert.Equal(new TextSpan(start, 1), first.Span);
+        Assert.Equal(new TextSpan(start, length), first.Span);
     }
 
     [Theory]
-    // A receiver's '?.' must touch its type too; separated, it is not a nullable receiver.
-    [InlineData("func W(f: String ?.() -> Int) { }", 17)]
-    [InlineData("func W(f: String/*c*/?.() -> Int) { }", 21)]
+    // A receiver's '?.' must touch its type too; separated, it is not a nullable receiver,
+    // and the ')' is missing right after the type.
+    [InlineData("func W(f: String ?.() -> Int) { }", 16)]
+    [InlineData("func W(f: String/*c*/?.() -> Int) { }", 16)]
     public void Parse_SeparatedQuestionDot_IsNotANullableReceiver(string source, int start)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
@@ -143,7 +145,7 @@ public sealed class ParserTypeTests
         var first = parser.Diagnostics.First();
         Assert.Equal("SILK1001", first.Descriptor.Id);
         Assert.Equal("Expected CloseParen, got QuestionDot", first.Message);
-        Assert.Equal(new TextSpan(start, 2), first.Span);
+        Assert.Equal(new TextSpan(start, 0), first.Span);
     }
 
     [Fact]
