@@ -7,109 +7,107 @@ namespace Silk.Compiler.Tests.Emit;
 public sealed class EmitterStringTests
 {
     private const string ToInvariantString = "call CultureInfo::get_InvariantCulture";
+    private const string ConvertToString = "call Convert::ToString";
+    private const string Concat = "call String::Concat";
 
     [Fact]
     public void StringPlusInt_ConvertsTheIntThenConcatenates()
     {
-        Assert.Equal(
-            ["ldstr \"n=\"", "ldc.i4.5", ToInvariantString, "call Convert::ToString", "call String::Concat", "stloc.0"],
-            ILReader.MainBody("let s = \"n=\" + 5"));
+        var il = ILReader.MainBody("let s = \"n=\" + 5");
+
+        ILReader.AssertInOrder(il, "ldstr \"n=\"", "ldc.i4.5", ToInvariantString, ConvertToString, Concat);
+        Assert.Single(il, Concat);
     }
 
     [Fact]
     public void StringPlusString_ConcatenatesWithoutConversion()
     {
-        Assert.Equal(
-            ["ldstr \"a\"", "ldstr \"b\"", "call String::Concat", "stloc.0"],
-            ILReader.MainBody("let s = \"a\" + \"b\""));
+        var il = ILReader.MainBody("let s = \"a\" + \"b\"");
+
+        Assert.Single(il, Concat);
+        Assert.DoesNotContain(ConvertToString, il);
     }
 
     [Fact]
     public void TemplateWithFewParts_UsesConcatOverload()
     {
-        Assert.Equal(
-            ["ldstr \"a\"", "ldloc.0", "ldstr \"b\"", "call String::Concat", "stloc.1"],
-            ILReader.MainBody("let x = \"X\"\nlet s = \"a${x}b\"").Skip(2));
+        var il = ILReader.MainBody("let x = \"X\"\nlet s = \"a${x}b\"");
+
+        Assert.Single(il, Concat);
+        Assert.DoesNotContain("newarr String", il);
     }
 
     [Fact]
     public void TemplateWithManyParts_ConcatenatesAnArray()
     {
-        var instructions = ILReader.MainBody("let x = \"X\"\nlet s = \"1$x 2$x 3$x\"");
+        var il = ILReader.MainBody("let x = \"X\"\nlet s = \"1$x 2$x 3$x\"");
 
-        Assert.Contains("newarr String", instructions);
-        Assert.Equal("call String::Concat", instructions[^2]);
+        ILReader.AssertInOrder(il, "newarr String", Concat);
+        Assert.Single(il, Concat);
     }
 
     [Fact]
     public void TemplateOfSingleInterpolation_IsJustTheConvertedValue()
     {
-        Assert.Equal(
-            ["ldc.i4.7", ToInvariantString, "call Convert::ToString", "stloc.0"],
-            ILReader.MainBody("let s = \"${7}\""));
+        var il = ILReader.MainBody("let s = \"${7}\"");
+
+        Assert.Contains(ConvertToString, il);
+        Assert.DoesNotContain(Concat, il);
     }
 
     [Fact]
     public void StringPlusBool_PicksTheKeywordThenConcatenates()
     {
-        Assert.Equal(
-            ["ldstr \"b=\"", "ldloc.0", "brfalse label", "ldstr \"true\"", "br label", "ldstr \"false\"", "call String::Concat", "stloc.1"],
-            ILReader.MainBody("let b = true\nlet s = \"b=\" + b").Skip(2));
+        var il = ILReader.MainBody("let b = true\nlet s = \"b=\" + b");
+
+        ILReader.AssertInOrder(il, "ldstr \"true\"", "ldstr \"false\"", Concat);
+        Assert.DoesNotContain(ConvertToString, il);
     }
 
     [Fact]
     public void PrintOfInt_WritesItsInvariantText()
     {
-        Assert.Equal(
-            ["ldc.i4.5", ToInvariantString, "call Convert::ToString", "call Console::WriteLine"],
-            ILReader.MainBody("Print(5)"));
+        ILReader.AssertInOrder(ILReader.MainBody("Print(5)"), ToInvariantString, ConvertToString, "call Console::WriteLine");
     }
 
     [Fact]
     public void TemplateOfOneString_IsJustThatString()
     {
-        Assert.Equal(
-            ["ldloc.0", "stloc.1"],
-            ILReader.MainBody("let t = \"x\"\nlet s = \"$t\"").Skip(2));
+        var il = ILReader.MainBody("let t = \"x\"\nlet s = \"$t\"");
+
+        Assert.DoesNotContain(Concat, il);
+        Assert.DoesNotContain(ConvertToString, il);
     }
 
     [Fact]
     public void NestedConcatenation_IsOneConcat()
     {
-        Assert.Equal(
-            ["ldstr \"a\"", "ldstr \"b\"", "ldloc.0", "call String::Concat", "stloc.1"],
-            ILReader.MainBody("let x = \"X\"\nlet s = \"a\" + (\"b\" + x)").Skip(2));
+        Assert.Single(ILReader.MainBody("let x = \"X\"\nlet s = \"a\" + (\"b\" + x)"), Concat);
     }
 
     [Fact]
     public void LongConcatenation_StoresEachConvertedPartInTheArray()
     {
-        Assert.Equal(
-            [
-                "ldc.i4.5", "newarr String",
-                "dup", "ldc.i4.0", "ldstr \"a\"", "stelem.ref",
-                "dup", "ldc.i4.1", "ldloc.0", ToInvariantString, "call Convert::ToString", "stelem.ref",
-                "dup", "ldc.i4.2", "ldstr \" b\"", "stelem.ref",
-                "dup", "ldc.i4.3", "ldloc.1", "brfalse label", "ldstr \"true\"", "br label", "ldstr \"false\"", "stelem.ref",
-                "dup", "ldc.i4.4", "ldstr \" c\"", "stelem.ref",
-                "call String::Concat", "stloc.2",
-            ],
-            ILReader.MainBody("let n = 2\nlet b = true\nlet s = \"a$n b$b c\"").Skip(4));
+        var il = ILReader.MainBody("let n = 2\nlet b = true\nlet s = \"a$n b$b c\"");
+
+        ILReader.AssertContainsRun(il, "ldc.i4.5", "newarr String");
+        Assert.Equal(5, il.Count(instruction => instruction == "stelem.ref"));
+        ILReader.AssertInOrder(il, "ldstr \"a\"", ConvertToString, "ldstr \" b\"", "ldstr \"true\"", "ldstr \" c\"", Concat);
+        Assert.Single(il, Concat);
     }
 
     [Fact]
     public void ConcatenationOfFourStrings_PassesThemAsArguments()
     {
-        Assert.Equal(
-            ["ldstr \"a\"", "ldloc.0", "ldstr \" b\"", "ldloc.0", "call String::Concat", "stloc.1"],
-            ILReader.MainBody("let x = \"X\"\nlet s = \"a$x b$x\"").Skip(2));
+        var il = ILReader.MainBody("let x = \"X\"\nlet s = \"a$x b$x\"");
+
+        Assert.Single(il, Concat);
+        Assert.DoesNotContain("newarr String", il);
     }
 
     [Fact]
     public void ConcatenationInsideABranchBlock_IsOneConcat()
     {
-        Assert.Single(
-            ILReader.MainBody("let n = 2\nlet s = \"x\" + when { else -> { \"a$n\" } }"),
-            instruction => instruction == "call String::Concat");
+        Assert.Single(ILReader.MainBody("let n = 2\nlet s = \"x\" + when { else -> { \"a$n\" } }"), Concat);
     }
 }

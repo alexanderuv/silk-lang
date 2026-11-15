@@ -1,4 +1,4 @@
-namespace Silk.Integration.Tests;
+namespace Silk.Testing;
 
 /// <summary>
 /// A new, empty directory under the system temporary directory, deleted with everything in it

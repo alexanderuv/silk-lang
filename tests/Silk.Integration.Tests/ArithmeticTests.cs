@@ -1,4 +1,4 @@
-using static Silk.Integration.Tests.ProgramRunner;
+using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
@@ -71,8 +71,7 @@ public sealed class ArithmeticTests
             }
             """);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("DivideByZeroException", result.Error, StringComparison.Ordinal);
+        Assert.IsType<DivideByZeroException>(result.Exception);
     }
 
     [Theory]
@@ -90,8 +89,7 @@ public sealed class ArithmeticTests
             }
             """);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("OverflowException", result.Error, StringComparison.Ordinal);
+        Assert.IsType<OverflowException>(result.Exception);
     }
 
     [Fact]

@@ -4,11 +4,12 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Silk.Compiler;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The ILVerify check that every compiled integration-test program goes through.
+/// The ILVerify check that the harness runs on every program it compiles.
 /// </summary>
 public sealed class IlVerifierTests
 {

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler;
 using Silk.Compiler.Emit;
-using static Silk.Integration.Tests.ProgramRunner;
+using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
@@ -55,7 +55,7 @@ public sealed class ReemitTests
         foreach (var image in images)
         {
             var result = await RunImageAsync(image);
-            Assert.Empty(result.Error);
+            Assert.Null(result.Exception);
             Assert.Equal(0, result.ExitCode);
             Assert.Equal("big\n2\n1\n10\n", result.Output);
         }

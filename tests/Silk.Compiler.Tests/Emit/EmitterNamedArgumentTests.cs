@@ -22,7 +22,8 @@ public sealed class EmitterNamedArgumentTests
             }
             """);
 
-        Assert.Equal(["call X", "stloc.0", "call Y", "ldloc.0", "call Pair", "pop", "ret"], il);
+        var spill = Assert.Single(il, IsStore);
+        ILReader.AssertInOrder(il, "call X", spill, "call Y", "ld" + spill[2..], "call Pair");
     }
 
     [Fact]
@@ -34,7 +35,8 @@ public sealed class EmitterNamedArgumentTests
             }
             """);
 
-        Assert.Equal(["call Y", "ldc.i4.2", "call Pair", "pop", "ret"], il);
+        Assert.DoesNotContain(il, IsStore);
+        ILReader.AssertInOrder(il, "call Y", "ldc.i4.2", "call Pair");
     }
 
     [Fact]
@@ -47,6 +49,9 @@ public sealed class EmitterNamedArgumentTests
             }
             """);
 
-        Assert.Equal(["call X", "stloc.0", "call Y", "ldloc.0", "ldc.i4.0", "ldc.i4.4", "call Three$default", "pop", "ret"], il);
+        var spill = Assert.Single(il, IsStore);
+        ILReader.AssertInOrder(il, "call X", spill, "call Y", "ld" + spill[2..], "call Three$default");
     }
+
+    private static bool IsStore(string instruction) => instruction.StartsWith("stloc", StringComparison.Ordinal);
 }

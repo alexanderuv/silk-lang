@@ -4,7 +4,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using ILVerify;
 
-namespace Silk.Integration.Tests;
+namespace Silk.Testing;
 
 /// <summary>
 /// Verifies emitted assemblies with ILVerify, resolving their references against the

@@ -4,6 +4,7 @@ using System.Reflection.PortableExecutable;
 using Silk.Compiler.Emit;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Tests.Binding;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -16,6 +17,7 @@ public sealed class EmitterTests
 
         var image = new Emitter(program, "test", TargetFramework.Net10).Emit();
 
+        IlVerifier.AssertVerifies([.. image]);
         using var pe = new PEReader(image);
         Assert.Equal(0, pe.PEHeaders.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
         var reader = pe.GetMetadataReader();

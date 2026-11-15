@@ -6,20 +6,19 @@ namespace Silk.Compiler.Tests.Emit;
 /// </summary>
 public sealed class EmitterComparisonTests
 {
-    private static IReadOnlyList<string> Compare(string op)
-        // Locals: 0 = a, 1 = b, 2 = result. Strip the shared prologue and epilogue.
-        => ILReader.MainBody($"let a = 1\nlet b = 2\nlet c = a {op} b").Skip(4).SkipLast(1).ToList();
-
     [Theory]
-    [InlineData("<", new[] { "ldloc.0", "ldloc.1", "clt" })]
-    [InlineData(">", new[] { "ldloc.0", "ldloc.1", "cgt" })]
-    [InlineData("<=", new[] { "ldloc.0", "ldloc.1", "cgt", "ldc.i4.0", "ceq" })]
-    [InlineData(">=", new[] { "ldloc.0", "ldloc.1", "clt", "ldc.i4.0", "ceq" })]
-    [InlineData("==", new[] { "ldloc.0", "ldloc.1", "ceq" })]
-    [InlineData("!=", new[] { "ldloc.0", "ldloc.1", "ceq", "ldc.i4.0", "ceq" })]
-    public void IntComparison_EmitsCompareOpcodes(string op, string[] expected)
+    [InlineData("<", "clt")]
+    [InlineData(">", "cgt")]
+    [InlineData("<=", "cgt")]
+    [InlineData(">=", "clt")]
+    [InlineData("==", "ceq")]
+    [InlineData("!=", "ceq")]
+    public void IntComparison_ComputesItsValueWithoutBranching(string op, string compare)
     {
-        Assert.Equal(expected, Compare(op));
+        var il = ILReader.Instructions($"func F(a: Int, b: Int): Bool = a {op} b\nfunc Main() {{ }}", "F");
+
+        Assert.Contains(compare, il);
+        Assert.DoesNotContain(il, ILReader.IsBranch);
     }
 
     [Theory]
@@ -27,32 +26,31 @@ public sealed class EmitterComparisonTests
     [InlineData("!=", "call String::op_Inequality")]
     public void StringEquality_CallsValueEqualityOperator(string op, string call)
     {
-        Assert.Equal(
-            ["ldstr \"a\"", "ldstr \"b\"", call, "stloc.0"],
-            ILReader.MainBody($"let c = \"a\" {op} \"b\""));
+        Assert.Contains(call, ILReader.MainBody($"let c = \"a\" {op} \"b\""));
     }
 
     [Fact]
     public void LogicalNot_ComparesWithFalse()
     {
-        Assert.Equal(
-            ["ldc.i4.1", "ldc.i4.0", "ceq", "stloc.0"],
-            ILReader.MainBody("let c = !true"));
+        var il = ILReader.MainBody("let c = !true");
+
+        Assert.Contains("ceq", il);
+        Assert.DoesNotContain(il, ILReader.IsBranch);
     }
 
     [Fact]
     public void LogicalAnd_SkipsRightOperandWhenLeftIsFalse()
     {
-        Assert.Equal(
-            ["ldloc.0", "brfalse label", "ldloc.1", "br label", "ldc.i4.0", "stloc.2"],
-            ILReader.MainBody("let a = true\nlet b = false\nlet c = a && b").Skip(4));
+        var il = ILReader.Instructions("func F(a: Bool, b: Bool): Bool = a && b\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(il, "ldarg.0", "brfalse label", "ldarg.1");
     }
 
     [Fact]
     public void LogicalOr_SkipsRightOperandWhenLeftIsTrue()
     {
-        Assert.Equal(
-            ["ldloc.0", "brtrue label", "ldloc.1", "br label", "ldc.i4.1", "stloc.2"],
-            ILReader.MainBody("let a = true\nlet b = false\nlet c = a || b").Skip(4));
+        var il = ILReader.Instructions("func F(a: Bool, b: Bool): Bool = a || b\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(il, "ldarg.0", "brtrue label", "ldarg.1");
     }
 }

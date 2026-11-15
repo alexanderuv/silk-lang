@@ -1,14 +1,10 @@
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
-using Silk.Compiler;
-using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Text;
 using static Silk.Compiler.Diagnostics.DiagnosticDescriptors;
+using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Compiles every program under <c>fixtures/</c> as the command line does. Each fixture
+/// Compiles and runs every program under <c>fixtures/</c> through the harness. Each fixture
 /// either runs and prints the output pinned in <see cref="RunningFixtures"/>, or fails with
 /// exactly the diagnostics pinned in <see cref="FailingFixtures"/>; a fixture in neither
 /// table fails <see cref="EveryFixture_RunsOrFailsUnderTest"/>.
@@ -85,25 +81,12 @@ public sealed class CompilationTests
     [Theory]
     [MemberData(nameof(RunningFixtures))]
     public Task RunningFixture_PrintsItsOutput(string fixture, string expectedOutput)
-        => AssertFixtureRunsAsync(fixture, expectedOutput);
+        => AssertRunsAsync(ReadFixture(fixture), expectedOutput);
 
     [Theory]
     [MemberData(nameof(FailingFixtures))]
     public void FailingFixture_ReportsItsDiagnostics(string fixture, string[] expectedDiagnostics)
-    {
-        var sourceText = SourceText.From(File.ReadAllText(Path.Combine(FixturesDirectory, fixture)));
-        var output = new InMemoryAssemblyOutput();
-
-        var diagnostics = new Compilation(sourceText, "err").Compile(output);
-
-        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
-        Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
-        Assert.Equal(expectedDiagnostics, diagnostics.Select(d =>
-        {
-            var (line, column) = sourceText.GetLineAndColumn(d.Span.Start);
-            return $"{d.Descriptor.Id} {line}:{column}: {d.Message}";
-        }));
-    }
+        => AssertDiagnostics(ReadFixture(fixture), expectedDiagnostics);
 
     [Fact]
     public void EveryFixture_RunsOrFailsUnderTest()
@@ -119,53 +102,15 @@ public sealed class CompilationTests
     }
 
     [Fact]
-    public async Task Parameters_HaveNamesInMetadata()
+    public void Parameters_HaveNamesInMetadata() => WithLoadedProgram(ReadFixture("parameters.silk"), program =>
     {
-        await AssertFixtureRunsAsync("parameters.silk", "echo\nanswer\n42\ntrue\n", dllPath =>
-        {
-            using var stream = File.OpenRead(dllPath);
-            using var pe = new PEReader(stream);
-            var reader = pe.GetMetadataReader();
+        Assert.Equal(["s"], ParameterNames(program, "Echo"));
+        Assert.Equal(["label", "count", "flag"], ParameterNames(program, "Describe"));
+        Assert.Empty(ParameterNames(program, "Main"));
+    });
 
-            var names = new Dictionary<string, string[]>();
-            foreach (var handle in reader.MethodDefinitions)
-            {
-                var method = reader.GetMethodDefinition(handle);
-                names[reader.GetString(method.Name)] = method.GetParameters()
-                    .Select(p => reader.GetParameter(p))
-                    .OrderBy(p => p.SequenceNumber)
-                    .Select(p => reader.GetString(p.Name))
-                    .ToArray();
-            }
+    private static string ReadFixture(string fixture) => File.ReadAllText(Path.Combine(FixturesDirectory, fixture));
 
-            Assert.Equal(["s"], names["Echo"]);
-            Assert.Equal(["label", "count", "flag"], names["Describe"]);
-            Assert.Empty(names["Main"]);
-        });
-    }
-
-    /// <summary>
-    /// Compiles <paramref name="fixture"/> to disk, as the command line does, passes the path of
-    /// the assembly to <paramref name="inspectAssembly"/>, runs it and asserts on its output.
-    /// </summary>
-    private static async Task AssertFixtureRunsAsync(string fixture, string expectedOutput, Action<string>? inspectAssembly = null)
-    {
-        var sourceText = SourceText.From(File.ReadAllText(Path.Combine(FixturesDirectory, fixture)));
-        var moduleName = Path.GetFileNameWithoutExtension(fixture);
-        using var directory = new TemporaryDirectory();
-        var outputPath = directory.Combine($"{moduleName}.dll");
-
-        var diagnostics = new Compilation(sourceText, moduleName).Compile(new DiskAssemblyOutput(outputPath));
-
-        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-        Assert.True(File.Exists(outputPath), "Output assembly was not created");
-
-        inspectAssembly?.Invoke(outputPath);
-
-        var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
-
-        Assert.Empty(error);
-        Assert.Equal(0, exitCode);
-        Assert.Equal(expectedOutput, output);
-    }
+    private static IEnumerable<string?> ParameterNames(Type program, string method)
+        => program.GetMethod(method)!.GetParameters().Select(parameter => parameter.Name);
 }

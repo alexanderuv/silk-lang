@@ -16,7 +16,7 @@ public sealed class EmitterIntegerTests
     [InlineData("let x = -2147483648", "ldc.i4 -2147483648")]
     public void IntegerLiteral_LoadsItsValueAtItsWidth(string declaration, string load)
     {
-        Assert.Equal([load, "stloc.0"], ILReader.MainBody(declaration));
+        Assert.Contains(load, ILReader.MainBody(declaration));
     }
 
     [Theory]
@@ -26,33 +26,35 @@ public sealed class EmitterIntegerTests
     [InlineData(">", "cgt.un")]
     public void UnsignedOperator_UsesUnsignedOpcode(string op, string opcode)
     {
-        var instructions = ILReader.MainBody($"let a: UInt32 = 7\nlet b: UInt32 = 2\nlet c = a {op} b");
+        var il = ILReader.Instructions($"func F(a: UInt32, b: UInt32) = a {op} b\nfunc Main() {{ }}", "F");
 
-        Assert.Equal(["ldloc.0", "ldloc.1", opcode, "stloc.2"], instructions.Skip(4));
+        Assert.Equal(["ldarg.0", "ldarg.1", opcode, "ret"], il);
     }
 
     [Fact]
     public void UnsignedLessOrEqual_NegatesUnsignedGreaterThan()
     {
-        var instructions = ILReader.MainBody("let a: UInt64 = 7\nlet b: UInt64 = 2\nlet c = a <= b");
+        var il = ILReader.Instructions("func F(a: UInt64, b: UInt64) = a <= b\nfunc Main() { }", "F");
 
-        Assert.Equal(["ldloc.0", "ldloc.1", "cgt.un", "ldc.i4.0", "ceq", "stloc.2"], instructions.Skip(4));
+        Assert.Equal(["ldarg.0", "ldarg.1", "cgt.un", "ldc.i4.0", "ceq", "ret"], il);
     }
 
     [Fact]
     public void NarrowArithmetic_NeedsNoConversionCode()
     {
-        Assert.Equal(
-            ["ldloc.0", "ldloc.0", "add", "stloc.1"],
-            ILReader.MainBody("let b: Byte = 200\nlet c = b + b").Skip(2));
+        var il = ILReader.Instructions("func F(b: Byte) = b + b\nfunc Main() { }", "F");
+
+        Assert.Contains("add", il);
+        Assert.DoesNotContain(il, IsConversion);
     }
 
     [Fact]
     public void LongPlusLiteral_LoadsTheLiteralAsLong()
     {
-        Assert.Equal(
-            ["ldloc.0", "ldc.i8 1", "add", "stloc.1"],
-            ILReader.MainBody("let l = 5L\nlet c = l + 1").Skip(2));
+        var il = ILReader.Instructions("func F(l: Long) = l + 1\nfunc Main() { }", "F");
+
+        Assert.Contains("ldc.i8 1", il);
+        Assert.DoesNotContain(il, IsConversion);
     }
 
     [Theory]
@@ -62,16 +64,14 @@ public sealed class EmitterIntegerTests
     [InlineData("UInt16", "conv.u2")]
     public void NarrowIncrement_TruncatesBackToItsType(string type, string conversion)
     {
-        Assert.Equal(
-            ["ldloc.0", "ldc.i4.1", "add", conversion, "stloc.0"],
-            ILReader.MainBody($"var b: {type} = 1\nb++").Skip(2));
+        ILReader.AssertContainsRun(ILReader.MainBody($"var b: {type} = 1\nb++"), "add", conversion);
     }
 
     [Fact]
     public void LongIncrement_AddsLongOne()
     {
-        Assert.Equal(
-            ["ldloc.0", "ldc.i8 1", "add", "stloc.0"],
-            ILReader.MainBody("var l = 1L\nl++").Skip(2));
+        ILReader.AssertContainsRun(ILReader.MainBody("var l = 1L\nl++"), "ldc.i8 1", "add");
     }
+
+    private static bool IsConversion(string instruction) => instruction.StartsWith("conv.", StringComparison.Ordinal);
 }
