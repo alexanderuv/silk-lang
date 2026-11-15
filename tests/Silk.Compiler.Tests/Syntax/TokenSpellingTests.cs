@@ -73,4 +73,18 @@ public sealed class TokenSpellingTests
 
         Assert.Equal("invalid token", TokenSpelling.Of(token, source));
     }
+
+    [Theory]
+    [InlineData(0xD83D)] // half of a surrogate pair
+    [InlineData(0x200B)] // zero-width space, a format character
+    [InlineData(0x0001)] // control character
+    public void FoundTokenThatDoesNotPrint_IsDescribedByItsKind(int character)
+    {
+        // Built here: a lone surrogate does not survive as an attribute string.
+        var text = ((char)character).ToString();
+        var source = SourceText.From(text);
+        var token = new Token(TokenKind.Invalid, new TextSpan(0, text.Length), null, [], []);
+
+        Assert.Equal("invalid token", TokenSpelling.Of(token, source));
+    }
 }

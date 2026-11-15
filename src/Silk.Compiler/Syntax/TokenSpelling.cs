@@ -1,3 +1,4 @@
+using System.Globalization;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
 
@@ -134,8 +135,9 @@ internal static class TokenSpelling
     /// Describes the token actually found in <paramref name="source"/>: its source
     /// text in quotes, or the spelling of its kind when quoting its text would not
     /// read well: a token with no text (<c>end of file</c>), a character or string
-    /// literal, which carries quotes of its own, or text that spans several lines,
-    /// such as an unterminated raw string.
+    /// literal, which carries quotes of its own, or text that does not print as
+    /// written: a line break (an unterminated raw string runs to the end of the
+    /// file), another control or format character, or half of a surrogate pair.
     /// </summary>
     public static string Of(Token token, SourceText source)
     {
@@ -144,6 +146,16 @@ internal static class TokenSpelling
             return Of(token.Kind);
 
         var text = source.GetText(token.Span);
-        return text.Contains('\n') ? Of(token.Kind) : $"'{text}'";
+        return IsPrintable(text) ? $"'{text}'" : Of(token.Kind);
+    }
+
+    private static bool IsPrintable(string text)
+    {
+        foreach (var c in text)
+        {
+            if (char.IsControl(c) || char.IsSurrogate(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+                return false;
+        }
+        return true;
     }
 }

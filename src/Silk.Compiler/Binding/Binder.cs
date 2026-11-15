@@ -745,7 +745,9 @@ internal sealed partial class Binder
         // Only calls to top-level functions by name are supported so far.
         if (syntax.Callee is not IdentifierExpression identifier)
         {
-            ReportUnsupported(syntax.Callee.Span, $"Calling {syntax.Callee.DescriptionWithArticle}");
+            ReportUnsupported(syntax.Callee.Span, syntax.Callee is CallExpression
+                ? "Calling the result of a call"
+                : $"Calling {syntax.Callee.DescriptionWithArticle}");
             return new BoundErrorExpression(syntax);
         }
 
@@ -930,7 +932,7 @@ internal sealed partial class Binder
     /// Upper-cases the first letter of <paramref name="text"/> so a phrase can open a message.
     /// </summary>
     private static string Capitalize(string text) =>
-        string.Concat(char.ToUpperInvariant(text[0]).ToString(), text.AsSpan(1));
+        $"{char.ToUpperInvariant(text[0])}{text.AsSpan(1)}";
 }
 
 /// <summary>

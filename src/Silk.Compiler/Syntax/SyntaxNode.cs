@@ -28,7 +28,7 @@ internal abstract class SyntaxNode
     /// <c>a class declaration</c> or <c>an 'if' expression</c>.
     /// </summary>
     public string DescriptionWithArticle =>
-        $"{(Description.TrimStart('\'')[0] is 'a' or 'e' or 'i' or 'o' ? "an" : "a")} {Description}";
+        $"{(Description.AsSpan().TrimStart('\'')[0] is 'a' or 'e' or 'i' or 'o' ? "an" : "a")} {Description}";
 
     /// <summary>
     /// Accepts a visitor for the visitor pattern.

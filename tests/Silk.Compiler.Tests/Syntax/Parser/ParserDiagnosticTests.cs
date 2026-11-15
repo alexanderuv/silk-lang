@@ -101,6 +101,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(a Int) { }", "SILK1012", "Expected ':' after parameter name")]
     [InlineData("func F() { do { } }", "SILK1012", "Expected 'while' after 'do' block")]
     [InlineData("func F() = stackalloc Int 3", "SILK1012", "Expected '[' after 'stackalloc' type")]
+    [InlineData("func F() = stackalloc Int[3", "SILK1012", "Expected ']' after 'stackalloc' size")]
     public void CascadingError_ReportsDescriptorIdAndMessageFirst(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = FirstParserDiagnostic(source);
