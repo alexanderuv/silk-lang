@@ -22,7 +22,7 @@ internal sealed class AsExpression(
     public override TextSpan Span => TextSpan.FromBounds(Expression.Span.Start, Type.Span.End);
     public override IEnumerable<SyntaxNode> Children => [Expression, Type];
 
-    public override string Description => "'as' cast";
+    public override string Description => IsSafe ? "'as?' cast" : "'as' cast";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitAsExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitAsExpression(this);

@@ -17,6 +17,7 @@ public sealed class SyntaxNodeDescriptionTests
     [InlineData("x !is Int", "'!is' type test", "a '!is' type test")]
     [InlineData("x !in r", "'!in' test", "a '!in' test")]
     [InlineData("x as Int", "'as' cast", "an 'as' cast")]
+    [InlineData("x as? Int", "'as?' cast", "an 'as?' cast")]
     [InlineData("a[0]", "index access", "an index access")]
     public void Expression_IsDescribedInWords(string source, string description, string withArticle)
     {
