@@ -96,8 +96,9 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a 'when' entry in the body after <paramref name="openBrace"/>. A condition,
-    /// <c>is</c> type, <c>in</c> range or body missing before an arrow is reported at the gap
-    /// before it, and the arrow is left to the entry.
+    /// <c>is</c> type, <c>in</c> range or body missing before an arrow or a <c>;</c> is
+    /// reported at the gap before it; the arrow is left to the entry and the <c>;</c> to
+    /// separate the entries.
     /// </summary>
     private WhenEntry ParseWhenEntry(Token openBrace)
     {
@@ -128,12 +129,12 @@ internal sealed partial class Parser
         {
             Advance(); // ,
 
-            // A condition missing after the comma is reported before the arrow, which is left
-            // to the entry, or before a ';', which is left to separate the entries.
-            if (IsArrowNext() || Check(TokenKind.Semicolon))
+            // A condition missing after the comma is reported at the gap before the arrow,
+            // ';' or ',' that follows, which is left in place.
+            if (MissingBeforeEntryBoundary(commaEnds: true) is { } missingCondition)
             {
-                conditions.Add(new ExpressionWhenCondition(MissingExpression(IsArrowNext() ? ArrowDescription : null)));
-                break;
+                conditions.Add(new ExpressionWhenCondition(missingCondition));
+                continue;
             }
 
             conditions.Add(ParseWhenCondition());
@@ -152,6 +153,17 @@ internal sealed partial class Parser
     /// as written.
     /// </summary>
     private const string ArrowDescription = "'->'";
+
+    /// <summary>
+    /// Builds the zero-width error expression for a part of a 'when' entry missing before a
+    /// token that ends it, which is left in place: an arrow, left to the entry; a <c>;</c>, left
+    /// to separate the entries; or, when <paramref name="commaEnds"/>, a <c>,</c>, left to
+    /// separate the conditions. Returns null when no such token is next.
+    /// </summary>
+    private ErrorExpression? MissingBeforeEntryBoundary(bool commaEnds = false) =>
+        IsArrowNext() ? MissingExpression(ArrowDescription)
+        : Check(TokenKind.Semicolon) || commaEnds && Check(TokenKind.Comma) ? MissingExpression()
+        : null;
 
     /// <summary>
     /// Skips the closers other than <c>}</c> before a 'when' entry's arrow, each reported as
@@ -205,9 +217,8 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = IsArrowNext() || Check(TokenKind.Semicolon)
-                ? MissingExpression(IsArrowNext() ? ArrowDescription : null)
-                : ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
+            var range = MissingBeforeEntryBoundary(commaEnds: true)
+                ?? ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
@@ -231,12 +242,10 @@ internal sealed partial class Parser
         if (arrow.IsMissing && (IsAtStartOfLine() || Check(TokenKind.Semicolon)))
             return new ErrorExpression(arrow.Span, _lastReportedMessage, []);
 
-        // A body missing before the next entry's arrow is reported before that arrow, which
-        // is left to the next entry; one missing before a ';' leaves the ';' to separate them.
-        if (IsArrowNext())
-            return MissingExpression(ArrowDescription);
-        if (Check(TokenKind.Semicolon))
-            return MissingExpression();
+        // A body missing before the next entry's arrow, or before a ';', is reported at the
+        // gap before it, which is left in place.
+        if (MissingBeforeEntryBoundary() is { } missingBody)
+            return missingBody;
 
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();

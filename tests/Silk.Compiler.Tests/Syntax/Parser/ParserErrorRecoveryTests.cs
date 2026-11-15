@@ -1060,6 +1060,48 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(26, 0), body.Span);
     }
 
+    [Theory]
+    // A missing ternary ':' at a token that already has an error is not reported again.
+    [InlineData("func Main() { let x = c ? f(1 }", "Expected ')', got '}'@29+0")]
+    [InlineData("func Main() { let x = c ? x. }", "Expected member name@28+0")]
+    [InlineData("func Main() { let x = c ? x as }", "Expected type, got '}'@30+0")]
+    public void TernaryColon_MissingAtATokenWithAnError_IsNotReportedAgain(string source, string expected)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+    }
+
+    [Theory]
+    // A condition or 'in' range missing before a ',' is reported once at the gap, and the ','
+    // still separates the conditions.
+    [InlineData("func Main() { when (1) { in , 2 -> 3 } }", "Expected expression, got ','@27+0", 2)]
+    [InlineData("func Main() { when (1) { 1, , 2 -> 3 } }", "Expected expression, got ','@27+0", 3)]
+    public void WhenCondition_MissingBeforeAComma_IsReportedOnce(string source, string expected, int conditions)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+        var entry = Assert.Single(WhenEntriesOf(unit));
+        Assert.Equal(conditions, entry.Conditions.Length);
+        Assert.False(entry.Arrow.IsMissing);
+    }
+
+    [Fact]
+    public void LoopKeyword_AfterAWhenEntryOnTheSameLine_IsReportedOnce()
+    {
+        var source = "func Main() { when (1) { 1 -> 2 while (true) { } } }";
+
+        Parse(source, out var diagnostics);
+
+        // The loop is the next entry's condition, so that entry still lacks its arrow.
+        AssertDiagnostics(diagnostics,
+        [
+            "Consecutive 'when' entries on a line must be separated by ';' or a newline@32+5",
+            "Expected '->'@48+0",
+        ]);
+    }
+
     [Fact]
     public void MissingArrow_IsZeroWidthMissingToken()
     {

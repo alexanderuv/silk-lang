@@ -273,11 +273,12 @@ internal sealed partial class Parser
         if (!Check(TokenKind.Colon))
         {
             // Report the missing ':' alone, unless the first branch is already reported
-            // missing. An expression on the same line where the ':' belongs is taken as
-            // the second branch, so it is not reported again.
+            // missing or the token where the ':' belongs already has an error. An expression
+            // on the same line where the ':' belongs is taken as the second branch, so it is
+            // not reported again.
             var colon = UnreportedMissingToken(TokenKind.Colon);
-            var message = firstBranchMissing
-                ? ((ErrorExpression)whenTrue).Message
+            var message = firstBranchMissing ? ((ErrorExpression)whenTrue).Message
+                : IsReportedAt(_position) ? _lastReportedMessage
                 : ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, colon.Span, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
             Expression second = !firstBranchMissing && CanStartExpression(Current.Kind) && !IsAtStartOfLine()
                 ? ParseExpressionCore(op.RightOperandPrecedence, ctx)
@@ -343,7 +344,11 @@ internal sealed partial class Parser
             }
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        // A loop keyword that already has an error, such as a missing separator before it,
+        // is not reported again.
+        var message = IsReportedAt(_position)
+            ? _lastReportedMessage
+            : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var loop = ParseLoopStatement(label, atToken);
         return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
     }
