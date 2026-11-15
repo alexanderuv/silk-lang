@@ -85,12 +85,6 @@ internal sealed partial class Parser
         _ => throw new UnreachableException("A declaration start always parses as a declaration."),
     };
 
-    /// <summary>
-    /// Whether the current tokens spell an assignment operator: <c>=</c> but not
-    /// <c>==</c>, or a compound assignment such as <c>+=</c>.
-    /// </summary>
-    private bool IsAssignmentOperator() => MatchInfixOperator()?.Assignment is not null;
-
     private AssignmentStatement ParseAssignmentStatement(Expression target, AssignmentOperatorInfo assignment)
     {
         var tokens = AdvanceTokens(assignment.TokenSequence.Length);

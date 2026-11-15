@@ -465,6 +465,20 @@ public sealed class ParserStatementTests
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
     }
 
+    [Fact]
+    public void Parse_LabelWithoutLoop_SkipsAPostfixOperatorWholeAndStopsAtTheAssignment()
+    {
+        var block = ParseBlock("foo@ x!!= 1", out _);
+
+        var assignment = Assert.IsType<AssignmentStatement>(Assert.Single(block.Statements));
+        var target = Assert.IsType<ErrorExpression>(assignment.Target);
+        var start = block.OpenBrace.Span.End + 1;
+        Assert.Equal(start, target.Span.Start);
+        Assert.Equal(start + "foo@ x!!".Length, target.Span.End);
+        Assert.Equal(AssignmentOperatorKind.Assign, assignment.Kind);
+        Assert.Equal("1", Assert.IsType<LiteralExpression>(assignment.Value).Value?.ToString());
+    }
+
     [Theory]
     [InlineData("let y = \"${foo@ n}\"")]
     [InlineData("let y = \"a${foo@ (n)}b\"")]
