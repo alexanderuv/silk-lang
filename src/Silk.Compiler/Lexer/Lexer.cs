@@ -14,7 +14,6 @@ namespace Silk.Compiler.Lexer;
 internal sealed class Lexer(SourceText source)
 {
     private int _position;
-    private int _lastTokenEnd;
 
     // Interpolation state
     private enum LexerMode { Normal, InInterpolatedString, InInterpolatedRawString, InExpression }
@@ -122,14 +121,6 @@ internal sealed class Lexer(SourceText source)
     /// </summary>
     public Token NextToken()
     {
-        var token = ScanNextToken();
-        if (token.Span.Length > 0)
-            _lastTokenEnd = token.Span.End;
-        return token;
-    }
-
-    private Token ScanNextToken()
-    {
         // Return pending tokens first (from interpolation)
         if (_pendingTokens.Count > 0)
             return _pendingTokens.Dequeue();
@@ -145,13 +136,13 @@ internal sealed class Lexer(SourceText source)
         {
             return ScanInterpolatedStringContent(raw: CurrentMode == LexerMode.InInterpolatedRawString);
         }
-        else if (CurrentMode == LexerMode.InExpression)
-        {
-            return ScanExpressionToken();
-        }
         else if (IsAtEnd)
         {
             kind = TokenKind.EndOfFile;
+        }
+        else if (CurrentMode == LexerMode.InExpression)
+        {
+            return ScanExpressionToken();
         }
         else if (IsIdentifierStart(Current))
         {
@@ -378,9 +369,7 @@ internal sealed class Lexer(SourceText source)
 
         if (IsAtEnd)
         {
-            // The file ends inside an interpolation, so its string is never closed. It is
-            // reported where the interpolation's last token ends, before any trivia.
-            ReportUnterminatedString(new TextSpan(_lastTokenEnd, 0));
+            // Unexpected end in expression
             _modeStack.Pop();
             _braceDepthStack.TryPop(out _);
             return new Token(TokenKind.EndOfFile, new TextSpan(_position, 0), null, leadingTrivia, []);

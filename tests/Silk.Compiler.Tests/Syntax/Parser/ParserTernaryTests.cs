@@ -422,7 +422,7 @@ public sealed class ParserTernaryTests
         var first = diagnostics.First();
         Assert.Equal("SILK1002", first.Descriptor.Id);
         Assert.Equal("Unexpected 'a'", first.Message);
-        Assert.Equal(new TextSpan(21, 1), first.Span);
+        Assert.Equal(new TextSpan(21, 5), first.Span);
     }
 
     [Theory]

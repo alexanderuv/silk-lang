@@ -142,13 +142,15 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() {\n    let s = \"\"\"abc\nline two\n")]
     [InlineData("func F() { let s = \"\"\"abc }")]
     [InlineData("func F() { }\n\"\"\"abc")]
-    public void UnterminatedRawString_IsDescribedNotQuoted(string source)
+    public void UnterminatedRawString_IsReportedOnceByTheLexer(string source)
     {
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         parser.Parse();
 
-        var unexpected = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
-        Assert.Equal("Unexpected invalid token", unexpected.Message);
+        // The parser skips the invalid token the lexer already reported, adding nothing there.
+        var unterminated = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Lexer.UnterminatedString);
+        Assert.DoesNotContain(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
+        Assert.Equal(source.IndexOf("\"\"\"", StringComparison.Ordinal), unterminated.Span.Start);
     }
 }

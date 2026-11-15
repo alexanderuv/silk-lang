@@ -120,7 +120,7 @@ public sealed class ParserTypeTests
     // where it belongs, after the type, and an unexpected '?' on the '?' itself.
     [InlineData("func F(x: Int ?) { }", "SILK1001", "Expected ')', got '?'", 13, 0)]
     [InlineData("func F(x: Int/*c*/?) { }", "SILK1001", "Expected ')', got '?'", 13, 0)]
-    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11, 1)]
+    [InlineData("let x: Int ? = null", "SILK1002", "Unexpected '?'", 11, 8)]
     public void Parse_SeparatedQuestion_IsNotANullableMarker(string source, string id, string message, int start, int length)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));

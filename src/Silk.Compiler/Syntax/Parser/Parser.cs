@@ -19,8 +19,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private readonly List<Token> _tokens = [];
     private readonly DiagnosticBag _diagnostics = new();
     private int _position;
-    private int _lastReportedPosition = -1;
-    private string _lastReportedMessage = "";
+    private readonly Dictionary<int, string> _reportedAt = [];
     private readonly List<TokenKind> _awaitedClosers = [];
     private bool _tokensInitialized;
 
@@ -49,50 +48,51 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         _tokens.AddRange(_lexer.Tokenize());
 
         _diagnostics.AddRange(_lexer.Diagnostics);
+        foreach (var diagnostic in _lexer.Diagnostics)
+            _reportedAt.TryAdd(TokenIndexAt(diagnostic.Span.Start), diagnostic.Message);
         _tokensInitialized = true;
     }
 
     /// <summary>
-    /// Reports a parser diagnostic at the current token and returns its formatted message.
+    /// Reports a parser diagnostic at the current token and returns its message.
     /// </summary>
     private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
         => ReportAt(descriptor, Current.Span, args);
 
     /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/> about the current token, records
-    /// it, and returns the message.
+    /// Reports a parser diagnostic at <paramref name="span"/> and returns its message. Every
+    /// parser diagnostic goes through here, which keeps one diagnostic per token: a diagnostic
+    /// belongs to the token at or after the start of its span, so a missing token's belongs to
+    /// the token it is missing before. When that token already has a diagnostic, from the
+    /// lexer or the parser, nothing is reported and that diagnostic's message is returned.
     /// </summary>
     private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
-        => ReportAbout(_position, descriptor, span, args);
-
-    /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/> about the token at
-    /// <paramref name="position"/>, records that the error belongs to that token, and returns
-    /// the message. Every parser diagnostic goes through here, so <see cref="IsReportedAt"/>
-    /// sees it.
-    /// </summary>
-    private string ReportAbout(int position, DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
-        _lastReportedPosition = position;
-        _lastReportedMessage = _diagnostics.Report(descriptor, span, args).Message;
-        return _lastReportedMessage;
+        var token = TokenIndexAt(span.Start);
+        if (_reportedAt.TryGetValue(token, out var message))
+            return message;
+
+        message = _diagnostics.Report(descriptor, span, args).Message;
+        _reportedAt.Add(token, message);
+        return message;
     }
 
     /// <summary>
-    /// True if the last error the parser reported belongs to the token at
-    /// <paramref name="position"/>, so recovery at that token need not report it again.
-    /// <see cref="_lastReportedMessage"/> then holds that error's message.
+    /// The index of the first token that starts at or after <paramref name="offset"/>, or of
+    /// the end-of-file token when none does.
     /// </summary>
-    private bool IsReportedAt(int position) => _lastReportedPosition == position;
-
-    /// <summary>
-    /// Skips the current token, reporting it as unexpected unless an error is already reported at it.
-    /// </summary>
-    private void SkipUnexpectedToken()
+    private int TokenIndexAt(int offset)
     {
-        if (!IsReportedAt(_position))
-            ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-        SkipToken();
+        int low = 0, high = _tokens.Count - 1;
+        while (low < high)
+        {
+            var mid = (low + high) / 2;
+            if (_tokens[mid].Span.Start < offset)
+                low = mid + 1;
+            else
+                high = mid;
+        }
+        return low;
     }
 
     /// <summary>
@@ -119,43 +119,30 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
     /// <summary>
     /// Builds the error expression for a token that cannot start an expression. A closer an
-    /// open delimiter awaits, or the end of the file, is left in place so the construct that
-    /// opened the delimiter still finds it, and the expression is reported missing before it.
-    /// Any other token is reported as unexpected and consumed. Nothing is reported at a token
-    /// that already has an error.
+    /// open delimiter awaits, or the end of the file, is left to the construct that awaits it,
+    /// and the expression is missing before it. Any other token, a stray closer included, is
+    /// reported as unexpected and consumed.
     /// </summary>
     private ErrorExpression CreateErrorExpression()
     {
         if (IsAtEnd || IsAtAwaitedCloser())
             return MissingExpression();
 
-        var message = IsReportedAt(_position)
-            ? _lastReportedMessage
-            : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var token = SkipToken();
         return new ErrorExpression(token.Span, message, [token]);
     }
 
     /// <summary>
     /// Builds a zero-width error expression at the end of the previous token for an expression
-    /// the source lacks before the current token, reporting it there unless the current token
-    /// already has an error. The current token is left in place, and is described as
-    /// <paramref name="found"/> when given.
+    /// the source lacks before the current token, which is left in place.
     /// </summary>
-    private ErrorExpression MissingExpression(string? found = null)
+    private ErrorExpression MissingExpression()
     {
         var missing = new TextSpan(PreviousTokenEnd, 0);
-        var message = IsReportedAt(_position)
-            ? _lastReportedMessage
-            : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, found ?? DescribeCurrent());
+        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
         return new ErrorExpression(missing, message, []);
     }
-
-    /// <summary>
-    /// True if the current token closes a delimiter other than a brace, so it cannot end
-    /// the brace-delimited block or body the parser is in.
-    /// </summary>
-    private bool IsAtForeignCloser() => Current.Kind != TokenKind.CloseBrace && IsClosingDelimiter(Current.Kind);
 
     /// <summary>
     /// True if the current token is a closer that some open delimiter awaits. The delimiters
@@ -165,8 +152,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
     /// <summary>
     /// Tracks the delimiters a consumed token opens or closes: an opener awaits its closer,
-    /// and the closer the innermost delimiter awaits ends it. A closer nothing awaits
-    /// innermost is stray and changes nothing.
+    /// and the closer the innermost delimiter awaits ends it. Any other closer changes nothing.
     /// </summary>
     private void TrackDelimiter(TokenKind kind)
     {

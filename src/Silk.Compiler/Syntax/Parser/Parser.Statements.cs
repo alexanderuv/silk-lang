@@ -12,61 +12,54 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// Parses a block. A block whose <c>{</c> is missing has no statements when nothing follows
-    /// it (<see cref="SkipsBody"/>), so an enclosing construct keeps its closer.
+    /// Parses a block. A block whose <c>{</c> is missing opened nothing, so it is empty and its
+    /// <c>}</c> is missing too.
     /// </summary>
     private Block ParseBlock()
     {
         var openBrace = Expect(TokenKind.OpenBrace);
-        return SkipsBody(openBrace)
-            ? new Block(openBrace, [], MissingBodyCloseBrace(openBrace))
+        return openBrace.IsMissing
+            ? new Block(openBrace, [], [], ExpectClosing(openBrace, TokenKind.CloseBrace))
             : ParseBlockBody(openBrace);
     }
 
     /// <summary>
-    /// Parses the statements of a block after its <c>{</c>, real or missing, through its
-    /// <c>}</c>. A missing <c>{</c> opened no delimiter, so its <c>}</c> ends none, and the
-    /// block also ends at a closer an enclosing construct awaits.
+    /// Parses the statements of a block after its <c>{</c> through its <c>}</c>. The block ends
+    /// at a closer an open delimiter awaits, its own <c>}</c> or an enclosing construct's
+    /// closer, or at the end of the file. Tokens that cannot start a statement are skipped
+    /// into one error statement.
     /// </summary>
     private Block ParseBlockBody(Token openBrace)
     {
         var statements = ImmutableArray.CreateBuilder<Statement>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
 
-        while (!IsAtBodyEnd(openBrace))
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
+            if (!CanStartStatement())
+            {
+                statements.Add(new ExpressionStatement(SkipToRecoverySetAsExpression(RecoveryConstruct.Block), null));
+                continue;
+            }
+
             var positionBefore = _position;
             statements.Add(ParseStatement());
-
-            // A closer other than '}' left after the statement cannot end the block: skip
-            // it, without reporting it twice. A newline before it still ends the statement.
-            var endsLine = IsAtStartOfLine();
-            while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
-                SkipUnexpectedToken();
-
-            // A statement that consumed nothing stopped at a closer other than '}' that this
-            // block does not end at, now skipped; the skip below only guards release builds
-            // against a parser bug.
-            Debug.Assert(_position > positionBefore, "A statement consumes a token or stops at a closer other than '}' that the block does not end at, which is skipped.");
+            // A statement consumes the token that starts it; the guard keeps release builds
+            // making progress should a parser bug break that.
+            Debug.Assert(_position > positionBefore, "A statement consumes the token that starts it.");
             if (_position == positionBefore)
-                SkipUnexpectedToken();
+                statements.Add(new ExpressionStatement(CreateErrorExpression(), null));
 
-            // Statement terminator: explicit ';', a newline before the next token,
-            // or end of block. Two statements on one line without ';' is an error,
-            // reported when a statement can start at the next token and that token has
-            // no error yet; any other token is left for the next statement to report.
+            // Statement terminator: explicit ';', a newline before the next token, or the end
+            // of the block. Two statements on one line without ';' is an error.
             if (Check(TokenKind.Semicolon))
-            {
-                Advance();
-            }
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !endsLine && !IsAtStartOfLine()
-                && CanStartStatement() && !IsReportedAt(_position))
-            {
+                separators.Add(Advance());
+            else if (!IsAtStartOfLine() && CanStartStatement())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
-            }
         }
 
-        var closeBrace = ExpectBodyCloseBrace(openBrace);
-        return new Block(openBrace, statements.ToImmutable(), closeBrace);
+        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
+        return new Block(openBrace, statements.ToImmutable(), separators.ToImmutable(), closeBrace);
     }
 
     /// <summary>

@@ -7,7 +7,6 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
-using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
@@ -43,7 +42,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(openBrace.Value);
+            members = ParseTypeMembers();
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -82,7 +81,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(openBrace.Value);
+            members = ParseTypeMembers();
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -121,7 +120,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(openBrace.Value);
+            members = ParseTypeMembers();
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -151,7 +150,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(openBrace.Value);
+            members = ParseTypeMembers();
             closeBrace = Expect(TokenKind.CloseBrace);
         }
 
@@ -182,9 +181,8 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var skipsBody = SkipsBody(openBrace);
-        var members = skipsBody ? [] : ParseTypeMembers(openBrace);
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace);
+        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
 
         return new ExtensionDeclaration(
             modifiers, extensionKeyword, extendedType,
@@ -207,9 +205,8 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var skipsBody = SkipsBody(openBrace);
-        var members = skipsBody ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace);
+        var members = openBrace.IsMissing ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
+        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
 
         return new EnumDeclaration(
             modifiers, enumKeyword, name, colon, underlyingType,
@@ -387,103 +384,23 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the members of a type body after <paramref name="openBrace"/> up to its <c>}</c>,
-    /// the end of the file, or, when the <c>{</c> is missing, a closer an enclosing construct awaits.
+    /// Parses the members of a type body after its <c>{</c>, up to a closer an open delimiter
+    /// awaits, its own <c>}</c> or an enclosing construct's closer, or the end of the file.
+    /// Modifiers and tokens that do not start a member are skipped into one error node.
     /// </summary>
-    private ImmutableArray<SyntaxNode> ParseTypeMembers(Token openBrace)
+    private ImmutableArray<SyntaxNode> ParseTypeMembers()
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
-        while (!IsAtBodyEnd(openBrace))
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
             var start = _position;
             var modifiers = ParseModifiers();
-            members.Add(ParseTypeMember(modifiers) ?? SkipToTypeMember(start, modifiers, openBrace));
+            members.Add(ParseTypeMember(modifiers)
+                ?? SkipToDeclaration(RecoveryConstruct.TypeBody, start, modifiers, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
         }
 
         return members.ToImmutable();
-    }
-
-    /// <summary>
-    /// Skips the tokens from the current one up to the next member, the type's <c>}</c> or the
-    /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
-    /// before them, which start at token <paramref name="start"/>. When the body's
-    /// <paramref name="openBrace"/> is missing, a closer an enclosing construct awaits also ends
-    /// the run, unless a delimiter the run opened awaits it and no brace or string opened
-    /// inside that delimiter is still open, or it is inside a brace or string the run opened.
-    /// </summary>
-    private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers, Token openBrace)
-    {
-        // Brackets, braces and strings in the run are skipped whole, so the parameters and
-        // body of a malformed member, or a keyword in an interpolation, do not split the run
-        // or end the type at their '}'. The delimiters the run opens are those it adds to
-        // the awaited closers, and a closer one of them awaits ends it with everything opened
-        // inside it, unless a brace or string opened inside it is still open: a closer there
-        // is stray. Inside parentheses or square brackets, a member that starts a line still
-        // ends the run, in case the bracket was never closed; inside braces or strings
-        // nothing does.
-        var skipped = ImmutableArray.CreateBuilder<Token>();
-        var openDelimiters = _awaitedClosers.Count;
-        while (!IsAtEnd)
-        {
-            if (IsClosingDelimiter(Current.Kind)
-                && _awaitedClosers.LastIndexOf(Current.Kind) is var awaitedAt && awaitedAt >= openDelimiters
-                && !IsInBraceOrStringOpenedAbove(awaitedAt + 1))
-            {
-                skipped.Add(TakeExpected(Current.Kind));
-                continue;
-            }
-
-            if (!IsInBraceOrStringOpenedAbove(openDelimiters))
-            {
-                // With no brace or string of the run open, any delimiter it still has open
-                // is a parenthesis or square bracket.
-                var bracketOpen = _awaitedClosers.Count > openDelimiters;
-                if (Check(TokenKind.CloseBrace)
-                    || EndsBodyWithoutOpenBrace(openBrace)
-                    || skipped.Count > 0 && IsAtSkippedRunEnd(bracketOpen))
-                {
-                    break;
-                }
-            }
-
-            skipped.Add(Advance());
-        }
-        CloseDelimitersAbove(openDelimiters);
-
-        var end = _tokens[_position - 1].Span.End;
-
-        // A first token an earlier error already reported, such as a ')' a missing type
-        // stopped at, is not reported again; the tokens after it are. With nothing left to
-        // report, the node carries the earlier error's message.
-        var reportFrom = IsReportedAt(start) ? start + 1 : start;
-        var message = reportFrom < _position
-            ? ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end))
-            : _lastReportedMessage;
-
-        return new ErrorNode(TextSpan.FromBounds(_tokens[start].Span.Start, end), message, [.. modifiers], skipped.ToImmutable());
-    }
-
-    /// <summary>
-    /// True if a skipped run in a type body ends at the current token: a member starts there,
-    /// and on a new line when <paramref name="bracketOpen"/>, a parenthesis or square bracket
-    /// the run opened being still open.
-    /// </summary>
-    private bool IsAtSkippedRunEnd(bool bracketOpen) =>
-        IsAtTypeMemberStart() && (!bracketOpen || IsAtStartOfLine());
-
-    /// <summary>
-    /// True if a brace or string opened after the first <paramref name="depth"/> awaited
-    /// closers is still open, so nothing but its closer can end what is inside it.
-    /// </summary>
-    private bool IsInBraceOrStringOpenedAbove(int depth)
-    {
-        for (var i = depth; i < _awaitedClosers.Count; i++)
-        {
-            if (_awaitedClosers[i] is TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd)
-                return true;
-        }
-        return false;
     }
 
     /// <summary>

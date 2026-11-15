@@ -183,7 +183,7 @@ internal sealed partial class Parser
         // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
-        while (!Check(TokenKind.StringEnd) && !IsAtEnd)
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
             switch (Current.Kind)
             {
@@ -202,53 +202,36 @@ internal sealed partial class Parser
                 case TokenKind.InterpolationStart:
                     // Complex ${expression} interpolation
                     var interpStart = Advance();
-                    var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-                    var skippedReported = SkipToInterpolationEnd();
-                    var interpEnd = Check(TokenKind.InterpolationEnd) ? TakeExpected(TokenKind.InterpolationEnd)
-                        : skippedReported ? UnreportedMissingToken(TokenKind.InterpolationEnd)
-                        : MissingToken(TokenKind.InterpolationEnd, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.InterpolationEnd), "the interpolated expression");
+                    var expr = ParseInterpolatedExpression();
+                    var interpEnd = ExpectClosing(interpStart, TokenKind.InterpolationEnd, "the interpolated expression");
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
                 default:
-                    SkipUnexpectedToken();
+                    // A token that cannot start a part, reported by the lexer, is skipped
+                    // into an interpolation whose expression is an error.
+                    parts.Add(new InterpolatedStringInterpolation(null, SkipToRecoverySetAsExpression(RecoveryConstruct.StringBody), null));
                     break;
             }
         }
 
-        var stringEnd = Check(TokenKind.StringEnd) ? TakeExpected(TokenKind.StringEnd) : UnreportedMissingToken(TokenKind.StringEnd);
+        var stringEnd = ExpectClosing(startToken, TokenKind.StringEnd);
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
     }
 
     /// <summary>
-    /// Skips the tokens between an interpolation's expression and its <c>}</c>, reporting one
-    /// diagnostic over them. A string nested in the skipped tokens is skipped whole, so its
-    /// closers do not end the interpolation. A first token an earlier error already reported
-    /// is not reported again; the tokens after it are. Returns whether it reported, so a
-    /// missing <c>}</c> after the run is not reported a second time.
+    /// Parses the expression of a <c>${...}</c> interpolation. Tokens after the expression,
+    /// up to a closer an open delimiter awaits, are skipped into one error expression that
+    /// holds the expression.
     /// </summary>
-    private bool SkipToInterpolationEnd()
+    private Expression ParseInterpolatedExpression()
     {
-        var start = _position;
-        var openDelimiters = _awaitedClosers.Count;
-        var nestedStrings = 0;
-        while (!IsAtEnd && (nestedStrings > 0 || !Check(TokenKind.InterpolationEnd) && !Check(TokenKind.StringEnd)))
-        {
-            if (Check(TokenKind.StringStart))
-                nestedStrings++;
-            else if (Check(TokenKind.StringEnd))
-                nestedStrings--;
-            Advance();
-        }
-        CloseDelimitersAbove(openDelimiters);
+        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+        if (IsInRecoverySet(RecoveryConstruct.Interpolation))
+            return expression;
 
-        var reportFrom = IsReportedAt(start) ? start + 1 : start;
-        if (reportFrom >= _position)
-            return false;
-
-        var span = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, _tokens[_position - 1].Span.End);
-        ReportAbout(reportFrom, DiagnosticDescriptors.Parser.ExpectedTokenAfter, span, TokenSpelling.Of(TokenKind.InterpolationEnd), "the interpolated expression");
-        return true;
+        var skipped = SkipToRecoverySetAsExpression(RecoveryConstruct.Interpolation);
+        return new ErrorExpression(TextSpan.FromBounds(expression.Span.Start, skipped.Span.End), skipped.Message, skipped.SkippedTokens, [expression]);
     }
 
     private BinaryExpression ParseBinaryExpression(Expression left, BinaryOperatorKind kind, InfixOperator op, in ExpressionContext ctx)
@@ -267,36 +250,27 @@ internal sealed partial class Parser
     private TernaryExpression ParseTernaryExpression(Expression condition, InfixOperator op, in ExpressionContext ctx)
     {
         var questionToken = Advance(); // ?
-        var firstBranchMissing = !CanStartExpression(Current.Kind);
         var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
 
-        if (!Check(TokenKind.Colon))
-        {
-            // Report the missing ':' alone, unless the first branch is already reported
-            // missing or the token where the ':' belongs already has an error. An expression
-            // on the same line where the ':' belongs is taken as the second branch, so it is
-            // not reported again.
-            var colon = UnreportedMissingToken(TokenKind.Colon);
-            var message = firstBranchMissing ? ((ErrorExpression)whenTrue).Message
-                : IsReportedAt(_position) ? _lastReportedMessage
-                : ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, colon.Span, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
-            Expression second = !firstBranchMissing && CanStartExpression(Current.Kind) && !IsAtStartOfLine()
-                ? ParseExpressionCore(op.RightOperandPrecedence, ctx)
-                : new ErrorExpression(colon.Span, message, []);
-            return new TernaryExpression(condition, questionToken, whenTrue, colon, second);
-        }
-
-        var colonToken = Advance(); // :
-        var whenFalse = ParseTernaryBranch(colonToken, op.RightOperandPrecedence, ctx);
-        return new TernaryExpression(condition, questionToken, whenTrue, colonToken, whenFalse);
+        // A missing ':' is followed by the second branch only on its line; on the next line
+        // an expression starts a new statement, and the second branch is missing too.
+        var colon = ExpectAfter(TokenKind.Colon, "the first branch of a ternary");
+        var whenFalse = colon.IsMissing && IsAtStartOfLine()
+            ? MissingTernaryBranch(colon)
+            : ParseTernaryBranch(colon, op.RightOperandPrecedence, ctx);
+        return new TernaryExpression(condition, questionToken, whenTrue, colon, whenFalse);
     }
 
-    private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
-    {
-        if (CanStartExpression(Current.Kind))
-            return ParseExpressionCore(minPrecedence, ctx);
+    private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx) =>
+        CanStartExpression(Current.Kind) ? ParseExpressionCore(minPrecedence, ctx) : MissingTernaryBranch(after);
 
-        // Leave the token in place: it may be the ':' that follows a missing first branch.
+    /// <summary>
+    /// Builds the zero-width error expression for a ternary branch missing after
+    /// <paramref name="after"/>, leaving the current token in place: it may be the ':' that
+    /// follows a missing first branch.
+    /// </summary>
+    private ErrorExpression MissingTernaryBranch(Token after)
+    {
         var missing = new TextSpan(PreviousTokenEnd, 0);
         var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, missing, TokenSpelling.Of(after.Kind));
         return new ErrorExpression(missing, message, []);
@@ -344,11 +318,7 @@ internal sealed partial class Parser
             }
         }
 
-        // A loop that already has an error, such as a missing separator before it or its
-        // label, is not reported again.
-        var message = IsReportedAt(start) || IsReportedAt(_position)
-            ? _lastReportedMessage
-            : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var loop = ParseLoopStatement(label, atToken);
         return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
     }

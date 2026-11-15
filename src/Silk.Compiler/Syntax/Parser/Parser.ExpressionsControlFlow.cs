@@ -41,53 +41,29 @@ internal sealed partial class Parser
             subject = ParseConditionExpression();
         }
 
+        // A 'when' whose '{' is missing opened nothing, so it has no entries and its '}' is
+        // missing too. Otherwise it ends at a closer an open delimiter awaits, its own '}' or
+        // an enclosing construct's closer, or at the end of the file.
         var openBrace = Expect(TokenKind.OpenBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
 
-        // A 'when' whose '{' is missing before the file ends or an awaited closer has no
-        // entries, so that closer is left to the enclosing construct.
-        var skipsBody = SkipsBody(openBrace);
-        while (!skipsBody && !IsAtBodyEnd(openBrace))
+        while (!openBrace.IsMissing && !IsAtEnd && !IsAtAwaitedCloser())
         {
-            // A token that cannot start an entry is skipped and reported, rather than parsed
-            // as a condition with no arrow.
-            var skipped = false;
-            while (!IsAtBodyEnd(openBrace) && !CanStartWhenEntry())
-            {
-                SkipUnexpectedToken();
-                skipped = true;
-            }
-            if (IsAtBodyEnd(openBrace))
-                break;
-
             var positionBefore = _position;
-            entries.Add(ParseWhenEntry(openBrace, skippedBefore: skipped && !IsAtStartOfLine()));
-
-            // A closer other than '}' left after the entry cannot end the 'when': skip it,
-            // without reporting it twice. A newline before it still ends the entry.
-            var endsLine = IsAtStartOfLine();
-            while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
-                SkipUnexpectedToken();
-
-            // An entry starts at a token that can begin one, so it consumes that token; the
-            // skip below only guards release builds against a parser bug.
-            Debug.Assert(_position > positionBefore, "A 'when' entry starts at a token that can begin one, so it consumes it.");
-            if (_position == positionBefore)
-                SkipUnexpectedToken();
+            entries.Add(ParseWhenEntry());
+            Debug.Assert(_position > positionBefore, "A 'when' entry consumes the token that starts it, or skips it.");
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
-            // A missing separator is reported when an entry can start at the next token and
-            // that token has no error yet; any other token is left for the next entry to report.
             if (Check(TokenKind.Semicolon))
-                Advance();
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !endsLine && !IsAtStartOfLine()
-                && CanStartWhenEntry() && !IsReportedAt(_position))
+                separators.Add(Advance());
+            else if (!IsAtStartOfLine() && CanStartWhenEntry())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace);
+        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
 
-        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
+        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), separators.ToImmutable(), closeBrace);
     }
 
     /// <summary>
@@ -99,112 +75,54 @@ internal sealed partial class Parser
         || CanStartExpression(Current.Kind);
 
     /// <summary>
-    /// Parses a 'when' entry in the body after <paramref name="openBrace"/>. A condition,
-    /// <c>is</c> type, <c>in</c> range or body missing before an arrow or a <c>;</c>, or a
-    /// condition, type or range missing before a <c>,</c>, is reported at the gap before it;
-    /// the arrow is left to the entry, the <c>;</c> to separate the entries and the <c>,</c>
-    /// to separate the conditions. When <paramref name="skippedBefore"/>, a stray token was
-    /// skipped and reported right before the entry on its line, and stands for a missing
-    /// condition.
+    /// Parses a 'when' entry. Tokens that cannot start an entry are skipped into one error
+    /// expression that stands as the entry's condition.
     /// </summary>
-    private WhenEntry ParseWhenEntry(Token openBrace, bool skippedBefore)
+    private WhenEntry ParseWhenEntry()
     {
-        // An entry written as '-> body' lacks its condition: report it before the arrow, unless
-        // the arrow already has an error or a stray token skipped right before it on the same
-        // line stands for the condition, and parse the arrow and body as usual.
-        if (IsArrowNext())
-        {
-            var missing = skippedBefore
-                ? new ErrorExpression(new TextSpan(PreviousTokenEnd, 0), _lastReportedMessage, [])
-                : MissingExpression(ArrowDescription);
-            var condition = new ExpressionWhenCondition(missing);
-            var arrow = ExpectArrow();
-            return new WhenEntry([condition], arrow, ParseWhenBody(arrow), isElse: false, null);
-        }
-
         // Check for else entry
         if (Check(TokenKind.ElseKeyword))
         {
             var elseKeyword = Advance();
-            SkipClosersBeforeArrow(openBrace);
             var arrow = ExpectArrow();
-            var body = ParseWhenBody(arrow);
-            return new WhenEntry([], arrow, body, isElse: true, elseKeyword);
+            var body = ParseWhenBody();
+            return new WhenEntry([], [], arrow, body, isElse: true, elseKeyword);
         }
 
         // Parse conditions (comma-separated)
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
-        conditions.Add(ParseWhenCondition());
+        conditions.Add(CanStartWhenEntry()
+            ? ParseWhenCondition()
+            : new ExpressionWhenCondition(SkipToRecoverySetAsExpression(RecoveryConstruct.WhenBody)));
 
+        var commas = ImmutableArray.CreateBuilder<Token>();
         while (Check(TokenKind.Comma))
         {
-            Advance(); // ,
-
-            // A condition missing after the comma is reported at the gap before the arrow,
-            // ';' or ',' that follows, which is left in place.
-            if (MissingBeforeEntryBoundary(commaEnds: true) is { } missingCondition)
-            {
-                conditions.Add(new ExpressionWhenCondition(missingCondition));
-                continue;
-            }
-
+            commas.Add(Advance());
             conditions.Add(ParseWhenCondition());
         }
 
-        SkipClosersBeforeArrow(openBrace);
         var arrowToken = ExpectArrow();
-        var entryBody = ParseWhenBody(arrowToken);
+        var entryBody = ParseWhenBody();
 
-        return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
+        return new WhenEntry(conditions.ToImmutable(), commas.ToImmutable(), arrowToken, entryBody, isElse: false, null);
     }
 
     /// <summary>
-    /// Describes an arrow found where a part of a <c>when</c> entry is missing. The arrow is two
-    /// tokens, <c>-</c> and <c>&gt;</c>, which the entry then takes whole, so it is described
-    /// as written.
+    /// Expects the two-token <c>-&gt;</c> and returns it as one token of kind
+    /// <see cref="TokenKind.Minus"/> spanning both, or a missing one reported with
+    /// <paramref name="descriptor"/>, <see cref="DiagnosticDescriptors.Parser.ExpectedArrow"/> by default.
     /// </summary>
-    private const string ArrowDescription = "'->'";
-
-    /// <summary>
-    /// Builds the zero-width error expression for a part of a 'when' entry missing before a
-    /// token that ends it, which is left in place: an arrow, left to the entry; a <c>;</c>, left
-    /// to separate the entries; or, when <paramref name="commaEnds"/>, a <c>,</c>, left to
-    /// separate the conditions. Returns null when no such token is next.
-    /// </summary>
-    private ErrorExpression? MissingBeforeEntryBoundary(bool commaEnds = false) =>
-        IsArrowNext() ? MissingExpression(ArrowDescription)
-        : Check(TokenKind.Semicolon) || commaEnds && Check(TokenKind.Comma) ? MissingExpression()
-        : null;
-
-    /// <summary>
-    /// Skips the closers other than <c>}</c> before a 'when' entry's arrow, each reported as
-    /// unexpected, so the entry still finds its arrow. They are skipped only when an arrow
-    /// follows them, and not past a closer an enclosing construct awaits while the <c>{</c> of
-    /// the 'when', <paramref name="openBrace"/>, is missing. Otherwise they are left for the
-    /// missing arrow to be reported before them.
-    /// </summary>
-    private void SkipClosersBeforeArrow(Token openBrace)
-    {
-        var ahead = 0;
-        while (Peek(ahead).Kind != TokenKind.CloseBrace && IsClosingDelimiter(Peek(ahead).Kind))
-            ahead++;
-        if (ahead == 0 || !IsArrowAt(ahead))
-            return;
-
-        while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
-            SkipUnexpectedToken();
-    }
-
-    private Token ExpectArrow()
+    private Token ExpectArrow(DiagnosticDescriptor? descriptor = null)
     {
         if (IsArrowNext())
         {
             var minus = Advance();
-            Advance(); // >
-            return minus;
+            var greaterThan = Advance();
+            return new Token(TokenKind.Minus, TextSpan.FromBounds(minus.Span.Start, greaterThan.Span.End), null,
+                minus.LeadingTrivia, greaterThan.TrailingTrivia);
         }
-        // A present '->' is stored as its '-' token, so a missing one is a missing '-'.
-        return MissingToken(TokenKind.Minus, DiagnosticDescriptors.Parser.ExpectedArrow);
+        return MissingToken(TokenKind.Minus, descriptor ?? DiagnosticDescriptors.Parser.ExpectedArrow);
     }
 
     private WhenCondition ParseWhenCondition()
@@ -217,7 +135,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var isKeyword = Advance();
-            var type = IsArrowNext() ? CreateMissingType(ArrowDescription) : ParseTypeSyntax();
+            var type = ParseTypeSyntax();
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
@@ -228,8 +146,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = MissingBeforeEntryBoundary(commaEnds: true)
-                ?? ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
+            var range = ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
@@ -242,22 +159,10 @@ internal sealed partial class Parser
     /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
     /// An expression body is returned as the expression itself. The body ends at the
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
-    /// next line is not taken for a containment test. When the arrow is missing at the end
-    /// of a line or before a <c>;</c>, another entry follows, so the body is a zero-width error
-    /// expression standing with the missing arrow's error. A body missing before another
-    /// arrow or a <c>;</c> is a zero-width error expression before it.
+    /// next line is not taken for a containment test.
     /// </summary>
-    /// <param name="arrow">The entry's <c>-&gt;</c>, real or missing.</param>
-    private SyntaxNode ParseWhenBody(Token arrow)
+    private SyntaxNode ParseWhenBody()
     {
-        if (arrow.IsMissing && (IsAtStartOfLine() || Check(TokenKind.Semicolon)))
-            return new ErrorExpression(arrow.Span, _lastReportedMessage, []);
-
-        // A body missing before the next entry's arrow, or before a ';', is reported at the
-        // gap before it, which is left in place.
-        if (MissingBeforeEntryBoundary() is { } missingBody)
-            return missingBody;
-
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 
@@ -403,9 +308,8 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
-        var skipsBody = SkipsBody(openBrace);
-        var members = skipsBody ? [] : ParseTypeMembers(openBrace);
-        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectBodyCloseBrace(openBrace, "'object' body");
+        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace, "'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -460,7 +364,7 @@ internal sealed partial class Parser
         {
             var closeBrace = Advance();
             return new LambdaExpression(openBrace, [], null,
-                new Block(openBrace, [], closeBrace), closeBrace);
+                new Block(openBrace, [], [], closeBrace), closeBrace);
         }
 
         // Check for lambda with arrow

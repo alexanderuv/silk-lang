@@ -45,6 +45,16 @@ public sealed class ParserSampleTests
     }
 
     [Theory]
+    [MemberData(nameof(ValidSamples))]
+    public void ValidSample_GivesEveryTokenOneOwner(string relativePath)
+    {
+        var text = File.ReadAllText(Path.Combine(SamplesDirectory, relativePath));
+        var unit = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(text))).Parse();
+
+        RecoveryRules.AssertEveryTokenHasOneOwner(text, unit);
+    }
+
+    [Theory]
     [MemberData(nameof(MalformedSamples))]
     public void MalformedSample_ReportsItsFirstError(string fileName, int line, int column, string message)
     {
@@ -54,6 +64,20 @@ public sealed class ParserSampleTests
         var first = diagnostics[0];
         Assert.Equal(DiagnosticSeverity.Error, first.Severity);
         Assert.Equal(((line, column), message), (source.GetLineAndColumn(first.Span.Start), first.Message));
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedSamples))]
+    public void MalformedSample_KeepsTheRecoveryRules(string fileName, int line, int column, string message)
+    {
+        _ = (line, column, message);
+        var text = File.ReadAllText(Path.Combine(MalformedSamplesDirectory, fileName));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(text)));
+        var unit = parser.Parse();
+
+        RecoveryRules.AssertEveryTokenHasOneOwner(text, unit);
+        RecoveryRules.AssertMissingTokensAreZeroWidthAndReported(text, unit, parser.Diagnostics);
+        RecoveryRules.AssertOneDiagnosticPerToken(text, parser.Diagnostics);
     }
 
     [Fact]

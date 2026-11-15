@@ -153,111 +153,40 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Reports a token the source lacks where it belongs, at the end of the previous token,
-    /// and returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
-    /// It is not reported when the current token already has an error, which then stands
-    /// for both, except for a closer missing at the end of the file: each delimiter left
-    /// open there is its own error. A missing closer ends the delimiter that awaited it.
+    /// and returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/>
+    /// there. A missing closer ends the delimiter that awaited it.
     /// </summary>
     private Token MissingToken(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        ReportMissing(kind, descriptor, args);
-        return UnreportedMissingToken(kind);
+        CloseDelimiter(kind);
+        return MissingTokenWithoutClosing(kind, descriptor, args);
     }
 
     /// <summary>
-    /// Reports a token of <paramref name="kind"/> missing at the end of the previous token,
-    /// under the rules of <see cref="MissingToken"/>, without ending any delimiter.
+    /// The one path every missing token takes: a zero-width <see cref="Token.IsMissing"/>
+    /// token of <paramref name="kind"/> at the end of the previous token, reported there.
     /// </summary>
-    private void ReportMissing(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private Token MissingTokenWithoutClosing(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (!IsReportedAt(_position) || IsAtEnd && IsClosingDelimiter(kind))
-            ReportAt(descriptor, new TextSpan(PreviousTokenEnd, 0), args);
+        var missing = Token.Missing(kind, PreviousTokenEnd);
+        ReportAt(descriptor, missing.Span, args);
+        return missing;
     }
 
     /// <summary>
     /// Expects the closer <paramref name="kind"/> of the delimiter <paramref name="opener"/>
-    /// opened, reporting it with <see cref="DiagnosticDescriptors.Parser.ExpectedTokenAfter"/>
-    /// after <paramref name="construct"/> when given, and with
-    /// <see cref="DiagnosticDescriptors.Parser.ExpectedToken"/> otherwise. When the opener is
-    /// missing, the construct opened no delimiter, so its closer, real or missing, ends none:
-    /// an enclosing delimiter that awaits the same closer stays open.
+    /// opened, reporting it after <paramref name="construct"/> when given. A missing opener
+    /// opened nothing, so its closer is missing too, and it neither takes a closer found here
+    /// nor ends a delimiter: both belong to whatever opened them.
     /// </summary>
     private Token ExpectClosing(Token opener, TokenKind kind, string? construct = null)
     {
         if (!opener.IsMissing)
             return construct is null ? Expect(kind) : ExpectAfter(kind, construct);
-        if (Check(kind))
-        {
-            // Consumed without tracking, so it ends no delimiter, not even an innermost one
-            // of the same kind.
-            var closer = Current;
-            _position++;
-            return closer;
-        }
 
-        // No delimiter was left open, so the end-of-file exception of ReportMissing does not
-        // apply: a token that already has an error, the missing opener's included, stands for this.
-        if (!IsReportedAt(_position))
-        {
-            var missing = new TextSpan(PreviousTokenEnd, 0);
-            if (construct is null)
-                ReportAt(DiagnosticDescriptors.Parser.ExpectedToken, missing, TokenSpelling.Of(kind), DescribeCurrent());
-            else
-                ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, missing, TokenSpelling.Of(kind), construct);
-        }
-        return Token.Missing(kind, PreviousTokenEnd);
-    }
-
-    /// <summary>
-    /// True if the body after <paramref name="openBrace"/> is not parsed: its <c>{</c> is missing
-    /// and nothing follows it, the file ending or a closer an enclosing construct awaits coming
-    /// next, so a body would only take that closer. Otherwise the body, likely written with its
-    /// own <c>}</c>, is parsed through that <c>}</c>, or up to a closer an enclosing construct
-    /// awaits (see <see cref="EndsBodyWithoutOpenBrace"/>).
-    /// </summary>
-    private bool SkipsBody(Token openBrace) => openBrace.IsMissing && (IsAtEnd || IsAtAwaitedCloser());
-
-    /// <summary>
-    /// True if a body after <paramref name="openBrace"/> ends at the current token because its
-    /// <c>{</c> is missing and the token is a closer an enclosing construct awaits. A missing
-    /// <c>{</c> opened no delimiter, so the body has no claim on that closer.
-    /// </summary>
-    private bool EndsBodyWithoutOpenBrace(Token openBrace) => openBrace.IsMissing && IsAtAwaitedCloser();
-
-    /// <summary>
-    /// True if a body after <paramref name="openBrace"/> ends at the current token: its
-    /// <c>}</c>, the end of the file, or, when its <c>{</c> is missing, a closer an enclosing
-    /// construct awaits.
-    /// </summary>
-    private bool IsAtBodyEnd(Token openBrace) =>
-        Check(TokenKind.CloseBrace) || IsAtEnd || EndsBodyWithoutOpenBrace(openBrace);
-
-    /// <summary>
-    /// Takes the <c>}</c> of a parsed body after <paramref name="openBrace"/>, reporting it after
-    /// <paramref name="construct"/> when given. A body whose <c>{</c> is missing ends no
-    /// delimiter with its <c>}</c>; where it ends at another closer an enclosing construct
-    /// awaits, its <c>}</c> is missing too and the missing <c>{</c> stands for both.
-    /// </summary>
-    private Token ExpectBodyCloseBrace(Token openBrace, string? construct = null) =>
-        !Check(TokenKind.CloseBrace) && EndsBodyWithoutOpenBrace(openBrace)
-            ? Token.Missing(TokenKind.CloseBrace, PreviousTokenEnd)
-            : ExpectClosing(openBrace, TokenKind.CloseBrace, construct);
-
-    /// <summary>
-    /// The closing brace of a body that <see cref="SkipsBody"/> leaves unparsed: a missing token
-    /// right after the missing <c>{</c>, reported with it and ending no delimiter.
-    /// </summary>
-    private static Token MissingBodyCloseBrace(Token openBrace) => Token.Missing(TokenKind.CloseBrace, openBrace.Span.End);
-
-    /// <summary>
-    /// Returns a zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> at the
-    /// end of the previous token, for a token whose absence is reported elsewhere. A missing
-    /// closer ends the delimiter that awaited it.
-    /// </summary>
-    private Token UnreportedMissingToken(TokenKind kind)
-    {
-        CloseDelimiter(kind);
-        return Token.Missing(kind, PreviousTokenEnd);
+        return construct is null
+            ? MissingTokenWithoutClosing(kind, DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent())
+            : MissingTokenWithoutClosing(kind, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
     }
 
     /// <summary>

@@ -62,18 +62,18 @@ internal sealed partial class Parser
         var declarations = ImmutableArray.CreateBuilder<SyntaxNode>();
 
         while (!IsAtEnd)
-        {
-            var declaration = ParseDeclaration();
-            if (declaration is not null)
-                declarations.Add(declaration);
-        }
+            declarations.Add(ParseDeclaration());
 
         return declarations.ToImmutable();
     }
 
-    private SyntaxNode? ParseDeclaration()
+    /// <summary>
+    /// Parses a top-level declaration. Modifiers and tokens that do not start a declaration
+    /// are skipped into one error node.
+    /// </summary>
+    private SyntaxNode ParseDeclaration()
     {
-        // Parse modifiers first
+        var start = _position;
         var modifiers = ParseModifiers();
 
         return Current.Kind switch
@@ -86,29 +86,20 @@ internal sealed partial class Parser
             TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(modifiers),
-            _ => SkipUnknownToken()
+            _ when modifiers.Length > 0 => SkipToDeclaration(RecoveryConstruct.CompilationUnit, start, modifiers, DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers),
+            _ => SkipToDeclaration(RecoveryConstruct.CompilationUnit, start, modifiers, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent()),
         };
     }
 
-    private SyntaxNode? SkipUnknownToken()
-    {
-        if (!IsAtEnd)
-            SkipUnexpectedToken();
-        return null;
-    }
-
     /// <summary>
-    /// Builds the error declaration for top-level <paramref name="modifiers"/> that no
-    /// declaration follows, covering the modifiers and the token after them.
+    /// True if a top-level declaration starts at the current token, with or without modifiers.
+    /// <see cref="ParseDeclaration"/> dispatches on exactly these kinds after the modifiers.
     /// </summary>
-    private ErrorNode CreateErrorDeclaration(ImmutableArray<Modifier> modifiers)
-    {
-        var span = TextSpan.FromBounds(modifiers[0].Span.Start, IsAtEnd ? modifiers[^1].Span.End : Current.Span.End);
-        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers, span);
-        ImmutableArray<Token> skipped = IsAtEnd ? [] : [SkipToken()];
-        return new ErrorNode(span, message, [.. modifiers], skipped);
-    }
+    private bool IsAtTopLevelDeclarationStart() =>
+        ModifierKindOf(Current.Kind) is not null
+        || Current.Kind is TokenKind.FuncKeyword or TokenKind.ClassKeyword or TokenKind.StructKeyword
+            or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword
+            or TokenKind.EnumKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword;
 
     private ImmutableArray<Modifier> ParseModifiers()
     {

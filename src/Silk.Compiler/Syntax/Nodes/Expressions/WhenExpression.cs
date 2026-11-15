@@ -12,12 +12,17 @@ internal sealed class WhenExpression(
     Expression? subject,
     Token openBrace,
     ImmutableArray<WhenEntry> entries,
+    ImmutableArray<Token> separators,
     Token closeBrace) : Expression
 {
     public Token WhenKeyword { get; } = whenKeyword;
     public Expression? Subject { get; } = subject;
     public Token OpenBrace { get; } = openBrace;
     public ImmutableArray<WhenEntry> Entries { get; } = entries;
+
+    /// <summary>Gets the <c>;</c> tokens that end entries, in source order.</summary>
+    public ImmutableArray<Token> Separators { get; } = separators;
+
     public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(WhenKeyword.Span.Start, CloseBrace.Span.End);
@@ -44,12 +49,17 @@ internal sealed class WhenExpression(
 /// </summary>
 internal sealed class WhenEntry(
     ImmutableArray<WhenCondition> conditions,
+    ImmutableArray<Token> commas,
     Token arrow,
     SyntaxNode body,
     bool isElse,
     Token? elseKeyword) : SyntaxNode
 {
     public ImmutableArray<WhenCondition> Conditions { get; } = conditions;
+
+    /// <summary>Gets the <c>,</c> tokens between the conditions.</summary>
+    public ImmutableArray<Token> Commas { get; } = commas;
+
     public Token Arrow { get; } = arrow;
 
     /// <summary>

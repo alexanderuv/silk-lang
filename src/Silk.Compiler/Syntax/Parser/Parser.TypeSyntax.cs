@@ -88,29 +88,14 @@ internal sealed partial class Parser
 
         var closeParen = Expect(TokenKind.CloseParen);
 
-        // Expect ->
-        if (!IsArrowNext())
-        {
-            // It's a parenthesized type, not a function type
-            if (paramTypes.Count == 1 && receiverType is null)
-            {
-                return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
-            }
-            var message = ReportError(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
-            // Return error type
-            return new ErrorTypeSyntax(
-                TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
-                message,
-                []);
-        }
+        // Without '->', a single parenthesized type is a parenthesized type, not a function type.
+        if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null)
+            return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
 
-        var arrowMinus = Advance(); // -
-        Advance(); // >
-        // Use the minus token as the arrow representative (the span covers just '-' but that's acceptable)
-
-        var returnType = ParseFullTypeSyntax();
+        var arrow = ExpectArrow(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
+        var returnType = arrow.IsMissing ? CreateMissingType() : ParseFullTypeSyntax();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable());
-        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrowMinus, returnType);
+        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrow, returnType);
     }
 
     private TypeArgumentList ParseTypeArgumentList()
@@ -152,14 +137,13 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports a type the source lacks where it belongs, at the end of the previous token,
-    /// unless the current token already has an error, and builds a zero-width error type there.
-    /// The current token is described as <paramref name="found"/> when given.
+    /// Builds a zero-width error type at the end of the previous token for a type the source
+    /// lacks before the current token, which is left in place.
     /// </summary>
-    private ErrorTypeSyntax CreateMissingType(string? found = null)
+    private ErrorTypeSyntax CreateMissingType()
     {
         var span = new TextSpan(PreviousTokenEnd, 0);
-        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, found ?? DescribeCurrent());
+        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, DescribeCurrent());
         return new ErrorTypeSyntax(span, message, []);
     }
 

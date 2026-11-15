@@ -25,19 +25,23 @@ The number of currently open expression brackets (`(` or `[`) surrounding the pa
 _Avoid_: paren count, nesting level
 
 **Awaited closer**:
-A closing token (`)`, `]`, `}`, a string end or an interpolation end) that some delimiter consumed so far still waits for. The parser keeps them on a stack, `_awaitedClosers`, pushed as each opener is consumed and popped when the construct takes its closer, real or missing. Error recovery does not consume an awaited closer, so the construct that opened the delimiter still finds it, except that a block, `when` or type body with a real `{` skips every closer but `}` up to its own `}`, a parsed body whose `{` is missing takes the next `}` as its own, and a **skipped run** takes the closers of the delimiters it opened and every closer inside a brace or string it opened. A closer the innermost open delimiter does not await is a **stray closer**.
+A closing token (`)`, `]`, `}`, a string end or an interpolation end) that a delimiter consumed so far still waits for. The parser keeps them on a stack, `_awaitedClosers`, pushed as each opener is consumed and popped when the construct that opened it takes its closer, real or missing. No construct consumes a closer it did not open: every **recovery set** holds every awaited closer, so a construct stops at an enclosing construct's closer and leaves it there.
 _Avoid_: expected closer, open bracket
 
 **Stray closer**:
-A closer that no open delimiter awaits innermost. Recovery skips it, reporting it as unexpected unless it already has an error or belongs to a **skipped run**.
+A closer that no open delimiter awaits. Recovery skips it as part of a **skipped run**.
 _Avoid_: extra bracket, unmatched closer
 
 **Missing token**:
-A zero-width token (`Token.IsMissing`) at the end of the previous token, standing for one the source lacks. The error for it is reported there, unless another error already stands for it, such as one at the next token; each closer missing at the end of the file is reported.
+A zero-width token (`Token.IsMissing`) at the end of the previous token, standing for one the source lacks and reported there. A construct whose opener is missing opened nothing, so its contents are empty and its closer is missing too.
 _Avoid_: synthetic token, fake token
 
+**Recovery set**:
+The tokens a construct stops skipping at: the end of the file, every **awaited closer**, and the tokens that start what can follow inside the construct (a declaration, a type member, a statement, a `when` entry or a string part). `Parser.Recovery.cs` defines the set of each construct.
+_Avoid_: sync tokens, follow set
+
 **Skipped run**:
-A run of consecutive tokens that recovery skips as one unit, with one diagnostic over the run. In a type body, a run becomes one `ErrorNode`; brackets, braces and strings inside it are skipped whole.
+The tokens a construct skips up to its **recovery set**, gathered into one error node with one diagnostic. Delimiters the run opens are skipped whole: inside them the recovery set does not apply, and a closer an enclosing construct awaits ends the run.
 _Avoid_: garbage tokens, junk
 
 ## Relationships
