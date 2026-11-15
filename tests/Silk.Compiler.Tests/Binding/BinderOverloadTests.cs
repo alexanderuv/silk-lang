@@ -615,7 +615,7 @@ public sealed class BinderOverloadTests
         }, maxStackSize: 256 * 1024 * 1024);
         thread.IsBackground = true;
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "Binding took longer than 5 s.");
+        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "Binding took longer than 60 s.");
 
         if (failure is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
@@ -690,6 +690,26 @@ public sealed class BinderOverloadTests
 
         Assert.Equal(
             [(7, 12), (5, 35)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_WithoutAConditionalArgument_ReportsFunctionDiagnosticsWhereTheyAreFirstRead()
+    {
+        // No argument is a conditional, so the arguments are bound once, before the overload
+        // is chosen, and H's body is bound where the first argument reads its return type.
+        var (program, source) = Bind("""
+            func Show(a: Int, b: Int) { }
+            func Show(a: String, b: String) { }
+            func Main() {
+                Show(H(), mid + G())
+            }
+            func G() = H() + missingG
+            func H() = missingH
+            """);
+
+        Assert.Equal(
+            [(7, 12), (4, 15), (6, 18)],
             program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
     }
 

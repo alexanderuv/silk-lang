@@ -204,7 +204,6 @@ internal sealed partial class Binder
     private static IEnumerable<FlexibleValue> Branches(FlexibleValue conditional) => conditional switch
     {
         FlexibleIf { Else: { } @else } ifValue => [ifValue.Then, @else],
-        FlexibleIf ifValue => [ifValue.Then],
         FlexibleWhen { Else: { } @else } whenValue => [.. whenValue.Entries.Select(entry => entry.Body), @else],
         FlexibleWhen whenValue => whenValue.Entries.Select(entry => entry.Body),
         _ => throw new UnreachableException($"'{conditional.GetType().Name}' is not a conditional."),
@@ -242,7 +241,7 @@ internal sealed partial class Binder
                 block.Value is null ? null : SettleOn(block.Value, type)),
             FlexibleIf ifValue => new BoundIfExpression(ifValue.Syntax, ifValue.Condition,
                 SettleOn(ifValue.Then, type), ifValue.Else is null ? null : SettleOn(ifValue.Else, type), type),
-            FlexibleWhen whenValue => new BoundWhenExpression(whenValue.WhenSyntax, whenValue.Subject, whenValue.SubjectVariable,
+            FlexibleWhen whenValue => new BoundWhenExpression(whenValue.Syntax, whenValue.Subject, whenValue.SubjectVariable,
                 [.. whenValue.Entries.Select(entry => new BoundWhenEntry(entry.Syntax, entry.Conditions, SettleOn(entry.Body, type)))],
                 whenValue.Else is null ? null : SettleOn(whenValue.Else, type), whenValue.IsExhaustive, type),
             _ => throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'."),

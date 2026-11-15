@@ -109,12 +109,7 @@ internal sealed class FlexibleWhen(
     TypeSymbol type) : FlexibleValue
 {
     /// <inheritdoc/>
-    public override SyntaxNode Syntax => WhenSyntax;
-
-    /// <summary>
-    /// Gets the <c>when</c> the value was bound from.
-    /// </summary>
-    public WhenExpression WhenSyntax { get; } = syntax;
+    public override WhenExpression Syntax { get; } = syntax;
 
     /// <summary>
     /// Gets the subject's bound value, or <see langword="null"/> for a subjectless <c>when</c>.
@@ -151,4 +146,4 @@ internal sealed class FlexibleWhen(
 /// <param name="Syntax">The entry.</param>
 /// <param name="Conditions">The bound conditions, in order.</param>
 /// <param name="Body">The body.</param>
-internal sealed record FlexibleWhenEntry(SyntaxNode Syntax, IReadOnlyList<BoundExpression> Conditions, FlexibleValue Body);
+internal sealed record FlexibleWhenEntry(WhenEntry Syntax, IReadOnlyList<BoundExpression> Conditions, FlexibleValue Body);

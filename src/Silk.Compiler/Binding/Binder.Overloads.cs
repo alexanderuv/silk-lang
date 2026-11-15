@@ -90,19 +90,25 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the arguments of a call and chooses the overload it refers to. Each argument
-    /// is bound against the type of the parameter it fills, so a conditional's branches
-    /// unify to it and their literals adapt to it. With a single candidate, that parameter
-    /// is known before the arguments are bound. Otherwise the overload depends on the
-    /// arguments' types, which come from trial bindings whose diagnostics are discarded: a
-    /// conditional argument is tested against each candidate by a trial against its
-    /// parameter's type. Once the overload is chosen, every argument is bound in source
-    /// order, even one that fills no parameter.
+    /// Binds the arguments of a call, in source order, and chooses the overload it refers
+    /// to. Without a conditional argument, each argument has one type whatever the
+    /// overload, so the arguments are bound first. A conditional argument is bound against
+    /// the type of the parameter it fills, so its branches unify to it and its literals
+    /// adapt to it. With a single candidate, that parameter is known before the arguments
+    /// are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
+    /// are discarded, a conditional argument being tested against each candidate by a
+    /// trial against its parameter's type, and then every argument is bound against the
+    /// chosen overload.
     /// </summary>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
         var arguments = syntax.Arguments;
+        if (!arguments.Any(static argument => IsConditional(argument.Expression)))
+        {
+            List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
+            return (boundFirst, ResolveOverload(levels, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type)));
+        }
 
         // A name with a single candidate refers to it whatever the arguments.
         var resolution = levels is [[var only]]
@@ -175,35 +181,27 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression TrialBinding(Expression argument, TypeSymbol? expectedType, BindingContext context)
     {
-        if (!_argumentTrials.TryGetValue((argument, expectedType), out var bound))
-        {
-            var use = expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType);
-            bound = Trial(() => BindExpression(argument, context, use));
-            _argumentTrials.Add((argument, expectedType), bound);
-        }
+        if (_argumentTrials.TryGetValue((argument, expectedType), out var bound))
+            return bound;
 
-        return bound;
-    }
-
-    /// <summary>
-    /// Binds with its diagnostics discarded. A function body it binds to infer a return
-    /// type is bound once, so that body's diagnostics are held instead (see
-    /// <see cref="ReportHeldInferenceDiagnostics"/>).
-    /// </summary>
-    private T Trial<T>(Func<T> bind)
-    {
+        // A trial's diagnostics are discarded. A function body it binds to infer a return
+        // type is bound once, so that body's diagnostics are held instead (see
+        // ReportHeldInferenceDiagnostics).
         var diagnostics = _diagnostics;
         _diagnostics = new DiagnosticBag();
         _trialDepth++;
         try
         {
-            return bind();
+            bound = BindExpression(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
         }
         finally
         {
             _trialDepth--;
             _diagnostics = diagnostics;
         }
+
+        _argumentTrials.Add((argument, expectedType), bound);
+        return bound;
     }
 
     /// <summary>
