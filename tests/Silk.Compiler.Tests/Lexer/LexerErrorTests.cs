@@ -95,14 +95,16 @@ public sealed class LexerErrorTests
     }
 
     [Theory]
-    [InlineData("\"a")]
-    [InlineData("\"$a")]
-    [InlineData("\"${a}")]
-    public void UnterminatedString_EndsAtItsLine(string text)
+    [InlineData("\"ab", 1, 2)]
+    [InlineData("\"$a", 3, 0)]
+    [InlineData("\"${a}", 5, 0)]
+    [InlineData("\"x$a y", 4, 2)]
+    public void UnterminatedString_EndsAtItsLine(string text, int contentStart, int contentLength)
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics(text + "\nx");
 
-        Assert.Equal("Unterminated string literal", Assert.Single(diagnostics).Message);
+        // Reported against the string's last content, which follows its last interpolation.
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", contentStart, contentLength);
         var stringEnd = Assert.Single(tokens, t => t.Kind == TokenKind.StringEnd);
         Assert.Equal(new TextSpan(text.Length, 0), stringEnd.Span);
         Assert.Contains(stringEnd.TrailingTrivia, t => t.Kind == SyntaxTriviaKind.EndOfLine);
@@ -110,15 +112,17 @@ public sealed class LexerErrorTests
     }
 
     [Theory]
-    [InlineData("\"")]
-    [InlineData("\"$a")]
-    [InlineData("\"${a}")]
-    [InlineData("\"\"\"${a}")]
-    public void UnterminatedString_EndsAtTheEndOfTheFile(string text)
+    [InlineData("\"", 1, 0)]
+    [InlineData("\"ab", 1, 2)]
+    [InlineData("\"$a", 3, 0)]
+    [InlineData("\"${a}", 5, 0)]
+    [InlineData("\"\"\"${a} b", 7, 2)]
+    public void UnterminatedString_EndsAtTheEndOfTheFile(string text, int contentStart, int contentLength)
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics(text);
 
-        Assert.Equal("Unterminated string literal", Assert.Single(diagnostics).Message);
+        // Reported against the string's last content, which follows its last interpolation.
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", contentStart, contentLength);
         var stringEnd = Assert.Single(tokens, t => t.Kind == TokenKind.StringEnd);
         Assert.Equal(new TextSpan(text.Length, 0), stringEnd.Span);
         Assert.Equal(TokenKind.EndOfFile, tokens[^1].Kind);
