@@ -382,23 +382,28 @@ internal sealed partial class Parser
         return new InterfaceDelegation(type, byKeyword, delegateTarget);
     }
 
+    /// <summary>
+    /// Parses the members of a type body up to its <c>}</c>. A run of tokens that starts no
+    /// member is one error node with one diagnostic.
+    /// </summary>
     private ImmutableArray<SyntaxNode> ParseTypeMembers()
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
-            var member = ParseTypeMember();
-            if (member is not null)
-                members.Add(member);
-            else if (!IsAtEnd && !Check(TokenKind.CloseBrace))
-                Advance(); // Skip unknown token
+            members.Add(IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
+                ? ParseDeclarationOrRecover(ParseTypeMember, RecoveryScope.TypeMember)
+                : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
         }
 
         return members.ToImmutable();
     }
 
-    private SyntaxNode? ParseTypeMember()
+    /// <summary>
+    /// Parses a type member at a modifier or a member keyword.
+    /// </summary>
+    private SyntaxNode ParseTypeMember()
     {
         var modifiers = ParseModifiers();
 
@@ -413,8 +418,7 @@ internal sealed partial class Parser
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
-            _ => null
+            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
     }
 

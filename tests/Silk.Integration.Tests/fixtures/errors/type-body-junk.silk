@@ -1,0 +1,7 @@
+class Point {
+    123 456
+}
+
+func Main() {
+    Print(1)
+}

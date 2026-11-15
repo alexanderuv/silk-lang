@@ -67,8 +67,7 @@ internal sealed partial class Parser
             return simpleType;
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
-        return new ErrorTypeSyntax(Current.Span, message, []);
+        throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
@@ -97,12 +96,7 @@ internal sealed partial class Parser
             {
                 return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
             }
-            var message = ReportError(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
-            // Return error type
-            return new ErrorTypeSyntax(
-                TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
-                message,
-                []);
+            throw Error(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
         }
 
         var arrowMinus = Advance(); // -
@@ -149,8 +143,7 @@ internal sealed partial class Parser
             return new SimpleTypeSyntax(name, null);
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
-        return new ErrorTypeSyntax(Current.Span, message, []);
+        throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

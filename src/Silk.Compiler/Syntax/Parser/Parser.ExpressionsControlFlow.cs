@@ -50,7 +50,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Semicolon))
                 Advance();
             else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
-                ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
+                throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
@@ -93,8 +93,7 @@ internal sealed partial class Parser
             Advance(); // >
             return minus;
         }
-        ReportError(DiagnosticDescriptors.Parser.ExpectedArrow);
-        return Current;
+        throw Error(DiagnosticDescriptors.Parser.ExpectedArrow);
     }
 
     private WhenCondition ParseWhenCondition()

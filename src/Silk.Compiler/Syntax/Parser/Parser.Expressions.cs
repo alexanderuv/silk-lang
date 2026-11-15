@@ -13,10 +13,21 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses an expression using the Pratt parsing algorithm.
     /// </summary>
+    /// <remarks>
+    /// An error abandons the expression: it is returned as an error expression holding
+    /// the tokens consumed up to the error.
+    /// </remarks>
     public Expression ParseExpression(int minPrecedence = 0)
     {
         EnsureTokensInitialized();
-        return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
+        try
+        {
+            return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
+        }
+        catch (AbandonedSyntaxException abandoned)
+        {
+            return new ErrorExpression(SpanFrom(0), abandoned.Message, TokensFrom(0));
+        }
     }
 
     /// <summary>
@@ -93,10 +104,9 @@ internal sealed partial class Parser
     {
         var kind = Current.Kind;
 
-        // Loops are statements, so a loop or a label here is an error (see
-        // ParseLoopInExpressionPosition).
+        // Loops are statements, so a loop or a label here is an error.
         if (IsLoopKeyword(kind) || IsAtLabel())
-            return ParseLoopInExpressionPosition(ctx);
+            throw LoopInExpressionPosition();
 
         // A token added here must also be added to CanStartExpression.
         return kind switch
@@ -144,7 +154,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent())
+            _ => throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent())
         };
     }
 
@@ -203,18 +213,16 @@ internal sealed partial class Parser
                     // Complex ${expression} interpolation
                     var interpStart = Advance();
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-                    Token? interpEnd = Check(TokenKind.InterpolationEnd) ? Advance() : null;
+                    var interpEnd = Expect(TokenKind.InterpolationEnd);
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
                 default:
-                    // Skip unexpected tokens to avoid infinite loop
-                    Advance();
-                    break;
+                    throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
             }
         }
 
-        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Current;
+        var stringEnd = Expect(TokenKind.StringEnd);
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
     }
 
@@ -234,37 +242,18 @@ internal sealed partial class Parser
     private TernaryExpression ParseTernaryExpression(Expression condition, InfixOperator op, in ExpressionContext ctx)
     {
         var questionToken = Advance(); // ?
-        var firstBranchMissing = !CanStartExpression(Current.Kind);
         var whenTrue = ParseTernaryBranch(questionToken, (int)Precedence.None, ctx);
-
-        if (!Check(TokenKind.Colon))
-        {
-            // Report the missing ':' alone, unless the first branch is already reported
-            // missing. An expression on the same line where the ':' belongs is taken as
-            // the second branch, so it is not reported again.
-            var message = firstBranchMissing
-                ? ((ErrorExpression)whenTrue).Message
-                : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
-            var found = Current;
-            Expression second = !firstBranchMissing && CanStartExpression(found.Kind) && !IsAtStartOfLine()
-                ? ParseExpressionCore(op.RightOperandPrecedence, ctx)
-                : new ErrorExpression(new TextSpan(found.Span.Start, 0), message, []);
-            return new TernaryExpression(condition, questionToken, whenTrue, found, second);
-        }
-
-        var colonToken = Advance(); // :
+        var colonToken = ExpectAfter(TokenKind.Colon, "the first branch of a ternary");
         var whenFalse = ParseTernaryBranch(colonToken, op.RightOperandPrecedence, ctx);
         return new TernaryExpression(condition, questionToken, whenTrue, colonToken, whenFalse);
     }
 
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
-        if (CanStartExpression(Current.Kind))
-            return ParseExpressionCore(minPrecedence, ctx);
+        if (!CanStartExpression(Current.Kind))
+            throw Error(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
-        // Leave the token in place: it may be the ':' that follows a missing first branch.
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
-        return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
+        return ParseExpressionCore(minPrecedence, ctx);
     }
 
     /// <summary>
@@ -286,87 +275,22 @@ internal sealed partial class Parser
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
 
     /// <summary>
-    /// Parses a loop, labeled or not, or a label, where an expression is expected.
-    /// Loops are statements, so a loop is reported once, at its keyword, and parsed
-    /// whole to recover. A label with no loop after it is reported at the token that
-    /// follows it, and what stands where the loop belongs is skipped
-    /// (<see cref="SkipMistypedLoop"/>). The error spans and keeps every token it consumed.
+    /// Reports a loop, labeled or not, or a label with no loop, where an expression is
+    /// expected: loops are statements. A loop is reported at its keyword, a label with no
+    /// loop at the token that follows it.
     /// </summary>
-    private ErrorExpression ParseLoopInExpressionPosition(in ExpressionContext ctx)
+    private AbandonedSyntaxException LoopInExpressionPosition()
     {
-        var start = _position;
-        Token? label = null, atToken = null;
         if (IsAtLabel())
         {
-            label = Advance(); // identifier
-            atToken = Advance(); // @
+            Advance(); // identifier
+            Advance(); // @
             if (!IsLoopKeyword(Current.Kind))
-            {
-                var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
-                SkipMistypedLoop(ctx);
-                return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
-                    labelMessage, [.. _tokens.GetRange(start, _position - start)]);
-            }
+                return Error(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-        var loop = ParseLoopStatement(label, atToken);
-        return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
+        return Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
     }
-
-    /// <summary>
-    /// Skips what stands where a label's loop belongs: the rest of the line, with its
-    /// brackets, strings and interpolations balanced, up to a token that ends the
-    /// enclosing construct (a closing bracket, the end of a string or interpolation,
-    /// <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
-    /// assignment operator) or, in a condition, the body's <c>{</c>.
-    /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
-    /// </summary>
-    private void SkipMistypedLoop(in ExpressionContext ctx)
-    {
-        var depth = 0;
-        var first = true;
-        while (!IsAtEnd)
-        {
-            var kind = Current.Kind;
-            var op = MatchInfixOperator();
-            if (depth == 0)
-            {
-                var endsConstruct = IsSkipCloser(kind)
-                    || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
-                    || op is { Parse: null }; // an assignment operator or '->'
-                if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
-                    || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
-                    return;
-            }
-
-            first = false;
-
-            // A multi-token operator is skipped whole, so the '=' that ends '<=' or '!='
-            // is not taken for an assignment.
-            if (op is { Tokens.Length: > 1 })
-            {
-                AdvanceTokens(op.Tokens.Length);
-                continue;
-            }
-
-            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket
-                or TokenKind.OpenBrace or TokenKind.StringStart or TokenKind.InterpolationStart)
-                depth++;
-            else if (IsSkipCloser(kind))
-                depth--;
-
-            Advance();
-        }
-    }
-
-    /// <summary>
-    /// Whether a token closes a bracket, a string or an interpolation, for
-    /// <see cref="SkipMistypedLoop"/>.
-    /// </summary>
-    private static bool IsSkipCloser(TokenKind kind) =>
-        kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
-            or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand, InfixOperator op)
         => new(kind, operand, AdvanceTokens(op.Tokens.Length), isPostfix: true);

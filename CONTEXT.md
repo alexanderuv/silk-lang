@@ -24,6 +24,14 @@ _Avoid_: header expression, control-flow header
 The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
 _Avoid_: paren count, nesting level
 
+**Abandoned construct**:
+A statement, declaration or type member whose parse failed. Its first error is reported once and ends it; it becomes one error node holding the tokens it consumed and the tokens skipped to its **recovery point**. The parser recovers nowhere else: an error inside an expression, list, type or string abandons the construct around it.
+_Avoid_: partial node, error production
+
+**Recovery point**:
+Where skipping after an **abandoned construct** stops, outside any bracket opened while skipping: for a statement, a new line or `;` outside the brackets it opened, or the `}` that closes its block; for a declaration or member, the next declaration or member start, the `}` that closes the enclosing type body, or just past the `}` that closes its own body if it opened one.
+_Avoid_: sync point, resync token
+
 ## Relationships
 
 - The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()`, both of which return a new value; the original is never modified.

@@ -94,7 +94,6 @@ internal abstract class SyntaxNodeVisitor
     public virtual void VisitNullableTypeSyntax(NullableTypeSyntax node) => DefaultVisit(node);
     public virtual void VisitFunctionTypeSyntax(FunctionTypeSyntax node) => DefaultVisit(node);
     public virtual void VisitParenthesizedTypeSyntax(ParenthesizedTypeSyntax node) => DefaultVisit(node);
-    public virtual void VisitErrorTypeSyntax(ErrorTypeSyntax node) => DefaultVisit(node);
 
     // Other
     public virtual void VisitCompilationUnit(CompilationUnit node) => DefaultVisit(node);

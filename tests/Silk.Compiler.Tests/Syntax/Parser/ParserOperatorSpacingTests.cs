@@ -48,7 +48,7 @@ public sealed class ParserOperatorSpacingTests
     public void SpacedEqualsAfterEquality_IsSyntaxError()
     {
         // '==' takes the detached '=' as the start of its right operand.
-        AssertSpacedOperatorError("let b = a == = 2", "SILK1002", "Unexpected '='", "= 2", diagnosticCount: 2);
+        AssertSpacedOperatorError("let b = a == = 2", "SILK1002", "Unexpected '='", "= 2");
     }
 
     [Fact]
@@ -56,42 +56,42 @@ public sealed class ParserOperatorSpacingTests
     {
         // The initializer ends at 'a': a detached '!' is no infix operator.
         AssertSpacedOperatorError("let c = a ! = 2", "SILK1006",
-            "Consecutive statements on a line must be separated by ';' or a newline", "! = 2", diagnosticCount: 3);
+            "Consecutive statements on a line must be separated by ';' or a newline", "! = 2");
     }
 
     /// <summary>
     /// Every other multi-token operator splits the same way when its tokens are spaced.
-    /// <paramref name="at"/> is the text at which the first diagnostic starts.
+    /// <paramref name="at"/> is the text at which the diagnostic starts.
     /// </summary>
     [Theory]
-    [InlineData("x + = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("let a = x - > y", "SILK1002", "Unexpected '>'", "> y", 2)]
-    [InlineData("let a = x < = y", "SILK1002", "Unexpected '='", "= y", 2)]
-    [InlineData("let a = x . . . y", "SILK1007", "Expected member name", ". . y", 2)]
-    [InlineData("let a = x . . < y", "SILK1007", "Expected member name", ". < y", 2)]
-    [InlineData("let a = x .. . y", "SILK1007", "Expected member name", ". . y", 2)]
-    [InlineData("let a = x .. < y", "SILK1007", "Expected member name", ". < y", 2)]
-    [InlineData("let a = x & & y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "& & y", 5)]
-    [InlineData("let a = x | | y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "| | y", 5)]
-    [InlineData("x - = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("x * = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("x / = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("x % = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("let a = x > = y", "SILK1002", "Unexpected '='", "= y", 2)]
-    [InlineData("let a = x ! !", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! !", 3)]
-    [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1002", "Unexpected '>'", "> 2", 3)]
-    [InlineData("let f = { x - > x }", "SILK1002", "Unexpected '>'", "> x", 2)]
-    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected ')', got '-'", "- > Int", 7)]
-    [InlineData("x = = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
-    [InlineData("let a = x = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "= = y", 2)]
-    [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]
-    [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 3)]
-    [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 3)]
-    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1002", "Unexpected 'is'", "is Int", 6)]
-    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1002", "Unexpected 'in'", "in y", 6)]
-    public void SpacedOperatorTokens_AreSyntaxError(string line, string id, string message, string at, int diagnosticCount)
+    [InlineData("x + = 1", "SILK1002", "Unexpected '='", "= 1")]
+    [InlineData("let a = x - > y", "SILK1002", "Unexpected '>'", "> y")]
+    [InlineData("let a = x < = y", "SILK1002", "Unexpected '='", "= y")]
+    [InlineData("let a = x . . . y", "SILK1007", "Expected member name", ". . y")]
+    [InlineData("let a = x . . < y", "SILK1007", "Expected member name", ". < y")]
+    [InlineData("let a = x .. . y", "SILK1007", "Expected member name", ". . y")]
+    [InlineData("let a = x .. < y", "SILK1007", "Expected member name", ". < y")]
+    [InlineData("let a = x & & y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "& & y")]
+    [InlineData("let a = x | | y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "| | y")]
+    [InlineData("x - = 1", "SILK1002", "Unexpected '='", "= 1")]
+    [InlineData("x * = 1", "SILK1002", "Unexpected '='", "= 1")]
+    [InlineData("x / = 1", "SILK1002", "Unexpected '='", "= 1")]
+    [InlineData("x % = 1", "SILK1002", "Unexpected '='", "= 1")]
+    [InlineData("let a = x > = y", "SILK1002", "Unexpected '='", "= y")]
+    [InlineData("let a = x ! !", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! !")]
+    [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1002", "Unexpected '>'", "> 2")]
+    [InlineData("let f = { x - > x }", "SILK1002", "Unexpected '>'", "> x")]
+    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected ')', got '-'", "- > Int")]
+    [InlineData("x = = 1", "SILK1002", "Unexpected '='", "= 1")]
+    [InlineData("let a = x = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "= = y")]
+    [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y")]
+    [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int")]
+    [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y")]
+    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1002", "Unexpected 'is'", "is Int")]
+    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1002", "Unexpected 'in'", "in y")]
+    public void SpacedOperatorTokens_AreSyntaxError(string line, string id, string message, string at)
     {
-        AssertSpacedOperatorError(line, id, message, at, diagnosticCount);
+        AssertSpacedOperatorError(line, id, message, at);
     }
 
     [Theory]
@@ -119,12 +119,14 @@ public sealed class ParserOperatorSpacingTests
         Assert.Equal(UnaryOperatorKind.PostfixDecrement, unary.Kind);
     }
 
-    private static void AssertSpacedOperatorError(string line, string id, string message, string at, int diagnosticCount)
+    /// <summary>
+    /// The statement is abandoned at its first error, so that error is its only diagnostic.
+    /// </summary>
+    private static void AssertSpacedOperatorError(string line, string id, string message, string at)
     {
         ParseBlock(line, out var diagnostics);
 
-        Assert.Equal(diagnosticCount, diagnostics.Count);
-        var diagnostic = diagnostics[0];
+        var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(id, diagnostic.Descriptor.Id);
         Assert.Equal(message, diagnostic.Message);
         Assert.Equal(line.LastIndexOf(at, StringComparison.Ordinal), diagnostic.Span.Start - BodyStart);

@@ -1,7 +1,5 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax;
@@ -46,18 +44,5 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
         _diagnostics.AddRange(_lexer.Diagnostics);
         _tokensInitialized = true;
-    }
-
-    /// <summary>
-    /// Reports a parser diagnostic at the current token and returns its formatted message.
-    /// </summary>
-    private string ReportError(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => _diagnostics.Report(descriptor, Current.Span, args).Message;
-
-    private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-    {
-        var message = ReportError(descriptor, args);
-        var token = Advance();
-        return new ErrorExpression(token.Span, message, [token]);
     }
 }

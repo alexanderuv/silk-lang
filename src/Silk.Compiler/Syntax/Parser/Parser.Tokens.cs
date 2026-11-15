@@ -99,8 +99,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
-        return Current;
+        throw Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
     }
 
     private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
@@ -108,8 +107,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(descriptor, args);
-        return Current;
+        throw Error(descriptor, args);
     }
 
     /// <summary>
@@ -121,8 +119,7 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
-        ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
-        return Current;
+        throw Error(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
     }
 
     /// <summary>
@@ -152,8 +149,7 @@ internal sealed partial class Parser
         if (IsNameToken())
             return Advance();
 
-        ReportError(descriptor, args);
-        return Current;
+        throw Error(descriptor, args);
     }
 
     private SeparatedList<T> ParseSeparatedList<T>(
