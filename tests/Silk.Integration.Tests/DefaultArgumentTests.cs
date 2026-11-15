@@ -167,7 +167,8 @@ public sealed class DefaultArgumentTests
     {
         WithLoadedProgram("""
             func Two(): Int = 2
-            func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}"): Int = a
+            func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}",
+                e: String = "" + "q", f: String = "" + "", g: String = "${""}s", h: String = "${"r"}"): Int = a
             func Main() { }
             """, program => Assert.All(Method(program, "F").GetParameters(), static parameter =>
             {

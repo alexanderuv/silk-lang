@@ -54,7 +54,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         foreach (var function in program.Functions)
         {
             var lowered = new BoundFunction(function.Symbol, function.Parameters, lowerer.LowerBody(function),
-                [.. function.Defaults.Select(value => value is null ? null : lowerer.RewriteExpression(value))]);
+                [.. function.Defaults.Select(value => value is null ? null : lowerer.RewriteExpression(value))],
+                function.DefaultConstants);
             functions.Add(lowered);
             if (function == program.MainFunction)
                 main = lowered;

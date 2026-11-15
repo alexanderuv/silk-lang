@@ -298,7 +298,8 @@ public sealed class EmitterDefaultArgumentTests
     {
         var parameters = Parameters("""
             func G(): Int = 1
-            func F(a: Int, b: Int = 1 + 2, c: String = "n${1}", d: Int = G(), e: Int = if true { 1 } else { 2 }) { }
+            func F(a: Int, b: Int = 1 + 2, c: String = "n${1}", d: Int = G(), e: Int = if true { 1 } else { 2 },
+                f: String = "" + "q", g: String = "" + "", h: String = "${""}s", i: String = "${"r"}") { }
             func Main() { }
             """, "F");
 

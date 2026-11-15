@@ -298,7 +298,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     private MethodDefinitionHandle EmitMethod(BoundFunction function)
         => AddMethod(
             function.Symbol.Name,
-            [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.Defaults[i]?.ConstantValue))],
+            [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.DefaultConstants[i]))],
             function.Symbol.ReturnType,
             () => EmitBlockStatement(function.Body));
 
