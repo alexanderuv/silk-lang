@@ -45,9 +45,6 @@ internal sealed partial class Binder
     // The functions whose parameter defaults are being bound, so a cycle through one of
     // them is blamed on its defaults rather than its body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
-    // The names of the top-level functions the parser abandoned, which calls are not
-    // reported as undefined.
-    private readonly HashSet<string> _abandonedFunctionNames = [];
 
     /// <summary>
     /// Creates a binder whose program's top-level declarations sit at a lookup level
@@ -66,20 +63,13 @@ internal sealed partial class Binder
     public BoundProgram Bind(CompilationUnit unit)
     {
         // Pass 1: Collect function declarations. A construct the parser abandoned was
-        // already reported, so it is skipped; the name of a function it declared is kept
-        // so that nothing is reported about that function again.
-        var mayHaveAbandonedMain = false;
+        // already reported; it is declared after them (see DeclareAbandoned).
         foreach (var declaration in unit.Declarations)
         {
             switch (declaration)
             {
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
-                    break;
-                case ErrorNode { Declaration: { Keyword: TokenKind.FuncKeyword } abandoned }:
-                    if (abandoned.NameText is { } name)
-                        _abandonedFunctionNames.Add(name);
-                    mayHaveAbandonedMain |= abandoned.NameText is null or "Main";
                     break;
                 case ErrorNode:
                     break;
@@ -88,6 +78,9 @@ internal sealed partial class Binder
                     break;
             }
         }
+
+        foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
+            DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
         // Pass 2: Bind function bodies, in declaration order. A body may already have
         // been bound to infer its return type for an earlier caller.
@@ -107,12 +100,12 @@ internal sealed partial class Binder
             }
         }
 
-        // A missing Main is not reported when an abandoned function was, or may have been, Main.
+        // A Main the parser abandoned is declared, typed Error, so it is not missing.
         if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
         }
-        else if (!mayHaveAbandonedMain)
+        else if (_topLevelScope.LookupLocalValueCandidates("Main").IsEmpty)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
@@ -503,24 +496,29 @@ internal sealed partial class Binder
 
     private BoundStatement BindExpressionStatement(ExpressionStatement syntax, BindingContext context)
     {
-        if (syntax.Expression is ErrorExpression { Declaration: { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword, NameText: { } name } } error)
-            return BindAbandonedLocal(syntax, error, name, context);
+        if (syntax.Expression is ErrorExpression error
+            && DeclareAbandoned(context.Scope, error.Declaration) is { } variable)
+        {
+            return new BoundVariableDeclaration(syntax, variable, new BoundErrorExpression(error));
+        }
 
         return new BoundExpressionStatement(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
     }
 
     /// <summary>
-    /// Declares the local of a <c>let</c> or <c>var</c> the parser abandoned, with type
-    /// <c>Error</c>, so that its uses report nothing. It is mutable, so that assigning it
-    /// reports nothing either. A name already in scope is left to the declaration that
-    /// holds it.
+    /// Declares in <paramref name="scope"/> the name an abandoned construct reached, typed
+    /// <c>Error</c>, so that its uses report nothing; only a <c>var</c> is mutable. Nothing
+    /// else of the construct takes part in binding. A name already declared in the scope
+    /// keeps its declaration, and the abandoned one declares nothing.
     /// </summary>
-    private BoundStatement BindAbandonedLocal(ExpressionStatement syntax, ErrorExpression error, string name, BindingContext context)
+    /// <returns>The declared symbol, or <see langword="null"/> when nothing was declared.</returns>
+    private static VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned)
     {
-        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: true);
-        return context.Scope.TryDeclareValue(variable)
-            ? new BoundVariableDeclaration(syntax, variable, new BoundErrorExpression(error))
-            : new BoundExpressionStatement(syntax, new BoundErrorExpression(error));
+        if (abandoned is not { NameText: { } name } declaration)
+            return null;
+
+        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.Keyword == TokenKind.VarKeyword);
+        return scope.TryDeclareValue(variable) ? variable : null;
     }
 
     /// <summary>
@@ -891,9 +889,6 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "parameter", parameter.Type.Name);
                     break;
                 case VariableSymbol or ParameterSymbol:
-                    break;
-                // The function's declaration failed to parse, which was reported there.
-                case null when _abandonedFunctionNames.Contains(functionName):
                     break;
                 default:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);

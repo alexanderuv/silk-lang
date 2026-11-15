@@ -81,8 +81,9 @@ public sealed class Compilation
         var parser = new Parser(lexer);
         var compilationUnit = parser.Parse();
 
-        // Phase 2: Binding, even after syntax errors: the binder skips the error nodes the
-        // parser built, so one syntax error does not hide the semantic errors elsewhere
+        // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
+        // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
+        // only the names they declared, typed Error.
         var binder = new Binder();
         var boundProgram = binder.Bind(compilationUnit);
         var semanticDiagnostics = new DiagnosticBag();

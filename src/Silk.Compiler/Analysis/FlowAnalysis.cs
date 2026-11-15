@@ -39,12 +39,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
 
-    // Whether the code walked holds a statement the parser abandoned.
-    private bool _hasAbandonedStatement;
-
-    // The locals declared in the code walked so far.
-    private readonly HashSet<VariableSymbol> _declared = [];
-
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
 
@@ -60,10 +54,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Analyzes the parameter defaults and the body of every function of
     /// <paramref name="program"/>, and returns what it reports. The program may have
-    /// bound with errors: its flow diagnostics are reported with the binder's. What a
-    /// statement the parser abandoned would have assigned or returned is unknown, so
-    /// after one every local declared so far counts as assigned, and its function is
-    /// not reported for a missing return.
+    /// bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
     {
@@ -76,13 +67,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                     new FlowAnalysis(diagnostics).Visit(value);
             }
 
-            var body = new FlowAnalysis(diagnostics);
-            body.Visit(function.Body);
-
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (body.IsEndReachable && !body._hasAbandonedStatement && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (Analyze(function.Body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
@@ -94,12 +82,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Whether the end of the lowered body walked is reachable: the end of the block, or
-    /// the <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
+    /// Analyzes a lowered <paramref name="body"/>, reporting into <paramref name="diagnostics"/>,
+    /// and returns whether its end is reachable: the end of the block, or the
+    /// <see cref="BoundUnreachableStatement"/> that the lowerer ends a function that
     /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private bool IsEndReachable => _reachesUnreachable || _state.IsReachable;
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
+    {
+        var analysis = new FlowAnalysis(diagnostics);
+        analysis.Visit(body);
+        return analysis._reachesUnreachable || analysis._state.IsReachable;
+    }
 
     // ---- Statements ----
 
@@ -158,7 +152,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         VisitOptional(node.Initializer);
         _state.Declare(node.Variable, assigned: node.Initializer is not null);
-        _declared.Add(node.Variable);
     }
 
     /// <inheritdoc/>
@@ -340,21 +333,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitContinueExpression(BoundContinueExpression node)
         => Jump(_continues, node.Target);
 
-    /// <summary>
-    /// Records a statement the parser abandoned, after which every local declared so far
-    /// counts as assigned: the statement may have assigned it. It does not count as
-    /// possibly assigned, so a later assignment of a <c>let</c> is not reported either.
-    /// Any other error was reported by the binder and leaves the flow as it is.
-    /// </summary>
-    protected internal override void VisitErrorExpression(BoundErrorExpression node)
-    {
-        if (!node.IsAbandonedStatement)
-            return;
-
-        _hasAbandonedStatement = true;
-        if (_state.IsReachable)
-            _state.Assigned.UnionWith(_declared);
-    }
+    /// <inheritdoc/>
+    protected internal override void VisitErrorExpression(BoundErrorExpression node) { }
 
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)
