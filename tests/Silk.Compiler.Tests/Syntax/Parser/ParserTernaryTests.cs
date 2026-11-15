@@ -31,7 +31,7 @@ public sealed class ParserTernaryTests
         return (parser.Parse(), parser.Diagnostics);
     }
 
-    private static IReadOnlyList<SyntaxNode> ParseBody(string body)
+    private static IReadOnlyList<Statement> ParseBody(string body)
     {
         var (unit, diagnostics) = ParseUnit($"func F() {{\n{body}\n}}");
         Assert.Empty(diagnostics);

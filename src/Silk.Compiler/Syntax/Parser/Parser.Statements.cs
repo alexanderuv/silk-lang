@@ -55,11 +55,17 @@ internal sealed partial class Parser
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
-        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.At)
-            return ParseLabeledStatement();
-
         if (IsLoopKeyword(Current.Kind))
             return ParseLoopStatement(null, null);
+
+        // A label names the loop after it; a label with no loop is reported by
+        // expression parsing, which then carries on from the error.
+        if (IsAtLabel() && IsLoopKeyword(Peek(2).Kind))
+        {
+            var label = Advance(); // identifier
+            var atToken = Advance(); // @
+            return ParseLoopStatement(label, atToken);
+        }
 
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return IsAssignmentOperator() ? ParseAssignmentStatement(expr) : new ExpressionStatement(expr, null);
@@ -147,28 +153,13 @@ internal sealed partial class Parser
             or TokenKind.MutatingKeyword or TokenKind.VarargKeyword
             or TokenKind.LocalKeyword;
 
-    /// <summary>
-    /// Parses <c>label@</c> and the loop it names. The label is part of the loop statement.
-    /// </summary>
-    private Statement ParseLabeledStatement()
-    {
-        var label = Advance(); // identifier
-        var atToken = Advance(); // @
-
-        return IsLoopKeyword(Current.Kind)
-            ? ParseLoopStatement(label, atToken)
-            : new ExpressionStatement(CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind), null);
-    }
-
     private static bool IsLoopKeyword(TokenKind kind) =>
         kind is TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword;
 
     /// <summary>
-    /// Whether the current token starts a loop: a loop keyword, or a label and <c>@</c>
-    /// followed by one.
+    /// Whether the current token starts a label: a name followed by <c>@</c>.
     /// </summary>
-    private bool IsAtLoopStart() => IsLoopKeyword(Current.Kind)
-        || Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At && IsLoopKeyword(Peek(2).Kind);
+    private bool IsAtLabel() => Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At;
 
     /// <summary>
     /// Parses the loop at the current loop keyword, under <paramref name="label"/> if it has one.

@@ -60,8 +60,14 @@ public sealed class WhenTests
                     else -> n = 7
                 }
                 Print(n)
+                when {
+                    n > 0 -> outer@ while true {
+                        while true { break@outer }
+                    }
+                }
+                Print("done")
             }
-            """, "3\n7\n");
+            """, "3\n7\ndone\n");
     }
 
     [Fact]

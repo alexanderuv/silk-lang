@@ -155,9 +155,9 @@ internal sealed partial class Parser
     {
         var kind = Current.Kind;
 
-        // Loops are statements; one here is an error, consumed whole to recover.
-        // (Not in CanStartExpression, since no expression starts with one.)
-        if (IsAtLoopStart())
+        // Loops are statements, so a loop or a label here is an error (see
+        // ParseLoopInExpressionPosition).
+        if (IsLoopKeyword(kind) || IsAtLabel())
             return ParseLoopInExpressionPosition();
 
         // A token added here must also be added to CanStartExpression.
@@ -388,6 +388,8 @@ internal sealed partial class Parser
     /// Whether a token can begin an expression: a prefix operator or any token
     /// <see cref="ParsePrimaryExpression"/> accepts. Keep it in step with
     /// <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
+    /// A loop keyword is included: no expression is a loop, but a loop where one is
+    /// expected is parsed to report it once.
     /// </summary>
     private static bool CanStartExpression(TokenKind kind) => kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
@@ -396,20 +398,31 @@ internal sealed partial class Parser
         TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or
         TokenKind.IfKeyword or TokenKind.WhenKeyword or TokenKind.TryKeyword or
         TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
+        TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword or
         TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
         TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
 
     /// <summary>
-    /// Reports a loop, labeled or not, where an expression is expected, at its loop
-    /// keyword, and parses the whole loop so the mistake is reported once rather than
-    /// as a cascade of separator errors.
+    /// Parses a loop, labeled or not, or a label, where an expression is expected.
+    /// Loops are statements, so a loop is reported once, at its keyword, and parsed
+    /// whole to recover; its tokens are kept as the error's skipped tokens. A label
+    /// with no loop after it is reported as such.
     /// </summary>
     private ErrorExpression ParseLoopInExpressionPosition()
     {
-        var keyword = IsLoopKeyword(Current.Kind) ? Current : Peek(2);
-        var message = _diagnostics.Report(DiagnosticDescriptors.Parser.UnexpectedToken, keyword.Span, keyword.Kind).Message;
-        var loop = IsLoopKeyword(Current.Kind) ? ParseLoopStatement(null, null) : ParseLabeledStatement();
-        return new ErrorExpression(loop.Span, message, []);
+        var start = _position;
+        Token? label = null, atToken = null;
+        if (IsAtLabel())
+        {
+            label = Advance(); // identifier
+            atToken = Advance(); // @
+            if (!IsLoopKeyword(Current.Kind))
+                return CreateErrorExpression(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, Current.Kind);
+        }
+
+        var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
+        var loop = ParseLoopStatement(label, atToken);
+        return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
     }
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)

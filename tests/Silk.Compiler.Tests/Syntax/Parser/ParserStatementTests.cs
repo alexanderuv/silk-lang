@@ -2,7 +2,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
-using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
@@ -12,26 +12,6 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// </summary>
 public sealed class ParserStatementTests
 {
-    /// <summary>
-    /// Parses <paramref name="source"/> as the only statement of a function body.
-    /// </summary>
-    private static Statement ParseStatement(string source)
-    {
-        var block = ParseBlock(source, out var diagnostics);
-        Assert.Empty(diagnostics);
-        return Assert.Single(block.Statements);
-    }
-
-    private static Block ParseBlock(string source, out IReadOnlyList<Silk.Compiler.Diagnostics.Diagnostic> diagnostics)
-    {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From($"func test() {{\n{source}\n}}"));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        var unit = parser.Parse();
-        diagnostics = [.. parser.Diagnostics];
-        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        return Assert.IsType<BlockFunctionBody>(function.Body).Block;
-    }
-
     #region T154: For Loop Tests
 
     [Fact]
@@ -398,6 +378,37 @@ public sealed class ParserStatementTests
         Assert.Equal($"Unexpected token '{token}'", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
         Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+    }
+
+    [Theory]
+    [InlineData("let x = c ? while c { } : 1", "WhileKeyword", 12)]
+    [InlineData("let x = c ? do { } while c : 1", "DoKeyword", 12)]
+    [InlineData("let x = c ? for i in items { } : 1", "ForKeyword", 12)]
+    [InlineData("let x = c ? outer@ while c { } : 1", "WhileKeyword", 19)]
+    [InlineData("let x = c ? 1 : while c { }", "WhileKeyword", 16)]
+    [InlineData("let x = c ? 1 : do { } while c", "DoKeyword", 16)]
+    [InlineData("let x = c ? 1 : for i in items { }", "ForKeyword", 16)]
+    [InlineData("let x = c ? 1 : outer@ for i in items { }", "ForKeyword", 23)]
+    public void Parse_LoopInTernaryBranch_IsReportedOnce(string source, string token, int column)
+    {
+        var block = ParseBlock(source, out var diagnostics);
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal($"Unexpected token '{token}'", only.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+    }
+
+    [Theory]
+    [InlineData("let y = foo@ 3", "IntegerLiteral")]
+    [InlineData("foo@ println(1)", "Identifier")]
+    public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found)
+    {
+        ParseBlock(source, out var diagnostics);
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(Silk.Compiler.Diagnostics.DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
+        Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", only.Message);
     }
 
     [Fact]

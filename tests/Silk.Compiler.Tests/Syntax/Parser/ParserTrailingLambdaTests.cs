@@ -1,6 +1,7 @@
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
@@ -23,17 +24,6 @@ public sealed class ParserTrailingLambdaTests
         return result;
     }
 
-    /// <summary>
-    /// Parses <paramref name="source"/> as the only statement of a function body.
-    /// </summary>
-    private static Statement ParseStatement(string source)
-    {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{source}\n}}")));
-        var unit = parser.Parse();
-        Assert.Empty(parser.Diagnostics);
-        var function = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
-        return Assert.Single(Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(function.Body).Block.Statements);
-    }
 
     [Fact]
     public void Parse_If_WithTrailingLambdaInsideCallArgument()

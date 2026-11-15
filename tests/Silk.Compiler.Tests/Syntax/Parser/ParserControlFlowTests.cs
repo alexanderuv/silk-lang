@@ -3,6 +3,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
@@ -22,17 +23,6 @@ public sealed class ParserControlFlowTests
         return result;
     }
 
-    /// <summary>
-    /// Parses <paramref name="source"/> as the only statement of a function body.
-    /// </summary>
-    private static Statement ParseStatement(string source)
-    {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{source}\n}}")));
-        var unit = parser.Parse();
-        Assert.Empty(parser.Diagnostics);
-        var function = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
-        return Assert.Single(Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(function.Body).Block.Statements);
-    }
 
     private static Silk.Compiler.Syntax.Nodes.Other.CompilationUnit ParseUnit(string source)
     {
@@ -429,6 +419,14 @@ public sealed class ParserControlFlowTests
         var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> b > c && d; else -> x ?: y }"));
         Assert.IsType<BinaryExpression>(when.Entries[0].Body);
         Assert.IsType<BinaryExpression>(when.Entries[1].Body);
+    }
+
+    [Fact]
+    public void Parse_WhenBody_MayBeALabeledLoop()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> outer@ while c { break@outer }; else -> G() }"));
+        var loop = Assert.IsType<WhileStatement>(when.Entries[0].Body);
+        Assert.Equal("outer", loop.Label?.Value);
     }
 
     [Fact]
