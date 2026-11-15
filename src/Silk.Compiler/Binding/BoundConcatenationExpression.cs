@@ -44,7 +44,7 @@ internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNo
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitConcatenationExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitConcatenationExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitConcatenationExpression(this);
 
     /// <summary>
     /// Gets the strings to join, in the order they are evaluated and joined.

@@ -14,7 +14,7 @@ internal sealed class BoundVariableExpression(SyntaxNode syntax, VariableSymbol 
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitVariableExpression(this);
 
     /// <summary>
     /// Gets the variable being referenced.

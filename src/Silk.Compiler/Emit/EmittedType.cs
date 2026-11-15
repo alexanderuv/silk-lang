@@ -1,0 +1,46 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Metadata;
+
+namespace Silk.Compiler.Emit;
+
+/// <summary>
+/// A type the emitter defines: a TypeDef row, which owns the Field rows of its
+/// <paramref name="fields"/> and the MethodDef rows of its <paramref name="methods"/>.
+/// </summary>
+/// <remarks>
+/// Definitions are told apart by identity, so <see cref="MetadataLayout"/> gives each
+/// instance its own handle.
+/// </remarks>
+/// <param name="namespace">The type's namespace, empty for none.</param>
+/// <param name="name">The type's name.</param>
+/// <param name="attributes">The type's attributes.</param>
+/// <param name="fields">The type's fields, in definition order.</param>
+/// <param name="methods">The type's methods, in definition order.</param>
+/// <param name="baseType">The type it derives from, or a nil handle for none.</param>
+internal sealed class EmittedType(
+    string @namespace,
+    string name,
+    TypeAttributes attributes,
+    ImmutableArray<EmittedField> fields,
+    ImmutableArray<EmittedMethod> methods,
+    EntityHandle baseType = default)
+{
+    /// <summary>The type's namespace, empty for none.</summary>
+    public string Namespace { get; } = @namespace;
+
+    /// <summary>The type's name.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>The type's attributes.</summary>
+    public TypeAttributes Attributes { get; } = attributes;
+
+    /// <summary>The type's fields, in definition order.</summary>
+    public ImmutableArray<EmittedField> Fields { get; } = fields;
+
+    /// <summary>The type's methods, in definition order.</summary>
+    public ImmutableArray<EmittedMethod> Methods { get; } = methods;
+
+    /// <summary>The type it derives from, or a nil handle for none.</summary>
+    public EntityHandle BaseType { get; } = baseType;
+}

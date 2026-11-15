@@ -16,7 +16,7 @@ internal sealed class BoundParameterExpression(SyntaxNode syntax, ParameterSymbo
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitParameterExpression(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitParameterExpression(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitParameterExpression(this);
 
     /// <summary>
     /// Gets the parameter being referenced.

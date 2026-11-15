@@ -13,7 +13,7 @@ internal sealed class BoundExpressionStatement(SyntaxNode syntax, BoundExpressio
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitExpressionStatement(this);
 
     /// <inheritdoc/>
-    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitExpressionStatement(this);
+    void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitExpressionStatement(this);
 
     /// <summary>
     /// Gets the expression in this statement.
