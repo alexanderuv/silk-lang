@@ -450,6 +450,9 @@ public sealed class ParserStatementTests
     [InlineData("let y = foo@ a <= 1", "Identifier", 13)]
     [InlineData("let y = foo@ a === b", "Identifier", 13)]
     [InlineData("while foo@ a >= 1 { }", "Identifier", 11)]
+    [InlineData("let y = \"${foo@ n}\"\nG()", "Identifier", 16)]
+    [InlineData("let y = \"a${foo@ (n)}b\"\nG()", "OpenParen", 17)]
+    [InlineData("let y = foo@ \"a${n}b\"\nG()", "StringStart", 13)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);
@@ -458,6 +461,19 @@ public sealed class ParserStatementTests
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
         Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", only.Message);
         Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+    }
+
+    [Theory]
+    [InlineData("let y = \"${foo@ n}\"")]
+    [InlineData("let y = \"a${foo@ (n)}b\"")]
+    [InlineData("let y = foo@ \"a${n}b\"")]
+    public void Parse_LabelWithoutLoopAndStrings_StatementOnTheNextLineStillParses(string source)
+    {
+        var block = ParseBlock(source + "\nG()", out _);
+
+        Assert.Collection(block.Statements,
+            statement => Assert.IsType<LocalDeclarationStatement>(statement),
+            statement => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(statement).Expression));
     }
 
     [Theory]

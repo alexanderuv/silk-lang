@@ -433,8 +433,9 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Skips what stands where a label's loop belongs: the rest of the line, with its
-    /// brackets balanced, up to a token that ends the enclosing construct (a closing
-    /// bracket, <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
+    /// brackets, strings and interpolations balanced, up to a token that ends the
+    /// enclosing construct (a closing bracket, the end of a string or interpolation,
+    /// <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
     /// assignment operator) or, in a condition, the body's <c>{</c>.
     /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
     /// </summary>
@@ -447,8 +448,8 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             if (depth == 0)
             {
-                var endsConstruct = kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
-                    or TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
+                var endsConstruct = IsSkipCloser(kind)
+                    || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
                     || IsArrowNext() || IsAssignmentOperator();
                 if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
                     || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
@@ -465,14 +466,23 @@ internal sealed partial class Parser
                 continue;
             }
 
-            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace)
+            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket
+                or TokenKind.OpenBrace or TokenKind.StringStart or TokenKind.InterpolationStart)
                 depth++;
-            else if (kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace)
+            else if (IsSkipCloser(kind))
                 depth--;
 
             Advance();
         }
     }
+
+    /// <summary>
+    /// Whether a token closes a bracket, a string or an interpolation, for
+    /// <see cref="SkipMistypedLoop"/>.
+    /// </summary>
+    private static bool IsSkipCloser(TokenKind kind) =>
+        kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
+            or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)
         => new(kind, operand, AdvanceTokens(2), isPostfix: true);
