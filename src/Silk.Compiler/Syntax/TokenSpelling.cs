@@ -141,9 +141,9 @@ internal static class TokenSpelling
     /// string (an invalid token that starts with <c>"</c>), whose text carries quotes
     /// of its own and runs to the end of the line or file;</item>
     /// <item>text that does not print as written: a control, format, private-use or
-    /// unassigned character, half of a surrogate pair, a space or line separator other
-    /// than an ordinary space, or a leading combining mark, which would join the
-    /// opening quote.</item>
+    /// unassigned character, half of a surrogate pair, a space, line or paragraph
+    /// separator other than an ordinary space, or a leading combining mark, which
+    /// would join the opening quote.</item>
     /// </list>
     /// </summary>
     public static string Of(Token token, SourceText source)

@@ -126,8 +126,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Describes the current token for a diagnostic: its source text in quotes, or
-    /// what it is when it has no text, such as <c>end of file</c>.
+    /// Describes the current token for a diagnostic, as
+    /// <see cref="TokenSpelling.Of(Token, Text.SourceText)"/> spells a found token.
     /// </summary>
     private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
 
