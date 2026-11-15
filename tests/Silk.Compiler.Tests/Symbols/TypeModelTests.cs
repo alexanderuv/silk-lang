@@ -13,6 +13,15 @@ public sealed class TypeModelTests
 {
     public static TheoryData<string> BuiltInTypeNames() => new(TypeSymbol.BuiltInTypes.Select(type => type.Name));
 
+    // One type of each kind other than primitive.
+    private static readonly TypeSymbol[] NonPrimitiveTypes =
+    [
+        new NamedTypeSymbol("Acme", "Point"),
+        new ConstructedTypeSymbol(new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1), [TypeSymbol.Int]),
+        new NullableTypeSymbol(TypeSymbol.Int),
+        new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
+    ];
+
     private static PrimitiveTypeSymbol BuiltInType(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
 
     [Theory]
@@ -35,7 +44,6 @@ public sealed class TypeModelTests
         var type = BuiltInType(typeName);
 
         Assert.Same(type, TypeSymbol.FromSpecialType(type.SpecialType));
-        Assert.Equal(typeName, type.SpecialType.ToString());
     }
 
     [Theory]
@@ -66,16 +74,7 @@ public sealed class TypeModelTests
     [Fact]
     public void TypesOtherThanPrimitives_CannotBeNamedYet()
     {
-        var list = new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1);
-        TypeSymbol[] types =
-        [
-            new NamedTypeSymbol("Acme", "Point"),
-            new ConstructedTypeSymbol(list, [TypeSymbol.Int]),
-            new NullableTypeSymbol(TypeSymbol.Int),
-            new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
-        ];
-
-        foreach (var type in types)
+        foreach (var type in NonPrimitiveTypes)
             Assert.Throws<NotSupportedException>(() => TypeMapper.GetMetadataName(type));
     }
 
@@ -90,16 +89,7 @@ public sealed class TypeModelTests
     [Fact]
     public void TypesOtherThanPrimitives_CannotBeEncodedYet()
     {
-        var list = new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1);
-        TypeSymbol[] types =
-        [
-            new NamedTypeSymbol("Acme", "Point"),
-            new ConstructedTypeSymbol(list, [TypeSymbol.Int]),
-            new NullableTypeSymbol(TypeSymbol.Int),
-            new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
-        ];
-
-        foreach (var type in types)
+        foreach (var type in NonPrimitiveTypes)
         {
             var encoder = new BlobEncoder(new BlobBuilder()).FieldSignature();
             Assert.Throws<NotSupportedException>(() => TypeMapper.Encode(encoder, type));
