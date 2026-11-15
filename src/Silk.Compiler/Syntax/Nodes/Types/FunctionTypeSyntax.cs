@@ -24,6 +24,7 @@ internal sealed class FunctionTypeSyntax(
 
     /// <summary>Gets the two tokens of the <c>-&gt;</c>.</summary>
     public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
+
     public TypeSyntax ReturnType { get; } = returnType;
 
     public override TextSpan Span
