@@ -189,8 +189,8 @@ internal static class DiagnosticDescriptors
         // SILK1016 is retired and must not be reused.
 
         /// <summary>
-        /// An expression is missing before a closer an open delimiter awaits or before the end of
-        /// the file, which recovery leaves in place. Argument: description of the token found.
+        /// An expression is missing before a token that cannot start one, reported where the
+        /// expression belongs. Argument: description of the token found.
         /// </summary>
         public static readonly DiagnosticDescriptor ExpectedExpression = new(
             id: "SILK1018",

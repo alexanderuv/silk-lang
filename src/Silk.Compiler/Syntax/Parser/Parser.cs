@@ -109,25 +109,13 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     }
 
     /// <summary>
-    /// Builds the error expression for a token that cannot start an expression: the expression
-    /// is missing before it, and the token is left to the recovery set of the enclosing construct.
-    /// </summary>
-    private ErrorExpression CreateErrorExpression() => MissingExpression();
-
-    /// <summary>
     /// Builds a zero-width error expression at the end of the previous token for an expression
-    /// the source lacks before the current token, which is left in place.
+    /// the source lacks before the current token, which cannot start one. The token is left in
+    /// place, to the recovery set of the enclosing construct.
     /// </summary>
-    private ErrorExpression MissingExpression() =>
-        MissingExpression(DiagnosticDescriptors.Parser.ExpectedExpression, DescribeCurrent());
-
-    /// <summary>
-    /// Builds a zero-width error expression at the end of the previous token, reported there
-    /// with <paramref name="descriptor"/>.
-    /// </summary>
-    private ErrorExpression MissingExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private ErrorExpression MissingExpression()
     {
-        var (span, message) = ReportMissing(descriptor, args);
+        var (span, message) = ReportMissing(DiagnosticDescriptors.Parser.ExpectedExpression, DescribeCurrent());
         return new ErrorExpression(span, message, []);
     }
 

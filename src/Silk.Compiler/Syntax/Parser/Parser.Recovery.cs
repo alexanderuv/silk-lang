@@ -160,8 +160,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens before <paramref name="closer"/>, the closer of a delimited construct,
     /// into one error node, or returns null when the current token is in the
-    /// <see cref="RecoveryConstruct.Delimited"/> recovery set. The closer is reported expected
-    /// where the skipped tokens start.
+    /// <see cref="RecoveryConstruct.Delimited"/> recovery set. The closer is reported missing
+    /// at the end of the token before the skipped ones.
     /// </summary>
     private ErrorNode? SkipToCloser(TokenKind closer)
     {

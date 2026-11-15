@@ -144,7 +144,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => CreateErrorExpression()
+            _ => MissingExpression()
         };
     }
 
