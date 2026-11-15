@@ -43,7 +43,8 @@ internal sealed partial class Parser
     /// <summary>
     /// The start of the last error the parser reported, so that a construct abandoned
     /// where an inner one already failed (an unclosed block at the end of the file
-    /// inside another) reports nothing more there.
+    /// inside another) reports nothing more there. The statement recovery point also reads
+    /// it, to keep the token a statement's error was reported at in that statement.
     /// </summary>
     private int _lastErrorStart = -1;
 
