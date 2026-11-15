@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Immutable;
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
@@ -834,11 +835,66 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func Main() { when (1) { 1 -> -> 3 } }", "Expected expression, got '->'@29+0")]
     [InlineData("func Main() { when (1) {\n 1 ->\n -> 3 } }", "Expected expression, got '->'@30+0")]
     [InlineData("func Main() { when (1) { 1, -> 2 } }", "Expected expression, got '->'@27+0")]
+    [InlineData("func Main() { when (1) { in -> 3 } }", "Expected expression, got '->'@27+0")]
+    [InlineData("func Main() { when (1) { !in -> 3 } }", "Expected expression, got '->'@28+0")]
     public void WhenEntry_PartMissingBeforeAnArrow_IsReportedOnce(string source, string expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+        // Each arrow in the source is a real arrow of its own entry.
+        var arrows = new List<int>();
+        for (var at = source.IndexOf("->", StringComparison.Ordinal); at >= 0; at = source.IndexOf("->", at + 2, StringComparison.Ordinal))
+            arrows.Add(at);
+        var entries = WhenEntriesOf(unit);
+        Assert.All(entries, e => Assert.False(e.Arrow.IsMissing));
+        Assert.Equal(arrows, entries.Select(e => e.Arrow.Span.Start));
+    }
+
+    [Fact]
+    public void WhenEntry_ConditionMissingAfterComma_IsAZeroWidthCondition()
+    {
+        var source = "func Main() { when (1) { 1, -> 2 } }";
+
+        var unit = Parse(source, out _);
+
+        var entry = Assert.Single(WhenEntriesOf(unit));
+        Assert.Equal(2, entry.Conditions.Length);
+        var missing = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionWhenCondition>(entry.Conditions[1]).Expression);
+        Assert.Equal(new TextSpan(source.IndexOf(',') + 1, 0), missing.Span);
+    }
+
+    [Fact]
+    public void WhenEntry_StrayCloserBeforeItsArrow_IsSkipped()
+    {
+        var source = "func Main() { when (1) { 1 ) -> 3 } }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [$"Unexpected ')'@{source.IndexOf(" ) ", StringComparison.Ordinal) + 1}+1"]);
+        var entry = Assert.Single(WhenEntriesOf(unit));
+        Assert.Equal(source.IndexOf("->", StringComparison.Ordinal), entry.Arrow.Span.Start);
+    }
+
+    [Theory]
+    // An arrow the parser does not take as one is described by its '-', the token it stops at.
+    [InlineData("-> 3\nfunc Main() {}", new[] { "Unexpected '-'@0+1", "Unexpected '>'@1+1", "Unexpected '3'@3+1" })]
+    [InlineData("func Main() { f(1 ->) }", new[] { "Expected ')', got '-'@17+0", "Unexpected '>'@19+1", "Unexpected ')'@20+1" })]
+    public void ArrowOutsideAWhenEntry_IsDescribedByItsMinus(string source, string[] expected)
     {
         Parse(source, out var diagnostics);
 
-        AssertDiagnostics(diagnostics, [expected]);
+        AssertDiagnostics(diagnostics, expected);
+    }
+
+    /// <summary>
+    /// The entries of the 'when' that is the only statement of the only function in <paramref name="unit"/>.
+    /// </summary>
+    private static ImmutableArray<WhenEntry> WhenEntriesOf(CompilationUnit unit)
+    {
+        var main = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements));
+        return Assert.IsType<WhenExpression>(statement.Expression).Entries;
     }
 
     [Fact]

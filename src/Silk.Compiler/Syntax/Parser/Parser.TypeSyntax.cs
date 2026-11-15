@@ -154,11 +154,12 @@ internal sealed partial class Parser
     /// <summary>
     /// Reports a type the source lacks where it belongs, at the end of the previous token,
     /// unless the current token already has an error, and builds a zero-width error type there.
+    /// The current token is described as <paramref name="found"/> when given.
     /// </summary>
-    private ErrorTypeSyntax CreateMissingType()
+    private ErrorTypeSyntax CreateMissingType(string? found = null)
     {
         var span = new TextSpan(PreviousTokenEnd, 0);
-        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, DescribeCurrent());
+        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, found ?? DescribeCurrent());
         return new ErrorTypeSyntax(span, message, []);
     }
 

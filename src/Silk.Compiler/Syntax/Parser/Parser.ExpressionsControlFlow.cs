@@ -57,7 +57,7 @@ internal sealed partial class Parser
                 break;
 
             var positionBefore = _position;
-            entries.Add(ParseWhenEntry());
+            entries.Add(ParseWhenEntry(openBrace));
 
             // A closer other than '}' left after the entry cannot end the 'when': skip it,
             // without reporting it twice. A newline before it still ends the entry.
@@ -94,13 +94,17 @@ internal sealed partial class Parser
         Current.Kind is TokenKind.ElseKeyword or TokenKind.IsKeyword or TokenKind.InKeyword
         || CanStartExpression(Current.Kind);
 
-    private WhenEntry ParseWhenEntry()
+    /// <summary>
+    /// Parses a 'when' entry in the body after <paramref name="openBrace"/>. A condition, type
+    /// or body missing before an arrow is reported there, and the arrow is left to the entry.
+    /// </summary>
+    private WhenEntry ParseWhenEntry(Token openBrace)
     {
         // An entry written as '-> body' lacks its condition: report it before the arrow,
         // unless the arrow already has an error, and parse the arrow and body as usual.
         if (IsArrowNext())
         {
-            var condition = new ExpressionWhenCondition(MissingExpression());
+            var condition = new ExpressionWhenCondition(MissingExpression(ArrowDescription));
             var arrow = ExpectArrow();
             return new WhenEntry([condition], arrow, ParseWhenBody(arrow), isElse: false, null);
         }
@@ -126,12 +130,17 @@ internal sealed partial class Parser
             // to the entry.
             if (IsArrowNext())
             {
-                conditions.Add(new ExpressionWhenCondition(MissingExpression()));
+                conditions.Add(new ExpressionWhenCondition(MissingExpression(ArrowDescription)));
                 break;
             }
 
             conditions.Add(ParseWhenCondition());
         }
+
+        // A closer other than '}' left after the conditions cannot start the body: skip it, so
+        // the entry still finds its arrow.
+        while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
+            SkipUnexpectedToken();
 
         var arrowToken = ExpectArrow();
         var entryBody = ParseWhenBody(arrowToken);
@@ -162,7 +171,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var isKeyword = Advance();
-            var type = ParseTypeSyntax();
+            var type = IsArrowNext() ? CreateMissingType(ArrowDescription) : ParseTypeSyntax();
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
@@ -173,7 +182,9 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = ParseExpressionCore((int)Precedence.Containment + 1, ExpressionContext.Default);
+            var range = IsArrowNext()
+                ? MissingExpression(ArrowDescription)
+                : ParseExpressionCore((int)Precedence.Containment + 1, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
@@ -200,7 +211,7 @@ internal sealed partial class Parser
         // A body missing before the next entry's arrow is reported before that arrow, which
         // is left to the next entry.
         if (IsArrowNext())
-            return MissingExpression();
+            return MissingExpression(ArrowDescription);
 
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();

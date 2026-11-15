@@ -139,14 +139,15 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// <summary>
     /// Builds a zero-width error expression at the end of the previous token for an expression
     /// the source lacks before the current token, reporting it there unless the current token
-    /// already has an error. The current token is left in place.
+    /// already has an error. The current token is left in place, and is described as
+    /// <paramref name="found"/> when given.
     /// </summary>
-    private ErrorExpression MissingExpression()
+    private ErrorExpression MissingExpression(string? found = null)
     {
         var missing = new TextSpan(PreviousTokenEnd, 0);
         var message = IsReportedAt(_position)
             ? _lastReportedMessage
-            : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
+            : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, found ?? DescribeCurrent());
         return new ErrorExpression(missing, message, []);
     }
 
