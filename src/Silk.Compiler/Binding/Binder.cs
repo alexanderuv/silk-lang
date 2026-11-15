@@ -517,7 +517,7 @@ internal sealed partial class Binder
 
         if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus or UnaryOperatorKind.Not))
         {
-            ReportUnsupported(syntax.Span, $"The '{OperatorTable.Spelling(syntax.Kind)}' operator");
+            ReportUnsupported(syntax.Span, $"The '{UnaryOperatorTable.ByKind[syntax.Kind].Spelling}' operator");
             return new BoundErrorExpression(syntax);
         }
 
@@ -557,7 +557,7 @@ internal sealed partial class Binder
             return unary;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
-            OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
+            UnaryOperatorTable.ByKind[syntax.Kind].Spelling, operand.Type.Name);
         return new BoundErrorExpression(syntax);
     }
 
@@ -611,12 +611,11 @@ internal sealed partial class Binder
         var variable = BindAssignmentTarget(syntax.Target, context, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
         var value = BindExpression(syntax.Value, context);
 
-        if (syntax.Kind != AssignmentOperatorKind.Assign && variable is not null)
+        // `x op= e` means `x = x op e`.
+        var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
+        if (assignment.Compound is { } compound && variable is not null)
         {
-            // `x op= e` means `x = x op e`.
-            var operatorSpan = SpanOf(syntax.OperatorTokens);
-            var spelling = BinaryOperatorTable.ByKind[CompoundOperator(syntax.Kind)].Spelling + "=";
-            value = BindBinaryOperator(syntax, CompoundOperator(syntax.Kind), operatorSpan, spelling,
+            value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
                 new BoundVariableExpression(syntax.Target, variable), value);
         }
 
@@ -632,16 +631,6 @@ internal sealed partial class Binder
     /// </summary>
     private static Text.TextSpan SpanOf(System.Collections.Immutable.ImmutableArray<Lexer.Token> tokens)
         => Text.TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
-
-    private static BinaryOperatorKind CompoundOperator(AssignmentOperatorKind kind) => kind switch
-    {
-        AssignmentOperatorKind.AddAssign => BinaryOperatorKind.Add,
-        AssignmentOperatorKind.SubtractAssign => BinaryOperatorKind.Subtract,
-        AssignmentOperatorKind.MultiplyAssign => BinaryOperatorKind.Multiply,
-        AssignmentOperatorKind.DivideAssign => BinaryOperatorKind.Divide,
-        AssignmentOperatorKind.ModuloAssign => BinaryOperatorKind.Modulo,
-        _ => throw new UnreachableException($"'{kind}' is not a compound assignment."),
-    };
 
     /// <summary>
     /// Resolves the target of an assignment or increment, which must be a
@@ -691,7 +680,7 @@ internal sealed partial class Binder
         if (op is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
-                OperatorTable.Spelling(syntax.Kind), variable.Type.Name);
+                UnaryOperatorTable.ByKind[syntax.Kind].Spelling, variable.Type.Name);
             return new BoundErrorExpression(syntax);
         }
 

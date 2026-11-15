@@ -380,26 +380,10 @@ public sealed class ParserRoundTripTests
         var source = $"a {info.Spelling} b";
 
         var parsed = ParseExpression(source);
-        AssertParsedKindMatches(parsed, kind);
+        var binary = Assert.IsType<BinaryExpression>(parsed);
+        Assert.Equal(kind, binary.Operator.Kind);
 
         var printed = Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(parsed);
         Assert.Equal(source, printed);
-    }
-
-    private static void AssertParsedKindMatches(Expression parsed, BinaryOperatorKind expectedKind)
-    {
-        // Range operators are listed in BinaryOperatorTable for precedence/spelling
-        // purposes but the parser constructs them as RangeExpression rather than
-        // BinaryExpression. The kind-equivalence is encoded in IsExclusive.
-        if (expectedKind is BinaryOperatorKind.RangeInclusive or BinaryOperatorKind.RangeExclusive)
-        {
-            var range = Assert.IsType<RangeExpression>(parsed);
-            Assert.Equal(expectedKind == BinaryOperatorKind.RangeExclusive, range.IsExclusive);
-        }
-        else
-        {
-            var binary = Assert.IsType<BinaryExpression>(parsed);
-            Assert.Equal(expectedKind, binary.Operator.Kind);
-        }
     }
 }

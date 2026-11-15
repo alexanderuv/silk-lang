@@ -413,18 +413,9 @@ internal sealed partial class Parser
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            TokenKind.LocalKeyword when Peek(1).Kind == TokenKind.StructKeyword => ParseLocalStruct(modifiers),
             _ when modifiers.Length > 0 => CreateErrorDeclaration(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             _ => null
         };
-    }
-
-    private SyntaxNode ParseLocalStruct(ImmutableArray<Modifier> modifiers)
-    {
-        // local struct ...
-        var localMod = new Modifier(Advance(), ModifierKind.Local);
-        var allModifiers = modifiers.Add(localMod);
-        return ParseStructDeclaration(allModifiers);
     }
 
     private InitializerDeclaration ParseInitializerDeclaration(ImmutableArray<Modifier> modifiers)

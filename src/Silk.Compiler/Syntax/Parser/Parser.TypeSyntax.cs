@@ -90,7 +90,7 @@ internal sealed partial class Parser
         var closeParen = Expect(TokenKind.CloseParen);
 
         // Expect ->
-        if (!CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        if (!IsArrowNext())
         {
             // It's a parenthesized type, not a function type
             if (paramTypes.Count == 1 && receiverType is null)
