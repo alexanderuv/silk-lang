@@ -9,6 +9,12 @@ namespace Silk.Compiler.Binding;
 /// trailing value (a statement branch, or one that ends in a declaration or
 /// assignment) has type <c>Unit</c>.
 /// </summary>
+/// <remarks>
+/// The lowerer also builds blocks: to store operands in locals before the code that
+/// reads them, and, with no statements, to give a lone <c>String</c> part of a
+/// concatenation the syntax of the template or <c>String + value</c> chain it
+/// replaces, so flow-analysis diagnostics point at that expression's start.
+/// </remarks>
 internal sealed class BoundBlockExpression(
     SyntaxNode? syntax,
     IReadOnlyList<BoundStatement> statements,
