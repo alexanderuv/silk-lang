@@ -1073,11 +1073,12 @@ public sealed class ParserErrorRecoveryTests
             diagnostics.Select(d => (d.Message, d.Span)));
     }
 
-    [Fact]
-    public void TypeBody_SkippedRun_TakesItsBracesWhole()
+    [Theory]
+    // A run takes a brace it opened whole, even where a member keyword starts a line in it.
+    [InlineData("class C {\n    foo() {\n        return 1\n    }\n    func g() {}\n}")]
+    [InlineData("class C {\n    foo() {\n        let x = 1\n    }\n    func g() {}\n}")]
+    public void TypeBody_SkippedRun_TakesItsBracesWhole(string source)
     {
-        var source = "class C {\n    foo() {\n        return 1\n    }\n    func g() {}\n}";
-
         var unit = Parse(source, out var diagnostics);
 
         var skipped = TextSpan.FromBounds(source.IndexOf("foo", StringComparison.Ordinal), source.IndexOf("    }", StringComparison.Ordinal) + 5);
