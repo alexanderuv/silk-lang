@@ -9,7 +9,7 @@ src/Silk.Compiler/      Lexer, Parser (Syntax/), Binder (Binding/, Symbols/), Lo
 src/Silk.Cli/           `silk <file.silk> [-o out.dll]` command-line driver
 tests/Silk.Cli.Tests/           CLI driver tests
 tests/Silk.Compiler.Tests/      Unit tests per compiler phase
-tests/Silk.Integration.Tests/   End-to-end tests over fixtures/*.silk
+tests/Silk.Integration.Tests/   End-to-end tests; each fixtures/**/*.silk runs or fails under test
 docs/language-principles.md  Design principles, scope and non-goals
 docs/lang-spec/         Language specification (what the language is)
 docs/dotnet-runtime-semantics.md  How Silk constructs map onto the CLR

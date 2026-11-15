@@ -1,84 +1,115 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Silk.Compiler;
-using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Diagnostics.DiagnosticDescriptors;
 
 namespace Silk.Integration.Tests;
 
+/// <summary>
+/// Compiles every program under <c>fixtures/</c> as the command line does. Each fixture
+/// either runs and prints the output pinned in <see cref="RunningFixtures"/>, or fails with
+/// exactly the diagnostics pinned in <see cref="FailingFixtures"/>; a fixture in neither
+/// table fails <see cref="EveryFixture_RunsOrFailsUnderTest"/>.
+/// </summary>
 public sealed class CompilationTests
 {
-    private static string GetFixturePath(string relativePath)
-    {
-        return Path.Combine(AppContext.BaseDirectory, "fixtures", "e2e", relativePath);
-    }
-
-    [Fact]
-    public async Task Functions_CompilesAndRuns()
-    {
-        await AssertFixtureRunsAsync("functions.silk", "Hi\n");
-    }
-
-    [Fact]
-    public async Task Variables_CompilesAndRuns()
-    {
-        await AssertFixtureRunsAsync("variables.silk", "Silk\n");
-    }
-
-    [Fact]
-    public async Task HelloWorld_CompilesAndRuns()
-    {
-        await AssertFixtureRunsAsync("hello-world.silk", "Hello, World!\n");
-    }
-
-    // ---- Helpers for fixture-driven e2e tests ----
+    private static readonly string FixturesDirectory = Path.Combine(AppContext.BaseDirectory, "fixtures");
 
     /// <summary>
-    /// Compiles <paramref name="fixture"/> to disk, as the command line does, passes the path of
-    /// the assembly to <paramref name="inspectAssembly"/>, runs it and asserts on its output.
+    /// Fixtures that compile, with the exact output each prints when run.
     /// </summary>
-    private static async Task AssertFixtureRunsAsync(string fixture, string expectedOutput, Action<string>? inspectAssembly = null)
+    public static TheoryData<string, string> RunningFixtures { get; } = new()
     {
-        var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(fixture)));
-        var moduleName = Path.GetFileNameWithoutExtension(fixture);
-        using var directory = new TemporaryDirectory();
-        var outputPath = directory.Combine($"{moduleName}.dll");
+        {
+            "control-flow.silk",
+            """
+            eval start
+            eval end
+            eval subject
+            eval lo
+            eval hi
+            small 2
+            eval subject
+            eval lo
+            eval hi
+            medium
+            eval subject
+            eval lo
+            eval hi
+            odd, even, large
 
-        var diagnostics = new Compilation(sourceText, moduleName).Compile(new DiskAssemblyOutput(outputPath));
+            """
+        },
+        { "functions.silk", "Hi\n" },
+        { "hello-world.silk", "Hello, World!\n" },
+        { "many-locals.silk", "e\n6\na\n" },
+        { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
+        { "print-bool.silk", "true\nfalse\ntrue\n" },
+        { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
+        { "variables.silk", "Silk\n" },
+    };
 
-        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-        Assert.True(File.Exists(outputPath), "Output assembly was not created");
-
-        inspectAssembly?.Invoke(outputPath);
-
-        var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
-
-        Assert.Empty(error);
-        Assert.Equal(0, exitCode);
-        Assert.Equal(expectedOutput, output);
-    }
-
-    private static void AssertFixtureFails(string fixture, DiagnosticDescriptor expected, int line, int column)
+    /// <summary>
+    /// Fixtures that fail to compile, with every diagnostic each reports, in order, as
+    /// <c>id line:column: message</c>.
+    /// </summary>
+    public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
-        var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(Path.Combine("errors", fixture))));
+        {
+            "errors/backslash-at-line-end.silk",
+            [
+                $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
+                $"{Lexer.UnterminatedString.Id} 2:14: Unterminated string literal",
+            ]
+        },
+        { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
+        { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },
+        { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
+        { "errors/member-call.silk", [$"{Binder.UnsupportedConstruct.Id} 2:5: Calling a member is not yet supported by the compiler"] },
+        { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
+        { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
+        { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
+        { "errors/undefined-function.silk", [$"{Binder.UndefinedFunction.Id} 2:5: The function 'Unknown' does not exist"] },
+        { "errors/undefined-variable.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
+        { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(RunningFixtures))]
+    public async Task RunningFixture_PrintsItsOutput(string fixture, string expectedOutput)
+        => await AssertFixtureRunsAsync(fixture, expectedOutput);
+
+    [Theory]
+    [MemberData(nameof(FailingFixtures))]
+    public void FailingFixture_ReportsItsDiagnostics(string fixture, string[] expectedDiagnostics)
+    {
+        var sourceText = SourceText.From(File.ReadAllText(Path.Combine(FixturesDirectory, fixture)));
         var output = new InMemoryAssemblyOutput();
 
         var diagnostics = new Compilation(sourceText, "err").Compile(output);
 
-        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
         Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
-        Assert.Contains(diagnostics, d =>
-            d.Descriptor.Id == expected.Id &&
-            sourceText.GetLineAndColumn(d.Span.Start) == (line, column));
+        Assert.Equal(expectedDiagnostics, diagnostics.Select(d =>
+        {
+            var (line, column) = sourceText.GetLineAndColumn(d.Span.Start);
+            return $"{d.Descriptor.Id} {line}:{column}: {d.Message}";
+        }));
+        Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
     }
 
-    // ---- Runtime bugs: parameters, Print(Bool), returns, many locals ----
-
     [Fact]
-    public async Task Parameters_AreReadableAtRuntime()
+    public void EveryFixture_RunsOrFailsUnderTest()
     {
-        await AssertFixtureRunsAsync("parameters.silk", "echo\nanswer\n42\ntrue\n");
+        var onDisk = Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(FixturesDirectory, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal);
+        var underTest = RunningFixtures.Select(row => (string)row[0])
+            .Concat(FailingFixtures.Select(row => (string)row[0]))
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(underTest, onDisk);
     }
 
     [Fact]
@@ -107,92 +138,28 @@ public sealed class CompilationTests
         });
     }
 
-    [Fact]
-    public async Task PrintBool_CompilesAndRuns()
+    /// <summary>
+    /// Compiles <paramref name="fixture"/> to disk, as the command line does, passes the path of
+    /// the assembly to <paramref name="inspectAssembly"/>, runs it and asserts on its output.
+    /// </summary>
+    private static async Task AssertFixtureRunsAsync(string fixture, string expectedOutput, Action<string>? inspectAssembly = null)
     {
-        await AssertFixtureRunsAsync("print-bool.silk", "true\nfalse\ntrue\n");
-    }
+        var sourceText = SourceText.From(File.ReadAllText(Path.Combine(FixturesDirectory, fixture)));
+        var moduleName = Path.GetFileNameWithoutExtension(fixture);
+        using var directory = new TemporaryDirectory();
+        var outputPath = directory.Combine($"{moduleName}.dll");
 
-    [Fact]
-    public async Task Returns_CompileAndRun()
-    {
-        await AssertFixtureRunsAsync("returns.silk", "7\nhello\ntrue\n5\n9\n");
-    }
+        var diagnostics = new Compilation(sourceText, moduleName).Compile(new DiskAssemblyOutput(outputPath));
 
-    [Fact]
-    public async Task ManyLocals_CompileAndRun()
-    {
-        await AssertFixtureRunsAsync("many-locals.silk", "e\n6\na\n");
-    }
+        Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
+        Assert.True(File.Exists(outputPath), "Output assembly was not created");
 
-    [Fact]
-    public async Task ControlFlow_EvaluatesEachOperandOnceInSourceOrder()
-    {
-        await AssertFixtureRunsAsync("control-flow.silk", """
-            eval start
-            eval end
-            eval subject
-            eval lo
-            eval hi
-            small 2
-            eval subject
-            eval lo
-            eval hi
-            medium
-            eval subject
-            eval lo
-            eval hi
-            odd, even, large
+        inspectAssembly?.Invoke(outputPath);
 
-            """);
-    }
+        var (exitCode, output, error) = await ProgramRunner.RunAssemblyAsync(outputPath);
 
-    // ---- Programs that used to compile "successfully" must now be rejected ----
-
-    [Fact]
-    public void MissingReturn_FailsToCompile()
-        => AssertFixtureFails("missing-return.silk", DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
-
-    [Fact]
-    public void PrintTooManyArguments_FailsToCompile()
-        => AssertFixtureFails("print-too-many-args.silk", DiagnosticDescriptors.Binder.TooManyArguments, 2, 16);
-
-    [Fact]
-    public void MemberCall_FailsToCompile()
-        => AssertFixtureFails("member-call.silk", DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
-
-    [Fact]
-    public void DuplicateLocal_FailsToCompile()
-        => AssertFixtureFails("duplicate-local.silk", DiagnosticDescriptors.Binder.DuplicateSymbol, 3, 9);
-
-    [Fact]
-    public void IntOverflow_FailsToCompile()
-        => AssertFixtureFails("int-overflow.silk", DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange, 2, 19);
-
-    [Fact]
-    public void LocalTypeMismatch_FailsToCompile()
-        => AssertFixtureFails("local-type-mismatch.silk", DiagnosticDescriptors.Binder.TypeMismatch, 2, 18);
-
-    [Fact]
-    public void MissingMain_FailsToCompile()
-        => AssertFixtureFails("missing-main.silk", DiagnosticDescriptors.Binder.MissingMainFunction, 1, 1);
-
-    [Fact]
-    public void UndefinedVariable_ReportsRealLocation()
-        => AssertFixtureFails("undefined-variable.silk", DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 11);
-
-    [Fact]
-    public void BackslashAtEndOfLine_ReportsErrorsOnThatLineOnly()
-    {
-        var sourceText = SourceText.From(File.ReadAllText(GetFixturePath(Path.Combine("errors", "backslash-at-line-end.silk"))));
-
-        var diagnostics = new Compilation(sourceText, "err").Compile(new InMemoryAssemblyOutput());
-
-        Assert.Equal(
-            [
-                (DiagnosticDescriptors.Lexer.InvalidEscapeSequence.Id, (2, 15)),
-                (DiagnosticDescriptors.Lexer.UnterminatedString.Id, (2, 14)),
-            ],
-            diagnostics.Select(d => (d.Descriptor.Id, sourceText.GetLineAndColumn(d.Span.Start))));
+        Assert.Empty(error);
+        Assert.Equal(0, exitCode);
+        Assert.Equal(expectedOutput, output);
     }
 }
