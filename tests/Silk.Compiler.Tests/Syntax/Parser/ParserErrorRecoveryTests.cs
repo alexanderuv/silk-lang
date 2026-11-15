@@ -114,6 +114,12 @@ public sealed class ParserErrorRecoveryTests
     }
 
     /// <summary>
+    /// Asserts the exact diagnostics, each written as <c>message@start+length</c>.
+    /// </summary>
+    private static void AssertDiagnostics(IReadOnlyList<Diagnostic> diagnostics, string[] expected) =>
+        Assert.Equal(expected, diagnostics.Select(d => $"{d.Message}@{d.Span.Start}+{d.Span.Length}"));
+
+    /// <summary>
     /// Collects every token held by <paramref name="node"/> and its descendants, through
     /// the nodes' public properties.
     /// </summary>
@@ -508,6 +514,47 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
+    public void WhenEntryWithoutArrowAtEndOfLine_HasAZeroWidthErrorBody()
+    {
+        var source = "func Main() {\n    when x {\n        1\n        2 -> 3\n    }\n}";
+
+        var unit = Parse(source, out _);
+
+        var main = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements));
+        var when = Assert.IsType<WhenExpression>(statement.Expression);
+        Assert.Collection(when.Entries,
+            first =>
+            {
+                Assert.True(first.Arrow.IsMissing);
+                var body = Assert.IsType<ErrorExpression>(first.Body);
+                Assert.Equal(new TextSpan(36, 0), body.Span);
+                Assert.Equal("Expected '->'", body.Message);
+            },
+            second =>
+            {
+                var condition = Assert.IsType<ExpressionWhenCondition>(Assert.Single(second.Conditions));
+                Assert.Equal(2, Assert.IsType<LiteralExpression>(condition.Expression).Value);
+                Assert.False(second.Arrow.IsMissing);
+            });
+    }
+
+    [Theory]
+    // A closer inside a brace or string the run opened belongs to the run, even one an
+    // enclosing construct awaits.
+    [InlineData("func Main() {\n    f(object : Any foo { ) })\n}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+5" })]
+    [InlineData("func Main() {\n    f(object : Any foo \"${ ) }\")\n}",
+        new[] { "Expected '{' after object@32+0", "Expected member declaration@37+8" })]
+    public void TypeBodyWithoutOpenBrace_SkippedRun_KeepsClosersInsideItsBracesAndStrings(string source, string[] expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Fact]
     public void BodyWithoutOpenBrace_EndingAtAnAwaitedCloser_HasAMissingCloseBrace()
     {
         var source = "func Main() {\n    f(if c x)\n}";
@@ -601,12 +648,6 @@ public sealed class ParserErrorRecoveryTests
 
         AssertDiagnostics(diagnostics, [$"Unexpected token 'CloseParen'@{source.IndexOf(" ) ", StringComparison.Ordinal) + 1}+1"]);
     }
-
-    /// <summary>
-    /// Asserts the exact diagnostics, each written as <c>message@start+length</c>.
-    /// </summary>
-    private static void AssertDiagnostics(IReadOnlyList<Diagnostic> diagnostics, string[] expected) =>
-        Assert.Equal(expected, diagnostics.Select(d => $"{d.Message}@{d.Span.Start}+{d.Span.Length}"));
 
     [Theory]
     // A construct whose opener is missing ends no delimiter with its closer, not even an

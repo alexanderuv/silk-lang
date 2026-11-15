@@ -409,7 +409,8 @@ internal sealed partial class Parser
     /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
     /// before them, which start at token <paramref name="start"/>. When the body's
     /// <paramref name="openBrace"/> is missing, a closer an enclosing construct awaits also ends
-    /// the run, unless a delimiter the run opened awaits a closer of that kind.
+    /// the run, unless it is inside a brace or string the run opened, or a delimiter the run
+    /// opened awaits a closer of that kind.
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers, Token openBrace)
     {
@@ -424,7 +425,8 @@ internal sealed partial class Parser
         var brackets = 0;
         var strings = 0;
         while (!IsAtEnd
-            && !(EndsBodyWithoutOpenBrace(openBrace) && _awaitedClosers.LastIndexOf(Current.Kind) < openDelimiters)
+            && !(braces == 0 && strings == 0 && EndsBodyWithoutOpenBrace(openBrace)
+                && _awaitedClosers.LastIndexOf(Current.Kind) < openDelimiters)
             && (braces > 0 || strings > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
         {
             switch (Current.Kind)

@@ -181,13 +181,11 @@ internal sealed partial class Parser
     /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
     /// An expression body is returned as the expression itself. The body ends at the
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
-    /// next line is not taken for a containment test.
+    /// next line is not taken for a containment test. When the arrow is missing at the end
+    /// of a line, the next line starts another entry, so the body is a zero-width error
+    /// expression standing with the missing arrow's error.
     /// </summary>
-    /// <summary>
-    /// Parses the body of a 'when' entry after its <paramref name="arrow"/>. When the arrow is
-    /// missing at the end of a line, the next line starts another entry, so the body is a
-    /// zero-width error expression standing with the missing arrow's error.
-    /// </summary>
+    /// <param name="arrow">The entry's <c>-&gt;</c>, real or missing.</param>
     private SyntaxNode ParseWhenBody(Token arrow)
     {
         if (arrow.IsMissing && IsAtStartOfLine())
