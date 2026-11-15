@@ -11,7 +11,7 @@ public sealed class SyntaxNodeDescriptionTests
     [InlineData("a.b", "member access", "a member access")]
     [InlineData("if c { 1 } else { 2 }", "'if' expression", "an 'if' expression")]
     [InlineData("when { else -> 1 }", "'when' expression", "a 'when' expression")]
-    [InlineData("-x","unary expression", "a unary expression")]
+    [InlineData("-x", "unary expression", "a unary expression")]
     [InlineData("{ 1 }", "lambda expression", "a lambda expression")]
     [InlineData("x as Int", "'as' cast", "an 'as' cast")]
     [InlineData("a[0]", "index access", "an index access")]

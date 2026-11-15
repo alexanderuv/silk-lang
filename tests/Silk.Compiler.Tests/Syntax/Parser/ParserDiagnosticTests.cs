@@ -99,7 +99,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("import ;", "SILK1010", "Expected identifier")]
     [InlineData("import a.;", "SILK1011", "Expected identifier after '.'")]
     [InlineData("func F(a Int) { }", "SILK1012", "Expected ':' after parameter name")]
-    [InlineData("func F() { do { } }", "SILK1012", "Expected 'while' after do block")]
+    [InlineData("func F() { do { } }", "SILK1012", "Expected 'while' after 'do' block")]
+    [InlineData("func F() = stackalloc Int 3", "SILK1012", "Expected '[' after 'stackalloc' type")]
     public void CascadingError_ReportsDescriptorIdAndMessageFirst(string source, string expectedId, string expectedMessage)
     {
         var diagnostic = FirstParserDiagnostic(source);
@@ -127,5 +128,16 @@ public sealed class ParserDiagnosticTests
 
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
         Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
+    }
+
+    [Fact]
+    public void UnterminatedRawString_IsNotQuotedAcrossLines()
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("func F() {\n    let s = \"\"\"abc\nline two\n"));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        parser.Parse();
+
+        var unexpected = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
+        Assert.Equal("Unexpected invalid token", unexpected.Message);
     }
 }

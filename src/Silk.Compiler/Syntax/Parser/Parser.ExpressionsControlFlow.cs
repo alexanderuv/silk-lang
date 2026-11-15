@@ -291,9 +291,9 @@ internal sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        var openBracket = ExpectAfter(TokenKind.OpenBracket, "stackalloc type");
+        var openBracket = ExpectAfter(TokenKind.OpenBracket, "'stackalloc' type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
-        var closeBracket = ExpectAfter(TokenKind.CloseBracket, "stackalloc size");
+        var closeBracket = ExpectAfter(TokenKind.CloseBracket, "'stackalloc' size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
     }
 

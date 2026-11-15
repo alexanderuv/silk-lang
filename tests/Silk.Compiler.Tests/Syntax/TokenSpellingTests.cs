@@ -64,4 +64,13 @@ public sealed class TokenSpellingTests
 
         Assert.Equal("end of file", TokenSpelling.Of(token, source));
     }
+
+    [Fact]
+    public void FoundTokenSpanningLines_IsDescribedByItsKind()
+    {
+        var source = SourceText.From("\"\"\"abc\nline two\n");
+        var token = new Token(TokenKind.Invalid, new TextSpan(0, source.Length), null, [], []);
+
+        Assert.Equal("invalid token", TokenSpelling.Of(token, source));
+    }
 }
