@@ -48,6 +48,8 @@ public sealed class StringTests
     [InlineData("\"a\" + 1 + 2", "a12")]
     [InlineData("\"a\" + (1 + 2)", "a3")]
     [InlineData("\"neg=\" + -4", "neg=-4")]
+    [InlineData("\"a\" + (\"b\" + 1.5) + (\"c\" + 'x') + \"${false}d\"", "ab1.5cxfalsed")]
+    [InlineData("\"\" + \"\"", "")]
     public async Task Concatenation_ConvertsTheRightOperand(string expression, string expected)
     {
         await AssertRunsAsync($$"""

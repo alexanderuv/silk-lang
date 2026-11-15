@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
@@ -18,7 +19,9 @@ namespace Silk.Compiler.Lowering;
 /// <item><c>when</c> into a chain of <c>if</c>s, after storing the subject in its local;</item>
 /// <item><c>for</c> over a range into a counting <c>do-while</c> that never overflows;</item>
 /// <item>a range test into comparisons of its operands, each evaluated once;</item>
-/// <item>a string template into <c>String + value</c> concatenations;</item>
+/// <item>a string template, and a chain of <c>String + value</c>, into one flat
+/// concatenation of strings, with each value converted to text explicitly;</item>
+/// <item>the argument of <c>Print</c> into its text;</item>
 /// <item>a call whose named arguments are out of parameter order into one that passes
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
@@ -178,22 +181,84 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers a template to the concatenation of its parts, left to right:
-    /// <c>"a$x"</c> becomes <c>"a" + x</c>, and a first part that is not a <c>String</c>
-    /// is appended to <c>""</c>.
+    /// Lowers a template to the concatenation of the text of its parts, left to right:
+    /// <c>"a$x"</c> becomes <c>Concat("a", text(x))</c>.
     /// </summary>
     protected internal override BoundNode VisitStringTemplateExpression(BoundStringTemplateExpression node)
-    {
-        var parts = RewriteList(node.Parts);
-        var empty = new BoundLiteralExpression(node.Syntax, "", TypeSymbol.String);
-        if (parts.Count == 0)
-            return empty;
+        => Concatenate(node.Syntax, RewriteList(node.Parts));
 
-        BoundExpression text = parts[0].Type == TypeSymbol.String ? parts[0] : Binary(node.Syntax, BinaryOperatorKind.Add, empty, parts[0]);
-        foreach (var part in parts.Skip(1))
-            text = Binary(node.Syntax, BinaryOperatorKind.Add, text, part);
-        return text;
+    /// <summary>
+    /// Lowers <c>String + value</c> to the concatenation of both operands' text. A chain
+    /// <c>a + b + c</c> becomes one flat <c>Concat(a, text(b), text(c))</c>.
+    /// </summary>
+    protected internal override BoundNode VisitBinaryExpression(BoundBinaryExpression node)
+        => node.Operator.Kind == BoundBinaryOperatorKind.StringConcatenation
+            ? Concatenate(node.Syntax, [RewriteExpression(node.Left), RewriteExpression(node.Right)])
+            : base.VisitBinaryExpression(node);
+
+    /// <summary>
+    /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
+    /// right. A part that is itself a concatenation is spliced in, an empty string
+    /// literal is dropped, and every other part is converted to text. What remains is
+    /// one <see cref="BoundConcatenationExpression"/>, or, with one part, that part's
+    /// text, or, with none, the empty string.
+    /// </summary>
+    private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
+    {
+        var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
+        foreach (var part in parts)
+        {
+            switch (part)
+            {
+                case BoundConcatenationExpression nested:
+                    operands.AddRange(nested.Operands);
+                    break;
+                case BoundLiteralExpression { Value: "" }:
+                    break;
+                default:
+                    operands.Add(ToText(syntax, part));
+                    break;
+            }
+        }
+
+        return operands.Count switch
+        {
+            0 => new BoundLiteralExpression(syntax, "", TypeSymbol.String),
+            1 => operands[0],
+            _ => new BoundConcatenationExpression(syntax, operands.DrainToImmutable()),
+        };
     }
+
+    /// <summary>
+    /// Lowers <c>Print(value)</c> to <c>Print(text(value))</c>, so printing agrees with
+    /// every other conversion of a value to text.
+    /// </summary>
+    private BoundCallExpression LowerPrint(BoundCallExpression node)
+    {
+        var argument = node.Arguments is [var value]
+            ? RewriteExpression(value)
+            : throw new UnreachableException("Print takes one argument.");
+        var text = ToText(node.Syntax, argument);
+        return text == node.Arguments[0] ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
+    }
+
+    /// <summary>
+    /// The text of <paramref name="value"/>, as its type's
+    /// <see cref="TypeSymbol.ToStringConversion"/> defines it: a <c>String</c> is
+    /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, and a number
+    /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
+    /// </summary>
+    private static BoundExpression ToText(SyntaxNode syntax, BoundExpression value)
+        => value.Type.ToStringConversion switch
+        {
+            ToStringConversion.Identity => value,
+            ToStringConversion.BoolKeyword => new BoundIfExpression(syntax, value,
+                new BoundLiteralExpression(syntax, "true", TypeSymbol.String),
+                new BoundLiteralExpression(syntax, "false", TypeSymbol.String),
+                TypeSymbol.String),
+            ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
+            _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),
+        };
 
     /// <summary>
     /// Lowers a call whose arguments are out of parameter order to one that passes them
@@ -206,6 +271,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
+        if (node.Function == BuiltInFunctions.Print)
+            return LowerPrint(node);
+
         var arguments = RewriteList(node.Arguments);
         if (node.IsInParameterOrder || node.ParameterForArgument is not { } parameterForArgument)
         {

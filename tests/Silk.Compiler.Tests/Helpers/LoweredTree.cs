@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Reflection;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Tests.Helpers;
 
@@ -29,8 +30,11 @@ internal static class LoweredTree
     /// that the lowerer rewrites.
     /// </summary>
     /// <remarks>
-    /// A call whose arguments are out of parameter order also counts: the lowerer
-    /// rewrites it into one that passes them in parameter order.
+    /// Some nodes of basic types also count: a call whose arguments are out of parameter
+    /// order, which the lowerer rewrites into one that passes them in parameter order;
+    /// a <c>String + value</c>, which it rewrites into a concatenation; and a
+    /// <c>Print</c> of a value that is not a <c>String</c>, whose argument it converts
+    /// to text.
     /// </remarks>
     public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
         => HighLevelNodes(program.Functions);
@@ -43,7 +47,11 @@ internal static class LoweredTree
         => Nodes(functions).Where(IsHighLevel).ToList();
 
     private static bool IsHighLevel(BoundNode node)
-        => !BasicNodeTypes.Contains(node.GetType()) || node is BoundCallExpression { IsInParameterOrder: false };
+        => !BasicNodeTypes.Contains(node.GetType())
+            || node is BoundCallExpression { IsInParameterOrder: false }
+            || node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation }
+            || node is BoundCallExpression { Arguments: [{ Type: var type }] } call
+                && call.Function == BuiltInFunctions.Print && type != TypeSymbol.String;
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in

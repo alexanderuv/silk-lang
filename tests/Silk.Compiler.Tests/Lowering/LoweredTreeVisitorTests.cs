@@ -101,6 +101,10 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override int VisitConversionExpression(BoundConversionExpression node) => VisitAll([node.Operand]);
 
+        protected internal override int VisitConcatenationExpression(BoundConcatenationExpression node) => VisitAll(node.Operands);
+
+        protected internal override int VisitConvertToStringExpression(BoundConvertToStringExpression node) => VisitAll([node.Operand]);
+
         protected internal override int VisitIfExpression(BoundIfExpression node) => VisitAll([node.Condition, node.Then, node.Else]);
 
         protected internal override int VisitBlockExpression(BoundBlockExpression node) => VisitAll([.. node.Statements, node.Value]);

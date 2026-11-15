@@ -176,6 +176,21 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitConcatenationExpression(BoundConcatenationExpression node)
+    {
+        IReadOnlyList<BoundExpression> operands = node.Operands;
+        var rewritten = RewriteList(operands);
+        return rewritten == operands ? node : new BoundConcatenationExpression(node.Syntax, [.. rewritten]);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    {
+        var operand = RewriteExpression(node.Operand);
+        return operand == node.Operand ? node : new BoundConvertToStringExpression(node.Syntax, operand);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitIfExpression(BoundIfExpression node)
     {
         var condition = RewriteExpression(node.Condition);

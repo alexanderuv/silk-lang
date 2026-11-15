@@ -8,8 +8,8 @@ namespace Silk.Compiler.Binding;
 /// each converted to text with its type's value-to-string conversion.
 /// </summary>
 /// <remarks>
-/// The lowerer rewrites it into <c>String + value</c> concatenations, so it never
-/// reaches the emitter.
+/// The lowerer rewrites it into a <see cref="BoundConcatenationExpression"/>, so it
+/// never reaches the emitter.
 /// </remarks>
 internal sealed class BoundStringTemplateExpression(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts) : BoundExpression
 {

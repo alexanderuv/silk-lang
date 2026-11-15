@@ -1,8 +1,8 @@
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// Templates and concatenation convert each value with the shared value-to-string
-/// conversion and join the pieces with <c>String.Concat</c>.
+/// Templates and concatenation join the text of their parts with one <c>String.Concat</c>,
+/// and <c>Print</c> writes the text of its value.
 /// </summary>
 public sealed class EmitterStringTests
 {
@@ -47,5 +47,21 @@ public sealed class EmitterStringTests
         Assert.Equal(
             ["ldc.i4.7", ToInvariantString, "call Convert::ToString", "stloc.0"],
             ILReader.MainBody("let s = \"${7}\""));
+    }
+
+    [Fact]
+    public void StringPlusBool_PicksTheKeywordThenConcatenates()
+    {
+        Assert.Equal(
+            ["ldstr \"b=\"", "ldloc.0", "brfalse label", "ldstr \"true\"", "br label", "ldstr \"false\"", "call String::Concat", "stloc.1"],
+            ILReader.MainBody("let b = true\nlet s = \"b=\" + b").Skip(2));
+    }
+
+    [Fact]
+    public void PrintOfInt_WritesItsInvariantText()
+    {
+        Assert.Equal(
+            ["ldc.i4.5", ToInvariantString, "call Convert::ToString", "call Console::WriteLine"],
+            ILReader.MainBody("Print(5)"));
     }
 }
