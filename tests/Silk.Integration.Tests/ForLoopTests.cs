@@ -47,6 +47,21 @@ public sealed class ForLoopTests
     }
 
     [Fact]
+    public async Task WhenBound_AdaptsToTheOtherBound()
+    {
+        await AssertRunsAsync("""
+            func Describe(value: Int16): String = "Int16 $value"
+            func Describe(value: Int): String = "Int $value"
+
+            func Main() {
+                let c = true
+                let s: Int16 = 1
+                for i in s...(when { c -> 2; else -> 3 }) { Print(Describe(i)) }
+            }
+            """, "Int16 1\nInt16 2\n");
+    }
+
+    [Fact]
     public async Task BoundsFromExpressions_UseTheRangePrecedence()
     {
         await AssertRunsAsync("""

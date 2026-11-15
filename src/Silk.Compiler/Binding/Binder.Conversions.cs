@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -32,11 +31,6 @@ internal sealed partial class Binder
         // An expression that never completes stands in for a value of any type.
         if (type == TypeSymbol.Nothing)
             return expression;
-
-        // A conditional converts branch by branch, so a literal branch can adapt to
-        // the target type: `let b: UInt8 = if c { 1 } else { 2 }`.
-        if (expression is BoundIfExpression or BoundBlockExpression && CanConvert(expression, targetType))
-            return ConvertBranches(expression, targetType);
 
         if (!CheckHasValue(expression))
             return new BoundErrorExpression(expression.Syntax);
@@ -79,7 +73,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to
-    /// <paramref name="targetType"/>, by the rules of <see cref="BindConversion"/>,
+    /// <paramref name="targetType"/>, by the rules of <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>,
     /// without reporting anything.
     /// </summary>
     private static bool CanConvert(BoundExpression expression, TypeSymbol targetType)
@@ -97,26 +91,10 @@ internal sealed partial class Binder
                 if (targetType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, targetType))
                     return true;
                 break;
-            case BoundIfExpression { Else: not null } ifExpression:
-                return CanConvert(ifExpression.Then, targetType) && CanConvert(ifExpression.Else, targetType);
-            case BoundBlockExpression { Value: not null } block:
-                return CanConvert(block.Value, targetType);
         }
 
         return type.HasValue && Conversions.IsImplicit(type, targetType);
     }
-
-    /// <summary>
-    /// Converts each branch of a conditional (or the value of a block) that
-    /// <see cref="CanConvert"/> accepts.
-    /// </summary>
-    private BoundExpression ConvertBranches(BoundExpression expression, TypeSymbol targetType) => expression switch
-    {
-        BoundIfExpression { Else: { } @else } e => new BoundIfExpression(e.Syntax, e.Condition,
-            BindConversion(e.Then, targetType), BindConversion(@else, targetType), targetType),
-        BoundBlockExpression { Value: { } value } e => new BoundBlockExpression(e.Syntax, e.Statements, BindConversion(value, targetType)),
-        _ => throw new UnreachableException($"Unexpected conditional '{expression.GetType().Name}'."),
-    };
 
     /// <summary>
     /// Binds an integer literal written without a suffix: <c>Int</c> if the value fits,

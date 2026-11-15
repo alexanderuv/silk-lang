@@ -75,6 +75,21 @@ public sealed class BinderWhenTests
     }
 
     [Fact]
+    public void WhenExpression_LiteralBodies_AreBoundAsTheExpectedType()
+    {
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer("""
+            let x = 3
+            let v: UInt8 = when {
+                x < 0 -> 1
+                else -> 200
+            }
+            """));
+        Assert.Equal(TypeSymbol.UInt8, when.Type);
+        Assert.Equal(TypeSymbol.UInt8, Assert.IsType<BoundLiteralExpression>(when.Entries[0].Body).Type);
+        Assert.Equal(TypeSymbol.UInt8, Assert.IsType<BoundLiteralExpression>(when.Else).Type);
+    }
+
+    [Fact]
     public void WhenExpression_BlockBody_IsItsTrailingValue()
     {
         var when = BindLastInitializer("""

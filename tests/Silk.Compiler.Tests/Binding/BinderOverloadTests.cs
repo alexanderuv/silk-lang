@@ -524,6 +524,209 @@ public sealed class BinderOverloadTests
         Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
     }
 
+    [Theory]
+    [InlineData("when { c -> 1; else -> 2 }")]
+    [InlineData("c ? 1 : 2")]
+    [InlineData("(if c { 1 } else { 2 })")]
+    public void Call_SelectsTheOverloadEveryConditionalArgumentAdaptsTo(string argument)
+    {
+        var program = AssertNoDiagnostics($$"""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show({{argument}})
+            }
+            """);
+
+        var call = CallInMain(program, 1);
+        Assert.Equal("UInt8", call.Function.Parameters[0].Type.Name);
+        Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
+    }
+
+    [Fact]
+    public void Call_WithAWhenArgumentAdaptingToEitherOverload_IsAmbiguous()
+    {
+        // As for a literal, adapting the literals of a when to UInt8 is not an exact match.
+        var (program, _) = Bind("""
+            func Show(value: Long) { }
+            func Show(value: UInt8) { }
+            func Main() {
+                let c = true
+                Show(when { c -> 1; else -> 2 })
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_NoOverloadAccepts_BindsItsArgumentsAgainstTheOneThatFitsByArity()
+    {
+        // F(Double, String) is the only overload two arguments fit, so the branches unify
+        // to Double and only the second argument is reported.
+        var (program, source) = Bind("""
+            func F(x: Double, y: String): Int = 0
+            func F(z: Int): Int = 1
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt8 = 2
+                F(if c { a } else { b }, 5)
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, diagnostic.Descriptor);
+        Assert.Equal((7, 30), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
+    public async Task Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
+    {
+        // Each call tests its conditional argument against both overloads. Unless trials are
+        // shared with the calls around it, the innermost call is bound again for every trial
+        // of every call around it.
+        var call = "0";
+        for (var i = 0; i < 25; i++)
+            call = $"F(if c {{ {call} }} else {{ 0 }})";
+
+        var source = $$"""
+            func F(x: Int): Int = x
+            func F(x: Long): Int = 1
+            func Main() {
+                let c = true
+                let v = {{call}}
+            }
+            """;
+
+        await Task.Run(() => AssertNoDiagnostics(source)).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public void Call_TestingCandidatesForAConditionalArgument_ReportsItsDiagnosticsOnce()
+    {
+        var (program, _) = Bind("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                Show(if missing { 1 } else { 2 })
+            }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
+        Assert.Equal("UInt8", CallInMain(program).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_TestingCandidatesForAConditionalArgument_KeepsTheDiagnosticsOfAFunctionItInfers()
+    {
+        // Twice() is first read inside a trial, which binds its body to infer its return type.
+        var (program, source) = Bind("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if c { Twice() } else { 2 })
+            }
+            func Twice() = missing * 2
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
+        Assert.Equal((7, 16), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersWhereTheCallIsBound()
+    {
+        // Twice() is first read inside a trial; its body's error follows the argument's own.
+        var (program, source) = Bind("""
+            func Show(value: UInt8) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if missing { Twice() } else { 2 })
+            }
+            func Twice() = undefined * 2
+            """);
+
+        Assert.Equal(
+            [(5, 13), (7, 16)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAFunctionATrialInfersBeforeThoseOfLaterArguments()
+    {
+        var (program, source) = Bind("""
+            func Show(value: Int, other: Int) { }
+            func Show(value: String, other: Int) { }
+            func Main() {
+                let c = true
+                Show(if c { H() } else { 1 }, mid + H())
+            }
+            func H() = missingH
+            """);
+
+        Assert.Equal(
+            [(7, 12), (5, 35)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_WithoutAConditionalArgument_ReportsFunctionDiagnosticsWhereTheyAreFirstRead()
+    {
+        // No argument is a conditional, so the arguments are bound once, before the overload
+        // is chosen, and H's body is bound where the first argument reads its return type.
+        var (program, source) = Bind("""
+            func Show(a: Int, b: Int) { }
+            func Show(a: String, b: String) { }
+            func Main() {
+                Show(H(), mid + G())
+            }
+            func G() = H() + missingG
+            func H() = missingH
+            """);
+
+        Assert.Equal(
+            [(7, 12), (4, 15), (6, 18)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
+    [Fact]
+    public void Call_ReportsAReturnTypeCycleATrialFindsOnce()
+    {
+        // A trial in Loop's body reads Loop's return type while it is being inferred.
+        var (program, source) = Bind("""
+            func Show(value: UInt8): Int = 0
+            func Show(value: String): Int = 1
+            func Loop() = Show(if true { Loop() } else { 2 })
+            func Main() { }
+            """);
+
+        var diagnostic = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, diagnostic.Descriptor);
+        Assert.Equal((3, 6), LineAndColumn(source, diagnostic.Span));
+    }
+
+    [Fact]
+    public void Call_ReportsTheDiagnosticsOfAConditionalArgumentInSourceOrder()
+    {
+        var (program, source) = Bind("""
+            func Show(value: UInt8, count: Int) { }
+            func Show(value: String, count: Int) { }
+            func Main() {
+                Show(if first { 1 } else { 2 }, second)
+            }
+            """);
+
+        Assert.Equal(
+            [(4, 13), (4, 37)],
+            program.Diagnostics.Select(d => LineAndColumn(source, d.Span)));
+    }
+
     [Fact]
     public void Call_MatchesTypesOfNamedArgumentsByParameter()
     {
