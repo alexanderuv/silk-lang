@@ -251,7 +251,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 case BoundConcatenationExpression nested:
                     operands.AddRange(nested.Operands);
                     break;
-                case BoundLiteralExpression { Value: { Type: SpecialType.String, StringValue: "" } }:
+                case BoundLiteralExpression { Value.Type: SpecialType.String } literal when literal.Value.StringValue.Length == 0:
                     break;
                 default:
                     operands.Add(value);
@@ -266,7 +266,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             case 1:
                 return operands[0] switch
                 {
-                    BoundLiteralExpression { Value: { Type: SpecialType.String } text } => new BoundLiteralExpression(syntax, text),
+                    BoundLiteralExpression { Value.Type: SpecialType.String } literal => new BoundLiteralExpression(syntax, literal.Value),
                     { Type: var type } part when type != TypeSymbol.String => ToText(part, syntax),
                     var part => new BoundBlockExpression(syntax, [], part),
                 };

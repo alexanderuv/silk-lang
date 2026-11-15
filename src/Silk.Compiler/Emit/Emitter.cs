@@ -864,8 +864,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     {
         switch (condition)
         {
-            case BoundLiteralExpression { Value: { Type: SpecialType.Bool, BooleanValue: var value } }:
-                if (value == jumpIfTrue)
+            case BoundLiteralExpression { Value.Type: SpecialType.Bool } literal:
+                if (literal.Value.BooleanValue == jumpIfTrue)
                     IL.Branch(ILOpCode.Br, target);
                 return;
 

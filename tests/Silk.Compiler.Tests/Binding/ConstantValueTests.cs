@@ -49,14 +49,23 @@ public sealed class ConstantValueTests
         Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(value).ConvertTo(target));
     }
 
-    [Fact]
-    public void LargestUInt64_ConvertsToFloatingPoint()
+    [Theory]
+    [InlineData("Float", 16777217)]
+    [InlineData("Double", 9007199254740993)]
+    [InlineData("Double", long.MaxValue)]
+    public void IntegerConstant_DoesNotConvertToAFloatingPointTypeThatRoundsIt(string targetName, long value)
     {
-        var max = ConstantValue.Create(ulong.MaxValue);
+        var target = Enum.Parse<SpecialType>(targetName);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(value).ConvertTo(target));
+    }
 
-        Assert.Equal((double)ulong.MaxValue, max.ConvertTo(SpecialType.Double).DoubleValue);
-        Assert.Equal((float)ulong.MaxValue, max.ConvertTo(SpecialType.Float).SingleValue);
-        Assert.Throws<InvalidOperationException>(() => max.ConvertTo(SpecialType.Long));
+    [Fact]
+    public void UInt64Constant_ConvertsToFloatingPointWhenExact()
+    {
+        var value = ConstantValue.Create(1L << 40).ConvertTo(SpecialType.UInt64);
+
+        Assert.Equal(1099511627776d, value.ConvertTo(SpecialType.Double).DoubleValue);
+        Assert.Equal(1099511627776f, value.ConvertTo(SpecialType.Float).SingleValue);
     }
 
     [Fact]
@@ -111,7 +120,7 @@ public sealed class ConstantValueTests
             (ConstantValue.Create(1).ConvertTo(SpecialType.UInt8), SpecialType.UInt8, (byte)1),
             (ConstantValue.Create(1).ConvertTo(SpecialType.UInt16), SpecialType.UInt16, (ushort)1),
             (ConstantValue.Create(1).ConvertTo(SpecialType.UInt32), SpecialType.UInt32, 1u),
-            (ConstantValue.Create(1UL), SpecialType.UInt64, 1UL),
+            (ConstantValue.Create(1).ConvertTo(SpecialType.UInt64), SpecialType.UInt64, 1UL),
             (ConstantValue.Create(1.5f), SpecialType.Float, 1.5f),
             (ConstantValue.Create(1.5), SpecialType.Double, 1.5),
             (ConstantValue.Create('c'), SpecialType.Char, 'c'),

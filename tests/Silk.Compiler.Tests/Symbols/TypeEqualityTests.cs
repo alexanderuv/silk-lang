@@ -78,6 +78,13 @@ public sealed class TypeEqualityTests
     }
 
     [Fact]
+    public void ConstructedAndFunctionTypes_RejectMissingTypeLists()
+    {
+        Assert.Throws<ArgumentException>(() => new ConstructedTypeSymbol(List, default));
+        Assert.Throws<ArgumentException>(() => new FunctionTypeSymbol(default, TypeSymbol.Unit));
+    }
+
+    [Fact]
     public void NullableTypes_CompareByUnderlyingType()
     {
         var first = new NullableTypeSymbol(TypeSymbol.String);

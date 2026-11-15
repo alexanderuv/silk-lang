@@ -9,17 +9,30 @@ namespace Silk.Compiler.Symbols;
 /// Function types are equal when their parameter types are equal in order and their
 /// return types are equal.
 /// </remarks>
-internal sealed class FunctionTypeSymbol(ImmutableArray<TypeSymbol> parameterTypes, TypeSymbol returnType) : TypeSymbol
+internal sealed class FunctionTypeSymbol : TypeSymbol
 {
+    /// <summary>
+    /// Creates the type of functions taking <paramref name="parameterTypes"/> and
+    /// returning <paramref name="returnType"/>.
+    /// </summary>
+    public FunctionTypeSymbol(ImmutableArray<TypeSymbol> parameterTypes, TypeSymbol returnType)
+    {
+        if (parameterTypes.IsDefault)
+            throw new ArgumentException("The parameter types are missing.", nameof(parameterTypes));
+
+        ParameterTypes = parameterTypes;
+        ReturnType = returnType;
+    }
+
     /// <summary>
     /// Gets the parameter types, in order.
     /// </summary>
-    public ImmutableArray<TypeSymbol> ParameterTypes { get; } = parameterTypes;
+    public ImmutableArray<TypeSymbol> ParameterTypes { get; }
 
     /// <summary>
     /// Gets the return type.
     /// </summary>
-    public TypeSymbol ReturnType { get; } = returnType;
+    public TypeSymbol ReturnType { get; }
 
     /// <inheritdoc/>
     public override string Name => $"({string.Join(", ", ParameterTypes)}) -> {ReturnType.Name}";

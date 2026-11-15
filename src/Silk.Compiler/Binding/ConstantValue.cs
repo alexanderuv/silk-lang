@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Silk.Compiler.Symbols;
 
@@ -45,11 +46,6 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     /// Creates a <c>Long</c> constant.
     /// </summary>
     public static ConstantValue Create(long value) => new(SpecialType.Long, unchecked((ulong)value));
-
-    /// <summary>
-    /// Creates a <c>UInt64</c> constant.
-    /// </summary>
-    public static ConstantValue Create(ulong value) => new(SpecialType.UInt64, value);
 
     /// <summary>
     /// Creates a <c>Float</c> constant.
@@ -105,7 +101,7 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     /// <summary>
     /// Gets the value of a <c>String</c> constant.
     /// </summary>
-    public string StringValue => _string ?? throw WrongType(nameof(StringValue));
+    public string StringValue => Type == SpecialType.String ? _string! : throw WrongType(nameof(StringValue));
 
     /// <summary>
     /// Gets the value boxed as the .NET primitive that represents its type, the form
@@ -125,13 +121,15 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
         SpecialType.Double => _floatingPoint,
         SpecialType.Char => (char)_bits,
         SpecialType.Bool => _bits != 0,
-        _ => StringValue,
+        SpecialType.String => _string!,
+        _ => throw new UnreachableException($"A {Type} constant has no value."),
     };
 
     /// <summary>
     /// Converts this constant to the numeric type <paramref name="target"/>, keeping
     /// its value exactly: an integer or <c>Char</c> converts to an integer type that
-    /// holds it or to a floating-point type, and a <c>Float</c> to a <c>Double</c>.
+    /// holds it or to a floating-point type that represents it exactly, and a
+    /// <c>Float</c> to a <c>Double</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The conversion is not one of these, or <paramref name="target"/> cannot hold the value.
@@ -147,9 +145,9 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
             var value = IsSigned(Type) ? (Int128)unchecked((long)_bits) : _bits;
             if (targetType.IsInteger && Fits(value, targetType))
                 return new(target, unchecked((ulong)value));
-            if (target == SpecialType.Float)
+            if (target == SpecialType.Float && (Int128)(float)value == value)
                 return new(target, floatingPoint: (float)value);
-            if (target == SpecialType.Double)
+            if (target == SpecialType.Double && (Int128)(double)value == value)
                 return new(target, floatingPoint: (double)value);
         }
         else if (Type == SpecialType.Float && target == SpecialType.Double)
