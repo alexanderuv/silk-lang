@@ -197,8 +197,9 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An expression is missing before a closer an enclosing construct awaits, before the
-        /// end of the file, or before a <c>-&gt;</c> or <c>;</c> where a <c>when</c> entry lacks a
-        /// condition, an <c>in</c> range or a body. Argument: description of the token found.
+        /// end of the file, before a <c>-&gt;</c> or <c>;</c> where a <c>when</c> entry lacks a
+        /// condition, an <c>in</c> range or a body, or before a <c>,</c> where it lacks a
+        /// condition or an <c>in</c> range. Argument: description of the token found.
         /// </summary>
         public static readonly DiagnosticDescriptor ExpectedExpression = new(
             id: "SILK1018",
