@@ -295,7 +295,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
     /// </summary>
     /// <remarks>
-    /// The conversion takes <paramref name="syntax"/>.
+    /// The conversion of a <c>Bool</c>, a number or a <c>Char</c> takes
+    /// <paramref name="syntax"/>; a <c>String</c> is returned unchanged, with its own syntax.
     /// </remarks>
     private static BoundExpression ToText(BoundExpression value, SyntaxNode syntax)
         => value.Type.ToStringConversion switch
