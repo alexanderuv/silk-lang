@@ -6,7 +6,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
-namespace Silk.Compiler.Tests.Syntax.Parser;
+namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
 /// Checks the parser's recovery rules on a parsed file: every source token has one owner,

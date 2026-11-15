@@ -33,7 +33,7 @@ internal sealed class ConstructorDelegation(
         get
         {
             yield return Type;
-            foreach (var arg in Arguments)
+            foreach (var arg in Arguments.Nodes)
                 yield return arg;
         }
     }

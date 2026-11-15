@@ -100,15 +100,20 @@ internal sealed partial class Parser
     /// <summary>
     /// Reports that no declaration follows <paramref name="modifiers"/>, and returns an error
     /// node holding them and the tokens skipped after them, up to
-    /// <paramref name="isInRecoverySet"/>.
+    /// <paramref name="isInRecoverySet"/>. The diagnostic spans the skipped tokens, or, when
+    /// there are none, is at the end of the modifiers, where the declaration is missing.
     /// </summary>
     private ErrorNode CreateErrorDeclaration(
         ImmutableArray<Modifier> modifiers, Func<Parser, bool> isInRecoverySet, DiagnosticDescriptor descriptor)
     {
-        var message = ReportError(descriptor);
-        var skipped = SkipToRecoverySet(isInRecoverySet);
-        var end = skipped.Length > 0 ? skipped[^1].Span.End : modifiers[^1].Span.End;
-        return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, end), message, [.. modifiers], skipped);
+        if (IsAtEnd || IsAtAwaitedCloser() || isInRecoverySet(this))
+        {
+            var missing = ReportMissing(descriptor);
+            return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, PreviousTokenEnd), missing, [.. modifiers], []);
+        }
+
+        var (skipped, span, message) = SkipRun(isInRecoverySet, descriptor);
+        return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, span.End), message, [.. modifiers], skipped);
     }
 
     private ImmutableArray<Modifier> ParseModifiers()
@@ -244,7 +249,7 @@ internal sealed partial class Parser
         var parameters = Check(TokenKind.CloseParen)
             ? SeparatedList<Parameter>.Empty
             : ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
-        return parameters.WithSkipped(SkipToCloser(openParen, bodyFollows: true));
+        return parameters.WithSkipped(SkipToCloser(openParen));
     }
 
     private Parameter ParseParameter()

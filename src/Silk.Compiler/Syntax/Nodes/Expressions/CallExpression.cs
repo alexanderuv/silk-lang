@@ -33,7 +33,7 @@ internal sealed class CallExpression(
         get
         {
             yield return Callee;
-            foreach (var arg in Arguments)
+            foreach (var arg in Arguments.Nodes)
                 yield return arg;
             if (TrailingLambda is not null)
                 yield return TrailingLambda;

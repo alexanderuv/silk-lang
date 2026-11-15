@@ -77,17 +77,14 @@ internal sealed partial class Parser
     /// opened, when its content ends early, and returns them as one error node reported
     /// once, or <see langword="null"/> when none are left. Nothing but its content can
     /// follow inside a delimiter, so its recovery set adds nothing to the closers the open
-    /// delimiters await, except that a <c>{</c> ends a parameter list's tokens when
-    /// <paramref name="bodyFollows"/>: it starts the body that follows the list.
+    /// delimiters await.
     /// </summary>
-    private ErrorNode? SkipToCloser(Token opener, bool bodyFollows = false)
+    private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || IsAtEnd || IsAtAwaitedCloser() || bodyFollows && Check(TokenKind.OpenBrace))
+        if (opener.IsMissing || IsAtEnd || IsAtAwaitedCloser())
             return null;
 
-        return SkipToErrorNode(
-            bodyFollows ? static p => p.Check(TokenKind.OpenBrace) : static _ => false,
-            DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        return SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
     }
 
     /// <summary>

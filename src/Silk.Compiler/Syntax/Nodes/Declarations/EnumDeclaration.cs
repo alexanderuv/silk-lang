@@ -46,7 +46,7 @@ internal sealed class EnumDeclaration(
                 yield return mod;
             if (UnderlyingType is not null)
                 yield return UnderlyingType;
-            foreach (var member in Members)
+            foreach (var member in Members.Nodes)
                 yield return member;
         }
     }

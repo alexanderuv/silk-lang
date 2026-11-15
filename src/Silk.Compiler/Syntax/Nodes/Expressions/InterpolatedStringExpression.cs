@@ -81,7 +81,7 @@ internal sealed class InterpolatedStringInterpolation(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => [Expression];
+    public override IEnumerable<SyntaxNode> Children => Skipped is null ? [Expression] : [Expression, Skipped];
 
     public override string Description => "string interpolation";
 

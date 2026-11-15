@@ -43,7 +43,7 @@ internal sealed class SubscriptDeclaration(
         {
             foreach (var mod in Modifiers)
                 yield return mod;
-            foreach (var param in Parameters)
+            foreach (var param in Parameters.Nodes)
                 yield return param;
             yield return ReturnType;
             yield return Accessors;

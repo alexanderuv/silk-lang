@@ -45,6 +45,11 @@ internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArra
     public SeparatedList<T> WithSkipped(ErrorNode? skippedTokens) => new(Items, Separators, skippedTokens);
 
     /// <summary>
+    /// Gets the items, then <see cref="Skipped"/> when there is one, for an owner's children.
+    /// </summary>
+    public IEnumerable<SyntaxNode> Nodes => Skipped is null ? Items : [.. Items, Skipped];
+
+    /// <summary>
     /// Gets the number of items in this list.
     /// </summary>
     public int Count => Items.Length;

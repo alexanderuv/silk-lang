@@ -40,6 +40,8 @@ internal sealed class StackallocExpression(
             yield return Type;
             if (Size is not null)
                 yield return Size;
+            if (Skipped is not null)
+                yield return Skipped;
         }
     }
 

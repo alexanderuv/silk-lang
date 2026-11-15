@@ -94,6 +94,8 @@ internal sealed class PropertyAccessors(
                 yield return Getter;
             if (Setter is not null)
                 yield return Setter;
+            if (Skipped is not null)
+                yield return Skipped;
         }
     }
 

@@ -42,7 +42,7 @@ internal sealed class InitializerDeclaration(
         {
             foreach (var mod in Modifiers)
                 yield return mod;
-            foreach (var param in Parameters)
+            foreach (var param in Parameters.Nodes)
                 yield return param;
             if (Delegation is not null)
                 yield return Delegation;

@@ -21,7 +21,7 @@ internal sealed class ParenthesizedExpression(Token openParen, Expression expres
     public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [Expression];
+    public override IEnumerable<SyntaxNode> Children => Skipped is null ? [Expression] : [Expression, Skipped];
 
     public override string Description => "parenthesized expression";
 

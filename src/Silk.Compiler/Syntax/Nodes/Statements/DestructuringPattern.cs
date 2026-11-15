@@ -35,7 +35,7 @@ internal sealed class DestructuringPattern(
     public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [];
+    public override IEnumerable<SyntaxNode> Children => Skipped is null ? [] : [Skipped];
 
     public override string Description => "destructuring pattern";
 

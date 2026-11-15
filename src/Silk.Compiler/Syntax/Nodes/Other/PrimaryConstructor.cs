@@ -20,7 +20,7 @@ internal sealed class PrimaryConstructor(
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children => Parameters;
+    public override IEnumerable<SyntaxNode> Children => Parameters.Nodes;
 
     public override string Description => "primary constructor";
 

@@ -94,17 +94,20 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// <summary>
     /// Reports that no expression starts at the current token and returns an error
     /// expression in its place. The token is skipped into the error unless it is in the
-    /// expression's recovery set: the end of the file, a closer an open delimiter awaits, or
-    /// the start of a declaration or member, which can follow an expression. The error then
-    /// leaves it to the construct around it and spans no text.
+    /// expression's recovery set: the end of the file, a closer an open delimiter awaits, a
+    /// <c>;</c>, or the start of a declaration or member, which can follow an expression. The
+    /// error then leaves the token to the construct around it: it is zero-width at the start
+    /// of the token its diagnostic names.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var message = ReportError(descriptor, args);
-        if (IsAtEnd || IsAtAwaitedCloser() || IsAtTopLevelDeclarationStart(this) || IsAtTypeMemberStart(this))
+        if (IsAtEnd || IsAtAwaitedCloser() || Check(TokenKind.Semicolon)
+            || IsAtTopLevelDeclarationStart(this) || IsAtTypeMemberStart(this))
             return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
 
         var token = Advance();
         return new ErrorExpression(token.Span, message, [token]);
     }
+
 }

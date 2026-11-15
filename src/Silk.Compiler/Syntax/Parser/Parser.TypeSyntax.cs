@@ -101,13 +101,10 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Reports that no type starts at the current token, and returns a zero-width error type
-    /// in its place, leaving the token to the construct around it.
+    /// at the end of the previous token, leaving the token to the construct around it.
     /// </summary>
-    private ErrorTypeSyntax MissingType()
-    {
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
-        return new ErrorTypeSyntax(new TextSpan(Current.Span.Start, 0), message, []);
-    }
+    private ErrorTypeSyntax MissingType() => new(new TextSpan(PreviousTokenEnd, 0),
+        ReportMissing(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent()), []);
 
     private TypeArgumentList ParseTypeArgumentList()
     {

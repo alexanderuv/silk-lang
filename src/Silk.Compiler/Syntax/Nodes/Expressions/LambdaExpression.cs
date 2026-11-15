@@ -12,7 +12,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 internal sealed class LambdaExpression(
     ImmutableArray<LambdaParameter> parameters,
     ImmutableArray<Token> commas,
-    Token? arrowToken,
+    ImmutableArray<Token> arrowTokens,
     Block body) : Expression
 {
     /// <summary>Gets the lambda's <c>{</c>, which its <see cref="Body"/> holds.</summary>
@@ -23,7 +23,8 @@ internal sealed class LambdaExpression(
     /// <summary>Gets the <c>,</c> tokens between the parameters.</summary>
     public ImmutableArray<Token> Commas { get; } = commas;
 
-    public Token? ArrowToken { get; } = arrowToken;
+    /// <summary>Gets the two tokens of the <c>-&gt;</c>, or none for a lambda without one.</summary>
+    public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
 
     /// <summary>
     /// Gets the lambda's body: the block from its <c>{</c> to its <c>}</c>, whose statements

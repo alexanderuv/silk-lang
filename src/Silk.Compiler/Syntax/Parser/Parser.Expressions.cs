@@ -261,8 +261,8 @@ internal sealed partial class Parser
             return ParseExpressionCore(minPrecedence, ctx);
 
         // Leave the token in place: it may be the ':' that follows a missing first branch.
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
-        return new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
+        var message = ReportMissing(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
+        return new ErrorExpression(new TextSpan(PreviousTokenEnd, 0), message, []);
     }
 
     /// <summary>

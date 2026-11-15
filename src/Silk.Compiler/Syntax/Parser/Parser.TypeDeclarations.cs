@@ -317,7 +317,7 @@ internal sealed partial class Parser
     {
         var openParen = OpenDelimiter(TokenKind.CloseParen);
         var parameters = ParsePrimaryConstructorParameterList()
-            .WithSkipped(SkipToCloser(openParen, bodyFollows: true));
+            .WithSkipped(SkipToCloser(openParen));
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
 
         return new PrimaryConstructor(openParen, parameters, closeParen);

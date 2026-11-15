@@ -21,7 +21,7 @@ internal sealed class ParenthesizedTypeSyntax(Token openParen, TypeSyntax innerT
     public Token CloseParen { get; } = closeParen;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [InnerType];
+    public override IEnumerable<SyntaxNode> Children => Skipped is null ? [InnerType] : [InnerType, Skipped];
 
     public override string Description => "parenthesized type";
 

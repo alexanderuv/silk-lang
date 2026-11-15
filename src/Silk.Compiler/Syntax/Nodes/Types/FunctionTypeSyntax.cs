@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
 
@@ -12,7 +13,7 @@ internal sealed class FunctionTypeSyntax(
     Token openParen,
     SeparatedList<TypeSyntax> parameterTypes,
     Token closeParen,
-    Token arrow,
+    ImmutableArray<Token> arrowTokens,
     TypeSyntax returnType) : TypeSyntax
 {
     public TypeSyntax? ReceiverType { get; } = receiverType;
@@ -20,7 +21,8 @@ internal sealed class FunctionTypeSyntax(
     public Token OpenParen { get; } = openParen;
     public SeparatedList<TypeSyntax> ParameterTypes { get; } = parameterTypes;
     public Token CloseParen { get; } = closeParen;
-    public Token Arrow { get; } = arrow;
+    /// <summary>Gets the two tokens of the <c>-&gt;</c>.</summary>
+    public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
     public TypeSyntax ReturnType { get; } = returnType;
 
     public override TextSpan Span
@@ -38,7 +40,7 @@ internal sealed class FunctionTypeSyntax(
         {
             if (ReceiverType is not null)
                 yield return ReceiverType;
-            foreach (var param in ParameterTypes)
+            foreach (var param in ParameterTypes.Nodes)
                 yield return param;
             yield return ReturnType;
         }

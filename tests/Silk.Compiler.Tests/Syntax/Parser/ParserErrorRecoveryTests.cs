@@ -3,6 +3,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 using Xunit;
 
@@ -14,12 +15,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// </summary>
 public sealed class ParserErrorRecoveryTests
 {
-    private static CompilationUnit Parse(string source)
-    {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        return parser.Parse();
-    }
+    private static CompilationUnit Parse(string source) => RecoveryRules.ParseObeyingRules(source).Unit;
 
     private static Expression ParseExpression(string source)
     {
@@ -89,9 +85,7 @@ public sealed class ParserErrorRecoveryTests
             func Baz() { }
 
             """;
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        var unit = parser.Parse();
+        var unit = Parse(source);
 
         // Should have collected diagnostics
         // Note: the actual number depends on recovery implementation

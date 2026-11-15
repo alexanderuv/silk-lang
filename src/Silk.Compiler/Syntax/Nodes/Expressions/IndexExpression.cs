@@ -27,7 +27,7 @@ internal sealed class IndexExpression(
         get
         {
             yield return Target;
-            foreach (var arg in Arguments)
+            foreach (var arg in Arguments.Nodes)
                 yield return arg;
         }
     }

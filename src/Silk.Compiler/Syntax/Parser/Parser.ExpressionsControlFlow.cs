@@ -85,27 +85,22 @@ internal sealed partial class Parser
             conditions.Add(ParseWhenCondition());
         }
 
-        var arrowToken = ExpectArrow();
+        var arrowTokens = ExpectArrow();
         var entryBody = ParseWhenBody();
 
-        return new WhenEntry(conditions.ToImmutable(), commas.ToImmutable(), arrowToken, entryBody, isElse: false, null);
+        return new WhenEntry(conditions.ToImmutable(), commas.ToImmutable(), arrowTokens, entryBody, isElse: false, null);
     }
 
     /// <summary>
-    /// Expects <c>-&gt;</c>, and returns it as one <see cref="TokenKind.Minus"/> token that
-    /// spans both its tokens, or a missing one reported with <paramref name="descriptor"/>,
-    /// <see cref="DiagnosticDescriptors.Parser.ExpectedArrow"/> by default.
+    /// Expects <c>-&gt;</c> and returns its two tokens, or two missing ones reported once
+    /// with <paramref name="descriptor"/>, <see cref="DiagnosticDescriptors.Parser.ExpectedArrow"/>
+    /// by default.
     /// </summary>
-    private Token ExpectArrow(DiagnosticDescriptor? descriptor = null)
-    {
-        if (!IsArrowNext())
-            return MissingToken(TokenKind.Minus, descriptor ?? DiagnosticDescriptors.Parser.ExpectedArrow);
-
-        var minus = Advance();
-        var greaterThan = Advance();
-        return new Token(TokenKind.Minus, TextSpan.FromBounds(minus.Span.Start, greaterThan.Span.End), null,
-            minus.LeadingTrivia, greaterThan.TrailingTrivia);
-    }
+    private ImmutableArray<Token> ExpectArrow(DiagnosticDescriptor? descriptor = null)
+        => IsArrowNext()
+            ? AdvanceTokens(2)
+            : [MissingToken(TokenKind.Minus, descriptor ?? DiagnosticDescriptors.Parser.ExpectedArrow),
+                Token.Missing(TokenKind.GreaterThan, PreviousTokenEnd)];
 
     private WhenCondition ParseWhenCondition()
     {
@@ -351,7 +346,7 @@ internal sealed partial class Parser
         }
 
         // Otherwise it's a lambda with implicit 'it' parameter (no explicit parameters)
-        return new LambdaExpression([], [], null, ParseBlockBody(openBrace));
+        return new LambdaExpression([], [], [], ParseBlockBody(openBrace));
     }
 
     private bool IsLambdaStart()
@@ -443,9 +438,9 @@ internal sealed partial class Parser
             }
         }
 
-        var arrowToken = ExpectArrow();
+        var arrowTokens = ExpectArrow();
         var body = ParseBlockBody(openBrace);
-        return new LambdaExpression(parameters.ToImmutable(), commas.ToImmutable(), arrowToken, body);
+        return new LambdaExpression(parameters.ToImmutable(), commas.ToImmutable(), arrowTokens, body);
     }
 
     private LambdaParameter ParseLambdaParameter()

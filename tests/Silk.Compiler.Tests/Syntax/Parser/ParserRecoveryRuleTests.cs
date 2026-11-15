@@ -4,6 +4,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -92,7 +93,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (1, 18), "}");
+        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (1, 17), "");
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
         Assert.Equal(new TextSpan(source.IndexOf("public", StringComparison.Ordinal), "public".Length), error.Span);
@@ -107,7 +108,7 @@ public sealed class ParserRecoveryRuleTests
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        AssertDiagnostic(source, diagnostic, "SILK1013", "Expected declaration after modifiers", (1, 8), "1");
+        AssertDiagnostic(source, diagnostic, "SILK1013", "Expected declaration after modifiers", (1, 8), "1 2");
         var error = Assert.IsType<ErrorNode>(unit.Declarations[0]);
         Assert.Equal(new TextSpan(0, "public 1 2".Length), error.Span);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
@@ -207,15 +208,26 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Theory]
-    [InlineData("func F() =\nfunc G() { }")]
-    [InlineData("func F() =\npublic func G() { }")]
-    public void AMissingExpression_LeavesTheNextDeclarationToTheFile(string source)
+    [InlineData("func F() =\nfunc G() { }", "func")]
+    [InlineData("func F() =\npublic func G() { }", "public")]
+    public void AMissingExpression_LeavesTheNextDeclarationToTheFile(string source, string next)
     {
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("SILK1002", diagnostic.Descriptor.Id);
+        AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{next}'", (2, 1), next);
         Assert.Equal(2, unit.Declarations.Count(d => d is FunctionDeclaration));
+    }
+
+    [Theory]
+    [InlineData("func F(x: Int) {\n    when (x) { 1 2 }\n}", "SILK1005", "Expected '->'", 2, 17)]
+    [InlineData("class {}", "SILK1007", "Expected class name", 1, 6)]
+    public void AMissingArrowOrName_IsZeroWidthAtTheEndOfThePreviousToken(
+        string source, string id, string message, int line, int column)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        AssertDiagnostic(source, diagnostics[0], id, message, (line, column), "");
     }
 
     [Fact]
@@ -351,6 +363,7 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    let r = when (x) { 1, 2 -> 3; else -> 4 }\n}")]
     [InlineData("func F() {\n    for (k, v) in pairs { }\n}")]
     [InlineData("func F(f: (Int, Int) -> Int, g: String?.() -> Int) { }")]
+    [InlineData("func F(f: () -> Int = { 1 }) { }")]
     [InlineData("func F() {\n    let s = \"a ${x + 1} $y b\"\n    G() { x }\n}")]
     [InlineData("class C(let a: Int) : B(a) {\n    var x: Int { get = 1 set { } }\n    init(a: Int) { }\n    subscript(i: Int): Int { get = i }\n}")]
     public void WellFormedProgram_GivesEveryTokenOneOwner(string source)

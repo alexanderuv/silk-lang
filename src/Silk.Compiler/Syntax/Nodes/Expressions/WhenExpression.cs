@@ -50,7 +50,7 @@ internal sealed class WhenExpression(
 internal sealed class WhenEntry(
     ImmutableArray<WhenCondition> conditions,
     ImmutableArray<Token> commas,
-    Token arrow,
+    ImmutableArray<Token> arrowTokens,
     SyntaxNode body,
     bool isElse,
     Token? elseKeyword) : SyntaxNode
@@ -60,7 +60,8 @@ internal sealed class WhenEntry(
     /// <summary>Gets the <c>,</c> tokens between the conditions.</summary>
     public ImmutableArray<Token> Commas { get; } = commas;
 
-    public Token Arrow { get; } = arrow;
+    /// <summary>Gets the two tokens of the <c>-&gt;</c>.</summary>
+    public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
 
     /// <summary>
     /// Gets the entry's body: a <c>Block</c>, an <see cref="Expression"/> (an expression

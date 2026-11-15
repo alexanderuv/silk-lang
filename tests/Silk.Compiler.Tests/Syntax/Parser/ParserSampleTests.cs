@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -28,6 +29,11 @@ public sealed class ParserSampleTests
         { "missing-brace.silk", 9, 2, "Expected '}', got end of file" },
         { "multiple-errors.silk", 4, 11, "Expected ':' after parameter name" },
     };
+
+    /// <summary>
+    /// The file names of <see cref="MalformedSamples"/>.
+    /// </summary>
+    public static TheoryData<string> MalformedSampleNames { get; } = new(MalformedSamples.Select(row => (string)row[0]));
 
     /// <summary>
     /// Every sample outside <c>malformed/</c>, as a path relative to <c>Samples/</c>.
@@ -64,10 +70,9 @@ public sealed class ParserSampleTests
     }
 
     [Theory]
-    [MemberData(nameof(MalformedSamples))]
-    public void MalformedSample_ObeysTheRecoveryRules(string fileName, int line, int column, string message)
+    [MemberData(nameof(MalformedSampleNames))]
+    public void MalformedSample_ObeysTheRecoveryRules(string fileName)
     {
-        _ = (line, column, message);
         RecoveryRules.ParseObeyingRules(File.ReadAllText(Path.Combine(MalformedSamplesDirectory, fileName)));
     }
 

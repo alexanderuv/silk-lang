@@ -214,7 +214,7 @@ public sealed class ParserTernaryTests
         Assert.DoesNotContain(nodes, node => node is IndexExpression { IsSafeNavigation: true });
         var diagnostic = parser.Diagnostics.First();
         Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
-        Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(3, 0), diagnostic.Span);
     }
 
     private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
@@ -400,16 +400,16 @@ public sealed class ParserTernaryTests
 
     [Theory]
     // 'as?' is written with the '?' against 'as'; a separated '?' is not a type.
-    [InlineData("func F() = x as ? Int", 16)]
-    [InlineData("func F() = x as/*c*/? Int", 20)]
-    public void SeparatedQuestion_AfterAs_IsNotASafeCast(string source, int start)
+    [InlineData("func F() = x as ? Int")]
+    [InlineData("func F() = x as/*c*/? Int")]
+    public void SeparatedQuestion_AfterAs_IsNotASafeCast(string source)
     {
         var (_, diagnostics) = ParseUnit(source);
 
         var first = diagnostics.First();
         Assert.Equal("SILK1003", first.Descriptor.Id);
         Assert.Equal("Expected type, got '?'", first.Message);
-        Assert.Equal(new TextSpan(start, 1), first.Span);
+        Assert.Equal(new TextSpan("func F() = x as".Length, 0), first.Span);
     }
 
     [Fact]
@@ -481,9 +481,9 @@ public sealed class ParserTernaryTests
     [InlineData("func F(c: Bool) = c ? 1", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
     [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
     // A missing branch is reported where the branch should start.
-    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 22, 1)]
+    [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 21, 0)]
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary", 26, 1)]
+    [InlineData("func F(c: Bool) = c ? 1 : )", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]
     public void Error_ReportsWordingAndSpan(string source, string expectedId, string expectedMessage, int start, int length)
     {
         var (_, diagnostics) = ParseUnit(source);

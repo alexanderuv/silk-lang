@@ -54,7 +54,7 @@ internal sealed class FunctionDeclaration(
                 yield return mod;
             if (TypeParameters is not null)
                 yield return TypeParameters;
-            foreach (var param in Parameters)
+            foreach (var param in Parameters.Nodes)
                 yield return param;
             if (ReturnType is not null)
                 yield return ReturnType;
