@@ -96,17 +96,26 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     }
 
     /// <summary>
-    /// Reports the current token where an expression is required, unless an error is already
-    /// reported at it, and builds the error expression. The token is consumed unless it ends
-    /// the file or is a closer an open delimiter awaits, so that the construct that opened
-    /// the delimiter still finds it.
+    /// Builds the error expression for a token that cannot start an expression. A closer an
+    /// open delimiter awaits, or the end of the file, is left in place so the construct that
+    /// opened the delimiter still finds it, and the expression is reported missing before it.
+    /// Any other token is reported as unexpected and consumed. Nothing is reported at a token
+    /// that already has an error.
     /// </summary>
-    private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private ErrorExpression CreateErrorExpression()
     {
-        var message = IsReportedAt(_position) ? _lastReportedMessage : ReportError(descriptor, args);
         if (IsAtEnd || IsAtAwaitedCloser())
-            return new ErrorExpression(new TextSpan(PreviousTokenEnd, 0), message, []);
+        {
+            var missing = new TextSpan(PreviousTokenEnd, 0);
+            var missingMessage = IsReportedAt(_position)
+                ? _lastReportedMessage
+                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, Current.Kind);
+            return new ErrorExpression(missing, missingMessage, []);
+        }
 
+        var message = IsReportedAt(_position)
+            ? _lastReportedMessage
+            : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Kind);
         var token = Advance();
         return new ErrorExpression(token.Span, message, [token]);
     }

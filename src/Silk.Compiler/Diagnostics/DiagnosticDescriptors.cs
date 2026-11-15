@@ -194,6 +194,16 @@ internal static class DiagnosticDescriptors
             title: "Expected ternary branch",
             messageFormat: "Expected an expression after '{0}' in a ternary",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An expression is missing before a closer an enclosing construct awaits, or before the
+        /// end of the file. Argument: the token found instead.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExpectedExpression = new(
+            id: "SILK1018",
+            title: "Expected expression",
+            messageFormat: "Expected expression, got {0}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

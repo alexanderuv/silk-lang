@@ -54,6 +54,8 @@ internal sealed partial class Parser
             while (IsAtForeignCloser())
                 SkipUnexpectedToken();
             Debug.Assert(_position > positionBefore, "A 'when' entry that consumed nothing stops at a closer other than '}'.");
+            if (_position == positionBefore)
+                SkipUnexpectedToken();
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             // A missing separator is reported when an entry can start at the next token and

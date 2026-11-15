@@ -31,6 +31,8 @@ internal sealed partial class Parser
             while (IsAtForeignCloser())
                 SkipUnexpectedToken();
             Debug.Assert(_position > positionBefore, "A statement that consumed nothing stops at a closer other than '}'.");
+            if (_position == positionBefore)
+                SkipUnexpectedToken();
 
             // Statement terminator: explicit ';', a newline before the next token,
             // or end of block. Two statements on one line without ';' is an error,

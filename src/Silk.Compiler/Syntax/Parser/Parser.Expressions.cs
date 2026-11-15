@@ -206,7 +206,7 @@ internal sealed partial class Parser
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
 
-            _ => CreateErrorExpression(DiagnosticDescriptors.Parser.UnexpectedToken, kind)
+            _ => CreateErrorExpression()
         };
     }
 
@@ -266,9 +266,9 @@ internal sealed partial class Parser
                     var interpStart = Advance();
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
                     SkipToInterpolationEnd();
-                    Token? interpEnd = Check(TokenKind.InterpolationEnd) ? TakeExpected(TokenKind.InterpolationEnd) : null;
-                    if (interpEnd is null)
-                        CloseDelimiter(TokenKind.InterpolationEnd);
+                    var interpEnd = Check(TokenKind.InterpolationEnd)
+                        ? TakeExpected(TokenKind.InterpolationEnd)
+                        : UnreportedMissingToken(TokenKind.InterpolationEnd);
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
@@ -284,14 +284,22 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Skips the tokens between an interpolation's expression and its <c>}</c>, reporting one
-    /// diagnostic over them. A first token an earlier error already reported is not reported
-    /// again; the tokens after it are.
+    /// diagnostic over them. A string nested in the skipped tokens is skipped whole, so its
+    /// closers do not end the interpolation. A first token an earlier error already reported
+    /// is not reported again; the tokens after it are.
     /// </summary>
     private void SkipToInterpolationEnd()
     {
         var start = _position;
-        while (!Check(TokenKind.InterpolationEnd) && !Check(TokenKind.StringEnd) && !IsAtEnd)
+        var nestedStrings = 0;
+        while (!IsAtEnd && (nestedStrings > 0 || !Check(TokenKind.InterpolationEnd) && !Check(TokenKind.StringEnd)))
+        {
+            if (Check(TokenKind.StringStart))
+                nestedStrings++;
+            else if (Check(TokenKind.StringEnd))
+                nestedStrings--;
             Advance();
+        }
 
         var reportFrom = IsReportedAt(start) ? start + 1 : start;
         if (reportFrom < _position)

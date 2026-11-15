@@ -54,8 +54,16 @@ internal sealed class InterpolatedStringInterpolation(
     Expression expression,
     Token? interpolationEnd) : InterpolatedStringPart
 {
+    /// <summary>Gets the <c>${</c> token, or null for a simple <c>$name</c> interpolation.</summary>
     public Token? InterpolationStart { get; } = interpolationStart;
+
+    /// <summary>Gets the interpolated expression.</summary>
     public Expression Expression { get; } = expression;
+
+    /// <summary>
+    /// Gets the <c>}</c> token, which is a zero-width <see cref="Token.IsMissing"/> token when the
+    /// source lacks it, or null for a simple <c>$name</c> interpolation.
+    /// </summary>
     public Token? InterpolationEnd { get; } = interpolationEnd;
 
     public override TextSpan Span

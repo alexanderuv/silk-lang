@@ -400,14 +400,23 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Skips the tokens from the current one up to the next member, the type's <c>}</c> or the
-    /// end of the file, and builds one error node over them and the <paramref name="modifiers"/>
+    /// end of the file, braces included, and builds one error node over them and the <paramref name="modifiers"/>
     /// before them, which start at token <paramref name="start"/>.
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers)
     {
+        // Braces in the run are skipped whole, so a body written after a malformed member
+        // head does not end the type at its '}'.
         var skipped = ImmutableArray.CreateBuilder<Token>();
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd && (skipped.Count == 0 || !IsAtTypeMemberStart()))
+        var nestedBraces = 0;
+        while (!IsAtEnd && (nestedBraces > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtTypeMemberStart())))
+        {
+            if (Check(TokenKind.OpenBrace))
+                nestedBraces++;
+            else if (Check(TokenKind.CloseBrace))
+                nestedBraces--;
             skipped.Add(Advance());
+        }
 
         var end = _tokens[_position - 1].Span.End;
 
