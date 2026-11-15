@@ -329,11 +329,12 @@ internal sealed partial class Parser
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
+            var op = MatchInfixOperator();
             if (depth == 0)
             {
                 var endsConstruct = IsSkipCloser(kind)
                     || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
-                    || MatchInfixOperator() is { Parse: null }; // an assignment operator or '->'
+                    || op is { Parse: null }; // an assignment operator or '->'
                 if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
                     || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
                     return;
@@ -343,7 +344,7 @@ internal sealed partial class Parser
 
             // A multi-token operator is skipped whole, so the '=' that ends '<=' or '!='
             // is not taken for an assignment.
-            if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
+            if (op is { Tokens.Length: > 1 })
             {
                 AdvanceTokens(op.Tokens.Length);
                 continue;

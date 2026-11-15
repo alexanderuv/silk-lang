@@ -100,7 +100,8 @@ internal sealed partial class Parser
     private WhenCondition ParseWhenCondition()
     {
         // is Type or !is Type
-        if (Check(TokenKind.IsKeyword) || CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
+        var op = MatchInfixOperator();
+        if (op is { Tokens: [.., TokenKind.IsKeyword] })
         {
             Token? bangToken = null;
             if (Check(TokenKind.Bang))
@@ -110,14 +111,14 @@ internal sealed partial class Parser
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
-        // in expression or !in expression
-        if (Check(TokenKind.InKeyword) || CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
+        // in expression or !in expression, whose operand binds as the infix 'in' form's does
+        if (op is { Tokens: [.., TokenKind.InKeyword] })
         {
             Token? bangToken = null;
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = ParseExpressionCore((int)Precedence.Containment + 1, ExpressionContext.Default);
+            var range = ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
@@ -361,7 +362,7 @@ internal sealed partial class Parser
         // ->
 
         // Check for immediate arrow
-        if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        if (IsArrowNext())
             return true;
 
         // Check for identifier patterns
@@ -370,7 +371,7 @@ internal sealed partial class Parser
             Advance();
 
             // identifier ->
-            if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+            if (IsArrowNext())
             {
                 _position = savedPos;
                 return true;
@@ -382,7 +383,7 @@ internal sealed partial class Parser
                 // Skip ahead to find ->
                 while (!IsAtEnd && !Check(TokenKind.CloseBrace))
                 {
-                    if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+                    if (IsArrowNext())
                     {
                         _position = savedPos;
                         return true;
@@ -400,7 +401,7 @@ internal sealed partial class Parser
                 Advance(); // :
                 while (!IsAtEnd && !Check(TokenKind.CloseBrace))
                 {
-                    if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+                    if (IsArrowNext())
                     {
                         _position = savedPos;
                         return true;
@@ -427,7 +428,7 @@ internal sealed partial class Parser
         Token? arrowToken = null;
 
         // Check for immediate arrow (no params)
-        if (!CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        if (!IsArrowNext())
         {
             // Parse parameters
             parameters.Add(ParseLambdaParameter());

@@ -45,6 +45,13 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// The arrow <c>-&gt;</c>, which ends the expression before it: a <c>when</c> entry's
+    /// condition or a lambda's parameters. Declared before <see cref="InfixOperators"/>,
+    /// which holds it.
+    /// </summary>
+    private static readonly InfixOperator Arrow = new([TokenKind.Minus, TokenKind.GreaterThan], Precedence.None, Associativity.Left, Parse: null);
+
+    /// <summary>
     /// The infix operator table, keyed by first token kind. Each key's entries are
     /// ordered longest token sequence first, so the first entry that matches is the
     /// longest (<c>===</c> before <c>==</c> before <c>=</c>).
@@ -55,19 +62,7 @@ internal sealed partial class Parser
     /// The infix operator at the current token, or <see langword="null"/> when no
     /// entry's tokens appear here, each written against the next.
     /// </summary>
-    private InfixOperator? MatchInfixOperator()
-    {
-        if (!InfixOperators.TryGetValue(Current.Kind, out var candidates))
-            return null;
-
-        foreach (var candidate in candidates)
-        {
-            if (CheckSequence(candidate.Tokens.AsSpan()))
-                return candidate;
-        }
-
-        return null;
-    }
+    private InfixOperator? MatchInfixOperator() => MatchLongest(InfixOperators, static op => op.Tokens);
 
     private static FrozenDictionary<TokenKind, ImmutableArray<InfixOperator>> BuildInfixOperators()
     {
@@ -93,8 +88,7 @@ internal sealed partial class Parser
             new([TokenKind.Question], Precedence.Ternary, Associativity.Right,
                 static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseTernaryExpression(left, op, ctx)),
 
-            // An arrow ends the expression before it: a 'when' entry's condition or a lambda's parameters.
-            new([TokenKind.Minus, TokenKind.GreaterThan], Precedence.None, Associativity.Left, Parse: null),
+            Arrow,
         ];
 
         foreach (var unary in UnaryOperatorTable.ByKind.Values.Where(unary => unary.IsPostfix))
@@ -128,14 +122,22 @@ internal sealed partial class Parser
     /// The prefix unary operator at the current token, or <see langword="null"/> when no
     /// operator's tokens appear here, each written against the next.
     /// </summary>
-    private UnaryOperatorInfo? MatchPrefixOperator()
+    private UnaryOperatorInfo? MatchPrefixOperator() => MatchLongest(PrefixOperators, static op => op.TokenSequence);
+
+    /// <summary>
+    /// The first of the current token's entries in <paramref name="table"/> whose tokens
+    /// appear here, each written against the next; the entries are ordered longest
+    /// first, so it is the longest match.
+    /// </summary>
+    private T? MatchLongest<T>(FrozenDictionary<TokenKind, ImmutableArray<T>> table, Func<T, ImmutableArray<TokenKind>> tokens)
+        where T : class
     {
-        if (!PrefixOperators.TryGetValue(Current.Kind, out var candidates))
+        if (!table.TryGetValue(Current.Kind, out var candidates))
             return null;
 
         foreach (var candidate in candidates)
         {
-            if (CheckSequence(candidate.TokenSequence.AsSpan()))
+            if (CheckSequence(tokens(candidate).AsSpan()))
                 return candidate;
         }
 
@@ -153,7 +155,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current tokens spell <c>-&gt;</c>.
     /// </summary>
-    private bool IsArrowNext() => MatchInfixOperator() is { Tokens: [TokenKind.Minus, TokenKind.GreaterThan] };
+    private bool IsArrowNext() => ReferenceEquals(MatchInfixOperator(), Arrow);
 
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);
