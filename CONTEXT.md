@@ -29,11 +29,11 @@ A zero-width token the parser synthesizes where the source lacks one, at the end
 _Avoid_: fake token, placeholder token
 
 **Awaited closer**:
-A `)`, `]`, `}`, string end or interpolation end that an open delimiter is waiting for. The parser keeps them as a stack; a construct never consumes an awaited closer it did not open, and a closer nothing awaits is skipped as an error.
+A `)`, `]`, `}`, string end or interpolation end that an open delimiter is waiting for. The parser keeps them as a stack; a construct never consumes an awaited closer it did not open, and a closer nothing awaits is skipped as an error. A string or an interpolation is a closed world: a delimiter opened outside it is not awaited inside it.
 _Avoid_: expected closer, sync token
 
 **Recovery set**:
-The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, the end of a statement in a block, a part in a string). Delimiters are paired once over the source: a closer pairs with the innermost open opener of its kind. A delimited list or expression that ends early is skipped to its closer when it has one; an opener with no closer delimits nothing, so nothing is skipped, its closer is missing, and the enclosing construct's recovery set applies. Tokens outside it are skipped as one **skipped run**.
+The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, the end of a statement in a block, a part in a string). Delimiters are paired once over the source: a closer pairs with the innermost open opener of its kind, never across a string or interpolation boundary. A delimited list or expression that ends early is skipped to its closer when it has one; an opener with no closer delimits nothing, so nothing is skipped, its closer is missing, and the enclosing construct's recovery set applies. Tokens outside it are skipped as one **skipped run**.
 _Avoid_: sync set, follow set
 
 **Skipped run**:

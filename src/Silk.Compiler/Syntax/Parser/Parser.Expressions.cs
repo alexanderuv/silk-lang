@@ -401,7 +401,7 @@ internal sealed partial class Parser
     /// </summary>
     private SeparatedList<Argument> ParseArgumentList(Token opener, in ExpressionContext ctx)
     {
-        if (Check(CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing.")))
+        if (Check(CloserOf(opener)))
             return SeparatedList<Argument>.Empty;
 
         var items = ImmutableArray.CreateBuilder<Argument>();

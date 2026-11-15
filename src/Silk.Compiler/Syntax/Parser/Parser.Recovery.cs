@@ -29,9 +29,10 @@ internal sealed partial class Parser
     private readonly List<TokenKind> _awaitedClosers = [];
 
     /// <summary>
-    /// The starts of the openers whose closer is in the source, from <see cref="PairDelimiters"/>.
+    /// For each opener whose closer is in the source, by the opener's start, the index of
+    /// that closer in the tokens, from <see cref="PairDelimiters"/>.
     /// </summary>
-    private readonly HashSet<int> _pairedOpeners = [];
+    private readonly Dictionary<int, int> _closerIndexOf = [];
 
     /// <summary>
     /// Consumes the opener at the current token and awaits its closer, until
@@ -40,7 +41,7 @@ internal sealed partial class Parser
     private Token OpenDelimiter()
     {
         var opener = Advance();
-        _awaitedClosers.Add(CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing."));
+        _awaitedClosers.Add(CloserOf(opener));
         return opener;
     }
 
@@ -65,7 +66,7 @@ internal sealed partial class Parser
     /// </summary>
     private Token ExpectCloser(Token opener, string? construct = null)
     {
-        var kind = CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing.");
+        var kind = CloserOf(opener);
         if (opener.IsMissing)
             return Token.Missing(kind, PreviousTokenEnd);
 
@@ -85,19 +86,13 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || !_pairedOpeners.Contains(opener.Span.Start) || IsAtEndOrAwaitedCloser)
+        if (opener.IsMissing || !_closerIndexOf.TryGetValue(opener.Span.Start, out var closerIndex) || IsAtEndOrAwaitedCloser)
             return null;
 
         var skipped = SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-        Debug.Assert(Current.Kind == CloserOf(opener.Kind), "A paired opener's run ends at its closer.");
+        Debug.Assert(_position == closerIndex, "A paired opener's run ends at its closer.");
         return skipped;
     }
-
-    /// <summary>
-    /// Whether the current token starts a declaration or a type member.
-    /// </summary>
-    private static bool IsAtDeclarationOrMemberStart(Parser parser) =>
-        IsAtTopLevelDeclarationStart(parser) || IsAtTypeMemberStart(parser);
 
     /// <summary>
     /// Whether a run skipping from the current token stops at once: at the end of the file,
@@ -111,12 +106,7 @@ internal sealed partial class Parser
     /// True at the end of the file or at a closer an open delimiter awaits, where every
     /// parse loop and skipped run stops.
     /// </summary>
-    private bool IsAtEndOrAwaitedCloser => IsAtEnd || IsAtAwaitedCloser();
-
-    /// <summary>
-    /// True if the current token is a closer an open delimiter awaits.
-    /// </summary>
-    private bool IsAtAwaitedCloser() => IsAwaited(Current.Kind);
+    private bool IsAtEndOrAwaitedCloser => IsAtEnd || IsAwaited(Current.Kind);
 
     /// <summary>
     /// True if an open delimiter awaits the closer <paramref name="kind"/>. A string or an
@@ -124,6 +114,9 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAwaited(TokenKind kind)
     {
+        if (!IsCloser(kind))
+            return false;
+
         for (var i = _awaitedClosers.Count - 1; i >= 0; i--)
         {
             if (_awaitedClosers[i] == kind)
@@ -143,6 +136,12 @@ internal sealed partial class Parser
             or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
     /// <summary>
+    /// The closer <paramref name="opener"/> awaits.
+    /// </summary>
+    private static TokenKind CloserOf(Token opener) =>
+        CloserOf(opener.Kind) ?? throw new UnreachableException($"{opener.Kind} opens nothing.");
+
+    /// <summary>
     /// The closer an opener awaits, or <see langword="null"/> when the token opens nothing.
     /// </summary>
     private static TokenKind? CloserOf(TokenKind opener) => opener switch
@@ -158,34 +157,21 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens from the current one up to the end of the file, a closer an open
     /// delimiter awaits, or a token at which <paramref name="isInRecoverySet"/> holds, and
-    /// returns them. A delimiter the skipped tokens open is skipped whole, up to its own
-    /// closer, the recovery set not applying inside it. A closer nothing awaits is skipped,
-    /// and an opener with no closer in the source (see <see cref="PairDelimiters"/>) opens
-    /// nothing. An operator spelled by several tokens is skipped as one,
-    /// so the <c>=</c> that ends <c>&lt;=</c> is not taken for an assignment.
+    /// returns them. A delimiter the skipped tokens open is skipped whole, through its
+    /// closer (see <see cref="PairDelimiters"/>), the recovery set not applying inside it.
+    /// A closer nothing awaits is skipped, and an opener with no closer in the source opens
+    /// nothing. An operator spelled by several tokens is skipped as one, so the <c>=</c>
+    /// that ends <c>&lt;=</c> is not taken for an assignment.
     /// </summary>
     private ImmutableArray<Token> SkipToRecoverySet(Func<Parser, bool> isInRecoverySet)
     {
         var start = _position;
-        var opened = new List<TokenKind>();
-        while (!IsAtEnd)
+        while (!IsAtEndOrAwaitedCloser && !isInRecoverySet(this))
         {
-            var kind = Current.Kind;
-            if (IsCloser(kind) && opened.LastIndexOf(kind) is var at and >= 0)
-                opened.RemoveRange(at, opened.Count - at);
-            else if (IsCloser(kind) && IsAwaited(kind))
-                break;
-            else if (opened.Count == 0 && isInRecoverySet(this))
-                break;
-            else if (CloserOf(kind) is { } closer && _pairedOpeners.Contains(Current.Span.Start))
-                opened.Add(closer);
-            else if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
-            {
-                _position += op.Tokens.Length;
-                continue;
-            }
-
-            _position++;
+            if (_closerIndexOf.TryGetValue(Current.Span.Start, out var closerIndex) && CloserOf(Current.Kind) is not null)
+                _position = closerIndex + 1;
+            else
+                _position += MatchInfixOperator() is { Tokens.Length: > 1 } op ? op.Tokens.Length : 1;
         }
 
         return [.. CollectionsMarshal.AsSpan(_tokens)[start.._position]];
@@ -195,10 +181,8 @@ internal sealed partial class Parser
     /// Pairs the source's delimiters: a closer pairs with the innermost open opener of its
     /// kind, closing the openers inside it, which then have no closer. A string or an
     /// interpolation is a closed world, as the lexer nests them: a closer inside one pairs
-    /// only with an opener inside it. Records the start of
-    /// each opener that has one in <see cref="_pairedOpeners"/>. A run reaches an opener's
-    /// closer exactly when the opener is paired: an awaited closer before it would have
-    /// paired with the opener itself or closed it.
+    /// only with an opener inside it. Records each paired opener's closer in
+    /// <see cref="_closerIndexOf"/>.
     /// </summary>
     private void PairDelimiters()
     {
@@ -206,8 +190,9 @@ internal sealed partial class Parser
         // of the openers awaiting it, so a closer finds its opener without a scan.
         var open = new List<(TokenKind Closer, int Start)>();
         var awaiting = new Dictionary<TokenKind, Stack<int>>();
-        foreach (var token in _tokens)
+        for (var index = 0; index < _tokens.Count; index++)
         {
+            var token = _tokens[index];
             if (CloserOf(token.Kind) is { } closer)
             {
                 open.Add((closer, token.Span.Start));
@@ -217,7 +202,7 @@ internal sealed partial class Parser
                 && indices.TryPeek(out var at) && at >= InnermostOf(TokenKind.StringEnd) && at >= InnermostOf(TokenKind.InterpolationEnd))
             {
                 indices.Pop();
-                _pairedOpeners.Add(open[at].Start);
+                _closerIndexOf[open[at].Start] = index;
                 for (var inner = open.Count - 1; inner > at; inner--)
                     awaiting[open[inner].Closer].Pop();
                 open.RemoveRange(at, open.Count - at);

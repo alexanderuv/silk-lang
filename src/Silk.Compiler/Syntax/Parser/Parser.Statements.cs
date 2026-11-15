@@ -49,8 +49,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Takes the terminator after a statement or <c>when</c> entry: a <c>;</c>, kept in
     /// <paramref name="separators"/>, a new line before the next token, or the end of the
-    /// enclosing block. Two of <paramref name="items"/> on one line without one is an error;
-    /// a stray <c>;</c> skipped as an error statement terminates it too.
+    /// enclosing block. Two of <paramref name="items"/> on one line without one is an error,
+    /// unless the previous token is a <c>;</c>, which ends the statement whatever node holds it.
     /// </summary>
     private void ParseTerminator(ImmutableArray<Token>.Builder separators, string items)
     {

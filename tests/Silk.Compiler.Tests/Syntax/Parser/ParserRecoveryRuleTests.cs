@@ -273,7 +273,7 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
-    public void ManyUnpairedClosers_PairInLinearTime()
+    public void ManyUnpairedClosers_DoNotHangTheParser()
     {
         var source = "func F() {\n" + string.Concat(Enumerable.Repeat("    @ ( ]\n", 20000)) + "}";
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
@@ -319,6 +319,19 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void AStringASkippedRunOpens_IsSkippedWhole()
+    {
+        const string source = "func F() {\n    G(1 \"${ ) }\")\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected string", (2, 9), "\"${ ) }\"");
+        var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
+        Assert.False(call.CloseParen.IsMissing);
+    }
+
+    [Fact]
     public void AStatementAfterAStraySemicolon_IsParsed()
     {
         const string source = "func F() { ; b }";
@@ -358,7 +371,7 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
-    public void ManyUnclosedOpeners_ParseWithoutRescanningTheFile()
+    public void ManyUnclosedOpeners_DoNotHangTheParser()
     {
         var source = string.Concat(Enumerable.Repeat("func F(a: Int\n", 3000));
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
@@ -581,6 +594,11 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    try { } catch e { }\n}")]
     [InlineData("namespace\nimport\nfunc F() { }")]
     [InlineData("func F() { ; }")]
+    [InlineData("func F() {\n    let x = (1 \"${ ) }\" )\n}")]
+    [InlineData("func F(a: Int b \"${ ) }\") { }")]
+    [InlineData("func F() { G( \"${ a }\" \"${ ) }\" ) }")]
+    [InlineData("func F() {\n    G(a@ \"s ${ x ) }\")\n}")]
+    [InlineData("123 ( \"${ ) func }\" ) func F() { }")]
     [InlineData("func F() {\n    let a = \"\\q\n}")]
     [InlineData("func F() {\n    \"\n    ( \"${ a ) }\"\n}")]
     [InlineData("func F() { a[[1]] }")]

@@ -116,7 +116,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsAtRecoverySet(static p => IsAtDeclarationOrMemberStart(p) || p.MatchInfixOperator() is { Parse: not null }))
+        if (IsAtRecoverySet(static p => IsAtTopLevelDeclarationStart(p) || IsAtTypeMemberStart(p) || p.MatchInfixOperator() is { Parse: not null }))
             return new ErrorExpression(new TextSpan(Current.Span.Start, 0), ReportError(descriptor, args), []);
 
         var (skipped, span, message) = SkipRun(static _ => true, descriptor, args);
