@@ -1,6 +1,6 @@
 using System.Runtime.Versioning;
-using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 
@@ -26,7 +26,7 @@ public sealed class CompilationTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private static Compilation CompilationThatThrows(Exception exception, Action<string>? beforeThrow = null) =>
-        new(SourceText.From(Source), (BoundProgram _, string outputPath) =>
+        new(SourceText.From(Source), (LoweredProgram _, string outputPath) =>
         {
             beforeThrow?.Invoke(outputPath);
             throw exception;
@@ -42,7 +42,7 @@ public sealed class CompilationTests : IDisposable
                 }
             }
             """;
-        BoundProgram? emitted = null;
+        LoweredProgram? emitted = null;
         var compilation = new Compilation(SourceText.From(source), (program, _) =>
         {
             emitted = program;

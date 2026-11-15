@@ -10,12 +10,15 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundAssignmentStatement(
     SyntaxNode syntax,
     VariableSymbol variable,
-    BoundExpression value) : BoundStatement
+    BoundExpression value) : BoundStatement, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitAssignmentStatement(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitAssignmentStatement(this);
 
     /// <summary>
     /// Gets the variable being assigned to.

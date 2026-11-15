@@ -7,18 +7,19 @@ using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Emits IL code from a bound program to produce a .NET assembly.
+/// Emits IL code from a lowered program to produce a .NET assembly.
 /// </summary>
 /// <param name="program">The lowered program to emit.</param>
 /// <param name="moduleName">The name of the assembly and its module.</param>
 /// <param name="target">The target framework the assembly references and runs on.</param>
-internal sealed class Emitter(BoundProgram program, string moduleName, TargetFramework target)
-    : BoundTreeVisitor<object?>
+internal sealed class Emitter(LoweredProgram program, string moduleName, TargetFramework target)
+    : LoweredTreeVisitor<object?>
 {
     /// <summary>
     /// The largest number of strings <c>String.Concat</c> takes as separate arguments.
@@ -52,7 +53,7 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     /// </summary>
     private static readonly byte[] AttributeValueWithoutArguments = [0x01, 0x00, 0x00, 0x00];
 
-    private readonly BoundProgram _program = program;
+    private readonly LoweredProgram _program = program;
     private readonly string _moduleName = moduleName;
     private readonly TargetFramework _target = target;
     private readonly DiagnosticBag _diagnostics = new();
@@ -99,7 +100,7 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         _methodBody ?? throw new UnreachableException("IL is only emitted inside a method body.");
 
     /// <summary>
-    /// Emits the bound program to a .NET assembly at the specified path.
+    /// Emits the lowered program to a .NET assembly at the specified path.
     /// </summary>
     /// <returns>The diagnostics generated during emission.</returns>
     public DiagnosticBag Emit(string outputPath)
@@ -511,7 +512,7 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
     /// </summary>
     private int SlotOf(VariableSymbol variable) => _localSlots[variable];
 
-    // ---- Visitor: one method per bound node type ----
+    // ---- Visitor: one method per basic bound node type ----
 
     /// <inheritdoc/>
     protected internal override object? VisitBlockStatement(BoundBlockStatement node)
@@ -671,37 +672,6 @@ internal sealed class Emitter(BoundProgram program, string moduleName, TargetFra
         EmitJump(node.Target, isBreak: false);
         return null;
     }
-
-    /// <summary>
-    /// Never called: the pipeline does not reach the emitter when binding reported errors.
-    /// </summary>
-    protected internal override object? VisitErrorExpression(BoundErrorExpression node)
-        => throw new UnreachableException("Cannot emit an expression that failed to bind.");
-
-    // ---- Nodes the lowerer rewrites, which never reach the emitter ----
-
-    /// <summary>Never called: the lowerer rewrites <c>for</c> over a range.</summary>
-    protected internal override object? VisitForRangeStatement(BoundForRangeStatement node)
-        => throw NotLowered(node);
-
-    /// <summary>Never called: the lowerer rewrites <c>when</c>.</summary>
-    protected internal override object? VisitWhenExpression(BoundWhenExpression node)
-        => throw NotLowered(node);
-
-    /// <summary>Never called: the lowerer rewrites <c>when</c>.</summary>
-    protected internal override object? VisitWhenEntry(BoundWhenEntry node)
-        => throw NotLowered(node);
-
-    /// <summary>Never called: the lowerer rewrites range tests.</summary>
-    protected internal override object? VisitRangeTestExpression(BoundRangeTestExpression node)
-        => throw NotLowered(node);
-
-    /// <summary>Never called: the lowerer rewrites string templates.</summary>
-    protected internal override object? VisitStringTemplateExpression(BoundStringTemplateExpression node)
-        => throw NotLowered(node);
-
-    private static UnreachableException NotLowered(BoundNode node)
-        => new($"'{node.GetType().Name}' is not expected after lowering.");
 
     private void EmitBlockStatement(BoundBlockStatement block)
     {

@@ -65,8 +65,6 @@ public sealed class LowererTests
         Assert.Equal(bound.Functions.Select(f => f.Symbol), lowered.Functions.Select(f => f.Symbol));
         Assert.Equal(bound.Functions.Select(f => f.Parameters), lowered.Functions.Select(f => f.Parameters));
         Assert.Same(lowered.Functions[1], lowered.MainFunction);
-        Assert.Same(bound.Diagnostics, lowered.Diagnostics);
-        Assert.Same(bound.GlobalScope, lowered.GlobalScope);
     }
 
     // ---- when ----
