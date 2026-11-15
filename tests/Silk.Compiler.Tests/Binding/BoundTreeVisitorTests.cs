@@ -41,6 +41,7 @@ public sealed class BoundTreeVisitorTests
                 else -> "other"
             }
             Print(label)
+            Print(label + "!")
             Print(y)
             Print(Pair(b: 1, a: x))
         }
