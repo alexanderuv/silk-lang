@@ -51,7 +51,7 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
-    /// Adds a diagnostic another phase reported.
+    /// Adds a diagnostic that is already built.
     /// </summary>
     internal void Add(Diagnostic diagnostic) => _diagnostics.Add(diagnostic);
 

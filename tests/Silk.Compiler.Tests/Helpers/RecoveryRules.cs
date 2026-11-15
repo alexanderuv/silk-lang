@@ -142,8 +142,7 @@ internal static class RecoveryRules
 
     /// <summary>
     /// Asserts that every missing token in <paramref name="unit"/> is zero-width at the end
-    /// of a source token, or at the start of the file, and that a diagnostic belongs to the
-    /// token it is missing before.
+    /// of a source token, and that a diagnostic belongs to the token it is missing before.
     /// </summary>
     private static void AssertMissingTokensAreZeroWidthAndReported(
         string source, CompilationUnit unit, IReadOnlyList<Diagnostic> diagnostics)
@@ -152,7 +151,7 @@ internal static class RecoveryRules
         foreach (var missing in TokensOf(unit).Where(t => t.IsMissing))
         {
             Assert.Equal(0, missing.Span.Length);
-            Assert.True(missing.Span.Start == 0 || tokens.Any(t => t.Span.End == missing.Span.Start),
+            Assert.True(tokens.Any(t => t.Span.End == missing.Span.Start),
                 $"Missing {missing.Kind} at {missing.Span.Start} is not at the end of a token in:\n{source}");
             Assert.True(diagnostics.Any(d => TokenIndexAt(tokens, d.Span.Start) == TokenIndexAt(tokens, missing.Span.Start)),
                 $"Missing {missing.Kind} at {missing.Span.Start} has no diagnostic in:\n{source}");

@@ -109,10 +109,7 @@ internal sealed partial class Parser
     {
         Debug.Assert(!modifiers.IsEmpty, "A declaration start with no modifiers is a declaration keyword the switch parses.");
         if (IsAtRecoverySet(isInRecoverySet))
-        {
-            var missing = ReportMissing(descriptor);
-            return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, PreviousTokenEnd), missing, [.. modifiers], []);
-        }
+            return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, PreviousTokenEnd), ReportMissing(descriptor), [.. modifiers], []);
 
         var (skipped, span, message) = SkipRun(isInRecoverySet, descriptor);
         return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, span.End), message, [.. modifiers], skipped);
