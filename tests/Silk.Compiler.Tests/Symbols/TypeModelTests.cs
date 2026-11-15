@@ -22,8 +22,7 @@ public sealed class TypeModelTests
 
         foreach (var name in type.Aliases.Prepend(type.Name))
         {
-            Assert.True(scope.TryLookup(name, out var symbol), $"'{name}' is not registered");
-            Assert.Same(type, symbol);
+            Assert.Same(type, scope.LookupType(name));
         }
     }
 

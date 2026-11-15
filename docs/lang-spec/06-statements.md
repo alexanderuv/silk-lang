@@ -386,6 +386,18 @@ func Example() {
 }
 ```
 
+> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter or function. A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`, and a value hides no type of its name, nor a type a value.
+
+```silk
+func Int(tens: Int, ones: Int): Int = tens * 10 + ones   // a function beside the type Int
+
+func Main() {
+    let String = 2                  // a value named String
+    let text: String = "two"        // still names the type String
+    Print("$text ${Int(4, 2)}")     // Prints two 42
+}
+```
+
 ### Unreachable Code
 
 ```silk

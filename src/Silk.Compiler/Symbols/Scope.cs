@@ -1,17 +1,24 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// Base class for scopes in the symbol table. A scope maps each name to the set of
-/// symbols declared under it (its candidates), so that one name can carry several
-/// declarations, such as function overloads.
+/// Base class for scopes in the symbol table. A scope keeps two namespaces: types, named
+/// in type positions such as annotations, and values (variables, parameters and
+/// functions), named in expressions. A name can mean a type and a value at once, and
+/// each lookup walks the scope chain in its own namespace only, so a value never hides a
+/// type of the same name, nor a type a value.
 /// </summary>
+/// <remarks>
+/// The value namespace maps each name to the set of values declared under it (its
+/// candidates), so that one name can carry several declarations, such as function
+/// overloads.
+/// </remarks>
 internal abstract class Scope(Scope? parent = null)
 {
-    private readonly Dictionary<string, ImmutableArray<Symbol>> _symbols = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TypeSymbol> _types = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ImmutableArray<Symbol>> _values = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the parent scope, or null if this is the global scope.
@@ -19,15 +26,52 @@ internal abstract class Scope(Scope? parent = null)
     public Scope? Parent { get; } = parent;
 
     /// <summary>
-    /// Gets every symbol declared under <paramref name="name"/> in the innermost scope,
-    /// starting from this one and moving outward, that declares it, in declaration order.
-    /// Returns an empty array when no scope declares the name.
+    /// Gets the type named <paramref name="name"/> in the innermost scope, starting from
+    /// this one and moving outward, that declares it, or null when no scope does.
     /// </summary>
-    public ImmutableArray<Symbol> LookupCandidates(string name)
+    public TypeSymbol? LookupType(string name)
     {
         for (var scope = this; scope is not null; scope = scope.Parent)
         {
-            if (scope._symbols.TryGetValue(name, out var candidates))
+            if (scope._types.TryGetValue(name, out var type))
+                return type;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Attempts to declare <paramref name="type"/> under its own name in this scope's type
+    /// namespace. Returns false if a type of that name is already declared here.
+    /// </summary>
+    public bool TryDeclareType(TypeSymbol type) => TryDeclareType(type.Name, type);
+
+    /// <summary>
+    /// Attempts to declare <paramref name="type"/> in this scope's type namespace under
+    /// <paramref name="name"/>, which may differ from the type's own name (e.g. an alias).
+    /// Returns false if a type of that name is already declared here.
+    /// </summary>
+    protected bool TryDeclareType(string name, TypeSymbol type) => _types.TryAdd(name, type);
+
+    /// <summary>
+    /// Gets the value named <paramref name="name"/> in the innermost scope, starting from
+    /// this one and moving outward, that declares it, or null when no scope does. When that
+    /// scope holds several candidates, returns the first declared; use
+    /// <see cref="LookupValueCandidates"/> to get all of them.
+    /// </summary>
+    public Symbol? LookupValue(string name)
+        => LookupValueCandidates(name) is [var first, ..] ? first : null;
+
+    /// <summary>
+    /// Gets every value declared under <paramref name="name"/> in the innermost scope,
+    /// starting from this one and moving outward, that declares it, in declaration order.
+    /// Returns an empty array when no scope declares the name.
+    /// </summary>
+    public ImmutableArray<Symbol> LookupValueCandidates(string name)
+    {
+        for (var scope = this; scope is not null; scope = scope.Parent)
+        {
+            if (scope._values.TryGetValue(name, out var candidates))
                 return candidates;
         }
 
@@ -35,61 +79,32 @@ internal abstract class Scope(Scope? parent = null)
     }
 
     /// <summary>
-    /// Gets every symbol declared under <paramref name="name"/> in this scope only (not
+    /// Gets every value declared under <paramref name="name"/> in this scope only (not
     /// parent scopes), in declaration order. Returns an empty array when there is none.
     /// </summary>
-    public ImmutableArray<Symbol> LookupLocalCandidates(string name)
-        => _symbols.GetValueOrDefault(name, []);
+    public ImmutableArray<Symbol> LookupLocalValueCandidates(string name)
+        => _values.GetValueOrDefault(name, []);
 
     /// <summary>
-    /// Attempts to look up a symbol by name in this scope or parent scopes. When the
-    /// innermost scope that declares the name holds several candidates, returns the first
-    /// declared; use <see cref="LookupCandidates"/> to get all of them.
+    /// Attempts to declare <paramref name="value"/> in this scope's value namespace.
+    /// Returns false if a value of the same name is already declared here.
     /// </summary>
-    public bool TryLookup(string name, [NotNullWhen(true)] out Symbol? symbol)
-        => TryGetFirst(LookupCandidates(name), out symbol);
+    public bool TryDeclareValue(Symbol value) => _values.TryAdd(value.Name, [value]);
 
     /// <summary>
-    /// Attempts to look up a symbol by name only in this scope (not parent scopes). When
-    /// the name holds several candidates, returns the first declared; use
-    /// <see cref="LookupLocalCandidates"/> to get all of them.
+    /// Declares <paramref name="value"/> in this scope's value namespace alongside any
+    /// values already declared under its name, adding it to that name's candidates. The
+    /// caller decides which declarations may share a name.
     /// </summary>
-    public bool TryLookupLocal(string name, [NotNullWhen(true)] out Symbol? symbol)
-        => TryGetFirst(LookupLocalCandidates(name), out symbol);
-
-    /// <summary>
-    /// Attempts to declare a symbol in this scope.
-    /// Returns false if a symbol with the same name already exists.
-    /// </summary>
-    public bool TryDeclare(Symbol symbol) => TryDeclare(symbol.Name, symbol);
-
-    /// <summary>
-    /// Attempts to declare a symbol in this scope under <paramref name="name"/>,
-    /// which may differ from the symbol's own name (e.g. a type alias).
-    /// Returns false if a symbol with the same name already exists.
-    /// </summary>
-    protected bool TryDeclare(string name, Symbol symbol) => _symbols.TryAdd(name, [symbol]);
-
-    /// <summary>
-    /// Declares <paramref name="symbol"/> in this scope alongside any symbols already
-    /// declared under its name, adding it to that name's candidates. The caller decides
-    /// which declarations may share a name.
-    /// </summary>
-    public void AddCandidate(Symbol symbol)
+    public void AddValueCandidate(Symbol value)
     {
-        ref var candidates = ref CollectionsMarshal.GetValueRefOrAddDefault(_symbols, symbol.Name, out var exists);
-        candidates = exists ? candidates.Add(symbol) : [symbol];
+        ref var candidates = ref CollectionsMarshal.GetValueRefOrAddDefault(_values, value.Name, out var exists);
+        candidates = exists ? candidates.Add(value) : [value];
     }
 
     /// <summary>
-    /// Gets all symbols declared directly in this scope, including every candidate of a
+    /// Gets all values declared directly in this scope, including every candidate of a
     /// name that holds several.
     /// </summary>
-    public IReadOnlyCollection<Symbol> GetDeclaredSymbols() => [.. _symbols.Values.SelectMany(static candidates => candidates)];
-
-    private static bool TryGetFirst(ImmutableArray<Symbol> candidates, [NotNullWhen(true)] out Symbol? symbol)
-    {
-        symbol = candidates.IsEmpty ? null : candidates[0];
-        return symbol is not null;
-    }
+    public IReadOnlyCollection<Symbol> GetDeclaredValues() => [.. _values.Values.SelectMany(static candidates => candidates)];
 }
