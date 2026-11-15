@@ -294,9 +294,9 @@ internal sealed partial class Parser
             if (!IsLoopKeyword(Current.Kind))
             {
                 var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
-                var skipped = SkipMistypedLoop(ctx);
+                SkipMistypedLoop(ctx);
                 return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
-                    labelMessage, [label.Value, atToken.Value, .. skipped]);
+                    labelMessage, [.. _tokens.GetRange(start, _position - start)]);
             }
         }
 
@@ -306,20 +306,20 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips and returns what stands where a label's loop belongs, up to a recovery set that
-    /// is what ends the expression there: a new line, <c>,</c>, <c>:</c>, <c>;</c>, an
-    /// assignment operator or <c>-&gt;</c>, or, in a condition, the body's <c>{</c>. A first
-    /// token that starts no expression is not skipped but left to the enclosing construct.
-    /// The tokens join the label's error, reported at the first of them; they are not
-    /// parsed, so a fragment such as a bare <c>if</c> adds no errors.
+    /// Skips what stands where a label's loop belongs, up to a recovery set that is what
+    /// ends the expression there: a new line, <c>,</c>, <c>:</c>, <c>;</c>, an assignment
+    /// operator or <c>-&gt;</c>, or, in a condition, the body's <c>{</c>. A first token that
+    /// starts no expression is not skipped but left to the enclosing construct. The tokens
+    /// join the label's error, reported at the first of them; they are not parsed, so a
+    /// fragment such as a bare <c>if</c> adds no errors.
     /// </summary>
-    private ImmutableArray<Token> SkipMistypedLoop(in ExpressionContext ctx)
+    private void SkipMistypedLoop(in ExpressionContext ctx)
     {
         if (!CanStartExpression(Current.Kind))
-            return [];
+            return;
 
         var bodyFollows = ctx.IsTrailingLambdaSuppressed;
-        return SkipToRecoverySet(p => p.IsAtStartOfLine()
+        _ = SkipToRecoverySet(p => p.IsAtStartOfLine()
             || p.Current.Kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
             || p.MatchInfixOperator() is { Parse: null } // an assignment operator or '->'
             || bodyFollows && p.Check(TokenKind.OpenBrace));
