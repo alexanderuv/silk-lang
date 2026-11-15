@@ -295,10 +295,10 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Builds a binary operator from the operator table. Narrow integers are compared
-    /// as <c>Int</c>, as the binder compares them. <c>&amp;&amp;</c> and <c>||</c> take
-    /// their operands as <c>Bool</c>s; any other operator with an operand of type
-    /// <c>Error</c> is an error.
+    /// Builds a binary operator through the operator table, which converts the operands
+    /// as the binder's operators do (narrow integers are compared as <c>Int</c>).
+    /// <c>&amp;&amp;</c> and <c>||</c> take their operands as <c>Bool</c>s, unconverted;
+    /// any other operator with an operand of type <c>Error</c> is an error.
     /// </summary>
     private static BoundExpression Binary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
     {
@@ -312,14 +312,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
-        if (left.Type.IsNarrowInteger && right.Type == left.Type)
-        {
-            left = new BoundConversionExpression(left, TypeSymbol.Int);
-            right = new BoundConversionExpression(right, TypeSymbol.Int);
-        }
-
-        var op = OperatorTable.LookupBinary(kind, left.Type, right.Type)
+        return OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
             ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");
-        return new BoundBinaryExpression(syntax, left, op, right);
     }
 }

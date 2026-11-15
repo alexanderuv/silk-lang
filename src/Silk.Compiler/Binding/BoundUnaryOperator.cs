@@ -4,7 +4,8 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// What a resolved unary operator does, which decides how it is emitted.
+/// What a resolved unary operator does. How it is emitted for its operand type is
+/// its <see cref="BoundUnaryOperator.IL"/>.
 /// </summary>
 internal enum BoundUnaryOperatorKind
 {
@@ -32,7 +33,8 @@ internal sealed class BoundUnaryOperator(
     UnaryOperatorKind syntaxKind,
     BoundUnaryOperatorKind kind,
     TypeSymbol operandType,
-    TypeSymbol resultType)
+    TypeSymbol resultType,
+    OperatorIL il)
 {
     /// <summary>
     /// Gets the operator as written in source.
@@ -53,4 +55,9 @@ internal sealed class BoundUnaryOperator(
     /// Gets the type of the result.
     /// </summary>
     public TypeSymbol ResultType { get; } = resultType;
+
+    /// <summary>
+    /// Gets the IL the operator emits once its operand is on the stack.
+    /// </summary>
+    public OperatorIL IL { get; } = il;
 }
