@@ -12,8 +12,8 @@ using Xunit;
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Tests for Phase 8: Error Recovery, Compilation Units, and additional expressions.
-/// Tests T190-T196.
+/// Tests for coarse error recovery, which abandons a statement or declaration at its first
+/// error, and for compilation units and additional expressions (T191-T196).
 /// </summary>
 public sealed class ParserErrorRecoveryTests
 {
@@ -237,6 +237,17 @@ public sealed class ParserErrorRecoveryTests
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
         Assert.Equal(TextSpan.FromBounds(source.IndexOf("var", StringComparison.Ordinal), source.Length - 2), error.Span);
+    }
+
+    [Fact]
+    public void RefBeforeALocal_StartsNoDeclaration()
+    {
+        // 'ref' modifies only a parameter, so 'ref let' is not a local declaration.
+        const string source = "func Main() {\n    ref let x = 1\n}\n";
+
+        var unit = ParseWithOneError(source, "SILK1002", "Unexpected 'ref'", "ref");
+
+        AssertAbandoned(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements), source, "ref let x = 1");
     }
 
     [Fact]

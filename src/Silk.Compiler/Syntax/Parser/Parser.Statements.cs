@@ -98,12 +98,14 @@ internal sealed partial class Parser
     private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers());
 
     /// <summary>
-    /// The kind of the first token from the current one that is not a modifier.
+    /// The kind of the first token from the current one that is not a modifier. A
+    /// <c>ref</c> is passed over only when <paramref name="passRef"/> is set: it does not
+    /// start a declaration or member.
     /// </summary>
-    private TokenKind PeekPastModifiers()
+    private TokenKind PeekPastModifiers(bool passRef = false)
     {
         var offset = 0;
-        while (IsModifier(Peek(offset).Kind))
+        while (Peek(offset).Kind is var kind && IsModifier(kind) && (passRef || kind != TokenKind.RefKeyword))
             offset++;
         return Peek(offset).Kind;
     }

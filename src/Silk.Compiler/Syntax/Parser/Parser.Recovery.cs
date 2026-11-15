@@ -100,7 +100,7 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned)
         {
             SkipAbandoned(start, scope);
-            return new ErrorNode(SpanFrom(start), abandoned.Message, [], TokensFrom(start));
+            return new ErrorNode(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
 
@@ -113,7 +113,7 @@ internal sealed partial class Parser
         var start = _position;
         SkipAbandoned(start, scope);
         var span = SpanFrom(start);
-        return new ErrorNode(span, Report(descriptor, span, args), [], TokensFrom(start));
+        return new ErrorNode(span, Report(descriptor, span, args), TokensFrom(start));
     }
 
     /// <summary>

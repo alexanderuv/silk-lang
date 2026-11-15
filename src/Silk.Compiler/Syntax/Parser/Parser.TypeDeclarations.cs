@@ -279,7 +279,7 @@ internal sealed partial class Parser
         PropertyAccessor? getter = null;
         PropertyAccessor? setter = null;
 
-        while (PeekPastModifiers() is var kind
+        while (PeekPastModifiers(passRef: true) is var kind
             && (kind == TokenKind.GetKeyword && getter is null || kind == TokenKind.SetKeyword && setter is null))
         {
             var accessor = ParsePropertyAccessor();
