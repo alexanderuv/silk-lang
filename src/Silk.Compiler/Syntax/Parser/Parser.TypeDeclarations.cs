@@ -417,25 +417,32 @@ internal sealed partial class Parser
         // body of a malformed member, or a keyword in an interpolation, do not split the run
         // or end the type at their '}'. The delimiters the run opens are those it adds to
         // the awaited closers, and a closer one of them awaits ends it with everything opened
-        // inside it. Inside parentheses or square brackets, a member that starts a line still
+        // inside it, unless a brace or string opened inside it is still open: a closer there
+        // is stray. Inside parentheses or square brackets, a member that starts a line still
         // ends the run, in case the bracket was never closed; inside braces or strings
         // nothing does.
         var skipped = ImmutableArray.CreateBuilder<Token>();
         var openDelimiters = _awaitedClosers.Count;
         while (!IsAtEnd)
         {
-            if (IsClosingDelimiter(Current.Kind) && _awaitedClosers.LastIndexOf(Current.Kind) >= openDelimiters)
+            var awaitedAt = _awaitedClosers.LastIndexOf(Current.Kind);
+            if (IsClosingDelimiter(Current.Kind) && awaitedAt >= openDelimiters && !IsInBraceOrStringOpenedAbove(awaitedAt + 1))
             {
                 skipped.Add(TakeExpected(Current.Kind));
                 continue;
             }
 
-            if (!IsInBraceOrStringOpenedAbove(openDelimiters)
-                && (Check(TokenKind.CloseBrace)
-                    || EndsBodyWithoutOpenBrace(openBrace)
-                    || skipped.Count > 0 && IsAtSkippedRunEnd(_awaitedClosers.Count > openDelimiters)))
+            if (!IsInBraceOrStringOpenedAbove(openDelimiters))
             {
-                break;
+                // With no brace or string of the run open, any delimiter it still has open
+                // is a parenthesis or square bracket.
+                var bracketOpen = _awaitedClosers.Count > openDelimiters;
+                if (Check(TokenKind.CloseBrace)
+                    || EndsBodyWithoutOpenBrace(openBrace)
+                    || skipped.Count > 0 && IsAtSkippedRunEnd(bracketOpen))
+                {
+                    break;
+                }
             }
 
             skipped.Add(Advance());

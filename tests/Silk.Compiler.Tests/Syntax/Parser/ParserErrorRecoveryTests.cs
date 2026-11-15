@@ -581,6 +581,23 @@ public sealed class ParserErrorRecoveryTests
             m => Assert.IsType<ErrorNode>(m));
     }
 
+    [Theory]
+    // A closer inside a brace or string the run opened is stray there, even one a
+    // parenthesis the run opened awaits, so it ends neither the brace nor the string.
+    [InlineData("class C {\n    123 foo(x, { a ) }\n    func f() {}\n}", "Expected member declaration@14+18")]
+    [InlineData("class C {\n    123 foo({ ) func })\n    func f() {}\n}", "Expected member declaration@14+19")]
+    [InlineData("class C {\n    123 foo(\"${ ) func }\")\n    func f() {}\n}", "Expected member declaration@14+22")]
+    public void TypeBody_SkippedRun_SkipsClosersInsideItsBracesAndStrings(string source, string expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            m => Assert.IsType<ErrorNode>(m),
+            m => Assert.IsType<FunctionDeclaration>(m));
+    }
+
     [Fact]
     public void BodyWithoutOpenBrace_EndingAtAnAwaitedCloser_HasAMissingCloseBrace()
     {
