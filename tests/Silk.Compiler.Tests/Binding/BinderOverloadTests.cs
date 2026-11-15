@@ -666,7 +666,7 @@ public sealed class BinderOverloadTests
         Assert.Equal(
             [
                 (DiagnosticDescriptors.Binder.UndefinedIdentifier, (1, 20)),
-                (DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, (1, 18)),
+                (DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, (1, 6)),
             ],
             program.Diagnostics.Select(d => (d.Descriptor, LineAndColumn(source, d.Span))));
     }
