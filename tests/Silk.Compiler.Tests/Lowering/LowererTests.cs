@@ -339,10 +339,24 @@ public sealed class LowererTests
     }
 
     [Fact]
-    public void Template_OfOneString_IsThatString()
+    public void Template_OfOneString_IsThatStringWithTheTemplatesSyntax()
     {
-        var variable = Assert.IsType<BoundVariableExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"$t\""));
-        Assert.Equal("t", variable.Variable.Name);
+        var template = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics(InMain("let t = \"x\"\nlet s = \"$t\""))).Body.Statements[1]).Initializer;
+
+        var block = Assert.IsType<BoundBlockExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"$t\""));
+        Assert.Empty(block.Statements);
+        Assert.Equal("t", VariableOf(block.Value!).Name);
+        Assert.Equal(template!.Syntax!.Span, block.Syntax!.Span);
+    }
+
+    [Fact]
+    public void LoneLiteralLeftAfterPruning_TakesTheExpressionsSyntax()
+    {
+        var bound = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics(InMain("let s = \"\" + \"q\""))).Body.Statements[0]).Initializer;
+
+        var literal = Assert.IsType<BoundLiteralExpression>(LowerLastInitializer("let s = \"\" + \"q\""));
+        Assert.Equal("q", literal.Value);
+        Assert.Equal(bound!.Syntax!.Span, literal.Syntax!.Span);
     }
 
     [Fact]

@@ -135,10 +135,13 @@ public sealed class FlowAnalysisTests
     [InlineData("\"\" + \"q\"")]
     [InlineData("\"\" + x")]
     [InlineData("\"a$x\"")]
+    [InlineData("\"\" + t")]
+    [InlineData("\"$t\"")]
+    [InlineData("\"\" + t + \"\"")]
     public void TextAfterReturn_IsReportedAtItsStart(string text)
     {
         var (_, diagnostics, source) = Analyze($$"""
-            func F(x: Int): String {
+            func F(x: Int, t: String): String {
                 let s = if x > 0 {
                     return "early"
                     {{text}}

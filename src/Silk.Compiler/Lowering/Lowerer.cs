@@ -226,7 +226,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// A result that the lowerer builds in place of the whole expression takes its
     /// <paramref name="syntax"/>, so a diagnostic about it points at the expression's
     /// start: the concatenation, the empty string, and a lone part's conversion or
-    /// literal. A lone <c>String</c> part that is not a literal stays as it is.
+    /// literal. A lone <c>String</c> part that is not a literal, such as <c>t</c> in
+    /// <c>"" + t</c>, is the value of an empty block that takes the syntax, which emits
+    /// nothing of its own.
     /// </para>
     /// </summary>
     private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
@@ -252,9 +254,13 @@ internal sealed class Lowerer : BoundTreeRewriter
             case 0:
                 return new BoundLiteralExpression(syntax, "", TypeSymbol.String);
             case 1:
-                return operands[0] is BoundLiteralExpression { Value: string text }
-                    ? new BoundLiteralExpression(syntax, text, TypeSymbol.String)
-                    : ToText(operands[0], syntax);
+                return operands[0] switch
+                {
+                    BoundLiteralExpression { Value: string text } => new BoundLiteralExpression(syntax, text, TypeSymbol.String),
+                    { Type: var type } part when type == TypeSymbol.String && part.Syntax != syntax
+                        => new BoundBlockExpression(syntax, [], part),
+                    var part => ToText(part, syntax),
+                };
             default:
                 for (var i = 0; i < operands.Count; i++)
                     operands[i] = ToText(operands[i], SyntaxOf(operands[i]));
