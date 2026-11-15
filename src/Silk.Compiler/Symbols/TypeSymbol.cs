@@ -32,12 +32,12 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public static readonly PrimitiveTypeSymbol Int16 = new(SpecialType.Int16, ToStringConversion.InvariantCulture, NumericKind.SignedInteger, 16);
 
     /// <summary>
-    /// The 32-bit signed integer type <c>Int32</c>, known by its alias <c>Int</c>.
+    /// The 32-bit signed integer type <c>Int</c>, also named <c>Int32</c>.
     /// </summary>
     public static readonly PrimitiveTypeSymbol Int = new(SpecialType.Int, ToStringConversion.InvariantCulture, NumericKind.SignedInteger, 32, "Int32");
 
     /// <summary>
-    /// The 64-bit signed integer type <c>Int64</c>, known by its alias <c>Long</c>.
+    /// The 64-bit signed integer type <c>Long</c>, also named <c>Int64</c>.
     /// </summary>
     public static readonly PrimitiveTypeSymbol Long = new(SpecialType.Long, ToStringConversion.InvariantCulture, NumericKind.SignedInteger, 64, "Int64");
 

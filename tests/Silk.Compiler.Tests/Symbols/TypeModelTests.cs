@@ -97,21 +97,15 @@ public sealed class TypeModelTests
     }
 
     [Fact]
-    public void ErrorType_CannotBeEncoded()
+    public void TypesWithoutAValue_CannotBeEncoded()
     {
-        var builder = new BlobBuilder();
-        var encoder = new BlobEncoder(builder).FieldSignature();
+        TypeSymbol[] types = [TypeSymbol.Unit, TypeSymbol.Nothing, TypeSymbol.Error];
 
-        Assert.Throws<ArgumentException>(() => TypeMapper.Encode(encoder, TypeSymbol.Error));
-    }
-
-    [Fact]
-    public void Unit_HasNoValue_AndCannotBeEncodedAsAValueType()
-    {
-        var builder = new BlobBuilder();
-        var encoder = new BlobEncoder(builder).FieldSignature();
-
-        Assert.False(TypeSymbol.Unit.HasValue);
-        Assert.Throws<ArgumentException>(() => TypeMapper.Encode(encoder, TypeSymbol.Unit));
+        foreach (var type in types)
+        {
+            var encoder = new BlobEncoder(new BlobBuilder()).FieldSignature();
+            Assert.False(type.HasValue);
+            Assert.Throws<ArgumentException>(() => TypeMapper.Encode(encoder, type));
+        }
     }
 }

@@ -102,6 +102,8 @@ public sealed class ConstantValueTests
     {
         Assert.Equal(97L, ConstantValue.Create('a').ConvertTo(SpecialType.Long).BoxedValue);
         Assert.Equal(97, ConstantValue.Create('a').ConvertTo(SpecialType.Int).BoxedValue);
+        Assert.Equal(97d, ConstantValue.Create('a').ConvertTo(SpecialType.Double).BoxedValue);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create('\uFFFF').ConvertTo(SpecialType.Int8));
     }
 
     [Fact]

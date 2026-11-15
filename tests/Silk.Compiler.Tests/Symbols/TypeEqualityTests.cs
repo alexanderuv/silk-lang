@@ -24,7 +24,6 @@ public sealed class TypeEqualityTests
     {
         Assert.True(AreEqual(TypeSymbol.Error, TypeSymbol.Error));
         Assert.False(TypeSymbol.Error == TypeSymbol.Int);
-        Assert.False(TypeSymbol.Error.HasValue);
     }
 
     [Fact]
@@ -91,6 +90,12 @@ public sealed class TypeEqualityTests
 
         Assert.Equal("((Int) -> Bool)?", nullableFunction.Name);
         Assert.Equal("(Int) -> Bool?", returningNullable.Name);
+    }
+
+    [Fact]
+    public void NamedType_RejectsANegativeArity()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NamedTypeSymbol("Acme", "Point", arity: -1));
     }
 
     [Fact]
