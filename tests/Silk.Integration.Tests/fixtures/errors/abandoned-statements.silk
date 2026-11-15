@@ -10,4 +10,9 @@ func Main() {
     Print(x)
     let y = )
     Print(y + total)
+    while true {
+        let z = )
+        break
+    }
+    Print(1)
 }

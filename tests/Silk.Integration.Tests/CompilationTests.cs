@@ -65,6 +65,7 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 5:1: Unexpected '}}'",
                 $"{Parser.UnexpectedToken.Id} 9:9: Unexpected ')'",
                 $"{Parser.UnexpectedToken.Id} 11:13: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 14:17: Unexpected ')'",
             ]
         },
         // A backslash does not continue a string onto the next line, so both errors stay on that line.

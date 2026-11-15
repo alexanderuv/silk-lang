@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -35,7 +36,7 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void AbandonedStatement_BindsAsAnErrorExpression()
     {
-        var (program, _) = BindWithSyntaxErrors("""
+        var (program, _) = AnalyzeWithSyntaxErrors("""
             func Main() {
                 Print(1 +)
             }
@@ -58,7 +59,7 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void AbandonedLocal_DeclaresItsNameTypedError()
     {
-        var (program, _) = BindWithSyntaxErrors("""
+        var (program, _) = AnalyzeWithSyntaxErrors("""
             func Main() {
                 let x = )
             }
@@ -101,7 +102,7 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void AbandonedLet_IsDeclaredAsALet()
     {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
             func Main() {
                 let x = )
                 x = 2
@@ -138,7 +139,7 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void AbandonedFunctionNamedLikeADeclaredOne_DeclaresNothing()
     {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
             func F(: Int) { }
             func F() { }
             func Main() {
@@ -154,7 +155,7 @@ public sealed class BinderErrorSyntaxTests
     public void AbandonedExtension_DeclaresNothing()
     {
         // The identifier after 'extension' is the extended type, not a declared name.
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
             extension Foo() { }
             func Main() {
                 Foo(1)
@@ -168,7 +169,7 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void CallToUndeclaredFunction_NextToAnAbandonedOne_IsReported()
     {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
             func F(: Int) { }
             func Main() {
                 G(1)
@@ -194,7 +195,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("fun Main() { }")]
     public void AbandonedConstructThatDeclaresNoMain_ReportsTheMissingMain(string source)
     {
-        var (_, diagnostics) = BindWithSyntaxErrors(source);
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors(source);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Same(DiagnosticDescriptors.Binder.MissingMainFunction, diagnostic.Descriptor);
@@ -203,7 +204,7 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void AbandonedDeclaration_KeepsErrorsInOtherDeclarations()
     {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
             func F(: Int) { }
             func Main() {
                 let x: Int = "text"
@@ -212,85 +213,6 @@ public sealed class BinderErrorSyntaxTests
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, diagnostic.Descriptor);
-    }
-
-    // ---- Flow analysis: an abandoned statement ends its path with an unknown outcome ----
-
-    [Fact]
-    public void AbandonedReturn_DoesNotReportAMissingReturn()
-    {
-        AssertOnlySyntaxErrors("""
-            func F(): Int {
-                return 1 +
-            }
-            func Main() { }
-            """);
-    }
-
-    [Fact]
-    public void AbandonedAssignment_DoesNotReportAnUnassignedReadAfterIt()
-    {
-        AssertOnlySyntaxErrors("""
-            func Main() {
-                var x: Int
-                x = )
-                Print(x)
-            }
-            """);
-    }
-
-    [Fact]
-    public void CodeAfterAnAbandonedStatement_IsNotReportedUnreachable()
-    {
-        AssertOnlySyntaxErrors("""
-            func Main() {
-                Print(1 +)
-                Print(2)
-            }
-            """);
-    }
-
-    [Fact]
-    public void CodeAfterBranchesThatEndAbandonedOrJump_IsNotReportedUnreachable()
-    {
-        AssertOnlySyntaxErrors("""
-            func F(c: Bool) {
-                if c { Print(1 +) } else { return }
-                Print(2)
-            }
-            func Main() { }
-            """);
-    }
-
-    [Fact]
-    public void UnassignedReadBeforeAnAbandonedStatement_IsReported()
-    {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
-            func Main() {
-                var x: Int
-                Print(x)
-                x = )
-            }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
-    }
-
-    [Fact]
-    public void UnassignedReadOnAPathWithoutTheAbandonedStatement_IsReported()
-    {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
-            func F(c: Bool) {
-                var x: Int
-                if c { x = ) }
-                Print(x)
-            }
-            func Main() { }
-            """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
     }
 
     // ---- An error expression where a value is used ----
@@ -320,22 +242,6 @@ public sealed class BinderErrorSyntaxTests
 
         Assert.Empty(diagnostics);
     }
-
-    /// <summary>
-    /// Parses <paramref name="source"/>, asserting the parser reports errors, and binds,
-    /// lowers and flow-analyzes it; returns the binder's and flow analysis's diagnostics.
-    /// </summary>
-    private static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics) BindWithSyntaxErrors(string source)
-    {
-        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
-        var unit = parser.Parse();
-        Assert.True(parser.Diagnostics.HasErrors);
-
-        var program = new Binder().Bind(unit);
-        return (program, [.. program.Diagnostics, .. FlowAnalysis.Analyze(Lowerer.Lower(program))]);
-    }
-
-    private static void AssertOnlySyntaxErrors(string source) => Assert.Empty(BindWithSyntaxErrors(source).Diagnostics);
 
     /// <summary>
     /// Parses <paramref name="source"/>, which must have no syntax errors and one function,

@@ -33,7 +33,8 @@ namespace Silk.Compiler.Analysis;
 /// <para>
 /// A statement the parser abandoned ends its path with an unknown outcome: no path goes
 /// on from it, so after it nothing reads as unassigned and the function's end is not
-/// reached through it; unlike after a jump, the code after it is not reported unreachable.
+/// reached through it; unlike after a jump, the code after it, or after a loop it may
+/// have broken out of, is not reported unreachable.
 /// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
@@ -53,6 +54,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
+
+    // The loops whose bodies enclose the code being walked, innermost on top.
+    private readonly Stack<LoopTarget> _enclosingLoops = new();
 
     private FlowAnalysis(DiagnosticBag diagnostics)
     {
@@ -228,7 +232,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private State VisitLoopBody(LoopTarget target, BoundStatement body)
     {
         _continues[target] = [];
+        _enclosingLoops.Push(target);
         Visit(body);
+        _enclosingLoops.Pop();
         return _continues[target].Aggregate(_state, State.Join);
     }
 
@@ -245,13 +251,16 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
     {
         if (_state.IsReachable)
-        {
-            if (!jumps.TryGetValue(target, out var states))
-                jumps[target] = states = [];
-            states.Add(_state);
-        }
+            Record(jumps, target, _state);
 
         _state = State.Unreachable();
+    }
+
+    private static void Record(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target, State state)
+    {
+        if (!jumps.TryGetValue(target, out var states))
+            jumps[target] = states = [];
+        states.Add(state);
     }
 
     /// <summary>
@@ -344,13 +353,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => Jump(_continues, node.Target);
 
     /// <summary>
-    /// Ends the path at a statement the parser abandoned, with an unknown outcome. Any
-    /// other error leaves the flow as it is.
+    /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
+    /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
+    /// the unknown outcome too. Any other error leaves the flow as it is.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
-        if (node.IsAbandonedStatement && _state.IsReachable)
-            _state = State.Unknown();
+        if (!node.IsAbandonedStatement || !_state.IsReachable)
+            return;
+
+        foreach (var loop in _enclosingLoops)
+            Record(_breaks, loop, State.Unknown());
+        _state = State.Unknown();
     }
 
     /// <inheritdoc/>
