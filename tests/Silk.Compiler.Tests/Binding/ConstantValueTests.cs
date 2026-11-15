@@ -1,3 +1,4 @@
+using System.Globalization;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 
@@ -205,9 +206,25 @@ public sealed class ConstantValueTests
     [Fact]
     public void ToString_FormatsTheValueInvariantly()
     {
-        Assert.Equal("1.5", ConstantValue.Create(1.5).ToString());
-        Assert.Equal("true", ConstantValue.Create(true).ToString());
-        Assert.Equal("'c'", ConstantValue.Create('c').ToString());
-        Assert.Equal("\"s\"", ConstantValue.Create("s").ToString());
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NegativeSign = "~";
+        var previous = CultureInfo.CurrentCulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+
+            Assert.Equal("1.5", ConstantValue.Create(1.5).ToString());
+            Assert.Equal("-1.5", ConstantValue.Create(-1.5f).ToString());
+            Assert.Equal("-5", ConstantValue.Create(-5L).ToString());
+            Assert.Equal("true", ConstantValue.Create(true).ToString());
+            Assert.Equal("'c'", ConstantValue.Create('c').ToString());
+            Assert.Equal("\"s\"", ConstantValue.Create("s").ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 }
