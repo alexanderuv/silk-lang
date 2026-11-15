@@ -35,8 +35,8 @@ internal static class RecoveryRules
 
     /// <summary>
     /// Asserts that no two <paramref name="diagnostics"/> belong to the same token. A diagnostic
-    /// belongs to the first token of <paramref name="source"/> at or after the start of its span,
-    /// so one for a missing token belongs to the token it is missing before.
+    /// belongs to the token of <paramref name="source"/> its span starts in, or else the next
+    /// one, so one for a missing token belongs to the token it is missing before.
     /// </summary>
     public static void AssertOneDiagnosticPerToken(string source, IEnumerable<Diagnostic> diagnostics)
     {
@@ -58,15 +58,19 @@ internal static class RecoveryRules
         foreach (var missing in TokensOf(unit).Where(t => t.IsMissing))
         {
             Assert.Equal(0, missing.Span.Length);
-            Assert.True(missing.Span.Start == 0 || tokens.Any(t => t.Span.Length > 0 && t.Span.End == missing.Span.Start),
+            Assert.True(missing.Span.Start == 0 || tokens.Any(t => t.Kind != TokenKind.EndOfFile && t.Span.End == missing.Span.Start),
                 $"Missing {missing.Kind} at {missing.Span.Start} is not at the end of a token in {source}");
             Assert.True(reported.Contains(TokenIndexAt(tokens, missing.Span.Start)),
                 $"Missing {missing.Kind} at {missing.Span.Start} has no diagnostic in {source}");
         }
     }
 
+    /// <summary>
+    /// The token a diagnostic at <paramref name="offset"/> belongs to: the one the offset falls
+    /// in, or else the next one.
+    /// </summary>
     private static int TokenIndexAt(List<Token> tokens, int offset) =>
-        tokens.FindIndex(t => t.Span.Start >= offset) is var index and >= 0 ? index : tokens.Count - 1;
+        tokens.FindIndex(t => t.Span.End > offset) is var index and >= 0 ? index : tokens.Count - 1;
 
     private static List<Token> SourceTokens(string source) =>
         [.. new Silk.Compiler.Lexer.Lexer(SourceText.From(source)).Tokenize()];
@@ -102,6 +106,7 @@ internal static class RecoveryRules
                 case not null when value.GetType().IsGenericType && value.GetType().GetGenericTypeDefinition() == typeof(SeparatedList<>):
                     Collect(value.GetType().GetProperty("Items")!.GetValue(value));
                     Collect(value.GetType().GetProperty("Separators")!.GetValue(value));
+                    Collect(value.GetType().GetProperty("Skipped")!.GetValue(value));
                     break;
                 case IEnumerable items and not string:
                     foreach (var item in items)

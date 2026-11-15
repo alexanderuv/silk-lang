@@ -81,7 +81,7 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("let a = x ! !", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! !", 2)]
     [InlineData("let a = when (x) { 1 - > 2 else -> 3 }", "SILK1002", "Unexpected '>'", "> 2", 3)]
     [InlineData("let f = { x - > x }", "SILK1002", "Unexpected '>'", "> x", 2)]
-    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected ')', got '-'", " - > Int", 4)]
+    [InlineData("func G(f: (Int) - > Int) { }", "SILK1001", "Expected ')', got '-'", " - > Int", 1)]
     [InlineData("x = = 1", "SILK1002", "Unexpected '='", "= 1", 2)]
     [InlineData("let a = x = = y", "SILK1002", "Unexpected '='", "= = y", 1)]
     [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]

@@ -181,7 +181,7 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var members = ParseDelimitedContents(openBrace, ParseTypeMembers, () => []);
         var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
 
         return new ExtensionDeclaration(
@@ -205,20 +205,12 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = openBrace.IsMissing ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
+        var members = ParseDelimitedList(openBrace, ParseEnumMember, TokenKind.CloseBrace);
         var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
 
         return new EnumDeclaration(
             modifiers, enumKeyword, name, colon, underlyingType,
             openBrace, members, closeBrace);
-    }
-
-    private SeparatedList<EnumMember> ParseEnumMembers()
-    {
-        if (Check(TokenKind.CloseBrace))
-            return SeparatedList<EnumMember>.Empty;
-
-        return ParseSeparatedList(ParseEnumMember, TokenKind.Comma, TokenKind.CloseBrace);
     }
 
     private EnumMember ParseEnumMember()
@@ -274,11 +266,14 @@ internal sealed partial class Parser
         var openBrace = Advance();
         PropertyAccessor? getter = null;
         PropertyAccessor? setter = null;
+        ErrorNode? skipped = null;
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        // Anything but one getter and one setter, up to the closer, is skipped into one error node.
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
+            var start = _position;
             var accessorMods = ParseModifiers();
-            if (Check(TokenKind.GetKeyword))
+            if (Check(TokenKind.GetKeyword) && getter is null)
             {
                 var getKeyword = Advance();
                 FunctionBody? body = null;
@@ -288,7 +283,7 @@ internal sealed partial class Parser
                     body = ParseExpressionFunctionBody();
                 getter = new PropertyAccessor(accessorMods, getKeyword, body);
             }
-            else if (Check(TokenKind.SetKeyword))
+            else if (Check(TokenKind.SetKeyword) && setter is null)
             {
                 var setKeyword = Advance();
                 FunctionBody? body = null;
@@ -300,29 +295,22 @@ internal sealed partial class Parser
             }
             else
             {
+                skipped = SkipToDeclaration(RecoveryConstruct.Delimited, start, accessorMods, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
                 break;
             }
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
-        return new PropertyAccessors(openBrace, getter, setter, closeBrace);
+        return new PropertyAccessors(openBrace, getter, setter, skipped, closeBrace);
     }
 
     private PrimaryConstructor ParsePrimaryConstructor()
     {
         var openParen = Advance(); // (
-        var parameters = ParsePrimaryConstructorParameterList();
+        var parameters = ParseDelimitedList(openParen, ParsePrimaryConstructorParameter, TokenKind.CloseParen);
         var closeParen = Expect(TokenKind.CloseParen);
 
         return new PrimaryConstructor(openParen, parameters, closeParen);
-    }
-
-    private SeparatedList<PrimaryConstructorParameter> ParsePrimaryConstructorParameterList()
-    {
-        if (Check(TokenKind.CloseParen))
-            return SeparatedList<PrimaryConstructorParameter>.Empty;
-
-        return ParseSeparatedList(ParsePrimaryConstructorParameter, TokenKind.Comma, TokenKind.CloseParen);
     }
 
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
@@ -366,7 +354,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenParen))
         {
             var openParen = Advance();
-            var arguments = ParseArgumentList(TokenKind.CloseParen, ExpressionContext.Default.EnteringBrackets());
+            var arguments = ParseArgumentList(openParen, TokenKind.CloseParen, ExpressionContext.Default.EnteringBrackets());
             var closeParen = Expect(TokenKind.CloseParen);
             return new ConstructorDelegation(type, openParen, arguments, closeParen);
         }
@@ -446,7 +434,7 @@ internal sealed partial class Parser
     {
         var initKeyword = Advance(); // init
         var openParen = Expect(TokenKind.OpenParen);
-        var parameters = ParseParameterList();
+        var parameters = ParseDelimitedList(openParen, ParseParameter, TokenKind.CloseParen);
         var closeParen = ExpectClosing(openParen, TokenKind.CloseParen);
 
         // Optional delegation (: self(...) or : super(...))
@@ -476,7 +464,7 @@ internal sealed partial class Parser
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
         var openParen = Expect(TokenKind.OpenParen);
-        var parameters = ParseParameterList();
+        var parameters = ParseDelimitedList(openParen, ParseParameter, TokenKind.CloseParen);
         var closeParen = ExpectClosing(openParen, TokenKind.CloseParen);
 
         var colon = ExpectAfter(TokenKind.Colon, "'subscript' parameters");

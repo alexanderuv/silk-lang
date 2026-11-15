@@ -51,6 +51,11 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
+    /// Adds a diagnostic reported elsewhere.
+    /// </summary>
+    internal void Add(Diagnostic diagnostic) => _diagnostics.Add(diagnostic);
+
+    /// <summary>
     /// Adds all diagnostics from another bag.
     /// </summary>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);

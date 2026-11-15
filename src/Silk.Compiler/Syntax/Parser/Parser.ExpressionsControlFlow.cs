@@ -41,14 +41,23 @@ internal sealed partial class Parser
             subject = ParseConditionExpression();
         }
 
-        // A 'when' whose '{' is missing opened nothing, so it has no entries and its '}' is
-        // missing too. Otherwise it ends at a closer an open delimiter awaits, its own '}' or
-        // an enclosing construct's closer, or at the end of the file.
         var openBrace = Expect(TokenKind.OpenBrace);
+        var (entries, separators) = ParseDelimitedContents(openBrace, ParseWhenEntries, () => ([], []));
+        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
+
+        return new WhenExpression(whenKeyword, subject, openBrace, entries, separators, closeBrace);
+    }
+
+    /// <summary>
+    /// Parses the entries of a 'when' body after its <c>{</c>, and the <c>;</c> tokens that end
+    /// them, up to a closer an open delimiter awaits, its own <c>}</c> or an enclosing
+    /// construct's closer, or the end of the file.
+    /// </summary>
+    private (ImmutableArray<WhenEntry> Entries, ImmutableArray<Token> Separators) ParseWhenEntries()
+    {
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
         var separators = ImmutableArray.CreateBuilder<Token>();
-
-        while (!openBrace.IsMissing && !IsAtEnd && !IsAtAwaitedCloser())
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
             var positionBefore = _position;
             entries.Add(ParseWhenEntry());
@@ -60,10 +69,7 @@ internal sealed partial class Parser
             else if (!IsAtStartOfLine() && CanStartWhenEntry())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
-
-        var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace);
-
-        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), separators.ToImmutable(), closeBrace);
+        return (entries.ToImmutable(), separators.ToImmutable());
     }
 
     /// <summary>
@@ -308,7 +314,7 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
-        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var members = ParseDelimitedContents(openBrace, ParseTypeMembers, () => []);
         var closeBrace = ExpectClosing(openBrace, TokenKind.CloseBrace, "'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
@@ -319,7 +325,7 @@ internal sealed partial class Parser
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
         var openBracket = ExpectAfter(TokenKind.OpenBracket, "'stackalloc' type");
-        var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
+        var size = ParseDelimitedExpression(openBracket, () => ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets()));
         var closeBracket = ExpectClosing(openBracket, TokenKind.CloseBracket, "'stackalloc' size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
     }
@@ -363,7 +369,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.CloseBrace))
         {
             var closeBrace = Advance();
-            return new LambdaExpression(openBrace, [], null,
+            return new LambdaExpression(openBrace, [], [], null,
                 new Block(openBrace, [], [], closeBrace), closeBrace);
         }
 
@@ -375,7 +381,7 @@ internal sealed partial class Parser
 
         // Otherwise it's a lambda with implicit 'it' parameter (no explicit parameters)
         var blockBody = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, [], null, blockBody, blockBody.CloseBrace);
+        return new LambdaExpression(openBrace, [], [], null, blockBody, blockBody.CloseBrace);
     }
 
     /// <summary>
@@ -405,6 +411,7 @@ internal sealed partial class Parser
     private LambdaExpression ParseLambdaExpressionBody(Token openBrace)
     {
         var parameters = ImmutableArray.CreateBuilder<LambdaParameter>();
+        var commas = ImmutableArray.CreateBuilder<Token>();
         Token? arrowToken = null;
 
         // Check for immediate arrow (no params)
@@ -414,7 +421,7 @@ internal sealed partial class Parser
             parameters.Add(ParseLambdaParameter());
             while (Check(TokenKind.Comma))
             {
-                Advance(); // ,
+                commas.Add(Advance());
                 parameters.Add(ParseLambdaParameter());
             }
         }
@@ -423,7 +430,7 @@ internal sealed partial class Parser
         arrowToken = ExpectArrow();
 
         var body = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, parameters.ToImmutable(), arrowToken, body, body.CloseBrace);
+        return new LambdaExpression(openBrace, parameters.ToImmutable(), commas.ToImmutable(), arrowToken, body, body.CloseBrace);
     }
 
     private LambdaParameter ParseLambdaParameter()

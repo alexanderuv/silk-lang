@@ -37,7 +37,7 @@ A zero-width token (`Token.IsMissing`) at the end of the previous token, standin
 _Avoid_: synthetic token, fake token
 
 **Recovery set**:
-The tokens a construct stops skipping at: the end of the file, every **awaited closer**, and the tokens that start what can follow inside the construct (a declaration, a type member, a statement, a `when` entry or a string part). `Parser.Recovery.cs` defines the set of each construct.
+The tokens a construct stops skipping at: the end of the file, every **awaited closer**, and the tokens that start what can follow inside the construct (a declaration, a type member, a statement, a `when` entry or a string part) or, for a list or expression in parentheses or brackets, after it (a body's `{` or a declaration). `Parser.Recovery.cs` defines the set of each construct.
 _Avoid_: sync tokens, follow set
 
 **Skipped run**:

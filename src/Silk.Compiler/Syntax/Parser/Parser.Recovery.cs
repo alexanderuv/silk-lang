@@ -35,8 +35,25 @@ internal sealed partial class Parser
         /// <summary>The parts of an interpolated string.</summary>
         StringBody,
 
-        /// <summary>The expression of a <c>${...}</c> interpolation.</summary>
+        /// <summary>
+        /// The contents of a delimiter that holds a list or an expression rather than a body:
+        /// parentheses, square brackets, an enum body or property accessors. Besides its
+        /// closer, the <c>{</c> of a body or a declaration that can follow it ends what it skips.
+        /// </summary>
+        Delimited,
+
+        /// <summary>The expression of a <c>${...}</c> interpolation; only its closer ends what it skips.</summary>
         Interpolation,
+
+        /// <summary>
+        /// What stands where a label's loop belongs: the rest of the line, up to a token that
+        /// ends the enclosing construct (<c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's
+        /// <c>-&gt;</c> or an assignment operator).
+        /// </summary>
+        LoopLabel,
+
+        /// <summary>As <see cref="LoopLabel"/>, in a condition, where the body's <c>{</c> also ends it.</summary>
+        LoopLabelInCondition,
     }
 
     /// <summary>
@@ -53,9 +70,20 @@ internal sealed partial class Parser
             RecoveryConstruct.WhenBody => CanStartWhenEntry(),
             RecoveryConstruct.StringBody => Current.Kind is TokenKind.StringContent
                 or TokenKind.InterpolatedIdentifier or TokenKind.InterpolationStart,
+            RecoveryConstruct.Delimited => Check(TokenKind.OpenBrace) || IsAtTopLevelDeclarationStart() || IsAtTypeMemberStart(),
             RecoveryConstruct.Interpolation => false,
+            RecoveryConstruct.LoopLabel => IsAtLoopLabelTargetEnd(),
+            RecoveryConstruct.LoopLabelInCondition => IsAtLoopLabelTargetEnd() || Check(TokenKind.OpenBrace),
             _ => throw new ArgumentOutOfRangeException(nameof(construct), construct, null),
         };
+
+    /// <summary>
+    /// True if what stands where a label's loop belongs ends at the current token.
+    /// </summary>
+    private bool IsAtLoopLabelTargetEnd() =>
+        IsAtStartOfLine()
+        || Current.Kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
+        || MatchInfixOperator() is { Parse: null }; // an assignment operator or '->'
 
     /// <summary>
     /// Skips the tokens from the current one up to the next token in the recovery set of
@@ -63,7 +91,8 @@ internal sealed partial class Parser
     /// node with one diagnostic. A delimiter the skipped tokens open is skipped whole, the
     /// recovery set not applying inside it: a closer it awaits is skipped with it, and a closer
     /// an enclosing construct awaits ends the run, since the run did not open it. A closer that
-    /// nothing awaits is stray and skipped.
+    /// nothing awaits is stray and skipped. A multi-token operator is skipped whole, so the
+    /// <c>=</c> that ends <c>&lt;=</c> or <c>!=</c> is not taken for an assignment.
     /// </summary>
     private ImmutableArray<Token> SkipToRecoverySet(RecoveryConstruct construct)
     {
@@ -80,6 +109,11 @@ internal sealed partial class Parser
             }
             if (_awaitedClosers.Count == openDelimiters && IsInRecoverySet(construct))
                 break;
+            if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
+            {
+                skipped.AddRange(AdvanceTokens(op.Tokens.Length));
+                continue;
+            }
             skipped.Add(Advance());
         }
         CloseDelimitersAbove(openDelimiters);
@@ -117,5 +151,56 @@ internal sealed partial class Parser
         var span = TextSpan.FromBounds(_tokens[start].Span.Start, _tokens[_position - 1].Span.End);
         var message = ReportAt(descriptor, span, args);
         return new ErrorNode(span, message, [.. modifiers], skipped);
+    }
+
+    /// <summary>
+    /// The one place a construct whose opener may be missing parses its contents: an opener
+    /// that is missing opened nothing, so the contents are what <paramref name="whenMissing"/>
+    /// builds, and the closer is left to <see cref="ExpectClosing"/>, which reports it missing too.
+    /// </summary>
+    private T ParseDelimitedContents<T>(Token opener, Func<T> parseContents, Func<T> whenMissing) =>
+        opener.IsMissing ? whenMissing() : parseContents();
+
+    /// <summary>
+    /// Parses the items of a list delimited by <paramref name="opener"/> and
+    /// <paramref name="closer"/>, separated by commas. Tokens after the items outside the
+    /// <see cref="RecoveryConstruct.Delimited"/> recovery set are skipped into the list's
+    /// <see cref="SeparatedList{T}.Skipped"/> error node.
+    /// </summary>
+    private SeparatedList<T> ParseDelimitedList<T>(Token opener, Func<T> parseItem, TokenKind closer) where T : SyntaxNode =>
+        ParseDelimitedContents(opener, () =>
+        {
+            var list = ParseSeparatedList(parseItem, TokenKind.Comma, closer);
+            return new SeparatedList<T>(list.Items, list.Separators, SkipToCloser(closer));
+        }, () => SeparatedList<T>.Empty);
+
+    /// <summary>
+    /// Parses the expression delimited by <paramref name="opener"/>, a missing expression when
+    /// the opener is missing. Tokens after the expression outside the recovery set of
+    /// <paramref name="construct"/> are skipped into one error expression that holds it.
+    /// </summary>
+    private Expression ParseDelimitedExpression(Token opener, Func<Expression> parseExpression, RecoveryConstruct construct = RecoveryConstruct.Delimited) =>
+        ParseDelimitedContents(opener, () =>
+        {
+            var expression = parseExpression();
+            return SkipToCloser(ClosingKindOf(opener.Kind)!.Value, construct) is { } skipped
+                ? new ErrorExpression(TextSpan.FromBounds(expression.Span.Start, skipped.Span.End), skipped.Message, skipped.SkippedTokens, [expression])
+                : expression;
+        }, MissingExpression);
+
+    /// <summary>
+    /// Skips the tokens before <paramref name="closer"/>, the closer of a delimited construct,
+    /// into one error node, or returns null when the current token is in the recovery set of
+    /// <paramref name="construct"/>. The closer is reported expected where the skipped tokens
+    /// start.
+    /// </summary>
+    private ErrorNode? SkipToCloser(TokenKind closer, RecoveryConstruct construct = RecoveryConstruct.Delimited)
+    {
+        if (IsInRecoverySet(construct))
+            return null;
+
+        var (_, message) = ReportMissing(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(closer), DescribeCurrent());
+        var skipped = SkipToRecoverySet(construct);
+        return new ErrorNode(TextSpan.FromBounds(skipped[0].Span.Start, skipped[^1].Span.End), message, [], skipped);
     }
 }

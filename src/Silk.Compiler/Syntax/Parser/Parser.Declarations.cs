@@ -159,7 +159,7 @@ internal sealed partial class Parser
 
         // Parameters
         var openParen = Expect(TokenKind.OpenParen);
-        var parameters = ParseParameterList();
+        var parameters = ParseDelimitedList(openParen, ParseParameter, TokenKind.CloseParen);
         var closeParen = ExpectClosing(openParen, TokenKind.CloseParen);
 
         // Return type
@@ -223,14 +223,6 @@ internal sealed partial class Parser
 
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "type parameter");
         return new TypeParameter(inKeyword, outKeyword, name);
-    }
-
-    private SeparatedList<Parameter> ParseParameterList()
-    {
-        if (Check(TokenKind.CloseParen))
-            return SeparatedList<Parameter>.Empty;
-
-        return ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
     }
 
     private Parameter ParseParameter()

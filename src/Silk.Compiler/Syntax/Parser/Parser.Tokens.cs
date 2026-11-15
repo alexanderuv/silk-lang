@@ -163,14 +163,24 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The one path every missing token takes: a zero-width <see cref="Token.IsMissing"/>
-    /// token of <paramref name="kind"/> at the end of the previous token, reported there.
+    /// A zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> at the end of
+    /// the previous token, reported there through <see cref="ReportMissing"/>.
     /// </summary>
     private Token MissingTokenWithoutClosing(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        var missing = Token.Missing(kind, PreviousTokenEnd);
-        ReportAt(descriptor, missing.Span, args);
-        return missing;
+        var (span, _) = ReportMissing(descriptor, args);
+        return Token.Missing(kind, span.Start);
+    }
+
+    /// <summary>
+    /// The one path every missing token, expression and type takes: reports it at the
+    /// zero-width span at the end of the previous token, and returns that span and the message
+    /// of the diagnostic there.
+    /// </summary>
+    private (TextSpan Span, string Message) ReportMissing(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    {
+        var span = new TextSpan(PreviousTokenEnd, 0);
+        return (span, ReportAt(descriptor, span, args));
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Syntax;
 
@@ -10,7 +11,8 @@ namespace Silk.Compiler.Syntax;
 /// <typeparam name="T">The type of elements in the list.</typeparam>
 /// <param name="items">The items in the list.</param>
 /// <param name="separators">The separator tokens between the items.</param>
-internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArray<Token> separators)
+/// <param name="skipped">The tokens skipped after the items, before the list's closer.</param>
+internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArray<Token> separators, ErrorNode? skipped = null)
     : IEnumerable<T> where T : SyntaxNode
 {
     private readonly ImmutableArray<T> _items = items;
@@ -30,6 +32,12 @@ internal readonly struct SeparatedList<T>(ImmutableArray<T> items, ImmutableArra
     /// Gets the separator tokens between items.
     /// </summary>
     public ImmutableArray<Token> Separators => _separators.IsDefault ? [] : _separators;
+
+    /// <summary>
+    /// Gets the tokens recovery skipped after the items, before the closer of a delimited
+    /// list, as one error node, or null when none were skipped.
+    /// </summary>
+    public ErrorNode? Skipped { get; } = skipped;
 
     /// <summary>
     /// Gets the number of items in this list.

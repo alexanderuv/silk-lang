@@ -139,10 +139,10 @@ public sealed class ParserErrorRecoveryTests
         { "func F(x: Int) = when (x) { 1 -> 2 ) ) }", "Unexpected ')'@35+3" },
         { "func F() {\n    ;\n    , : else\n}", "Unexpected ';'@15+14" },
         { "func Main() {\n    f(1", "Expected ')', got end of file@21+0" },
-        { "func F(x: Int) { let s = \"${x ] ) }\" }", "Unexpected ']'@30+3" },
-        { "func F() { let s = \"${\"x\" ) }\" }", "Unexpected ')'@26+1" },
-        { "func F(a: Int, b: Int) { let s = \"${a \"q\" b }\" }", "Unexpected string@38+5" },
-        { "func F(a: Int, y: Int) { let s = \"${a \"x${y}z\" }w\" }", "Unexpected string@38+8" },
+        { "func F(x: Int) { let s = \"${x ] ) }\" }", "Expected '}', got ']'@29+0" },
+        { "func F() { let s = \"${\"x\" ) }\" }", "Expected '}', got ')'@25+0" },
+        { "func F(a: Int, b: Int) { let s = \"${a \"q\" b }\" }", "Expected '}', got string@37+0" },
+        { "func F(a: Int, y: Int) { let s = \"${a \"x${y}z\" }w\" }", "Expected '}', got string@37+0" },
         { "func F(x: Int) = when (x) {\n    )\n    1 -> 2\n}", "Unexpected ')'@32+1" },
         { "func F(x: Int) = when (x) { 1 -> 2 ) 3 -> 4 }", "Unexpected ')'@35+1" },
         { "func A() { foo(1 }\nfunc Main() {\n    if ) { }\n}", "Expected ')', got '}'@16+0" },
@@ -283,7 +283,7 @@ public sealed class ParserErrorRecoveryTests
         { "class C { 1 2", "Expected member declaration@10+3" },
         { "public internal", "Expected declaration after modifiers@0+15" },
         { "func F(x: Int) = \"${x", "Expected '}' after the interpolated expression@21+0" },
-        { "func F(x: Int) = \"${x ]", "Unexpected ']'@22+1" },
+        { "func F(x: Int) = \"${x ]", "Expected '}', got ']'@21+0" },
         { "class C { 1 public }", "Expected member declaration@10+1" },
         { "public 1\nfunc F() { }", "Expected declaration after modifiers@0+8" },
         { "func Main() {\n    let x =\n}", "Expected expression, got '}'@25+0" },
@@ -292,7 +292,7 @@ public sealed class ParserErrorRecoveryTests
         { "}", "Unexpected '}'@0+1" },
         { "func Main() { let s = \"abc }", "Unterminated string literal@23+5" },
         { "func Main() { let s = \"${ }", "Unterminated string literal@27+0" },
-        { "func Main() { let s = \"${a b} c\" }", "Unexpected 'b'@27+1" },
+        { "func Main() { let s = \"${a b} c\" }", "Expected '}', got 'b'@26+0" },
         { "func Main() { let f = { x -> x ) } }", "Unexpected ')'@31+1" },
         { "func Main() { let f = { ) } }", "Unexpected ')'@24+1" },
         { "func F(x: Int) = when (x) { 1 -> 2 }\n)\n]", "Unexpected ')'@37+3" },
@@ -302,6 +302,21 @@ public sealed class ParserErrorRecoveryTests
         { "func Main() {\n    a ?\n    b\n}", "Expected ':' after the first branch of a ternary@27+0" },
         { "func F(f: (Int, Int) Int) { }", "Expected '->' for function type@20+0" },
         { "func F(f: (Int, Int)) { }", "Expected '->' for function type@20+0" },
+        { "func Main() { foo(a b) }", "Expected ')', got 'b'@19+0" },
+        { "func f(a: Int b: Int) { }", "Expected ')', got 'b'@13+0" },
+        { "func Main() { enum E { A B } }", "Expected '}', got 'B'@24+0" },
+        { "var x: Int { get { 1 } ) }", "Unexpected ')'@23+1" },
+        { "var x: Int { get { 1 } get { 2 } }", "Unexpected 'get'@23+3" },
+        { "func Main() { let y = b[x@ (] }", "Expected 'for', 'while', or 'do' after label, got '('@27+1" },
+        { "func Main() { let s = \"\\q\\w\" }", "Invalid escape sequence '\\q'@23+2" },
+        { "func Main() { let s = \"\\q", "Invalid escape sequence '\\q'@23+2" },
+        { "func f x: Int) { }", "Expected '(', got 'x'@6+0" },
+        { "func Main() { for (a b) in xs { } }", "Expected ')', got 'b'@20+0" },
+        { "func Main() { let a = stackalloc Int[1 2] }", "Expected ']', got '2'@38+0" },
+        { "func Main() { let a = (1 2) }", "Expected ')', got '2'@24+0" },
+        { "func F(f: (Int Int) -> Int) { }", "Expected ')', got 'Int'@14+0" },
+        { "class C(x: Int y: Int)", "Expected ')', got 'y'@14+0" },
+        { "func Main() { foo(a b }", "Expected ')', got 'b'@19+0" },
     };
 
     [Theory]
@@ -323,6 +338,21 @@ public sealed class ParserErrorRecoveryTests
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         var unit = parser.Parse();
         return (unit, [.. parser.Diagnostics]);
+    }
+
+    [Theory]
+    [InlineData("func Main() { let f = { x, y -> x }; obj.method { x, y -> 1 } }")]
+    [InlineData("func Main() { for (a, b) in xs { } }")]
+    [InlineData("class C { var x: Int { get { 1 } set { } } }")]
+    [InlineData("func F(f: (Int, Int) -> Int, g: Int.() -> Int) { }")]
+    [InlineData("func Main() { let s = \"a${b}c$d\"; when (s) { 1, 2 -> 3; else -> 4 } }")]
+    [InlineData("enum E { A, B }\nclass C<T>(x: Int) : I { init(y: Int) { } }")]
+    public void ValidSource_GivesEveryTokenOneOwner(string source)
+    {
+        var (unit, diagnostics) = ParseWithDiagnostics(source);
+
+        Assert.Empty(diagnostics);
+        RecoveryRules.AssertEveryTokenHasOneOwner(source, unit);
     }
 
     [Fact]

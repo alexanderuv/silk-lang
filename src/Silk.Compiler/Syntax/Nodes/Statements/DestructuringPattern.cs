@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Statements;
@@ -8,7 +9,12 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// A parenthesized list of names that a value is destructured into, as in
 /// <c>for (key, value) in pairs</c>.
 /// </summary>
-internal sealed class DestructuringPattern(Token openParen, ImmutableArray<Token> names, Token closeParen) : SyntaxNode
+internal sealed class DestructuringPattern(
+    Token openParen,
+    ImmutableArray<Token> names,
+    ImmutableArray<Token> commas,
+    ErrorNode? skipped,
+    Token closeParen) : SyntaxNode
 {
     public Token OpenParen { get; } = openParen;
 
@@ -16,6 +22,15 @@ internal sealed class DestructuringPattern(Token openParen, ImmutableArray<Token
     /// Gets the names, without the commas between them.
     /// </summary>
     public ImmutableArray<Token> Names { get; } = names;
+
+    /// <summary>Gets the <c>,</c> tokens between the names.</summary>
+    public ImmutableArray<Token> Commas { get; } = commas;
+
+    /// <summary>
+    /// Gets the tokens recovery skipped after the names, before the <c>)</c>, as one error
+    /// node, or null when none were skipped.
+    /// </summary>
+    public ErrorNode? Skipped { get; } = skipped;
 
     public Token CloseParen { get; } = closeParen;
 

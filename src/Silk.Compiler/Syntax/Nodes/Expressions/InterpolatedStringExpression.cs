@@ -62,7 +62,11 @@ internal sealed class InterpolatedStringInterpolation(
     Expression expression,
     Token? interpolationEnd) : InterpolatedStringPart
 {
-    /// <summary>Gets the <c>${</c> token, or null for a simple <c>$name</c> interpolation.</summary>
+    /// <summary>
+    /// Gets the <c>${</c> token, or null for a simple <c>$name</c> interpolation or for tokens
+    /// recovery skipped in the string, whose <see cref="Expression"/> is then an
+    /// <see cref="ErrorExpression"/>.
+    /// </summary>
     public Token? InterpolationStart { get; } = interpolationStart;
 
     /// <summary>Gets the interpolated expression.</summary>
@@ -70,7 +74,7 @@ internal sealed class InterpolatedStringInterpolation(
 
     /// <summary>
     /// Gets the <c>}</c> token, which is a zero-width <see cref="Token.IsMissing"/> token when the
-    /// source lacks it, or null for a simple <c>$name</c> interpolation.
+    /// source lacks it, or null when <see cref="InterpolationStart"/> is.
     /// </summary>
     public Token? InterpolationEnd { get; } = interpolationEnd;
 

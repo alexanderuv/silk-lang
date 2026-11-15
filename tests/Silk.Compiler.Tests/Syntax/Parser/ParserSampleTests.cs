@@ -30,6 +30,11 @@ public sealed class ParserSampleTests
     };
 
     /// <summary>
+    /// The file name of every malformed sample.
+    /// </summary>
+    public static TheoryData<string> MalformedSampleFiles { get; } = new(SilkFilesUnder(MalformedSamplesDirectory));
+
+    /// <summary>
     /// Every sample outside <c>malformed/</c>, as a path relative to <c>Samples/</c>.
     /// </summary>
     public static TheoryData<string> ValidSamples { get; } = new(
@@ -67,10 +72,9 @@ public sealed class ParserSampleTests
     }
 
     [Theory]
-    [MemberData(nameof(MalformedSamples))]
-    public void MalformedSample_KeepsTheRecoveryRules(string fileName, int line, int column, string message)
+    [MemberData(nameof(MalformedSampleFiles))]
+    public void MalformedSample_KeepsTheRecoveryRules(string fileName)
     {
-        _ = (line, column, message);
         var text = File.ReadAllText(Path.Combine(MalformedSamplesDirectory, fileName));
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(text)));
         var unit = parser.Parse();

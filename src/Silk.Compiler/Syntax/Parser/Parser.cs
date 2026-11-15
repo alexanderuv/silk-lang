@@ -47,9 +47,12 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
         _tokens.AddRange(_lexer.Tokenize());
 
-        _diagnostics.AddRange(_lexer.Diagnostics);
+        // Lexer diagnostics keep one diagnostic per token too.
         foreach (var diagnostic in _lexer.Diagnostics)
-            _reportedAt.TryAdd(TokenIndexAt(diagnostic.Span.Start), diagnostic.Message);
+        {
+            if (_reportedAt.TryAdd(TokenIndexAt(diagnostic.Span.Start), diagnostic.Message))
+                _diagnostics.Add(diagnostic);
+        }
         _tokensInitialized = true;
     }
 
@@ -62,8 +65,8 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// <summary>
     /// Reports a parser diagnostic at <paramref name="span"/> and returns its message. Every
     /// parser diagnostic goes through here, which keeps one diagnostic per token: a diagnostic
-    /// belongs to the token at or after the start of its span, so a missing token's belongs to
-    /// the token it is missing before. When that token already has a diagnostic, from the
+    /// belongs to the token its span starts in, or else the next token, so a missing token's
+    /// belongs to the token it is missing before. When that token already has a diagnostic, from the
     /// lexer or the parser, nothing is reported and that diagnostic's message is returned.
     /// </summary>
     private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
@@ -78,8 +81,8 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     }
 
     /// <summary>
-    /// The index of the first token that starts at or after <paramref name="offset"/>, or of
-    /// the end-of-file token when none does.
+    /// The index of the first token that ends after <paramref name="offset"/>: the token the
+    /// offset falls in, or else the next one, or the end-of-file token when none does.
     /// </summary>
     private int TokenIndexAt(int offset)
     {
@@ -87,7 +90,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         while (low < high)
         {
             var mid = (low + high) / 2;
-            if (_tokens[mid].Span.Start < offset)
+            if (_tokens[mid].Span.End <= offset)
                 low = mid + 1;
             else
                 high = mid;
@@ -137,11 +140,17 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// Builds a zero-width error expression at the end of the previous token for an expression
     /// the source lacks before the current token, which is left in place.
     /// </summary>
-    private ErrorExpression MissingExpression()
+    private ErrorExpression MissingExpression() =>
+        MissingExpression(DiagnosticDescriptors.Parser.ExpectedExpression, DescribeCurrent());
+
+    /// <summary>
+    /// Builds a zero-width error expression at the end of the previous token, reported there
+    /// with <paramref name="descriptor"/>.
+    /// </summary>
+    private ErrorExpression MissingExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        var missing = new TextSpan(PreviousTokenEnd, 0);
-        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
-        return new ErrorExpression(missing, message, []);
+        var (span, message) = ReportMissing(descriptor, args);
+        return new ErrorExpression(span, message, []);
     }
 
     /// <summary>

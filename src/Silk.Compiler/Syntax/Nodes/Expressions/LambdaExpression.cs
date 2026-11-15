@@ -11,12 +11,16 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 internal sealed class LambdaExpression(
     Token openBrace,
     ImmutableArray<LambdaParameter> parameters,
+    ImmutableArray<Token> commas,
     Token? arrowToken,
     SyntaxNode body,
     Token closeBrace) : Expression
 {
     public Token OpenBrace { get; } = openBrace;
     public ImmutableArray<LambdaParameter> Parameters { get; } = parameters;
+
+    /// <summary>Gets the <c>,</c> tokens between the parameters.</summary>
+    public ImmutableArray<Token> Commas { get; } = commas;
     public Token? ArrowToken { get; } = arrowToken;
     public SyntaxNode Body { get; } = body;
     public Token CloseBrace { get; } = closeBrace;

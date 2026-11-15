@@ -60,12 +60,12 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
-        // A backslash does not continue a string onto the next line, so both errors stay on that line.
+        // A backslash does not continue a string onto the next line, so the error stays on that
+        // line. The string left unterminated is the same token, which keeps one diagnostic.
         {
             "errors/backslash-at-line-end.silk",
             [
                 $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
-                $"{Lexer.UnterminatedString.Id} 2:14: Unterminated string literal",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },

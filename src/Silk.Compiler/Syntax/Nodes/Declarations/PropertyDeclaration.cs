@@ -69,11 +69,18 @@ internal sealed class PropertyAccessors(
     Token openBrace,
     PropertyAccessor? getter,
     PropertyAccessor? setter,
+    ErrorNode? skipped,
     Token closeBrace) : SyntaxNode
 {
     public Token OpenBrace { get; } = openBrace;
     public PropertyAccessor? Getter { get; } = getter;
     public PropertyAccessor? Setter { get; } = setter;
+
+    /// <summary>
+    /// Gets the tokens recovery skipped before the <c>}</c>, with any modifiers before them, as
+    /// one error node, or null when none were skipped.
+    /// </summary>
+    public ErrorNode? Skipped { get; } = skipped;
     public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);

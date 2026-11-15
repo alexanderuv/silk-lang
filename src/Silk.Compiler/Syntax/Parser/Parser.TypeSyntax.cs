@@ -73,28 +73,15 @@ internal sealed partial class Parser
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
     {
         var openParen = Advance(); // (
-        var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
-        var separators = ImmutableArray.CreateBuilder<Token>();
-
-        if (!Check(TokenKind.CloseParen))
-        {
-            paramTypes.Add(ParseFullTypeSyntax());
-            while (Check(TokenKind.Comma))
-            {
-                separators.Add(Advance());
-                paramTypes.Add(ParseFullTypeSyntax());
-            }
-        }
-
+        var paramList = ParseDelimitedList(openParen, ParseFullTypeSyntax, TokenKind.CloseParen);
         var closeParen = Expect(TokenKind.CloseParen);
 
         // Without '->', a single parenthesized type is a parenthesized type, not a function type.
-        if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null)
-            return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
+        if (!IsArrowNext() && paramList.Count == 1 && paramList.Skipped is null && receiverType is null)
+            return new ParenthesizedTypeSyntax(openParen, paramList[0], closeParen);
 
         var arrow = ExpectArrow(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
         var returnType = arrow.IsMissing ? CreateMissingType() : ParseFullTypeSyntax();
-        var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable());
         return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrow, returnType);
     }
 
@@ -142,8 +129,7 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorTypeSyntax CreateMissingType()
     {
-        var span = new TextSpan(PreviousTokenEnd, 0);
-        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, DescribeCurrent());
+        var (span, message) = ReportMissing(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
         return new ErrorTypeSyntax(span, message, []);
     }
 

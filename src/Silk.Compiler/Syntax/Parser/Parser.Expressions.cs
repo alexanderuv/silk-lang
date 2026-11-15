@@ -202,7 +202,7 @@ internal sealed partial class Parser
                 case TokenKind.InterpolationStart:
                     // Complex ${expression} interpolation
                     var interpStart = Advance();
-                    var expr = ParseInterpolatedExpression();
+                    var expr = ParseDelimitedExpression(interpStart, () => ParseExpressionCore((int)Precedence.None, ExpressionContext.Default), RecoveryConstruct.Interpolation);
                     var interpEnd = ExpectClosing(interpStart, TokenKind.InterpolationEnd, "the interpolated expression");
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
@@ -217,21 +217,6 @@ internal sealed partial class Parser
 
         var stringEnd = ExpectClosing(startToken, TokenKind.StringEnd);
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
-    }
-
-    /// <summary>
-    /// Parses the expression of a <c>${...}</c> interpolation. Tokens after the expression,
-    /// up to a closer an open delimiter awaits, are skipped into one error expression that
-    /// holds the expression.
-    /// </summary>
-    private Expression ParseInterpolatedExpression()
-    {
-        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-        if (IsInRecoverySet(RecoveryConstruct.Interpolation))
-            return expression;
-
-        var skipped = SkipToRecoverySetAsExpression(RecoveryConstruct.Interpolation);
-        return new ErrorExpression(TextSpan.FromBounds(expression.Span.Start, skipped.Span.End), skipped.Message, skipped.SkippedTokens, [expression]);
     }
 
     private BinaryExpression ParseBinaryExpression(Expression left, BinaryOperatorKind kind, InfixOperator op, in ExpressionContext ctx)
@@ -269,12 +254,8 @@ internal sealed partial class Parser
     /// <paramref name="after"/>, leaving the current token in place: it may be the ':' that
     /// follows a missing first branch.
     /// </summary>
-    private ErrorExpression MissingTernaryBranch(Token after)
-    {
-        var missing = new TextSpan(PreviousTokenEnd, 0);
-        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, missing, TokenSpelling.Of(after.Kind));
-        return new ErrorExpression(missing, message, []);
-    }
+    private ErrorExpression MissingTernaryBranch(Token after) =>
+        MissingExpression(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
     /// <summary>
     /// Whether a token can begin an expression: a prefix operator or any token
@@ -298,8 +279,11 @@ internal sealed partial class Parser
     /// Parses a loop, labeled or not, or a label, where an expression is expected.
     /// Loops are statements, so a loop is reported once, at its keyword, and parsed
     /// whole to recover. A label with no loop after it is reported at the token that
-    /// follows it, and what stands where the loop belongs is skipped
-    /// (<see cref="SkipMistypedLoop"/>). The error spans and keeps every token it consumed.
+    /// follows it, and what stands where the loop belongs is skipped up to the recovery set
+    /// of <see cref="RecoveryConstruct.LoopLabel"/>, or of
+    /// <see cref="RecoveryConstruct.LoopLabelInCondition"/> in a condition. The tokens are not
+    /// parsed, so a fragment such as a bare <c>if</c> adds no errors. The error spans and keeps
+    /// every token it consumed.
     /// </summary>
     private ErrorExpression ParseLoopInExpressionPosition(in ExpressionContext ctx)
     {
@@ -312,7 +296,8 @@ internal sealed partial class Parser
             if (!IsLoopKeyword(Current.Kind))
             {
                 var labelMessage = ReportError(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, DescribeCurrent());
-                SkipMistypedLoop(ctx);
+                if (CanStartExpression(Current.Kind))
+                    SkipToRecoverySet(ctx.IsTrailingLambdaSuppressed ? RecoveryConstruct.LoopLabelInCondition : RecoveryConstruct.LoopLabel);
                 return new ErrorExpression(TextSpan.FromBounds(label.Value.Span.Start, _tokens[_position - 1].Span.End),
                     labelMessage, [.. _tokens.GetRange(start, _position - start)]);
             }
@@ -321,60 +306,6 @@ internal sealed partial class Parser
         var message = ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var loop = ParseLoopStatement(label, atToken);
         return new ErrorExpression(loop.Span, message, [.. _tokens.GetRange(start, _position - start)]);
-    }
-
-    /// <summary>
-    /// Skips what stands where a label's loop belongs: the rest of the line, with its
-    /// brackets, strings and interpolations balanced, up to a token that ends the
-    /// enclosing construct (a closing bracket, the end of a string or interpolation,
-    /// <c>,</c>, <c>:</c>, <c>;</c>, a <c>when</c> entry's <c>-&gt;</c> or an
-    /// assignment operator) or, in a condition, the body's <c>{</c>.
-    /// The tokens are not parsed, so a fragment such as a bare <c>if</c> adds no errors.
-    /// </summary>
-    private void SkipMistypedLoop(in ExpressionContext ctx)
-    {
-        // The skipped tokens open no delimiter, even when their brackets do not pair up.
-        var openDelimiters = _awaitedClosers.Count;
-        SkipMistypedLoopTokens(ctx);
-        CloseDelimitersAbove(openDelimiters);
-    }
-
-    private void SkipMistypedLoopTokens(in ExpressionContext ctx)
-    {
-        var depth = 0;
-        var first = true;
-        while (!IsAtEnd)
-        {
-            var kind = Current.Kind;
-            var op = MatchInfixOperator();
-            if (depth == 0)
-            {
-                var endsConstruct = IsClosingDelimiter(kind)
-                    || kind is TokenKind.Comma or TokenKind.Colon or TokenKind.Semicolon
-                    || op is { Parse: null }; // an assignment operator or '->'
-                if (endsConstruct || IsAtStartOfLine() || first && !CanStartExpression(kind)
-                    || kind == TokenKind.OpenBrace && ctx.IsTrailingLambdaSuppressed)
-                    return;
-            }
-
-            first = false;
-
-            // A multi-token operator is skipped whole, so the '=' that ends '<=' or '!='
-            // is not taken for an assignment.
-            if (op is { Tokens.Length: > 1 })
-            {
-                AdvanceTokens(op.Tokens.Length);
-                continue;
-            }
-
-            if (kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket
-                or TokenKind.OpenBrace or TokenKind.StringStart or TokenKind.InterpolationStart)
-                depth++;
-            else if (IsClosingDelimiter(kind))
-                depth--;
-
-            Advance();
-        }
     }
 
     /// <summary>
@@ -409,7 +340,7 @@ internal sealed partial class Parser
     {
         var openParen = Advance(); // (
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(TokenKind.CloseParen, inner);
+        var arguments = ParseArgumentList(openParen, TokenKind.CloseParen, inner);
         var closeParen = Expect(TokenKind.CloseParen);
 
         // Check for trailing lambda
@@ -445,28 +376,18 @@ internal sealed partial class Parser
     {
         var openBracket = Advance(); // [ or ?[
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
+        var arguments = ParseArgumentList(openBracket, TokenKind.CloseBracket, inner);
         var closeBracket = Expect(TokenKind.CloseBracket);
         return new IndexExpression(target, openBracket, arguments, closeBracket);
     }
 
-    private SeparatedList<Argument> ParseArgumentList(TokenKind endToken, in ExpressionContext ctx)
+    /// <summary>
+    /// Parses the arguments after <paramref name="opener"/>, up to <paramref name="endToken"/>.
+    /// </summary>
+    private SeparatedList<Argument> ParseArgumentList(Token opener, TokenKind endToken, in ExpressionContext ctx)
     {
-        if (Check(endToken))
-            return SeparatedList<Argument>.Empty;
-
-        var items = ImmutableArray.CreateBuilder<Argument>();
-        var separators = ImmutableArray.CreateBuilder<Token>();
-
-        items.Add(ParseArgument(ctx));
-
-        while (Check(TokenKind.Comma))
-        {
-            separators.Add(Advance()); // ,
-            items.Add(ParseArgument(ctx));
-        }
-
-        return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable());
+        var inner = ctx;
+        return ParseDelimitedList(opener, () => ParseArgument(inner), endToken);
     }
 
     private Argument ParseArgument(in ExpressionContext ctx)
@@ -556,7 +477,7 @@ internal sealed partial class Parser
     {
         var openParen = Advance();
         var inner = ctx.EnteringBrackets();
-        var expression = ParseExpressionCore((int)Precedence.None, inner);
+        var expression = ParseDelimitedExpression(openParen, () => ParseExpressionCore((int)Precedence.None, inner));
         var closeParen = Expect(TokenKind.CloseParen);
         return new ParenthesizedExpression(openParen, expression, closeParen);
     }
