@@ -182,8 +182,8 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = ParseTypeMembers();
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
 
         return new ExtensionDeclaration(
             modifiers, extensionKeyword, extendedType,
@@ -206,8 +206,8 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = ParseEnumMembers();
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var members = openBrace.IsMissing ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
+        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
 
         return new EnumDeclaration(
             modifiers, enumKeyword, name, colon, underlyingType,
@@ -405,18 +405,26 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorNode SkipToTypeMember(int start, ImmutableArray<Modifier> modifiers)
     {
-        // Brackets in the run are skipped whole, so the parameters and body of a malformed
-        // member do not split the run or end the type at their '}'. Inside parentheses or
+        // Brackets and strings in the run are skipped whole, so the parameters and body of a
+        // malformed member, or a keyword in an interpolation, do not split the run or end the
+        // type at their '}'. Inside parentheses or
         // square brackets, a member that starts a line still ends the run, in case the
         // bracket was never closed; inside braces nothing does.
         var skipped = ImmutableArray.CreateBuilder<Token>();
         var openDelimiters = _awaitedClosers.Count;
         var braces = 0;
         var brackets = 0;
-        while (!IsAtEnd && (braces > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
+        var strings = 0;
+        while (!IsAtEnd && (braces > 0 || strings > 0 || !Check(TokenKind.CloseBrace) && (skipped.Count == 0 || !IsAtSkippedRunEnd(brackets))))
         {
             switch (Current.Kind)
             {
+                case TokenKind.StringStart:
+                    strings++;
+                    break;
+                case TokenKind.StringEnd when strings > 0:
+                    strings--;
+                    break;
                 case TokenKind.OpenBrace:
                     braces++;
                     break;
@@ -499,7 +507,7 @@ internal sealed partial class Parser
         var initKeyword = Advance(); // init
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
-        var closeParen = Expect(TokenKind.CloseParen);
+        var closeParen = ExpectClosing(openParen, TokenKind.CloseParen);
 
         // Optional delegation (: self(...) or : super(...))
         InitializerDelegation? delegation = null;
@@ -529,7 +537,7 @@ internal sealed partial class Parser
 
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
-        var closeParen = Expect(TokenKind.CloseParen);
+        var closeParen = ExpectClosing(openParen, TokenKind.CloseParen);
 
         var colon = ExpectAfter(TokenKind.Colon, "subscript parameters");
         var returnType = ParseFullTypeSyntax();

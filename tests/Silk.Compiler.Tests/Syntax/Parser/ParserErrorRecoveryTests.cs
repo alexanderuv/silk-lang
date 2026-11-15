@@ -407,6 +407,72 @@ public sealed class ParserErrorRecoveryTests
             m => Assert.IsType<FunctionDeclaration>(m));
     }
 
+    [Theory]
+    // A block or 'when' whose '{' is missing has no body, so the tokens after it and the
+    // enclosing construct's closer are left to that construct.
+    [InlineData("func Main() { if }", "Expected expression, got CloseBrace", 16)]
+    [InlineData("func Main() { if c x }", "Expected OpenBrace, got Identifier", 18)]
+    [InlineData("func Main() { f(if c) }", "Expected OpenBrace, got CloseParen", 20)]
+    [InlineData("func Main() {\n    while true\n    x()\n}\nfunc G() {}", "Expected OpenBrace, got Identifier", 28)]
+    [InlineData("func Main() { f(when (1)) }", "Expected OpenBrace, got CloseParen", 24)]
+    public void BodyWithoutOpenBrace_IsEmptyAndLeavesTheRestToTheEnclosingConstruct(string source, string message, int missingAt)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(new TextSpan(missingAt, 0), diagnostic.Span);
+        Assert.All(unit.Declarations, d => Assert.IsType<FunctionDeclaration>(d));
+        Assert.Equal(source.Contains("func G", StringComparison.Ordinal) ? 2 : 1, unit.Declarations.Length);
+    }
+
+    [Fact]
+    public void CloserOfAMissingOpener_LeavesTheEnclosingDelimiterOpen()
+    {
+        var source = "func Main() { g({ func f x: Int) {}; 1 + ) })\n}";
+
+        Parse(source, out var diagnostics);
+
+        Assert.Equal(
+            [
+                ("Expected OpenParen, got Identifier", new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal), 0)),
+                ("Expected expression, got CloseParen", new TextSpan(source.IndexOf("+ )", StringComparison.Ordinal) + 1, 0)),
+            ],
+            diagnostics.Select(d => (d.Message, d.Span)));
+    }
+
+    [Fact]
+    public void TypeBody_SkippedRun_TakesItsStringsWhole()
+    {
+        var source = "class C { \"x ${ func } y\" }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var skipped = TextSpan.FromBounds(source.IndexOf('"'), source.LastIndexOf('"') + 1);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected member declaration", diagnostic.Message);
+        Assert.Equal(skipped, diagnostic.Span);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(skipped, Assert.IsType<ErrorNode>(Assert.Single(type.Members)).Span);
+    }
+
+    [Fact]
+    public void WhenEntry_WithoutCondition_IsReportedOnceBeforeItsArrow()
+    {
+        var source = "func Main() { when (1) { -> 2 } }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var missingAt = new TextSpan(source.IndexOf("->", StringComparison.Ordinal) - 1, 0);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected expression, got Minus", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements));
+        var entry = Assert.Single(Assert.IsType<WhenExpression>(statement.Expression).Entries);
+        Assert.False(entry.Arrow.IsMissing);
+    }
+
     [Fact]
     public void MissingDelimiterTokens_AreReportedOncePerToken()
     {

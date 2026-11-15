@@ -87,8 +87,8 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]
     [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 3)]
     [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 3)]
-    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1002", "Unexpected token 'IsKeyword'", "is Int", 6)]
-    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1002", "Unexpected token 'InKeyword'", "in y", 6)]
+    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1002", "Unexpected token 'IsKeyword'", "is Int", 4)]
+    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1002", "Unexpected token 'InKeyword'", "in y", 4)]
     public void SpacedOperatorTokens_AreSyntaxError(string line, string id, string message, string at, int diagnosticCount)
     {
         AssertSpacedOperatorError(line, id, message, at, diagnosticCount);

@@ -5,6 +5,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
@@ -43,7 +44,9 @@ internal sealed partial class Parser
         var openBrace = Expect(TokenKind.OpenBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        // A 'when' whose '{' is missing has no entries; the tokens after it are left to the
+        // enclosing construct.
+        while (!openBrace.IsMissing && !Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             // A token that cannot start an entry is skipped and reported, rather than parsed
             // as a condition with no arrow.
@@ -76,7 +79,7 @@ internal sealed partial class Parser
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
     }
@@ -91,6 +94,19 @@ internal sealed partial class Parser
 
     private WhenEntry ParseWhenEntry()
     {
+        // An entry written as '-> body' lacks its condition: report it before the arrow,
+        // unless the arrow already has an error, and parse the arrow and body as usual.
+        if (IsArrowNext())
+        {
+            var missing = new TextSpan(PreviousTokenEnd, 0);
+            var message = IsReportedAt(_position)
+                ? _lastReportedMessage
+                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, Current.Kind);
+            var condition = new ExpressionWhenCondition(new ErrorExpression(missing, message, []));
+            var arrow = ExpectArrow();
+            return new WhenEntry([condition], arrow, ParseWhenBody(), isElse: false, null);
+        }
+
         // Check for else entry
         if (Check(TokenKind.ElseKeyword))
         {
@@ -312,8 +328,8 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "object");
-        var members = ParseTypeMembers();
-        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "object body");
+        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : ExpectAfter(TokenKind.CloseBrace, "object body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -324,7 +340,7 @@ internal sealed partial class Parser
         var elementType = ParseTypeSyntax();
         var openBracket = ExpectAfter(TokenKind.OpenBracket, "stackalloc type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
-        var closeBracket = ExpectAfter(TokenKind.CloseBracket, "stackalloc size");
+        var closeBracket = ExpectClosing(openBracket, TokenKind.CloseBracket, "stackalloc size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
     }
 

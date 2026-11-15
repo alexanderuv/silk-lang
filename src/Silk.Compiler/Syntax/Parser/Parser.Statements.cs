@@ -11,7 +11,17 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private Block ParseBlock() => ParseBlockBody(Expect(TokenKind.OpenBrace));
+    /// <summary>
+    /// Parses a block. A block whose <c>{</c> is missing has no statements, so the tokens after
+    /// it, and the enclosing construct's <c>}</c>, are left to the enclosing construct.
+    /// </summary>
+    private Block ParseBlock()
+    {
+        var openBrace = Expect(TokenKind.OpenBrace);
+        return openBrace.IsMissing
+            ? new Block(openBrace, [], MissingBodyCloseBrace(openBrace))
+            : ParseBlockBody(openBrace);
+    }
 
     /// <summary>
     /// Parses the statements of a block whose <c>{</c> has been consumed, through its <c>}</c>.
@@ -26,11 +36,13 @@ internal sealed partial class Parser
             statements.Add(ParseStatement());
 
             // A closer other than '}' left after the statement cannot end the block: skip
-            // it, without reporting it twice. A statement consumes something unless it
-            // stops at such a closer.
+            // it, without reporting it twice.
             while (IsAtForeignCloser())
                 SkipUnexpectedToken();
-            Debug.Assert(_position > positionBefore, "A statement that consumed nothing stops at a closer other than '}'.");
+
+            // A statement that consumed nothing stopped at such a closer, now skipped; the
+            // skip below only guards release builds against a parser bug.
+            Debug.Assert(_position > positionBefore, "A statement consumes a token or stops at a closer other than '}', which is skipped.");
             if (_position == positionBefore)
                 SkipUnexpectedToken();
 

@@ -169,7 +169,7 @@ internal sealed partial class Parser
         // Parameters
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
-        var closeParen = Expect(TokenKind.CloseParen);
+        var closeParen = ExpectClosing(openParen, TokenKind.CloseParen);
 
         // Return type
         Token? colon = null;

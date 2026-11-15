@@ -247,7 +247,6 @@ public sealed class LexerInterpolationTests
         Assert.Equal(new TextSpan("\"a${x".Length, 0), diagnostic.Span);
     }
 
-
     [Fact]
     public void UnterminatedInterpolatedRawString_ReportsUnterminatedString()
     {
