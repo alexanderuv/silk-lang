@@ -33,7 +33,7 @@ internal sealed record BinaryOperatorInfo(
     public Associativity Associativity { get; } = Associativity;
 
     /// <summary>
-    /// The canonical textual form of the operator (e.g. <c>"=="</c>, <c>"&amp;&amp;"</c>, <c>"..."</c>).
+    /// The canonical textual form of the operator (e.g. <c>"=="</c>, <c>"&amp;&amp;"</c>, <c>"?:"</c>).
     /// Source-faithful spelling lives on <see cref="BinaryOperator.Tokens"/> in the AST.
     /// </summary>
     public string Spelling { get; } = Spelling;

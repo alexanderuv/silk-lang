@@ -153,8 +153,6 @@ internal sealed partial class Parser
     /// </summary>
     private const string ArrowDescription = "'->'";
 
-    private bool IsArrowNext() => IsArrowAt(0);
-
     /// <summary>
     /// Skips the closers other than <c>}</c> before a 'when' entry's arrow, each reported as
     /// unexpected, so the entry still finds its arrow. They are skipped only when an arrow
@@ -189,7 +187,8 @@ internal sealed partial class Parser
     private WhenCondition ParseWhenCondition()
     {
         // is Type or !is Type
-        if (Check(TokenKind.IsKeyword) || CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
+        var op = MatchInfixOperator();
+        if (op is { Tokens: [.., TokenKind.IsKeyword] })
         {
             Token? bangToken = null;
             if (Check(TokenKind.Bang))
@@ -199,8 +198,8 @@ internal sealed partial class Parser
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
-        // in expression or !in expression
-        if (Check(TokenKind.InKeyword) || CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
+        // in expression or !in expression, whose operand binds as the infix 'in' form's does
+        if (op is { Tokens: [.., TokenKind.InKeyword] })
         {
             Token? bangToken = null;
             if (Check(TokenKind.Bang))
@@ -208,7 +207,7 @@ internal sealed partial class Parser
             var inKeyword = Advance();
             var range = IsArrowNext()
                 ? MissingExpression(ArrowDescription)
-                : ParseExpressionCore((int)Precedence.Containment + 1, ExpressionContext.Default);
+                : ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
@@ -492,7 +491,7 @@ internal sealed partial class Parser
         Token? arrowToken = null;
 
         // Check for immediate arrow (no params)
-        if (!CheckSequence(TokenKind.Minus, TokenKind.GreaterThan))
+        if (!IsArrowNext())
         {
             // Parse parameters
             parameters.Add(ParseLambdaParameter());

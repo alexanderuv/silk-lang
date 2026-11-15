@@ -112,20 +112,6 @@ internal static class OperatorTable
     }
 
     /// <summary>
-    /// Gets the source spelling of a unary operator, for diagnostics.
-    /// </summary>
-    public static string Spelling(UnaryOperatorKind kind) => kind switch
-    {
-        UnaryOperatorKind.Plus => "+",
-        UnaryOperatorKind.Minus => "-",
-        UnaryOperatorKind.Not => "!",
-        UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement => "++",
-        UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement => "--",
-        UnaryOperatorKind.NotNull => "!!",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
-    };
-
-    /// <summary>
     /// The promotion of an 8- or 16-bit integer operand to <c>Int</c>, as in Kotlin and C#.
     /// </summary>
     private static TypeSymbol Promote(TypeSymbol type) => type.IsNarrowInteger ? TypeSymbol.Int : type;

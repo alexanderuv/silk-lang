@@ -851,6 +851,15 @@ public sealed class ParserDeclarationTests
         Assert.NotNull(func.Body);
     }
 
+    [Fact]
+    public void Parse_Class_LocalStructMember_KeepsLocalModifier()
+    {
+        var cls = ParseClass("class Outer { local struct Inner(let x: Int) }");
+
+        var inner = Assert.IsType<StructDeclaration>(Assert.Single(cls.Members));
+        Assert.Equal(ModifierKind.Local, Assert.Single(inner.Modifiers).Kind);
+    }
+
     #endregion
 
     #region When Expression in Let Declaration
