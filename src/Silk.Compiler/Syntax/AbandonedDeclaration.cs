@@ -5,7 +5,7 @@ namespace Silk.Compiler.Syntax;
 
 /// <summary>
 /// The declaration an abandoned construct started, read from its tokens: the declaration
-/// keyword after any modifiers, and the name after it if the parser got that far.
+/// keyword after any modifiers, and the name it declares if the parser got that far.
 /// </summary>
 /// <param name="Keyword">The declaration keyword, such as <c>func</c> or <c>let</c>.</param>
 /// <param name="Name">The declared name, or <see langword="null"/> when no identifier follows the keyword.</param>
@@ -24,8 +24,12 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (i == tokens.Length || !Parser.IsDeclarationKeyword(tokens[i].Kind))
             return null;
 
-        Token? name = i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.Identifier ? tokens[i + 1] : null;
-        return new AbandonedDeclaration(tokens[i].Kind, name);
+        // An extension declares no name: the identifier after it is the type it extends.
+        var keyword = tokens[i].Kind;
+        Token? name = keyword != TokenKind.ExtensionKeyword && i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.Identifier
+            ? tokens[i + 1]
+            : null;
+        return new AbandonedDeclaration(keyword, name);
     }
 
     /// <summary>

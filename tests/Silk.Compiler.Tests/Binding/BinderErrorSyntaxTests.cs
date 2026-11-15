@@ -138,6 +138,21 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Fact]
+    public void AbandonedExtension_DeclaresNothing()
+    {
+        // The identifier after 'extension' is the extended type, not a declared name.
+        var (_, diagnostics) = BindWithSyntaxErrors("""
+            extension Foo() { }
+            func Main() {
+                Foo(1)
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UndefinedFunction, diagnostic.Descriptor);
+    }
+
+    [Fact]
     public void CallToUndeclaredFunction_NextToAnAbandonedOne_IsReported()
     {
         var (_, diagnostics) = BindWithSyntaxErrors("""
