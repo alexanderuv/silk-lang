@@ -720,6 +720,45 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
+    public void AbandonedStatementGivingABranchValue_DoesNotReportAnUnassignedReadAfterIt()
+    {
+        AssertOnlySyntaxErrors("""
+            func Main() {
+                var x: Int
+                let c = true
+                let y = if c {
+                    Print(1)
+                    x = )
+                } else {
+                    x = 1
+                    2
+                }
+                Print(x)
+            }
+            """);
+    }
+
+    [Fact]
+    public void ConditionalWithIncompatibleBranches_KeepsWhatItsBranchesAssign()
+    {
+        // The conditional is typed Error but keeps its branches, so x is assigned on both.
+        AssertSingleError("""
+            func F(c: Bool) {
+                var x: Int
+                let y = if c {
+                    x = 1
+                    1
+                } else {
+                    x = 2
+                    "a"
+                }
+                Print(x)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
+    }
+
+    [Fact]
     public void VariableTheBodyDoesNotDeclare_IsNotTrackedForAssignment()
     {
         // An abandoned top-level 'let' declares its name at the top level, outside any body.

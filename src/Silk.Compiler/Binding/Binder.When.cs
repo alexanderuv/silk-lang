@@ -79,8 +79,6 @@ internal sealed partial class Binder
                 branches.Add(elseBody);
 
             type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use.ExpectedType);
-            if (type == TypeSymbol.Error)
-                return new SettledValue(new BoundErrorExpression(syntax));
         }
 
         return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);

@@ -15,4 +15,12 @@ func Main() {
         break
     }
     Print(1)
+    var w: Int
+    let v = if true {
+        w = )
+    } else {
+        w = 1
+        2
+    }
+    Print(w)
 }
