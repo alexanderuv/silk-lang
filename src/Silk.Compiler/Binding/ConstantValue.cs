@@ -5,8 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A value known at compile time, of a primitive type: a literal, or a literal
-/// converted implicitly to a wider numeric type.
+/// A value known at compile time, of a primitive type, such as a literal's value.
 /// </summary>
 /// <remarks>
 /// Conversions between constants are computed here, without reflection, and are exact:
@@ -73,8 +72,9 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     public static ConstantValue Create(bool value) => new(SpecialType.Bool, value ? 1UL : 0UL);
 
     /// <summary>
-    /// Gets the value of an integer constant. Every integer constant fits in a
-    /// <c>Long</c>, as it comes from an integer literal.
+    /// Gets the value of an integer constant. Every integer constant is created from
+    /// an <c>Int</c> or <c>Long</c> and only converted to types that hold its value,
+    /// so it fits in a <c>Long</c>.
     /// </summary>
     public long Int64Value => IsInteger(Type) ? unchecked((long)_bits) : throw WrongType(nameof(Int64Value));
 
