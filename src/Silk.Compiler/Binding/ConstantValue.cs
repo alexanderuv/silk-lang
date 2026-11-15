@@ -73,8 +73,8 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
 
     /// <summary>
     /// Gets the value of an integer constant. Every integer constant is created from
-    /// an <c>Int</c> or <c>Long</c> and only converted to types that hold its value,
-    /// so it fits in a <c>Long</c>.
+    /// a value that fits in a <c>Long</c> (an <c>Int</c>, <c>Long</c> or <c>Char</c>)
+    /// and only converted to types that hold it, so it fits in a <c>Long</c>.
     /// </summary>
     public long Int64Value => IsInteger(Type) ? unchecked((long)_bits) : throw WrongType(nameof(Int64Value));
 

@@ -13,10 +13,9 @@ namespace Silk.Compiler.Emit;
 /// Primitive types are encoded by their primitive type code. Every other kind of type
 /// will be encoded by a type handle; until the language binds them, encoding one
 /// throws <see cref="NotSupportedException"/>. Types without a value (<c>Unit</c>,
-/// <c>Nothing</c>) and error types are never a parameter, local or field type (a
-/// <c>Unit</c> return is encoded as <c>void</c> by <see cref="EncodeReturn"/>, and
-/// binding errors stop the pipeline before an error type reaches emission), so
-/// <see cref="Encode"/> throws <see cref="ArgumentException"/> for them.
+/// <c>Nothing</c>) and the error type have no signature encoding:
+/// <see cref="Encode"/> throws <see cref="ArgumentException"/> for them, and
+/// <see cref="EncodeReturn"/> encodes a <c>Unit</c> return as <c>void</c>.
 /// </remarks>
 internal static class TypeMapper
 {
