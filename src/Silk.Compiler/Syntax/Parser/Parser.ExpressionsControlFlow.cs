@@ -95,8 +95,9 @@ internal sealed partial class Parser
         || CanStartExpression(Current.Kind);
 
     /// <summary>
-    /// Parses a 'when' entry in the body after <paramref name="openBrace"/>. A condition, type
-    /// or body missing before an arrow is reported there, and the arrow is left to the entry.
+    /// Parses a 'when' entry in the body after <paramref name="openBrace"/>. A condition,
+    /// <c>is</c> type, <c>in</c> range or body missing before an arrow is reported at the gap
+    /// before it, and the arrow is left to the entry.
     /// </summary>
     private WhenEntry ParseWhenEntry(Token openBrace)
     {
@@ -113,6 +114,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.ElseKeyword))
         {
             var elseKeyword = Advance();
+            SkipClosersBeforeArrow(openBrace);
             var arrow = ExpectArrow();
             var body = ParseWhenBody(arrow);
             return new WhenEntry([], arrow, body, isElse: true, elseKeyword);
@@ -137,18 +139,44 @@ internal sealed partial class Parser
             conditions.Add(ParseWhenCondition());
         }
 
-        // A closer other than '}' left after the conditions cannot start the body: skip it, so
-        // the entry still finds its arrow.
-        while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
-            SkipUnexpectedToken();
-
+        SkipClosersBeforeArrow(openBrace);
         var arrowToken = ExpectArrow();
         var entryBody = ParseWhenBody(arrowToken);
 
         return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
     }
 
+    /// <summary>
+    /// Describes an arrow found where a part of a <c>when</c> entry is missing. The arrow is two
+    /// tokens, <c>-</c> and <c>&gt;</c>, which the entry then takes whole, so it is described
+    /// as written.
+    /// </summary>
+    private const string ArrowDescription = "'->'";
+
     private bool IsArrowNext() => CheckSequence(TokenKind.Minus, TokenKind.GreaterThan);
+
+    /// <summary>
+    /// Skips the closers other than <c>}</c> before a 'when' entry's arrow, each reported as
+    /// unexpected, so the entry still finds its arrow. They are skipped only when an arrow
+    /// follows them, and not past a closer an enclosing construct awaits while the <c>{</c> of
+    /// the 'when', <paramref name="openBrace"/>, is missing. Otherwise they are left for the
+    /// missing arrow to be reported before them.
+    /// </summary>
+    private void SkipClosersBeforeArrow(Token openBrace)
+    {
+        var ahead = _position;
+        while (ahead < _tokens.Count && _tokens[ahead].Kind != TokenKind.CloseBrace && IsClosingDelimiter(_tokens[ahead].Kind))
+            ahead++;
+        if (ahead == _position || ahead + 1 >= _tokens.Count
+            || _tokens[ahead].Kind != TokenKind.Minus || _tokens[ahead + 1].Kind != TokenKind.GreaterThan
+            || !_tokens[ahead].IsJoinedTo(_tokens[ahead + 1]))
+        {
+            return;
+        }
+
+        while (IsAtForeignCloser() && !EndsBodyWithoutOpenBrace(openBrace))
+            SkipUnexpectedToken();
+    }
 
     private Token ExpectArrow()
     {
@@ -198,14 +226,14 @@ internal sealed partial class Parser
     /// An expression body is returned as the expression itself. The body ends at the
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
     /// next line is not taken for a containment test. When the arrow is missing at the end
-    /// of a line, the next line starts another entry, so the body is a zero-width error
+    /// of a line or before a <c>;</c>, another entry follows, so the body is a zero-width error
     /// expression standing with the missing arrow's error. A body missing before another
     /// arrow is a zero-width error expression before that arrow.
     /// </summary>
     /// <param name="arrow">The entry's <c>-&gt;</c>, real or missing.</param>
     private SyntaxNode ParseWhenBody(Token arrow)
     {
-        if (arrow.IsMissing && IsAtStartOfLine())
+        if (arrow.IsMissing && (IsAtStartOfLine() || Check(TokenKind.Semicolon)))
             return new ErrorExpression(arrow.Span, _lastReportedMessage, []);
 
         // A body missing before the next entry's arrow is reported before that arrow, which

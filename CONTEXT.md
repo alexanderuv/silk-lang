@@ -25,11 +25,11 @@ The number of currently open expression brackets (`(` or `[`) surrounding the pa
 _Avoid_: paren count, nesting level
 
 **Awaited closer**:
-A closing token (`)`, `]`, `}`, a string end or an interpolation end) that some delimiter consumed so far still waits for. The parser keeps them on a stack, `_awaitedClosers`, pushed as each opener is consumed and popped when the construct takes its closer, real or missing. Error recovery does not consume an awaited closer, so the construct that opened the delimiter still finds it, except that a block or type body with a real `{` skips every closer but `}` up to its own `}`, a parsed body whose `{` is missing takes the next `}` as its own, and a **skipped run** takes the closers of the delimiters it opened and every closer inside a brace or string it opened. A closer nothing awaits is a **stray closer**.
+A closing token (`)`, `]`, `}`, a string end or an interpolation end) that some delimiter consumed so far still waits for. The parser keeps them on a stack, `_awaitedClosers`, pushed as each opener is consumed and popped when the construct takes its closer, real or missing. Error recovery does not consume an awaited closer, so the construct that opened the delimiter still finds it, except that a block or type body with a real `{` skips every closer but `}` up to its own `}`, a parsed body whose `{` is missing takes the next `}` as its own, and a **skipped run** takes the closers of the delimiters it opened and every closer inside a brace or string it opened. A closer the innermost open delimiter does not await is a **stray closer**.
 _Avoid_: expected closer, open bracket
 
 **Stray closer**:
-A closer that no open delimiter awaits innermost. Recovery skips it, reporting it as unexpected unless it already has an error.
+A closer that no open delimiter awaits innermost. Recovery skips it, reporting it as unexpected unless it already has an error or belongs to a **skipped run**.
 _Avoid_: extra bracket, unmatched closer
 
 **Missing token**:

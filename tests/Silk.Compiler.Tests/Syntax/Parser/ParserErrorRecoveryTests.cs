@@ -864,6 +864,27 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(source.IndexOf(',') + 1, 0), missing.Span);
     }
 
+    [Theory]
+    // Closers between an entry's conditions or 'else' and its arrow are skipped only when an
+    // arrow follows them, and not past a closer an enclosing construct awaits while the
+    // 'when' has no '{'. Otherwise the missing arrow is reported at the gap after the
+    // conditions, and a ';' after it still separates the entries.
+    [InlineData("func Main() { when (1) { 1 ) } }", new[] { "Expected '->'@26+0" })]
+    [InlineData("func Main() { f(when (1) { 1 ) }) }", new[] { "Expected '->'@28+0" })]
+    [InlineData("func Main() { when (1) { 1, 2 ) } }", new[] { "Expected '->'@29+0" })]
+    [InlineData("func Main() { when (1) { 1 ) ; 2 -> 3 } }", new[] { "Expected '->'@26+0" })]
+    [InlineData("func Main() { when (1) { 1 ) 2 -> 3 } }", new[] { "Expected '->'@26+0", "Consecutive 'when' entries on a line must be separated by ';' or a newline@29+1" })]
+    [InlineData("func Main() { when (1) { 1 ) ] -> 3 } }", new[] { "Unexpected ')'@27+1", "Unexpected ']'@29+1" })]
+    [InlineData("func Main() { when (1) { else ) -> 3 } }", new[] { "Unexpected ')'@30+1" })]
+    [InlineData("func Main() { when (1) { 1 ; 2 -> 3 } }", new[] { "Expected '->'@26+0" })]
+    [InlineData("func Main() { f(when (1) 1 )\n}", new[] { "Expected '{', got '1'@24+0", "Expected '->'@26+0" })]
+    public void WhenEntry_ClosersBeforeTheArrow_AreSkippedOnlyBeforeAnArrow(string source, string[] expected)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+    }
+
     [Fact]
     public void WhenEntry_StrayCloserBeforeItsArrow_IsSkipped()
     {

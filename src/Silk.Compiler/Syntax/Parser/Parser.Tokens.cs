@@ -261,13 +261,6 @@ internal sealed partial class Parser
     private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
 
     /// <summary>
-    /// Describes an arrow found where a part of a <c>when</c> entry is missing. The arrow is two
-    /// tokens, <c>-</c> and <c>&gt;</c>, which the entry then takes whole, so it is described
-    /// as written.
-    /// </summary>
-    private const string ArrowDescription = "'->'";
-
-    /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).
     /// Keywords are valid as member names after '.'.
     /// </summary>
