@@ -69,7 +69,7 @@ internal sealed partial class Parser
         var (skipped, span, message) = SkipRun(
             static p => p.IsAtStartOfLine() || p.Check(TokenKind.Semicolon) || p.PreviousKind == TokenKind.Semicolon,
             DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-        return new ExpressionStatement(new ErrorExpression(span, message, skipped), null);
+        return new ExpressionStatement(new ErrorExpression(span, message, skipped));
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ internal sealed partial class Parser
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return MatchInfixOperator()?.Assignment is { } assignment
             ? ParseAssignmentStatement(expr, assignment)
-            : new ExpressionStatement(expr, null);
+            : new ExpressionStatement(expr);
     }
 
     /// <summary>

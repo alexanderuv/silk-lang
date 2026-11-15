@@ -4,7 +4,6 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Tests.Helpers;
-using Silk.Compiler.Text;
 using Xunit;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;

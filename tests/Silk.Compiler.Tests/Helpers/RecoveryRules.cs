@@ -40,7 +40,7 @@ internal static class RecoveryRules
     /// with its neighbours, such as a string's quotes and content, or splits, such as
     /// <c>?.</c> read as <c>?</c> then <c>.</c>, is owned through the tokens it became.
     /// </summary>
-    public static void AssertEveryTokenHasOneOwner(string source, CompilationUnit unit)
+    private static void AssertEveryTokenHasOneOwner(string source, CompilationUnit unit)
     {
         var owned = TokensOf(unit).Where(t => !t.IsMissing && t.Span.Length > 0).ToList();
         foreach (var token in SourceTokens(source))
@@ -61,7 +61,7 @@ internal static class RecoveryRules
     /// that holds its opener, or skipped with it. A string or an interpolation is a closed
     /// world: a closer inside one pairs only with an opener inside it.
     /// </summary>
-    public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
+    private static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
     {
         // A string with no interpolation is one merged token, so a delimiter's owner is the
         // node holding the token that covers it.
@@ -130,7 +130,7 @@ internal static class RecoveryRules
     /// of a source token, or at the start of the file, and that a diagnostic belongs to the
     /// token it is missing before.
     /// </summary>
-    public static void AssertMissingTokensAreZeroWidthAndReported(
+    private static void AssertMissingTokensAreZeroWidthAndReported(
         string source, CompilationUnit unit, IReadOnlyList<Diagnostic> diagnostics)
     {
         var tokens = SourceTokens(source);
@@ -149,7 +149,7 @@ internal static class RecoveryRules
     /// diagnostic belongs to the token its span starts in, or else the next one, so one for a
     /// missing token belongs to the token it is missing before.
     /// </summary>
-    public static void AssertOneDiagnosticPerToken(string source, IReadOnlyList<Diagnostic> diagnostics)
+    private static void AssertOneDiagnosticPerToken(string source, IReadOnlyList<Diagnostic> diagnostics)
     {
         var tokens = SourceTokens(source);
         var positions = diagnostics.Select(d => TokenIndexAt(tokens, d.Span.Start)).ToList();
@@ -161,7 +161,7 @@ internal static class RecoveryRules
     /// Collects every token held by <paramref name="node"/> and its descendants, through the
     /// nodes' stored properties; a computed property only exposes what another holds.
     /// </summary>
-    public static List<Token> TokensOf(SyntaxNode node)
+    private static List<Token> TokensOf(SyntaxNode node)
     {
         var tokens = new List<Token>();
         Walk(node, tokens.Add, static _ => { });
@@ -172,7 +172,7 @@ internal static class RecoveryRules
     /// Asserts that every node stored below <paramref name="unit"/> is reachable through
     /// <see cref="SyntaxNode.Children"/>, skipped runs included.
     /// </summary>
-    public static void AssertEveryNodeIsAChild(CompilationUnit unit)
+    private static void AssertEveryNodeIsAChild(CompilationUnit unit)
     {
         var children = new HashSet<SyntaxNode>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<SyntaxNode>([unit]);
