@@ -205,10 +205,11 @@ internal sealed partial class Parser
 
     /// <summary>
     /// True if the body after <paramref name="openBrace"/> is not parsed: its <c>{</c> is missing
-    /// and an enclosing construct awaits a <c>}</c>, which the body would otherwise take. Where
-    /// nothing awaits a <c>}</c>, the body is parsed through its own <c>}</c>.
+    /// and nothing follows it, the file ending or a closer an enclosing construct awaits coming
+    /// next, so a body would only take that closer. Otherwise the body, likely written with its
+    /// own <c>}</c>, is parsed through that <c>}</c>.
     /// </summary>
-    private bool SkipsBody(Token openBrace) => openBrace.IsMissing && _awaitedClosers.Contains(TokenKind.CloseBrace);
+    private bool SkipsBody(Token openBrace) => openBrace.IsMissing && (IsAtEnd || IsAtAwaitedCloser());
 
     /// <summary>
     /// The closing brace of a body that <see cref="SkipsBody"/> leaves unparsed: a missing token

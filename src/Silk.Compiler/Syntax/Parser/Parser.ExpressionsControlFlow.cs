@@ -44,8 +44,8 @@ internal sealed partial class Parser
         var openBrace = Expect(TokenKind.OpenBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
 
-        // A 'when' whose '{' is missing inside a construct that awaits a '}' has no entries;
-        // the tokens after it are left to the enclosing construct.
+        // A 'when' whose '{' is missing before the file ends or an awaited closer has no
+        // entries, so that closer is left to the enclosing construct.
         var skipsBody = SkipsBody(openBrace);
         while (!skipsBody && !Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
@@ -60,7 +60,8 @@ internal sealed partial class Parser
             entries.Add(ParseWhenEntry());
 
             // A closer other than '}' left after the entry cannot end the 'when': skip it,
-            // without reporting it twice.
+            // without reporting it twice. A newline before it still ends the entry.
+            var endsLine = IsAtStartOfLine();
             while (IsAtForeignCloser())
                 SkipUnexpectedToken();
 
@@ -75,7 +76,7 @@ internal sealed partial class Parser
             // that token has no error yet; any other token is left for the next entry to report.
             if (Check(TokenKind.Semicolon))
                 Advance();
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine()
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !endsLine && !IsAtStartOfLine()
                 && CanStartWhenEntry() && !IsReportedAt(_position))
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }

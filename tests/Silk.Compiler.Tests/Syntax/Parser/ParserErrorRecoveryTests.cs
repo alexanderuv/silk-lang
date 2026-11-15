@@ -408,12 +408,10 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    // A block or 'when' whose '{' is missing has no body, so the tokens after it and the
-    // enclosing construct's closer are left to that construct.
+    // A block or 'when' whose '{' is missing before an awaited closer has no body, so that
+    // closer is left to the enclosing construct.
     [InlineData("func Main() { if }", "Expected expression, got CloseBrace", 16)]
-    [InlineData("func Main() { if c x }", "Expected OpenBrace, got Identifier", 18)]
     [InlineData("func Main() { f(if c) }", "Expected OpenBrace, got CloseParen", 20)]
-    [InlineData("func Main() {\n    while true\n    x()\n}\nfunc G() {}", "Expected OpenBrace, got Identifier", 28)]
     [InlineData("func Main() { f(when (1)) }", "Expected OpenBrace, got CloseParen", 24)]
     public void BodyWithoutOpenBrace_IsEmptyAndLeavesTheRestToTheEnclosingConstruct(string source, string message, int missingAt)
     {
@@ -422,8 +420,52 @@ public sealed class ParserErrorRecoveryTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(message, diagnostic.Message);
         Assert.Equal(new TextSpan(missingAt, 0), diagnostic.Span);
-        Assert.All(unit.Declarations, d => Assert.IsType<FunctionDeclaration>(d));
-        Assert.Equal(source.Contains("func G", StringComparison.Ordinal) ? 2 : 1, unit.Declarations.Length);
+        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Theory]
+    // A body whose '{' is missing but which has tokens after it is parsed through its own
+    // '}', so the enclosing construct keeps the rest and reports nothing more.
+    [InlineData("func Main() {\n    if true\n        print(1)\n    }\n    print(2)\n}", "Expected OpenBrace, got Identifier", 25)]
+    [InlineData("func Main() {\n    while true\n        print(1)\n    }\n    print(2)\n}", "Expected OpenBrace, got Identifier", 28)]
+    [InlineData("func Main() {\n    if true {\n        print(1)\n    } else\n        print(3)\n    }\n    print(2)\n}", "Expected OpenBrace, got Identifier", 55)]
+    [InlineData("func Main() {\n    let o = object : I\n        func f() {}\n    }\n    print(2)\n}", "Expected '{' after object", 36)]
+    [InlineData("func Main() {\n    let z = when 1\n        1 -> 2\n    }\n    print(z)\n}", "Expected OpenBrace, got IntegerLiteral", 32)]
+    public void NestedBodyWithoutOpenBrace_IsParsedThroughItsOwnCloseBrace(string source, string message, int missingAt)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(new TextSpan(missingAt, 0), diagnostic.Span);
+        var main = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(2, Assert.IsType<BlockFunctionBody>(main.Body).Block.Statements.Length);
+    }
+
+    [Fact]
+    public void NestedEnumWithoutOpenBrace_IsParsedThroughItsOwnCloseBrace()
+    {
+        var source = "class C {\n    enum E\n        A, B\n    }\n    func g() { }\n}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, ["Expected OpenBrace, got Identifier@20+0"]);
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            m => Assert.Equal(2, Assert.IsType<EnumDeclaration>(m).Members.Count),
+            m => Assert.IsType<FunctionDeclaration>(m));
+    }
+
+    [Theory]
+    // A newline before a skipped closer still ends the statement or entry before it, so
+    // only the closer is reported.
+    [InlineData("func Main() {\n    print(1)\n    ) print(2)\n}")]
+    [InlineData("func Main() {\n    let z = when 1 {\n        1 -> 2\n        ) 3 -> 4\n    }\n}")]
+    public void SkippedCloserAfterNewline_ReportsOnlyTheCloser(string source)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [$"Unexpected token 'CloseParen'@{source.IndexOf(" ) ", StringComparison.Ordinal) + 1}+1"]);
     }
 
     /// <summary>
@@ -464,7 +506,7 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    // Nested in a construct that awaits a '}', a body whose '{' is missing is not parsed.
+    // A body whose '{' is missing before an awaited closer is not parsed.
     [InlineData("func Main() { let o = object : I }", "Expected '{' after object@32+0")]
     [InlineData("func Main() { enum E }", "Expected OpenBrace, got CloseBrace@20+0")]
     [InlineData("func Main() { extension Int }", "Expected OpenBrace, got CloseBrace@27+0")]

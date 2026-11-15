@@ -12,9 +12,8 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// Parses a block. A block whose <c>{</c> is missing inside a construct that awaits a
-    /// <c>}</c> has no statements, so the tokens after it, and that <c>}</c>, are left to the
-    /// enclosing construct.
+    /// Parses a block. A block whose <c>{</c> is missing has no statements when nothing follows
+    /// it (<see cref="SkipsBody"/>), so an enclosing construct keeps its closer.
     /// </summary>
     private Block ParseBlock()
     {
@@ -37,7 +36,8 @@ internal sealed partial class Parser
             statements.Add(ParseStatement());
 
             // A closer other than '}' left after the statement cannot end the block: skip
-            // it, without reporting it twice.
+            // it, without reporting it twice. A newline before it still ends the statement.
+            var endsLine = IsAtStartOfLine();
             while (IsAtForeignCloser())
                 SkipUnexpectedToken();
 
@@ -55,7 +55,7 @@ internal sealed partial class Parser
             {
                 Advance();
             }
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine()
+            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !endsLine && !IsAtStartOfLine()
                 && CanStartStatement() && !IsReportedAt(_position))
             {
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
