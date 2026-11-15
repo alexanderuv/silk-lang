@@ -207,6 +207,36 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    // Any token that cannot start a 'when' entry is skipped before the entry with one error.
+    [InlineData("func F(x: Int) = when (x) { , }", ",", "Comma")]
+    [InlineData("func F(x: Int) = when (x) { 1 -> 2; ; }", "; ;", "Semicolon")]
+    [InlineData("func F(x: Int) = when (x) { = 1 -> 2 }", "=", "Equals")]
+    public void WhenEntry_StrayTokenBeforeIt_IsReportedOnce(string source, string marker, string kind)
+    {
+        Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal($"Unexpected token '{kind}'", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.LastIndexOf(marker[^1]), 1), diagnostic.Span);
+    }
+
+    [Fact]
+    public void WhenEntry_AfterStrayTokenOnItsOwnLine_ParsesWithItsArrow()
+    {
+        var source = "func F(x: Int) = when (x) {\n    1 -> 2\n    ,\n    3 -> 4\n}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Unexpected token 'Comma'", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf(','), 1), diagnostic.Span);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
+        Assert.Equal(2, when.Entries.Length);
+        Assert.All(when.Entries, entry => Assert.False(entry.Arrow.IsMissing));
+    }
+
+    [Theory]
     // A closer an enclosing construct opened is left to it and the expression is reported
     // missing before it; the block or 'when' then skips the closer without a second report,
     // even when the statement or entry consumed nothing.

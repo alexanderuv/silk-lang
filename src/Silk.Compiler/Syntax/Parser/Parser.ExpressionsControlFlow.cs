@@ -45,9 +45,9 @@ internal sealed partial class Parser
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
-            // A closer other than '}' cannot start an entry: skip it rather than parse it
+            // A token that cannot start an entry is skipped and reported, rather than parsed
             // as a condition with no arrow.
-            while (IsAtForeignCloser())
+            while (!Check(TokenKind.CloseBrace) && !IsAtEnd && !CanStartWhenEntry())
                 SkipUnexpectedToken();
             if (Check(TokenKind.CloseBrace) || IsAtEnd)
                 break;
@@ -56,11 +56,13 @@ internal sealed partial class Parser
             entries.Add(ParseWhenEntry());
 
             // A closer other than '}' left after the entry cannot end the 'when': skip it,
-            // without reporting it twice. An entry consumes something unless it stops at
-            // such a closer.
+            // without reporting it twice.
             while (IsAtForeignCloser())
                 SkipUnexpectedToken();
-            Debug.Assert(_position > positionBefore, "A 'when' entry that consumed nothing stops at a closer other than '}'.");
+
+            // An entry starts at a token that can begin one, so it consumes that token; the
+            // skip below only guards release builds against a parser bug.
+            Debug.Assert(_position > positionBefore, "A 'when' entry starts at a token that can begin one, so it consumes it.");
             if (_position == positionBefore)
                 SkipUnexpectedToken();
 
