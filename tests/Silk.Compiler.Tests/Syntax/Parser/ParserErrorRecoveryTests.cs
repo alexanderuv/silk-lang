@@ -335,7 +335,8 @@ public sealed class ParserErrorRecoveryTests
     {
         const string source = "import A.\nimport B\nfunc g() {}\n";
 
-        var unit = ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", "import");
+        var unit = ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", "import",
+            source.IndexOf("import B", StringComparison.Ordinal));
 
         Assert.Equal("B", Assert.Single(unit.Imports).Name.Parts[0].Value);
         Assert.Equal(2, unit.Declarations.Length);
