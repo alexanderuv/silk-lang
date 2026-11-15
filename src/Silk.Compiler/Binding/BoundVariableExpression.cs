@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -6,12 +7,15 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents a bound variable reference expression.
 /// </summary>
-internal sealed class BoundVariableExpression(SyntaxNode syntax, VariableSymbol variable) : BoundExpression
+internal sealed class BoundVariableExpression(SyntaxNode syntax, VariableSymbol variable) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
 
     /// <summary>
     /// Gets the variable being referenced.

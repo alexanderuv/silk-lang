@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -10,12 +11,15 @@ internal sealed class BoundLiteralExpression(
     SyntaxNode syntax,
     object value,
     TypeSymbol type,
-    bool adaptsToTargetType = false) : BoundExpression
+    bool adaptsToTargetType = false) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitLiteralExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitLiteralExpression(this);
 
     /// <summary>
     /// Gets the literal value.

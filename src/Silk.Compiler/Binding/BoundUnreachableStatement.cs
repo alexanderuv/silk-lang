@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
@@ -8,10 +9,13 @@ namespace Silk.Compiler.Binding;
 /// CLR still requires an instruction wherever a branch or a conditional fall-through
 /// may land. The binder never produces it.
 /// </summary>
-internal sealed class BoundUnreachableStatement(SyntaxNode? syntax) : BoundStatement
+internal sealed class BoundUnreachableStatement(SyntaxNode? syntax) : BoundStatement, ILoweredNode
 {
     public override SyntaxNode? Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitUnreachableStatement(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitUnreachableStatement(this);
 }

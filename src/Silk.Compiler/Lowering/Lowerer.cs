@@ -36,7 +36,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// Returns <paramref name="program"/> with every function body lowered. The program
     /// must have bound without errors.
     /// </summary>
-    public static BoundProgram Lower(BoundProgram program)
+    public static LoweredProgram Lower(BoundProgram program)
     {
         var lowerer = new Lowerer();
         var functions = new List<BoundFunction>(program.Functions.Count);
@@ -50,7 +50,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 main = lowered;
         }
 
-        return new BoundProgram(functions, main, program.Diagnostics, program.GlobalScope);
+        return new LoweredProgram(functions, main);
     }
 
     /// <summary>

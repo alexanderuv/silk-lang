@@ -4,6 +4,7 @@ using System.Runtime.Loader;
 using Silk.Compiler;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Emit;
 using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
@@ -176,18 +177,18 @@ internal static class ProgramRunner
     /// Runs every phase of <see cref="Compilation"/> before emission on <paramref name="source"/>,
     /// asserting there are no errors, and returns the lowered program that would be emitted.
     /// </summary>
-    public static BoundProgram Lower(string source)
+    public static LoweredProgram Lower(string source)
     {
-        BoundProgram? bound = null;
+        LoweredProgram? lowered = null;
         var diagnostics = new Compilation(SourceText.From(source), (program, _) =>
         {
-            bound = program;
+            lowered = program;
             return new DiagnosticBag();
         }).Compile(Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}.dll"));
 
         Assert.False(diagnostics.HasErrors, $"Compilation failed with errors: {string.Join(", ", diagnostics)}");
-        Assert.NotNull(bound);
-        return bound;
+        Assert.NotNull(lowered);
+        return lowered;
     }
 
     /// <summary>

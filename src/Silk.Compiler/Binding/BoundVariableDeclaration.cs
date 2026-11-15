@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -9,12 +10,15 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundVariableDeclaration(
     SyntaxNode syntax,
     VariableSymbol variable,
-    BoundExpression? initializer) : BoundStatement
+    BoundExpression? initializer) : BoundStatement, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableDeclaration(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitVariableDeclaration(this);
 
     /// <summary>
     /// Gets the declared variable.

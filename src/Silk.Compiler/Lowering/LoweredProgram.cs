@@ -1,0 +1,22 @@
+using Silk.Compiler.Binding;
+
+namespace Silk.Compiler.Lowering;
+
+/// <summary>
+/// A program the <see cref="Lowerer"/> rewrote into basic nodes, which is what the
+/// emitter takes.
+/// </summary>
+/// <param name="functions">Every function, with its body and defaults lowered.</param>
+/// <param name="mainFunction">The lowered Main function, if the program has one.</param>
+internal sealed class LoweredProgram(IReadOnlyList<BoundFunction> functions, BoundFunction? mainFunction)
+{
+    /// <summary>
+    /// Gets every function, with its body and parameter defaults lowered.
+    /// </summary>
+    public IReadOnlyList<BoundFunction> Functions { get; } = functions;
+
+    /// <summary>
+    /// Gets the Main function, if found.
+    /// </summary>
+    public BoundFunction? MainFunction { get; } = mainFunction;
+}

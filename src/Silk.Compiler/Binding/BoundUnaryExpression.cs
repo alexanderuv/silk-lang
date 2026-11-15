@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -9,12 +10,15 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundUnaryExpression(
     SyntaxNode syntax,
     BoundUnaryOperator op,
-    BoundExpression operand) : BoundExpression
+    BoundExpression operand) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitUnaryExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitUnaryExpression(this);
 
     /// <summary>
     /// Gets the resolved operator.

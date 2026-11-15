@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -21,12 +22,15 @@ internal sealed class BoundCallExpression(
     SyntaxNode syntax,
     FunctionSymbol function,
     IReadOnlyList<BoundExpression> arguments,
-    IReadOnlyList<int>? parameterForArgument = null) : BoundExpression
+    IReadOnlyList<int>? parameterForArgument = null) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitCallExpression(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitCallExpression(this);
 
     /// <summary>
     /// Gets the function being called.

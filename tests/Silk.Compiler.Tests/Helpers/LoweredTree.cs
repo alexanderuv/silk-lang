@@ -1,10 +1,13 @@
 using System.Collections.Frozen;
+using System.Reflection;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Lowering;
 
 namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
-/// Checks that a bound program holds only the basic nodes the emitter handles.
+/// Checks that a program holds only the basic nodes the emitter handles: those
+/// <see cref="LoweredTreeVisitor{TResult}"/> has a method for.
 /// </summary>
 /// <remarks>
 /// Shared with the integration tests, which link this file.
@@ -12,39 +15,49 @@ namespace Silk.Compiler.Tests.Helpers;
 internal static class LoweredTree
 {
     /// <summary>
-    /// The node types the lowerer rewrites, which must not remain after lowering.
+    /// The node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for, which
+    /// are the only ones that may remain after lowering.
     /// </summary>
-    public static readonly FrozenSet<Type> HighLevelNodeTypes = FrozenSet.Create(
-    [
-        typeof(BoundWhenExpression),
-        typeof(BoundWhenEntry),
-        typeof(BoundForRangeStatement),
-        typeof(BoundRangeTestExpression),
-        typeof(BoundStringTemplateExpression),
-    ]);
+    public static readonly IReadOnlySet<Type> BasicNodeTypes = typeof(LoweredTreeVisitor<object>)
+        .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+        .Where(method => method.IsAbstract)
+        .Select(method => method.GetParameters().Single().ParameterType)
+        .ToFrozenSet();
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults
     /// that the lowerer rewrites.
     /// </summary>
+    public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
+        => HighLevelNodes(program.Functions);
+
+    /// <summary>
+    /// Every node of <paramref name="program"/>'s function bodies and parameter defaults
+    /// that the lowerer should have rewritten.
+    /// </summary>
+    public static IReadOnlyList<BoundNode> HighLevelNodes(LoweredProgram program)
+        => HighLevelNodes(program.Functions);
+
     /// <remarks>
     /// A call whose arguments are out of parameter order also counts: the lowerer
     /// rewrites it into one that passes them in parameter order.
     /// </remarks>
-    public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
-        => Nodes(program).Where(IsHighLevel).ToList();
+    private static List<BoundNode> HighLevelNodes(IEnumerable<BoundFunction> functions)
+        => Nodes(functions).Where(IsHighLevel).ToList();
 
     private static bool IsHighLevel(BoundNode node)
-        => HighLevelNodeTypes.Contains(node.GetType()) || node is BoundCallExpression { IsInParameterOrder: false };
+        => !BasicNodeTypes.Contains(node.GetType()) || node is BoundCallExpression { IsInParameterOrder: false };
 
     /// <summary>
     /// Every node of <paramref name="program"/>'s function bodies and parameter defaults, in
     /// the order a walker visits them.
     /// </summary>
-    public static IReadOnlyList<BoundNode> Nodes(BoundProgram program)
+    public static IReadOnlyList<BoundNode> Nodes(LoweredProgram program) => Nodes(program.Functions);
+
+    private static List<BoundNode> Nodes(IEnumerable<BoundFunction> functions)
     {
         var walker = new Collector();
-        foreach (var function in program.Functions)
+        foreach (var function in functions)
         {
             foreach (var value in function.Defaults)
             {
@@ -61,7 +74,7 @@ internal static class LoweredTree
     /// <summary>
     /// Asserts that <paramref name="program"/> holds no node the lowerer rewrites.
     /// </summary>
-    public static void AssertLowered(BoundProgram program)
+    public static void AssertLowered(LoweredProgram program)
         => Assert.Empty(HighLevelNodes(program).Select(node => node.GetType().Name));
 
     private sealed class Collector : BoundTreeWalker

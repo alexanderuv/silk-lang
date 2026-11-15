@@ -1,3 +1,4 @@
+using Silk.Compiler.Lowering;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
@@ -9,12 +10,15 @@ internal sealed class BoundWhileStatement(
     SyntaxNode syntax,
     LoopTarget target,
     BoundExpression condition,
-    BoundBlockStatement body) : BoundStatement
+    BoundBlockStatement body) : BoundStatement, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitWhileStatement(this);
+
+    /// <inheritdoc/>
+    TResult ILoweredNode.Accept<TResult>(LoweredTreeVisitor<TResult> visitor) => visitor.VisitWhileStatement(this);
 
     /// <summary>
     /// Gets the loop's identity as the target of <c>break</c> and <c>continue</c>.
