@@ -508,6 +508,24 @@ public sealed class ParserStatementTests
     }
 
     [Fact]
+    public void Parse_LambdaBodyLabeledWhile_KeepsItsLabel()
+    {
+        var body = ParseLambdaBody("{ outer@ while c { break@outer } }", out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal("outer", Assert.IsType<WhileStatement>(Assert.Single(body.Statements)).Label?.Value);
+    }
+
+    [Fact]
+    public void Parse_LambdaBodyLabeledFor_KeepsItsLabel()
+    {
+        var body = ParseLambdaBody("{ x -> l@ for i in x { } }", out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal("l", Assert.IsType<ForStatement>(Assert.Single(body.Statements)).Label?.Value);
+    }
+
+    [Fact]
     public void Parse_LambdaBodyStatementsOnOneLine_NeedASeparator()
     {
         ParseLambdaBody("{ a b }", out var diagnostics);
