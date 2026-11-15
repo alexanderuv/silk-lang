@@ -20,7 +20,6 @@ internal sealed class BoundIfExpression(
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitIfExpression(this);
 
-
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitIfExpression(this);
 

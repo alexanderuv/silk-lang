@@ -141,9 +141,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node)
-    {
-        VisitSequence(node.Statements, value: null);
-    }
+        => VisitSequence(node.Statements, value: null);
 
     /// <inheritdoc/>
     protected internal override void VisitExpressionStatement(BoundExpressionStatement node)
@@ -281,9 +279,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitVariableExpression(BoundVariableExpression node)
-    {
-        Read(node.Variable, node.Syntax.Span);
-    }
+        => Read(node.Variable, node.Syntax.Span);
 
     /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
@@ -301,9 +297,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitIncrementExpression(BoundIncrementExpression node)
-    {
-        Read(node.Variable, node.Syntax.Span);
-    }
+        => Read(node.Variable, node.Syntax.Span);
 
     /// <inheritdoc/>
     protected internal override void VisitConversionExpression(BoundConversionExpression node)
@@ -322,9 +316,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBlockExpression(BoundBlockExpression node)
-    {
-        VisitSequence(node.Statements, node.Value);
-    }
+        => VisitSequence(node.Statements, node.Value);
 
     /// <inheritdoc/>
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
@@ -335,15 +327,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitBreakExpression(BoundBreakExpression node)
-    {
-        Jump(_breaks, node.Target);
-    }
+        => Jump(_breaks, node.Target);
 
     /// <inheritdoc/>
     protected internal override void VisitContinueExpression(BoundContinueExpression node)
-    {
-        Jump(_continues, node.Target);
-    }
+        => Jump(_continues, node.Target);
 
     /// <inheritdoc/>
     protected internal override void VisitErrorExpression(BoundErrorExpression node) { }

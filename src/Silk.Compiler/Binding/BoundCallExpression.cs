@@ -28,7 +28,6 @@ internal sealed class BoundCallExpression(
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitCallExpression(this);
 
-
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitCallExpression(this);
 

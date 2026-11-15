@@ -13,7 +13,6 @@ internal sealed class BoundVariableExpression(SyntaxNode syntax, VariableSymbol 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitVariableExpression(this);
 
-
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitVariableExpression(this);
 

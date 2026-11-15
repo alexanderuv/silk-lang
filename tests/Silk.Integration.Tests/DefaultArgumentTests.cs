@@ -163,6 +163,25 @@ public sealed class DefaultArgumentTests
     }
 
     [Fact]
+    public void DefaultStubParameters_AreRequired_EvenWhereTheFunctionHasALiteralDefault()
+    {
+        WithLoadedProgram("""
+            func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
+            func Main() { }
+            """, program =>
+        {
+            var parameters = Method(program, "Greet$default").GetParameters();
+
+            Assert.Equal(["name", "greeting", "$mask0"], parameters.Select(static parameter => parameter.Name));
+            Assert.All(parameters, static parameter =>
+            {
+                Assert.False(parameter.IsOptional);
+                Assert.False(parameter.HasDefaultValue);
+            });
+        });
+    }
+
+    [Fact]
     public void NonLiteralDefaults_AreRequiredInCSharp()
     {
         WithLoadedProgram("""

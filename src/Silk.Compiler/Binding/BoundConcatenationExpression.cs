@@ -43,7 +43,6 @@ internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNo
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitConcatenationExpression(this);
 
-
     /// <inheritdoc/>
     void ILoweredNode.Accept(LoweredTreeVisitor visitor) => visitor.VisitConcatenationExpression(this);
 
