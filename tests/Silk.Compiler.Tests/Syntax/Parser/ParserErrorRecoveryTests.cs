@@ -317,6 +317,32 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
+    public void FailedDeclaration_KeepsAMisplacedImport()
+    {
+        // An import after the declarations have started is no recovery point, so it stays
+        // in the abandoned declaration rather than becoming a run with no diagnostic.
+        const string source = "func f(\nimport X\nfunc g() {}\n";
+
+        var unit = ParseWithOneError(source, "SILK1007", "Expected parameter name", "import");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(new TextSpan(0, "func f(\nimport X".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void FailedImport_StopsAtTheNextImport()
+    {
+        const string source = "import A.\nimport B\nfunc g() {}\n";
+
+        var unit = ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", "import");
+
+        Assert.Equal("B", Assert.Single(unit.Imports).Name.Parts[0].Value);
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(new TextSpan(0, "import A.".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
+    }
+
+    [Fact]
     public void TopLevelTokensThatStartNoDeclaration_AreOneErrorOverTheRun()
     {
         const string source = "123 456\nfunc G() { }\n";

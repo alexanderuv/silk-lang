@@ -20,7 +20,7 @@ internal sealed partial class Parser
         NamespaceDirective? namespaceDirective = null;
         if (Check(TokenKind.NamespaceKeyword))
         {
-            var directive = ParseDeclarationOrRecover(ParseNamespaceDirective, RecoveryScope.TopLevel);
+            var directive = ParseDeclarationOrRecover(ParseNamespaceDirective, RecoveryScope.Header);
             namespaceDirective = directive as NamespaceDirective;
             if (directive is ErrorNode)
                 declarations.Add(directive);
@@ -29,7 +29,7 @@ internal sealed partial class Parser
         var imports = ImmutableArray.CreateBuilder<ImportDirective>();
         while (Check(TokenKind.ImportKeyword))
         {
-            var import = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.TopLevel);
+            var import = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.Header);
             if (import is ImportDirective directive)
                 imports.Add(directive);
             else

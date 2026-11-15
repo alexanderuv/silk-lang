@@ -28,8 +28,11 @@ internal sealed partial class Parser
         /// <summary>A member in a type body: up to the next member, or the body's <c>}</c>.</summary>
         TypeMember,
 
-        /// <summary>A declaration at the top level: up to the next declaration or import.</summary>
+        /// <summary>A declaration at the top level: up to the next declaration.</summary>
         TopLevel,
+
+        /// <summary>A namespace directive or import: up to the next import or declaration.</summary>
+        Header,
     }
 
     /// <summary>
@@ -150,7 +153,7 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             if (awaited.Count == 0 && _position > start && IsAtRecoveryPoint(scope))
                 return;
-            if (kind == TokenKind.CloseBrace && scope != RecoveryScope.TopLevel && !awaited.Contains(TokenKind.CloseBrace))
+            if (kind == TokenKind.CloseBrace && (scope is RecoveryScope.Statement or RecoveryScope.TypeMember) && !awaited.Contains(TokenKind.CloseBrace))
                 return;
 
             Track(awaited, kind);
@@ -173,6 +176,7 @@ internal sealed partial class Parser
             || (IsAtStartOfLine()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression(Current.Kind) || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
+        RecoveryScope.TopLevel => IsAtDeclarationStart(),
         _ => IsAtDeclarationStart() || Check(TokenKind.ImportKeyword),
     };
 
