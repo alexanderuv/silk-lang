@@ -22,18 +22,7 @@ internal sealed class IndexExpression(
 
     public override TextSpan Span => TextSpan.FromBounds(Target.Span.Start, CloseBracket.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Target;
-            foreach (var arg in Arguments)
-                yield return arg;
-        }
-    }
-
     public override string Description => "index access";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIndexExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIndexExpression(this);
 }

@@ -24,10 +24,7 @@ internal sealed class TypeParameter(Token? inKeyword, Token? outKeyword, Token n
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => [];
-
     public override string Description => "type parameter";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeParameter(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeParameter(this);
 }

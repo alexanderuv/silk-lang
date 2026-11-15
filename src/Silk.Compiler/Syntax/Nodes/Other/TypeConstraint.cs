@@ -26,11 +26,8 @@ internal sealed class TypeConstraintClause(Token whereKeyword, SeparatedList<Typ
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => Constraints;
-
     public override string Description => "'where' clause";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeConstraintClause(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeConstraintClause(this);
 }
 
@@ -59,9 +56,6 @@ internal sealed class TypeConstraint(
     public bool IsStructConstraint => StructKeyword.HasValue;
     public bool IsTypeConstraint => TypeBounds.Length > 0;
 
-    // For backwards compatibility - returns the first type bound
-    public TypeSyntax? Type => TypeBounds.Length > 0 ? TypeBounds[0] : null;
-
     public override TextSpan Span
     {
         get
@@ -73,10 +67,7 @@ internal sealed class TypeConstraint(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => TypeBounds;
-
     public override string Description => "type constraint";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeConstraint(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeConstraint(this);
 }

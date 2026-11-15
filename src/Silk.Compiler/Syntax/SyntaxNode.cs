@@ -13,9 +13,10 @@ internal abstract class SyntaxNode
     public abstract TextSpan Span { get; }
 
     /// <summary>
-    /// Gets the children of this node for traversal.
+    /// Gets the children of this node for traversal: the nodes its child-valued properties
+    /// hold, in declaration order, which is source order.
     /// </summary>
-    public abstract IEnumerable<SyntaxNode> Children { get; }
+    public IEnumerable<SyntaxNode> Children => SyntaxNodeChildren.Of(this);
 
     /// <summary>
     /// Gets the user-facing name of this kind of node, such as <c>class declaration</c>
@@ -29,11 +30,6 @@ internal abstract class SyntaxNode
     /// </summary>
     public string DescriptionWithArticle =>
         $"{(Description.AsSpan().TrimStart('\'')[0] is 'a' or 'e' or 'i' or 'o' ? "an" : "a")} {Description}";
-
-    /// <summary>
-    /// Accepts a visitor for the visitor pattern.
-    /// </summary>
-    public abstract void Accept(SyntaxNodeVisitor visitor);
 
     /// <summary>
     /// Accepts a visitor that returns a value.

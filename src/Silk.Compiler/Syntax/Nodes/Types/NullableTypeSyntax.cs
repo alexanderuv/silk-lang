@@ -12,10 +12,8 @@ internal sealed class NullableTypeSyntax(TypeSyntax elementType, Token questionT
     public Token QuestionToken { get; } = questionToken;
 
     public override TextSpan Span => TextSpan.FromBounds(ElementType.Span.Start, QuestionToken.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [ElementType];
 
     public override string Description => "nullable type";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitNullableTypeSyntax(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitNullableTypeSyntax(this);
 }

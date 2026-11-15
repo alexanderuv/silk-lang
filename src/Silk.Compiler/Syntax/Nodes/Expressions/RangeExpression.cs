@@ -20,10 +20,8 @@ internal sealed class RangeExpression(
     public Expression End { get; } = end;
 
     public override TextSpan Span => TextSpan.FromBounds(Start.Span.Start, End.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [Start, End];
 
     public override string Description => "range";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitRangeExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitRangeExpression(this);
 }

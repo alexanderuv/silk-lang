@@ -46,27 +46,7 @@ internal sealed class FunctionDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            if (TypeParameters is not null)
-                yield return TypeParameters;
-            foreach (var param in Parameters)
-                yield return param;
-            if (ReturnType is not null)
-                yield return ReturnType;
-            foreach (var constraint in Constraints)
-                yield return constraint;
-            if (Body is not null)
-                yield return Body;
-        }
-    }
-
     public override string Description => "function declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitFunctionDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFunctionDeclaration(this);
 }

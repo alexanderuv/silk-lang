@@ -12,10 +12,8 @@ internal sealed class IdentifierExpression(Token identifier) : Expression
     public string Name => Identifier.Value as string ?? string.Empty;
 
     public override TextSpan Span => Identifier.Span;
-    public override IEnumerable<SyntaxNode> Children => [];
 
     public override string Description => "name";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIdentifierExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIdentifierExpression(this);
 }

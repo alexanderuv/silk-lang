@@ -19,10 +19,7 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     /// </summary>
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
-    public override IEnumerable<SyntaxNode> Children => [];
-
     public override string Description => "invalid expression";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitErrorExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorExpression(this);
 }

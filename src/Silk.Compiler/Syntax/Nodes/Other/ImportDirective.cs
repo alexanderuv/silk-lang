@@ -26,10 +26,7 @@ internal sealed class ImportDirective(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => [Name];
-
     public override string Description => "import directive";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitImportDirective(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitImportDirective(this);
 }

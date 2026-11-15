@@ -25,19 +25,7 @@ internal sealed class ObjectLiteralExpression(
 
     public override TextSpan Span => TextSpan.FromBounds(ObjectKeyword.Span.Start, CloseBrace.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var type in BaseTypes)
-                yield return type;
-            foreach (var member in Members)
-                yield return member;
-        }
-    }
-
     public override string Description => "object literal";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitObjectLiteralExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitObjectLiteralExpression(this);
 }
