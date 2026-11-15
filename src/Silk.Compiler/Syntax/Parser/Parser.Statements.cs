@@ -70,7 +70,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatement()
     {
-        if (!CanStartExpression(Current.Kind) && !IsAtDeclarationStart() && !IsAtEnd && !IsAtAwaitedCloser())
+        if (!IsAtRecoverySet(static p => CanStartExpression(p.Current.Kind) || p.IsAtDeclarationStart()))
             return SkipToErrorStatement();
 
         if (IsAtDeclarationStart())

@@ -28,20 +28,15 @@ internal sealed partial class Parser
     private readonly List<TokenKind> _awaitedClosers = [];
 
     /// <summary>
-    /// Consumes the opener at the current token and awaits <paramref name="closer"/>.
+    /// Consumes the opener at the current token and awaits <paramref name="closer"/>, until
+    /// <see cref="ExpectCloser"/> closes it.
     /// </summary>
     private Token OpenDelimiter(TokenKind closer)
     {
         var opener = Advance();
-        AwaitCloser(closer);
+        _awaitedClosers.Add(closer);
         return opener;
     }
-
-    /// <summary>
-    /// Awaits <paramref name="closer"/> for the opener just consumed, until
-    /// <see cref="ExpectCloser"/> closes it.
-    /// </summary>
-    private void AwaitCloser(TokenKind closer) => _awaitedClosers.Add(closer);
 
     /// <summary>
     /// Expects the opener <paramref name="kind"/> and, when it is present, awaits
@@ -75,24 +70,52 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens left before the closer of the delimiter <paramref name="opener"/>
     /// opened, when its content ends early, and returns them as one error node reported
-    /// once, or <see langword="null"/> when none are left. The run stops at its closer, a
-    /// closer an enclosing delimiter awaits, or the start of a declaration or member: what
-    /// can follow the expression the content ended with.
+    /// once, or <see langword="null"/> when none are left. When a run reaches the closer,
+    /// the tokens up to it are skipped. Otherwise the opener's closer is missing, and the
+    /// run stops, as one that opened the delimiter would, at what can follow the delimiter:
+    /// see <see cref="FollowsDelimiter"/>.
     /// </summary>
     private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || IsAtEnd || IsAtAwaitedCloser() || IsAtDeclarationOrMemberStart(this))
+        if (opener.IsMissing || IsAtRecoverySet(static _ => false))
             return null;
 
-        return SkipToErrorNode(IsAtDeclarationOrMemberStart, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        var start = _position;
+        SkipToRecoverySet(static _ => false);
+        var closerReached = !IsAtEnd && Current.Kind == CloserOf(opener.Kind);
+        _position = start;
+
+        if (closerReached)
+            return SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+
+        var follows = FollowsDelimiter(opener.Kind);
+        return follows(this)
+            ? null
+            : SkipToErrorNode(follows, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
     }
 
     /// <summary>
-    /// Whether the current token starts a declaration or a type member, which can follow an
-    /// expression wherever one ends early.
+    /// What can follow a delimiter <paramref name="opener"/> opens, when its closer is
+    /// missing: a declaration or a type member, and, after a <c>)</c>, a <c>{</c> that
+    /// opens a body or a trailing lambda.
+    /// </summary>
+    private static Func<Parser, bool> FollowsDelimiter(TokenKind opener) => opener == TokenKind.OpenParen
+        ? static p => IsAtDeclarationOrMemberStart(p) || p.Check(TokenKind.OpenBrace)
+        : IsAtDeclarationOrMemberStart;
+
+    /// <summary>
+    /// Whether the current token starts a declaration or a type member.
     /// </summary>
     private static bool IsAtDeclarationOrMemberStart(Parser parser) =>
         IsAtTopLevelDeclarationStart(parser) || IsAtTypeMemberStart(parser);
+
+    /// <summary>
+    /// Whether a run skipping from the current token stops at once: at the end of the file,
+    /// a closer an open delimiter awaits, or a token at which
+    /// <paramref name="isInRecoverySet"/> holds.
+    /// </summary>
+    private bool IsAtRecoverySet(Func<Parser, bool> isInRecoverySet) =>
+        IsAtEnd || IsAtAwaitedCloser() || isInRecoverySet(this);
 
     /// <summary>
     /// True if the current token is a closer an open delimiter awaits.

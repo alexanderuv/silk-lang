@@ -33,7 +33,7 @@ A `)`, `]`, `}`, string end or interpolation end that an open delimiter is waiti
 _Avoid_: expected closer, sync token
 
 **Recovery set**:
-The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, the end of a statement in a block, a part in a string). A delimited list or expression that ends early stops at its closer, a closer an enclosing delimiter awaits, or a declaration or member start, which can follow an expression. Tokens outside it are skipped as one **skipped run**.
+The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, the end of a statement in a block, a part in a string). A delimited list or expression that ends early is skipped to its closer when a run reaches it; otherwise its closer is missing and the run stops at what can follow the delimiter (a declaration or member start, and after a `(` a `{`). Tokens outside it are skipped as one **skipped run**.
 _Avoid_: sync set, follow set
 
 **Skipped run**:

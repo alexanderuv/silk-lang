@@ -106,7 +106,7 @@ internal sealed partial class Parser
     private ErrorNode CreateErrorDeclaration(
         ImmutableArray<Modifier> modifiers, Func<Parser, bool> isInRecoverySet, DiagnosticDescriptor descriptor)
     {
-        if (IsAtEnd || IsAtAwaitedCloser() || isInRecoverySet(this))
+        if (IsAtRecoverySet(isInRecoverySet))
         {
             var missing = ReportMissing(descriptor);
             return new ErrorNode(TextSpan.FromBounds(modifiers[0].Span.Start, PreviousTokenEnd), missing, [.. modifiers], []);

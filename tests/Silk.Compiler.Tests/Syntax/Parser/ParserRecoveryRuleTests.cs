@@ -215,9 +215,25 @@ public sealed class ParserRecoveryRuleTests
 
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        AssertDiagnostic(source, diagnostics[0], "SILK1002", "Unexpected '{'", (1, 15), "{\n    G()\n}");
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1001", "Expected ')', got '{'", (1, 14), "");
+        var function = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
+        Assert.IsType<BlockFunctionBody>(function.Body);
         Assert.Equal(3, unit.Declarations.Length);
         Assert.IsType<ClassDeclaration>(unit.Declarations[2]);
+    }
+
+    [Theory]
+    [InlineData("func F(a: Int public) { }", "public")]
+    [InlineData("class C {\n    var x: Int { get public }\n}", "public")]
+    [InlineData("func F() {\n    G(a let)\n}", "let")]
+    [InlineData("func F() {\n    let s = \"a ${b let} c\"\n}", "let")]
+    public void ADelimitersOwnCloser_EndsWhatItSkips(string source, string spanned)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
     }
 
     [Theory]

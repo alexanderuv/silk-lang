@@ -162,18 +162,18 @@ internal sealed partial class Parser
 
     private Expression ParseStringExpression()
     {
-        var startToken = Advance(); // StringStart
-
         // Check if it's an empty string
-        if (Check(TokenKind.StringEnd))
+        if (Peek(1).Kind == TokenKind.StringEnd)
         {
+            var startToken = Advance(); // StringStart
             var endToken = Advance();
             return new LiteralExpression(MergeStringTokens(startToken, endToken, ""), LiteralKind.String, "");
         }
 
         // Simple string: StringStart + StringContent + StringEnd
-        if (Check(TokenKind.StringContent) && Peek(1).Kind == TokenKind.StringEnd)
+        if (Peek(1).Kind == TokenKind.StringContent && Peek(2).Kind == TokenKind.StringEnd)
         {
+            var startToken = Advance(); // StringStart
             var contentToken = Advance();
             var endToken = Advance();
             return new LiteralExpression(
@@ -181,7 +181,7 @@ internal sealed partial class Parser
         }
 
         // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
-        AwaitCloser(TokenKind.StringEnd);
+        var stringStart = OpenDelimiter(TokenKind.StringEnd);
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
         while (!IsAtEnd && !IsAtAwaitedCloser())
@@ -217,8 +217,8 @@ internal sealed partial class Parser
             }
         }
 
-        var stringEnd = ExpectCloser(startToken, TokenKind.StringEnd);
-        return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
+        var stringEnd = ExpectCloser(stringStart, TokenKind.StringEnd);
+        return new InterpolatedStringExpression(stringStart, parts.ToImmutable(), stringEnd);
     }
 
     /// <summary>

@@ -25,6 +25,7 @@ internal static class RecoveryRules
         IReadOnlyList<Diagnostic> diagnostics = [.. parser.Diagnostics];
 
         AssertEveryTokenHasOneOwner(source, unit);
+        AssertEveryNodeIsAChild(unit);
         AssertClosersBelongToTheirOpeners(source, unit);
         AssertMissingTokensAreZeroWidthAndReported(source, unit, diagnostics);
         AssertOneDiagnosticPerToken(source, diagnostics);
@@ -53,63 +54,53 @@ internal static class RecoveryRules
     }
 
     /// <summary>
-    /// Asserts that every closer a node holds, other than in skipped tokens, closes the
-    /// opener the same node holds, and that a closer nothing opened is skipped. A closer
-    /// pairs with the innermost open opener of its kind, closing the openers inside it;
-    /// a closer with no open opener of its kind pairs with nothing. An opener whose node
-    /// holds its closer as missing is closed there, so it is not open.
+    /// Asserts that closers belong to their openers. A closer pairs with the innermost open
+    /// opener of its kind, closing the openers inside it; a closer with no open opener of
+    /// its kind pairs with nothing and must be skipped. A paired closer is held by the node
+    /// that holds its opener, or skipped with it. The one exception is an opener whose node
+    /// holds its closer as missing, having stopped before a declaration: its closer may then
+    /// be held by the construct that owns it after the stop, but not skipped.
     /// </summary>
     public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
     {
-        var closedMissing = NodesOf(unit)
-            .Where(node => !IsError(node))
-            .Select(DirectTokensOf)
-            .SelectMany(held => held.Where(opener => !opener.IsMissing && CloserOf(opener.Kind) is { } closer
-                && held.Any(t => t.IsMissing && t.Kind == closer)))
-            .Select(opener => opener.Span.Start)
-            .ToHashSet();
-        var openerOf = new Dictionary<int, int>();
-        var unpaired = new List<Token>();
+        // A string with no interpolation is one merged token, so a delimiter's owner is the
+        // node holding the token that covers it.
+        var owned = NodesOf(unit)
+            .SelectMany(node => DirectTokensOf(node).Where(t => !t.IsMissing && t.Span.Length > 0).Select(t => (t.Span, node)))
+            .ToList();
+        SyntaxNode OwnerOf(Token token) => owned.First(o => o.Span.Start <= token.Span.Start && token.Span.Start < o.Span.End).node;
+
         var open = new List<Token>();
-        foreach (var token in SourceTokens(source))
+        foreach (var token in SourceTokens(source).Where(t => t.Span.Length > 0))
         {
-            if (CloserOf(token.Kind) is not null && closedMissing.Contains(token.Span.Start))
-            {
-                continue;
-            }
-            else if (CloserOf(token.Kind) is not null)
+            if (CloserOf(token.Kind) is not null)
             {
                 open.Add(token);
+                continue;
             }
-            else if (IsCloser(token.Kind))
+
+            if (!IsCloser(token.Kind))
+                continue;
+
+            var closerOwner = OwnerOf(token);
+            var at = open.FindLastIndex(opener => CloserOf(opener.Kind) == token.Kind);
+            if (at < 0)
             {
-                var at = open.FindLastIndex(opener => CloserOf(opener.Kind) == token.Kind);
-                if (at < 0)
-                {
-                    unpaired.Add(token);
-                    continue;
-                }
-
-                openerOf[token.Span.Start] = open[at].Span.Start;
-                open.RemoveRange(at, open.Count - at);
+                Assert.True(IsError(closerOwner),
+                    $"The {token.Kind} at {token.Span.Start} closes nothing but is held by {closerOwner.GetType().Name}, in:\n{source}");
+                continue;
             }
-        }
 
-        var skipped = NodesOf(unit).Where(IsError).SelectMany(DirectTokensOf).Select(t => t.Span.Start).ToHashSet();
-        foreach (var closer in unpaired)
-        {
-            Assert.True(skipped.Contains(closer.Span.Start),
-                $"The {closer.Kind} at {closer.Span.Start} closes nothing but is not skipped, in:\n{source}");
-        }
+            var opener = open[at];
+            open.RemoveRange(at, open.Count - at);
+            var openerOwner = OwnerOf(opener);
+            if (ReferenceEquals(openerOwner, closerOwner) || IsError(openerOwner) && IsError(closerOwner))
+                continue;
 
-        foreach (var node in NodesOf(unit).Where(n => !IsError(n)))
-        {
-            var held = DirectTokensOf(node).Where(t => !t.IsMissing && t.Span.Length > 0).ToList();
-            foreach (var closer in held.Where(t => openerOf.ContainsKey(t.Span.Start) && IsCloser(t.Kind)))
-            {
-                Assert.True(held.Any(t => t.Span.Start == openerOf[closer.Span.Start]),
-                    $"{node.GetType().Name} holds the {closer.Kind} at {closer.Span.Start}, which closes the opener at {openerOf[closer.Span.Start]}, in:\n{source}");
-            }
+            var closedMissing = !IsError(openerOwner) && !IsError(closerOwner)
+                && DirectTokensOf(openerOwner).Any(t => t.IsMissing && t.Kind == token.Kind);
+            Assert.True(closedMissing,
+                $"{closerOwner.GetType().Name} holds the {token.Kind} at {token.Span.Start}, which closes the opener at {opener.Span.Start} held by {openerOwner.GetType().Name}, in:\n{source}");
         }
     }
 
@@ -197,6 +188,27 @@ internal static class RecoveryRules
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Asserts that every node stored below <paramref name="unit"/> is reachable through
+    /// <see cref="SyntaxNode.Children"/>, skipped runs included.
+    /// </summary>
+    public static void AssertEveryNodeIsAChild(CompilationUnit unit)
+    {
+        var children = new HashSet<SyntaxNode>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<SyntaxNode>([unit]);
+        while (pending.TryPop(out var node))
+        {
+            if (children.Add(node))
+            {
+                foreach (var child in node.Children)
+                    pending.Push(child);
+            }
+        }
+
+        foreach (var node in NodesOf(unit))
+            Assert.True(children.Contains(node), $"{node.GetType().Name} at {node.Span.Start} is not a child of the node that holds it.");
     }
 
     /// <summary>

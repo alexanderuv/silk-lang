@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -413,14 +414,23 @@ internal sealed partial class Parser
     /// Tokens skipped in a type body stop here.
     /// </summary>
     private static bool IsAtTypeMemberStart(Parser parser) =>
-        IsModifierKeyword(parser.Current.Kind) || parser.Current.Kind is TokenKind.FuncKeyword
-            or TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.InitKeyword or TokenKind.DeinitKeyword
-            or TokenKind.SubscriptKeyword or TokenKind.ClassKeyword or TokenKind.StructKeyword
-            or TokenKind.InterfaceKeyword or TokenKind.EnumKeyword;
+        IsModifierKeyword(parser.Current.Kind) || IsTypeMemberKeyword(parser.Current.Kind);
+
+    /// <summary>
+    /// Whether <paramref name="kind"/> is a keyword <see cref="ParseTypeMember"/> parses a
+    /// member at.
+    /// </summary>
+    private static bool IsTypeMemberKeyword(TokenKind kind) =>
+        kind is TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword
+            or TokenKind.InitKeyword or TokenKind.DeinitKeyword or TokenKind.SubscriptKeyword
+            or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
+            or TokenKind.EnumKeyword;
 
     private SyntaxNode ParseTypeMember()
     {
         var modifiers = ParseModifiers();
+        if (!IsTypeMemberKeyword(Current.Kind))
+            return CreateErrorDeclaration(modifiers, IsAtTypeMemberStart, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
 
         return Current.Kind switch
         {
@@ -433,7 +443,7 @@ internal sealed partial class Parser
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            _ => CreateErrorDeclaration(modifiers, IsAtTypeMemberStart, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            _ => throw new UnreachableException("A type member keyword always parses as a member."),
         };
     }
 

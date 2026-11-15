@@ -49,6 +49,7 @@ public sealed class ParserDiagnosticTests
 
     [Theory]
     // SILK1001 ExpectedToken
+    [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
     [InlineData("func F() { G(1 }", "SILK1001", "Expected ')', got '}'")]
     [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]
     // SILK1002 UnexpectedToken: at top level and where an expression is required
