@@ -68,7 +68,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
-    // Each case abandons its statement or declaration at its first error.
+    // SILK1001, SILK1002, SILK1003, SILK1007, SILK1010, SILK1011 and SILK1012 in further positions
     [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
     [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]
     [InlineData("\"a\"", "SILK1002", "Unexpected string")]
