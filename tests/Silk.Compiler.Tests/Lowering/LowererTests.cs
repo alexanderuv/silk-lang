@@ -390,6 +390,28 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void ConcatenationInsideNestedEmptyBlocks_IsSplicedIn()
+    {
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(
+            LowerLastInitializer("let n = 2\nlet s = \"x\" + when { else -> { when { else -> { \"a$n\" } } } }"));
+
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.IsType<BoundConvertToStringExpression>(operand));
+    }
+
+    [Fact]
+    public void EmptyStringInsideNestedEmptyBlocks_IsDropped()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { when { else -> { \"\" } } } }");
+
+        var literal = Assert.IsType<BoundLiteralExpression>(lowered);
+        Assert.Equal("x", literal.Value);
+        Assert.Same(bound.Syntax, literal.Syntax);
+    }
+
+    [Fact]
     public void EmptyStringInsideAnEmptyBlock_IsDropped()
     {
         var (bound, lowered) = BoundAndLoweredLastInitializer("let s = \"x\" + when { else -> { \"\" } }");

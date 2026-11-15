@@ -219,9 +219,9 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
-    /// right. Nested concatenations are spliced in, empty string literals are dropped
-    /// and empty blocks are replaced by their values; then each part left that is not a
-    /// <c>String</c> is converted to text. What remains is one
+    /// right. Each empty block is first replaced by its value; then nested
+    /// concatenations are spliced in and empty string literals are dropped; then each
+    /// part left that is not a <c>String</c> is converted to text. What remains is one
     /// <see cref="BoundConcatenationExpression"/>, or, with one part, that part's text,
     /// or, with none, the empty string.
     /// </summary>

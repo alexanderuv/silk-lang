@@ -16,10 +16,11 @@ namespace Silk.Compiler.Tests.Helpers;
 internal static class LoweredTree
 {
     /// <summary>
-    /// The node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for, which
-    /// are the only ones that may remain after lowering.
+    /// The node types <see cref="LoweredTreeVisitor{TResult}"/> has a method for: the
+    /// lowered node set, the only types that may remain after lowering (though not
+    /// every node of them may; see <see cref="HighLevelNodes(BoundProgram)"/>).
     /// </summary>
-    public static readonly IReadOnlySet<Type> BasicNodeTypes = typeof(LoweredTreeVisitor<object>)
+    public static readonly IReadOnlySet<Type> LoweredNodeTypes = typeof(LoweredTreeVisitor<object>)
         .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
         .Where(method => method.IsAbstract)
         .Select(method => method.GetParameters().Single().ParameterType)
@@ -47,7 +48,7 @@ internal static class LoweredTree
         => Nodes(functions).Where(IsHighLevel).ToList();
 
     private static bool IsHighLevel(BoundNode node)
-        => !BasicNodeTypes.Contains(node.GetType())
+        => !LoweredNodeTypes.Contains(node.GetType())
             || node is BoundCallExpression { IsInParameterOrder: false }
             || node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation }
             || (node is BoundCallExpression { Arguments: [var argument] } call

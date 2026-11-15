@@ -19,7 +19,7 @@ public sealed class LoweredTreeVisitorTests
         var lowered = typeof(BoundNode).Assembly.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(BoundNode)) && !type.IsAbstract && type.IsAssignableTo(typeof(ILoweredNode)));
 
-        Assert.True(LoweredTree.BasicNodeTypes.SetEquals(lowered),
+        Assert.True(LoweredTree.LoweredNodeTypes.SetEquals(lowered),
             $"Lowered node types: {string.Join(", ", lowered.Select(type => type.Name).Order())}");
     }
 
@@ -31,7 +31,7 @@ public sealed class LoweredTreeVisitorTests
     [InlineData(typeof(BoundStringTemplateExpression))]
     public void Visitor_HasNoMethodForAKindThatIsNotEmitted(Type nodeType)
     {
-        Assert.DoesNotContain(nodeType, LoweredTree.BasicNodeTypes);
+        Assert.DoesNotContain(nodeType, LoweredTree.LoweredNodeTypes);
         Assert.False(nodeType.IsAssignableTo(typeof(ILoweredNode)));
     }
 
@@ -47,7 +47,7 @@ public sealed class LoweredTreeVisitorTests
             .ToList();
 
         Assert.NotEmpty(parameterTypes);
-        Assert.All(parameterTypes, type => Assert.Contains(type, LoweredTree.BasicNodeTypes));
+        Assert.All(parameterTypes, type => Assert.Contains(type, LoweredTree.LoweredNodeTypes));
     }
 
     [Fact]
