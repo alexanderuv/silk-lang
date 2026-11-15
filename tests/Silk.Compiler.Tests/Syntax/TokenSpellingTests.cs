@@ -78,6 +78,11 @@ public sealed class TokenSpellingTests
     [InlineData(0xD83D)] // half of a surrogate pair
     [InlineData(0x200B)] // zero-width space, a format character
     [InlineData(0x0001)] // control character
+    [InlineData(0x00A0)] // no-break space, a space separator
+    [InlineData(0x2028)] // line separator
+    [InlineData(0x2029)] // paragraph separator
+    [InlineData(0x0301)] // combining acute accent, which would join the opening quote
+    [InlineData(0xE000)] // private use
     public void FoundTokenThatDoesNotPrint_IsDescribedByItsKind(int character)
     {
         // Built here: a lone surrogate does not survive as an attribute string.

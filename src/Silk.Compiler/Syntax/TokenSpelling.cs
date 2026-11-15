@@ -140,8 +140,10 @@ internal static class TokenSpelling
     /// <item>a string or character literal, a piece of one, or an unterminated raw
     /// string (an invalid token that starts with <c>"</c>), whose text carries quotes
     /// of its own and runs to the end of the line or file;</item>
-    /// <item>text that does not print as written: a control or format character, or
-    /// half of a surrogate pair.</item>
+    /// <item>text that does not print as written: a control, format, private-use or
+    /// unassigned character, half of a surrogate pair, a space or line separator other
+    /// than an ordinary space, or a leading combining mark, which would join the
+    /// opening quote.</item>
     /// </list>
     /// </summary>
     public static string Of(Token token, SourceText source)
@@ -158,9 +160,20 @@ internal static class TokenSpelling
 
     private static bool IsPrintable(string text)
     {
+        if (char.GetUnicodeCategory(text[0]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)
+            return false;
+
         foreach (var c in text)
         {
-            if (char.IsControl(c) || char.IsSurrogate(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+            var printable = char.GetUnicodeCategory(c) switch
+            {
+                UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate
+                    or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator => false,
+                UnicodeCategory.SpaceSeparator => c == ' ',
+                _ => true,
+            };
+            if (!printable)
                 return false;
         }
         return true;
