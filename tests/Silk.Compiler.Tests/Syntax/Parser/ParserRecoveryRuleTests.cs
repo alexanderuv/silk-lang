@@ -357,6 +357,20 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void ATokenMissingAfterAZeroWidthToken_IsReportedBeforeTheNextToken()
+    {
+        // The unterminated string's zero-width end holds the lexer's diagnostic; the missing
+        // ')' after it belongs to the '}' it is missing before.
+        const string source = "func F() {\n    G(\"\n}";
+
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Equal(2, diagnostics.Count);
+        AssertDiagnostic(source, diagnostics[0], "SILK0002", "Unterminated string literal", (2, 8), "");
+        AssertDiagnostic(source, diagnostics[1], "SILK1001", "Expected ')', got '}'", (2, 8), "");
+    }
+
+    [Fact]
     public void AnArrowWhereAWhenConditionStarts_IsSkippedAndTheEntriesAfterItParse()
     {
         const string source = "func F(x: Int) {\n    let r = when (x) {\n        1, -> 3\n        4 -> 6\n        7 -> 8\n    }\n}";
@@ -479,6 +493,7 @@ public sealed class ParserRecoveryRuleTests
         AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected ';'", (1, 12), ";");
         var statement = Assert.IsType<ExpressionStatement>(BodyOf(unit).Statements[1]);
         Assert.IsType<IdentifierExpression>(statement.Expression);
+        Assert.False(BodyOf(unit).CloseBrace.IsMissing);
     }
 
     [Fact]
@@ -603,18 +618,6 @@ public sealed class ParserRecoveryRuleTests
         var diagnostic = Assert.Single(diagnostics);
         AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{next}'", (2, 1), next);
         Assert.Equal(2, unit.Declarations.Length);
-    }
-
-    [Fact]
-    public void ASemicolonWhereAStatementBelongs_IsSkippedAsAnError()
-    {
-        const string source = "func F() { ; }";
-
-        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
-
-        var diagnostic = Assert.Single(diagnostics);
-        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected ';'", (1, 12), ";");
-        Assert.False(BodyOf(unit).CloseBrace.IsMissing);
     }
 
     [Theory]

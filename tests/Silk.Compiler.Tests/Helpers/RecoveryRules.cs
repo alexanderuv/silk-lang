@@ -11,8 +11,9 @@ namespace Silk.Compiler.Tests.Helpers;
 
 /// <summary>
 /// Checks the parser's recovery rules on a parsed file: every source token has one owner,
-/// every stored node is a child, closers belong to their openers, missing tokens are
-/// zero-width and reported, and no two diagnostics share a token.
+/// every stored node is a child of the node that holds it, closers belong to their
+/// openers, missing tokens are zero-width and reported, and no two diagnostics share a
+/// token.
 /// </summary>
 internal static class RecoveryRules
 {
@@ -153,20 +154,18 @@ internal static class RecoveryRules
             Assert.Equal(0, missing.Span.Length);
             Assert.True(tokens.Any(t => t.Span.End == missing.Span.Start),
                 $"Missing {missing.Kind} at {missing.Span.Start} is not at the end of a token in:\n{source}");
-            Assert.True(diagnostics.Any(d => TokenIndexAt(tokens, d.Span.Start) == TokenIndexAt(tokens, missing.Span.Start)),
+            var owner = TokenIndexAt(tokens, missing.Span.Start, zeroWidthTokens: false);
+            Assert.True(OwnersOf(source, diagnostics).Contains(owner),
                 $"Missing {missing.Kind} at {missing.Span.Start} has no diagnostic in:\n{source}");
         }
     }
 
     /// <summary>
-    /// Asserts that no two <paramref name="diagnostics"/> belong to the same token. A
-    /// diagnostic belongs to the token its span starts in, or else the next one, so one for a
-    /// missing token belongs to the token it is missing before.
+    /// Asserts that no two <paramref name="diagnostics"/> belong to the same token.
     /// </summary>
     private static void AssertOneDiagnosticPerToken(string source, IReadOnlyList<Diagnostic> diagnostics)
     {
-        var tokens = SourceTokens(source);
-        var positions = diagnostics.Select(d => TokenIndexAt(tokens, d.Span.Start)).ToList();
+        var positions = OwnersOf(source, diagnostics);
         Assert.True(positions.Count == positions.Distinct().Count(),
             $"Two diagnostics at one token: {string.Join("; ", diagnostics.Select(d => $"{d.Message}@{d.Span.Start}"))} in:\n{source}");
     }
@@ -183,24 +182,53 @@ internal static class RecoveryRules
     }
 
     /// <summary>
-    /// Asserts that every node stored below <paramref name="unit"/> is reachable through
-    /// <see cref="SyntaxNode.Children"/>, skipped runs included.
+    /// Asserts that every node stored in a node below <paramref name="unit"/> is one of that
+    /// node's own <see cref="SyntaxNode.Children"/>, skipped runs included.
     /// </summary>
     private static void AssertEveryNodeIsAChild(CompilationUnit unit)
     {
-        var children = new HashSet<SyntaxNode>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<SyntaxNode>([unit]);
-        while (pending.TryPop(out var node))
+        foreach (var node in NodesOf(unit))
         {
-            if (children.Add(node))
+            var children = new HashSet<SyntaxNode>(node.Children, ReferenceEqualityComparer.Instance);
+            foreach (var held in DirectNodesOf(node))
             {
-                foreach (var child in node.Children)
-                    pending.Push(child);
+                Assert.True(children.Contains(held),
+                    $"{held.GetType().Name} at {held.Span.Start} is held by {node.GetType().Name} but is not one of its children.");
             }
         }
+    }
 
-        foreach (var node in NodesOf(unit))
-            Assert.True(children.Contains(node), $"{node.GetType().Name} at {node.Span.Start} is not a child of the node that holds it.");
+    /// <summary>
+    /// The nodes <paramref name="node"/> holds itself, in its stored properties and the lists
+    /// they hold, not through a node below it.
+    /// </summary>
+    private static List<SyntaxNode> DirectNodesOf(SyntaxNode node)
+    {
+        var nodes = new List<SyntaxNode>();
+        foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (IsStored(property))
+                Collect(property.GetValue(node));
+        }
+        return nodes;
+
+        void Collect(object? value)
+        {
+            switch (value)
+            {
+                case SyntaxNode held:
+                    nodes.Add(held);
+                    break;
+                case not null when value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(SeparatedList<>):
+                    Collect(type.GetProperty(nameof(SeparatedList<>.Items))!.GetValue(value));
+                    Collect(type.GetProperty(nameof(SeparatedList<>.Skipped))!.GetValue(value));
+                    break;
+                case IEnumerable items and not string:
+                    foreach (var item in items)
+                        Collect(item);
+                    break;
+            }
+        }
     }
 
     /// <summary>
@@ -272,11 +300,21 @@ internal static class RecoveryRules
         property.DeclaringType!.GetField($"<{property.Name}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance) is not null;
 
     /// <summary>
-    /// The token a diagnostic at <paramref name="offset"/> belongs to: the one the offset
-    /// falls in, a zero-width one at the offset, or else the next one.
+    /// The tokens <paramref name="diagnostics"/> belong to. A diagnostic belongs to the token
+    /// its span starts in, or else the next one with width, so one for a missing token
+    /// belongs to the token it is missing before; a lexer diagnostic at a zero-width token
+    /// the lexer supplied (an unterminated string's end) belongs to that token.
     /// </summary>
-    private static int TokenIndexAt(List<Token> tokens, int offset) =>
-        tokens.FindIndex(t => t.Span.End > offset || t.Span.Length == 0 && t.Span.Start == offset) is var index and >= 0
+    private static List<int> OwnersOf(string source, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        List<Token> tokens = [.. lexer.Tokenize()];
+        var lexed = lexer.Diagnostics.Select(d => (d.Descriptor, d.Span)).ToHashSet();
+        return [.. diagnostics.Select(d => TokenIndexAt(tokens, d.Span.Start, zeroWidthTokens: lexed.Contains((d.Descriptor, d.Span))))];
+    }
+
+    private static int TokenIndexAt(List<Token> tokens, int offset, bool zeroWidthTokens) =>
+        tokens.FindIndex(t => t.Span.End > offset || zeroWidthTokens && t.Span.Length == 0 && t.Span.Start == offset) is var index and >= 0
             ? index
             : tokens.Count - 1;
 

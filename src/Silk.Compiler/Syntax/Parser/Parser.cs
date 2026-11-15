@@ -55,7 +55,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         foreach (var diagnostic in _lexer.Diagnostics)
         {
             Debug.Assert(diagnostic.Severity == DiagnosticSeverity.Error, "One diagnostic per token assumes the lexer reports only errors.");
-            if (_tokensWithDiagnostic.Add(TokenIndexAt(diagnostic.Span.Start)))
+            if (_tokensWithDiagnostic.Add(TokenIndexAt(diagnostic.Span.Start, zeroWidthTokens: true)))
                 _diagnostics.Add(diagnostic);
         }
 
@@ -64,16 +64,19 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
     /// <summary>
     /// The index of the token a diagnostic at <paramref name="offset"/> belongs to: the token
-    /// the offset falls in, a zero-width token at the offset, or else the next one.
+    /// the offset falls in, or else the next one with width. With
+    /// <paramref name="zeroWidthTokens"/>, for a lexer diagnostic, a zero-width token the lexer
+    /// supplied at the offset (an unterminated string's end) owns it instead; a parser
+    /// diagnostic there is for a piece missing before the next token.
     /// </summary>
-    private int TokenIndexAt(int offset)
+    private int TokenIndexAt(int offset, bool zeroWidthTokens = false)
     {
         var (low, high) = (0, _tokens.Count - 1);
         while (low < high)
         {
             var middle = (low + high) / 2;
             var span = _tokens[middle].Span;
-            if (span.End > offset || span.Length == 0 && span.Start == offset)
+            if (span.End > offset || zeroWidthTokens && span.Length == 0 && span.Start == offset)
                 high = middle;
             else
                 low = middle + 1;

@@ -31,11 +31,6 @@ public sealed class ParserSampleTests
     };
 
     /// <summary>
-    /// The file names of <see cref="MalformedSamples"/>.
-    /// </summary>
-    public static TheoryData<string> MalformedSampleNames { get; } = new(MalformedSamples.Select(row => (string)row[0]));
-
-    /// <summary>
     /// Every sample outside <c>malformed/</c>, as a path relative to <c>Samples/</c>.
     /// </summary>
     public static TheoryData<string> ValidSamples { get; } = new(
@@ -62,20 +57,6 @@ public sealed class ParserSampleTests
         Assert.Equal(((line, column), message), (source.GetLineAndColumn(first.Span.Start), first.Message));
     }
 
-    [Theory]
-    [MemberData(nameof(ValidSamples))]
-    public void ValidSample_ObeysTheRecoveryRules(string relativePath)
-    {
-        RecoveryRules.ParseObeyingRules(File.ReadAllText(Path.Combine(SamplesDirectory, relativePath)));
-    }
-
-    [Theory]
-    [MemberData(nameof(MalformedSampleNames))]
-    public void MalformedSample_ObeysTheRecoveryRules(string fileName)
-    {
-        RecoveryRules.ParseObeyingRules(File.ReadAllText(Path.Combine(MalformedSamplesDirectory, fileName)));
-    }
-
     [Fact]
     public void EveryMalformedSample_PinsItsFirstError()
     {
@@ -89,11 +70,9 @@ public sealed class ParserSampleTests
 
     private static (SourceText Source, IReadOnlyList<Diagnostic> Diagnostics) Parse(string relativePath)
     {
-        var source = SourceText.From(File.ReadAllText(Path.Combine(SamplesDirectory, relativePath)));
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(source));
+        var text = File.ReadAllText(Path.Combine(SamplesDirectory, relativePath));
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(text);
 
-        parser.Parse();
-
-        return (source, [.. parser.Diagnostics]);
+        return (SourceText.From(text), diagnostics);
     }
 }
