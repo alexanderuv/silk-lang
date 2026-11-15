@@ -307,14 +307,14 @@ public sealed class BinderWhenSubjectTests
     [Fact]
     public void SubjectThatNeverCompletes_MakesTheEntriesUnreachable()
     {
-        var (program, text) = Bind("""
+        var (_, diagnostics, text) = Analyze("""
             func Main() {
                 when (return) {
                     1 -> Print(1)
                 }
             }
             """);
-        Assert.Collection(program.Diagnostics,
+        Assert.Collection(diagnostics,
             d =>
             {
                 Assert.Equal(DiagnosticDescriptors.Binder.ExpressionHasNoValue, d.Descriptor);

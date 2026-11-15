@@ -4,7 +4,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// A point that execution never reaches: the end of a function that returns a value,
-/// which flow analysis proved can't be reached. The lowerer adds it there because the
+/// which flow analysis checks can't be reached. The lowerer adds it there because the
 /// CLR still requires an instruction wherever a branch or a conditional fall-through
 /// may land. The binder never produces it.
 /// </summary>

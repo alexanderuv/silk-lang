@@ -83,4 +83,10 @@ internal abstract class LoweredTreeVisitor<TResult>
 
     /// <summary>Visits a <c>continue</c>.</summary>
     protected internal abstract TResult VisitContinueExpression(BoundContinueExpression node);
+
+    /// <summary>
+    /// Visits an error, which only a program that bound with errors has. Such a program
+    /// is lowered for flow analysis but never emitted.
+    /// </summary>
+    protected internal abstract TResult VisitErrorExpression(BoundErrorExpression node);
 }

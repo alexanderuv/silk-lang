@@ -256,8 +256,6 @@ internal sealed partial class Binder
             var value = BindConversion(bound, parameter.Type, () =>
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span,
                     parameter.Name, symbol.Name, bound.Type.Name, parameter.Type.Name));
-
-            FlowAnalysis.Analyze(new BoundBlockStatement(syntax, [new BoundExpressionStatement(syntax, value)]), _diagnostics);
             defaults[i] = value;
         }
 
@@ -293,12 +291,6 @@ internal sealed partial class Binder
                 ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block, context))
                 : new BoundBlockStatement(null, []);
         }
-
-        // A non-Unit function must not be able to fall off its end.
-        var endIsReachable = FlowAnalysis.Analyze(body, _diagnostics);
-        var returnType = symbol.ReturnType;
-        if (endIsReachable && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
 
         return body;
     }

@@ -1,67 +1,14 @@
-using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
-namespace Silk.Compiler.Tests.Binding;
+namespace Silk.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Flow analysis: the <c>Nothing</c> type, reachability (missing returns and
+/// Flow analysis of the lowered program: reachability (missing returns and
 /// unreachable code), definite assignment, and single assignment of <c>let</c>.
 /// </summary>
-public sealed class BinderFlowAnalysisTests
+public sealed class FlowAnalysisTests
 {
-    // ---- Nothing ----
-
-    [Fact]
-    public void Nothing_ConvertsImplicitlyToEveryType()
-    {
-        Assert.Equal("Nothing", TypeSymbol.Nothing.Name);
-        foreach (var type in TypeSymbol.BuiltInTypes)
-            Assert.True(Conversions.IsImplicit(TypeSymbol.Nothing, type), type.Name);
-        Assert.False(Conversions.IsImplicit(TypeSymbol.Int, TypeSymbol.Nothing));
-    }
-
-    [Fact]
-    public void Return_HasTypeNothing()
-    {
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(BindMainBody("return")));
-        var ret = Assert.IsType<BoundReturnExpression>(statement.Expression);
-        Assert.Equal(TypeSymbol.Nothing, ret.Type);
-        Assert.Null(ret.Value);
-    }
-
-    [Fact]
-    public void NothingUsedAsAValue_IsNamedInTheDiagnostic()
-    {
-        var d = AssertSingleError("""
-            func Main() {
-                Print(return)
-            }
-            """, DiagnosticDescriptors.Binder.ExpressionHasNoValue, 2, 11);
-        Assert.Equal("An expression of type 'Nothing' does not produce a value", d.Message);
-    }
-
-    [Fact]
-    public void NothingTypeAnnotation_IsNotYetSupported()
-    {
-        AssertSingleError("""
-            func Fail(): Nothing {
-                while true { }
-            }
-            func Main() { }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 14);
-    }
-
-    [Fact]
-    public void ReturnInsideInferredExpressionBody_CannotBeInferred()
-    {
-        AssertSingleError("""
-            func F() = return 1
-            func Main() { }
-            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, 1, 12);
-    }
-
     // ---- Missing return ----
 
     [Fact]
@@ -168,14 +115,14 @@ public sealed class BinderFlowAnalysisTests
     [Fact]
     public void StatementAfterReturn_IsReportedAsUnreachableWarning()
     {
-        var (program, text) = Bind("""
+        var (_, diagnostics, text) = Analyze("""
             func Main() {
                 return
                 Print(1)
                 Print(2)
             }
             """);
-        var d = Assert.Single(program.Diagnostics);
+        var d = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
         Assert.Equal("Unreachable code", d.Message);
@@ -185,14 +132,14 @@ public sealed class BinderFlowAnalysisTests
     [Fact]
     public void StatementAfterIfWhereBothBranchesReturn_IsUnreachable()
     {
-        var (program, text) = Bind("""
+        var (_, diagnostics, text) = Analyze("""
             func F(c: Bool): Int {
                 if c { return 1 } else { return 2 }
                 return 3
             }
             func Main() { }
             """);
-        var d = Assert.Single(program.Diagnostics);
+        var d = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
@@ -200,13 +147,13 @@ public sealed class BinderFlowAnalysisTests
     [Fact]
     public void StatementAfterWhileTrue_IsUnreachable()
     {
-        var (program, text) = Bind("""
+        var (_, diagnostics, text) = Analyze("""
             func Main() {
                 while true { }
                 Print(1)
             }
             """);
-        var d = Assert.Single(program.Diagnostics);
+        var d = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
@@ -354,14 +301,14 @@ public sealed class BinderFlowAnalysisTests
     [Fact]
     public void UnassignedVariable_IsReportedOncePerPath()
     {
-        var (program, _) = Bind("""
+        var (_, diagnostics, _) = Analyze("""
             func Main() {
                 var x: Int
                 Print(x)
                 Print(x)
             }
             """);
-        Assert.Single(program.Diagnostics);
+        Assert.Single(diagnostics);
     }
 
     [Fact]
@@ -466,5 +413,125 @@ public sealed class BinderFlowAnalysisTests
                 x += 1
             }
             """, DiagnosticDescriptors.Binder.CannotAssignToLet, 3, 5);
+    }
+
+    // ---- Lowered constructs ----
+
+    [Fact]
+    public void NonExhaustiveWhenOnASubjectAsTheOnlyExit_ReportsMissingReturn()
+    {
+        AssertSingleError("""
+            func F(x: Int): Int {
+                when x {
+                    1 -> return 1
+                    2 -> return 2
+                }
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
+    }
+
+    [Fact]
+    public void ForWhoseBodyReturns_CanStillComplete()
+    {
+        AssertSingleError("""
+            func F(n: Int): Int {
+                for i in 1...n { return i }
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
+    }
+
+    [Fact]
+    public void RangeTestOperands_AreReadInOrder()
+    {
+        AssertSingleError("""
+            func Main() {
+                var x: Int
+                when 3 {
+                    in 1...x -> Print(1)
+                }
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 16);
+    }
+
+    [Fact]
+    public void ArgumentsStoredBeforeACall_AreNotReportedAsUnreachable()
+    {
+        // The lowerer stores c and b in locals before the call, so b follows the return.
+        AssertNoDiagnostics("""
+            func G(a: Int, b: Int, c: Int) { }
+            func One(): Int = 1
+            func Main() {
+                G(c: return, b: One(), a: One())
+            }
+            """);
+    }
+
+    [Fact]
+    public void ReturnAddedAtTheEndOfAUnitFunction_IsNotReportedAsUnreachable()
+    {
+        AssertNoDiagnostics("""
+            func F(c: Bool) {
+                if c { return } else { return }
+            }
+            func Main() {
+                while true { }
+            }
+            """);
+    }
+
+    [Fact]
+    public void UnreachableCodeAfterAForLoop_IsReportedAtTheSource()
+    {
+        var (_, diagnostics, text) = Analyze("""
+            func Main() {
+                return
+                for i in 1...3 { Print(i) }
+            }
+            """);
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
+        Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
+    }
+
+    // ---- Programs with binding errors ----
+
+    [Fact]
+    public void ForOverAnInvalidRange_IsStillAnalyzed()
+    {
+        var (_, diagnostics, text) = Analyze("""
+            func Main() {
+                var x: Int
+                for i in "a"..."b" { Print(x) }
+            }
+            """);
+        Assert.Collection(diagnostics,
+            d => Assert.Equal(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, d.Descriptor),
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable, d.Descriptor);
+                Assert.Equal((3, 32), text.GetLineAndColumn(d.Span.Start));
+            });
+    }
+
+    [Fact]
+    public void WhenEntryWithAnInvalidCondition_IsStillAnalyzed()
+    {
+        var (_, diagnostics, text) = Analyze("""
+            func Main() {
+                var x: Int
+                when 1 {
+                    "a", 2 -> Print(x)
+                }
+            }
+            """);
+        Assert.Collection(diagnostics,
+            d => Assert.Equal(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, d.Descriptor),
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable, d.Descriptor);
+                Assert.Equal((4, 25), text.GetLineAndColumn(d.Span.Start));
+            });
     }
 }

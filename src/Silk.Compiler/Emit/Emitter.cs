@@ -672,6 +672,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         return null;
     }
 
+    /// <inheritdoc/>
+    protected internal override object? VisitErrorExpression(BoundErrorExpression node)
+        => throw new UnreachableException("A program that bound with errors is not emitted.");
+
     private void EmitBlockStatement(BoundBlockStatement block)
     {
         foreach (var statement in block.Statements)

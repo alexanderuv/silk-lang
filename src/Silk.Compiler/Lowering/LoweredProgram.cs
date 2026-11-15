@@ -3,8 +3,8 @@ using Silk.Compiler.Binding;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// A program the <see cref="Lowerer"/> rewrote into basic nodes, which is what the
-/// emitter takes.
+/// A program the <see cref="Lowerer"/> rewrote into basic nodes, which is what flow
+/// analysis and the emitter take. Only a program without errors is emitted.
 /// </summary>
 /// <remarks>
 /// Only <see cref="Lowerer.Lower"/> builds one outside tests. The type does not check
