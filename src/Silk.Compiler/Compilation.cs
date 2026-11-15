@@ -55,7 +55,9 @@ public sealed class Compilation
     /// thrown by any phase, or by <paramref name="output"/>, is reported as a single <c>SILK9001</c>
     /// (internal compiler error) diagnostic. Cancellation is not caught.
     /// </remarks>
+    /// <param name="output">Where the assembly is written.</param>
     /// <returns>The combined diagnostics from all compilation phases.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="output"/> is <see langword="null"/>.</exception>
     public DiagnosticBag Compile(IAssemblyOutput output)
     {
         ArgumentNullException.ThrowIfNull(output);

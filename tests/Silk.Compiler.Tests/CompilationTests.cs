@@ -125,6 +125,14 @@ public sealed class CompilationTests
         Assert.Throws<OperationCanceledException>(() => compilation.Compile(new InMemoryAssemblyOutput()));
     }
 
+    [Fact]
+    public void Compile_NullOutput_Throws()
+    {
+        var compilation = new Compilation(SourceText.From(Source), "program");
+
+        Assert.Throws<ArgumentNullException>("output", () => compilation.Compile(null!));
+    }
+
     private sealed class ThrowingOutput(Exception exception) : IAssemblyOutput
     {
         public void Write(ImmutableArray<byte> image, TargetFramework target) => throw exception;
