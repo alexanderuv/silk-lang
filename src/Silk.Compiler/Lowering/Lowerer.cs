@@ -30,7 +30,9 @@ namespace Silk.Compiler.Lowering;
 /// <para>
 /// A program that bound with errors is lowered too, so that flow analysis runs on it.
 /// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
-/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps.
+/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. The
+/// binder makes a template or <c>String + value</c> with a part that has no text an
+/// error expression, but <c>Print</c> of an error keeps it, unconverted.
 /// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
@@ -249,14 +251,15 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Lowers <c>Print(value)</c> to <c>Print(text(value))</c>, so printing agrees with
-    /// every other conversion of a value to text.
+    /// every other conversion of a value to text. In a program with binding errors, an
+    /// error is passed unconverted.
     /// </summary>
     private BoundCallExpression LowerPrint(BoundCallExpression node)
     {
         var argument = node.Arguments is [var value]
             ? RewriteExpression(value)
             : throw new UnreachableException("Print takes one argument.");
-        var text = ToText(argument, node.Syntax);
+        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, node.Syntax);
         return text == node.Arguments[0] ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
     }
 

@@ -172,6 +172,23 @@ public sealed class FlowAnalysisTests
         Assert.Equal("Variable 'x' must be assigned before it is used", d.Message);
     }
 
+    [Theory]
+    [InlineData("let x: Int", "Print(\"a$x\")", 13)]
+    [InlineData("let x: Int", "let s = \"a\" + x", 19)]
+    [InlineData("let x: Int", "let s = \"a\" + 1 + x", 23)]
+    [InlineData("let b: Bool", "Print(b)", 11)]
+    [InlineData("let b: Bool", "let s = \"a$b\"", 15)]
+    public void UseOfUnassignedLetInTheTextOfAValue_IsAnError(string declaration, string use, int column)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                {{declaration}}
+                {{use}}
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, column);
+        Assert.Equal($"Variable '{declaration[4]}' must be assigned before it is used", d.Message);
+    }
+
     [Fact]
     public void UseOfUnassignedLet_IsAnError()
     {

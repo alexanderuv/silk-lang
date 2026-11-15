@@ -694,6 +694,38 @@ public sealed class LowererTests
         Assert.IsType<BoundReturnExpression>(returnsFirst ? alternatives.Left : alternatives.Right);
     }
 
+    [Theory]
+    [InlineData("let s = \"a$missing\" + 1")]
+    [InlineData("let s = \"a\" + missing + 1")]
+    [InlineData("var s = \"a\"\ns += missing")]
+    [InlineData("let s = \"a${U()}\"")]
+    [InlineData("let s = \"a\" + U()")]
+    [InlineData("var s = \"a\"\ns += U()")]
+    public void TextOfAValueWithoutText_IsAnError(string body)
+    {
+        var (bound, diagnostics, _) = Analyze($$"""
+            func U() { }
+            func Main() {
+                {{body}}
+            }
+            """);
+        Assert.Single(diagnostics);
+
+        var lowered = Lowerer.Lower(bound);
+        Assert.Contains(LoweredTree.Nodes(lowered), node => node is BoundErrorExpression);
+        Assert.DoesNotContain(LoweredTree.Nodes(lowered), node => node is BoundConcatenationExpression);
+    }
+
+    [Fact]
+    public void PrintOfAnError_KeepsItUnconverted()
+    {
+        var (bound, diagnostics, _) = Analyze(InMain("Print(missing)"));
+        Assert.Single(diagnostics);
+
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[0]).Expression);
+        Assert.IsType<BoundErrorExpression>(Assert.Single(call.Arguments));
+    }
+
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)
         => MainOf(Lowerer.Lower(bound)).Body.Statements;
 
