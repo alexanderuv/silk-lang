@@ -101,10 +101,4 @@ internal abstract class Scope(Scope? parent = null)
         ref var candidates = ref CollectionsMarshal.GetValueRefOrAddDefault(_values, value.Name, out var exists);
         candidates = exists ? candidates.Add(value) : [value];
     }
-
-    /// <summary>
-    /// Gets all values declared directly in this scope, including every candidate of a
-    /// name that holds several.
-    /// </summary>
-    public IReadOnlyCollection<ValueSymbol> GetDeclaredValues() => [.. _values.Values.SelectMany(static candidates => candidates)];
 }

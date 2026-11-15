@@ -119,22 +119,6 @@ public sealed class ScopeTests
     }
 
     [Fact]
-    public void GetDeclaredValues_ReturnsOnlyLocalSymbols()
-    {
-        var parent = new TestScope();
-        var child = new TestScope(parent);
-        var parentVariable = new VariableSymbol("x", TypeSymbol.Int);
-        var childVariable = new VariableSymbol("y", TypeSymbol.String);
-        parent.TryDeclareValue(parentVariable);
-        child.TryDeclareValue(childVariable);
-
-        var declaredSymbols = child.GetDeclaredValues().ToList();
-
-        Assert.Single(declaredSymbols);
-        Assert.Same(childVariable, declaredSymbols[0]);
-    }
-
-    [Fact]
     public void LookupValueCandidates_NonExistingName_ReturnsEmpty()
     {
         var scope = new TestScope();
@@ -253,20 +237,6 @@ public sealed class ScopeTests
     }
 
     [Fact]
-    public void GetDeclaredValues_SeveralCandidates_ReturnsEach()
-    {
-        var scope = new TestScope();
-        var describeInt = Describe(TypeSymbol.Int);
-        var describeDouble = Describe(TypeSymbol.Double);
-        scope.AddValueCandidate(describeInt);
-        scope.AddValueCandidate(describeDouble);
-
-        var declaredSymbols = scope.GetDeclaredValues();
-
-        Assert.Equal([describeInt, describeDouble], declaredSymbols);
-    }
-
-    [Fact]
     public void AddValueCandidate_NameDeclaredByTryDeclareValue_AppendsCandidate()
     {
         var scope = new TestScope();
@@ -362,16 +332,5 @@ public sealed class ScopeTests
         child.TryDeclareType(TypeSymbol.Int);
 
         Assert.Same(variable, child.LookupValue("Int"));
-    }
-
-    [Fact]
-    public void GetDeclaredValues_TypeDeclaredInScope_LeavesItOut()
-    {
-        var scope = new TestScope();
-        var variable = new VariableSymbol("x", TypeSymbol.Int);
-        scope.TryDeclareType(TypeSymbol.Int);
-        scope.TryDeclareValue(variable);
-
-        Assert.Same(variable, Assert.Single(scope.GetDeclaredValues()));
     }
 }
