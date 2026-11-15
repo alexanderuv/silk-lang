@@ -72,4 +72,28 @@ public sealed class EmitterStringTests
             ["ldloc.0", "stloc.1"],
             ILReader.MainBody("let t = \"x\"\nlet s = \"$t\"").Skip(2));
     }
+
+    [Fact]
+    public void NestedConcatenation_IsOneConcat()
+    {
+        Assert.Equal(
+            ["ldstr \"a\"", "ldstr \"b\"", "ldloc.0", "call String::Concat", "stloc.1"],
+            ILReader.MainBody("let x = \"X\"\nlet s = \"a\" + (\"b\" + x)").Skip(2));
+    }
+
+    [Fact]
+    public void LongConcatenation_StoresEachConvertedPartInTheArray()
+    {
+        Assert.Equal(
+            [
+                "ldc.i4.5", "newarr String",
+                "dup", "ldc.i4.0", "ldstr \"a\"", "stelem.ref",
+                "dup", "ldc.i4.1", "ldloc.0", ToInvariantString, "call Convert::ToString", "stelem.ref",
+                "dup", "ldc.i4.2", "ldstr \" b\"", "stelem.ref",
+                "dup", "ldc.i4.3", "ldloc.1", "brfalse label", "ldstr \"true\"", "br label", "ldstr \"false\"", "stelem.ref",
+                "dup", "ldc.i4.4", "ldstr \" c\"", "stelem.ref",
+                "call String::Concat", "stloc.2",
+            ],
+            ILReader.MainBody("let n = 2\nlet b = true\nlet s = \"a$n b$b c\"").Skip(4));
+    }
 }
