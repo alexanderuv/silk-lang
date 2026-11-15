@@ -5,9 +5,11 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// The user-facing spelling of tokens in diagnostics: a token with fixed text is
-/// quoted as written, such as <c>')'</c> or <c>'class'</c>, and any other token is
-/// named by its category, such as <c>identifier</c> or <c>end of file</c>.
+/// The user-facing spelling of tokens in diagnostics. A token kind is spelled by
+/// quoting its fixed text, such as <c>')'</c> or <c>'class'</c>, or by naming its
+/// category, such as <c>identifier</c> or <c>end of file</c>. A token found in the
+/// source is quoted as written, such as <c>'count'</c>, except where
+/// <see cref="Of(Token, SourceText)"/> spells it by its kind instead.
 /// </summary>
 internal static class TokenSpelling
 {

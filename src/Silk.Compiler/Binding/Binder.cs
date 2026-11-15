@@ -503,7 +503,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
 
             default:
-                throw new UnreachableException($"A {syntax.Kind} literal holds a value of type '{syntax.Value?.GetType().Name ?? "null"}'.");
+                throw new UnreachableException($"Literal kind {syntax.Kind} holds a value of type '{syntax.Value?.GetType().Name ?? "null"}'.");
         }
     }
 

@@ -83,6 +83,8 @@ public sealed class TokenSpellingTests
     [InlineData(0x2029)] // paragraph separator
     [InlineData(0x0301)] // combining acute accent, which would join the opening quote
     [InlineData(0x0903)] // spacing combining mark, which would also join it
+    [InlineData(0x20DD)] // enclosing mark, which would also join it
+    [InlineData(0x0378)] // unassigned
     [InlineData(0xE000)] // private use
     public void FoundTokenThatDoesNotPrint_IsDescribedByItsKind(int character)
     {
