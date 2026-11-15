@@ -136,10 +136,13 @@ public sealed class ParserDiagnosticTests
         Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
     }
 
-    [Fact]
-    public void UnterminatedRawString_IsNotQuotedAcrossLines()
+    [Theory]
+    [InlineData("func F() {\n    let s = \"\"\"abc\nline two\n")]
+    [InlineData("func F() { let s = \"\"\"abc }")]
+    [InlineData("func F() { }\n\"\"\"abc")]
+    public void UnterminatedRawString_IsDescribedNotQuoted(string source)
     {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("func F() {\n    let s = \"\"\"abc\nline two\n"));
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         parser.Parse();
 

@@ -106,6 +106,18 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
+    public void CallingOtherExpression_IsDescribedInWords()
+    {
+        var d = AssertSingleError("""
+            func F() { }
+            func Main() {
+                (F)()
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
+        Assert.Equal("Calling a parenthesized expression is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
     public void UnsupportedTopLevelDeclaration_IsDescribedInWords()
     {
         var d = AssertSingleError("""

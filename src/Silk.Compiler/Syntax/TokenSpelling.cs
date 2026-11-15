@@ -134,10 +134,15 @@ internal static class TokenSpelling
     /// <summary>
     /// Describes the token actually found in <paramref name="source"/>: its source
     /// text in quotes, or the spelling of its kind when quoting its text would not
-    /// read well: a token with no text (<c>end of file</c>), a character or string
-    /// literal or a piece of one, whose text carries quotes or runs on, or text that does not print as
-    /// written: a line break (an unterminated raw string runs to the end of the
-    /// file), another control or format character, or half of a surrogate pair.
+    /// read well:
+    /// <list type="bullet">
+    /// <item>a token with no text, such as <c>end of file</c>;</item>
+    /// <item>a string or character literal, a piece of one, or an unterminated raw
+    /// string (an invalid token that starts with <c>"</c>), whose text carries quotes
+    /// of its own and runs to the end of the line or file;</item>
+    /// <item>text that does not print as written: a control or format character, or
+    /// half of a surrogate pair.</item>
+    /// </list>
     /// </summary>
     public static string Of(Token token, SourceText source)
     {
@@ -147,7 +152,8 @@ internal static class TokenSpelling
             return Of(token.Kind);
 
         var text = source.GetText(token.Span);
-        return IsPrintable(text) ? $"'{text}'" : Of(token.Kind);
+        var isUnterminatedRawString = token.Kind == TokenKind.Invalid && text.StartsWith('"');
+        return !isUnterminatedRawString && IsPrintable(text) ? $"'{text}'" : Of(token.Kind);
     }
 
     private static bool IsPrintable(string text)
