@@ -117,6 +117,9 @@ public sealed class StringTests
     [Theory]
     [InlineData("42", "42")]
     [InlineData("true", "true")]
+    [InlineData("2.5", "2.5")]
+    [InlineData("'c'", "c")]
+    [InlineData("\"s\"", "s")]
     public async Task ConcatenationOfOneBlockValue_IsItsText(string value, string expected)
     {
         await AssertRunsAsync($$"""

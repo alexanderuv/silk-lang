@@ -373,17 +373,42 @@ public sealed class LowererTests
     [InlineData("let n = true", typeof(BoundIfExpression))]
     public void LoneBlockThatIsNotAString_IsConvertedToText(string declaration, Type textType)
     {
-        var text = LowerLastInitializer($"{declaration}\nlet s: String = \"\" + when {{ else -> {{ n }} }}");
+        var (bound, text) = BoundAndLoweredLastInitializer($"{declaration}\nlet s: String = \"\" + when {{ else -> {{ n }} }}");
 
         Assert.IsType(textType, text);
         Assert.Equal(TypeSymbol.String, text.Type);
+        Assert.Same(bound.Syntax, text.Syntax);
+        if (text is BoundIfExpression conditional)
+        {
+            Assert.Same(bound.Syntax, conditional.Then.Syntax);
+            Assert.Same(bound.Syntax, conditional.Else!.Syntax);
+        }
+    }
+
+    [Fact]
+    public void LoneStringThatIsNotASimpleValue_IsWrappedWhole()
+    {
+        var (bound, lowered) = BoundAndLoweredLastInitializer("""
+            let n = 3
+            let s = "" + when n { 3 -> { let z = "in"; z + "!" }; else -> "no" }
+            """);
+
+        var block = Assert.IsType<BoundBlockExpression>(lowered);
+        Assert.Empty(block.Statements);
+        Assert.Same(bound.Syntax, block.Syntax);
+        var when = Assert.IsType<BoundBlockExpression>(block.Value);
+        Assert.NotEmpty(when.Statements);
+        Assert.Equal(TypeSymbol.String, when.Type);
     }
 
     [Fact]
     public void Template_OfOneValue_IsItsConversion()
     {
-        var converted = Assert.IsType<BoundConvertToStringExpression>(LowerLastInitializer("let n = 2\nlet s = \"$n\""));
+        var (bound, lowered) = BoundAndLoweredLastInitializer("let n = 2\nlet s = \"$n\"");
+
+        var converted = Assert.IsType<BoundConvertToStringExpression>(lowered);
         Assert.Equal("n", VariableOf(converted.Operand).Name);
+        Assert.Same(bound.Syntax, converted.Syntax);
     }
 
     [Fact]
