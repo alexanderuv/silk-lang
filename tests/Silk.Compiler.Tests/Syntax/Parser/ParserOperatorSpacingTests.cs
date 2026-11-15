@@ -1,8 +1,5 @@
-using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
-using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 using Xunit;
 
@@ -14,24 +11,13 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// </summary>
 public sealed class ParserOperatorSpacingTests
 {
-    /// <summary>Length of the <c>func F() {</c> line <see cref="ParseBlock"/> wraps the body in.</summary>
-    private const int BodyOffset = 11;
-
-    private static Expression Parse(string source, out IReadOnlyList<Diagnostic> diagnostics)
-    {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
-        var expression = parser.ParseExpression();
-        diagnostics = [.. parser.Diagnostics];
-        return expression;
-    }
-
     [Theory]
     [InlineData("a - -b", "Subtract", "Minus")]
     [InlineData("a + +b", "Add", "Plus")]
     [InlineData("a - /* c */-b", "Subtract", "Minus")]
     public void SpacedRepeatedSign_ParsesAsBinaryOverUnary(string source, string binary, string unary)
     {
-        var expression = Parse(source, out var diagnostics);
+        var expression = ParseExpression(source, out var diagnostics);
 
         Assert.Empty(diagnostics);
         var binaryExpression = Assert.IsType<BinaryExpression>(expression);
@@ -46,27 +32,38 @@ public sealed class ParserOperatorSpacingTests
     [Fact]
     public void SpacedEqualsAfterEquality_IsSyntaxError()
     {
-        const string line = "let b = a == = 2";
-        ParseBlock(line, out var diagnostics);
-
         // '==' takes the detached '=' as the start of its right operand.
-        var diagnostic = diagnostics[0];
-        Assert.Equal("SILK1002", diagnostic.Descriptor.Id);
-        Assert.Equal("Unexpected token 'Equals'", diagnostic.Message);
-        Assert.Equal(line.LastIndexOf('='), diagnostic.Span.Start - BodyOffset);
+        AssertSpacedOperatorError("let b = a == = 2", "SILK1002", "Unexpected token 'Equals'", "= 2", diagnosticCount: 2);
     }
 
     [Fact]
     public void SpacedBangEquals_IsSyntaxError()
     {
-        const string line = "let c = a ! = 2";
-        ParseBlock(line, out var diagnostics);
-
         // The initializer ends at 'a': a detached '!' is no infix operator.
-        var diagnostic = diagnostics[0];
-        Assert.Equal("SILK1006", diagnostic.Descriptor.Id);
-        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", diagnostic.Message);
-        Assert.Equal(line.IndexOf('!'), diagnostic.Span.Start - BodyOffset);
+        AssertSpacedOperatorError("let c = a ! = 2", "SILK1006",
+            "Consecutive statements on a line must be separated by ';' or a newline", "! = 2", diagnosticCount: 3);
+    }
+
+    /// <summary>
+    /// Every other multi-token operator splits the same way when its tokens are spaced.
+    /// <paramref name="at"/> is the text at which the first diagnostic starts.
+    /// </summary>
+    [Theory]
+    [InlineData("x + = 1", "SILK1002", "Unexpected token 'Equals'", "= 1", 2)]
+    [InlineData("let a = x - > y", "SILK1002", "Unexpected token 'GreaterThan'", "> y", 2)]
+    [InlineData("let a = x < = y", "SILK1002", "Unexpected token 'Equals'", "= y", 2)]
+    [InlineData("let a = x . . . y", "SILK1007", "Expected member name", ". . y", 2)]
+    [InlineData("let a = x . . < y", "SILK1007", "Expected member name", ". < y", 2)]
+    [InlineData("let a = x & & y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "& & y", 5)]
+    [InlineData("let a = x | | y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "| | y", 5)]
+    [InlineData("let a = x ! = = y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! = = y", 2)]
+    [InlineData("let a = x ! is Int", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! is Int", 3)]
+    [InlineData("let a = x ! in y", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "! in y", 3)]
+    [InlineData("let a = when (x) { ! is Int -> 1 else -> 2 }", "SILK1002", "Unexpected token 'IsKeyword'", "is Int", 6)]
+    [InlineData("let a = when (x) { ! in y -> 1 else -> 2 }", "SILK1002", "Unexpected token 'InKeyword'", "in y", 6)]
+    public void SpacedOperatorTokens_AreSyntaxError(string line, string id, string message, string at, int diagnosticCount)
+    {
+        AssertSpacedOperatorError(line, id, message, at, diagnosticCount);
     }
 
     [Theory]
@@ -74,21 +71,14 @@ public sealed class ParserOperatorSpacingTests
     [InlineData("a === b", "ReferenceEquals")]
     [InlineData("a != b", "NotEquals")]
     [InlineData("a >= b", "GreaterThanOrEqual")]
-    [InlineData("a ?: b", "Elvis")]
+    [InlineData("a <= b", "LessThanOrEqual")]
+    [InlineData("a && b", "And")]
     public void AttachedTokens_FormOneOperator(string source, string kind)
     {
-        var expression = Parse(source, out var diagnostics);
+        var expression = ParseExpression(source, out var diagnostics);
 
         Assert.Empty(diagnostics);
         Assert.Equal(kind, Assert.IsType<BinaryExpression>(expression).Operator.Kind.ToString());
-    }
-
-    [Fact]
-    public void SpacedPlusEquals_IsNotCompoundAssignment()
-    {
-        ParseBlock("x + = 1", out var diagnostics);
-
-        Assert.NotEmpty(diagnostics);
     }
 
     [Fact]
@@ -97,5 +87,16 @@ public sealed class ParserOperatorSpacingTests
         var statement = Assert.IsType<ExpressionStatement>(ParseStatement("a--"));
         var unary = Assert.IsType<UnaryExpression>(statement.Expression);
         Assert.Equal(UnaryOperatorKind.PostfixDecrement, unary.Kind);
+    }
+
+    private static void AssertSpacedOperatorError(string line, string id, string message, string at, int diagnosticCount)
+    {
+        ParseBlock(line, out var diagnostics);
+
+        Assert.Equal(diagnosticCount, diagnostics.Count);
+        var diagnostic = diagnostics[0];
+        Assert.Equal(id, diagnostic.Descriptor.Id);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(line.LastIndexOf(at, StringComparison.Ordinal), diagnostic.Span.Start - BodyStart);
     }
 }

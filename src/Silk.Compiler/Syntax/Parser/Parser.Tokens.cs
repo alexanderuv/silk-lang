@@ -69,7 +69,7 @@ internal sealed partial class Parser
     /// whitespace or comment between them.
     /// </summary>
     private bool IsAttachedToPrevious() =>
-        _position > 0 && _tokens[_position - 1].Span.End == Current.Span.Start;
+        _position > 0 && _tokens[_position - 1].IsJoinedTo(Current);
 
     /// <summary>
     /// True if the tokens from the current one spell <paramref name="kinds"/> and are
