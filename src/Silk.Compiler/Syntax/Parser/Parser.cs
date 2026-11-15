@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -53,6 +54,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
 
         foreach (var diagnostic in _lexer.Diagnostics)
         {
+            Debug.Assert(diagnostic.Severity == DiagnosticSeverity.Error, "One diagnostic per token assumes the lexer reports only errors.");
             if (_tokensWithDiagnostic.Add(TokenIndexAt(diagnostic.Span.Start)))
                 _diagnostics.Add(diagnostic);
         }
@@ -101,9 +103,12 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// error node to keep.
     /// </summary>
     private string ReportAt(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
-        => _tokensWithDiagnostic.Add(TokenIndexAt(span.Start))
+    {
+        Debug.Assert(descriptor.Severity == DiagnosticSeverity.Error, "One diagnostic per token assumes the parser reports only errors.");
+        return _tokensWithDiagnostic.Add(TokenIndexAt(span.Start))
             ? _diagnostics.Report(descriptor, span, args).Message
             : new Diagnostic(descriptor, span, [], args).Message;
+    }
 
     /// <summary>
     /// Reports that no expression starts at the current token and returns an error

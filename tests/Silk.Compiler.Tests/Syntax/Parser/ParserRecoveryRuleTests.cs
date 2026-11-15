@@ -285,14 +285,14 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Theory]
-    [InlineData("func F() {\n    G(\"${ a ) }\")\n}", ")", 1)]
-    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "[\"${ a ] }\"]", 1)]
-    public void ACloserInsideAnInterpolation_PairsOnlyInsideIt(string source, string spanned, int count)
+    [InlineData("func F() {\n    G(\"${ a ) }\")\n}", ")")]
+    [InlineData("func F() {\n    let x = [\"${ a ] }\"]\n}", "[\"${ a ] }\"]")]
+    public void ACloserInsideAnInterpolation_PairsOnlyInsideIt(string source, string spanned)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
-        Assert.Equal(count, diagnostics.Count);
-        Assert.Equal(spanned, source.Substring(diagnostics[^1].Span.Start, diagnostics[^1].Span.Length));
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
     }
 
     [Theory]

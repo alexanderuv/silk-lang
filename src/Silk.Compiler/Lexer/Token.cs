@@ -40,8 +40,8 @@ internal readonly struct Token(
     public ImmutableArray<SyntaxTrivia> TrailingTrivia { get; } = trailingTrivia;
 
     /// <summary>
-    /// True if the parser synthesized this token where the source lacks it: it is
-    /// zero-width, at the end of the token before it, and has no trivia.
+    /// True if the source lacks this token and the parser reported it missing: it is
+    /// zero-width at the end of the previous token and has no trivia.
     /// </summary>
     public bool IsMissing { get; } = isMissing;
 
