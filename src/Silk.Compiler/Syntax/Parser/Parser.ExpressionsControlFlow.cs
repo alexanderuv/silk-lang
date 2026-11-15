@@ -97,15 +97,10 @@ internal sealed partial class Parser
     private WhenEntry ParseWhenEntry()
     {
         // An entry written as '-> body' lacks its condition: report it before the arrow,
-        // unless the arrow already has an error, and parse the arrow and body as usual. The
-        // arrow is two tokens, so it is described as written rather than by its '-'.
+        // unless the arrow already has an error, and parse the arrow and body as usual.
         if (IsArrowNext())
         {
-            var missing = new TextSpan(PreviousTokenEnd, 0);
-            var message = IsReportedAt(_position)
-                ? _lastReportedMessage
-                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, "'->'");
-            var condition = new ExpressionWhenCondition(new ErrorExpression(missing, message, []));
+            var condition = new ExpressionWhenCondition(MissingExpression());
             var arrow = ExpectArrow();
             return new WhenEntry([condition], arrow, ParseWhenBody(arrow), isElse: false, null);
         }
@@ -123,9 +118,18 @@ internal sealed partial class Parser
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
         conditions.Add(ParseWhenCondition());
 
-        while (Check(TokenKind.Comma) && !IsArrowNext())
+        while (Check(TokenKind.Comma))
         {
             Advance(); // ,
+
+            // A condition missing after the comma is reported before the arrow, which is left
+            // to the entry.
+            if (IsArrowNext())
+            {
+                conditions.Add(new ExpressionWhenCondition(MissingExpression()));
+                break;
+            }
+
             conditions.Add(ParseWhenCondition());
         }
 
@@ -184,13 +188,19 @@ internal sealed partial class Parser
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
     /// next line is not taken for a containment test. When the arrow is missing at the end
     /// of a line, the next line starts another entry, so the body is a zero-width error
-    /// expression standing with the missing arrow's error.
+    /// expression standing with the missing arrow's error. A body missing before another
+    /// arrow is a zero-width error expression before that arrow.
     /// </summary>
     /// <param name="arrow">The entry's <c>-&gt;</c>, real or missing.</param>
     private SyntaxNode ParseWhenBody(Token arrow)
     {
         if (arrow.IsMissing && IsAtStartOfLine())
             return new ErrorExpression(arrow.Span, _lastReportedMessage, []);
+
+        // A body missing before the next entry's arrow is reported before that arrow, which
+        // is left to the next entry.
+        if (IsArrowNext())
+            return MissingExpression();
 
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();

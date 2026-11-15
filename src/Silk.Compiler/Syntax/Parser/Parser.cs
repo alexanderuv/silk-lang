@@ -127,19 +127,27 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     private ErrorExpression CreateErrorExpression()
     {
         if (IsAtEnd || IsAtAwaitedCloser())
-        {
-            var missing = new TextSpan(PreviousTokenEnd, 0);
-            var missingMessage = IsReportedAt(_position)
-                ? _lastReportedMessage
-                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
-            return new ErrorExpression(missing, missingMessage, []);
-        }
+            return MissingExpression();
 
         var message = IsReportedAt(_position)
             ? _lastReportedMessage
             : ReportError(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         var token = SkipToken();
         return new ErrorExpression(token.Span, message, [token]);
+    }
+
+    /// <summary>
+    /// Builds a zero-width error expression at the end of the previous token for an expression
+    /// the source lacks before the current token, reporting it there unless the current token
+    /// already has an error. The current token is left in place.
+    /// </summary>
+    private ErrorExpression MissingExpression()
+    {
+        var missing = new TextSpan(PreviousTokenEnd, 0);
+        var message = IsReportedAt(_position)
+            ? _lastReportedMessage
+            : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
+        return new ErrorExpression(missing, message, []);
     }
 
     /// <summary>

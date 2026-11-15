@@ -256,9 +256,10 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Describes the current token for a diagnostic, as
-    /// <see cref="TokenSpelling.Of(Token, Text.SourceText)"/> spells a found token.
+    /// <see cref="TokenSpelling.Of(Token, Text.SourceText)"/> spells a found token. An arrow
+    /// is two tokens, <c>-</c> and <c>&gt;</c>, so it is described as written, <c>'-&gt;'</c>.
     /// </summary>
-    private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
+    private string DescribeCurrent() => IsArrowNext() ? "'->'" : TokenSpelling.Of(Current, _lexer.Source);
 
     /// <summary>
     /// Checks if the current token can be used as a name (identifier or contextual keyword).

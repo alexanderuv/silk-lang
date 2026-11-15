@@ -826,6 +826,21 @@ public sealed class ParserErrorRecoveryTests
         Assert.False(entry.Arrow.IsMissing);
     }
 
+    [Theory]
+    // A type, condition or body missing before an arrow is reported once at the gap before
+    // it, describing the arrow as written; the arrow is left to its entry.
+    [InlineData("func Main() { when (1) { is -> 3 } }", "Expected type, got '->'@27+0")]
+    [InlineData("func Main() { when (1) { !is -> 3 } }", "Expected type, got '->'@28+0")]
+    [InlineData("func Main() { when (1) { 1 -> -> 3 } }", "Expected expression, got '->'@29+0")]
+    [InlineData("func Main() { when (1) {\n 1 ->\n -> 3 } }", "Expected expression, got '->'@30+0")]
+    [InlineData("func Main() { when (1) { 1, -> 2 } }", "Expected expression, got '->'@27+0")]
+    public void WhenEntry_PartMissingBeforeAnArrow_IsReportedOnce(string source, string expected)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+    }
+
     [Fact]
     public void MissingDelimiterTokens_AreReportedOncePerToken()
     {

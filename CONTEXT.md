@@ -29,7 +29,7 @@ A closing token (`)`, `]`, `}`, a string end or an interpolation end) that some 
 _Avoid_: expected closer, open bracket
 
 **Missing token**:
-A zero-width token (`Token.IsMissing`) at the end of the previous token, standing for one the source lacks. The error for it is reported there, unless the next token already has one.
+A zero-width token (`Token.IsMissing`) at the end of the previous token, standing for one the source lacks. The error for it is reported there, unless another error already stands for it, such as one at the next token; each closer missing at the end of the file is reported.
 _Avoid_: synthetic token, fake token
 
 **Skipped run**:
