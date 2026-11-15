@@ -14,6 +14,10 @@ internal sealed class InterpolatedStringExpression(
 {
     public Token StringStart { get; } = stringStart;
     public ImmutableArray<InterpolatedStringPart> Parts { get; } = parts;
+    /// <summary>
+    /// Gets the closing quote, which is a zero-width <see cref="Token.IsMissing"/> token when
+    /// the string is unterminated.
+    /// </summary>
     public Token StringEnd { get; } = stringEnd;
 
     public override TextSpan Span => TextSpan.FromBounds(StringStart.Span.Start, StringEnd.Span.End);

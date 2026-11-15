@@ -196,8 +196,9 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An expression is missing before a closer an enclosing construct awaits, or before the
-        /// end of the file. Argument: description of the token found.
+        /// An expression is missing before a closer an enclosing construct awaits, before the
+        /// end of the file, or before the <c>-&gt;</c> of a <c>when</c> entry that has no
+        /// condition. Argument: description of the token found.
         /// </summary>
         public static readonly DiagnosticDescriptor ExpectedExpression = new(
             id: "SILK1018",

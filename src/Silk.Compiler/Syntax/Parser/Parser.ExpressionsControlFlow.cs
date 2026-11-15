@@ -97,13 +97,14 @@ internal sealed partial class Parser
     private WhenEntry ParseWhenEntry()
     {
         // An entry written as '-> body' lacks its condition: report it before the arrow,
-        // unless the arrow already has an error, and parse the arrow and body as usual.
+        // unless the arrow already has an error, and parse the arrow and body as usual. The
+        // arrow is two tokens, so it is described as written rather than by its '-'.
         if (IsArrowNext())
         {
             var missing = new TextSpan(PreviousTokenEnd, 0);
             var message = IsReportedAt(_position)
                 ? _lastReportedMessage
-                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, DescribeCurrent());
+                : ReportAt(DiagnosticDescriptors.Parser.ExpectedExpression, missing, "'->'");
             var condition = new ExpressionWhenCondition(new ErrorExpression(missing, message, []));
             var arrow = ExpectArrow();
             return new WhenEntry([condition], arrow, ParseWhenBody(arrow), isElse: false, null);

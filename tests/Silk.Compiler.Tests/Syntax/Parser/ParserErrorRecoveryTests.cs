@@ -808,16 +808,17 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(skipped, Assert.IsType<ErrorNode>(Assert.Single(type.Members)).Span);
     }
 
-    [Fact]
-    public void WhenEntry_WithoutCondition_IsReportedOnceBeforeItsArrow()
+    [Theory]
+    [InlineData("func Main() { when (1) { -> 2 } }")]
+    [InlineData("func Main() {\n    when (1) {\n        -> 2\n    }\n}")]
+    public void WhenEntry_WithoutCondition_IsReportedOnceBeforeItsArrow(string source)
     {
-        var source = "func Main() { when (1) { -> 2 } }";
-
         var unit = Parse(source, out var diagnostics);
 
-        var missingAt = new TextSpan(source.IndexOf("->", StringComparison.Ordinal) - 1, 0);
+        var before = source[..source.IndexOf("->", StringComparison.Ordinal)].TrimEnd();
+        var missingAt = new TextSpan(before.Length, 0);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("Expected expression, got '-'", diagnostic.Message);
+        Assert.Equal("Expected expression, got '->'", diagnostic.Message);
         Assert.Equal(missingAt, diagnostic.Span);
         var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
         var statement = Assert.IsType<ExpressionStatement>(Assert.Single(Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements));
