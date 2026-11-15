@@ -54,13 +54,14 @@ internal static class RecoveryRules
 
     /// <summary>
     /// Asserts that every closer a node holds, other than in skipped tokens, closes the
-    /// opener the same node holds: the opener it pairs with in the source. A construct that
-    /// holds a closer some other opener opened took a closer it did not open. The pairing is
-    /// only known when the source's delimiters balance, so the check applies only then.
+    /// opener the same node holds, and that a closer nothing opened is skipped. A closer
+    /// pairs with the innermost open opener of its kind, closing the openers inside it;
+    /// a closer with no open opener of its kind pairs with nothing.
     /// </summary>
     public static void AssertClosersBelongToTheirOpeners(string source, CompilationUnit unit)
     {
         var openerOf = new Dictionary<int, int>();
+        var unpaired = new List<Token>();
         var open = new List<Token>();
         foreach (var token in SourceTokens(source))
         {
@@ -70,26 +71,38 @@ internal static class RecoveryRules
             }
             else if (IsCloser(token.Kind))
             {
-                if (open is not [.., var opener] || CloserOf(opener.Kind) != token.Kind)
-                    return;
-                openerOf[token.Span.Start] = opener.Span.Start;
-                open.RemoveAt(open.Count - 1);
+                var at = open.FindLastIndex(opener => CloserOf(opener.Kind) == token.Kind);
+                if (at < 0)
+                {
+                    unpaired.Add(token);
+                    continue;
+                }
+
+                openerOf[token.Span.Start] = open[at].Span.Start;
+                open.RemoveRange(at, open.Count - at);
             }
         }
 
-        if (open.Count > 0)
-            return;
+        var skipped = NodesOf(unit).Where(IsError).SelectMany(DirectTokensOf).Select(t => t.Span.Start).ToHashSet();
+        foreach (var closer in unpaired)
+        {
+            Assert.True(skipped.Contains(closer.Span.Start),
+                $"The {closer.Kind} at {closer.Span.Start} closes nothing but is not skipped, in:\n{source}");
+        }
 
-        foreach (var node in NodesOf(unit).Where(n => n is not (ErrorNode or Silk.Compiler.Syntax.Nodes.Expressions.ErrorExpression)))
+        foreach (var node in NodesOf(unit).Where(n => !IsError(n)))
         {
             var held = DirectTokensOf(node).Where(t => !t.IsMissing && t.Span.Length > 0).ToList();
-            foreach (var closer in held.Where(t => openerOf.ContainsKey(t.Span.Start) && t.Span.Length == 1))
+            foreach (var closer in held.Where(t => openerOf.ContainsKey(t.Span.Start) && IsCloser(t.Kind)))
             {
                 Assert.True(held.Any(t => t.Span.Start == openerOf[closer.Span.Start]),
                     $"{node.GetType().Name} holds the {closer.Kind} at {closer.Span.Start}, which closes the opener at {openerOf[closer.Span.Start]}, in:\n{source}");
             }
         }
     }
+
+    private static bool IsError(SyntaxNode node) =>
+        node is ErrorNode or Silk.Compiler.Syntax.Nodes.Expressions.ErrorExpression;
 
     private static bool IsCloser(TokenKind kind) =>
         kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace

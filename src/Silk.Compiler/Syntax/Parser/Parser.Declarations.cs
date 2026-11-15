@@ -98,9 +98,9 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports that no declaration follows <paramref name="modifiers"/>, and returns an error
-    /// node holding them and the tokens skipped after them, up to
-    /// <paramref name="isInRecoverySet"/>. The diagnostic spans the skipped tokens, or, when
+    /// Reports that no declaration follows <paramref name="modifiers"/>, of which there is at
+    /// least one, and returns an error node holding them and the tokens skipped after them,
+    /// up to <paramref name="isInRecoverySet"/>. The diagnostic spans the skipped tokens, or, when
     /// there are none, is at the end of the modifiers, where the declaration is missing.
     /// </summary>
     private ErrorNode CreateErrorDeclaration(
@@ -239,17 +239,15 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the parameters after <paramref name="openParen"/>, up to its <c>)</c>. Tokens
-    /// left before the <c>)</c> are skipped, up to a <c>{</c> that starts the body.
+    /// left before the <c>)</c> are skipped up to it.
     /// </summary>
     private SeparatedList<Parameter> ParseParameterList(Token openParen)
     {
         if (openParen.IsMissing)
             return SeparatedList<Parameter>.Empty;
 
-        var parameters = Check(TokenKind.CloseParen)
-            ? SeparatedList<Parameter>.Empty
-            : ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
-        return parameters.WithSkipped(SkipToCloser(openParen));
+        return ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen)
+            .WithSkipped(SkipToCloser(openParen));
     }
 
     private Parameter ParseParameter()

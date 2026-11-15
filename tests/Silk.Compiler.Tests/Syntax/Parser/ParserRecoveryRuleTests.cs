@@ -219,6 +219,18 @@ public sealed class ParserRecoveryRuleTests
         Assert.Equal(2, unit.Declarations.Count(d => d is FunctionDeclaration));
     }
 
+    [Fact]
+    public void ASemicolonWhereAStatementBelongs_IsSkippedAsAnError()
+    {
+        const string source = "func F() { ; }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected ';'", (1, 12), ";");
+        Assert.False(BodyOf(unit).CloseBrace.IsMissing);
+    }
+
     [Theory]
     [InlineData("func F(x: Int) {\n    when (x) { 1 2 }\n}", "SILK1005", "Expected '->'", 2, 17)]
     [InlineData("class {}", "SILK1007", "Expected class name", 1, 6)]
@@ -346,6 +358,10 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    1 @ ; 2\n}")]
     [InlineData("func F() {\n    try { } catch e { }\n}")]
     [InlineData("namespace\nimport\nfunc F() { }")]
+    [InlineData("func F() { ; }")]
+    [InlineData("func F() {\n    ;\n}")]
+    [InlineData("func F() {\n    let a = 1;;\n}")]
+    [InlineData("func F(x: Int) {\n    when (x) { ; }\n}")]
     public void MalformedProgram_KeepsToTheRecoveryRules(string source)
     {
         var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
