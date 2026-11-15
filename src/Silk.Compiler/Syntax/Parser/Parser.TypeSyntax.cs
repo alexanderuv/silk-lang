@@ -93,8 +93,8 @@ internal sealed partial class Parser
         if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null)
             return new ParenthesizedTypeSyntax(openParen, paramTypes[0], skipped, closeParen);
 
-        // After a missing '->', a type on the next line starts the next statement, as an
-        // expression does after a ternary's missing ':'.
+        // After a missing '->', a type on the next line starts the next statement unless a
+        // '(' or '[' is open, as an expression does after a ternary's missing ':'.
         var arrow = ExpectArrow(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
         var returnType = arrow[0].IsMissing && CurrentIsSoftTerminatorOutsideBrackets() ? MissingType() : ParseFullTypeSyntax();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable(), skipped);
