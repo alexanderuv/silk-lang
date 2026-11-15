@@ -38,22 +38,8 @@ internal sealed class EnumDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            if (UnderlyingType is not null)
-                yield return UnderlyingType;
-            foreach (var member in Members)
-                yield return member;
-        }
-    }
-
     public override string Description => "enum declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitEnumDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitEnumDeclaration(this);
 }
 
@@ -75,17 +61,7 @@ internal sealed class EnumMember(Token name, Token? equalsToken, Expression? val
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (Value is not null)
-                yield return Value;
-        }
-    }
-
     public override string Description => "enum member";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitEnumMember(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitEnumMember(this);
 }

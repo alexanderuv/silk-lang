@@ -29,17 +29,7 @@ internal sealed class WhileStatement(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Condition;
-            yield return Body;
-        }
-    }
-
     public override string Description => "'while' loop";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitWhileStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhileStatement(this);
 }

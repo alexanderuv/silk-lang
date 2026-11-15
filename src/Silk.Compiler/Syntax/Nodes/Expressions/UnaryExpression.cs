@@ -29,10 +29,7 @@ internal sealed class UnaryExpression(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => [Operand];
-
     public override string Description => "unary expression";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitUnaryExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitUnaryExpression(this);
 }

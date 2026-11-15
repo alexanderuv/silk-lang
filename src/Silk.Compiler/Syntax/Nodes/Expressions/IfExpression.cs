@@ -28,19 +28,7 @@ internal sealed class IfExpression(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Condition;
-            yield return ThenBranch;
-            if (ElseBranch is not null)
-                yield return ElseBranch;
-        }
-    }
-
     public override string Description => "'if' expression";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitIfExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitIfExpression(this);
 }

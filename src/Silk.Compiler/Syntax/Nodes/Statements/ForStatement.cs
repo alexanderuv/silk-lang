@@ -59,21 +59,7 @@ internal sealed class ForStatement(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (Destructuring is not null)
-                yield return Destructuring;
-            if (VariableType is not null)
-                yield return VariableType;
-            yield return Iterable;
-            yield return Body;
-        }
-    }
-
     public override string Description => "'for' loop";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitForStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitForStatement(this);
 }

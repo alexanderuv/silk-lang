@@ -17,10 +17,7 @@ internal sealed class TypeParameterList(
 
     public override TextSpan Span => TextSpan.FromBounds(LessThan.Span.Start, GreaterThan.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children => Parameters;
-
     public override string Description => "type parameter list";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitTypeParameterList(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitTypeParameterList(this);
 }

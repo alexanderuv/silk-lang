@@ -12,10 +12,8 @@ internal sealed class DeclarationStatement(Declaration declaration) : Statement
     public Declaration Declaration { get; } = declaration;
 
     public override TextSpan Span => Declaration.Span;
-    public override IEnumerable<SyntaxNode> Children => [Declaration];
 
     public override string Description => "declaration statement";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitDeclarationStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDeclarationStatement(this);
 }

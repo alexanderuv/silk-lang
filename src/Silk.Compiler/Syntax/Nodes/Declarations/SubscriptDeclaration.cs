@@ -37,21 +37,7 @@ internal sealed class SubscriptDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            foreach (var param in Parameters)
-                yield return param;
-            yield return ReturnType;
-            yield return Accessors;
-        }
-    }
-
     public override string Description => "subscript declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitSubscriptDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSubscriptDeclaration(this);
 }

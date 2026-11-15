@@ -22,20 +22,8 @@ internal sealed class WhenExpression(
 
     public override TextSpan Span => TextSpan.FromBounds(WhenKeyword.Span.Start, CloseBrace.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (Subject is not null)
-                yield return Subject;
-            foreach (var entry in Entries)
-                yield return entry;
-        }
-    }
-
     public override string Description => "'when' expression";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitWhenExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhenExpression(this);
 }
 
@@ -71,18 +59,7 @@ internal sealed class WhenEntry(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var condition in Conditions)
-                yield return condition;
-            yield return Body;
-        }
-    }
-
     public override string Description => "'when' entry";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitWhenEntry(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitWhenEntry(this);
 }

@@ -45,25 +45,7 @@ internal sealed class InterfaceDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            if (TypeParameters is not null)
-                yield return TypeParameters;
-            foreach (var iface in BaseInterfaces)
-                yield return iface;
-            foreach (var constraint in Constraints)
-                yield return constraint;
-            foreach (var member in Members)
-                yield return member;
-        }
-    }
-
     public override string Description => "interface declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterfaceDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDeclaration(this);
 }

@@ -49,16 +49,29 @@ public sealed class ParserSampleTests
     [MemberData(nameof(ValidSamples))]
     public void ValidSample_ParsesWithoutDiagnostics(string relativePath)
     {
-        var (_, diagnostics) = Parse(relativePath);
+        var (_, _, diagnostics) = Parse(relativePath);
 
         Assert.Empty(diagnostics);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidSamples))]
+    public void ValidSample_HasEveryNodesChildrenInSourceOrder(string relativePath)
+    {
+        var (_, unit, _) = Parse(relativePath);
+
+        Assert.All(Descendants(unit), node =>
+        {
+            var starts = node.Children.Select(child => child.Span.Start).ToList();
+            Assert.True(starts.SequenceEqual(starts.Order()), $"The children of the {node.Description} at {node.Span} are out of source order.");
+        });
     }
 
     [Theory]
     [MemberData(nameof(MalformedSamples))]
     public void MalformedSample_ReportsItsFirstError(string fileName, int line, int column, string message)
     {
-        var (source, diagnostics) = Parse($"{MalformedDirectory}/{fileName}");
+        var (source, _, diagnostics) = Parse($"{MalformedDirectory}/{fileName}");
 
         Assert.NotEmpty(diagnostics);
         var first = diagnostics[0];
@@ -127,13 +140,13 @@ public sealed class ParserSampleTests
             .Select(file => Path.GetRelativePath(directory, file).Replace('\\', '/'))
             .Order(StringComparer.Ordinal);
 
-    private static (SourceText Source, IReadOnlyList<Diagnostic> Diagnostics) Parse(string relativePath)
+    private static (SourceText Source, CompilationUnit Unit, IReadOnlyList<Diagnostic> Diagnostics) Parse(string relativePath)
     {
         var source = SourceText.From(File.ReadAllText(Path.Combine(SamplesDirectory, relativePath)));
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(source));
 
-        parser.Parse();
+        var unit = parser.Parse();
 
-        return (source, [.. parser.Diagnostics]);
+        return (source, unit, [.. parser.Diagnostics]);
     }
 }

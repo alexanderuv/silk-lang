@@ -19,10 +19,8 @@ internal sealed class InExpression(
     public bool IsNegated => BangToken.HasValue;
 
     public override TextSpan Span => TextSpan.FromBounds(Element.Span.Start, Container.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [Element, Container];
 
     public override string Description => IsNegated ? "'!in' test" : "'in' test";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInExpression(this);
 }

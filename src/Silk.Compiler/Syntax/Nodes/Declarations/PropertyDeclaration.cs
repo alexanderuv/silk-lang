@@ -41,24 +41,8 @@ internal sealed class PropertyDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            if (Type is not null)
-                yield return Type;
-            if (Initializer is not null)
-                yield return Initializer;
-            if (Accessors is not null)
-                yield return Accessors;
-        }
-    }
-
     public override string Description => "property declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyDeclaration(this);
 }
 
@@ -78,20 +62,8 @@ internal sealed class PropertyAccessors(
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (Getter is not null)
-                yield return Getter;
-            if (Setter is not null)
-                yield return Setter;
-        }
-    }
-
     public override string Description => "property accessor list";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyAccessors(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessors(this);
 }
 
@@ -116,19 +88,7 @@ internal sealed class PropertyAccessor(ImmutableArray<Modifier> modifiers, Token
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            if (Body is not null)
-                yield return Body;
-        }
-    }
-
     public override string Description => "property accessor";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyAccessor(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessor(this);
 }

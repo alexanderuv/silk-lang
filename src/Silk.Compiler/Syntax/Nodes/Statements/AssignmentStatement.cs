@@ -27,10 +27,8 @@ internal sealed class AssignmentStatement(
     public Expression Value { get; } = value;
 
     public override TextSpan Span => TextSpan.FromBounds(Target.Span.Start, Value.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [Target, Value];
 
     public override string Description => "assignment";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitAssignmentStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitAssignmentStatement(this);
 }

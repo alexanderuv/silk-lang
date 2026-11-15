@@ -34,20 +34,7 @@ internal sealed class Parameter(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            yield return Type;
-            if (DefaultValue is not null)
-                yield return DefaultValue;
-        }
-    }
-
     public override string Description => "parameter";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitParameter(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitParameter(this);
 }
