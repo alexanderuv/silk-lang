@@ -7,8 +7,9 @@ namespace Silk.Compiler;
 /// reference versions and runtime configuration values that target implies.
 /// </summary>
 /// <remarks>
-/// Every target version the emitter writes comes from this table; nothing else in the compiler
-/// spells out a framework version.
+/// Every target version the compiler writes comes from this table, both the reference versions
+/// the emitter writes and the runtime configuration <see cref="DiskAssemblyOutput"/> writes;
+/// nothing else in the compiler spells out a framework version.
 /// </remarks>
 public sealed class TargetFramework
 {

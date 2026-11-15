@@ -10,25 +10,16 @@ namespace Silk.Compiler.Tests.Emit;
 public sealed class EmitterTests
 {
     [Fact]
-    public void Emitter_WithEmptyProgram_ProducesNoDiagnostics()
+    public void Emit_ProgramWithoutMain_EmitsAnAssemblyWithoutEntryPoint()
     {
         var program = new LoweredProgram(functions: [], mainFunction: null);
 
-        var emitter = new Emitter(program, "test", TargetFramework.Net10);
-        var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
+        var image = new Emitter(program, "test", TargetFramework.Net10).Emit();
 
-        try
-        {
-            var diagnostics = emitter.Emit(outputPath);
-
-            // For now, emitter stub should produce no diagnostics
-            Assert.False(diagnostics.HasErrors);
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-                File.Delete(outputPath);
-        }
+        using var pe = new PEReader(image);
+        Assert.Equal(0, pe.PEHeaders.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
+        var reader = pe.GetMetadataReader();
+        Assert.Equal("test", reader.GetString(reader.GetAssemblyDefinition().Name));
     }
 
     [Fact]
@@ -77,18 +68,8 @@ public sealed class EmitterTests
     {
         var bound = BinderTestHelper.AssertNoDiagnostics(source);
         var program = new LoweredProgram(bound.Functions, bound.MainFunction);
-        var outputPath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.dll");
-
-        try
-        {
-            var exception = Assert.Throws<UnreachableException>(
-                () => new Emitter(program, "test", TargetFramework.Net10).Emit(outputPath));
-            Assert.Equal(message, exception.Message);
-        }
-        finally
-        {
-            File.Delete(outputPath);
-            File.Delete(Path.ChangeExtension(outputPath, ".runtimeconfig.json"));
-        }
+        var exception = Assert.Throws<UnreachableException>(
+            () => new Emitter(program, "test", TargetFramework.Net10).Emit());
+        Assert.Equal(message, exception.Message);
     }
 }

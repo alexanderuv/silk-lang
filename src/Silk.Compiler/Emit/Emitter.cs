@@ -7,7 +7,6 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using Silk.Compiler.Binding;
-using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 
@@ -57,7 +56,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     private readonly LoweredProgram _program = program;
     private readonly string _moduleName = moduleName;
     private readonly TargetFramework _target = target;
-    private readonly DiagnosticBag _diagnostics = new();
 
     private readonly MetadataBuilder _metadata = new();
 
@@ -101,17 +99,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         _methodBody ?? throw new UnreachableException("IL is only emitted inside a method body.");
 
     /// <summary>
-    /// Emits the lowered program to a .NET assembly at the specified path.
+    /// Emits the lowered program as a .NET assembly, without writing it anywhere.
     /// </summary>
-    /// <returns>The diagnostics generated during emission.</returns>
-    public DiagnosticBag Emit(string outputPath)
+    /// <remarks>
+    /// A program without a <c>Main</c> function is emitted without an entry point.
+    /// </remarks>
+    /// <returns>The PE image of the assembly.</returns>
+    public ImmutableArray<byte> Emit()
     {
-        if (_program.MainFunction is null)
-        {
-            // No main function, nothing to emit
-            return _diagnostics;
-        }
-
         // Define external references
         DefineAssemblyReferences();
         DefineTypeReferences();
@@ -200,14 +195,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
         var contentId = peBuilder.Serialize(peBlob);
         new BlobWriter(mvid.Content).WriteGuid(contentId.Guid);
 
-        // Write to file
-        using var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write);
-        peBlob.WriteContentTo(fs);
-
-        // Write runtimeconfig.json for dotnet execution
-        WriteRuntimeConfig(outputPath);
-
-        return _diagnostics;
+        return peBlob.ToImmutableArray();
     }
 
     /// <summary>
@@ -1172,22 +1160,5 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
                 parameters.AddParameter().Type().Type(formatProvider, isValueType: false);
             },
             parameterCount: 2));
-    }
-
-    private void WriteRuntimeConfig(string dllPath)
-    {
-        var runtimeConfigPath = Path.ChangeExtension(dllPath, ".runtimeconfig.json");
-        var content = $$"""
-{
-  "runtimeOptions": {
-    "tfm": "{{_target.Moniker}}",
-    "framework": {
-      "name": "{{_target.RuntimeFrameworkName}}",
-      "version": "{{_target.RuntimeFrameworkVersion}}"
-    }
-  }
-}
-""";
-        File.WriteAllText(runtimeConfigPath, content);
     }
 }

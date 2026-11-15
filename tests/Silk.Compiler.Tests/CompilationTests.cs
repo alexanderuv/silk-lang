@@ -1,4 +1,6 @@
-using System.Runtime.Versioning;
+using System.Collections.Immutable;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Tests.Helpers;
@@ -6,7 +8,7 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests;
 
-public sealed class CompilationTests : IDisposable
+public sealed class CompilationTests
 {
     private const string Source = """
         func Main() {
@@ -14,23 +16,8 @@ public sealed class CompilationTests : IDisposable
         }
         """;
 
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"silk_{Guid.NewGuid():N}");
-    private readonly string _outputPath;
-
-    public CompilationTests()
-    {
-        Directory.CreateDirectory(_directory);
-        _outputPath = Path.Combine(_directory, "program.dll");
-    }
-
-    public void Dispose() => Directory.Delete(_directory, recursive: true);
-
-    private static Compilation CompilationThatThrows(Exception exception, Action<string>? beforeThrow = null) =>
-        new(SourceText.From(Source), (LoweredProgram _, string outputPath) =>
-        {
-            beforeThrow?.Invoke(outputPath);
-            throw exception;
-        });
+    private static Compilation CompilationThatThrows(Exception exception) =>
+        new(SourceText.From(Source), CompilationOptions.Default, _ => throw exception);
 
     [Fact]
     public void Compile_EmitsTheLoweredProgram()
@@ -43,13 +30,13 @@ public sealed class CompilationTests : IDisposable
             }
             """;
         LoweredProgram? emitted = null;
-        var compilation = new Compilation(SourceText.From(source), (program, _) =>
+        var compilation = new Compilation(SourceText.From(source), CompilationOptions.Default, program =>
         {
             emitted = program;
-            return new DiagnosticBag();
+            return [];
         });
 
-        Assert.Empty(compilation.Compile(_outputPath));
+        Assert.Empty(compilation.Compile(new InMemoryAssemblyOutput()));
 
         Assert.NotNull(emitted);
         Assert.NotEmpty(emitted.Functions);
@@ -57,11 +44,50 @@ public sealed class CompilationTests : IDisposable
     }
 
     [Fact]
+    public void Compile_WritesTheEmittedImageForTheTarget()
+    {
+        ImmutableArray<byte> image = [1, 2, 3];
+        var output = new InMemoryAssemblyOutput();
+
+        new Compilation(SourceText.From(Source), CompilationOptions.Default, _ => image).Compile(output);
+
+        Assert.True(output.IsWritten);
+        Assert.Equal(image.ToArray(), output.Image.ToArray());
+        Assert.Same(TargetFramework.Net10, output.Target);
+    }
+
+    [Fact]
+    public void Compile_WithoutErrors_WritesARunnableAssembly()
+    {
+        var output = new InMemoryAssemblyOutput();
+
+        var diagnostics = new Compilation(SourceText.From(Source), "program").Compile(output);
+
+        Assert.False(diagnostics.HasErrors, string.Join(", ", diagnostics));
+        Assert.True(output.IsWritten);
+        using var pe = new PEReader(output.Image);
+        var reader = pe.GetMetadataReader();
+        Assert.Equal("program", reader.GetString(reader.GetAssemblyDefinition().Name));
+        Assert.NotEqual(0, pe.PEHeaders.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
+    }
+
+    [Fact]
+    public void Compile_WithErrors_WritesNothing()
+    {
+        var output = new InMemoryAssemblyOutput();
+
+        var diagnostics = new Compilation(SourceText.From("func Main() { let x: Int = \"text\" }"), "program").Compile(output);
+
+        Assert.True(diagnostics.HasErrors);
+        Assert.False(output.IsWritten);
+    }
+
+    [Fact]
     public void Compile_ExceptionDuringCompilation_ReturnsInternalCompilerError()
     {
         var compilation = CompilationThatThrows(new InvalidOperationException("Unknown binary operator 'Foo'."));
 
-        var diagnostics = compilation.Compile(_outputPath);
+        var diagnostics = compilation.Compile(new InMemoryAssemblyOutput());
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Same(DiagnosticDescriptors.Internal.InternalCompilerError, diagnostic.Descriptor);
@@ -71,48 +97,24 @@ public sealed class CompilationTests : IDisposable
     }
 
     [Fact]
-    public void Compile_ExceptionAfterOutputWritten_LeavesNoAssemblyOnDisk()
+    public void Compile_ExceptionDuringEmission_WritesNothing()
     {
-        var compilation = CompilationThatThrows(new InvalidOperationException("boom"), outputPath =>
-        {
-            File.WriteAllText(outputPath, "partial");
-            File.WriteAllText(Path.ChangeExtension(outputPath, ".runtimeconfig.json"), "{}");
-        });
+        var output = new InMemoryAssemblyOutput();
 
-        compilation.Compile(_outputPath);
+        CompilationThatThrows(new InvalidOperationException("boom")).Compile(output);
 
-        Assert.False(File.Exists(_outputPath));
-        Assert.False(File.Exists(Path.ChangeExtension(_outputPath, ".runtimeconfig.json")));
+        Assert.False(output.IsWritten);
     }
 
     [Fact]
-    public void Compile_ExceptionWithAssemblyFromEarlierBuild_LeavesNoAssemblyOnDisk()
+    public void Compile_ExceptionWhileWriting_ReturnsInternalCompilerError()
     {
-        File.WriteAllText(_outputPath, "earlier build");
+        var diagnostics = new Compilation(SourceText.From(Source), "program")
+            .Compile(new ThrowingOutput(new IOException("The disk is full.")));
 
-        CompilationThatThrows(new InvalidOperationException("boom")).Compile(_outputPath);
-
-        Assert.False(File.Exists(_outputPath));
-    }
-
-    [UndeletableFileFact]
-    [UnsupportedOSPlatform("windows")]
-    public void Compile_OutputCannotBeDeleted_StillReturnsInternalCompilerError()
-    {
-        File.WriteAllText(_outputPath, "earlier build");
-        File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        try
-        {
-            var diagnostics = CompilationThatThrows(new InvalidOperationException("boom")).Compile(_outputPath);
-
-            var diagnostic = Assert.Single(diagnostics);
-            Assert.Same(DiagnosticDescriptors.Internal.InternalCompilerError, diagnostic.Descriptor);
-            Assert.True(File.Exists(_outputPath), "The output was deleted, so the failing-deletion path was not exercised");
-        }
-        finally
-        {
-            File.SetUnixFileMode(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Internal.InternalCompilerError, diagnostic.Descriptor);
+        Assert.Equal("Internal compiler error: The disk is full.", diagnostic.Message);
     }
 
     [Fact]
@@ -120,30 +122,19 @@ public sealed class CompilationTests : IDisposable
     {
         var compilation = CompilationThatThrows(new OperationCanceledException());
 
-        Assert.Throws<OperationCanceledException>(() => compilation.Compile(_outputPath));
+        Assert.Throws<OperationCanceledException>(() => compilation.Compile(new InMemoryAssemblyOutput()));
     }
 
     [Fact]
-    public void Compile_WithoutException_WritesAssembly()
+    public void Compile_NullOutput_Throws()
     {
-        var diagnostics = new Compilation(SourceText.From(Source), "program").Compile(_outputPath);
+        var compilation = new Compilation(SourceText.From(Source), "program");
 
-        Assert.False(diagnostics.HasErrors, string.Join(", ", diagnostics));
-        Assert.True(File.Exists(_outputPath));
+        Assert.Throws<ArgumentNullException>("output", () => compilation.Compile(null!));
     }
-}
 
-/// <summary>
-/// A fact that runs only where a read-only directory stops its files from being deleted: on Unix,
-/// as a user other than root.
-/// </summary>
-internal sealed class UndeletableFileFactAttribute : FactAttribute
-{
-    public UndeletableFileFactAttribute()
+    private sealed class ThrowingOutput(Exception exception) : IAssemblyOutput
     {
-        if (OperatingSystem.IsWindows())
-            Skip = "A read-only directory does not stop deletion on Windows.";
-        else if (Environment.UserName == "root")
-            Skip = "A read-only directory does not stop root from deleting.";
+        public void Write(ImmutableArray<byte> image, TargetFramework target) => throw exception;
     }
 }
