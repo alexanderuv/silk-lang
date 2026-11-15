@@ -47,6 +47,21 @@ public sealed class ForLoopTests
     }
 
     [Fact]
+    public async Task BoundsSettleOnTheTypeTheOtherBoundFits()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let c = true
+                let t: Int16 = -2
+                let u: UInt8 = 254
+                for i in 70000...t { Print(i) }
+                for i in t...(if c { 0 } else { 70000 }) { Print(i) }
+                for i in (if c { 253 } else { 0 })...u { Print(i) }
+            }
+            """, "-2\n-1\n0\n253\n254\n");
+    }
+
+    [Fact]
     public async Task BoundsFromExpressions_UseTheRangePrecedence()
     {
         await AssertRunsAsync("""

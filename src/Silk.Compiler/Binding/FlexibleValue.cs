@@ -67,7 +67,8 @@ internal sealed class FlexibleBlock(SyntaxNode syntax, IReadOnlyList<BoundStatem
 }
 
 /// <summary>
-/// An <c>if</c> or a ternary, whose branches unified to <see cref="Type"/>.
+/// An <c>if</c> or a ternary. Its <see cref="Type"/> is the unification of its branches
+/// where its value is used, and <c>Unit</c> where it is discarded.
 /// </summary>
 internal sealed class FlexibleIf(SyntaxNode syntax, BoundExpression condition, FlexibleValue then, FlexibleValue? @else, TypeSymbol type)
     : FlexibleValue
@@ -95,7 +96,8 @@ internal sealed class FlexibleIf(SyntaxNode syntax, BoundExpression condition, F
 }
 
 /// <summary>
-/// A <c>when</c>, whose bodies unified to <see cref="Type"/>.
+/// A <c>when</c>. Its <see cref="Type"/> is the unification of its bodies where its value
+/// is used, and <c>Unit</c> where it is discarded.
 /// </summary>
 internal sealed class FlexibleWhen(
     WhenExpression syntax,

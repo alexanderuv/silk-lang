@@ -639,6 +639,25 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
+    public void Call_WithAConditionalArgumentThatFitsOnlyAnOverloadOfAnotherArity_ReportsOnlyItsOwnError()
+    {
+        // F(Double) takes the branches, but the call never fits it by arity.
+        var (program, _) = Bind("""
+            func F(x: UInt8, y: Int) { }
+            func F(x: Int8, y: Int) { }
+            func F(x: Double) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt8 = 2
+                F(if c { a } else { b }, 1)
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.IncompatibleBranchTypes], program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
     public void Call_BindsDeeplyNestedConditionalArgumentsWithinATimeBound()
     {
         // Each call tests its conditional argument against both overloads. Unless trials are

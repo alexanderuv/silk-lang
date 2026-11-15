@@ -146,9 +146,12 @@ internal sealed partial class Binder
         List<BoundExpression> ownTypes = [.. arguments.Select(argument => TrialBinding(argument.Expression, null, context))];
 
         var names = ArgumentNames(arguments);
-        var parameterTypes = levels.SelectMany(static level => level)
+        // The candidates the call fits by arity and names, with the parameter each argument fills.
+        var mappings = levels.SelectMany(static level => level)
             .Where(static candidate => candidate != BuiltInFunctions.Print)
-            .Select(candidate => (candidate, ArgumentMapping.Map(candidate.Parameters, names).ParameterForArgument))
+            .Select(candidate => (Candidate: candidate, Mapping: ArgumentMapping.Map(candidate.Parameters, names)))
+            .Where(static fit => fit.Mapping.Succeeded)
+            .Select(static fit => (fit.Candidate, fit.Mapping.ParameterForArgument))
             .ToList();
         Dictionary<int, bool> failsAgainstEveryCandidate = [];
 
@@ -157,8 +160,8 @@ internal sealed partial class Binder
             if (!failsAgainstEveryCandidate.TryGetValue(argument, out var fails))
             {
                 var expression = arguments[argument].Expression;
-                fails = parameterTypes.All(fit => fit.ParameterForArgument[argument] < 0
-                    || TrialBinding(expression, fit.candidate.Parameters[fit.ParameterForArgument[argument]].Type, context).Type == TypeSymbol.Error);
+                fails = mappings.All(mapping => mapping.ParameterForArgument[argument] < 0
+                    || TrialBinding(expression, mapping.Candidate.Parameters[mapping.ParameterForArgument[argument]].Type, context).Type == TypeSymbol.Error);
                 failsAgainstEveryCandidate.Add(argument, fails);
             }
 
@@ -176,8 +179,9 @@ internal sealed partial class Binder
                 return CanConvert(ownTypes[argument], type);
 
             // A failed trial reported nothing, so its error type would fit any parameter. It
-            // fits only when the argument fails against every candidate, as it does when the
-            // error is the argument's own rather than the parameter type's.
+            // fits only when the argument fails against every candidate the call fits by arity
+            // and names, as it does when the error is the argument's own rather than the
+            // parameter type's.
             var trial = TrialBinding(expression, type, context);
             return trial.Type != TypeSymbol.Error ? CanConvert(trial, type) : FailsAgainstEveryCandidate(argument);
         }
