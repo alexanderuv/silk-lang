@@ -16,6 +16,9 @@ public sealed class LoweringTests
 
     private static readonly string[] RunningFixtureNames = [.. CompilationTests.RunningFixtures.Select(row => (string)row[0])];
 
+    /// <summary>
+    /// The fixtures in <see cref="CompilationTests.RunningFixtures"/>, each of which must bind and lower.
+    /// </summary>
     public static TheoryData<string> RunningFixtures { get; } = new(RunningFixtureNames);
 
     [Theory]

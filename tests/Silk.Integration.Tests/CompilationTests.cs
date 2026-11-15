@@ -22,6 +22,7 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string> RunningFixtures { get; } = new()
     {
+        // Each range bound and `when` subject is evaluated once, in source order.
         {
             "control-flow.silk",
             """
@@ -44,7 +45,9 @@ public sealed class CompilationTests
         },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
+        // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
+        // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
@@ -57,6 +60,7 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string[]> FailingFixtures { get; } = new()
     {
+        // A backslash before a line break ends the literal, so errors stay on that line.
         {
             "errors/backslash-at-line-end.silk",
             [
@@ -72,7 +76,9 @@ public sealed class CompilationTests
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         { "errors/undefined-function.silk", [$"{Binder.UndefinedFunction.Id} 2:5: The function 'Unknown' does not exist"] },
+        // Diagnostics point at the real location of the undefined name.
         { "errors/undefined-variable.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
+        // A local is not in scope before its declaration.
         { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
     };
 

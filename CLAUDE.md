@@ -44,7 +44,7 @@ Every language feature is tested at two levels:
 Also:
 - Compiler changes include regression tests, and diagnostics are tested for wording and accuracy.
 - .NET interop is verified by integration tests.
-- `.silk` sample files are documentation, not tests; a fixture counts only when a test executes it.
+- A `.silk` file counts as a test only when a test executes it: every integration fixture runs or fails with pinned diagnostics. Parser samples under `tests/Silk.Compiler.Tests/Syntax/Parser/Samples/` are parse-only checks, not feature coverage.
 
 ## Code Quality
 
