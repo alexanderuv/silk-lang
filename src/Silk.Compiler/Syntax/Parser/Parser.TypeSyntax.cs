@@ -67,13 +67,12 @@ internal sealed partial class Parser
             return simpleType;
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
-        return new ErrorTypeSyntax(Current.Span, message, []);
+        return MissingType();
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
     {
-        var openParen = Advance(); // (
+        var openParen = OpenDelimiter(TokenKind.CloseParen);
         var paramTypes = ImmutableArray.CreateBuilder<TypeSyntax>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
@@ -87,31 +86,39 @@ internal sealed partial class Parser
             }
         }
 
-        var closeParen = Expect(TokenKind.CloseParen);
+        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
 
-        // Expect ->
-        if (!IsArrowNext())
+        // One type in parentheses with no '->' after it is a parenthesized type.
+        if (!IsArrowNext() && paramTypes.Count == 1 && receiverType is null)
+            return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
+
+        // Otherwise it is a function type, whose missing '->' leaves its return type missing too.
+        Token arrow;
+        TypeSyntax returnType;
+        if (IsArrowNext())
         {
-            // It's a parenthesized type, not a function type
-            if (paramTypes.Count == 1 && receiverType is null)
-            {
-                return new ParenthesizedTypeSyntax(openParen, paramTypes[0], closeParen);
-            }
-            var message = ReportError(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
-            // Return error type
-            return new ErrorTypeSyntax(
-                TextSpan.FromBounds(openParen.Span.Start, closeParen.Span.End),
-                message,
-                []);
+            arrow = AdvanceArrow();
+            returnType = ParseFullTypeSyntax();
+        }
+        else
+        {
+            var message = ReportMissing(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
+            arrow = Token.Missing(TokenKind.Minus, PreviousTokenEnd);
+            returnType = new ErrorTypeSyntax(arrow.Span, message, []);
         }
 
-        var arrowMinus = Advance(); // -
-        Advance(); // >
-        // Use the minus token as the arrow representative (the span covers just '-' but that's acceptable)
-
-        var returnType = ParseFullTypeSyntax();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable());
-        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrowMinus, returnType);
+        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrow, returnType);
+    }
+
+    /// <summary>
+    /// Reports that no type starts at the current token, and returns a zero-width error type
+    /// in its place, leaving the token to the construct around it.
+    /// </summary>
+    private ErrorTypeSyntax MissingType()
+    {
+        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+        return new ErrorTypeSyntax(new TextSpan(Current.Span.Start, 0), message, []);
     }
 
     private TypeArgumentList ParseTypeArgumentList()
@@ -149,8 +156,7 @@ internal sealed partial class Parser
             return new SimpleTypeSyntax(name, null);
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
-        return new ErrorTypeSyntax(Current.Span, message, []);
+        return MissingType();
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

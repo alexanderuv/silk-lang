@@ -6,44 +6,68 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private Block ParseBlock() => ParseBlockBody(Expect(TokenKind.OpenBrace));
+    /// <summary>
+    /// Parses a block, from its <c>{</c> through its <c>}</c>. A block whose <c>{</c> is
+    /// missing is empty, and its <c>}</c> is missing too.
+    /// </summary>
+    private Block ParseBlock()
+    {
+        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace);
+        return openBrace.IsMissing
+            ? new Block(openBrace, [], [], ExpectCloser(openBrace, TokenKind.CloseBrace))
+            : ParseBlockBody(openBrace);
+    }
 
     /// <summary>
-    /// Parses the statements of a block whose <c>{</c> has been consumed, through its <c>}</c>.
+    /// Parses the statements of a block whose <c>{</c> has been consumed and awaits its
+    /// <c>}</c>, through that <c>}</c>. Each run of tokens that starts no statement is
+    /// skipped into one error statement, reported once.
     /// </summary>
     private Block ParseBlockBody(Token openBrace)
     {
         var statements = ImmutableArray.CreateBuilder<Statement>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
-            var positionBefore = _position;
-            statements.Add(ParseStatement());
+            var start = _position;
+            statements.Add(CanStartStatement(this) ? ParseStatement() : SkipToErrorStatement());
+            Debug.Assert(_position > start, "A statement consumed no token.");
 
             // Statement terminator: explicit ';', a newline before the next token,
             // or end of block. Two statements on one line without ';' is an error.
             if (Check(TokenKind.Semicolon))
-            {
-                Advance();
-            }
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
-            {
+                separators.Add(Advance());
+            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
-            }
-
-            // Defensive: if ParseStatement made no progress, advance to avoid an
-            // infinite loop on malformed input.
-            if (_position == positionBefore && !IsAtEnd)
-                Advance();
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
-        return new Block(openBrace, statements.ToImmutable(), closeBrace);
+        var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace);
+        return new Block(openBrace, statements.ToImmutable(), separators.ToImmutable(), closeBrace);
+    }
+
+    /// <summary>
+    /// Whether the current token starts a statement: an expression, a loop, a declaration,
+    /// or a <c>;</c> that ends a statement. Tokens skipped in a block stop here.
+    /// </summary>
+    private static bool CanStartStatement(Parser parser) =>
+        CanStartExpression(parser.Current.Kind) || parser.IsAtDeclarationStart()
+            || parser.Current.Kind == TokenKind.Semicolon;
+
+    /// <summary>
+    /// Skips the tokens from the current one up to the next that starts a statement, and
+    /// returns them as one error statement, reported once.
+    /// </summary>
+    private ExpressionStatement SkipToErrorStatement()
+    {
+        var (skipped, span, message) = SkipRun(CanStartStatement, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        return new ExpressionStatement(new ErrorExpression(span, message, skipped), null);
     }
 
     /// <summary>
@@ -161,7 +185,7 @@ internal sealed partial class Parser
             var patternIn = ExpectAfter(TokenKind.InKeyword, "variable");
             var patternIterable = ParseConditionExpression();
             var patternBody = ParseBlock();
-            return new ForStatement(label, atToken, forKeyword, null, pattern.Names[0], pattern,
+            return new ForStatement(label, atToken, forKeyword, null, null, pattern,
                 null, null, patternIn, patternIterable, patternBody);
         }
 
@@ -187,17 +211,18 @@ internal sealed partial class Parser
 
     private DestructuringPattern ParseDestructuringPattern()
     {
-        var openParen = Advance(); // (
+        var openParen = OpenDelimiter(TokenKind.CloseParen);
         var names = ImmutableArray.CreateBuilder<Token>();
+        var commas = ImmutableArray.CreateBuilder<Token>();
         names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
-            Advance(); // ,
+            commas.Add(Advance());
             names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
-        var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");
-        return new DestructuringPattern(openParen, names.ToImmutable(), closeParen);
+        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen, "destructured names");
+        return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), closeParen);
     }
 
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)

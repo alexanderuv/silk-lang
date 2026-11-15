@@ -181,9 +181,10 @@ internal sealed partial class Parser
         }
 
         // Interpolated string: StringStart + (StringContent | InterpolatedIdentifier | InterpolationStart...InterpolationEnd)* + StringEnd
+        _awaitedClosers.Add(TokenKind.StringEnd);
         var parts = ImmutableArray.CreateBuilder<InterpolatedStringPart>();
 
-        while (!Check(TokenKind.StringEnd) && !IsAtEnd)
+        while (!IsAtEnd && !IsAtAwaitedCloser())
         {
             switch (Current.Kind)
             {
@@ -201,22 +202,30 @@ internal sealed partial class Parser
 
                 case TokenKind.InterpolationStart:
                     // Complex ${expression} interpolation
-                    var interpStart = Advance();
+                    var interpStart = OpenDelimiter(TokenKind.InterpolationEnd);
                     var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-                    Token? interpEnd = Check(TokenKind.InterpolationEnd) ? Advance() : null;
+                    var interpEnd = ExpectCloser(interpStart, TokenKind.InterpolationEnd);
                     parts.Add(new InterpolatedStringInterpolation(interpStart, expr, interpEnd));
                     break;
 
                 default:
-                    // Skip unexpected tokens to avoid infinite loop
-                    Advance();
+                    // Tokens left over from an interpolation are skipped into one error part.
+                    var (skipped, span, message) = SkipRun(IsAtStringPartStart, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+                    parts.Add(new InterpolatedStringInterpolation(null, new ErrorExpression(span, message, skipped), null));
                     break;
             }
         }
 
-        var stringEnd = Check(TokenKind.StringEnd) ? Advance() : Current;
+        var stringEnd = ExpectCloser(startToken, TokenKind.StringEnd);
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
     }
+
+    /// <summary>
+    /// Whether the current token starts a part of an interpolated string. Tokens skipped in
+    /// a string stop here.
+    /// </summary>
+    private static bool IsAtStringPartStart(Parser parser) =>
+        parser.Current.Kind is TokenKind.StringContent or TokenKind.InterpolatedIdentifier or TokenKind.InterpolationStart;
 
     private BinaryExpression ParseBinaryExpression(Expression left, BinaryOperatorKind kind, InfixOperator op, in ExpressionContext ctx)
     {
@@ -239,17 +248,16 @@ internal sealed partial class Parser
 
         if (!Check(TokenKind.Colon))
         {
-            // Report the missing ':' alone, unless the first branch is already reported
-            // missing. An expression on the same line where the ':' belongs is taken as
-            // the second branch, so it is not reported again.
-            var message = firstBranchMissing
-                ? ((ErrorExpression)whenTrue).Message
-                : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
-            var found = Current;
-            Expression second = !firstBranchMissing && CanStartExpression(found.Kind) && !IsAtStartOfLine()
+            // The missing ':' is reported unless the first branch already is, at the same
+            // token. An expression on the same line where the ':' belongs is taken as the
+            // second branch, so it is not reported again.
+            var colonMessage = ReportMissing(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
+            var colon = Token.Missing(TokenKind.Colon, PreviousTokenEnd);
+            var message = firstBranchMissing ? ((ErrorExpression)whenTrue).Message : colonMessage;
+            Expression second = !firstBranchMissing && CanStartExpression(Current.Kind) && !IsAtStartOfLine()
                 ? ParseExpressionCore(op.RightOperandPrecedence, ctx)
-                : new ErrorExpression(new TextSpan(found.Span.Start, 0), message, []);
-            return new TernaryExpression(condition, questionToken, whenTrue, found, second);
+                : new ErrorExpression(new TextSpan(Current.Span.Start, 0), message, []);
+            return new TernaryExpression(condition, questionToken, whenTrue, colon, second);
         }
 
         var colonToken = Advance(); // :
@@ -390,10 +398,10 @@ internal sealed partial class Parser
 
     private Expression ParseCallExpression(Expression callee, in ExpressionContext ctx)
     {
-        var openParen = Advance(); // (
+        var openParen = OpenDelimiter(TokenKind.CloseParen);
         var inner = ctx.EnteringBrackets();
         var arguments = ParseArgumentList(TokenKind.CloseParen, inner);
-        var closeParen = Expect(TokenKind.CloseParen);
+        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
 
         // Check for trailing lambda
         // Suppressed in top-level condition position (if/while/for/when), but lifted
@@ -426,10 +434,10 @@ internal sealed partial class Parser
 
     private Expression ParseIndexExpression(Expression target, in ExpressionContext ctx)
     {
-        var openBracket = Advance(); // [ or ?[
+        var openBracket = OpenDelimiter(TokenKind.CloseBracket); // [ or ?[
         var inner = ctx.EnteringBrackets();
         var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
-        var closeBracket = Expect(TokenKind.CloseBracket);
+        var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket);
         return new IndexExpression(target, openBracket, arguments, closeBracket);
     }
 
@@ -537,10 +545,10 @@ internal sealed partial class Parser
 
     private Expression ParseParenthesizedOrGroupedExpression(in ExpressionContext ctx)
     {
-        var openParen = Advance();
+        var openParen = OpenDelimiter(TokenKind.CloseParen);
         var inner = ctx.EnteringBrackets();
         var expression = ParseExpressionCore((int)Precedence.None, inner);
-        var closeParen = Expect(TokenKind.CloseParen);
+        var closeParen = ExpectCloser(openParen, TokenKind.CloseParen);
         return new ParenthesizedExpression(openParen, expression, closeParen);
     }
 }

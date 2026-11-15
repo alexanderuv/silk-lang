@@ -101,8 +101,8 @@ public sealed class ParserDeclarationTests
 
     /// <summary>
     /// Silk has no external parameter labels, so in <c>label x: Int</c> the label parses
-    /// as the parameter name and the parser reports its ordinary missing-colon error on
-    /// <c>x</c>. Only the first diagnostic is pinned, since the
+    /// as the parameter name and the parser reports its ordinary missing-colon error after
+    /// the label. Only the first diagnostic is pinned, since the
     /// errors recovery reports after it are out of scope here.
     /// </summary>
     [Theory]
@@ -120,7 +120,7 @@ public sealed class ParserDeclarationTests
         var diagnostic = parser.Diagnostics.First();
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedTokenAfter, diagnostic.Descriptor);
         Assert.Equal("Expected ':' after parameter name", diagnostic.Message);
-        Assert.Equal(new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal) + 1, 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(source.IndexOf(" x:", StringComparison.Ordinal), 0), diagnostic.Span);
     }
 
     #endregion

@@ -11,7 +11,8 @@ internal readonly struct Token(
     TextSpan span,
     object? value,
     ImmutableArray<SyntaxTrivia> leadingTrivia,
-    ImmutableArray<SyntaxTrivia> trailingTrivia)
+    ImmutableArray<SyntaxTrivia> trailingTrivia,
+    bool isMissing = false)
 {
     /// <summary>
     /// Gets the kind of this token.
@@ -39,11 +40,23 @@ internal readonly struct Token(
     public ImmutableArray<SyntaxTrivia> TrailingTrivia { get; } = trailingTrivia;
 
     /// <summary>
+    /// True if the parser synthesized this token where the source lacks it: it is
+    /// zero-width, at the end of the token before it, and has no trivia.
+    /// </summary>
+    public bool IsMissing { get; } = isMissing;
+
+    /// <summary>
+    /// Creates a missing token of <paramref name="kind"/>: zero-width at
+    /// <paramref name="position"/>, where the parser expected it.
+    /// </summary>
+    public static Token Missing(TokenKind kind, int position) => new(kind, new TextSpan(position, 0), null, [], [], isMissing: true);
+
+    /// <summary>
     /// True if <paramref name="next"/> is written against this token, with no trivia
     /// between them, so the two can spell one multi-token operator.
     /// </summary>
     public bool IsJoinedTo(Token next) =>
         TrailingTrivia.IsDefaultOrEmpty && next.LeadingTrivia.IsDefaultOrEmpty;
 
-    public override string ToString() => $"{Kind}@{Span}";
+    public override string ToString() => IsMissing ? $"missing {Kind}@{Span}" : $"{Kind}@{Span}";
 }

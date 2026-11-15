@@ -1,0 +1,279 @@
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Tests.Syntax.Parser;
+
+/// <summary>
+/// Parser recovery keeps to its rules: every token has one owner, a missing token is
+/// zero-width at the end of the previous token, a construct never consumes a closer it did
+/// not open, a skipped run becomes one error node, and no token gets two diagnostics.
+/// </summary>
+public sealed class ParserRecoveryRuleTests
+{
+    [Fact]
+    public void MissingInitializer_LeavesTheBlocksCloseBrace()
+    {
+        const string source = "func Main() {\n    let x =\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '}'", (3, 1), "}");
+        var block = BodyOf(unit);
+        Assert.False(block.CloseBrace.IsMissing);
+        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        var error = Assert.IsType<ErrorExpression>(local.Initializer);
+        Assert.Empty(error.SkippedTokens);
+        Assert.Equal(0, error.Span.Length);
+    }
+
+    [Fact]
+    public void MissingCloseParen_IsAZeroWidthMissingTokenAtTheEndOfThePreviousToken()
+    {
+        const string source = "func Main() {\n    Foo(1\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        var endOfArgument = source.IndexOf("1\n", StringComparison.Ordinal) + 1;
+        Assert.Equal("SILK1001", diagnostic.Descriptor.Id);
+        Assert.Equal("Expected ')', got '}'", diagnostic.Message);
+        Assert.Equal(new TextSpan(endOfArgument, 0), diagnostic.Span);
+
+        var block = BodyOf(unit);
+        var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
+        Assert.True(call.CloseParen.IsMissing);
+        Assert.Equal(TokenKind.CloseParen, call.CloseParen.Kind);
+        Assert.Equal(new TextSpan(endOfArgument, 0), call.CloseParen.Span);
+        Assert.Equal(TextSpan.FromBounds(source.IndexOf("Foo", StringComparison.Ordinal), endOfArgument), call.Span);
+        Assert.False(block.CloseBrace.IsMissing);
+    }
+
+    [Fact]
+    public void JunkInATypeBody_IsOneErrorNodeWithOneDiagnosticOverTheRun()
+    {
+        const string source = "class C { 123 456 }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (1, 11), "123 456");
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
+        Assert.Equal([TokenKind.IntegerLiteral, TokenKind.IntegerLiteral], error.SkippedTokens.Select(t => t.Kind));
+        Assert.Equal(diagnostic.Span, error.Span);
+        Assert.False(type.CloseBrace!.Value.IsMissing);
+    }
+
+    [Fact]
+    public void JunkBetweenMembers_IsSkippedUpToTheNextMember()
+    {
+        const string source = "class C {\n    123 + )\n    func F() { }\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (2, 5), "123 + )");
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.IsType<ErrorNode>(type.Members[0]);
+        Assert.IsType<FunctionDeclaration>(type.Members[1]);
+    }
+
+    [Fact]
+    public void ModifiersWithNoMember_AreAnErrorDeclarationSpanningThem()
+    {
+        const string source = "class C { public }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (1, 18), "}");
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
+        Assert.Equal(new TextSpan(source.IndexOf("public", StringComparison.Ordinal), "public".Length), error.Span);
+        Assert.False(type.CloseBrace!.Value.IsMissing);
+    }
+
+    [Fact]
+    public void ModifiersWithNoDeclaration_TakeTheJunkAfterThemUpToTheNextDeclaration()
+    {
+        const string source = "public 1 2\nfunc F() { }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1013", "Expected declaration after modifiers", (1, 8), "1");
+        var error = Assert.IsType<ErrorNode>(unit.Declarations[0]);
+        Assert.Equal(new TextSpan(0, "public 1 2".Length), error.Span);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void JunkAtTopLevel_IsOneErrorNodeWithOneDiagnosticOverTheRun()
+    {
+        // A delimiter the run opens is skipped whole; a closer nothing opened is skipped.
+        const string source = "+ ) ( 1 } ) ]\nfunc F() { }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '+'", (1, 1), "+ ) ( 1 } ) ]");
+        Assert.IsType<ErrorNode>(unit.Declarations[0]);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void JunkInABlock_IsOneErrorStatementWithOneDiagnosticOverTheRun()
+    {
+        const string source = "func F() {\n    @ ] = )\n    G()\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '@'", (2, 5), "@ ] = )");
+        var block = BodyOf(unit);
+        var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(block.Statements[0]).Expression);
+        Assert.Equal(4, error.SkippedTokens.Length);
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Fact]
+    public void ACloserAnEnclosingConstructAwaits_EndsTheInnerConstruct()
+    {
+        // The lambda's block stops at the call's ')' rather than consuming it.
+        const string source = "func F() {\n    G({ x )\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected '}', got ')'", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf("x )", StringComparison.Ordinal) + 1, 0), diagnostic.Span);
+        var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(BodyOf(unit).Statements)).Expression);
+        Assert.False(call.CloseParen.IsMissing);
+        var lambda = Assert.IsType<LambdaExpression>(Assert.Single(call.Arguments).Expression);
+        Assert.True(lambda.CloseBrace.IsMissing);
+    }
+
+    [Fact]
+    public void AMissingOpener_LeavesItsCloserMissingToo()
+    {
+        const string source = "func F() {\n    while true\n    G()\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected '{', got 'G'", diagnostic.Message);
+        var statements = BodyOf(unit).Statements;
+        var loop = Assert.IsType<WhileStatement>(statements[0]);
+        Assert.True(loop.Body.OpenBrace.IsMissing);
+        Assert.True(loop.Body.CloseBrace.IsMissing);
+        Assert.Equal(loop.Body.OpenBrace.Span, loop.Body.CloseBrace.Span);
+        Assert.IsType<ExpressionStatement>(statements[1]);
+    }
+
+    [Fact]
+    public void ADiagnosticAlreadyAtAToken_GetsNoSecondOneThere()
+    {
+        // The missing argument and the missing ')' both belong to the '}'.
+        const string source = "func F() {\n    G(1,\n}";
+
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '}'", (3, 1), "}");
+    }
+
+    /// <summary>
+    /// Malformed programs that exercise each recovery path. Each must keep to the rules.
+    /// </summary>
+    [Theory]
+    [InlineData("func Main() {\n    let x =\n}")]
+    [InlineData("func Main() {\n    Foo(1\n}")]
+    [InlineData("class C { 123 456 }")]
+    [InlineData("class C { public }")]
+    [InlineData("class C { func F() { ) } }")]
+    [InlineData("class C { x { y } z }")]
+    [InlineData("public 1 2")]
+    [InlineData("}")]
+    [InlineData(") ] }")]
+    [InlineData("func F(a: Int { }")]
+    [InlineData("func F a: Int) { }")]
+    [InlineData("func F() {\n    let x = )\n}")]
+    [InlineData("func F() {\n    G(1, 2\n")]
+    [InlineData("func F() {\n    G(1 2)\n}")]
+    [InlineData("func F() {\n    a[1\n}")]
+    [InlineData("func F() {\n    let x = (1 + \n}")]
+    [InlineData("func F() {\n    let s = \"a ${x y} b\"\n}")]
+    [InlineData("func F() {\n    let s = \"a ${x\n}")]
+    [InlineData("func F() {\n    let s = \"\"\"abc\n}")]
+    [InlineData("func F() {\n    let f = { x, y -> x + }\n}")]
+    [InlineData("func F() {\n    let f = { x -> \n}")]
+    [InlineData("func F() {\n    for (a, b in xs { }\n}")]
+    [InlineData("func F() {\n    for (a, ) in xs { }\n}")]
+    [InlineData("func F() {\n    when (x) { 1, -> 2; ) }\n}")]
+    [InlineData("func F() {\n    when (x) { 1 2 }\n}")]
+    [InlineData("func F(c: Bool) = c ? 1 2")]
+    [InlineData("func F(c: Bool) = c ? : 2")]
+    [InlineData("func F(f: (Int, Int)) { }")]
+    [InlineData("func F(f: (Int) - > Int) { }")]
+    [InlineData("enum E { A B }")]
+    [InlineData("enum E")]
+    [InlineData("class C { var x: Int { get set junk } }")]
+    [InlineData("class C { var x: Int { get get } }")]
+    [InlineData("class C { subscript(i: Int): Int }")]
+    [InlineData("extension E\nfunc F() { }")]
+    [InlineData("func F() {\n    let o = object { 1 )\n}")]
+    [InlineData("func F() {\n    let p = stackalloc Int 5]\n}")]
+    [InlineData("func F() {\n    a@ b\n}")]
+    [InlineData("func F() {\n    1 @ ; 2\n}")]
+    [InlineData("func F() {\n    try { } catch e { }\n}")]
+    [InlineData("namespace\nimport\nfunc F() { }")]
+    public void MalformedProgram_KeepsToTheRecoveryRules(string source)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.NotEmpty(diagnostics);
+    }
+
+    /// <summary>
+    /// Well-formed programs whose syntax holds tokens a node could drop: separators,
+    /// two-token arrows, a lambda's braces and a destructuring loop's names.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() {\n    let a = 1; let b = 2;\n}")]
+    [InlineData("func F() {\n    let f = { x, y -> x + y }\n    let g = { }\n    let h = { -> 1 }\n}")]
+    [InlineData("func F() {\n    let r = when (x) { 1, 2 -> 3; else -> 4 }\n}")]
+    [InlineData("func F() {\n    for (k, v) in pairs { }\n}")]
+    [InlineData("func F(f: (Int, Int) -> Int, g: String?.() -> Int) { }")]
+    [InlineData("func F() {\n    let s = \"a ${x + 1} $y b\"\n    G() { x }\n}")]
+    [InlineData("class C(let a: Int) : B(a) {\n    var x: Int { get = 1 set { } }\n    init(a: Int) { }\n    subscript(i: Int): Int { get = i }\n}")]
+    public void WellFormedProgram_GivesEveryTokenOneOwner(string source)
+    {
+        var (_, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    private static Block BodyOf(CompilationUnit unit)
+    {
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        return Assert.IsType<BlockFunctionBody>(function.Body).Block;
+    }
+
+    /// <summary>
+    /// Asserts a diagnostic's ID, message, start and the source text it spans.
+    /// </summary>
+    private static void AssertDiagnostic(
+        string source, Diagnostic diagnostic, string id, string message, (int Line, int Column) start, string spanned)
+    {
+        Assert.Equal(id, diagnostic.Descriptor.Id);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(start, SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
+        Assert.Equal(spanned, source.Substring(diagnostic.Span.Start, diagnostic.Span.Length));
+    }
+}

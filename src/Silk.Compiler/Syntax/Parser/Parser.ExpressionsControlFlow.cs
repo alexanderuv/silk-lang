@@ -4,6 +4,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
@@ -39,23 +40,24 @@ internal sealed partial class Parser
             subject = ParseConditionExpression();
         }
 
-        var openBrace = Expect(TokenKind.OpenBrace);
+        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
+        var separators = ImmutableArray.CreateBuilder<Token>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!openBrace.IsMissing && !IsAtEnd && !IsAtAwaitedCloser())
         {
             entries.Add(ParseWhenEntry());
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
-                Advance();
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+                separators.Add(Advance());
+            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine())
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace);
 
-        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
+        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), separators.ToImmutable(), closeBrace);
     }
 
     private WhenEntry ParseWhenEntry()
@@ -66,35 +68,48 @@ internal sealed partial class Parser
             var elseKeyword = Advance();
             var arrow = ExpectArrow();
             var body = ParseWhenBody();
-            return new WhenEntry([], arrow, body, isElse: true, elseKeyword);
+            return new WhenEntry([], [], arrow, body, isElse: true, elseKeyword);
         }
 
         // Parse conditions (comma-separated)
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
+        var commas = ImmutableArray.CreateBuilder<Token>();
         conditions.Add(ParseWhenCondition());
 
         while (Check(TokenKind.Comma) && !IsArrowNext())
         {
-            Advance(); // ,
+            commas.Add(Advance());
             conditions.Add(ParseWhenCondition());
         }
 
         var arrowToken = ExpectArrow();
         var entryBody = ParseWhenBody();
 
-        return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
+        return new WhenEntry(conditions.ToImmutable(), commas.ToImmutable(), arrowToken, entryBody, isElse: false, null);
     }
 
+    /// <summary>
+    /// Expects <c>-&gt;</c>, and returns it as one <see cref="TokenKind.Minus"/> token that
+    /// spans both its tokens, or a missing one.
+    /// </summary>
     private Token ExpectArrow()
     {
         if (IsArrowNext())
-        {
-            var minus = Advance();
-            Advance(); // >
-            return minus;
-        }
-        ReportError(DiagnosticDescriptors.Parser.ExpectedArrow);
-        return Current;
+            return AdvanceArrow();
+
+        return MissingToken(TokenKind.Minus, DiagnosticDescriptors.Parser.ExpectedArrow);
+    }
+
+    /// <summary>
+    /// Consumes the <c>-&gt;</c> at the current token as one <see cref="TokenKind.Minus"/>
+    /// token that spans both its tokens.
+    /// </summary>
+    private Token AdvanceArrow()
+    {
+        var minus = Advance();
+        var greaterThan = Advance();
+        return new Token(TokenKind.Minus, TextSpan.FromBounds(minus.Span.Start, greaterThan.Span.End), null,
+            minus.LeadingTrivia, greaterThan.TrailingTrivia);
     }
 
     private WhenCondition ParseWhenCondition()
@@ -279,9 +294,9 @@ internal sealed partial class Parser
         }
 
         // Parse body
-        var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
-        var members = ParseTypeMembers();
-        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "'object' body");
+        var openBrace = ExpectOpener(TokenKind.OpenBrace, TokenKind.CloseBrace, "'object' header");
+        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
+        var closeBrace = ExpectCloser(openBrace, TokenKind.CloseBrace, "'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -290,9 +305,9 @@ internal sealed partial class Parser
     {
         var stackallocKeyword = Advance(); // stackalloc
         var elementType = ParseTypeSyntax();
-        var openBracket = ExpectAfter(TokenKind.OpenBracket, "'stackalloc' type");
+        var openBracket = ExpectOpener(TokenKind.OpenBracket, TokenKind.CloseBracket, "'stackalloc' type");
         var size = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default.EnteringBrackets());
-        var closeBracket = ExpectAfter(TokenKind.CloseBracket, "'stackalloc' size");
+        var closeBracket = ExpectCloser(openBracket, TokenKind.CloseBracket, "'stackalloc' size");
         return new StackallocExpression(stackallocKeyword, elementType, openBracket, size, closeBracket);
     }
 
@@ -329,15 +344,7 @@ internal sealed partial class Parser
         // { -> ... } (no params)
         // { ... } (implicit 'it' parameter, treated as lambda with no explicit params)
 
-        var openBrace = Advance(); // {
-
-        // Empty lambda
-        if (Check(TokenKind.CloseBrace))
-        {
-            var closeBrace = Advance();
-            return new LambdaExpression(openBrace, [], null,
-                new Block(openBrace, [], closeBrace), closeBrace);
-        }
+        var openBrace = OpenDelimiter(TokenKind.CloseBrace);
 
         // Check for lambda with arrow
         if (IsLambdaStart())
@@ -346,8 +353,7 @@ internal sealed partial class Parser
         }
 
         // Otherwise it's a lambda with implicit 'it' parameter (no explicit parameters)
-        var blockBody = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, [], null, blockBody, blockBody.CloseBrace);
+        return new LambdaExpression([], [], null, ParseBlockBody(openBrace));
     }
 
     private bool IsLambdaStart()
@@ -425,7 +431,7 @@ internal sealed partial class Parser
     private LambdaExpression ParseLambdaExpressionBody(Token openBrace)
     {
         var parameters = ImmutableArray.CreateBuilder<LambdaParameter>();
-        Token? arrowToken = null;
+        var commas = ImmutableArray.CreateBuilder<Token>();
 
         // Check for immediate arrow (no params)
         if (!IsArrowNext())
@@ -434,16 +440,14 @@ internal sealed partial class Parser
             parameters.Add(ParseLambdaParameter());
             while (Check(TokenKind.Comma))
             {
-                Advance(); // ,
+                commas.Add(Advance());
                 parameters.Add(ParseLambdaParameter());
             }
         }
 
-        // Expect arrow
-        arrowToken = ExpectArrow();
-
+        var arrowToken = ExpectArrow();
         var body = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, parameters.ToImmutable(), arrowToken, body, body.CloseBrace);
+        return new LambdaExpression(parameters.ToImmutable(), commas.ToImmutable(), arrowToken, body);
     }
 
     private LambdaParameter ParseLambdaParameter()

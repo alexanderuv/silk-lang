@@ -415,13 +415,14 @@ public sealed class ParserTernaryTests
     [Fact]
     public void AttachedQuestion_BeforeTernaryBranches_GetsTheOrdinaryParseError()
     {
-        // 'x as Int? a : b': the '?' against 'Int' makes it nullable, so 'a' cannot follow.
+        // 'x as Int? a : b': the '?' against 'Int' makes it nullable, so 'a' cannot follow,
+        // and the rest of the line is skipped as one run at top level.
         var (_, diagnostics) = ParseUnit("func F() = x as Int? a : b");
 
         var first = diagnostics.First();
         Assert.Equal("SILK1002", first.Descriptor.Id);
         Assert.Equal("Unexpected 'a'", first.Message);
-        Assert.Equal(new TextSpan(21, 1), first.Span);
+        Assert.Equal(new TextSpan(21, "a : b".Length), first.Span);
     }
 
     [Theory]
@@ -476,9 +477,9 @@ public sealed class ParserTernaryTests
     }
 
     [Theory]
-    // A missing ':' is reported where it was expected.
+    // A missing ':' is reported where it was expected, at the end of the first branch.
     [InlineData("func F(c: Bool) = c ? 1", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
-    [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 24, 1)]
+    [InlineData("func F(c: Bool) = c ? 1 2", "SILK1012", "Expected ':' after the first branch of a ternary", 23, 0)]
     // A missing branch is reported where the branch should start.
     [InlineData("func F(c: Bool) = c ? : 2", "SILK1017", "Expected an expression after '?' in a ternary", 22, 1)]
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary", 25, 0)]

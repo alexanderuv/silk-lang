@@ -24,10 +24,27 @@ _Avoid_: header expression, control-flow header
 The number of currently open expression brackets (`(` or `[`) surrounding the parse position. Incremented by `ExpressionContext.EnteringBrackets()`. Lifts soft-terminator suppression and trailing-lambda suppression once positive.
 _Avoid_: paren count, nesting level
 
+**Missing token**:
+A zero-width token the parser synthesizes where the source lacks one, at the end of the previous token, marked `Token.IsMissing`. It is reported there once; a missing opener makes its closer missing too.
+_Avoid_: fake token, placeholder token
+
+**Awaited closer**:
+A `)`, `]`, `}`, string end or interpolation end that an open delimiter is waiting for. The parser keeps them as a stack; a construct never consumes an awaited closer it did not open, and a closer nothing awaits is skipped as an error.
+_Avoid_: expected closer, sync token
+
+**Recovery set**:
+The tokens at which a construct stops skipping: the end of the file, the awaited closers, and the starts of what can follow inside the construct (a declaration at top level, a member in a type body, a statement in a block, a part in a string). Tokens outside it are skipped as one **skipped run**.
+_Avoid_: sync set, follow set
+
+**Skipped run**:
+The tokens a construct skips up to its **recovery set**, kept as one error node with one diagnostic over the whole run. A delimiter the run opens is skipped whole.
+_Avoid_: junk, garbage tokens
+
 ## Relationships
 
 - The **parser** carries an **ExpressionContext** by `in` parameter through every expression-side method. Mutation is via `AsCondition()` / `EnteringBrackets()`, both of which return a new value; the original is never modified.
 - **Soft terminator** suppression and **trailing-lambda** suppression are two instances of the same shape: a top-level expression-position rule lifted by entering **brackets**.
+- Each source token has one owner: a node, or the error node of a **skipped run**. No token gets two diagnostics, so a **missing token** reported at a token that already has one adds no second.
 - **Condition position** alone never suppresses **soft terminators**; only **bracket depth** does. Conversely, **bracket depth** alone never suppresses **trailing lambdas**; **condition position** plus zero **bracket depth** does.
 
 ## Example dialogue

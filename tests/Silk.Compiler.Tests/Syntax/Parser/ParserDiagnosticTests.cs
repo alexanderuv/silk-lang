@@ -128,25 +128,27 @@ public sealed class ParserDiagnosticTests
     }
 
     [Fact]
-    public void ExpectedToken_ReportsAtOffendingToken()
+    public void ExpectedToken_ReportsAtTheEndOfThePreviousToken()
     {
         var diagnostic = SingleParserDiagnostic("func F(a: Int { }");
 
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, diagnostic.Descriptor);
-        Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
+        Assert.Equal(new TextSpan(13, 0), diagnostic.Span);
     }
 
     [Theory]
     [InlineData("func F() {\n    let s = \"\"\"abc\nline two\n")]
     [InlineData("func F() { let s = \"\"\"abc }")]
     [InlineData("func F() { }\n\"\"\"abc")]
-    public void UnterminatedRawString_IsDescribedNotQuoted(string source)
+    public void UnterminatedRawString_IsReportedOnlyByTheLexer(string source)
     {
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
         var parser = new Silk.Compiler.Syntax.Parser(lexer);
         parser.Parse();
 
-        var unexpected = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
-        Assert.Equal("Unexpected invalid token", unexpected.Message);
+        // The invalid token already has the lexer's diagnostic, so the parser adds none there.
+        var unterminated = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Lexer.UnterminatedString);
+        Assert.Equal("Unterminated string literal", unterminated.Message);
+        Assert.DoesNotContain(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
     }
 }
