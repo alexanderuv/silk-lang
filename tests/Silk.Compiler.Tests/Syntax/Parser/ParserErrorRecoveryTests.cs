@@ -426,6 +426,82 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(source.Contains("func G", StringComparison.Ordinal) ? 2 : 1, unit.Declarations.Length);
     }
 
+    /// <summary>
+    /// Asserts the exact diagnostics, each written as <c>message@start+length</c>.
+    /// </summary>
+    private static void AssertDiagnostics(IReadOnlyList<Diagnostic> diagnostics, string[] expected) =>
+        Assert.Equal(expected, diagnostics.Select(d => $"{d.Message}@{d.Span.Start}+{d.Span.Length}"));
+
+    [Theory]
+    // A construct whose opener is missing ends no delimiter with its closer, not even an
+    // innermost one of the same kind, and reports no closer at a token that has an error.
+    [InlineData("func Main() { let a = b[stackalloc Int 5] + ] }",
+        new[] { "Expected '[' after stackalloc type@38+0", "Expected expression, got CloseBracket@43+0" })]
+    [InlineData("func Main() { let a = stackalloc Int",
+        new[] { "Expected '[' after stackalloc type@36+0", "Expected CloseBrace, got EndOfFile@36+0" })]
+    [InlineData("func f x:", new[] { "Expected OpenParen, got Identifier@6+0", "Expected type, got EndOfFile@9+0" })]
+    [InlineData("class C { init x: Int) {} }", new[] { "Expected OpenParen, got Identifier@14+0" })]
+    [InlineData("class C { subscript x: Int): Int { get = x } }", new[] { "Expected OpenParen, got Identifier@19+0" })]
+    public void ConstructWithMissingOpener_ReportsOnlyTheOpener(string source, string[] expected)
+    {
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, expected);
+    }
+
+    [Fact]
+    public void MistypedLoopSkip_LeavesNoDelimiterOpen()
+    {
+        var source = "func Main() {\n    let y = foo@ x(]\n    let z = 1 + )\n}";
+
+        Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics,
+        [
+            "Expected 'for', 'while', or 'do' after label, got Identifier@31+1",
+            $"Unexpected token 'CloseParen'@{source.LastIndexOf(')')}+1",
+        ]);
+    }
+
+    [Theory]
+    // Nested in a construct that awaits a '}', a body whose '{' is missing is not parsed.
+    [InlineData("func Main() { let o = object : I }", "Expected '{' after object@32+0")]
+    [InlineData("func Main() { enum E }", "Expected OpenBrace, got CloseBrace@20+0")]
+    [InlineData("func Main() { extension Int }", "Expected OpenBrace, got CloseBrace@27+0")]
+    public void NestedTypeBodyWithoutOpenBrace_IsNotParsed(string source, string expected)
+    {
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, [expected]);
+        Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+    }
+
+    [Fact]
+    public void TopLevelEnumWithoutOpenBrace_StillParsesItsBody()
+    {
+        var source = "enum Color\n    Red, Green, Blue\n}\nfunc Main() {}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, ["Expected OpenBrace, got Identifier@10+0"]);
+        Assert.Collection(unit.Declarations,
+            d => Assert.Equal(3, Assert.IsType<EnumDeclaration>(d).Members.Count),
+            d => Assert.IsType<FunctionDeclaration>(d));
+    }
+
+    [Fact]
+    public void TopLevelExtensionWithoutOpenBrace_StillParsesItsBody()
+    {
+        var source = "extension Int\n    func twice(): Int = self * 2\n}\nfunc Main() {}";
+
+        var unit = Parse(source, out var diagnostics);
+
+        AssertDiagnostics(diagnostics, ["Expected OpenBrace, got FuncKeyword@13+0"]);
+        Assert.Collection(unit.Declarations,
+            d => Assert.IsType<FunctionDeclaration>(Assert.Single(Assert.IsType<ExtensionDeclaration>(d).Members)),
+            d => Assert.IsType<FunctionDeclaration>(d));
+    }
+
     [Fact]
     public void CloserOfAMissingOpener_LeavesTheEnclosingDelimiterOpen()
     {

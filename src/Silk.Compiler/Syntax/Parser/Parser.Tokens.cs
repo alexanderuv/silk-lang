@@ -182,19 +182,37 @@ internal sealed partial class Parser
         if (!opener.IsMissing)
             return construct is null ? Expect(kind) : ExpectAfter(kind, construct);
         if (Check(kind))
-            return Advance();
+        {
+            // Consumed without tracking, so it ends no delimiter, not even an innermost one
+            // of the same kind.
+            var closer = Current;
+            _position++;
+            return closer;
+        }
 
-        if (construct is null)
-            ReportMissing(kind, DiagnosticDescriptors.Parser.ExpectedToken, kind, Current.Kind);
-        else
-            ReportMissing(kind, DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenText(kind), construct);
+        // No delimiter was left open, so the end-of-file exception of ReportMissing does not
+        // apply: a token that already has an error, the missing opener's included, stands for this.
+        if (!IsReportedAt(_position))
+        {
+            var missing = new TextSpan(PreviousTokenEnd, 0);
+            if (construct is null)
+                ReportAt(DiagnosticDescriptors.Parser.ExpectedToken, missing, kind, Current.Kind);
+            else
+                ReportAt(DiagnosticDescriptors.Parser.ExpectedTokenAfter, missing, TokenText(kind), construct);
+        }
         return Token.Missing(kind, PreviousTokenEnd);
     }
 
     /// <summary>
-    /// The closing brace of a body whose <paramref name="openBrace"/> is missing: such a body is
-    /// not parsed, so its <c>}</c> is a missing token right after the missing <c>{</c>, reported
-    /// with it and ending no delimiter.
+    /// True if the body after <paramref name="openBrace"/> is not parsed: its <c>{</c> is missing
+    /// and an enclosing construct awaits a <c>}</c>, which the body would otherwise take. Where
+    /// nothing awaits a <c>}</c>, the body is parsed through its own <c>}</c>.
+    /// </summary>
+    private bool SkipsBody(Token openBrace) => openBrace.IsMissing && _awaitedClosers.Contains(TokenKind.CloseBrace);
+
+    /// <summary>
+    /// The closing brace of a body that <see cref="SkipsBody"/> leaves unparsed: a missing token
+    /// right after the missing <c>{</c>, reported with it and ending no delimiter.
     /// </summary>
     private static Token MissingBodyCloseBrace(Token openBrace) => Token.Missing(TokenKind.CloseBrace, openBrace.Span.End);
 

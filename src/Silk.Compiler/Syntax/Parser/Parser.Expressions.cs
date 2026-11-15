@@ -475,6 +475,14 @@ internal sealed partial class Parser
     /// </summary>
     private void SkipMistypedLoop(in ExpressionContext ctx)
     {
+        // The skipped tokens open no delimiter, even when their brackets do not pair up.
+        var openDelimiters = _awaitedClosers.Count;
+        SkipMistypedLoopTokens(ctx);
+        CloseDelimitersAbove(openDelimiters);
+    }
+
+    private void SkipMistypedLoopTokens(in ExpressionContext ctx)
+    {
         var depth = 0;
         var first = true;
         while (!IsAtEnd)

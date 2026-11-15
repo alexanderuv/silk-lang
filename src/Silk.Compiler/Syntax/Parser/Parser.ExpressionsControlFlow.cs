@@ -44,9 +44,10 @@ internal sealed partial class Parser
         var openBrace = Expect(TokenKind.OpenBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
 
-        // A 'when' whose '{' is missing has no entries; the tokens after it are left to the
-        // enclosing construct.
-        while (!openBrace.IsMissing && !Check(TokenKind.CloseBrace) && !IsAtEnd)
+        // A 'when' whose '{' is missing inside a construct that awaits a '}' has no entries;
+        // the tokens after it are left to the enclosing construct.
+        var skipsBody = SkipsBody(openBrace);
+        while (!skipsBody && !Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
             // A token that cannot start an entry is skipped and reported, rather than parsed
             // as a condition with no arrow.
@@ -79,7 +80,7 @@ internal sealed partial class Parser
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
-        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
     }
@@ -328,8 +329,9 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "object");
-        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
-        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : ExpectAfter(TokenKind.CloseBrace, "object body");
+        var skipsBody = SkipsBody(openBrace);
+        var members = skipsBody ? [] : ParseTypeMembers();
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : ExpectAfter(TokenKind.CloseBrace, "object body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }

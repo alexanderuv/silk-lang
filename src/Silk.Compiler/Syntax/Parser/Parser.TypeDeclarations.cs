@@ -182,8 +182,9 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = openBrace.IsMissing ? [] : ParseTypeMembers();
-        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
+        var skipsBody = SkipsBody(openBrace);
+        var members = skipsBody ? [] : ParseTypeMembers();
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
 
         return new ExtensionDeclaration(
             modifiers, extensionKeyword, extendedType,
@@ -206,8 +207,9 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = openBrace.IsMissing ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
-        var closeBrace = openBrace.IsMissing ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
+        var skipsBody = SkipsBody(openBrace);
+        var members = skipsBody ? SeparatedList<EnumMember>.Empty : ParseEnumMembers();
+        var closeBrace = skipsBody ? MissingBodyCloseBrace(openBrace) : Expect(TokenKind.CloseBrace);
 
         return new EnumDeclaration(
             modifiers, enumKeyword, name, colon, underlyingType,

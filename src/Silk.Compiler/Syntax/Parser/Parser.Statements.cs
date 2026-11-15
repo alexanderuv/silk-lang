@@ -12,13 +12,14 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// Parses a block. A block whose <c>{</c> is missing has no statements, so the tokens after
-    /// it, and the enclosing construct's <c>}</c>, are left to the enclosing construct.
+    /// Parses a block. A block whose <c>{</c> is missing inside a construct that awaits a
+    /// <c>}</c> has no statements, so the tokens after it, and that <c>}</c>, are left to the
+    /// enclosing construct.
     /// </summary>
     private Block ParseBlock()
     {
         var openBrace = Expect(TokenKind.OpenBrace);
-        return openBrace.IsMissing
+        return SkipsBody(openBrace)
             ? new Block(openBrace, [], MissingBodyCloseBrace(openBrace))
             : ParseBlockBody(openBrace);
     }
