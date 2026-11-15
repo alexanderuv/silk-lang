@@ -495,6 +495,23 @@ public sealed class FlowAnalysisTests
         Assert.Equal((3, 5), text.GetLineAndColumn(d.Span.Start));
     }
 
+    [Fact]
+    public void WhenConditionThatNeverCompletesFirst_MakesTheCodeAfterUnreachable()
+    {
+        var (_, diagnostics, text) = Analyze("""
+            func F(x: Bool) {
+                when {
+                    (return), x -> Print("matched")
+                }
+                Print("after")
+            }
+            func Main() { }
+            """);
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, d.Descriptor);
+        Assert.Equal((5, 5), text.GetLineAndColumn(d.Span.Start));
+    }
+
     // ---- Programs with binding errors ----
 
     [Fact]

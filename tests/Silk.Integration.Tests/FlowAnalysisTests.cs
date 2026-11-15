@@ -166,6 +166,23 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
+    public async Task WhenConditionThatNeverCompletesFirst_ReturnsBeforeTheOthers()
+    {
+        await AssertRunsAsync("""
+            func F(x: Bool) {
+                when {
+                    (return), x -> Print("matched")
+                }
+                Print("after")
+            }
+            func Main() {
+                F(true)
+                Print("done")
+            }
+            """, "done\n");
+    }
+
+    [Fact]
     public void FlowErrors_AreReportedWithBindingErrors()
     {
         var (diagnostics, text) = CompileWithErrors("""

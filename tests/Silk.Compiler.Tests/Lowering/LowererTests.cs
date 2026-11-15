@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Helpers;
@@ -569,19 +570,23 @@ public sealed class LowererTests
         Assert.IsType<BoundBinaryExpression>(alternatives.Right);
     }
 
-    [Fact]
-    public void WhenEntryWithAConditionThatNeverCompletes_JoinsItsAlternativesAsBools()
+    [Theory]
+    [InlineData("c, (return)", false)]
+    [InlineData("(return), c", true)]
+    public void WhenEntryWithAConditionThatNeverCompletes_JoinsItsAlternativesAsBools(string conditions, bool returnsFirst)
     {
-        var statements = LowerMain("""
+        var (bound, diagnostics, _) = Analyze(InMain($$"""
             let c = true
-            when { c, (return) -> Print(1) }
-            """);
+            when { {{conditions}} -> Print(1) }
+            """));
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
 
-        var entry = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(statements[1]).Expression);
+        var entry = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(LoweredMainOf(bound)[1]).Expression);
         var alternatives = Assert.IsType<BoundBinaryExpression>(entry.Condition);
         Assert.Equal(BoundBinaryOperatorKind.LogicalOr, alternatives.Operator.Kind);
+        Assert.Equal(TypeSymbol.Bool, alternatives.Operator.LeftType);
         Assert.Equal(TypeSymbol.Bool, alternatives.Operator.RightType);
-        Assert.IsType<BoundReturnExpression>(alternatives.Right);
+        Assert.IsType<BoundReturnExpression>(returnsFirst ? alternatives.Left : alternatives.Right);
     }
 
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)
