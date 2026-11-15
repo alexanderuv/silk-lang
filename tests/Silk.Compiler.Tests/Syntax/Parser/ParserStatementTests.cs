@@ -433,7 +433,7 @@ public sealed class ParserStatementTests
     [InlineData("foo@ println(1)", "'println'", 5)]
     [InlineData("Print(a@)", "')'", 8)]
     [InlineData("let x = a@", "'}'", 11)]
-    [InlineData("let y = foo@ \"a\"", "'\"'", 13)]
+    [InlineData("let y = foo@ \"a\"", "string", 13)]
     [InlineData("let y = foo@ -1", "'-'", 13)]
     [InlineData("let y = foo@ (1 + 2)", "'('", 13)]
     [InlineData("let y = foo@ { 1 }", "'{'", 13)]
@@ -452,7 +452,7 @@ public sealed class ParserStatementTests
     [InlineData("while foo@ a >= 1 { }", "'a'", 11)]
     [InlineData("let y = \"${foo@ n}\"\nG()", "'n'", 16)]
     [InlineData("let y = \"a${foo@ (n)}b\"\nG()", "'('", 17)]
-    [InlineData("let y = foo@ \"a${n}b\"\nG()", "'\"'", 13)]
+    [InlineData("let y = foo@ \"a${n}b\"\nG()", "string", 13)]
     public void Parse_LabelWithoutLoop_IsReportedOnce(string source, string found, int column)
     {
         var block = ParseBlock(source, out var diagnostics);

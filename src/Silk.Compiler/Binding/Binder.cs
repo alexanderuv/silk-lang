@@ -499,8 +499,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
 
             default:
-                ReportUnsupported(syntax.Span, Capitalize(syntax.DescriptionWithArticle));
-                return new BoundErrorExpression(syntax);
+                throw new UnreachableException($"A {syntax.Kind} literal holds a value of type '{syntax.Value?.GetType().Name ?? "null"}'.");
         }
     }
 

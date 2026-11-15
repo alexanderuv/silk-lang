@@ -89,7 +89,7 @@ internal sealed class PropertyAccessors(
         }
     }
 
-    public override string Description => "property accessors";
+    public override string Description => "property accessor list";
 
     public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPropertyAccessors(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessors(this);
