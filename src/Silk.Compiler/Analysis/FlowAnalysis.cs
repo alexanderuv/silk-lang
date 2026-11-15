@@ -30,6 +30,11 @@ namespace Silk.Compiler.Analysis;
 /// is walked repeatedly, without reporting, until the state at its head stops changing,
 /// and then once more to report.
 /// </para>
+/// <para>
+/// A statement the parser abandoned ends its path with an unknown outcome: no path goes
+/// on from it, so after it nothing reads as unassigned and the function's end is not
+/// reached through it; unlike after a jump, the code after it is not reported unreachable.
+/// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
 {
@@ -134,7 +139,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (!mayReport || _state.IsReachable)
             return mayReport;
 
-        if (span is { } current && previous is { } before && current.Start >= before.End)
+        // Past an abandoned statement, whether the code runs is unknown.
+        if (!_state.IsUnknown && span is { } current && previous is { } before && current.Start >= before.End)
             Report(DiagnosticDescriptors.Binder.UnreachableCode, current);
         return false;
     }
@@ -333,8 +339,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitContinueExpression(BoundContinueExpression node)
         => Jump(_continues, node.Target);
 
-    /// <inheritdoc/>
-    protected internal override void VisitErrorExpression(BoundErrorExpression node) { }
+    /// <summary>
+    /// Ends the path at a statement the parser abandoned, with an unknown outcome. Any
+    /// other error leaves the flow as it is.
+    /// </summary>
+    protected internal override void VisitErrorExpression(BoundErrorExpression node)
+    {
+        if (node.IsAbandonedStatement && _state.IsReachable)
+            _state = State.Unknown();
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)
@@ -405,15 +418,22 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// What is known at one point of the body: whether it can be reached, and which
     /// locals are assigned on every path to it (<see cref="Assigned"/>) or on at
-    /// least one (<see cref="MaybeAssigned"/>).
+    /// least one (<see cref="MaybeAssigned"/>). A point no path reaches may be past an
+    /// abandoned statement on every path to it (<see cref="IsUnknown"/>).
     /// </summary>
-    private sealed class State(bool isReachable, HashSet<VariableSymbol> assigned, HashSet<VariableSymbol> maybeAssigned)
+    private sealed class State(bool isReachable, HashSet<VariableSymbol> assigned, HashSet<VariableSymbol> maybeAssigned, bool isUnknown = false)
     {
         public bool IsReachable { get; } = isReachable;
 
         public HashSet<VariableSymbol> Assigned { get; } = assigned;
 
         public HashSet<VariableSymbol> MaybeAssigned { get; } = maybeAssigned;
+
+        /// <summary>
+        /// Gets whether no path reaches this point because a path ended at an abandoned
+        /// statement, whose outcome is unknown, so the code here is not reported unreachable.
+        /// </summary>
+        public bool IsUnknown { get; } = isUnknown;
 
         public static State Start() => new(true, [], []);
 
@@ -422,13 +442,22 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         /// </summary>
         public static State Unreachable() => new(false, [], []);
 
-        public State Clone() => new(IsReachable, new(Assigned), new(MaybeAssigned));
+        /// <summary>
+        /// The state after an abandoned statement. It joins as the identity, like the state
+        /// after a jump, but the code after it is not reported unreachable.
+        /// </summary>
+        public static State Unknown() => new(false, [], [], isUnknown: true);
+
+        public State Clone() => new(IsReachable, new(Assigned), new(MaybeAssigned), IsUnknown);
 
         /// <summary>
         /// The state where the paths of <paramref name="a"/> and <paramref name="b"/> meet.
+        /// Where neither arrives, the outcome is unknown if either path's is.
         /// </summary>
         public static State Join(State a, State b)
         {
+            if (!a.IsReachable && !b.IsReachable)
+                return a.IsUnknown || b.IsUnknown ? Unknown() : Unreachable();
             if (!a.IsReachable)
                 return b.Clone();
             if (!b.IsReachable)
@@ -460,6 +489,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         public bool IsSameAs(State other)
-            => IsReachable == other.IsReachable && Assigned.SetEquals(other.Assigned) && MaybeAssigned.SetEquals(other.MaybeAssigned);
+            => IsReachable == other.IsReachable && IsUnknown == other.IsUnknown
+                && Assigned.SetEquals(other.Assigned) && MaybeAssigned.SetEquals(other.MaybeAssigned);
     }
 }

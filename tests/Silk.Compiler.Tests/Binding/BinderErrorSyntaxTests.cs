@@ -201,31 +201,79 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, diagnostic.Descriptor);
     }
 
-    // ---- Flow analysis: an abandoned statement assigns and returns nothing ----
+    // ---- Flow analysis: an abandoned statement ends its path with an unknown outcome ----
 
     [Fact]
-    public void AbandonedReturn_ReturnsNothing()
+    public void AbandonedReturn_DoesNotReportAMissingReturn()
     {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        AssertOnlySyntaxErrors("""
             func F(): Int {
                 return 1 +
             }
             func Main() { }
             """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.MissingReturnValue, diagnostic.Descriptor);
     }
 
     [Fact]
-    public void AbandonedAssignment_AssignsNothing()
+    public void AbandonedAssignment_DoesNotReportAnUnassignedReadAfterIt()
     {
-        var (_, diagnostics) = BindWithSyntaxErrors("""
+        AssertOnlySyntaxErrors("""
             func Main() {
                 var x: Int
                 x = )
                 Print(x)
             }
+            """);
+    }
+
+    [Fact]
+    public void CodeAfterAnAbandonedStatement_IsNotReportedUnreachable()
+    {
+        AssertOnlySyntaxErrors("""
+            func Main() {
+                Print(1 +)
+                Print(2)
+            }
+            """);
+    }
+
+    [Fact]
+    public void CodeAfterBranchesThatEndAbandonedOrJump_IsNotReportedUnreachable()
+    {
+        AssertOnlySyntaxErrors("""
+            func F(c: Bool) {
+                if c { Print(1 +) } else { return }
+                Print(2)
+            }
+            func Main() { }
+            """);
+    }
+
+    [Fact]
+    public void UnassignedReadBeforeAnAbandonedStatement_IsReported()
+    {
+        var (_, diagnostics) = BindWithSyntaxErrors("""
+            func Main() {
+                var x: Int
+                Print(x)
+                x = )
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.UnassignedVariable, diagnostic.Descriptor);
+    }
+
+    [Fact]
+    public void UnassignedReadOnAPathWithoutTheAbandonedStatement_IsReported()
+    {
+        var (_, diagnostics) = BindWithSyntaxErrors("""
+            func F(c: Bool) {
+                var x: Int
+                if c { x = ) }
+                Print(x)
+            }
+            func Main() { }
             """);
 
         var diagnostic = Assert.Single(diagnostics);

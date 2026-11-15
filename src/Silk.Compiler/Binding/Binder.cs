@@ -499,7 +499,7 @@ internal sealed partial class Binder
         if (syntax.Expression is ErrorExpression error
             && DeclareAbandoned(context.Scope, error.Declaration) is { } variable)
         {
-            return new BoundVariableDeclaration(syntax, variable, new BoundErrorExpression(error));
+            return new BoundVariableDeclaration(syntax, variable, new BoundErrorExpression(error, isAbandonedStatement: true));
         }
 
         return new BoundExpressionStatement(syntax, BindExpression(syntax.Expression, context, ExpressionUse.Discarded));
@@ -565,7 +565,7 @@ internal sealed partial class Binder
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
         // The parser reported the error when it abandoned the statement.
-        ErrorExpression => new BoundErrorExpression(syntax),
+        ErrorExpression => new BoundErrorExpression(syntax, isAbandonedStatement: true),
         _ => BindUnsupportedExpression(syntax)
     };
 
