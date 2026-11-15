@@ -19,6 +19,14 @@ public sealed class LoweredNodeTests
     }
 
     [Fact]
+    public void Concatenation_OfADefaultArray_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new BoundConcatenationExpression(Syntax, default));
+        Assert.StartsWith("A concatenation has at least two operands.", exception.Message);
+        Assert.Equal("operands", exception.ParamName);
+    }
+
+    [Fact]
     public void Concatenation_OfAValueThatIsNotAString_Throws()
     {
         var exception = Assert.Throws<ArgumentException>(

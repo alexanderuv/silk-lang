@@ -19,11 +19,11 @@ internal sealed class BoundConcatenationExpression : BoundExpression, ILoweredNo
     /// Creates the concatenation of <paramref name="operands"/>.
     /// </summary>
     /// <exception cref="ArgumentException">
-    /// <paramref name="operands"/> holds fewer than two operands, or one that is not a <c>String</c>.
+    /// <paramref name="operands"/> is default, holds fewer than two operands, or holds one that is not a <c>String</c>.
     /// </exception>
     public BoundConcatenationExpression(SyntaxNode syntax, ImmutableArray<BoundExpression> operands)
     {
-        if (operands.Length < 2)
+        if (operands.IsDefault || operands.Length < 2)
             throw new ArgumentException("A concatenation has at least two operands.", nameof(operands));
         if (operands.FirstOrDefault(static operand => operand.Type != TypeSymbol.String) is { } operand)
             throw new ArgumentException($"A concatenation operand is of type '{operand.Type.Name}', not 'String'.", nameof(operands));

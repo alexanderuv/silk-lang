@@ -236,7 +236,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 case BoundLiteralExpression { Value: "" }:
                     break;
                 default:
-                    operands.Add(ToText(part, syntax));
+                    operands.Add(ToText(part));
                     break;
             }
         }
@@ -259,7 +259,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         var argument = node.Arguments is [var value]
             ? RewriteExpression(value)
             : throw new UnreachableException("Print takes one argument.");
-        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, node.Syntax);
+        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument);
         return text == node.Arguments[0] ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
     }
 
@@ -270,12 +270,11 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
     /// </summary>
     /// <remarks>
-    /// The conversion takes the syntax of <paramref name="value"/>, or, for a value
-    /// without syntax, of <paramref name="fallbackSyntax"/>.
+    /// The conversion takes the syntax of <paramref name="value"/>.
     /// </remarks>
-    private static BoundExpression ToText(BoundExpression value, SyntaxNode fallbackSyntax)
+    private static BoundExpression ToText(BoundExpression value)
     {
-        var syntax = value.Syntax ?? fallbackSyntax;
+        var syntax = value.Syntax ?? throw new UnreachableException("A value converted to text has syntax.");
         return value.Type.ToStringConversion switch
         {
             ToStringConversion.Identity => value,
