@@ -344,6 +344,19 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void CompoundAssignment_LowersToOneFlatConcatenation()
+    {
+        var assignment = Assert.IsType<BoundAssignmentStatement>(LowerMain("var s = \"a\"\ns += \"b\" + 1")[^2]);
+
+        var concatenation = Assert.IsType<BoundConcatenationExpression>(assignment.Value);
+        Assert.Collection(concatenation.Operands,
+            operand => Assert.Equal("s", VariableOf(operand).Name),
+            operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value),
+            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue));
+        Assert.Same(assignment.Syntax, concatenation.Syntax);
+    }
+
+    [Fact]
     public void EmptyStringLiterals_AreDropped()
     {
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"\" + t + \"\" + 1"));

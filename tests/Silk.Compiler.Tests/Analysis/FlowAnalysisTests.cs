@@ -218,6 +218,18 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
+    public void UseOfUnassignedLetInACompoundStringAssignment_IsAnError()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x: Int
+                var s = ""
+                s += x
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 4, 10);
+    }
+
+    [Fact]
     public void UseOfUnassignedLet_IsAnError()
     {
         AssertSingleError("""
