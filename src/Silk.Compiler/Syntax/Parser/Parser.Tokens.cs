@@ -135,7 +135,7 @@ internal sealed partial class Parser
     private Token MissingToken(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
         var missing = Token.Missing(kind, PreviousTokenEnd);
-        _diagnostics.Report(descriptor, missing.Span, args);
+        ReportAt(descriptor, missing.Span, args);
         return missing;
     }
 

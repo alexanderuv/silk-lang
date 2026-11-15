@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -409,7 +410,7 @@ internal sealed partial class Parser
             skipped.Add(Advance());
 
         var end = _tokens[_position - 1].Span.End;
-        var message = DiagnosticDescriptors.Parser.ExpectedMemberDeclaration.MessageFormat;
+        var message = FormatMessage(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
 
         // A first token an earlier error already reported, such as the ')' an initializer
         // stopped at, is not reported again; the tokens after it are.
@@ -417,13 +418,20 @@ internal sealed partial class Parser
         if (reportFrom < _position)
         {
             var reported = TextSpan.FromBounds(_tokens[reportFrom].Span.Start, end);
-            message = _diagnostics.Report(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, reported).Message;
+            message = ReportAt(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration, reported);
         }
 
         return new ErrorNode(TextSpan.FromBounds(_tokens[start].Span.Start, end), message, [.. modifiers], skipped.ToImmutable());
     }
 
-    private bool IsAtTypeMemberStart() => ModifierKindOf(Current.Kind) is not null || Current.Kind is
+    private bool IsAtTypeMemberStart() =>
+        ModifierKindOf(Current.Kind) is not null || IsTypeMemberKeyword(Current.Kind);
+
+    /// <summary>
+    /// Whether a token of <paramref name="kind"/> starts a type member after its modifiers.
+    /// <see cref="ParseTypeMember"/> dispatches on exactly these kinds.
+    /// </summary>
+    private static bool IsTypeMemberKeyword(TokenKind kind) => kind is
         TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.InitKeyword
         or TokenKind.DeinitKeyword or TokenKind.SubscriptKeyword or TokenKind.ClassKeyword
         or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.EnumKeyword;
@@ -434,6 +442,9 @@ internal sealed partial class Parser
     /// </summary>
     private SyntaxNode? ParseTypeMember(ImmutableArray<Modifier> modifiers)
     {
+        if (!IsTypeMemberKeyword(Current.Kind))
+            return null;
+
         return Current.Kind switch
         {
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
@@ -445,17 +456,8 @@ internal sealed partial class Parser
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            TokenKind.LocalKeyword when Peek(1).Kind == TokenKind.StructKeyword => ParseLocalStruct(modifiers),
-            _ => null
+            _ => throw new UnreachableException($"IsTypeMemberKeyword admits {Current.Kind}, but no member parses from it."),
         };
-    }
-
-    private SyntaxNode ParseLocalStruct(ImmutableArray<Modifier> modifiers)
-    {
-        // local struct ...
-        var localMod = new Modifier(Advance(), ModifierKind.Local);
-        var allModifiers = modifiers.Add(localMod);
-        return ParseStructDeclaration(allModifiers);
     }
 
     private InitializerDeclaration ParseInitializerDeclaration(ImmutableArray<Modifier> modifiers)

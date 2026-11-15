@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 using Xunit;
 
@@ -182,6 +183,55 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(new TextSpan(source.LastIndexOf(closer, StringComparison.Ordinal), 1), diagnostic.Span);
     }
 
+    [Theory]
+    // A closer nothing opened is stray: the error expression consumes it.
+    [InlineData("func F() {\n    let x = )\n}", ")", "CloseParen")]
+    [InlineData("func F() {\n    if ) { }\n}", ")", "CloseParen")]
+    [InlineData("func F() { return ) }", ")", "CloseParen")]
+    [InlineData("func F(x: Int) = when (x) { 1 -> ) }", ")", "CloseParen")]
+    // A closer an enclosing construct opened is left to it, then skipped by the block or
+    // 'when' without a second report.
+    [InlineData("func F() = f({ let x = ) })", ")", "CloseParen")]
+    [InlineData("func F() = f(when { 1 -> ) })", ")", "CloseParen")]
+    public void ErrorExpression_AtCloser_IsReportedOnce(string source, string closer, string kind)
+    {
+        Parse(source, out var diagnostics);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal($"Unexpected token '{kind}'", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf(closer, source.IndexOf('{'), StringComparison.Ordinal), 1), diagnostic.Span);
+    }
+
+    [Fact]
+    public void ErrorExpression_AtStrayCloser_ConsumesIt()
+    {
+        var source = "func F() {\n    let x = )\n}";
+
+        var unit = Parse(source, out _);
+
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
+        var local = Assert.IsType<LocalDeclarationStatement>(Assert.Single(block.Statements));
+        var error = Assert.IsType<ErrorExpression>(local.Initializer);
+        Assert.Equal(new TextSpan(source.LastIndexOf(')'), 1), error.Span);
+        Assert.Equal([TokenKind.CloseParen], error.SkippedTokens.Select(t => t.Kind));
+    }
+
+    [Fact]
+    public void MissingType_IsZeroWidthAndReportedThere()
+    {
+        var source = "func F(a: ) { }";
+
+        var unit = Parse(source, out var diagnostics);
+
+        var missingAt = new TextSpan("func F(a:".Length, 0);
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Equal(missingAt, Assert.IsType<ErrorTypeSyntax>(Assert.Single(function.Parameters).Type).Span);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("Expected type, got CloseParen", diagnostic.Message);
+        Assert.Equal(missingAt, diagnostic.Span);
+    }
+
     [Fact]
     public void MissingCloseParen_IsZeroWidthMissingTokenAtEndOfPreviousToken()
     {
@@ -300,18 +350,20 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
-    public void TypeBody_CloserAnInitializerStoppedAt_IsNotReportedTwice()
+    public void TypeBody_AwaitedCloserAnInitializerStoppedAt_IsNotReportedTwice()
     {
-        var source = "class C { let x = ) }";
+        var source = "func F() = f(object { let x = ) })";
 
         var unit = Parse(source, out var diagnostics);
 
-        var closer = new TextSpan(source.IndexOf(')'), 1);
+        var closer = new TextSpan(source.IndexOf("= )", StringComparison.Ordinal) + 2, 1);
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("Unexpected token 'CloseParen'", diagnostic.Message);
         Assert.Equal(closer, diagnostic.Span);
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
-        Assert.Collection(type.Members,
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations));
+        var call = Assert.IsType<CallExpression>(Assert.IsType<ExpressionFunctionBody>(function.Body).Expression);
+        var literal = Assert.IsType<ObjectLiteralExpression>(Assert.Single(call.Arguments).Expression);
+        Assert.Collection(literal.Members,
             m => Assert.IsType<PropertyDeclaration>(m),
             m => Assert.Equal(closer, Assert.IsType<ErrorNode>(m).Span));
     }
@@ -319,12 +371,12 @@ public sealed class ParserErrorRecoveryTests
     [Fact]
     public void TypeBody_TokensAfterAReportedCloser_AreReported()
     {
-        var source = "class C { let x = ) 1 2 }";
+        var source = "func F() = f(object { let x = ) 1 2 })";
 
         Parse(source, out var diagnostics);
 
         Assert.Collection(diagnostics,
-            d => Assert.Equal(("Unexpected token 'CloseParen'", new TextSpan(source.IndexOf(')'), 1)), (d.Message, d.Span)),
+            d => Assert.Equal(("Unexpected token 'CloseParen'", new TextSpan(source.IndexOf("= )", StringComparison.Ordinal) + 2, 1)), (d.Message, d.Span)),
             d => Assert.Equal(("Expected member declaration", TextSpan.FromBounds(source.IndexOf('1'), source.IndexOf('2') + 1)), (d.Message, d.Span)));
     }
 

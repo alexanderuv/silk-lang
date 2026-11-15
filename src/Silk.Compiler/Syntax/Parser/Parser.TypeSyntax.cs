@@ -67,8 +67,7 @@ internal sealed partial class Parser
             return simpleType;
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
-        return new ErrorTypeSyntax(new TextSpan(PreviousTokenEnd, 0), message, []);
+        return CreateMissingType();
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
@@ -149,8 +148,18 @@ internal sealed partial class Parser
             return new SimpleTypeSyntax(name, null);
         }
 
-        var message = ReportError(DiagnosticDescriptors.Parser.ExpectedType, Current.Kind);
-        return new ErrorTypeSyntax(new TextSpan(PreviousTokenEnd, 0), message, []);
+        return CreateMissingType();
+    }
+
+    /// <summary>
+    /// Reports a type the source lacks where it belongs, at the end of the previous token,
+    /// and builds a zero-width error type there.
+    /// </summary>
+    private ErrorTypeSyntax CreateMissingType()
+    {
+        var span = new TextSpan(PreviousTokenEnd, 0);
+        var message = ReportAt(DiagnosticDescriptors.Parser.ExpectedType, span, Current.Kind);
+        return new ErrorTypeSyntax(span, message, []);
     }
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()

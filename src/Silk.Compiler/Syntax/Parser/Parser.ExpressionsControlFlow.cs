@@ -47,9 +47,10 @@ internal sealed partial class Parser
             var positionBefore = _position;
             entries.Add(ParseWhenEntry());
 
-            // An entry that consumed nothing stopped at a token closing some other
-            // construct, such as a stray ')': skip it so the 'when' can go on.
-            if (_position == positionBefore)
+            // An entry that consumed nothing, or stopped at a closer other than a '}',
+            // left a token that closes an enclosing construct: skip it so the 'when'
+            // can go on, without reporting it twice.
+            if (_position == positionBefore || IsAtForeignCloser())
             {
                 SkipUnexpectedToken();
                 continue;
@@ -104,6 +105,7 @@ internal sealed partial class Parser
             Advance(); // >
             return minus;
         }
+        // A present '->' is stored as its '-' token, so a missing one is a missing '-'.
         return MissingToken(TokenKind.Minus, DiagnosticDescriptors.Parser.ExpectedArrow);
     }
 

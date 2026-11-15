@@ -399,9 +399,10 @@ public sealed class ParserTernaryTests
     }
 
     [Theory]
-    // 'as?' is written with the '?' against 'as'; a separated '?' is not a type.
-    [InlineData("func F() = x as ? Int", 16)]
-    [InlineData("func F() = x as/*c*/? Int", 20)]
+    // 'as?' is written with the '?' against 'as'; a separated '?' is not a type, and
+    // the type is missing right after 'as'.
+    [InlineData("func F() = x as ? Int", 15)]
+    [InlineData("func F() = x as/*c*/? Int", 15)]
     public void SeparatedQuestion_AfterAs_IsNotASafeCast(string source, int start)
     {
         var (_, diagnostics) = ParseUnit(source);
@@ -409,7 +410,7 @@ public sealed class ParserTernaryTests
         var first = diagnostics.First();
         Assert.Equal("SILK1003", first.Descriptor.Id);
         Assert.Equal("Expected type, got Question", first.Message);
-        Assert.Equal(new TextSpan(start, 1), first.Span);
+        Assert.Equal(new TextSpan(start, 0), first.Span);
     }
 
     [Fact]

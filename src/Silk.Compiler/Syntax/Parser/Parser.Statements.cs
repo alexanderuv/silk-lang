@@ -25,9 +25,10 @@ internal sealed partial class Parser
             var positionBefore = _position;
             statements.Add(ParseStatement());
 
-            // A statement that consumed nothing stopped at a token closing some other
-            // construct, such as a stray ')': skip it so the block can go on.
-            if (_position == positionBefore)
+            // A statement that consumed nothing, or stopped at a closer other than a '}',
+            // left a token that closes an enclosing construct: skip it so the block can
+            // go on, without reporting it twice.
+            if (_position == positionBefore || IsAtForeignCloser())
             {
                 SkipUnexpectedToken();
                 continue;
