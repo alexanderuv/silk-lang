@@ -1,8 +1,11 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Reflection;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Tests.Syntax;
 
@@ -79,6 +82,17 @@ public sealed class SyntaxNodeChildrenTests
         var block = new Block(default, default, default);
 
         Assert.Empty(block.Children);
+    }
+
+    [Fact]
+    public void Children_OfABaseTypesProperties_ComeBeforeTheDerivedTypes()
+    {
+        var first = new IdentifierExpression(default(Token));
+        var second = new IdentifierExpression(default(Token));
+
+        var node = new DerivedNode(first, second);
+
+        Assert.Equal([first, second], node.Children);
     }
 
     /// <summary>
@@ -173,4 +187,23 @@ public sealed class SyntaxNodeChildrenTests
 
     private static SeparatedList<T> SeparatedListOf<T>(T? item) where T : SyntaxNode
         => new(item is null ? [] : [item], []);
+
+    /// <summary>
+    /// A node type whose base declares a child property, which no compiler node does.
+    /// </summary>
+    private abstract class BaseNode(Expression first) : Expression
+    {
+        public Expression First { get; } = first;
+    }
+
+    private sealed class DerivedNode(Expression first, Expression second) : BaseNode(first)
+    {
+        public Expression Second { get; } = second;
+
+        public override TextSpan Span => default;
+
+        public override string Description => "test node";
+
+        public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.DefaultVisit(this);
+    }
 }
