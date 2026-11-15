@@ -64,4 +64,12 @@ public sealed class EmitterStringTests
             ["ldc.i4.5", ToInvariantString, "call Convert::ToString", "call Console::WriteLine"],
             ILReader.MainBody("Print(5)"));
     }
+
+    [Fact]
+    public void TemplateOfOneString_IsJustThatString()
+    {
+        Assert.Equal(
+            ["ldloc.0", "stloc.1"],
+            ILReader.MainBody("let t = \"x\"\nlet s = \"$t\"").Skip(2));
+    }
 }

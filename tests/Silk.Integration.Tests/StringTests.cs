@@ -101,6 +101,20 @@ public sealed class StringTests
     }
 
     [Fact]
+    public async Task TemplateAndConcatenationOfOneString_AreThatString()
+    {
+        await AssertRunsAsync("""
+            func Main() {
+                let t = "silk"
+                Print("$t")
+                Print("" + t)
+                Print("" + t + "")
+                Print("${""}$t")
+            }
+            """, "silk\nsilk\nsilk\nsilk\n");
+    }
+
+    [Fact]
     public async Task PrintTemplateAndConcatenation_AgreeOnEveryValue()
     {
         await AssertRunsAsync("""
