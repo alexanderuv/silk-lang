@@ -110,6 +110,39 @@ public sealed class LexerErrorTests
     }
 
     [Theory]
+    [InlineData("\"")]
+    [InlineData("\"$a")]
+    [InlineData("\"${a}")]
+    [InlineData("\"\"\"${a}")]
+    public void UnterminatedString_EndsAtTheEndOfTheFile(string text)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics(text);
+
+        Assert.Equal("Unterminated string literal", Assert.Single(diagnostics).Message);
+        var stringEnd = Assert.Single(tokens, t => t.Kind == TokenKind.StringEnd);
+        Assert.Equal(new TextSpan(text.Length, 0), stringEnd.Span);
+        Assert.Equal(TokenKind.EndOfFile, tokens[^1].Kind);
+    }
+
+    [Theory]
+    [InlineData("'\\q", "Invalid escape sequence '\\q'", 2)]
+    [InlineData("'\\uZZ", "Invalid Unicode escape sequence '\\u'; expected exactly four hexadecimal digits", 2)]
+    public void MalformedEscape_InUnterminatedCharacter_ReportsBothAndResumesOnTheNextLine(
+        string text, string escapeMessage, int escapeLength)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics(text + "\nx");
+
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, escapeMessage, start: 1, length: escapeLength),
+            d => AssertDiagnostic(d, "Invalid character literal", start: 0, length: text.Length));
+        Assert.Equal(
+            [TokenKind.CharacterLiteral, TokenKind.Identifier, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Equal("x", tokens[1].Value);
+    }
+
+    [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
     public void BackslashAtEndOfLine_InCharacter_IsReportedAndLexingResumesOnTheNextLine(string newline)

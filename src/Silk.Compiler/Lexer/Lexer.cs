@@ -131,13 +131,14 @@ internal sealed class Lexer(SourceText source)
         var kind = TokenKind.Invalid;
         object? value = null;
 
-        if (IsAtEnd)
-        {
-            kind = TokenKind.EndOfFile;
-        }
-        else if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
+        // A string still open at the end of the file is ended by its content scanner.
+        if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
         {
             return ScanInterpolatedStringContent(raw: CurrentMode == LexerMode.InInterpolatedRawString);
+        }
+        else if (IsAtEnd)
+        {
+            kind = TokenKind.EndOfFile;
         }
         else if (CurrentMode == LexerMode.InExpression)
         {
