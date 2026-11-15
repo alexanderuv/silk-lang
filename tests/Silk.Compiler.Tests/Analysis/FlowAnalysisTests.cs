@@ -759,6 +759,29 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
+    public void WhenWithIncompatibleBranches_KeepsWhatItsBranchesAssign()
+    {
+        // The 'when' is typed Error but keeps its branches, so x is assigned on both.
+        AssertSingleError("""
+            func F(c: Bool) {
+                var x: Int
+                let y = when c {
+                    true -> {
+                        x = 1
+                        1
+                    }
+                    false -> {
+                        x = 2
+                        "a"
+                    }
+                }
+                Print(x)
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 3, 13);
+    }
+
+    [Fact]
     public void VariableTheBodyDoesNotDeclare_IsNotTrackedForAssignment()
     {
         // An abandoned top-level 'let' declares its name at the top level, outside any body.
