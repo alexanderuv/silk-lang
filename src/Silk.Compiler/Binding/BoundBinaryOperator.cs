@@ -4,8 +4,8 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// What a resolved binary operator does, which decides how it is emitted. The
-/// operand type refines it (e.g. unsigned division emits <c>div.un</c>).
+/// What a resolved binary operator does. How it is emitted for its operand type
+/// (e.g. unsigned division as <c>div.un</c>) is its <see cref="BoundBinaryOperator.IL"/>.
 /// </summary>
 internal enum BoundBinaryOperatorKind
 {
@@ -54,7 +54,8 @@ internal sealed class BoundBinaryOperator(
     BoundBinaryOperatorKind kind,
     TypeSymbol leftType,
     TypeSymbol rightType,
-    TypeSymbol resultType)
+    TypeSymbol resultType,
+    OperatorIL il)
 {
     /// <summary>
     /// Gets the operator as written in source.
@@ -80,4 +81,9 @@ internal sealed class BoundBinaryOperator(
     /// Gets the type of the result.
     /// </summary>
     public TypeSymbol ResultType { get; } = resultType;
+
+    /// <summary>
+    /// Gets the IL the operator emits once its operands are on the stack.
+    /// </summary>
+    public OperatorIL IL { get; } = il;
 }

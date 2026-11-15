@@ -1,17 +1,33 @@
 using System.Collections.Frozen;
+using System.Reflection.Metadata;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The single place that defines which operators exist for which operand types,
-/// what they produce, and how they are emitted.
+/// The result of applying a binary operator to two bound operands: the bound
+/// operator expression, or <see langword="null"/> when the operator is not defined
+/// for the operands.
+/// </summary>
+/// <param name="Expression">The operator applied to its converted operands, or <see langword="null"/>.</param>
+/// <param name="OperandsRequireConversion">
+/// When <paramref name="Expression"/> is <see langword="null"/>: whether the operator is
+/// defined for each operand's own type, so the mix of types is the problem rather than
+/// the operator.
+/// </param>
+internal readonly record struct BinaryOperatorApplication(BoundBinaryExpression? Expression, bool OperandsRequireConversion);
+
+/// <summary>
+/// The operator module: which operators exist for which operand types, how their
+/// operands are converted (including the promotion of 8- and 16-bit integers to
+/// <c>Int</c>), what they produce, and the IL they emit.
 /// </summary>
 /// <remarks>
-/// Operands are looked up after the binder has applied the language's operand
-/// conversions, so the table only lists operators over exact types. Adding an
-/// operator or a type means adding entries here, not new binder code paths.
+/// The binder and the lowerer build every operator through this module, and the
+/// emitter only reads the <see cref="OperatorIL"/> of the operator it resolved.
+/// Adding an operator or a type means adding entries here.
 /// </remarks>
 internal static class OperatorTable
 {
@@ -19,18 +35,67 @@ internal static class OperatorTable
     private static readonly FrozenDictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> UnaryOperators = BuildUnaryOperators();
 
     /// <summary>
-    /// Finds the binary operator <paramref name="kind"/> for the operand types, or
-    /// <see langword="null"/> if it is not defined for them.
+    /// Applies binary operator <paramref name="kind"/> to two bound operands. The
+    /// operands are converted, in order:
+    /// <list type="number">
+    /// <item>an unsuffixed integer literal adopts the other operand's numeric type when it fits exactly;</item>
+    /// <item>signed and unsigned integer operands are left as they are: they never mix;</item>
+    /// <item>two 8- or 16-bit integer operands (or one and an <c>Int</c> literal) are both promoted to <c>Int</c>, as in Kotlin and C#;</item>
+    /// <item>otherwise, if one operand's type converts implicitly to the other's, it is widened to it.</item>
+    /// </list>
     /// </summary>
-    public static BoundBinaryOperator? LookupBinary(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
-        => BinaryOperators.GetValueOrDefault((kind, left, right));
+    public static BinaryOperatorApplication ApplyBinary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+    {
+        left = AdaptLiteralOperand(left, right.Type);
+        right = AdaptLiteralOperand(right, left.Type);
+
+        // A literal that does not fit a narrow operand's type still takes part in
+        // narrow arithmetic: `b * 1000` is an Int whatever b's signedness.
+        var leftIsNarrow = left.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(left, right);
+        var rightIsNarrow = right.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(right, left);
+        var (leftType, rightType) = OperandTypes(left.Type, leftIsNarrow, right.Type, rightIsNarrow);
+
+        if (BinaryOperators.GetValueOrDefault((kind, leftType, rightType)) is { } op)
+            return new(new BoundBinaryExpression(syntax, ConvertTo(left, op.LeftType), op, ConvertTo(right, op.RightType)), false);
+
+        var operandsRequireConversion = leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
+            LookupBinary(kind, leftType, leftType) is not null && LookupBinary(kind, rightType, rightType) is not null;
+        return new(null, operandsRequireConversion);
+    }
 
     /// <summary>
-    /// Finds the unary operator <paramref name="kind"/> for the operand type, or
-    /// <see langword="null"/> if it is not defined for it.
+    /// Applies unary operator <paramref name="kind"/> (<c>+</c>, <c>-</c> or <c>!</c>) to a
+    /// bound operand, promoting an 8- or 16-bit integer to <c>Int</c>, or returns
+    /// <see langword="null"/> if it is not defined for the operand.
+    /// </summary>
+    public static BoundUnaryExpression? ApplyUnary(SyntaxNode syntax, UnaryOperatorKind kind, BoundExpression operand)
+        => LookupUnary(kind, operand.Type) is { } op
+            ? new BoundUnaryExpression(syntax, op, ConvertTo(operand, op.OperandType))
+            : null;
+
+    /// <summary>
+    /// Finds binary operator <paramref name="kind"/> for operands of the given types, or
+    /// <see langword="null"/> if it is not defined for them. The operator's
+    /// <see cref="BoundBinaryOperator.LeftType"/> and <see cref="BoundBinaryOperator.RightType"/>
+    /// are the types the operands convert to.
+    /// </summary>
+    public static BoundBinaryOperator? LookupBinary(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
+    {
+        var (leftType, rightType) = OperandTypes(left, left.IsNarrowInteger, right, right.IsNarrowInteger);
+        return BinaryOperators.GetValueOrDefault((kind, leftType, rightType));
+    }
+
+    /// <summary>
+    /// Finds unary operator <paramref name="kind"/> for an operand of type
+    /// <paramref name="operand"/>, or <see langword="null"/> if it is not defined for it.
+    /// <c>++</c> and <c>--</c> keep the variable's type; the other operators promote an
+    /// 8- or 16-bit integer to <c>Int</c>.
     /// </summary>
     public static BoundUnaryOperator? LookupUnary(UnaryOperatorKind kind, TypeSymbol operand)
-        => UnaryOperators.GetValueOrDefault((kind, operand));
+    {
+        var operandType = IsIncrement(kind) ? operand : Promote(operand);
+        return UnaryOperators.GetValueOrDefault((kind, operandType));
+    }
 
     /// <summary>
     /// Gets the source spelling of a unary operator, for diagnostics.
@@ -47,8 +112,66 @@ internal static class OperatorTable
     };
 
     /// <summary>
+    /// The promotion of an 8- or 16-bit integer operand to <c>Int</c>, as in Kotlin and C#.
+    /// </summary>
+    private static TypeSymbol Promote(TypeSymbol type) => type.IsNarrowInteger ? TypeSymbol.Int : type;
+
+    /// <summary>
+    /// The types two operands convert to before the operator applies (steps 2 to 4 of
+    /// <see cref="ApplyBinary"/>). An operand counts as narrow when its type is an 8- or
+    /// 16-bit integer, or when it is an <c>Int</c> literal next to one.
+    /// </summary>
+    private static (TypeSymbol Left, TypeSymbol Right) OperandTypes(TypeSymbol left, bool leftIsNarrow, TypeSymbol right, bool rightIsNarrow)
+    {
+        var literalJoinsNarrow = leftIsNarrow != left.IsNarrowInteger || rightIsNarrow != right.IsNarrowInteger;
+        if (Conversions.IsSignedUnsignedMix(left, right) && !literalJoinsNarrow)
+            return (left, right);
+
+        if (leftIsNarrow && rightIsNarrow)
+            return (Promote(left), Promote(right));
+
+        if (left.IsNumeric && right.IsNumeric && left != right)
+        {
+            if (Conversions.IsImplicit(left, right))
+                return (right, right);
+            if (Conversions.IsImplicit(right, left))
+                return (left, left);
+        }
+
+        return (left, right);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="operand"/> is an unsuffixed <c>Int</c> literal next to an
+    /// 8- or 16-bit integer, which it did not fit. It is a constant rather than a signed
+    /// value, so it joins the narrow arithmetic instead of counting as a signed operand.
+    /// </summary>
+    private static bool IsIntLiteralNextToNarrow(BoundExpression operand, BoundExpression other)
+        => operand is BoundLiteralExpression { AdaptsToTargetType: true } && operand.Type == TypeSymbol.Int && other.Type.IsNarrowInteger;
+
+    private static BoundExpression AdaptLiteralOperand(BoundExpression operand, TypeSymbol otherType)
+    {
+        if (operand is not BoundLiteralExpression { AdaptsToTargetType: true } literal || literal.Type == otherType)
+            return operand;
+
+        var value = Convert.ToInt64(literal.Value);
+        var fits = otherType.IsInteger
+            ? otherType.CanRepresent(value)
+            : otherType.NumericKind == NumericKind.FloatingPoint && Conversions.IsExactlyRepresentable(value, otherType);
+
+        return fits ? literal.AdaptTo(otherType) : operand;
+    }
+
+    private static BoundExpression ConvertTo(BoundExpression operand, TypeSymbol type)
+        => operand.Type == type ? operand : new BoundConversionExpression(operand, type);
+
+    private static bool IsIncrement(UnaryOperatorKind kind)
+        => kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement
+            or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement;
+
+    /// <summary>
     /// The types arithmetic is defined over. Narrower integers are promoted to
-    /// <c>Int</c> by the binder before lookup.
+    /// <c>Int</c> before lookup.
     /// </summary>
     private static IEnumerable<TypeSymbol> ArithmeticTypes
         => TypeSymbol.BuiltInTypes.Where(t => t.IsNumeric && !t.IsNarrowInteger);
@@ -57,46 +180,76 @@ internal static class OperatorTable
     {
         var table = new Dictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator>();
 
-        void Add(BinaryOperatorKind syntaxKind, BoundBinaryOperatorKind kind, TypeSymbol left, TypeSymbol right, TypeSymbol result)
-            => table.Add((syntaxKind, left, right), new BoundBinaryOperator(syntaxKind, kind, left, right, result));
+        void Add(BinaryOperatorKind syntaxKind, BoundBinaryOperatorKind kind, TypeSymbol left, TypeSymbol right, TypeSymbol result, OperatorIL il)
+            => table.Add((syntaxKind, left, right), new BoundBinaryOperator(syntaxKind, kind, left, right, result, il));
 
+        void AddSame(BinaryOperatorKind syntaxKind, BoundBinaryOperatorKind kind, TypeSymbol type, TypeSymbol result, OperatorIL il)
+            => Add(syntaxKind, kind, type, type, result, il);
+
+        // Arithmetic is unchecked: integer overflow wraps around. Unsigned operands use the .un forms.
         foreach (var type in ArithmeticTypes)
         {
-            Add(BinaryOperatorKind.Add, BoundBinaryOperatorKind.Addition, type, type, type);
-            Add(BinaryOperatorKind.Subtract, BoundBinaryOperatorKind.Subtraction, type, type, type);
-            Add(BinaryOperatorKind.Multiply, BoundBinaryOperatorKind.Multiplication, type, type, type);
-            Add(BinaryOperatorKind.Divide, BoundBinaryOperatorKind.Division, type, type, type);
-            Add(BinaryOperatorKind.Modulo, BoundBinaryOperatorKind.Remainder, type, type, type);
+            var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
+            AddSame(BinaryOperatorKind.Add, BoundBinaryOperatorKind.Addition, type, type, Instruction(ILOpCode.Add));
+            AddSame(BinaryOperatorKind.Subtract, BoundBinaryOperatorKind.Subtraction, type, type, Instruction(ILOpCode.Sub));
+            AddSame(BinaryOperatorKind.Multiply, BoundBinaryOperatorKind.Multiplication, type, type, Instruction(ILOpCode.Mul));
+            AddSame(BinaryOperatorKind.Divide, BoundBinaryOperatorKind.Division, type, type, Instruction(unsigned ? ILOpCode.Div_un : ILOpCode.Div));
+            AddSame(BinaryOperatorKind.Modulo, BoundBinaryOperatorKind.Remainder, type, type, Instruction(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem));
         }
 
         // Char is ordered by its UTF-16 code unit but has no arithmetic.
         foreach (var type in ArithmeticTypes.Append(TypeSymbol.Char))
         {
-            Add(BinaryOperatorKind.LessThan, BoundBinaryOperatorKind.LessThan, type, type, TypeSymbol.Bool);
-            Add(BinaryOperatorKind.LessThanOrEqual, BoundBinaryOperatorKind.LessThanOrEqual, type, type, TypeSymbol.Bool);
-            Add(BinaryOperatorKind.GreaterThan, BoundBinaryOperatorKind.GreaterThan, type, type, TypeSymbol.Bool);
-            Add(BinaryOperatorKind.GreaterThanOrEqual, BoundBinaryOperatorKind.GreaterThanOrEqual, type, type, TypeSymbol.Bool);
+            var unsigned = type.NumericKind == NumericKind.UnsignedInteger;
+            var floatingPoint = type.NumericKind == NumericKind.FloatingPoint;
+
+            // A comparison of integers can be a branch. With NaN, a floating-point
+            // comparison and its opposite can both be false, so a branch on one can't be
+            // negated by flipping it: floating-point comparisons are pushed and tested.
+            OperatorIL Comparison(ILOpCode compare, bool negates, ILOpCode whenTrue, ILOpCode whenFalse) => new()
+            {
+                OpCode = compare,
+                NegatesResult = negates,
+                BranchWhenTrue = floatingPoint ? null : whenTrue,
+                BranchWhenFalse = floatingPoint ? null : whenFalse,
+            };
+
+            // <= and >= are emitted as "not >" and "not <". For floating-point operands
+            // that is "not (unordered or >)", so that comparisons with NaN are false.
+            var unordered = unsigned || floatingPoint;
+            AddSame(BinaryOperatorKind.LessThan, BoundBinaryOperatorKind.LessThan, type, TypeSymbol.Bool,
+                unsigned ? Comparison(ILOpCode.Clt_un, false, ILOpCode.Blt_un, ILOpCode.Bge_un) : Comparison(ILOpCode.Clt, false, ILOpCode.Blt, ILOpCode.Bge));
+            AddSame(BinaryOperatorKind.GreaterThan, BoundBinaryOperatorKind.GreaterThan, type, TypeSymbol.Bool,
+                unsigned ? Comparison(ILOpCode.Cgt_un, false, ILOpCode.Bgt_un, ILOpCode.Ble_un) : Comparison(ILOpCode.Cgt, false, ILOpCode.Bgt, ILOpCode.Ble));
+            AddSame(BinaryOperatorKind.LessThanOrEqual, BoundBinaryOperatorKind.LessThanOrEqual, type, TypeSymbol.Bool,
+                unsigned ? Comparison(ILOpCode.Cgt_un, true, ILOpCode.Ble_un, ILOpCode.Bgt_un) : Comparison(unordered ? ILOpCode.Cgt_un : ILOpCode.Cgt, true, ILOpCode.Ble, ILOpCode.Bgt));
+            AddSame(BinaryOperatorKind.GreaterThanOrEqual, BoundBinaryOperatorKind.GreaterThanOrEqual, type, TypeSymbol.Bool,
+                unsigned ? Comparison(ILOpCode.Clt_un, true, ILOpCode.Bge_un, ILOpCode.Blt_un) : Comparison(unordered ? ILOpCode.Clt_un : ILOpCode.Clt, true, ILOpCode.Bge, ILOpCode.Blt));
+            AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, TypeSymbol.Bool,
+                Comparison(ILOpCode.Ceq, false, ILOpCode.Beq, ILOpCode.Bne_un));
+            AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, TypeSymbol.Bool,
+                Comparison(ILOpCode.Ceq, true, ILOpCode.Bne_un, ILOpCode.Beq));
         }
 
         // Equality is defined between two values of the same type; `1 == "1"` is an
         // error rather than false. Referential `===`/`!==` only apply to reference
         // types, so primitives have no entries for them.
-        foreach (var type in ArithmeticTypes.Append(TypeSymbol.Char).Append(TypeSymbol.Bool))
-        {
-            Add(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, type, TypeSymbol.Bool);
-            Add(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, type, TypeSymbol.Bool);
-        }
+        var boolEqual = new OperatorIL { OpCode = ILOpCode.Ceq, BranchWhenTrue = ILOpCode.Beq, BranchWhenFalse = ILOpCode.Bne_un };
+        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, TypeSymbol.Bool, TypeSymbol.Bool, boolEqual);
+        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, TypeSymbol.Bool, TypeSymbol.Bool,
+            boolEqual with { NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq });
 
-        Add(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool);
-        Add(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.String, TypeSymbol.Bool);
+        // String equality is structural (String.op_Equality), not referential.
+        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, new() { MethodName = "op_Equality" });
+        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, new() { MethodName = "op_Inequality" });
 
         // `String + value` accepts a value of any type on the right, as in Kotlin;
         // `value + String` is not concatenation.
         foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.HasValue))
-            Add(BinaryOperatorKind.Add, BoundBinaryOperatorKind.StringConcatenation, TypeSymbol.String, type, TypeSymbol.String);
+            Add(BinaryOperatorKind.Add, BoundBinaryOperatorKind.StringConcatenation, TypeSymbol.String, type, TypeSymbol.String, OperatorIL.None);
 
-        Add(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
-        Add(BinaryOperatorKind.Or, BoundBinaryOperatorKind.LogicalOr, TypeSymbol.Bool, TypeSymbol.Bool, TypeSymbol.Bool);
+        AddSame(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, OperatorIL.None);
+        AddSame(BinaryOperatorKind.Or, BoundBinaryOperatorKind.LogicalOr, TypeSymbol.Bool, TypeSymbol.Bool, OperatorIL.None);
 
         return table.ToFrozenDictionary();
     }
@@ -105,30 +258,53 @@ internal static class OperatorTable
     {
         var table = new Dictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator>();
 
-        void Add(UnaryOperatorKind syntaxKind, BoundUnaryOperatorKind kind, TypeSymbol operand, TypeSymbol result)
-            => table.Add((syntaxKind, operand), new BoundUnaryOperator(syntaxKind, kind, operand, result));
+        void Add(UnaryOperatorKind syntaxKind, BoundUnaryOperatorKind kind, TypeSymbol type, OperatorIL il)
+            => table.Add((syntaxKind, type), new BoundUnaryOperator(syntaxKind, kind, type, type, il));
 
         foreach (var type in ArithmeticTypes)
         {
-            Add(UnaryOperatorKind.Plus, BoundUnaryOperatorKind.Identity, type, type);
+            Add(UnaryOperatorKind.Plus, BoundUnaryOperatorKind.Identity, type, OperatorIL.None);
 
             // Negating an unsigned value has no unsigned result, so it is undefined.
             if (type.NumericKind != NumericKind.UnsignedInteger)
-                Add(UnaryOperatorKind.Minus, BoundUnaryOperatorKind.Negation, type, type);
+                Add(UnaryOperatorKind.Minus, BoundUnaryOperatorKind.Negation, type, Instruction(ILOpCode.Neg));
         }
 
-        Add(UnaryOperatorKind.Not, BoundUnaryOperatorKind.LogicalNegation, TypeSymbol.Bool, TypeSymbol.Bool);
+        Add(UnaryOperatorKind.Not, BoundUnaryOperatorKind.LogicalNegation, TypeSymbol.Bool, new() { NegatesResult = true });
 
         // ++ and -- keep the variable's type, including narrow integers, and wrap
         // around: whether an increment overflows can't be known at compile time.
         foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.IsNumeric))
         {
-            Add(UnaryOperatorKind.PrefixIncrement, BoundUnaryOperatorKind.Increment, type, type);
-            Add(UnaryOperatorKind.PostfixIncrement, BoundUnaryOperatorKind.Increment, type, type);
-            Add(UnaryOperatorKind.PrefixDecrement, BoundUnaryOperatorKind.Decrement, type, type);
-            Add(UnaryOperatorKind.PostfixDecrement, BoundUnaryOperatorKind.Decrement, type, type);
+            var wrap = WrapToType(type);
+            var increment = new OperatorIL { OpCode = ILOpCode.Add, ResultConversion = wrap };
+            var decrement = new OperatorIL { OpCode = ILOpCode.Sub, ResultConversion = wrap };
+            Add(UnaryOperatorKind.PrefixIncrement, BoundUnaryOperatorKind.Increment, type, increment);
+            Add(UnaryOperatorKind.PostfixIncrement, BoundUnaryOperatorKind.Increment, type, increment);
+            Add(UnaryOperatorKind.PrefixDecrement, BoundUnaryOperatorKind.Decrement, type, decrement);
+            Add(UnaryOperatorKind.PostfixDecrement, BoundUnaryOperatorKind.Decrement, type, decrement);
         }
 
         return table.ToFrozenDictionary();
+    }
+
+    private static OperatorIL Instruction(ILOpCode opCode) => new() { OpCode = opCode };
+
+    /// <summary>
+    /// The conversion that truncates the 32-bit result of arithmetic on an 8- or 16-bit
+    /// integer back to that type, or <see langword="null"/> for wider types.
+    /// </summary>
+    private static ILOpCode? WrapToType(TypeSymbol type)
+    {
+        if (!type.IsNarrowInteger)
+            return null;
+
+        return (type.BitWidth, type.NumericKind == NumericKind.SignedInteger) switch
+        {
+            (8, true) => ILOpCode.Conv_i1,
+            (8, false) => ILOpCode.Conv_u1,
+            (16, true) => ILOpCode.Conv_i2,
+            _ => ILOpCode.Conv_u2,
+        };
     }
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -34,4 +36,15 @@ internal sealed class BoundLiteralExpression(
     /// fits, e.g. <c>let b: Byte = 255</c>.
     /// </summary>
     public bool AdaptsToTargetType { get; } = adaptsToTargetType;
+
+    /// <summary>
+    /// Retypes this adaptable integer literal as <paramref name="type"/>, whose range
+    /// the caller has checked.
+    /// </summary>
+    public BoundLiteralExpression AdaptTo(TypeSymbol type)
+    {
+        var clrType = type.ClrType ?? throw new UnreachableException($"'{type.Name}' has no CLR type.");
+        var value = Convert.ChangeType(Convert.ToInt64(Value), clrType, CultureInfo.InvariantCulture);
+        return new BoundLiteralExpression(Syntax, value, type);
+    }
 }

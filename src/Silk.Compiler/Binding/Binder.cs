@@ -556,16 +556,12 @@ internal sealed partial class Binder
             }
         }
 
-        var promoted = syntax.Kind == UnaryOperatorKind.Not ? operand : PromoteUnaryOperand(operand);
-        var op = OperatorTable.LookupUnary(syntax.Kind, promoted.Type);
-        if (op is null)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
-                OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
-            return new BoundErrorExpression(syntax);
-        }
+        if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
+            return unary;
 
-        return new BoundUnaryExpression(syntax, op, promoted);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
+            OperatorTable.Spelling(syntax.Kind), operand.Type.Name);
+        return new BoundErrorExpression(syntax);
     }
 
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
@@ -595,40 +591,22 @@ internal sealed partial class Binder
         if (!CheckHasValue(left) | !CheckHasValue(right))
             return new BoundErrorExpression(syntax);
 
-        var (convertedLeft, convertedRight) = ConvertOperands(left, right);
-        var op = OperatorTable.LookupBinary(kind, convertedLeft.Type, convertedRight.Type);
-        if (op is null)
-        {
-            // When the operator exists for each operand's own (promoted) type, the
-            // problem is the mix of types rather than the operator.
-            var leftType = convertedLeft.Type;
-            var rightType = convertedRight.Type;
-            if (leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
-                IsDefinedFor(kind, leftType) && IsDefinedFor(kind, rightType))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
-                    spelling, left.Type.Name, right.Type.Name, Conversions.WhyNoCommonType(leftType, rightType));
-            }
-            else
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan,
-                    spelling, left.Type.Name, right.Type.Name);
-            }
+        var (binary, operandsRequireConversion) = OperatorTable.ApplyBinary(syntax, kind, left, right);
+        if (binary is not null)
+            return binary;
 
-            return new BoundErrorExpression(syntax);
+        if (operandsRequireConversion)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
+                spelling, left.Type.Name, right.Type.Name, Conversions.WhyNoCommonType(left.Type, right.Type));
+        }
+        else
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan,
+                spelling, left.Type.Name, right.Type.Name);
         }
 
-        return new BoundBinaryExpression(syntax, convertedLeft, op, convertedRight);
-    }
-
-    /// <summary>
-    /// Gets whether binary operator <paramref name="kind"/> is defined for two operands
-    /// of <paramref name="type"/>, after narrow integers are promoted to <c>Int</c>.
-    /// </summary>
-    private static bool IsDefinedFor(BinaryOperatorKind kind, TypeSymbol type)
-    {
-        var operandType = type.IsNarrowInteger ? TypeSymbol.Int : type;
-        return OperatorTable.LookupBinary(kind, operandType, operandType) is not null;
+        return new BoundErrorExpression(syntax);
     }
 
     private BoundStatement BindAssignmentStatement(AssignmentExpression syntax, BindingContext context)
