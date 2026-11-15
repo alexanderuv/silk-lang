@@ -8,19 +8,14 @@ using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax;
 
-/// <summary>
-/// Error recovery: which closers the open delimiters await, and how a construct skips the
-/// tokens it cannot parse.
-/// </summary>
-/// <remarks>
-/// Recovery follows these rules. Every source token belongs to exactly one node or error
-/// node. Each construct stops skipping at its recovery set: the end of the file, the closers
-/// the open delimiters await (its own among them), and the starts of what can follow inside
-/// it. A construct never consumes a closer it did not open; a closer nothing opened is
-/// skipped as an error. A missing token is zero-width at the end of the previous token. No
-/// token gets two diagnostics, and every parse loop consumes a token on each iteration or
-/// exits.
-/// </remarks>
+// Error recovery: which closers the open delimiters await, and how a construct skips the
+// tokens it cannot parse. Recovery follows these rules. Every source token belongs to
+// exactly one node or error node. Each construct stops skipping at its recovery set: the
+// end of the file, the closers the open delimiters await (its own among them), and the
+// starts of what can follow inside it. A construct never consumes a closer it did not
+// open; a closer nothing opened is skipped as an error. A missing token is zero-width at
+// the end of the previous token. No token gets two diagnostics, and every parse loop
+// consumes a token on each iteration or exits.
 internal sealed partial class Parser
 {
     /// <summary>

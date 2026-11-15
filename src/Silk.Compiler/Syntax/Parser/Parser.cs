@@ -116,8 +116,10 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// the end of the file, a closer an open delimiter awaits, the start of a declaration
     /// or member, which an expression that ends early is followed by in a block, a type body
     /// or the file, or an infix or postfix operator that is not an opener, which the operator
-    /// loop takes with the error as its left operand. The error then leaves the token to the
-    /// construct around it: it is zero-width at the start of the token its diagnostic names.
+    /// loop takes with the error as its left operand unless a new line ends the statement
+    /// before it, in which case the construct around it skips it. The error then leaves the
+    /// token to the construct around it: it is zero-width at the start of the token its
+    /// diagnostic names.
     /// An opener such as <c>[</c> is skipped, with its closer when it has one.
     /// </summary>
     private ErrorExpression CreateErrorExpression(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)

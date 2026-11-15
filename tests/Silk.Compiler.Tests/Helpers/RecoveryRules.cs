@@ -39,13 +39,26 @@ internal static class RecoveryRules
     /// <paramref name="source"/> belongs to exactly one token held by
     /// <paramref name="unit"/>: no token is dropped or held twice. A token the parser merges
     /// with its neighbours, such as a string's quotes and content, or splits, such as
-    /// <c>?.</c> read as <c>?</c> then <c>.</c>, is owned through the tokens it became.
+    /// <c>?.</c> read as <c>?</c> then <c>.</c>, is owned through the tokens it became. A
+    /// zero-width token, such as the <c>StringEnd</c> that closes an unterminated string,
+    /// covers no character, so it is held once: as itself, or as the end of the one token a
+    /// non-interpolated string is merged into, which runs from its opening quote to it.
     /// </summary>
     private static void AssertEveryTokenHasOneOwner(string source, CompilationUnit unit)
     {
-        var owned = TokensOf(unit).Where(t => !t.IsMissing && t.Span.Length > 0).ToList();
-        foreach (var token in SourceTokens(source))
+        var owned = TokensOf(unit).Where(t => !t.IsMissing).ToList();
+        var sourceTokens = SourceTokens(source);
+        var stringStarts = sourceTokens.Where(t => t.Kind == TokenKind.StringStart).Select(t => t.Span.Start).ToHashSet();
+        foreach (var token in sourceTokens)
         {
+            if (token.Span.Length == 0 && token.Kind != TokenKind.EndOfFile)
+            {
+                var holders = owned.Count(o => o.Kind == token.Kind && o.Span == token.Span
+                    || o.Kind == TokenKind.StringContent && stringStarts.Contains(o.Span.Start) && o.Span.End == token.Span.Start);
+                Assert.True(holders == 1,
+                    $"Zero-width {token.Kind} at {token.Span.Start} is held {holders} times in:\n{source}");
+            }
+
             for (var position = token.Span.Start; position < token.Span.End; position++)
             {
                 var owners = owned.Count(o => o.Span.Start <= position && position < o.Span.End);
@@ -87,7 +100,8 @@ internal static class RecoveryRules
             var at = open.FindLastIndex(opener => CloserOf(opener.Kind) == token.Kind);
             if (token.Span.Length == 0)
             {
-                // A zero-width closer the lexer supplied for an unterminated string has no owner.
+                // A zero-width closer the lexer supplied for an unterminated string covers no
+                // character; the ownership check, not this one, checks who holds it.
                 if (at >= 0 && at >= world)
                     open.RemoveRange(at, open.Count - at);
                 continue;
