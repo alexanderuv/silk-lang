@@ -105,7 +105,6 @@ public sealed class SymbolTests
     {
         var scope = new GlobalScope();
 
-
         Assert.Same(TypeSymbol.Int, scope.LookupType("Int"));
         Assert.Same(TypeSymbol.String, scope.LookupType("String"));
         Assert.Same(TypeSymbol.Bool, scope.LookupType("Bool"));

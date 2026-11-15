@@ -10,7 +10,7 @@ internal sealed class FunctionSymbol(
     IReadOnlyList<ParameterSymbol> parameters,
     TypeSymbol returnType,
     bool isBuiltIn = false,
-    FunctionDeclaration? declaration = null) : Symbol
+    FunctionDeclaration? declaration = null) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;

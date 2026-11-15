@@ -18,7 +18,7 @@ namespace Silk.Compiler.Symbols;
 internal abstract class Scope(Scope? parent = null)
 {
     private readonly Dictionary<string, TypeSymbol> _types = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ImmutableArray<Symbol>> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ImmutableArray<ValueSymbol>> _values = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the parent scope, or null if this is the global scope.
@@ -59,7 +59,7 @@ internal abstract class Scope(Scope? parent = null)
     /// scope holds several candidates, returns the first declared; use
     /// <see cref="LookupValueCandidates"/> to get all of them.
     /// </summary>
-    public Symbol? LookupValue(string name)
+    public ValueSymbol? LookupValue(string name)
         => LookupValueCandidates(name) is [var first, ..] ? first : null;
 
     /// <summary>
@@ -67,7 +67,7 @@ internal abstract class Scope(Scope? parent = null)
     /// starting from this one and moving outward, that declares it, in declaration order.
     /// Returns an empty array when no scope declares the name.
     /// </summary>
-    public ImmutableArray<Symbol> LookupValueCandidates(string name)
+    public ImmutableArray<ValueSymbol> LookupValueCandidates(string name)
     {
         for (var scope = this; scope is not null; scope = scope.Parent)
         {
@@ -82,21 +82,21 @@ internal abstract class Scope(Scope? parent = null)
     /// Gets every value declared under <paramref name="name"/> in this scope only (not
     /// parent scopes), in declaration order. Returns an empty array when there is none.
     /// </summary>
-    public ImmutableArray<Symbol> LookupLocalValueCandidates(string name)
+    public ImmutableArray<ValueSymbol> LookupLocalValueCandidates(string name)
         => _values.GetValueOrDefault(name, []);
 
     /// <summary>
     /// Attempts to declare <paramref name="value"/> in this scope's value namespace.
     /// Returns false if a value of the same name is already declared here.
     /// </summary>
-    public bool TryDeclareValue(Symbol value) => _values.TryAdd(value.Name, [value]);
+    public bool TryDeclareValue(ValueSymbol value) => _values.TryAdd(value.Name, [value]);
 
     /// <summary>
     /// Declares <paramref name="value"/> in this scope's value namespace alongside any
     /// values already declared under its name, adding it to that name's candidates. The
     /// caller decides which declarations may share a name.
     /// </summary>
-    public void AddValueCandidate(Symbol value)
+    public void AddValueCandidate(ValueSymbol value)
     {
         ref var candidates = ref CollectionsMarshal.GetValueRefOrAddDefault(_values, value.Name, out var exists);
         candidates = exists ? candidates.Add(value) : [value];
@@ -106,5 +106,5 @@ internal abstract class Scope(Scope? parent = null)
     /// Gets all values declared directly in this scope, including every candidate of a
     /// name that holds several.
     /// </summary>
-    public IReadOnlyCollection<Symbol> GetDeclaredValues() => [.. _values.Values.SelectMany(static candidates => candidates)];
+    public IReadOnlyCollection<ValueSymbol> GetDeclaredValues() => [.. _values.Values.SelectMany(static candidates => candidates)];
 }

@@ -165,7 +165,7 @@ public sealed class ScopeTests
 
         var candidates = scope.LookupValueCandidates("Describe");
 
-        Assert.Equal<Symbol>([describeInt, describeDouble], candidates);
+        Assert.Equal<ValueSymbol>([describeInt, describeDouble], candidates);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class ScopeTests
 
         var candidates = child.LookupValueCandidates("Describe");
 
-        Assert.Equal<Symbol>([describeInt, describeDouble], candidates);
+        Assert.Equal<ValueSymbol>([describeInt, describeDouble], candidates);
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class ScopeTests
 
         var candidates = scope.LookupLocalValueCandidates("Describe");
 
-        Assert.Equal<Symbol>([describeInt, describeDouble], candidates);
+        Assert.Equal<ValueSymbol>([describeInt, describeDouble], candidates);
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public sealed class ScopeTests
     }
 
     [Fact]
-    public void AddCandidate_NameDeclaredByTryDeclareValue_AppendsCandidate()
+    public void AddValueCandidate_NameDeclaredByTryDeclareValue_AppendsCandidate()
     {
         var scope = new TestScope();
         var describeInt = Describe(TypeSymbol.Int);
@@ -274,7 +274,7 @@ public sealed class ScopeTests
 
         scope.AddValueCandidate(describeDouble);
 
-        Assert.Equal<Symbol>([describeInt, describeDouble], scope.LookupValueCandidates("Describe"));
+        Assert.Equal<ValueSymbol>([describeInt, describeDouble], scope.LookupValueCandidates("Describe"));
     }
 
     // ---- Type and value namespaces ----
