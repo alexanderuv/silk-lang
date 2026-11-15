@@ -36,24 +36,8 @@ internal sealed class InitializerDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            foreach (var param in Parameters)
-                yield return param;
-            if (Delegation is not null)
-                yield return Delegation;
-            if (Body is not null)
-                yield return Body;
-        }
-    }
-
     public override string Description => "initializer declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInitializerDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInitializerDeclaration(this);
 }
 
@@ -77,17 +61,7 @@ internal sealed class InitializerDelegation(
 
     public override TextSpan Span => TextSpan.FromBounds(Colon.Span.Start, CloseParen.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var arg in Arguments)
-                yield return arg;
-        }
-    }
-
     public override string Description => "initializer delegation";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInitializerDelegation(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInitializerDelegation(this);
 }

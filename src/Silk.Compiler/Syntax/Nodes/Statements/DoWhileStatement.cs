@@ -31,17 +31,7 @@ internal sealed class DoWhileStatement(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Body;
-            yield return Condition;
-        }
-    }
-
     public override string Description => "'do'-'while' loop";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitDoWhileStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitDoWhileStatement(this);
 }

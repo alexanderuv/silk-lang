@@ -32,20 +32,7 @@ internal sealed class FunctionTypeSyntax(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (ReceiverType is not null)
-                yield return ReceiverType;
-            foreach (var param in ParameterTypes)
-                yield return param;
-            yield return ReturnType;
-        }
-    }
-
     public override string Description => "function type";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitFunctionTypeSyntax(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitFunctionTypeSyntax(this);
 }

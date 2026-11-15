@@ -38,21 +38,7 @@ internal sealed class ObjectDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            foreach (var spec in DelegationSpecifiers)
-                yield return spec;
-            foreach (var member in Members)
-                yield return member;
-        }
-    }
-
     public override string Description => "object declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitObjectDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitObjectDeclaration(this);
 }

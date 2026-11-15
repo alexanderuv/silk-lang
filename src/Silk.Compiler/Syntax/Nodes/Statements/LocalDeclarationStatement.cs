@@ -43,23 +43,7 @@ internal sealed class LocalDeclarationStatement(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var modifier in Modifiers)
-                yield return modifier;
-            if (Type is not null)
-                yield return Type;
-            if (Initializer is not null)
-                yield return Initializer;
-            if (Accessors is not null)
-                yield return Accessors;
-        }
-    }
-
     public override string Description => "local variable declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLocalDeclarationStatement(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLocalDeclarationStatement(this);
 }

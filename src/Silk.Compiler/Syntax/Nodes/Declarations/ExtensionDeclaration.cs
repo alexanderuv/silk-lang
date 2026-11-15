@@ -39,24 +39,7 @@ internal sealed class ExtensionDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            yield return ExtendedType;
-            foreach (var conformance in Conformances)
-                yield return conformance;
-            foreach (var constraint in Constraints)
-                yield return constraint;
-            foreach (var member in Members)
-                yield return member;
-        }
-    }
-
     public override string Description => "extension declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitExtensionDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitExtensionDeclaration(this);
 }

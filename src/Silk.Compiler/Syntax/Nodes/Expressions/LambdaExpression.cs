@@ -23,19 +23,8 @@ internal sealed class LambdaExpression(
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var param in Parameters)
-                yield return param;
-            yield return Body;
-        }
-    }
-
     public override string Description => "lambda expression";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLambdaExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLambdaExpression(this);
 }
 
@@ -57,17 +46,7 @@ internal sealed class LambdaParameter(Token name, Token? colon, TypeSyntax? type
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (Type is not null)
-                yield return Type;
-        }
-    }
-
     public override string Description => "lambda parameter";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitLambdaParameter(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitLambdaParameter(this);
 }

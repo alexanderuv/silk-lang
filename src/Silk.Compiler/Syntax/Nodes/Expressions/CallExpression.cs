@@ -28,21 +28,8 @@ internal sealed class CallExpression(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Callee;
-            foreach (var arg in Arguments)
-                yield return arg;
-            if (TrailingLambda is not null)
-                yield return TrailingLambda;
-        }
-    }
-
     public override string Description => "call";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitCallExpression(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCallExpression(this);
 }
 
@@ -65,10 +52,7 @@ internal sealed class Argument(Token? name, Token? colon, Expression expression)
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children => [Expression];
-
     public override string Description => "argument";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitArgument(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitArgument(this);
 }

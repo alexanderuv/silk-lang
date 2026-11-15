@@ -20,11 +20,8 @@ internal sealed class PrimaryConstructor(
 
     public override TextSpan Span => TextSpan.FromBounds(OpenParen.Span.Start, CloseParen.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children => Parameters;
-
     public override string Description => "primary constructor";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPrimaryConstructor(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructor(this);
 }
 
@@ -62,20 +59,7 @@ internal sealed class PrimaryConstructorParameter(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            yield return Type;
-            if (DefaultValue is not null)
-                yield return DefaultValue;
-        }
-    }
-
     public override string Description => "primary constructor parameter";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitPrimaryConstructorParameter(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPrimaryConstructorParameter(this);
 }

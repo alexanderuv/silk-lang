@@ -28,19 +28,8 @@ internal sealed class ConstructorDelegation(
 
     public override TextSpan Span => TextSpan.FromBounds(Type.Span.Start, CloseParen.Span.End);
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Type;
-            foreach (var arg in Arguments)
-                yield return arg;
-        }
-    }
-
     public override string Description => "constructor delegation";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitConstructorDelegation(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitConstructorDelegation(this);
 }
 
@@ -65,18 +54,7 @@ internal sealed class InterfaceDelegation(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            yield return Type;
-            if (DelegateTarget is not null)
-                yield return DelegateTarget;
-        }
-    }
-
     public override string Description => "interface delegation";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitInterfaceDelegation(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDelegation(this);
 }

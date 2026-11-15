@@ -13,10 +13,8 @@ internal sealed class QualifiedTypeSyntax(TypeSyntax left, Token dot, SimpleType
     public SimpleTypeSyntax Right { get; } = right;
 
     public override TextSpan Span => TextSpan.FromBounds(Left.Span.Start, Right.Span.End);
-    public override IEnumerable<SyntaxNode> Children => [Left, Right];
 
     public override string Description => "qualified type";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitQualifiedTypeSyntax(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitQualifiedTypeSyntax(this);
 }

@@ -29,21 +29,7 @@ internal sealed class CompilationUnit(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            if (NamespaceDirective is not null)
-                yield return NamespaceDirective;
-            foreach (var import in Imports)
-                yield return import;
-            foreach (var decl in Declarations)
-                yield return decl;
-        }
-    }
-
     public override string Description => "source file";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitCompilationUnit(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitCompilationUnit(this);
 }

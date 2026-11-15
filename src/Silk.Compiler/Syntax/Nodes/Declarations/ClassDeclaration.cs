@@ -46,27 +46,7 @@ internal sealed class ClassDeclaration(
         }
     }
 
-    public override IEnumerable<SyntaxNode> Children
-    {
-        get
-        {
-            foreach (var mod in Modifiers)
-                yield return mod;
-            if (TypeParameters is not null)
-                yield return TypeParameters;
-            if (PrimaryConstructor is not null)
-                yield return PrimaryConstructor;
-            foreach (var spec in DelegationSpecifiers)
-                yield return spec;
-            foreach (var constraint in Constraints)
-                yield return constraint;
-            foreach (var member in Members)
-                yield return member;
-        }
-    }
-
     public override string Description => "class declaration";
 
-    public override void Accept(SyntaxNodeVisitor visitor) => visitor.VisitClassDeclaration(this);
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitClassDeclaration(this);
 }
