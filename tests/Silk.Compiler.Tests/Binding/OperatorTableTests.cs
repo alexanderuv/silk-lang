@@ -122,15 +122,15 @@ public sealed class OperatorTableTests
     }
 
     [Theory]
-    [InlineData("Int8", "push SByte 1 add wrap conv.i1", "push SByte 1 sub wrap conv.i1")]
-    [InlineData("UInt8", "push Byte 1 add wrap conv.u1", "push Byte 1 sub wrap conv.u1")]
+    [InlineData("Int8", "push Int8 1 add wrap conv.i1", "push Int8 1 sub wrap conv.i1")]
+    [InlineData("UInt8", "push UInt8 1 add wrap conv.u1", "push UInt8 1 sub wrap conv.u1")]
     [InlineData("Int16", "push Int16 1 add wrap conv.i2", "push Int16 1 sub wrap conv.i2")]
     [InlineData("UInt16", "push UInt16 1 add wrap conv.u2", "push UInt16 1 sub wrap conv.u2")]
-    [InlineData("Int", "push Int32 1 add", "push Int32 1 sub")]
-    [InlineData("Long", "push Int64 1 add", "push Int64 1 sub")]
+    [InlineData("Int", "push Int 1 add", "push Int 1 sub")]
+    [InlineData("Long", "push Long 1 add", "push Long 1 sub")]
     [InlineData("UInt32", "push UInt32 1 add", "push UInt32 1 sub")]
     [InlineData("UInt64", "push UInt64 1 add", "push UInt64 1 sub")]
-    [InlineData("Float", "push Single 1 add", "push Single 1 sub")]
+    [InlineData("Float", "push Float 1 add", "push Float 1 sub")]
     [InlineData("Double", "push Double 1 add", "push Double 1 sub")]
     public void Increments_KeepTheVariableTypeAndWrapNarrowIntegers(string typeName, string increment, string decrement)
     {
@@ -211,7 +211,7 @@ public sealed class OperatorTableTests
     public void ApplyBinary_AdaptsOrPromotesAnIntegerLiteralOperand(string variableTypeName, int literal, string leftTypeName, string rightTypeName, string resultTypeName)
     {
         var variable = Variable(TypeNamed(variableTypeName));
-        var constant = new BoundLiteralExpression(Syntax, literal, TypeSymbol.Int, adaptsToTargetType: true);
+        var constant = new BoundLiteralExpression(Syntax, ConstantValue.Create(literal), adaptsToTargetType: true);
 
         var (binary, why) = OperatorTable.ApplyBinary(Syntax, BinaryOperatorKind.Multiply, variable, constant);
 
@@ -309,7 +309,7 @@ public sealed class OperatorTableTests
     {
         List<string> parts = [];
         if (il.Constant is { } constant)
-            parts.Add($"push {constant.GetType().Name} {constant}");
+            parts.Add($"push {constant.Type} {constant}");
         if (il.Method is { } method)
             parts.Add($"call {method.DeclaringType.Name}.{method.Name}({method.Left.Name}, {method.Right.Name}): {method.Result.Name}");
         if (il.OpCode is { } opCode)

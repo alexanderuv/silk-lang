@@ -468,11 +468,14 @@ internal sealed partial class Binder
     {
         switch (syntax.Kind)
         {
-            case LiteralKind.Integer when syntax.Value is int or long:
-                return UnsuffixedIntegerLiteral(syntax, Convert.ToInt64(syntax.Value));
+            case LiteralKind.Integer when syntax.Value is int intValue:
+                return UnsuffixedIntegerLiteral(syntax, intValue);
+
+            case LiteralKind.Integer when syntax.Value is long longValue:
+                return UnsuffixedIntegerLiteral(syntax, longValue);
 
             case LiteralKind.Long when syntax.Value is long longValue:
-                return new BoundLiteralExpression(syntax, longValue, TypeSymbol.Long);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(longValue));
 
             case LiteralKind.Integer or LiteralKind.Long when syntax.Value is ulong tooLarge:
                 // Integer literals are signed; only `-9223372036854775808` (folded in
@@ -481,22 +484,22 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
 
             case LiteralKind.Float when syntax.Value is float floatValue:
-                return new BoundLiteralExpression(syntax, floatValue, TypeSymbol.Float);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(floatValue));
 
             case LiteralKind.Double when syntax.Value is double doubleValue:
-                return new BoundLiteralExpression(syntax, doubleValue, TypeSymbol.Double);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(doubleValue));
 
             case LiteralKind.Character when syntax.Value is char charValue:
-                return new BoundLiteralExpression(syntax, charValue, TypeSymbol.Char);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(charValue));
 
             case LiteralKind.String or LiteralKind.RawString when syntax.Value is string stringValue:
-                return new BoundLiteralExpression(syntax, stringValue, TypeSymbol.String);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(stringValue));
 
             case LiteralKind.True:
-                return new BoundLiteralExpression(syntax, true, TypeSymbol.Bool);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(true));
 
             case LiteralKind.False:
-                return new BoundLiteralExpression(syntax, false, TypeSymbol.Bool);
+                return new BoundLiteralExpression(syntax, ConstantValue.Create(false));
 
             case LiteralKind.Null:
                 ReportUnsupported(syntax.Span, "The 'null' literal");
@@ -528,7 +531,7 @@ internal sealed partial class Binder
         {
             return minLiteral.Kind == LiteralKind.Integer
                 ? UnsuffixedIntegerLiteral(syntax, long.MinValue)
-                : new BoundLiteralExpression(syntax, long.MinValue, TypeSymbol.Long);
+                : new BoundLiteralExpression(syntax, ConstantValue.Create(long.MinValue));
         }
 
         var operand = BindExpression(syntax.Operand, context);
@@ -539,17 +542,18 @@ internal sealed partial class Binder
         // and `let b: Int8 = -128` fits.
         if (syntax.Kind == UnaryOperatorKind.Minus && operand is BoundLiteralExpression literal)
         {
-            switch (literal.Value)
+            var constant = literal.Value;
+            switch (constant.Type)
             {
-                case int or long when Convert.ToInt64(literal.Value) != long.MinValue:
-                    var negated = -Convert.ToInt64(literal.Value);
+                case SpecialType.Int or SpecialType.Long when constant.Int64Value != long.MinValue:
+                    var negated = -constant.Int64Value;
                     return literal.AdaptsToTargetType
                         ? UnsuffixedIntegerLiteral(syntax, negated)
-                        : new BoundLiteralExpression(syntax, negated, TypeSymbol.Long);
-                case float value:
-                    return new BoundLiteralExpression(syntax, -value, TypeSymbol.Float);
-                case double value:
-                    return new BoundLiteralExpression(syntax, -value, TypeSymbol.Double);
+                        : new BoundLiteralExpression(syntax, ConstantValue.Create(negated));
+                case SpecialType.Float:
+                    return new BoundLiteralExpression(syntax, ConstantValue.Create(-constant.SingleValue));
+                case SpecialType.Double:
+                    return new BoundLiteralExpression(syntax, ConstantValue.Create(-constant.DoubleValue));
             }
         }
 
@@ -697,7 +701,7 @@ internal sealed partial class Binder
             switch (part)
             {
                 case InterpolatedStringText text:
-                    parts.Add(new BoundLiteralExpression(text, text.Text, TypeSymbol.String));
+                    parts.Add(new BoundLiteralExpression(text, ConstantValue.Create(text.Text)));
                     break;
 
                 case InterpolatedStringInterpolation interpolation:

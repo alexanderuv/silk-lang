@@ -38,7 +38,7 @@ public sealed class BinderVariableTests
         Assert.Same(TypeSymbol.Int, declaration.Variable.Type);
 
         var initializer = Assert.IsType<BoundLiteralExpression>(declaration.Initializer);
-        Assert.Equal(42, initializer.Value);
+        Assert.Equal(42, initializer.Value.BoxedValue);
     }
 
     [Fact]

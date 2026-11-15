@@ -11,7 +11,7 @@ public sealed class TypeModelTests
 {
     public static TheoryData<string> BuiltInTypeNames() => new(TypeSymbol.BuiltInTypes.Select(type => type.Name));
 
-    private static TypeSymbol BuiltInType(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
+    private static PrimitiveTypeSymbol BuiltInType(string name) => TypeSymbol.BuiltInTypes.Single(t => t.Name == name);
 
     [Theory]
     [MemberData(nameof(BuiltInTypeNames))]
@@ -29,9 +29,62 @@ public sealed class TypeModelTests
 
     [Theory]
     [MemberData(nameof(BuiltInTypeNames))]
-    public void EveryBuiltInType_MapsToAClrType(string typeName)
+    public void EveryBuiltInType_IsTheOnePrimitiveOfItsSpecialType(string typeName)
     {
-        Assert.NotNull(BuiltInType(typeName).ClrType);
+        var type = BuiltInType(typeName);
+
+        Assert.Same(type, TypeSymbol.FromSpecialType(type.SpecialType));
+        Assert.Equal(typeName, type.SpecialType.ToString());
+    }
+
+    [Theory]
+    [InlineData("Int8", "SByte")]
+    [InlineData("Int16", "Int16")]
+    [InlineData("Int", "Int32")]
+    [InlineData("Long", "Int64")]
+    [InlineData("UInt8", "Byte")]
+    [InlineData("UInt16", "UInt16")]
+    [InlineData("UInt32", "UInt32")]
+    [InlineData("UInt64", "UInt64")]
+    [InlineData("Float", "Single")]
+    [InlineData("Double", "Double")]
+    [InlineData("Char", "Char")]
+    [InlineData("String", "String")]
+    [InlineData("Bool", "Boolean")]
+    public void EveryBuiltInTypeWithAValue_IsRepresentedByASystemType(string typeName, string metadataName)
+    {
+        var type = BuiltInType(typeName);
+        var encoder = new System.Reflection.Metadata.Ecma335.BlobEncoder(new System.Reflection.Metadata.BlobBuilder()).FieldSignature();
+
+        Assert.Equal(("System", metadataName), TypeMapper.GetMetadataName(type));
+        TypeMapper.Encode(encoder, type);
+    }
+
+    [Fact]
+    public void NamedType_IsRepresentedByItsMetadataName()
+    {
+        Assert.Equal(("System.Collections.Generic", "List`1"),
+            TypeMapper.GetMetadataName(new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1)));
+        Assert.Equal(("Acme", "Point"), TypeMapper.GetMetadataName(new NamedTypeSymbol("Acme", "Point")));
+    }
+
+    [Fact]
+    public void TypesOtherThanPrimitives_CannotBeEncodedYet()
+    {
+        var list = new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1);
+        TypeSymbol[] types =
+        [
+            new NamedTypeSymbol("Acme", "Point"),
+            new ConstructedTypeSymbol(list, [TypeSymbol.Int]),
+            new NullableTypeSymbol(TypeSymbol.Int),
+            new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
+        ];
+
+        foreach (var type in types)
+        {
+            var encoder = new System.Reflection.Metadata.Ecma335.BlobEncoder(new System.Reflection.Metadata.BlobBuilder()).FieldSignature();
+            Assert.Throws<NotSupportedException>(() => TypeMapper.Encode(encoder, type));
+        }
     }
 
     [Fact]

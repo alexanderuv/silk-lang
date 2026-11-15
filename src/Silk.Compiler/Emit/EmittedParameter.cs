@@ -1,3 +1,4 @@
+using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -7,4 +8,4 @@ namespace Silk.Compiler.Emit;
 /// and, when its default value is a constant, that <paramref name="Constant"/>, which
 /// makes the parameter optional in metadata.
 /// </summary>
-internal readonly record struct EmittedParameter(string Name, TypeSymbol Type, object? Constant = null);
+internal readonly record struct EmittedParameter(string Name, TypeSymbol Type, ConstantValue? Constant = null);

@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -433,7 +432,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
                 name: _metadata.GetOrAddString(parameters[i].Name),
                 sequenceNumber: i + 1);
             if (constant is not null)
-                _metadata.AddConstant(parameter, constant);
+                _metadata.AddConstant(parameter, constant.BoxedValue);
         }
 
         // Add method definition
@@ -865,7 +864,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     {
         switch (condition)
         {
-            case BoundLiteralExpression { Value: bool value }:
+            case BoundLiteralExpression { Value: { Type: SpecialType.Bool, BooleanValue: var value } }:
                 if (value == jumpIfTrue)
                     IL.Branch(ILOpCode.Br, target);
                 return;
@@ -977,10 +976,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     /// </summary>
     private CallTarget GetOperatorMethod(OperatorMethod method)
     {
-        var declaringType = method.DeclaringType.ClrType
-            ?? throw new UnreachableException($"'{method.DeclaringType.Name}' has no CLR type.");
+        var (@namespace, name) = TypeMapper.GetMetadataName(method.DeclaringType);
         return GetMethodReference(
-            GetTypeReference(_systemRuntimeRef, declaringType.Namespace ?? "", declaringType.Name),
+            GetTypeReference(_systemRuntimeRef, @namespace, name),
             method.Name,
             type => TypeMapper.Encode(type, method.Result),
             parameters =>
@@ -994,44 +992,38 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     private void EmitLiteral(BoundLiteralExpression literal) => EmitConstant(literal.Value);
 
     /// <summary>
-    /// Pushes <paramref name="value"/>, whose CLR type is that of a built-in type.
+    /// Pushes <paramref name="value"/>.
     /// </summary>
-    private void EmitConstant(object value)
+    private void EmitConstant(ConstantValue value)
     {
-        switch (value)
+        switch (value.Type)
         {
             // Integers up to 32 bits are pushed as int32, wider ones as int64; unsigned
             // values keep their bit pattern.
-            case sbyte or byte or short or ushort or int:
-                IL.LoadConstantI4(Convert.ToInt32(value, CultureInfo.InvariantCulture));
+            case SpecialType.Int8 or SpecialType.Int16 or SpecialType.Int
+                or SpecialType.UInt8 or SpecialType.UInt16 or SpecialType.UInt32:
+                IL.LoadConstantI4(unchecked((int)value.Int64Value));
                 break;
-            case uint u:
-                IL.LoadConstantI4(unchecked((int)u));
+            case SpecialType.Long or SpecialType.UInt64:
+                IL.LoadConstantI8(value.Int64Value);
                 break;
-            case long l:
-                IL.LoadConstantI8(l);
+            case SpecialType.Bool:
+                IL.LoadConstantI4(value.BooleanValue ? 1 : 0);
                 break;
-            case ulong ul:
-                IL.LoadConstantI8(unchecked((long)ul));
+            case SpecialType.Char:
+                IL.LoadConstantI4(value.CharValue);
                 break;
-            case bool b:
-                IL.LoadConstantI4(b ? 1 : 0);
+            case SpecialType.Float:
+                IL.LoadConstantR4(value.SingleValue);
                 break;
-            case char c:
-                IL.LoadConstantI4(c);
+            case SpecialType.Double:
+                IL.LoadConstantR8(value.DoubleValue);
                 break;
-            case float f:
-                IL.LoadConstantR4(f);
-                break;
-            case double d:
-                IL.LoadConstantR8(d);
-                break;
-            case string text:
-                IL.LoadString(_metadata.GetOrAddUserString(text));
+            case SpecialType.String:
+                IL.LoadString(_metadata.GetOrAddUserString(value.StringValue));
                 break;
             default:
-                throw new UnreachableException(
-                    $"Cannot emit a constant of type '{value.GetType().Name}'.");
+                throw new UnreachableException($"Cannot emit a constant of type '{value.Type}'.");
         }
     }
 
@@ -1113,24 +1105,24 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     /// </summary>
     private void EmitZeroValue(TypeSymbol type)
     {
-        switch (type.SignatureCode)
+        switch ((type as PrimitiveTypeSymbol)?.SpecialType)
         {
-            case PrimitiveTypeCode.String:
+            case SpecialType.String:
                 IL.OpCode(ILOpCode.Ldnull);
                 break;
-            case PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64:
+            case SpecialType.Long or SpecialType.UInt64:
                 IL.LoadConstantI8(0);
                 break;
-            case PrimitiveTypeCode.Single:
+            case SpecialType.Float:
                 IL.LoadConstantR4(0);
                 break;
-            case PrimitiveTypeCode.Double:
+            case SpecialType.Double:
                 IL.LoadConstantR8(0);
                 break;
-            case PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Char
-                or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte
-                or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16
-                or PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32:
+            case SpecialType.Bool or SpecialType.Char
+                or SpecialType.Int8 or SpecialType.UInt8
+                or SpecialType.Int16 or SpecialType.UInt16
+                or SpecialType.Int or SpecialType.UInt32:
                 IL.LoadConstantI4(0);
                 break;
             default:

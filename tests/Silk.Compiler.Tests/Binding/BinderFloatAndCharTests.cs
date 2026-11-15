@@ -21,7 +21,7 @@ public sealed class BinderFloatAndCharTests
         var bound = Assert.IsType<BoundLiteralExpression>(BindLastInitializer($"let x = {literal}"));
 
         Assert.Equal(type, bound.Type.Name);
-        Assert.Equal(value, bound.Value);
+        Assert.Equal(value, bound.Value.BoxedValue);
     }
 
     [Theory]

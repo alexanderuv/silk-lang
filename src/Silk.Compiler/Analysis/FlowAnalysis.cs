@@ -278,7 +278,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor<object?>
     }
 
     private static bool IsConstant(BoundExpression condition, bool value)
-        => condition is BoundLiteralExpression { Value: bool b } && b == value;
+        => condition is BoundLiteralExpression { Value: { Type: SpecialType.Bool, BooleanValue: var b } } && b == value;
 
     // ---- Expressions ----
 
