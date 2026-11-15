@@ -121,7 +121,6 @@ internal sealed partial class Binder
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverloadCore(
         SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
-
         // A name with a single candidate refers to it whatever the arguments.
         var resolution = levels is [[var only]]
             ? new OverloadResolution(only, [only])
