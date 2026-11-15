@@ -68,7 +68,9 @@ internal sealed partial class Parser
         }
 
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-        return IsAssignmentOperator() ? ParseAssignmentStatement(expr) : new ExpressionStatement(expr, null);
+        return MatchInfixOperator()?.Assignment is { } assignment
+            ? ParseAssignmentStatement(expr, assignment)
+            : new ExpressionStatement(expr, null);
     }
 
     /// <summary>
@@ -83,37 +85,19 @@ internal sealed partial class Parser
         _ => throw new UnreachableException("A declaration start always parses as a declaration."),
     };
 
-    private bool IsAssignmentOperator() => Current.Kind switch
-    {
-        TokenKind.Equals => !CheckSequence(TokenKind.Equals, TokenKind.Equals), // = but not == or ===
-        TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash or TokenKind.Percent
-            => CheckSequence(Current.Kind, TokenKind.Equals), // +=, -=, *=, /=, %=
-        _ => false,
-    };
-
     /// <summary>
-    /// The assignment operator at the current token and the number of tokens that spell it.
-    /// Call only where <see cref="IsAssignmentOperator"/> holds.
+    /// Whether the current tokens spell an assignment operator: <c>=</c> but not
+    /// <c>==</c>, or a compound assignment such as <c>+=</c>.
     /// </summary>
-    private (AssignmentOperatorKind Kind, int TokenCount) CurrentAssignmentOperator() => Current.Kind switch
-    {
-        TokenKind.Equals => (AssignmentOperatorKind.Assign, 1),
-        TokenKind.Plus => (AssignmentOperatorKind.AddAssign, 2),
-        TokenKind.Minus => (AssignmentOperatorKind.SubtractAssign, 2),
-        TokenKind.Star => (AssignmentOperatorKind.MultiplyAssign, 2),
-        TokenKind.Slash => (AssignmentOperatorKind.DivideAssign, 2),
-        TokenKind.Percent => (AssignmentOperatorKind.ModuloAssign, 2),
-        _ => throw new UnreachableException("IsAssignmentOperator admits only these token kinds."),
-    };
+    private bool IsAssignmentOperator() => MatchInfixOperator()?.Assignment is not null;
 
-    private AssignmentStatement ParseAssignmentStatement(Expression target)
+    private AssignmentStatement ParseAssignmentStatement(Expression target, AssignmentOperatorInfo assignment)
     {
-        var (opKind, tokenCount) = CurrentAssignmentOperator();
-        var tokens = AdvanceTokens(tokenCount);
+        var tokens = AdvanceTokens(assignment.TokenSequence.Length);
 
         // Assignments are not expressions, so the value cannot be another assignment.
         var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-        return new AssignmentStatement(target, tokens, opKind, value);
+        return new AssignmentStatement(target, tokens, assignment.Kind, value);
     }
 
     private bool IsAtDeclarationStart()

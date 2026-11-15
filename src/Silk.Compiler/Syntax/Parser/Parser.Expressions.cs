@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.Syntax.Internal;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
@@ -21,17 +20,18 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Core Pratt parser loop.
+    /// Core Pratt parser loop: a prefix form, then each infix form from the infix
+    /// operator table that binds tighter than <paramref name="minPrecedence"/>.
     /// </summary>
     private Expression ParseExpressionCore(int minPrecedence, in ExpressionContext ctx)
     {
-        // 1. Parse prefix (literal, identifier, unary, grouping)
         var left = ParsePrefixExpression(ctx);
 
-        // 2. Parse infix operators while they bind tighter
-        while (GetInfixPrecedence(ctx) > minPrecedence)
+        while (NextInfixOperator(ctx) is { Parse: { } parse } op && (int)op.Precedence > minPrecedence)
         {
-            left = ParseInfixExpression(left, ctx);
+            var start = _position;
+            left = parse(this, left, op, ctx);
+            Debug.Assert(_position > start, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
         }
 
         return left;
@@ -47,100 +47,54 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Gets the precedence of the current token as an infix operator.
-    /// Returns 0 if not an infix operator.
+    /// The infix operator that may continue the expression at the current token, or
+    /// <see langword="null"/> when none does.
     /// </summary>
-    private int GetInfixPrecedence(in ExpressionContext ctx)
+    /// <remarks>
+    /// Line continuation is asymmetric, as in Swift: an operator at the end of a line
+    /// continues the expression onto the next, but one at the start of a line does not,
+    /// so <c>a</c> then <c>+ b</c> on the next line are two statements. The rule is
+    /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. No
+    /// statement starts with a lone <c>?</c>, so one at the start of a line continues
+    /// the expression as a ternary, as a <c>:</c> on a new line does.
+    /// </remarks>
+    private InfixOperator? NextInfixOperator(in ExpressionContext ctx)
     {
-        var kind = Current.Kind;
+        if (CurrentIsSoftTerminator(ctx) && Current.Kind != TokenKind.Question)
+            return null;
 
-        // When parsing conditions (if/while/for), stop at top-level '{' which
-        // starts the body. Suppression is lifted inside brackets so a trailing
-        // lambda inside a call argument of a condition expression is allowed.
-        if (ctx.IsTrailingLambdaSuppressed && kind == TokenKind.OpenBrace)
-            return 0;
-
-        // Swift-style asymmetric line continuation: an operator at the START of a
-        // new line does NOT continue the previous expression. This means
-        //   a +    becomes one expression (operator at end of line),
-        //     b
-        // but
-        //   a      becomes two statements ('a', then '+b').
-        //   + b
-        // Suppressed inside '(' / '[' so multi-line argument lists work.
-        // No statement starts with a lone '?', so one at the start of a line
-        // continues the expression as a ternary, as a ':' on a new line does.
-        if (CurrentIsSoftTerminator(ctx))
-            return kind == TokenKind.Question ? (int)Precedence.Ternary : 0;
-
-        // Non-binary infix dispatch — checked before the binary-operator table
-        // so that operator sequences sharing prefixes with binary operators
-        // (++, +=, !!, !is, ?.) are recognized correctly.
-
-        // Assignment operators are statements, not expressions: return 0 so that
-        // expression parsing terminates and the statement-level dispatch picks them up.
-        // (== and === are not assignments; they fall through to the matcher.)
-        if (IsAssignmentOperator())
-            return 0;
-        if (CheckSequence(TokenKind.Minus, TokenKind.GreaterThan)) return 0; // -> (arrow, not subtract)
-
-        // Postfix unary
-        if (CheckSequence(TokenKind.Plus, TokenKind.Plus)) return (int)Precedence.Postfix;     // ++
-        if (CheckSequence(TokenKind.Minus, TokenKind.Minus)) return (int)Precedence.Postfix;   // --
-        if (CheckSequence(TokenKind.Bang, TokenKind.Bang)) return (int)Precedence.Postfix;     // !!
-
-        // Negated type-check / containment
-        if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword)) return (int)Precedence.TypeCheck;  // !is
-        if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword)) return (int)Precedence.Containment; // !in
-
-        // The lexer forms '?.', '?:' and '?[' as single tokens, so a lone '?' always
-        // starts a ternary.
-        if (kind == TokenKind.Question)
-            return (int)Precedence.Ternary;
-
-        // Member access (single dot, after the ranges above are checked via the matcher)
-        // Handled below after the matcher so range operators (which start with `.`) match first.
-
-        // Binary operators (table-driven). Returns the longest matching prefix.
-        if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info))
-            return (int)info.Precedence;
-
-        // Single-token, non-binary infix forms.
-        // Note: We DON'T include OpenBrace here because trailing lambda
-        // should only be parsed after explicit calls or member access.
-        // Handling it here would make `if a { b }` parse incorrectly.
-        return kind switch
-        {
-            TokenKind.Dot or TokenKind.QuestionDot or TokenKind.OpenParen
-                or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => (int)Precedence.Call,
-            TokenKind.IsKeyword => (int)Precedence.TypeCheck,
-            TokenKind.AsKeyword => (int)Precedence.TypeCast,
-            TokenKind.InKeyword => (int)Precedence.Containment,
-            _ => 0,
-        };
+        return MatchInfixOperator();
     }
 
-    private Expression ParsePrefixExpression(in ExpressionContext ctx) => Current.Kind switch
+    /// <summary>
+    /// Parses a prefix unary operator and its operand, or a primary expression. The
+    /// operand is parsed at <see cref="Precedence.Prefix"/>, so call, member access and
+    /// index bind to it: <c>-foo()</c> is <c>-(foo())</c>.
+    /// </summary>
+    private Expression ParsePrefixExpression(in ExpressionContext ctx)
     {
-        // Unary prefix operators parse their operand at Prefix precedence, so
-        // call/member/index bind to the operand: -foo() => -(foo())
-        TokenKind.Plus when CheckSequence(TokenKind.Plus, TokenKind.Plus)
-            => ParsePrefixUnary(UnaryOperatorKind.PrefixIncrement, tokenCount: 2, ctx),
-        TokenKind.Plus => ParsePrefixUnary(UnaryOperatorKind.Plus, tokenCount: 1, ctx),
-        TokenKind.Minus when CheckSequence(TokenKind.Minus, TokenKind.Minus)
-            => ParsePrefixUnary(UnaryOperatorKind.PrefixDecrement, tokenCount: 2, ctx),
-        TokenKind.Minus => ParsePrefixUnary(UnaryOperatorKind.Minus, tokenCount: 1, ctx),
-        TokenKind.Bang => ParsePrefixUnary(UnaryOperatorKind.Not, tokenCount: 1, ctx),
+        if (MatchPrefixOperator() is not { } op)
+            return ParsePrimaryExpression(ctx);
 
-        // Primary expressions - these are the base cases
-        _ => ParsePrimaryExpression(ctx),
-    };
-
-    private UnaryExpression ParsePrefixUnary(UnaryOperatorKind kind, int tokenCount, in ExpressionContext ctx)
-    {
-        var tokens = AdvanceTokens(tokenCount);
+        var tokens = AdvanceTokens(op.TokenSequence.Length);
         var operand = ParseExpressionCore((int)Precedence.Prefix, ctx);
-        return new UnaryExpression(kind, operand, tokens, isPostfix: false);
+        return new UnaryExpression(op.Kind, operand, tokens, isPostfix: false);
+    }
+
+    /// <summary>
+    /// The longest prefix unary operator at the current token, or <see langword="null"/>.
+    /// </summary>
+    private UnaryOperatorInfo? MatchPrefixOperator()
+    {
+        UnaryOperatorInfo? longest = null;
+        foreach (var op in UnaryOperatorTable.ByKind.Values)
+        {
+            if (!op.IsPostfix && op.TokenSequence.Length > (longest?.TokenSequence.Length ?? 0)
+                && CheckSequence(op.TokenSequence.AsSpan()))
+                longest = op;
+        }
+
+        return longest;
     }
 
     private ImmutableArray<Token> AdvanceTokens(int count)
@@ -280,67 +234,12 @@ internal sealed partial class Parser
         return new InterpolatedStringExpression(startToken, parts.ToImmutable(), stringEnd);
     }
 
-    private Expression ParseInfixExpression(Expression left, in ExpressionContext ctx)
+    private BinaryExpression ParseBinaryExpression(Expression left, BinaryOperatorKind kind, InfixOperator op, in ExpressionContext ctx)
     {
-        var kind = Current.Kind;
-
-        // Non-binary infix dispatch — checked before the binary-operator table so that
-        // operator sequences sharing prefixes with binary operators are recognized
-        // correctly (e.g. ++ is postfix, not Add followed by unary +).
-
-        // Postfix unary
-        if (CheckSequence(TokenKind.Plus, TokenKind.Plus))
-            return ParsePostfixUnary(UnaryOperatorKind.PostfixIncrement, left);
-        if (CheckSequence(TokenKind.Minus, TokenKind.Minus))
-            return ParsePostfixUnary(UnaryOperatorKind.PostfixDecrement, left);
-        if (CheckSequence(TokenKind.Bang, TokenKind.Bang))
-            return ParsePostfixUnary(UnaryOperatorKind.NotNull, left);
-
-        // Negated type-check / containment
-        if (CheckSequence(TokenKind.Bang, TokenKind.IsKeyword))
-            return ParseIsExpression(left, negated: true);
-        if (CheckSequence(TokenKind.Bang, TokenKind.InKeyword))
-            return ParseInExpression(left, negated: true, ctx);
-
-        if (kind == TokenKind.Question)
-            return ParseTernaryExpression(left, ctx);
-
-        // Range operators (build RangeExpression, not BinaryExpression)
-        if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.Dot))
-            return ParseRangeExpression(left, inclusive: true, ctx);
-        if (CheckSequence(TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan))
-            return ParseRangeExpression(left, inclusive: false, ctx);
-
-        // Member access, type / containment ops, call and index; otherwise the
-        // table-driven binary operators.
-        return kind switch
-        {
-            TokenKind.Dot or TokenKind.QuestionDot => ParseMemberAccess(left, ctx),
-            TokenKind.IsKeyword => ParseIsExpression(left, negated: false),
-            TokenKind.AsKeyword => ParseAsExpression(left),
-            TokenKind.InKeyword => ParseInExpression(left, negated: false, ctx),
-            TokenKind.OpenParen => ParseCallExpression(left, ctx),
-            TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => ParseIndexExpression(left, ctx),
-            _ when BinaryOperatorMatcher.TryMatch(_tokens, _position, out var info)
-                => ParseBinaryExpression(left, info, ctx),
-            _ => left,
-        };
-    }
-
-    private Expression ParseBinaryExpression(Expression left, BinaryOperatorInfo info, in ExpressionContext ctx)
-    {
-        var spanStart = Current.Span.Start;
-        var tokens = AdvanceTokens(info.TokenSequence.Length);
-        var op = new BinaryOperator(info.Kind, TextSpan.FromBounds(spanStart, tokens[^1].Span.End), tokens);
-
-        // For right-associative operators, use precedence-1 to capture same-precedence operators on the right;
-        // for left-associative, use precedence to stop at same-precedence operators.
-        var nextPrecedence = info.Associativity == Associativity.Right
-            ? (int)info.Precedence - 1
-            : (int)info.Precedence;
-        var right = ParseExpressionCore(nextPrecedence, ctx);
-
-        return new BinaryExpression(left, op, right);
+        var tokens = AdvanceTokens(op.Tokens.Length);
+        var binaryOperator = new BinaryOperator(kind, TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End), tokens);
+        var right = ParseExpressionCore(op.RightOperandPrecedence, ctx);
+        return new BinaryExpression(left, binaryOperator, right);
     }
 
     /// <summary>
@@ -348,7 +247,7 @@ internal sealed partial class Parser
     /// first branch extends to the <c>:</c>; the second binds like the ternary's right
     /// operand, so <c>a ? b : c ? d : e</c> is <c>a ? b : (c ? d : e)</c>.
     /// </summary>
-    private TernaryExpression ParseTernaryExpression(Expression condition, in ExpressionContext ctx)
+    private TernaryExpression ParseTernaryExpression(Expression condition, InfixOperator op, in ExpressionContext ctx)
     {
         var questionToken = Advance(); // ?
         var firstBranchMissing = !CanStartExpression(Current.Kind);
@@ -364,13 +263,13 @@ internal sealed partial class Parser
                 : ReportError(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(TokenKind.Colon), "the first branch of a ternary");
             var found = Current;
             Expression second = !firstBranchMissing && CanStartExpression(found.Kind) && !IsAtStartOfLine()
-                ? ParseExpressionCore((int)Precedence.Ternary - 1, ctx)
+                ? ParseExpressionCore(op.RightOperandPrecedence, ctx)
                 : new ErrorExpression(new TextSpan(found.Span.Start, 0), message, []);
             return new TernaryExpression(condition, questionToken, whenTrue, found, second);
         }
 
         var colonToken = Advance(); // :
-        var whenFalse = ParseTernaryBranch(colonToken, (int)Precedence.Ternary - 1, ctx);
+        var whenFalse = ParseTernaryBranch(colonToken, op.RightOperandPrecedence, ctx);
         return new TernaryExpression(condition, questionToken, whenTrue, colonToken, whenFalse);
     }
 
@@ -458,11 +357,11 @@ internal sealed partial class Parser
 
             first = false;
 
-            // A binary operator is skipped whole, so the '=' that ends '<=' or '!=' is
-            // not taken for an assignment.
-            if (BinaryOperatorMatcher.TryMatch(_tokens, _position, out var op))
+            // A multi-token operator is skipped whole, so the '=' that ends '<=' or '!='
+            // is not taken for an assignment.
+            if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
             {
-                AdvanceTokens(op.TokenSequence.Length);
+                AdvanceTokens(op.Tokens.Length);
                 continue;
             }
 
@@ -484,8 +383,8 @@ internal sealed partial class Parser
         kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace
             or TokenKind.StringEnd or TokenKind.InterpolationEnd;
 
-    private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand)
-        => new(kind, operand, AdvanceTokens(2), isPostfix: true);
+    private UnaryExpression ParsePostfixUnary(UnaryOperatorKind kind, Expression operand, InfixOperator op)
+        => new(kind, operand, AdvanceTokens(op.Tokens.Length), isPostfix: true);
 
     private Expression ParseMemberAccess(Expression target, in ExpressionContext ctx)
     {
@@ -583,12 +482,11 @@ internal sealed partial class Parser
         return new Argument(null, null, expr);
     }
 
-    private Expression ParseRangeExpression(Expression start, bool inclusive, in ExpressionContext ctx)
+    private RangeExpression ParseRangeExpression(Expression start, InfixOperator op, in ExpressionContext ctx)
     {
-        var tokens = AdvanceTokens(3); // . . (. or <)
-
-        var end = ParseExpressionCore((int)Precedence.Range + 1, ctx);
-        return new RangeExpression(start, tokens, !inclusive, end);
+        var tokens = AdvanceTokens(op.Tokens.Length); // . . (. or <)
+        var end = ParseExpressionCore(op.RightOperandPrecedence, ctx);
+        return new RangeExpression(start, tokens, tokens[^1].Kind == TokenKind.LessThan, end);
     }
 
     private Expression ParseIsExpression(Expression expression, bool negated)
@@ -614,14 +512,14 @@ internal sealed partial class Parser
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 
-    private Expression ParseInExpression(Expression element, bool negated, in ExpressionContext ctx)
+    private InExpression ParseInExpression(Expression element, InfixOperator op, in ExpressionContext ctx)
     {
         Token? bangToken = null;
-        if (negated)
+        if (op.Tokens[0] == TokenKind.Bang)
             bangToken = Advance(); // !
 
         var inKeyword = Advance(); // in
-        var container = ParseExpressionCore((int)Precedence.Containment + 1, ctx);
+        var container = ParseExpressionCore(op.RightOperandPrecedence, ctx);
         return new InExpression(element, bangToken, inKeyword, container);
     }
 

@@ -28,10 +28,6 @@ internal enum BinaryOperatorKind
     And,          // &&
     Or,           // ||
 
-    // Range
-    RangeInclusive,   // ...
-    RangeExclusive,   // ..<
-
     // Elvis (null coalescing)
     Elvis,        // ?:
 }

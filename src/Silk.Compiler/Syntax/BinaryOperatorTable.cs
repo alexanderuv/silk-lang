@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
@@ -17,7 +16,7 @@ namespace Silk.Compiler.Syntax;
 /// </para>
 /// <para>
 /// The <see cref="BinaryOperatorInfo.Spelling"/> field is the canonical textual form
-/// of each operator (e.g. <c>==</c>, <c>&amp;&amp;</c>, <c>...</c>). Source-faithful
+/// of each operator (e.g. <c>==</c>, <c>&amp;&amp;</c>, <c>?:</c>). Source-faithful
 /// spelling lives on <see cref="BinaryOperator.Tokens"/> in the AST.
 /// </para>
 /// <para>
@@ -28,9 +27,8 @@ namespace Silk.Compiler.Syntax;
 /// </remarks>
 internal static class BinaryOperatorTable
 {
-    private static readonly ImmutableArray<BinaryOperatorInfo> _entries = BuildEntries();
     private static readonly FrozenDictionary<BinaryOperatorKind, BinaryOperatorInfo> _byKind =
-        _entries.ToFrozenDictionary(entry => entry.Kind);
+        BuildEntries().ToFrozenDictionary(entry => entry.Kind);
 
     /// <summary>
     /// Lookup of operator metadata by <see cref="BinaryOperatorKind"/>.
@@ -38,16 +36,7 @@ internal static class BinaryOperatorTable
     /// </summary>
     public static IReadOnlyDictionary<BinaryOperatorKind, BinaryOperatorInfo> ByKind => _byKind;
 
-    /// <summary>
-    /// All entries in the table, ordered by token-sequence length descending so that
-    /// longest-prefix matching can be implemented as a linear scan.
-    /// Internal because it is meaningful only to the parser-internal matcher.
-    /// </summary>
-    internal static ImmutableArray<BinaryOperatorInfo> Entries => _entries;
-
-    private static ImmutableArray<BinaryOperatorInfo> BuildEntries()
-    {
-        BinaryOperatorInfo[] raw =
+    private static BinaryOperatorInfo[] BuildEntries() =>
         [
             // Arithmetic
             Make(BinaryOperatorKind.Add,                Precedence.Additive,       Associativity.Left,  "+",   TokenKind.Plus),
@@ -72,19 +61,9 @@ internal static class BinaryOperatorTable
             Make(BinaryOperatorKind.And,                Precedence.Conjunction,    Associativity.Left,  "&&",  TokenKind.Ampersand, TokenKind.Ampersand),
             Make(BinaryOperatorKind.Or,                 Precedence.Disjunction,    Associativity.Left,  "||",  TokenKind.Pipe,      TokenKind.Pipe),
 
-            // Range
-            Make(BinaryOperatorKind.RangeInclusive,     Precedence.Range,          Associativity.Left,  "...", TokenKind.Dot, TokenKind.Dot, TokenKind.Dot),
-            Make(BinaryOperatorKind.RangeExclusive,     Precedence.Range,          Associativity.Left,  "..<", TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan),
-
             // Elvis (right-associative)
             Make(BinaryOperatorKind.Elvis,              Precedence.Elvis,          Associativity.Right, "?:",  TokenKind.QuestionColon),
         ];
-
-        // Sort by token-sequence length descending so the matcher's linear scan
-        // returns the longest matching prefix first (e.g. "===" wins over "==").
-        Array.Sort(raw, (a, b) => b.TokenSequence.Length.CompareTo(a.TokenSequence.Length));
-        return [.. raw];
-    }
 
     private static BinaryOperatorInfo Make(
         BinaryOperatorKind kind,
