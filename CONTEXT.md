@@ -25,7 +25,7 @@ The number of currently open expression brackets (`(` or `[`) surrounding the pa
 _Avoid_: paren count, nesting level
 
 **Missing token**:
-A zero-width token the parser synthesizes where the grammar requires a token the source lacks, at the end of the previous token, marked `Token.IsMissing`. It is reported there once; a missing opener makes its closer missing too.
+A zero-width token the parser synthesizes where the grammar requires a token the source lacks, at the end of the previous token, marked `Token.IsMissing`. It is reported there at most once, and not at all when a diagnostic already sits there; a missing opener makes its closer missing too.
 _Avoid_: fake token, placeholder token
 
 **Awaited closer**:
@@ -41,7 +41,7 @@ The tokens at which a construct stops skipping: the end of the file, the awaited
 _Avoid_: sync set, follow set
 
 **Skipped run**:
-The tokens a construct skips up to its **recovery set**, kept as one error node with one diagnostic over the whole run. A **paired delimiter** the run opens is skipped whole, through its closer; an unpaired opener opens nothing.
+The tokens a construct skips up to its **recovery set**, kept as one error node with one diagnostic over the whole run unless one already sits at its first token. A **paired delimiter** the run opens is skipped whole, through its closer; an unpaired opener opens nothing.
 _Avoid_: junk, garbage tokens
 
 ## Relationships

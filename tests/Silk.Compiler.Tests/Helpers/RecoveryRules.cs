@@ -3,6 +3,7 @@ using System.Reflection;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
@@ -109,7 +110,7 @@ internal static class RecoveryRules
     }
 
     private static bool IsError(SyntaxNode node) =>
-        node is ErrorNode or Silk.Compiler.Syntax.Nodes.Expressions.ErrorExpression;
+        node is ErrorNode or ErrorExpression;
 
     private static bool IsCloser(TokenKind kind) =>
         kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace

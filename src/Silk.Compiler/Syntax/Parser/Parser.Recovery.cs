@@ -31,9 +31,12 @@ internal sealed partial class Parser
     /// <summary>
     /// For each paired opener, by the opener's start, the index of its closer in the tokens,
     /// from <see cref="PairDelimiters"/> (a string or interpolation left open is paired with
-    /// the end of the file).
+    /// the end of the file). Built on first use, so a source that needs no recovery is
+    /// never paired.
     /// </summary>
-    private readonly Dictionary<int, int> _closerIndexOf = [];
+    private Dictionary<int, int> CloserIndexOf => _closerIndexOf ??= PairDelimiters();
+
+    private Dictionary<int, int>? _closerIndexOf;
 
     /// <summary>
     /// Consumes the opener at the current token and awaits its closer, until
@@ -87,7 +90,7 @@ internal sealed partial class Parser
     /// </summary>
     private ErrorNode? SkipToCloser(Token opener)
     {
-        if (opener.IsMissing || !_closerIndexOf.TryGetValue(opener.Span.Start, out var closerIndex) || IsAtEndOrAwaitedCloser)
+        if (opener.IsMissing || IsAtEndOrAwaitedCloser || !CloserIndexOf.TryGetValue(opener.Span.Start, out var closerIndex))
             return null;
 
         var skipped = SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
@@ -169,7 +172,7 @@ internal sealed partial class Parser
         var start = _position;
         while (!IsAtRecoverySet(isInRecoverySet))
         {
-            if (_closerIndexOf.TryGetValue(Current.Span.Start, out var closerIndex))
+            if (CloserIndexOf.TryGetValue(Current.Span.Start, out var closerIndex))
                 _position = Math.Min(closerIndex + 1, _tokens.Count - 1);
             else
                 _position += MatchInfixOperator() is { Tokens.Length: > 1 } op ? op.Tokens.Length : 1;
@@ -184,10 +187,11 @@ internal sealed partial class Parser
     /// interpolation is a closed world, as the lexer nests them: a closer inside one pairs
     /// only with an opener inside it. The lexer leaves a string or interpolation open only
     /// at the end of the file, so one left open closes there: its closer is the end of the
-    /// file. Records each paired opener's closer in <see cref="_closerIndexOf"/>.
+    /// file. Returns each paired opener's closer index, by the opener's start.
     /// </summary>
-    private void PairDelimiters()
+    private Dictionary<int, int> PairDelimiters()
     {
+        var closerIndexOf = new Dictionary<int, int>();
         // The open openers, innermost last, and for each closer kind the indices in 'open'
         // of the openers awaiting it, so a closer finds its opener without a scan.
         var open = new List<(TokenKind Closer, int Start)>();
@@ -204,7 +208,7 @@ internal sealed partial class Parser
                 && indices.TryPeek(out var at) && at >= InnermostOf(TokenKind.StringEnd) && at >= InnermostOf(TokenKind.InterpolationEnd))
             {
                 indices.Pop();
-                _closerIndexOf[open[at].Start] = index;
+                closerIndexOf[open[at].Start] = index;
                 for (var inner = open.Count - 1; inner > at; inner--)
                     awaiting[open[inner].Closer].Pop();
                 open.RemoveRange(at, open.Count - at);
@@ -214,8 +218,10 @@ internal sealed partial class Parser
         foreach (var (closer, start) in open)
         {
             if (closer is TokenKind.StringEnd or TokenKind.InterpolationEnd)
-                _closerIndexOf[start] = _tokens.Count - 1;
+                closerIndexOf[start] = _tokens.Count - 1;
         }
+
+        return closerIndexOf;
 
         int InnermostOf(TokenKind closer) =>
             awaiting.TryGetValue(closer, out var indices) && indices.TryPeek(out var index) ? index : -1;

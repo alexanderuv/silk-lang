@@ -59,7 +59,6 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
                 _diagnostics.Add(diagnostic);
         }
 
-        PairDelimiters();
         _tokensInitialized = true;
     }
 

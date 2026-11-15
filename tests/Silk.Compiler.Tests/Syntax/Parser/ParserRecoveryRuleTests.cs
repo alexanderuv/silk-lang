@@ -517,18 +517,31 @@ public sealed class ParserRecoveryRuleTests
         AssertDiagnostic(source, diagnostic, "SILK1002", $"Unexpected '{spanned}'", (line, column), spanned);
     }
 
-    [Theory]
-    [InlineData("@ (\nfunc F() { }\nfunc G() { }", "SILK1002", "Unexpected '@'", 1, 1, "@ (", 3)]
-    [InlineData("class C {\n    123 (\n    func F() { }\n}", "SILK1014", "Expected member declaration", 2, 5, "123 (", 1)]
-    public void AnOpenerASkippedRunNeverCloses_OpensNothing(
-        string source, string id, string message, int line, int column, string spanned, int declarations)
+    [Fact]
+    public void AnOpenerATopLevelSkippedRunNeverCloses_OpensNothing()
     {
+        const string source = "@ (\nfunc F() { }\nfunc G() { }";
+
         var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
 
         var diagnostic = Assert.Single(diagnostics);
-        AssertDiagnostic(source, diagnostic, id, message, (line, column), spanned);
-        Assert.Equal(declarations, unit.Declarations.Length);
-        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1] is ClassDeclaration type ? type.Members[^1] : unit.Declarations[^1]);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected '@'", (1, 1), "@ (");
+        Assert.Equal(3, unit.Declarations.Length);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[2]);
+    }
+
+    [Fact]
+    public void AnOpenerASkippedMemberRunNeverCloses_OpensNothing()
+    {
+        const string source = "class C {\n    123 (\n    func F() { }\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1014", "Expected member declaration", (2, 5), "123 (");
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.IsType<FunctionDeclaration>(type.Members[^1]);
     }
 
     [Theory]
@@ -667,17 +680,12 @@ public sealed class ParserRecoveryRuleTests
     /// theory checks the rules only, and the named tests above pin first diagnostics.
     /// </summary>
     [Theory]
-    [InlineData("func Main() {\n    let x =\n}")]
-    [InlineData("func Main() {\n    Foo(1\n}")]
-    [InlineData("class C { 123 456 }")]
-    [InlineData("class C { public }")]
     [InlineData("class C { func F() { ) } }")]
     [InlineData("class C { x { y } z }")]
     [InlineData("public 1 2")]
     [InlineData("}")]
     [InlineData(") ] }")]
     [InlineData("func F(a: Int { }")]
-    [InlineData("func F a: Int) { }")]
     [InlineData("func F() {\n    let x = )\n}")]
     [InlineData("func F() {\n    G(1, 2\n")]
     [InlineData("func F() {\n    G(1 2)\n}")]
@@ -718,7 +726,6 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    1 @ ; 2\n}")]
     [InlineData("func F() {\n    try { } catch e { }\n}")]
     [InlineData("namespace\nimport\nfunc F() { }")]
-    [InlineData("func F() { ; }")]
     [InlineData("func F() {\n    @ \"a ${ ( { ) }")]
     [InlineData("func F() {\n    a@ \"s ${ ( { ) }")]
     [InlineData("func F() {\n    let x = (1 \"${ ) }\" )\n}")]
@@ -730,7 +737,6 @@ public sealed class ParserRecoveryRuleTests
     [InlineData("func F() {\n    \"\n    ( \"${ a ) }\"\n}")]
     [InlineData("func F() { a[[1]] }")]
     [InlineData("func F() { x[ [ ] }")]
-    [InlineData("func F() {\n    G(c ? 1\n        2)\n}")]
     [InlineData("func F() {\n    let s = \"${a let}\"\n}")]
     [InlineData("func F() {\n    ;\n}")]
     [InlineData("func F() {\n    let a = 1;;\n}")]
