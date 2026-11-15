@@ -651,6 +651,21 @@ public sealed class ParserRecoveryRuleTests
     }
 
     [Fact]
+    public void ALabelBeforeATokenThatStartsNoExpression_LeavesItToTheBlock()
+    {
+        const string source = "func F() {\n    a@ let x = 1\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'let'", (2, 8), "let");
+        var statements = BodyOf(unit).Statements;
+        Assert.Equal(2, statements.Length);
+        Assert.IsType<ExpressionStatement>(statements[0]);
+        Assert.IsType<LocalDeclarationStatement>(statements[1]);
+    }
+
+    [Fact]
     public void ALabelWithNoLoop_SkipsAStringWholeWithAStrayCloserInside()
     {
         const string source = "func F() {\n    a@ \"s ${ x ) }\"\n}";
