@@ -7,8 +7,9 @@ using Silk.Compiler.Text;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The lowerer leaves only the lowered node set in real programs. Every program the other
-/// integration tests compile is also checked, by <see cref="ProgramRunner"/>.
+/// The lowerer leaves only the lowered node set in real programs. Programs compiled through
+/// <see cref="ProgramRunner"/> are checked there; this class checks the running fixtures,
+/// which <see cref="CompilationTests"/> compiles directly.
 /// </summary>
 public sealed class LoweringTests
 {
