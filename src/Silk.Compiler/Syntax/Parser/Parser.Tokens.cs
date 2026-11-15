@@ -116,6 +116,11 @@ internal sealed partial class Parser
     private int PreviousTokenEnd => _position > 0 ? _tokens[_position - 1].Span.End : Current.Span.Start;
 
     /// <summary>
+    /// The kind of the last consumed token, or <see langword="null"/> before the first.
+    /// </summary>
+    private TokenKind? PreviousKind => _position > 0 ? _tokens[_position - 1].Kind : null;
+
+    /// <summary>
     /// Reports a token the source lacks at the end of the previous token, and returns a
     /// zero-width <see cref="Token.IsMissing"/> token of <paramref name="kind"/> there.
     /// </summary>

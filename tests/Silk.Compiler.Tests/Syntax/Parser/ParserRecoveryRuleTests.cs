@@ -223,6 +223,57 @@ public sealed class ParserRecoveryRuleTests
         Assert.IsType<ClassDeclaration>(unit.Declarations[2]);
     }
 
+    [Fact]
+    public void AStatementAfterAStraySemicolon_IsParsed()
+    {
+        const string source = "func F() { ; b }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1002", "Unexpected ';'", (1, 12), ";");
+        var statement = Assert.IsType<ExpressionStatement>(BodyOf(unit).Statements[1]);
+        Assert.IsType<IdentifierExpression>(statement.Expression);
+    }
+
+    [Fact]
+    public void ADestructuringPatternMissingItsCloseParen_LeavesTheInClause()
+    {
+        const string source = "func F() { for (a, b in xs { } }";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1012", "Expected ')' after destructured names", (1, 21), "");
+        var loop = Assert.IsType<ForStatement>(Assert.Single(BodyOf(unit).Statements));
+        Assert.False(loop.InKeyword.IsMissing);
+        Assert.False(loop.Body.OpenBrace.IsMissing);
+    }
+
+    [Fact]
+    public void AFunctionTypeMissingItsArrow_LeavesTheNextLinesStatement()
+    {
+        const string source = "func F() {\n    var f: (Int, Int)\n    print(f)\n}";
+
+        var (unit, diagnostics) = RecoveryRules.ParseObeyingRules(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        AssertDiagnostic(source, diagnostic, "SILK1004", "Expected '->' for function type", (2, 22), "");
+        Assert.Equal(2, BodyOf(unit).Statements.Length);
+    }
+
+    [Fact]
+    public void ManyUnclosedOpeners_ParseWithoutRescanningTheFile()
+    {
+        var source = string.Concat(Enumerable.Repeat("func F(a: Int\n", 3000));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        parser.Parse();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Parsing took {watch.Elapsed}.");
+    }
+
     [Theory]
     [InlineData("func F(a: Int public) { }", "public")]
     [InlineData("class C {\n    var x: Int { get public }\n}", "public")]

@@ -19,6 +19,7 @@ internal sealed class StackallocExpression(
     public Token StackallocKeyword { get; } = stackallocKeyword;
     public TypeSyntax Type { get; } = type;
     public Token OpenBracket { get; } = openBracket;
+
     /// <summary>
     /// Gets the size, or <see langword="null"/> when the <c>[</c> is missing, so no size was parsed.
     /// </summary>

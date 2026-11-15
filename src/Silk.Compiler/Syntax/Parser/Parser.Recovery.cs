@@ -28,6 +28,11 @@ internal sealed partial class Parser
     private readonly List<TokenKind> _awaitedClosers = [];
 
     /// <summary>
+    /// The starts of the openers whose closer is in the source, from <see cref="PairDelimiters"/>.
+    /// </summary>
+    private readonly HashSet<int> _pairedOpeners = [];
+
+    /// <summary>
     /// Consumes the opener at the current token and awaits <paramref name="closer"/>, until
     /// <see cref="ExpectCloser"/> closes it.
     /// </summary>
@@ -70,25 +75,27 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips the tokens left before the closer of the delimiter <paramref name="opener"/>
     /// opened, when its content ends early, and returns them as one error node reported
-    /// once, or <see langword="null"/> when none are left. When a run reaches the closer,
-    /// the tokens up to it are skipped. Otherwise the opener's closer is missing, and the
+    /// once, or <see langword="null"/> when none are left. When the source has the closer
+    /// (see <see cref="PairDelimiters"/>), a run reaches it, and the tokens up to it are
+    /// skipped. Otherwise the opener's closer is missing, and the
     /// run stops, as one that opened the delimiter would, at what can follow the delimiter:
-    /// see <see cref="FollowsDelimiter"/>.
+    /// see <see cref="FollowsDelimiter"/>, and <paramref name="followedBy"/>, the token the
+    /// construct's grammar puts after the closer, when it is not a <c>{</c>.
     /// </summary>
-    private ErrorNode? SkipToCloser(Token opener)
+    private ErrorNode? SkipToCloser(Token opener, TokenKind? followedBy = null)
     {
         if (opener.IsMissing || IsAtRecoverySet(static _ => false))
             return null;
 
-        var start = _position;
-        SkipToRecoverySet(static _ => false);
-        var closerReached = !IsAtEnd && Current.Kind == CloserOf(opener.Kind);
-        _position = start;
+        if (_pairedOpeners.Contains(opener.Span.Start))
+        {
+            var skipped = SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+            Debug.Assert(Current.Kind == CloserOf(opener.Kind), "A paired opener's run ends at its closer.");
+            return skipped;
+        }
 
-        if (closerReached)
-            return SkipToErrorNode(static _ => false, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
-
-        var follows = FollowsDelimiter(opener.Kind);
+        var delimiterFollows = FollowsDelimiter(opener.Kind);
+        Func<Parser, bool> follows = followedBy is { } kind ? p => delimiterFollows(p) || p.Check(kind) : delimiterFollows;
         return follows(this)
             ? null
             : SkipToErrorNode(follows, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
@@ -144,42 +151,58 @@ internal sealed partial class Parser
     /// delimiter awaits, or a token at which <paramref name="isInRecoverySet"/> holds, and
     /// returns them. A delimiter the skipped tokens open is skipped whole, up to its own
     /// closer, the recovery set not applying inside it. A closer nothing awaits is skipped,
-    /// and an opener whose closer the run does not reach opens nothing: the run is skipped
-    /// again from just after it. An operator spelled by several tokens is skipped as one,
+    /// and an opener with no closer in the source (see <see cref="PairDelimiters"/>) opens
+    /// nothing. An operator spelled by several tokens is skipped as one,
     /// so the <c>=</c> that ends <c>&lt;=</c> is not taken for an assignment.
     /// </summary>
     private ImmutableArray<Token> SkipToRecoverySet(Func<Parser, bool> isInRecoverySet)
     {
         var start = _position;
-        var unclosed = new HashSet<int>();
-        while (true)
+        var opened = new List<TokenKind>();
+        while (!IsAtEnd)
         {
-            var opened = new List<(TokenKind Closer, int Position)>();
-            while (!IsAtEnd)
+            var kind = Current.Kind;
+            if (IsCloser(kind) && opened.LastIndexOf(kind) is var at and >= 0)
+                opened.RemoveRange(at, opened.Count - at);
+            else if (IsCloser(kind) && _awaitedClosers.Contains(kind))
+                break;
+            else if (opened.Count == 0 && isInRecoverySet(this))
+                break;
+            else if (CloserOf(kind) is { } closer && _pairedOpeners.Contains(Current.Span.Start))
+                opened.Add(closer);
+            else if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
             {
-                var kind = Current.Kind;
-                if (IsCloser(kind) && opened.FindLastIndex(o => o.Closer == kind) is var at and >= 0)
-                    opened.RemoveRange(at, opened.Count - at);
-                else if (IsCloser(kind) && _awaitedClosers.Contains(kind))
-                    break;
-                else if (opened.Count == 0 && isInRecoverySet(this))
-                    break;
-                else if (CloserOf(kind) is { } closer && !unclosed.Contains(_position))
-                    opened.Add((closer, _position));
-                else if (MatchInfixOperator() is { Tokens.Length: > 1 } op)
-                {
-                    _position += op.Tokens.Length;
-                    continue;
-                }
-
-                _position++;
+                _position += op.Tokens.Length;
+                continue;
             }
 
-            if (opened is not [var outermost, ..])
-                return [.. _tokens.GetRange(start, _position - start)];
+            _position++;
+        }
 
-            unclosed.Add(outermost.Position);
-            _position = outermost.Position + 1;
+        return [.. _tokens.GetRange(start, _position - start)];
+    }
+
+    /// <summary>
+    /// Pairs the source's delimiters: a closer pairs with the innermost open opener of its
+    /// kind, closing the openers inside it, which then have no closer. Records the start of
+    /// each opener that has one in <see cref="_pairedOpeners"/>. A run reaches an opener's
+    /// closer exactly when the opener is paired: an awaited closer before it would have
+    /// paired with the opener itself or closed it.
+    /// </summary>
+    private void PairDelimiters()
+    {
+        var open = new List<Token>();
+        foreach (var token in _tokens)
+        {
+            if (CloserOf(token.Kind) is not null)
+            {
+                open.Add(token);
+            }
+            else if (IsCloser(token.Kind) && open.FindLastIndex(o => CloserOf(o.Kind) == token.Kind) is var at and >= 0)
+            {
+                _pairedOpeners.Add(open[at].Span.Start);
+                open.RemoveRange(at, open.Count - at);
+            }
         }
     }
 

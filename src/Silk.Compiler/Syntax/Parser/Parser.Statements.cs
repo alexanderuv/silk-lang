@@ -40,10 +40,11 @@ internal sealed partial class Parser
             Debug.Assert(_position > start, "A statement consumed no token.");
 
             // Statement terminator: explicit ';', a newline before the next token,
-            // or end of block. Two statements on one line without ';' is an error.
+            // or end of block. Two statements on one line without ';' is an error; a
+            // stray ';' skipped as an error statement terminates it too.
             if (Check(TokenKind.Semicolon))
                 separators.Add(Advance());
-            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine())
+            else if (!IsAtEnd && !IsAtAwaitedCloser() && !IsAtStartOfLine() && PreviousKind != TokenKind.Semicolon)
                 ReportError(DiagnosticDescriptors.Parser.MissingSeparator, "statements");
         }
 
@@ -52,13 +53,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips the tokens from the current one up to what can follow a statement, a <c>;</c>
-    /// or a new line, and returns them as one error statement, reported once.
+    /// Skips the tokens from the current one up to a statement terminator, a <c>;</c> or a
+    /// new line, or just after a <c>;</c> the run starts at, and returns them as one error
+    /// statement, reported once.
     /// </summary>
     private ExpressionStatement SkipToErrorStatement()
     {
         var (skipped, span, message) = SkipRun(
-            static p => p.IsAtStartOfLine() || p.Check(TokenKind.Semicolon),
+            static p => p.IsAtStartOfLine() || p.Check(TokenKind.Semicolon) || p.PreviousKind == TokenKind.Semicolon,
             DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
         return new ExpressionStatement(new ErrorExpression(span, message, skipped), null);
     }
@@ -218,7 +220,7 @@ internal sealed partial class Parser
             names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
-        var skipped = SkipToCloser(openParen);
+        var skipped = SkipToCloser(openParen, followedBy: TokenKind.InKeyword);
         var closeParen = ExpectCloser(openParen, TokenKind.CloseParen, "destructured names");
         return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), skipped, closeParen);
     }

@@ -21,6 +21,7 @@ internal sealed class FunctionTypeSyntax(
     public Token OpenParen { get; } = openParen;
     public SeparatedList<TypeSyntax> ParameterTypes { get; } = parameterTypes;
     public Token CloseParen { get; } = closeParen;
+
     /// <summary>Gets the two tokens of the <c>-&gt;</c>.</summary>
     public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
     public TypeSyntax ReturnType { get; } = returnType;

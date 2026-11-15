@@ -54,6 +54,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         foreach (var diagnostic in _lexer.Diagnostics)
             _tokensWithDiagnostic.Add(TokenIndexAt(diagnostic.Span.Start));
         _diagnostics.AddRange(_lexer.Diagnostics);
+        PairDelimiters();
         _tokensInitialized = true;
     }
 
@@ -63,8 +64,17 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
     /// </summary>
     private int TokenIndexAt(int offset)
     {
-        var index = _tokens.FindIndex(token => token.Span.End > offset);
-        return index >= 0 ? index : _tokens.Count - 1;
+        var (low, high) = (0, _tokens.Count - 1);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (_tokens[middle].Span.End > offset)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+
+        return low;
     }
 
     /// <summary>
