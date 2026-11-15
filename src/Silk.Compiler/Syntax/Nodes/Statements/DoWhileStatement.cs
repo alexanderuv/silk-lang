@@ -13,7 +13,7 @@ internal sealed class DoWhileStatement(
     Token doKeyword,
     Block body,
     Token whileKeyword,
-    Expression condition) : Expression
+    Expression condition) : Statement
 {
     public Token? Label { get; } = label;
     public Token? AtToken { get; } = atToken;

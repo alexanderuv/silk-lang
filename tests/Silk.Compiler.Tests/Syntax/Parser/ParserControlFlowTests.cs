@@ -3,6 +3,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
@@ -33,7 +34,7 @@ public sealed class ParserControlFlowTests
     /// <summary>
     /// The statements of the first function's block body.
     /// </summary>
-    private static System.Collections.Immutable.ImmutableArray<SyntaxNode> MainStatements(Silk.Compiler.Syntax.Nodes.Other.CompilationUnit unit)
+    private static System.Collections.Immutable.ImmutableArray<Statement> MainStatements(Silk.Compiler.Syntax.Nodes.Other.CompilationUnit unit)
     {
         var function = Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.FunctionDeclaration>(unit.Declarations[0]);
         return Assert.IsType<Silk.Compiler.Syntax.Nodes.Declarations.BlockFunctionBody>(function.Body).Block.Statements;
@@ -149,9 +150,9 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_WhileWithMemberAccessCondition()
     {
-        var expr = ParseExpression("while item.hasNext { break }");
+        var statement = ParseStatement("while item.hasNext { break }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         var condition = Assert.IsType<MemberAccessExpression>(whileStmt.Condition);
         Assert.Equal("hasNext", condition.Name);
     }
@@ -159,9 +160,9 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_ForWithMemberAccessIterable()
     {
-        var expr = ParseExpression("for x in items.filtered { break }");
+        var statement = ParseStatement("for x in items.filtered { break }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         var iterable = Assert.IsType<MemberAccessExpression>(forStmt.Iterable);
         Assert.Equal("filtered", iterable.Name);
     }
@@ -359,10 +360,10 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_LabeledLoop()
     {
-        var expr = ParseExpression("outer@ for i in items { }");
+        var statement = ParseStatement("outer@ for i in items { }");
 
         // The label should be associated with the for loop
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         Assert.NotNull(forStmt.Label);
         Assert.Equal("outer", forStmt.Label?.Value?.ToString());
     }
@@ -420,11 +421,19 @@ public sealed class ParserControlFlowTests
     }
 
     [Fact]
+    public void Parse_WhenBody_MayBeALabeledLoop()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> outer@ while c { break@outer }; else -> G() }"));
+        var loop = Assert.IsType<WhileStatement>(when.Entries[0].Body);
+        Assert.Equal("outer", loop.Label?.Value);
+    }
+
+    [Fact]
     public void Parse_WhenBody_MayBeAnAssignment()
     {
         var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> x = 1; else -> x += 2 }"));
-        Assert.IsType<AssignmentExpression>(Assert.IsType<ExpressionStatement>(when.Entries[0].Body).Expression);
-        Assert.IsType<AssignmentExpression>(Assert.IsType<ExpressionStatement>(when.Entries[1].Body).Expression);
+        Assert.IsType<AssignmentStatement>(when.Entries[0].Body);
+        Assert.IsType<AssignmentStatement>(when.Entries[1].Body);
     }
 
     [Fact]

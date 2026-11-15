@@ -4,6 +4,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 using Xunit;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
@@ -21,18 +22,8 @@ public sealed class ParserPrecedenceTests
         return parser.ParseExpression();
     }
 
-    private static AssignmentExpression ParseAssignment(string source)
-    {
-        // Assignments are statements, not expressions - wrap in function context
-        var wrapped = $"func test() {{ {source} }}";
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(wrapped));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        var unit = parser.Parse();
-        var func = Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
-        var blockBody = Assert.IsType<BlockFunctionBody>(func.Body);
-        var stmt = Assert.IsType<ExpressionStatement>(blockBody.Block.Statements[0]);
-        return Assert.IsType<AssignmentExpression>(stmt.Expression);
-    }
+    private static AssignmentStatement ParseAssignment(string source)
+        => Assert.IsType<AssignmentStatement>(ParseStatement(source));
 
     #region Basic Precedence
 

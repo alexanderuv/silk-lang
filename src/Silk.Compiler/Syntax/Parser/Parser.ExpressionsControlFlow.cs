@@ -140,9 +140,7 @@ internal sealed partial class Parser
             return ParseBlock();
 
         var statement = ParseStatement();
-        return statement is ExpressionStatement { Expression: not AssignmentExpression } expressionStatement
-            ? expressionStatement.Expression
-            : statement;
+        return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
     }
 
     private TryExpression ParseTryExpression()
@@ -348,22 +346,9 @@ internal sealed partial class Parser
             return ParseLambdaExpressionBody(openBrace);
         }
 
-        // Otherwise it's treated as a lambda with implicit 'it' parameter
-        // Parse the body as statements/expressions
-        var statements = ImmutableArray.CreateBuilder<SyntaxNode>();
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
-        {
-            var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-            statements.Add(new ExpressionStatement(expr, null));
-            if (Check(TokenKind.Semicolon))
-                Advance();
-        }
-
-        var closeBraceToken = Expect(TokenKind.CloseBrace);
-        var blockBody = new Block(openBrace, statements.ToImmutable(), closeBraceToken);
-
-        // Return as lambda with implicit 'it' (no explicit parameters)
-        return new LambdaExpression(openBrace, [], null, blockBody, closeBraceToken);
+        // Otherwise it's a lambda with implicit 'it' parameter (no explicit parameters)
+        var blockBody = ParseBlockBody(openBrace);
+        return new LambdaExpression(openBrace, [], null, blockBody, blockBody.CloseBrace);
     }
 
     private bool IsLambdaStart()
@@ -458,20 +443,8 @@ internal sealed partial class Parser
         // Expect arrow
         arrowToken = ExpectArrow();
 
-        // Parse body (statements/expression)
-        var statements = ImmutableArray.CreateBuilder<SyntaxNode>();
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
-        {
-            var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-            statements.Add(new ExpressionStatement(expr, null));
-            if (Check(TokenKind.Semicolon))
-                Advance();
-        }
-
-        var closeBrace = Expect(TokenKind.CloseBrace);
-        var body = new Block(openBrace, statements.ToImmutable(), closeBrace);
-
-        return new LambdaExpression(openBrace, parameters.ToImmutable(), arrowToken, body, closeBrace);
+        var body = ParseBlockBody(openBrace);
+        return new LambdaExpression(openBrace, parameters.ToImmutable(), arrowToken, body, body.CloseBrace);
     }
 
     private LambdaParameter ParseLambdaParameter()

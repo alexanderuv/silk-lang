@@ -7,10 +7,10 @@ namespace Silk.Compiler.Syntax.Nodes.Statements;
 /// <summary>
 /// Represents a block of statements.
 /// </summary>
-internal sealed class Block(Token openBrace, ImmutableArray<SyntaxNode> statements, Token closeBrace) : SyntaxNode
+internal sealed class Block(Token openBrace, ImmutableArray<Statement> statements, Token closeBrace) : SyntaxNode
 {
     public Token OpenBrace { get; } = openBrace;
-    public ImmutableArray<SyntaxNode> Statements { get; } = statements;
+    public ImmutableArray<Statement> Statements { get; } = statements;
     public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);

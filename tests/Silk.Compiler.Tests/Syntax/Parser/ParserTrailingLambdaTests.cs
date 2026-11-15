@@ -1,6 +1,7 @@
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
@@ -46,9 +47,9 @@ public sealed class ParserTrailingLambdaTests
     [Fact]
     public void Parse_While_WithTrailingLambdaInsideCallArgument()
     {
-        var expr = ParseExpression("while foo(items.filter { x -> x + 1 }) { body }");
+        var statement = ParseStatement("while foo(items.filter { x -> x + 1 }) { body }");
 
-        var whileStmt = Assert.IsType<WhileStatement>(expr);
+        var whileStmt = Assert.IsType<WhileStatement>(statement);
         var fooCall = Assert.IsType<CallExpression>(whileStmt.Condition);
         Assert.Null(fooCall.TrailingLambda);
 
@@ -60,9 +61,9 @@ public sealed class ParserTrailingLambdaTests
     [Fact]
     public void Parse_For_WithTrailingLambdaInsideCallArgument()
     {
-        var expr = ParseExpression("for x in foo(items.filter { y -> y + 1 }) { body }");
+        var statement = ParseStatement("for x in foo(items.filter { y -> y + 1 }) { body }");
 
-        var forStmt = Assert.IsType<ForStatement>(expr);
+        var forStmt = Assert.IsType<ForStatement>(statement);
         var fooCall = Assert.IsType<CallExpression>(forStmt.Iterable);
         Assert.Null(fooCall.TrailingLambda);
 
