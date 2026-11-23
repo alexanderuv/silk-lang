@@ -920,6 +920,8 @@ CHARACTER_LITERAL
 STRING_LITERAL
     = '"' { stringCharacter | escapeSequence | interpolation } '"'
     ;
+(* A string literal stays on one line: no line break may appear in it, not even
+   inside an interpolation. A string left open ends at its line break. *)
 
 RAW_STRING_LITERAL
     = '"""' { rawStringCharacter | interpolation } '"""'

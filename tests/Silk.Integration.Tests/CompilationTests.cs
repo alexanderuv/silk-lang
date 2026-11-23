@@ -79,6 +79,17 @@ public sealed class CompilationTests
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },
+        // A '${' left open ends with its string at the line break: nothing about the
+        // missing '}', and nothing on the lines after. A string cut off inside it ends too.
+        {
+            "errors/interpolation-at-line-end.silk",
+            [
+                $"{Lexer.UnterminatedString.Id} 2:18: Unterminated string literal",
+                $"{Lexer.UnterminatedString.Id} 3:17: Unterminated string literal",
+                $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
+                $"{Lexer.UnterminatedString.Id} 3:19: Unterminated string literal",
+            ]
+        },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UnsupportedConstruct.Id} 2:5: Calling a member is not yet supported by the compiler"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.

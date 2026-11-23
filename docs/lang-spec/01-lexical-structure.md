@@ -253,8 +253,10 @@ A Unicode escape `\u` is followed by exactly four hexadecimal digits giving a UT
 
 ```ebnf
 stringLiteral = '"' { stringCharacter | escapeSequence | interpolation } '"' ;
-stringCharacter = (* any character except ", \, $ *) ;
+stringCharacter = (* any character except ", \, $ and a line break *) ;
 ```
+
+A regular string stays on one line: no line break may appear in it, not even inside an interpolation `${ … }`. A string still open at the end of its line is reported unterminated and ends there. Use a raw string for text, or an interpolated expression, that spans lines.
 
 **Examples:**
 ```silk

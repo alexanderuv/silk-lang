@@ -233,6 +233,36 @@ public sealed class LexerInterpolationTests
         Assert.Equal("a\"b", tokens[2].Value);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void InterpolationInRawString_MaySpanLines(string newline)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From($"\"\"\"${{a +{newline}b}}\"\"\""));
+        var tokens = lexer.Tokenize().ToList();
+
+        Assert.Empty(lexer.Diagnostics);
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.Identifier, TokenKind.Plus,
+             TokenKind.Identifier, TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+    }
+
+    [Fact]
+    public void StringInsideRawStringInterpolation_DoesNotEndTheInterpolationAtItsLine()
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From("\"\"\"${f(\"a\",\nb)}\"\"\""));
+        var tokens = lexer.Tokenize().ToList();
+
+        Assert.Empty(lexer.Diagnostics);
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.Identifier, TokenKind.OpenParen,
+             TokenKind.StringStart, TokenKind.StringContent, TokenKind.StringEnd, TokenKind.Comma,
+             TokenKind.Identifier, TokenKind.CloseParen, TokenKind.InterpolationEnd, TokenKind.StringEnd,
+             TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+    }
+
     [Fact]
     public void UnterminatedInterpolatedRawString_ReportsUnterminatedString()
     {
