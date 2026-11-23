@@ -163,7 +163,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a parameter's type annotation. Rejects <c>Unit</c>, which is emitted as <c>void</c>
     /// and so can appear in a CLR signature only as a return type; the parameter then takes
-    /// <see cref="TypeSymbol.Error"/>, so its uses and calls to its function report nothing more.
+    /// <see cref="TypeSymbol.Error"/>, so an argument passed for it is not checked against it and
+    /// neither its uses nor calls report a further error caused by it. Other errors in a call,
+    /// such as a wrong argument count or an ambiguity between overloads, are still reported.
     /// </summary>
     private TypeSymbol BindParameterType(string name, Syntax.Nodes.Types.TypeSyntax? typeSyntax)
     {
