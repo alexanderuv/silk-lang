@@ -103,4 +103,32 @@ public sealed class FunctionDeclarationTests
             """);
         Assert.Contains(diagnostics, d => d.Descriptor.Id == DiagnosticDescriptors.Binder.MainInvalidReturnType.Id);
     }
+
+    [Fact]
+    public void UnitParameters_ReportOneErrorEach_AndNoInternalError()
+    {
+        AssertDiagnostics("""
+            func F(a: Unit, b: Unit) = 1
+            func Main() {
+                Print(F(Print(1), 2))
+            }
+            """,
+            $"{DiagnosticDescriptors.Binder.UnitParameter.Id} 1:11: Parameter 'a' cannot have type 'Unit'",
+            $"{DiagnosticDescriptors.Binder.UnitParameter.Id} 1:20: Parameter 'b' cannot have type 'Unit'");
+    }
+
+    [Fact]
+    public async Task UnitReturnTypes_ExplicitAndInferred_Run()
+    {
+        await AssertRunsAsync("""
+            func G(): Unit {
+                Print(0)
+            }
+            func H() = Print(1)
+            func Main() {
+                G()
+                H()
+            }
+            """, "0\n1\n");
+    }
 }
