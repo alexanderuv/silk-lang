@@ -138,7 +138,9 @@ internal static class TokenSpelling
     /// text in quotes, or the spelling of its kind when quoting its text would not
     /// read well:
     /// <list type="bullet">
-    /// <item>a token with no text, such as <c>end of file</c>;</item>
+    /// <item>a token with no text, such as <c>end of file</c>; a <c>}</c> with no text is
+    /// where the lexer ended an interpolation left open with its string, so it is
+    /// <c>end of string</c>;</item>
     /// <item>a string or character literal, a piece of one, or an unterminated raw
     /// string (an invalid token that starts with <c>"</c>), whose text may carry
     /// quotes of its own, span lines, or run to the end of the line or file;</item>
@@ -150,6 +152,9 @@ internal static class TokenSpelling
     /// </summary>
     public static string Of(Token token, SourceText source)
     {
+        if (token.Span.Length == 0 && token.Kind == TokenKind.InterpolationEnd)
+            return Of(TokenKind.StringEnd);
+
         if (token.Span.Length == 0 || token.Kind is TokenKind.CharacterLiteral or TokenKind.StringLiteral
                 or TokenKind.RawStringLiteral or TokenKind.StringStart or TokenKind.StringContent
                 or TokenKind.StringEnd)

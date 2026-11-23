@@ -18,8 +18,15 @@ internal sealed class Lexer(SourceText source)
     // Interpolation state
     private enum LexerMode { Normal, InInterpolatedString, InInterpolatedRawString, InExpression }
     private readonly Stack<LexerMode> _modeStack = new([LexerMode.Normal]);
-    private readonly Stack<int> _braceDepthStack = new();
+    private readonly Stack<Interpolation> _interpolations = new();
     private readonly Queue<Token> _pendingTokens = new();
+
+    /// <summary>
+    /// An open <c>${ … }</c>, one per <see cref="LexerMode.InExpression"/> on the mode
+    /// stack: the number of braces open in it, its own included, and whether its string
+    /// is raw, and so may span lines.
+    /// </summary>
+    private readonly record struct Interpolation(int BraceDepth, bool InRawString);
 
     private static readonly FrozenDictionary<string, TokenKind> HardKeywords = new Dictionary<string, TokenKind>(StringComparer.Ordinal)
     {
@@ -104,6 +111,13 @@ internal sealed class Lexer(SourceText source)
     private LexerMode CurrentMode => _modeStack.TryPeek(out var mode) ? mode : LexerMode.Normal;
 
     /// <summary>
+    /// Whether the lexer is inside an interpolation of a non-raw string, which a line
+    /// break ends together with its string.
+    /// </summary>
+    private bool InSingleLineInterpolation
+        => CurrentMode == LexerMode.InExpression && !_interpolations.Peek().InRawString;
+
+    /// <summary>
     /// Tokenizes the entire source text.
     /// </summary>
     public IEnumerable<Token> Tokenize()
@@ -131,18 +145,19 @@ internal sealed class Lexer(SourceText source)
         var kind = TokenKind.Invalid;
         object? value = null;
 
-        // A string still open at the end of the file is ended by its content scanner.
+        // A string or interpolation still open at the end of the file is ended by its
+        // own scanner.
         if (CurrentMode is LexerMode.InInterpolatedString or LexerMode.InInterpolatedRawString)
         {
             return ScanInterpolatedStringContent(raw: CurrentMode == LexerMode.InInterpolatedRawString);
         }
-        else if (IsAtEnd)
-        {
-            kind = TokenKind.EndOfFile;
-        }
         else if (CurrentMode == LexerMode.InExpression)
         {
             return ScanExpressionToken();
+        }
+        else if (IsAtEnd)
+        {
+            kind = TokenKind.EndOfFile;
         }
         else if (IsIdentifierStart(Current))
         {
@@ -298,9 +313,7 @@ internal sealed class Lexer(SourceText source)
                         var interpStart = _position;
                         _position += 2; // Skip ${
                         _pendingTokens.Enqueue(new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null, [], []));
-
-                        _modeStack.Push(LexerMode.InExpression);
-                        _braceDepthStack.Push(1);
+                        EnterInterpolation(raw);
 
                         return contentToken;
                     }
@@ -309,8 +322,7 @@ internal sealed class Lexer(SourceText source)
                         // No content, just the interpolation start
                         var interpStart = _position;
                         _position += 2; // Skip ${
-                        _modeStack.Push(LexerMode.InExpression);
-                        _braceDepthStack.Push(1);
+                        EnterInterpolation(raw);
                         return new Token(TokenKind.InterpolationStart, new TextSpan(interpStart, 2), null, [], []);
                     }
                 }
@@ -367,39 +379,37 @@ internal sealed class Lexer(SourceText source)
         TokenKind kind;
         object? value = null;
 
-        if (IsAtEnd)
+        if (IsAtEnd || (Current == '\n' && InSingleLineInterpolation))
         {
-            // Unexpected end in expression
-            _modeStack.Pop();
-            _braceDepthStack.TryPop(out _);
-            return new Token(TokenKind.EndOfFile, new TextSpan(_position, 0), null, leadingTrivia, []);
+            // An interpolation still open at the end of the file, or at the end of the
+            // line in a non-raw string, ends there in a zero-length '}'. Its string's
+            // content scanner then ends the string at the same place and reports it
+            // unterminated, so the missing '}' is not reported as well.
+            ExitInterpolation();
+            return new Token(TokenKind.InterpolationEnd, new TextSpan(_position, 0), null, leadingTrivia, []);
         }
 
         if (Current == '}')
         {
-            var depth = _braceDepthStack.TryPop(out var open) ? open : 1;
-            depth--;
-            if (depth == 0)
+            var interpolation = _interpolations.Pop();
+            _position++;
+            if (interpolation.BraceDepth == 1)
             {
                 // End of expression
-                _position++;
-                _modeStack.Pop(); // Back to InInterpolatedString
+                _modeStack.Pop(); // Back to the string
                 return new Token(TokenKind.InterpolationEnd, new TextSpan(tokenStart, 1), null,
                     leadingTrivia, []);
             }
-            else
-            {
-                _braceDepthStack.Push(depth);
-                _position++;
-                return new Token(TokenKind.CloseBrace, new TextSpan(tokenStart, 1), null,
-                    leadingTrivia, ScanTrivia(leading: false));
-            }
+
+            _interpolations.Push(interpolation with { BraceDepth = interpolation.BraceDepth - 1 });
+            return new Token(TokenKind.CloseBrace, new TextSpan(tokenStart, 1), null,
+                leadingTrivia, ScanTrivia(leading: false));
         }
 
         if (Current == '{')
         {
-            if (_braceDepthStack.TryPop(out var depth))
-                _braceDepthStack.Push(depth + 1);
+            var interpolation = _interpolations.Pop();
+            _interpolations.Push(interpolation with { BraceDepth = interpolation.BraceDepth + 1 });
             _position++;
             return new Token(TokenKind.OpenBrace, new TextSpan(tokenStart, 1), null,
                 leadingTrivia, ScanTrivia(leading: false));
@@ -438,6 +448,29 @@ internal sealed class Lexer(SourceText source)
         return new Token(kind, tokenSpan, value, leadingTrivia, trailingTrivia);
     }
 
+    /// <summary>
+    /// Enters the expression of a <c>${ … }</c> whose <c>${</c> has just been scanned.
+    /// </summary>
+    private void EnterInterpolation(bool raw)
+    {
+        _modeStack.Push(LexerMode.InExpression);
+        _interpolations.Push(new Interpolation(BraceDepth: 1, InRawString: raw));
+    }
+
+    /// <summary>
+    /// Leaves the current <c>${ … }</c> for its string, whatever braces are open in it.
+    /// </summary>
+    private void ExitInterpolation()
+    {
+        _modeStack.Pop();
+        _interpolations.Pop();
+    }
+
+    /// <summary>
+    /// Scans trivia. Trailing trivia ends after the first line break; inside an
+    /// interpolation of a non-raw string, all trivia ends before it, so that
+    /// <see cref="ScanExpressionToken"/> ends the string there.
+    /// </summary>
     private ImmutableArray<SyntaxTrivia> ScanTrivia(bool leading)
     {
         var trivia = ImmutableArray.CreateBuilder<SyntaxTrivia>();
@@ -454,6 +487,9 @@ internal sealed class Lexer(SourceText source)
             }
             else if (Current == '\n')
             {
+                if (InSingleLineInterpolation)
+                    break;
+
                 _position++;
                 trivia.Add(new SyntaxTrivia(SyntaxTriviaKind.EndOfLine, new TextSpan(start, 1)));
 
@@ -494,7 +530,12 @@ internal sealed class Lexer(SourceText source)
         _position += 2; // Skip /*
         var depth = 1;
 
-        while (depth > 0 && !IsAtEnd)
+        // Inside an interpolation of a non-raw string, a comment ends at its line break
+        // as the string does, so that it cannot carry the string onto the next line.
+        // Only the string is reported then: the comment may well close on a later line.
+        var singleLine = InSingleLineInterpolation;
+
+        while (depth > 0 && !IsAtEnd && !(singleLine && Current == '\n'))
         {
             if (Current == '/' && Peek() == '*')
             {
@@ -512,7 +553,7 @@ internal sealed class Lexer(SourceText source)
             }
         }
 
-        if (depth > 0)
+        if (depth > 0 && IsAtEnd)
         {
             ReportUnterminatedBlockComment(new TextSpan(start, _position - start));
         }
