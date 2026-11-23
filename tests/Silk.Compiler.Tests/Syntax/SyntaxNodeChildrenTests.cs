@@ -79,7 +79,7 @@ public sealed class SyntaxNodeChildrenTests
     [Fact]
     public void Children_OfDefaultLists_AreEmpty()
     {
-        var block = new Block(default, default, default);
+        var block = new Block(default, default, default, default);
 
         Assert.Empty(block.Children);
     }

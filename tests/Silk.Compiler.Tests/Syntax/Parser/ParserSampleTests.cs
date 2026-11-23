@@ -2,8 +2,8 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
@@ -65,6 +65,15 @@ public sealed class ParserSampleTests
             var starts = node.Children.Select(child => child.Span.Start).ToList();
             Assert.True(starts.SequenceEqual(starts.Order()), $"The children of the {node.Description} at {node.Span} are out of source order.");
         });
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidSamples))]
+    public void ValidSample_GivesEveryTokenOneOwner(string relativePath)
+    {
+        var (source, unit, _) = Parse(relativePath);
+
+        TokenOwnership.AssertEveryTokenHasOneOwner(source, unit);
     }
 
     [Theory]

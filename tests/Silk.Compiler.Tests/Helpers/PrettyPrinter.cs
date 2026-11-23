@@ -385,11 +385,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         }
         else
         {
-            for (int i = 0; i < node.Conditions.Length; i++)
-            {
-                if (i > 0) Append(", ");
-                node.Conditions[i].Accept(this);
-            }
+            PrintSeparatedList(node.Conditions, ", ");
         }
         Append(" -> ");
         node.Body.Accept(this);
@@ -468,29 +464,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitLambdaExpression(LambdaExpression node)
     {
         Append("{ ");
-        if (node.Parameters.Length > 0)
+        if (node.Parameters.Count > 0)
         {
-            for (int i = 0; i < node.Parameters.Length; i++)
-            {
-                if (i > 0) Append(", ");
-                node.Parameters[i].Accept(this);
-            }
+            PrintSeparatedList(node.Parameters, ", ");
             Append(" -> ");
         }
-        // The body is typically a Block, but we don't want nested braces
-        // Print the block contents directly instead
-        if (node.Body is Block block)
-        {
-            for (int i = 0; i < block.Statements.Length; i++)
-            {
-                if (i > 0) Append("; ");
-                block.Statements[i].Accept(this);
-            }
-        }
-        else
-        {
-            node.Body.Accept(this);
-        }
+        PrintSeparatedList(node.Statements, "; ");
         Append(" }");
 
         return null;

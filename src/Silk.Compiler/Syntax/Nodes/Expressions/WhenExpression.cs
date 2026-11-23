@@ -12,12 +12,20 @@ internal sealed class WhenExpression(
     Expression? subject,
     Token openBrace,
     ImmutableArray<WhenEntry> entries,
+    ImmutableArray<Token> semicolons,
     Token closeBrace) : Expression
 {
     public Token WhenKeyword { get; } = whenKeyword;
     public Expression? Subject { get; } = subject;
     public Token OpenBrace { get; } = openBrace;
     public ImmutableArray<WhenEntry> Entries { get; } = entries;
+
+    /// <summary>
+    /// Gets the <c>;</c> written after entries. An entry may also end at a newline or at
+    /// the <c>}</c>, so there may be fewer than there are entries.
+    /// </summary>
+    public ImmutableArray<Token> Semicolons { get; } = semicolons;
+
     public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(WhenKeyword.Span.Start, CloseBrace.Span.End);
@@ -31,14 +39,21 @@ internal sealed class WhenExpression(
 /// Represents a single entry in a when expression.
 /// </summary>
 internal sealed class WhenEntry(
-    ImmutableArray<WhenCondition> conditions,
-    Token arrow,
+    SeparatedList<WhenCondition> conditions,
+    ImmutableArray<Token> arrowTokens,
     SyntaxNode body,
     bool isElse,
     Token? elseKeyword) : SyntaxNode
 {
-    public ImmutableArray<WhenCondition> Conditions { get; } = conditions;
-    public Token Arrow { get; } = arrow;
+    /// <summary>
+    /// Gets the entry's conditions and the commas between them; empty for an <c>else</c> entry.
+    /// </summary>
+    public SeparatedList<WhenCondition> Conditions { get; } = conditions;
+
+    /// <summary>
+    /// Gets the <c>-</c> and <c>&gt;</c> that spell the entry's <c>-&gt;</c>.
+    /// </summary>
+    public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
 
     /// <summary>
     /// Gets the entry's body: a <c>Block</c>, an <see cref="Expression"/> (an expression

@@ -486,10 +486,10 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_LambdaBody_HoldsStatements()
     {
-        var body = ParseLambdaBody("{ x -> let y = x * 2; y }", out var diagnostics);
+        var lambda = ParseLambda("{ x -> let y = x * 2; y }", out var diagnostics);
 
         Assert.Empty(diagnostics);
-        Assert.Collection(body.Statements,
+        Assert.Collection(lambda.Statements,
             statement => Assert.IsType<LocalDeclarationStatement>(statement),
             statement => Assert.IsType<ExpressionStatement>(statement));
     }
@@ -497,43 +497,43 @@ public sealed class ParserStatementTests
     [Fact]
     public void Parse_LambdaBodyAssignment_IsAnAssignmentStatement()
     {
-        var body = ParseLambdaBody("{ x -> n += x }", out var diagnostics);
+        var lambda = ParseLambda("{ x -> n += x }", out var diagnostics);
 
         Assert.Empty(diagnostics);
-        Assert.IsType<AssignmentStatement>(Assert.Single(body.Statements));
+        Assert.IsType<AssignmentStatement>(Assert.Single(lambda.Statements));
     }
 
     [Fact]
     public void Parse_ImplicitParameterLambdaBodyLoop_IsALoopStatement()
     {
-        var body = ParseLambdaBody("{ while c { } }", out var diagnostics);
+        var lambda = ParseLambda("{ while c { } }", out var diagnostics);
 
         Assert.Empty(diagnostics);
-        Assert.IsType<WhileStatement>(Assert.Single(body.Statements));
+        Assert.IsType<WhileStatement>(Assert.Single(lambda.Statements));
     }
 
     [Fact]
     public void Parse_LambdaBodyLabeledWhile_KeepsItsLabel()
     {
-        var body = ParseLambdaBody("{ outer@ while c { break@outer } }", out var diagnostics);
+        var lambda = ParseLambda("{ outer@ while c { break@outer } }", out var diagnostics);
 
         Assert.Empty(diagnostics);
-        Assert.Equal("outer", Assert.IsType<WhileStatement>(Assert.Single(body.Statements)).Label?.Value);
+        Assert.Equal("outer", Assert.IsType<WhileStatement>(Assert.Single(lambda.Statements)).Label?.Value);
     }
 
     [Fact]
     public void Parse_LambdaBodyLabeledFor_KeepsItsLabel()
     {
-        var body = ParseLambdaBody("{ x -> l@ for i in x { } }", out var diagnostics);
+        var lambda = ParseLambda("{ x -> l@ for i in x { } }", out var diagnostics);
 
         Assert.Empty(diagnostics);
-        Assert.Equal("l", Assert.IsType<ForStatement>(Assert.Single(body.Statements)).Label?.Value);
+        Assert.Equal("l", Assert.IsType<ForStatement>(Assert.Single(lambda.Statements)).Label?.Value);
     }
 
     [Fact]
     public void Parse_LambdaBodyStatementsOnOneLine_NeedASeparator()
     {
-        ParseLambdaBody("{ a b }", out var diagnostics);
+        ParseLambda("{ a b }", out var diagnostics);
 
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.MissingSeparator, only.Descriptor);
@@ -541,13 +541,13 @@ public sealed class ParserStatementTests
     }
 
     /// <summary>
-    /// Parses <paramref name="lambda"/> as the argument of a call and returns its body.
+    /// Parses <paramref name="lambda"/> as the argument of a call and returns it.
     /// </summary>
-    private static Block ParseLambdaBody(string lambda, out IReadOnlyList<Diagnostic> diagnostics)
+    private static LambdaExpression ParseLambda(string lambda, out IReadOnlyList<Diagnostic> diagnostics)
     {
         var statement = Assert.IsType<ExpressionStatement>(Assert.Single(ParseBlock($"f({lambda})", out diagnostics).Statements));
         var call = Assert.IsType<CallExpression>(statement.Expression);
-        return Assert.IsType<Block>(Assert.IsType<LambdaExpression>(Assert.Single(call.Arguments).Expression).Body);
+        return Assert.IsType<LambdaExpression>(Assert.Single(call.Arguments).Expression);
     }
 
     #endregion
