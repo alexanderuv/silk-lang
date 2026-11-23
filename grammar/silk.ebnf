@@ -329,8 +329,9 @@ block
    ternary, and a line starting with ':' continues an open ternary, since no
    statement starts with either. NEWLINEs inside
    '(' or '[' are suppressed so multi-line argument lists / array literals work.
-   The lexer preserves NEWLINEs as leading EndOfLine trivia on the following
-   token; the parser inspects that trivia to apply the rule. *)
+   The lexer keeps a line break as EndOfLine trivia: the first one trails the
+   token before it, and any more lead the token after it. The parser checks
+   both to apply the rule. *)
 
 statementTerminator
     = ";" | NEWLINE
@@ -546,10 +547,9 @@ doWhileStatement
     = "do" block "while" expression
     ;
 
-(* Note: Silk requires braces for control flow bodies.
-   This eliminates the need for parentheses around conditions. A when entry is
-   the exception: its body is a controlBody, a block or a single statement. *)
-
+(* Silk requires braces for control flow bodies, which removes the need for
+   parentheses around conditions. A when entry is the exception: its body is a
+   controlBody, a block or a single statement. *)
 controlBody
     = block
     | statement
@@ -984,7 +984,7 @@ binaryDigit
     ;
 
 NEWLINE
-    = (* a line break; the lexer keeps it as trivia on the next token *)
+    = (* a line break; not a token: the lexer keeps it as EndOfLine trivia (see statementTerminator) *)
     ;
 
 EOF
@@ -992,7 +992,7 @@ EOF
     ;
 
 unicodeLetter
-    =(* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *)
+    = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *)
     ;
 
 

@@ -1,4 +1,4 @@
-using System.Text;
+using Silk.Compiler.Tests.Helpers;
 
 namespace Silk.Compiler.Tests.Syntax;
 
@@ -7,7 +7,8 @@ namespace Silk.Compiler.Tests.Syntax;
 /// </summary>
 public sealed class GrammarFileTests
 {
-    private static readonly Lazy<IReadOnlyList<Rule>> Rules = new(() => ReadRules(File.ReadAllText(GrammarPath())));
+    private static readonly Lazy<IReadOnlyList<Rule>> Rules =
+        new(() => ReadRules(File.ReadAllText(Path.Combine(RepositoryRoot.Path, "grammar", "silk.ebnf"))));
 
     [Fact]
     public void Grammar_EveryNameItUsesIsDefined()
@@ -45,15 +46,6 @@ public sealed class GrammarFileTests
 
     /// <summary>A rule of the grammar: its name and the names its definition uses.</summary>
     private sealed record Rule(string Name, IReadOnlyList<string> Uses);
-
-    private static string GrammarPath()
-    {
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "Silk.slnx")))
-            dir = Directory.GetParent(dir)?.FullName;
-        Assert.NotNull(dir);
-        return Path.Combine(dir, "grammar", "silk.ebnf");
-    }
 
     /// <summary>
     /// Reads <c>name = definition ;</c> rules, skipping (possibly nested) comments and
@@ -121,10 +113,10 @@ public sealed class GrammarFileTests
             }
             else if (char.IsAsciiLetter(c))
             {
-                var name = new StringBuilder();
+                var start = i;
                 while (i < grammar.Length && (char.IsAsciiLetterOrDigit(grammar[i]) || grammar[i] == '_'))
-                    name.Append(grammar[i++]);
-                yield return name.ToString();
+                    i++;
+                yield return grammar[start..i];
             }
             else
             {
