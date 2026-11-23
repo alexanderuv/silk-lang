@@ -173,7 +173,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the type of one of <paramref name="values"/> that every other settles on,
     /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
-    /// literal adapts to the other values when it fits and otherwise widens to them.
+    /// literal adapts to the other values when it fits, and otherwise keeps its own type,
+    /// which the other values widen to.
     /// The branches of a conditional and the bounds of a range unify this way.
     /// </summary>
     /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
@@ -383,7 +384,9 @@ internal sealed partial class Binder
     {
         // The annotation is bound before the bounds, so its diagnostics come first.
         var annotatedType = annotation is null ? null : BindType(annotation);
-        var use = annotatedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(annotatedType);
+
+        // Only an integer annotation is expected of the bounds; any other is reported alone.
+        var use = annotatedType is { IsInteger: true } ? ExpressionUse.Expecting(annotatedType) : ExpressionUse.Value;
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, context, use);
 
@@ -408,7 +411,7 @@ internal sealed partial class Binder
     /// Finds the element type of a range from its bound bounds, as the branches of an
     /// <c>if</c> unify (see <see cref="CommonType"/>), whichever side each bound is on: a
     /// bound that ends in unsuffixed literals adapts to the other bound when it fits,
-    /// and otherwise widens to it. Reports non-integer and incompatible bounds, and
+    /// and otherwise keeps its own type, which the other bound widens to. Reports non-integer and incompatible bounds, and
     /// returns the error type for them.
     /// </summary>
     private TypeSymbol RangeElementType(RangeExpression range, FlexibleValue lower, FlexibleValue upper)

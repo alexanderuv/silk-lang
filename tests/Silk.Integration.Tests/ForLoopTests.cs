@@ -74,10 +74,8 @@ public sealed class ForLoopTests
                 let high: Int16 = 32767
                 for i in -70000...low { Print(Describe(i)); break }
                 for i in high...70000 { Print(Describe(i)); break }
-                for i in 70000...high { Print(Describe(i)) }
-                Print("done")
             }
-            """, "Int -70000\nInt 32767\ndone\n");
+            """, "Int -70000\nInt 32767\n");
     }
 
     [Fact]

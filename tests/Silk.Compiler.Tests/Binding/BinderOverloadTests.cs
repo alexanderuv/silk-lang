@@ -606,7 +606,7 @@ public sealed class BinderOverloadTests
     [Fact]
     public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnAndAnotherThatFitsNoOverload_ReportsBoth()
     {
-        var (program, _) = Bind("""
+        var (program, source) = Bind("""
             func Show(value: Double, other: String) { }
             func Show(value: Float, other: Bool) { }
             func Main() {
@@ -618,8 +618,45 @@ public sealed class BinderOverloadTests
             """);
 
         Assert.Equal(
-            [DiagnosticDescriptors.Binder.IncompatibleBranchTypes, DiagnosticDescriptors.Binder.NoMatchingOverload],
-            program.Diagnostics.Select(d => d.Descriptor));
+            [
+                (DiagnosticDescriptors.Binder.IncompatibleBranchTypes, (7, 10), "The branches of 'if' have incompatible types 'Int16' and 'UInt16'"),
+                (DiagnosticDescriptors.Binder.NoMatchingOverload, (7, 5), "No overload of 'Show' accepts these arguments"),
+            ],
+            program.Diagnostics.Select(d => (d.Descriptor, LineAndColumn(source, d.Span), d.Message)));
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnTiedBetweenOverloads_ReportsOnlyTheAmbiguity()
+    {
+        // The conditional fits both overloads, Float better and Double worse than the
+        // literal fits Long and Int, so neither is more specific. The conditional is no error.
+        var d = AssertSingleError("""
+            func Show(v: Float, w: Long) { }
+            func Show(v: Double, w: Int) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b }, 1)
+            }
+            """, DiagnosticDescriptors.Binder.AmbiguousCall, 7, 5);
+        Assert.Equal("The call to 'Show' is ambiguous between 2 overloads", d.Message);
+    }
+
+    [Fact]
+    public void Call_WithAnErroneousConditionalArgumentTiedBetweenOverloads_ReportsOnlyTheError()
+    {
+        // The branch's error, not the branches' types, keeps the conditional from having a
+        // type of its own, so the tie follows from that error.
+        var d = AssertSingleError("""
+            func Show(v: Int16) { }
+            func Show(v: UInt16) { }
+            func Main() {
+                let c = true
+                Show(if c { missing } else { 1 })
+            }
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 5, 17);
+        Assert.Contains("'missing'", d.Message, StringComparison.Ordinal);
     }
 
     [Fact]

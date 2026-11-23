@@ -92,6 +92,19 @@ public sealed class BinderForTests
     }
 
     [Fact]
+    public void NonIntegerAnnotation_OfAConditionalBound_IsTheOnlyError()
+    {
+        // The bounds are not bound against a non-integer annotation, so they report nothing.
+        var d = AssertSingleError("""
+            func Main() {
+                let c = true
+                for i: String in (if c { 0 } else { 1 })...3 { }
+            }
+            """, DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, 3, 12);
+        Assert.Equal("The bounds of a range must be integers, not 'String'", d.Message);
+    }
+
+    [Fact]
     public void Annotation_SetsTheElementType()
     {
         var loop = BindFor("for i: Long in 1...3 { }");

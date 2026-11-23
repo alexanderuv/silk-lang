@@ -208,7 +208,19 @@ public sealed class BinderIfExpressionTests
                 let x: Int = if c { 1 } else { 2L }
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 36);
-        Assert.StartsWith("Cannot implicitly convert", d.Message, StringComparison.Ordinal);
+        Assert.Equal("Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; an explicit conversion is required", d.Message);
+    }
+
+    [Fact]
+    public void BranchOfADefaultValueThatDoesNotConvertToTheParameterType_IsReportedAtThatBranch()
+    {
+        var d = AssertSingleError("""
+            func F(v: Double = if c() { a() } else { "s" }) { }
+            func c(): Bool = true
+            func a(): Int16 = 1
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.TypeMismatch, 1, 42);
+        Assert.Equal("Cannot convert type 'String' to 'Double'", d.Message);
     }
 
     [Fact]
