@@ -491,6 +491,10 @@ functionType
     = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type
     ;
 
+receiverType
+    = simpleType [ "?" ]
+    ;
+
 parameterTypes
     = type { "," type }
     ;
@@ -525,10 +529,9 @@ assignableExpression
     | postfixUnaryExpression indexingSuffix
     ;
 
+(* A label names the loop for "break@label" and "continue@label": outer@ for. *)
 loopStatement
-    = forStatement
-    | whileStatement
-    | doWhileStatement
+    = [ IDENTIFIER "@" ] ( forStatement | whileStatement | doWhileStatement )
     ;
 
 forStatement
@@ -544,7 +547,13 @@ doWhileStatement
     ;
 
 (* Note: Silk requires braces for control flow bodies.
-   This eliminates the need for parentheses around conditions. *)
+   This eliminates the need for parentheses around conditions. A when entry is
+   the exception: its body is a controlBody, a block or a single statement. *)
+
+controlBody
+    = block
+    | statement
+    ;
 
 expressionStatement
     = expression
@@ -878,7 +887,11 @@ stackallocExpression
 
 IDENTIFIER
     = letter { letter | digit | "_" }
-    | "`" { any character except "`" } "`"   (* escaped identifier *)
+    | "`" { escapedIdentifierCharacter } "`"   (* escaped identifier *)
+    ;
+
+escapedIdentifierCharacter
+    = (* any character except "`" *)
     ;
 
 INTEGER_LITERAL
@@ -917,15 +930,29 @@ CHARACTER_LITERAL
     = "'" ( character | escapeSequence ) "'"
     ;
 
+character
+    = (* any character except "'", "\" and a line break *)
+    ;
+
 STRING_LITERAL
     = '"' { stringCharacter | escapeSequence | interpolation } '"'
     ;
+
+stringCharacter
+    = (* any character except '"', "\" and a line break *)
+    ;
+(* A "$" followed by an identifier or "{" begins an interpolation; any other "$"
+   is a stringCharacter. Write a literal "$" before one as "\$". *)
 
 RAW_STRING_LITERAL
     = '"""' { rawStringCharacter | interpolation } '"""'
     ;
 (* Raw strings process no escape sequences. A "$" not followed by an identifier
    or "{" is an ordinary character; write a literal "$" before one as ${"$"}. *)
+
+rawStringCharacter
+    = (* any character, line breaks included, that does not begin the closing '"""' *)
+    ;
 
 escapeSequence
     = "\" ( "t" | "n" | "r" | "\" | "'" | '"' | "$" | unicodeEscape )
@@ -956,8 +983,16 @@ binaryDigit
     = "0" | "1"
     ;
 
+NEWLINE
+    = (* a line break; the lexer keeps it as trivia on the next token *)
+    ;
+
+EOF
+    = (* the end of the source text *)
+    ;
+
 unicodeLetter
-    = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *)
+    =(* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *)
     ;
 
 

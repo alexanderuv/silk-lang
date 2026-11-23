@@ -280,6 +280,8 @@ nullableType = typeReference "?" ;
    "?" followed by its "." (rule 5.9.7). *)
 functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;
 
+receiverType = simpleType [ "?" ] ;
+
 parameterTypes = type { "," type } ;
 
 parenthesizedType = "(" type ")" ;
@@ -301,14 +303,18 @@ assignableExpression = IDENTIFIER
                      | postfixUnaryExpression navigationSuffix
                      | postfixUnaryExpression indexingSuffix ;
 
-loopStatement = forStatement | whileStatement | doWhileStatement ;
+(* A label names the loop for "break@label" and "continue@label": outer@ for. *)
+loopStatement = [ IDENTIFIER "@" ] ( forStatement | whileStatement | doWhileStatement ) ;
 
-forStatement = "for" variableDeclaration "in" expression controlBody ;
+forStatement = "for" variableDeclaration "in" expression block ;
 
-whileStatement = "while" expression controlBody ;
+whileStatement = "while" expression block ;
 
-doWhileStatement = "do" controlBody "while" expression ;
+doWhileStatement = "do" block "while" expression ;
 
+(* Silk requires braces for control flow bodies, which removes the need for
+   parentheses around conditions. A when entry is the exception: its body is a
+   controlBody, a block or a single statement. *)
 controlBody = block | statement ;
 
 expressionStatement = expression ;
