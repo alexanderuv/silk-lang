@@ -632,7 +632,7 @@ public sealed class ParserExpressionTests
     {
         var expr = Parse("{ x, y -> x + y }");
         var lambda = Assert.IsType<LambdaExpression>(expr);
-        Assert.Equal(2, lambda.Parameters.Length);
+        Assert.Equal(2, lambda.Parameters.Count);
     }
 
     [Fact]
@@ -649,7 +649,7 @@ public sealed class ParserExpressionTests
     {
         var expr = Parse("{ x: Int, y: Int -> x + y }");
         var lambda = Assert.IsType<LambdaExpression>(expr);
-        Assert.Equal(2, lambda.Parameters.Length);
+        Assert.Equal(2, lambda.Parameters.Count);
         Assert.NotNull(lambda.Parameters[0].Type);
         Assert.NotNull(lambda.Parameters[1].Type);
     }
@@ -659,7 +659,7 @@ public sealed class ParserExpressionTests
     {
         var expr = Parse("{ x -> let y = x * 2; y }");
         var lambda = Assert.IsType<LambdaExpression>(expr);
-        Assert.NotNull(lambda.Body);
+        Assert.Equal(2, lambda.Statements.Length);
     }
 
     [Fact]
@@ -676,7 +676,8 @@ public sealed class ParserExpressionTests
     {
         var expr = Parse("{ x -> { y -> x + y } }");
         var outer = Assert.IsType<LambdaExpression>(expr);
-        Assert.NotNull(outer.Body);
+        var statement = Assert.IsType<ExpressionStatement>(Assert.Single(outer.Statements));
+        Assert.IsType<LambdaExpression>(statement.Expression);
     }
 
     #endregion

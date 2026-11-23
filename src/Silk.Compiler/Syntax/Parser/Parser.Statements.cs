@@ -11,14 +11,22 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private Block ParseBlock() => ParseBlockBody(Expect(TokenKind.OpenBrace));
+    private Block ParseBlock()
+    {
+        var openBrace = Expect(TokenKind.OpenBrace);
+        var (statements, semicolons) = ParseStatementList();
+        var closeBrace = Expect(TokenKind.CloseBrace);
+        return new Block(openBrace, statements, semicolons, closeBrace);
+    }
 
     /// <summary>
-    /// Parses the statements of a block whose <c>{</c> has been consumed, through its <c>}</c>.
+    /// Parses the statements after a <c>{</c>, up to its <c>}</c>, which is left unconsumed,
+    /// with the <c>;</c> written after them.
     /// </summary>
-    private Block ParseBlockBody(Token openBrace)
+    private (ImmutableArray<Statement> Statements, ImmutableArray<Token> Semicolons) ParseStatementList()
     {
         var statements = ImmutableArray.CreateBuilder<Statement>();
+        var semicolons = ImmutableArray.CreateBuilder<Token>();
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
@@ -31,12 +39,12 @@ internal sealed partial class Parser
             if (!Check(TokenKind.Semicolon) && !Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
                 statements.Add(SkipStatementRun(DiagnosticDescriptors.Parser.MissingSeparator, "statements"));
 
-            Match(TokenKind.Semicolon);
+            if (Check(TokenKind.Semicolon))
+                semicolons.Add(Advance());
             Debug.Assert(_position > positionBefore, "A statement consumed no token.");
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
-        return new Block(openBrace, statements.ToImmutable(), closeBrace);
+        return (statements.ToImmutable(), semicolons.ToImmutable());
     }
 
     /// <summary>
@@ -156,7 +164,7 @@ internal sealed partial class Parser
             var patternIn = ExpectAfter(TokenKind.InKeyword, "variable");
             var patternIterable = ParseConditionExpression();
             var patternBody = ParseBlock();
-            return new ForStatement(label, atToken, forKeyword, null, pattern.Names[0], pattern,
+            return new ForStatement(label, atToken, forKeyword, null, null, pattern,
                 null, null, patternIn, patternIterable, patternBody);
         }
 
@@ -184,15 +192,16 @@ internal sealed partial class Parser
     {
         var openParen = Advance(); // (
         var names = ImmutableArray.CreateBuilder<Token>();
+        var commas = ImmutableArray.CreateBuilder<Token>();
         names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
-            Advance(); // ,
+            commas.Add(Advance());
             names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
         var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");
-        return new DestructuringPattern(openParen, names.ToImmutable(), closeParen);
+        return new DestructuringPattern(openParen, names.ToImmutable(), commas.ToImmutable(), closeParen);
     }
 
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)

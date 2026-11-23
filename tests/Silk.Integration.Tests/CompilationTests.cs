@@ -1,3 +1,5 @@
+using Silk.Compiler.Text;
+using Silk.Testing;
 using static Silk.Compiler.Diagnostics.DiagnosticDescriptors;
 using static Silk.Testing.ProgramRunner;
 
@@ -120,17 +122,41 @@ public sealed class CompilationTests
     public void FailingFixture_ReportsItsDiagnostics(string fixture, string[] expectedDiagnostics)
         => AssertDiagnostics(ReadFixture(fixture), expectedDiagnostics);
 
+    private static readonly string[] FixturesOnDisk =
+    [
+        .. Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(FixturesDirectory, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Every fixture under <c>fixtures/</c>, as a path relative to it.
+    /// </summary>
+    public static TheoryData<string> Fixtures { get; } = new(FixturesOnDisk);
+
     [Fact]
     public void EveryFixture_RunsOrFailsUnderTest()
     {
-        var onDisk = Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories)
-            .Select(file => Path.GetRelativePath(FixturesDirectory, file).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal);
         var underTest = RunningFixtures.Select(row => (string)row[0])
             .Concat(FailingFixtures.Select(row => (string)row[0]))
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(underTest, onDisk);
+        Assert.Equal(underTest, FixturesOnDisk);
+    }
+
+    /// <summary>
+    /// Each token of a fixture, whether it parses cleanly or not, is held by exactly one
+    /// node of its syntax tree.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Fixture_GivesEveryTokenOneOwner(string fixture)
+    {
+        var source = SourceText.From(ReadFixture(fixture));
+
+        var unit = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(source)).Parse();
+
+        TokenOwnership.AssertEveryTokenHasOneOwner(source, unit);
     }
 
     [Fact]

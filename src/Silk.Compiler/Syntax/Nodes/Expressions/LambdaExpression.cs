@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
@@ -10,15 +11,36 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// </summary>
 internal sealed class LambdaExpression(
     Token openBrace,
-    ImmutableArray<LambdaParameter> parameters,
-    Token? arrowToken,
-    SyntaxNode body,
+    SeparatedList<LambdaParameter> parameters,
+    ImmutableArray<Token> arrowTokens,
+    ImmutableArray<Statement> statements,
+    ImmutableArray<Token> semicolons,
     Token closeBrace) : Expression
 {
     public Token OpenBrace { get; } = openBrace;
-    public ImmutableArray<LambdaParameter> Parameters { get; } = parameters;
-    public Token? ArrowToken { get; } = arrowToken;
-    public SyntaxNode Body { get; } = body;
+
+    /// <summary>
+    /// Gets the explicit parameters and the commas between them; empty when the lambda
+    /// declares none.
+    /// </summary>
+    public SeparatedList<LambdaParameter> Parameters { get; } = parameters;
+
+    /// <summary>
+    /// Gets the <c>-</c> and <c>&gt;</c> that spell the <c>-&gt;</c> after the parameters;
+    /// empty when the lambda has no <c>-&gt;</c>.
+    /// </summary>
+    public ImmutableArray<Token> ArrowTokens { get; } = arrowTokens;
+
+    /// <summary>
+    /// Gets the statements of the lambda's body, which is written between its own braces.
+    /// </summary>
+    public ImmutableArray<Statement> Statements { get; } = statements;
+
+    /// <summary>
+    /// Gets the <c>;</c> written after statements, as <see cref="Block.Semicolons"/> does.
+    /// </summary>
+    public ImmutableArray<Token> Semicolons { get; } = semicolons;
+
     public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);

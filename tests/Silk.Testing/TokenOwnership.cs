@@ -5,7 +5,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
-namespace Silk.Compiler.Tests.Helpers;
+namespace Silk.Testing;
 
 /// <summary>
 /// Checks which syntax node holds each token of a parsed source.
@@ -22,6 +22,7 @@ internal static class TokenOwnership
         var held = new List<(Token Token, SyntaxNode Owner)>();
         Collect(root, root, held, new HashSet<SyntaxNode>(ReferenceEqualityComparer.Instance));
 
+        var failures = new List<string>();
         foreach (var token in new Silk.Compiler.Lexer.Lexer(source).Tokenize())
         {
             if (token.Kind == TokenKind.EndOfFile || token.Span.Length == 0)
@@ -33,9 +34,11 @@ internal static class TokenOwnership
                     && entry.Token.Span.Start <= token.Span.Start && token.Span.End <= entry.Token.Span.End)
                 .Select(entry => entry.Owner.GetType().Name)
                 .ToList();
-            Assert.True(owners.Count == 1,
-                $"{token.Kind} at {source.GetLineAndColumn(token.Span.Start)} is held by [{string.Join(", ", owners)}].");
+            if (owners.Count != 1)
+                failures.Add($"{token.Kind} at {source.GetLineAndColumn(token.Span.Start)} is held by [{string.Join(", ", owners)}].");
         }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     private static void Collect(object? value, SyntaxNode owner, List<(Token, SyntaxNode)> held, HashSet<SyntaxNode> visited)

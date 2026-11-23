@@ -99,13 +99,10 @@ internal sealed partial class Parser
             throw Error(DiagnosticDescriptors.Parser.ExpectedFunctionTypeArrow);
         }
 
-        var arrowMinus = Advance(); // -
-        Advance(); // >
-        // Use the minus token as the arrow representative (the span covers just '-' but that's acceptable)
-
+        var arrowTokens = ExpectArrow();
         var returnType = ParseFullTypeSyntax();
         var paramList = new SeparatedList<TypeSyntax>(paramTypes.ToImmutable(), separators.ToImmutable());
-        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrowMinus, returnType);
+        return new FunctionTypeSyntax(receiverType, receiverDot, openParen, paramList, closeParen, arrowTokens, returnType);
     }
 
     private TypeArgumentList ParseTypeArgumentList()
