@@ -41,6 +41,7 @@ internal sealed partial class Parser
 
         var openBrace = Expect(TokenKind.OpenBrace);
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
+        var semicolons = ImmutableArray.CreateBuilder<Token>();
 
         while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
         {
@@ -48,14 +49,14 @@ internal sealed partial class Parser
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
-                Advance();
+                semicolons.Add(Advance());
             else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
                 throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
         var closeBrace = Expect(TokenKind.CloseBrace);
 
-        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), closeBrace);
+        return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), semicolons.ToImmutable(), closeBrace);
     }
 
     private WhenEntry ParseWhenEntry()
@@ -66,35 +67,31 @@ internal sealed partial class Parser
             var elseKeyword = Advance();
             var arrow = ExpectArrow();
             var body = ParseWhenBody();
-            return new WhenEntry([], arrow, body, isElse: true, elseKeyword);
+            return new WhenEntry(SeparatedList<WhenCondition>.Empty, arrow, body, isElse: true, elseKeyword);
         }
 
         // Parse conditions (comma-separated)
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
+        var commas = ImmutableArray.CreateBuilder<Token>();
         conditions.Add(ParseWhenCondition());
 
         while (Check(TokenKind.Comma) && !IsArrowNext())
         {
-            Advance(); // ,
+            commas.Add(Advance());
             conditions.Add(ParseWhenCondition());
         }
 
-        var arrowToken = ExpectArrow();
+        var arrowTokens = ExpectArrow();
         var entryBody = ParseWhenBody();
 
-        return new WhenEntry(conditions.ToImmutable(), arrowToken, entryBody, isElse: false, null);
+        return new WhenEntry(new(conditions.ToImmutable(), commas.ToImmutable()), arrowTokens, entryBody, isElse: false, null);
     }
 
-    private Token ExpectArrow()
-    {
-        if (IsArrowNext())
-        {
-            var minus = Advance();
-            Advance(); // >
-            return minus;
-        }
-        throw Error(DiagnosticDescriptors.Parser.ExpectedArrow);
-    }
+    /// <summary>
+    /// Consumes the <c>-</c> and <c>&gt;</c> of a <c>-&gt;</c> and returns them.
+    /// </summary>
+    private ImmutableArray<Token> ExpectArrow()
+        => IsArrowNext() ? AdvanceTokens(ArrowOperator.Tokens.Length) : throw Error(DiagnosticDescriptors.Parser.ExpectedArrow);
 
     private WhenCondition ParseWhenCondition()
     {
@@ -330,23 +327,15 @@ internal sealed partial class Parser
 
         var openBrace = Advance(); // {
 
-        // Empty lambda
-        if (Check(TokenKind.CloseBrace))
-        {
-            var closeBrace = Advance();
-            return new LambdaExpression(openBrace, [], null,
-                new Block(openBrace, [], closeBrace), closeBrace);
-        }
+        // A lambda with an arrow declares its parameters before it; any other declares
+        // none and may use the implicit 'it' parameter.
+        var (parameters, arrowTokens) = IsLambdaStart()
+            ? ParseLambdaParameters()
+            : (SeparatedList<LambdaParameter>.Empty, []);
 
-        // Check for lambda with arrow
-        if (IsLambdaStart())
-        {
-            return ParseLambdaExpressionBody(openBrace);
-        }
-
-        // Otherwise it's a lambda with implicit 'it' parameter (no explicit parameters)
-        var blockBody = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, [], null, blockBody, blockBody.CloseBrace);
+        var (statements, semicolons) = ParseStatementList();
+        var closeBrace = Expect(TokenKind.CloseBrace);
+        return new LambdaExpression(openBrace, parameters, arrowTokens, statements, semicolons, closeBrace);
     }
 
     private bool IsLambdaStart()
@@ -421,28 +410,26 @@ internal sealed partial class Parser
         return false;
     }
 
-    private LambdaExpression ParseLambdaExpressionBody(Token openBrace)
+    /// <summary>
+    /// Parses a lambda's parameters, if any, and the <c>-&gt;</c> after them.
+    /// </summary>
+    private (SeparatedList<LambdaParameter> Parameters, ImmutableArray<Token> ArrowTokens) ParseLambdaParameters()
     {
         var parameters = ImmutableArray.CreateBuilder<LambdaParameter>();
-        Token? arrowToken = null;
+        var commas = ImmutableArray.CreateBuilder<Token>();
 
-        // Check for immediate arrow (no params)
         if (!IsArrowNext())
         {
-            // Parse parameters
             parameters.Add(ParseLambdaParameter());
             while (Check(TokenKind.Comma))
             {
-                Advance(); // ,
+                commas.Add(Advance());
                 parameters.Add(ParseLambdaParameter());
             }
         }
 
-        // Expect arrow
-        arrowToken = ExpectArrow();
-
-        var body = ParseBlockBody(openBrace);
-        return new LambdaExpression(openBrace, parameters.ToImmutable(), arrowToken, body, body.CloseBrace);
+        var arrowTokens = ExpectArrow();
+        return (new(parameters.ToImmutable(), commas.ToImmutable()), arrowTokens);
     }
 
     private LambdaParameter ParseLambdaParameter()

@@ -398,7 +398,7 @@ The full encoding is described in Roslyn's `docs/features/nullable-metadata.md`.
 
 ### 10.5 `Unit`, `Nothing`, and Singletons
 
-- **`Unit`** maps to `void` in return position (spec 10.3). `void` cannot be a generic argument, field type, or local type, so any position where `Unit` is a *value* (`List<Unit>`, `Func<Unit>`, a generic `T` instantiated with `Unit`) needs a real CLR type. This is an open question for V10/V11.
+- **`Unit`** maps to `void` in return position (spec 10.3). `void` cannot be a parameter type either, so a `Unit` parameter is a binder error (spec rule 4.16). `void` also cannot be a generic argument, field type, or local type, so any position where `Unit` is a *value* (`List<Unit>`, `Func<Unit>`, a generic `T` instantiated with `Unit`) needs a real CLR type. This is an open question for V10/V11.
 - **`Nothing`** has no CLR type. A function returning `Nothing` can be emitted as `void`. At a call site in expression position, follow the call with `ldnull; throw` (dead code) so that the IL has no fall-through path and the branch-merge stack rule is satisfied.
 - **`object` declarations** (singletons, initialized lazily on first access per rule 4.12): emit a sealed class with a private constructor and a `static initonly` instance field set in `.cctor`. **Do not mark it `beforefieldinit`.** That flag lets the runtime run the type initializer earlier than first access.
 

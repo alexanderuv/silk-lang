@@ -84,16 +84,6 @@ internal sealed partial class Parser
         return true;
     }
 
-    private bool Match(TokenKind kind)
-    {
-        if (Check(kind))
-        {
-            Advance();
-            return true;
-        }
-        return false;
-    }
-
     private Token Expect(TokenKind kind)
     {
         if (Check(kind))
