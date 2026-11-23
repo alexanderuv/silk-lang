@@ -173,6 +173,21 @@ public sealed class LexerErrorTests
     }
 
     [Fact]
+    public void BlockComment_InInterpolation_AtTheEndOfTheFile_IsReportedWithItsString()
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics("let s = \"${a /* b");
+
+        // No later line can close the comment, so it is reported as well as the string.
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Unterminated block comment", start: 13, length: 4),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 17, length: 0));
+        Assert.Equal(
+            [TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
+            tokens[^3..].Select(t => t.Kind));
+    }
+
+    [Fact]
     public void UnterminatedInterpolation_EndsWithItsStringAtTheEndOfTheFile()
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics("let s = \"${a");
