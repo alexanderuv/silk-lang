@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// Function declaration rules: return-type inference for expression bodies
-/// (spec 3.6) and entry-point validation.
+/// (spec 3.6), parameter types (rule 4.16) and entry-point validation.
 /// </summary>
 public sealed class BinderFunctionDeclarationTests
 {
@@ -212,6 +212,77 @@ public sealed class BinderFunctionDeclarationTests
                 F()
             }
             """);
+    }
+
+    // ---- Parameter types ----
+
+    [Fact]
+    public void UnitParameter_ReportsDiagnosticAtItsTypeAnnotation()
+    {
+        var d = AssertSingleError("""
+            func F(u: Unit) { }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UnitParameter, 1, 11);
+        Assert.Equal("Parameter 'u' cannot have type 'Unit'", d.Message);
+    }
+
+    [Fact]
+    public void UnitParameter_TakesTheErrorType_AndTheFunctionIsStillDeclared()
+    {
+        var (program, _, _) = Analyze("""
+            func F(n: Int, u: Unit) { }
+            func Main() { }
+            """);
+
+        var function = Assert.Single(program.Functions, f => f.Symbol.Name == "F").Symbol;
+        Assert.Equal([TypeSymbol.Int, TypeSymbol.Error], function.Parameters.Select(p => p.Type));
+    }
+
+    [Fact]
+    public void TwoUnitParameters_ReportOneDiagnosticEach()
+    {
+        var (_, diagnostics, source) = Analyze("""
+            func F(a: Unit, b: Unit) { }
+            func Main() { }
+            """);
+
+        var id = DiagnosticDescriptors.Binder.UnitParameter.Id;
+        Assert.Equal(
+            [(id, (1, 11), "Parameter 'a' cannot have type 'Unit'"), (id, (1, 20), "Parameter 'b' cannot have type 'Unit'")],
+            diagnostics.Select(d => (d.Descriptor.Id, source.GetLineAndColumn(d.Span.Start), d.Message)));
+    }
+
+    [Theory]
+    [InlineData("F(1)")]
+    [InlineData("F(Print(1))")]
+    [InlineData("F(u: \"s\")")]
+    [InlineData("Print(F(1))")]
+    public void CallToAFunctionWithAUnitParameter_ReportsNothingMore(string call)
+    {
+        AssertSingleError($$"""
+            func F(u: Unit) = 1
+            func Main() {
+                {{call}}
+            }
+            """, DiagnosticDescriptors.Binder.UnitParameter, 1, 11);
+    }
+
+    [Theory]
+    [InlineData("func F(u: Unit) = Print(u)")]
+    [InlineData("func F(u: Unit = Print(1)) { }")]
+    public void UnitParameter_UsedInTheFunction_ReportsNothingMore(string function)
+    {
+        AssertSingleError($"{function}\nfunc Main() {{ }}", DiagnosticDescriptors.Binder.UnitParameter, 1, 11);
+    }
+
+    [Theory]
+    [InlineData("func G(): Unit { }")]
+    [InlineData("func G() = Print(1)")]
+    public void UnitReturnType_IsValid(string function)
+    {
+        var program = AssertNoDiagnostics($"{function}\nfunc Main() = G()");
+
+        Assert.Same(TypeSymbol.Unit, ReturnTypeOf(program, "G"));
     }
 
     // ---- Main validation ----
