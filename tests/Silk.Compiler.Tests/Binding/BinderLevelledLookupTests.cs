@@ -160,13 +160,17 @@ public sealed class BinderLevelledLookupTests
     {
         var program = AssertNoDiagnostics("""
             func Print(value: Int): String = "int"
-            func Label(value: Int, text: String = Print(value), other: Unit = Print(text)) { }
+            func Label(value: Int, text: String = Print(value), other: Int = if true { Print(text); 1 } else { 0 }) { }
             func Main() { }
             """);
 
         var label = program.Functions.Single(f => f.Symbol.Name == "Label");
         var first = Assert.IsType<BoundCallExpression>(label.Defaults[1]);
-        var second = Assert.IsType<BoundCallExpression>(label.Defaults[2]);
+        // Print is the only built-in and returns Unit, which no parameter can have, so
+        // the default reaches it through a block.
+        var block = Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundIfExpression>(label.Defaults[2]).Then);
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(block.Statements));
+        var second = Assert.IsType<BoundCallExpression>(statement.Expression);
         Assert.False(first.Function.IsBuiltIn);
         Assert.Same(BuiltInFunctions.Print, second.Function);
     }

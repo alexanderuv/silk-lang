@@ -153,11 +153,25 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, param.Name.Span, name);
             }
 
-            var type = BindType(param.Type);
+            var type = BindParameterType(name, param.Type);
             result.Add(new ParameterSymbol(name, type, ordinal++, hasDefault: param.DefaultValue is not null));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Binds a parameter's type annotation. <c>Unit</c> is rejected, and the parameter typed
+    /// Error: it is emitted as <c>void</c>, which a CLR signature allows only as a return type.
+    /// </summary>
+    private TypeSymbol BindParameterType(string name, Syntax.Nodes.Types.TypeSyntax? typeSyntax)
+    {
+        var type = BindType(typeSyntax);
+        if (type != TypeSymbol.Unit || typeSyntax is null)
+            return type;
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnitParameter, typeSyntax.Span, name);
+        return TypeSymbol.Error;
     }
 
     private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax)
