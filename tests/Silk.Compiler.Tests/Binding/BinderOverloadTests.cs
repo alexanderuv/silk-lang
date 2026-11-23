@@ -544,6 +544,84 @@ public sealed class BinderOverloadTests
         Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
     }
 
+    [Theory]
+    [InlineData("if c { a } else { b }")]
+    [InlineData("when { c -> a; else -> b }")]
+    [InlineData("c ? a : b")]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_SkipsTheOverloadItsBranchesDoNotConvertTo(string argument)
+    {
+        // Int16 and UInt16 have no common type; both convert to Double, neither to String.
+        var program = AssertNoDiagnostics($$"""
+            func Show(value: Double) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show({{argument}})
+            }
+            """);
+
+        var call = CallInMain(program, 3);
+        Assert.Equal("Double", call.Function.Parameters[0].Type.Name);
+        Assert.Equal("Double", Assert.Single(call.Arguments).Type.Name);
+    }
+
+    [Theory]
+    [InlineData("func Show(value: Double) { }\nfunc Show(value: Float) { }")]
+    [InlineData("func Show(value: Float) { }\nfunc Show(value: Double) { }")]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_PrefersTheParameterTypeThatConvertsToTheOther(string overloads)
+    {
+        // Float converts implicitly to Double, so Show(Float) is the more specific.
+        var program = AssertNoDiagnostics($$"""
+            {{overloads}}
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+            }
+            """);
+
+        Assert.Equal("Float", CallInMain(program, 3).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnNoOverloadAccepts_ReportsOnlyItsBranches()
+    {
+        // The call fails only because of the conditional, which is reported on its own.
+        var d = AssertSingleError("""
+            func Show(value: String) { }
+            func Show(value: Bool) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+            }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 7, 10);
+        Assert.Equal("The branches of 'if' have incompatible types 'Int16' and 'UInt16'", d.Message);
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnAndAnotherThatFitsNoOverload_ReportsBoth()
+    {
+        var (program, _) = Bind("""
+            func Show(value: Double, other: String) { }
+            func Show(value: Float, other: Bool) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b }, 5)
+            }
+            """);
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.IncompatibleBranchTypes, DiagnosticDescriptors.Binder.NoMatchingOverload],
+            program.Diagnostics.Select(d => d.Descriptor));
+    }
+
     [Fact]
     public void Call_WithAWhenArgumentAdaptingToEitherOverload_IsAmbiguous()
     {

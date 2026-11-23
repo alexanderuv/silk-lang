@@ -163,6 +163,54 @@ public sealed class BinderIfExpressionTests
             """);
     }
 
+    [Theory]
+    [InlineData("let y: Double = if c { if c { a } else { b } } else { \"s\" }", 59)]
+    [InlineData("let y: Double = if c { \"s\" } else { a }", 28)]
+    [InlineData("let y: Double = when { c -> a; else -> \"s\" }", 44)]
+    [InlineData("let y: Double = c ? a : \"s\"", 29)]
+    [InlineData("var y: Double = 0.0\n    y = if c { a } else { \"s\" }", 27)]
+    public void BranchThatDoesNotConvertToTheExpectedType_IsReportedAtThatBranch(string statement, int column)
+    {
+        // No branch has type Double on its own, so only the expected type can unify them.
+        var line = 5 + statement.Count(static ch => ch == '\n');
+        var d = AssertSingleError($$"""
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                {{statement}}
+            }
+            """, DiagnosticDescriptors.Binder.TypeMismatch, line, column);
+        Assert.Equal("Cannot convert type 'String' to 'Double'", d.Message);
+    }
+
+    [Theory]
+    [InlineData("func F(): Double {\n    return if c() { a() } else { \"s\" }\n}", 2, 34)]
+    [InlineData("func F(): Double = if c() { a() } else { \"s\" }", 1, 42)]
+    [InlineData("func Show(v: Double) { }\nfunc F() {\n    Show(if c() { a() } else { \"s\" })\n}", 3, 32)]
+    public void BranchThatDoesNotConvertToTheTypeOfAReturnOrParameter_IsReportedAtThatBranch(string function, int line, int column)
+    {
+        var d = AssertSingleError($$"""
+            {{function}}
+            func c(): Bool = true
+            func a(): Int16 = 1
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.TypeMismatch, line, column);
+        Assert.Equal("Cannot convert type 'String' to 'Double'", d.Message);
+    }
+
+    [Fact]
+    public void BranchThatNeedsAnExplicitConversionToTheExpectedType_IsReportedAtThatBranch()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let c = true
+                let x: Int = if c { 1 } else { 2L }
+            }
+            """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 36);
+        Assert.StartsWith("Cannot implicitly convert", d.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NestedWhenOfLiterals_AdaptsToAnEarlierBranch()
     {

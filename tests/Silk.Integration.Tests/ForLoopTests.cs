@@ -62,6 +62,40 @@ public sealed class ForLoopTests
     }
 
     [Fact]
+    public async Task LiteralBoundTheOtherCannotHold_IteratesInt_OnEitherSide()
+    {
+        // Neither -70000 nor 70000 fits Int16, so both ranges iterate Int.
+        await AssertRunsAsync("""
+            func Describe(value: Int16): String = "Int16 $value"
+            func Describe(value: Int): String = "Int $value"
+
+            func Main() {
+                let low: Int16 = -32768
+                let high: Int16 = 32767
+                for i in -70000...low { Print(Describe(i)); break }
+                for i in high...70000 { Print(Describe(i)); break }
+                for i in 70000...high { Print(Describe(i)) }
+                Print("done")
+            }
+            """, "Int -70000\nInt 32767\ndone\n");
+    }
+
+    [Fact]
+    public async Task ConditionalOfLiteralsBound_IteratesTheOtherBoundsType()
+    {
+        await AssertRunsAsync("""
+            func Describe(value: Int16): String = "Int16 $value"
+            func Describe(value: Int): String = "Int $value"
+
+            func Main() {
+                let c = false
+                let s: Int16 = 2
+                for i in (if c { 0 } else { 1 })...s { Print(Describe(i)) }
+            }
+            """, "Int16 1\nInt16 2\n");
+    }
+
+    [Fact]
     public async Task BoundsFromExpressions_UseTheRangePrecedence()
     {
         await AssertRunsAsync("""

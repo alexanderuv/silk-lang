@@ -95,6 +95,50 @@ public sealed class OverloadTests
     }
 
     [Fact]
+    public async Task ConditionalArgumentWithoutATypeOfItsOwn_SelectsTheOnlyOverloadItsBranchesConvertTo()
+    {
+        // Int16 and UInt16 have no common type, but both convert to Double.
+        await AssertRunsAsync("""
+            func Show(value: Double) { Print("D $value") }
+            func Show(value: String) { Print("S $value") }
+
+            func Main() {
+                let c = false
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+                Show(when { c -> a; else -> b })
+                Show(c ? a : b)
+            }
+            """, """
+            D 2
+            D 2
+            D 2
+
+            """);
+    }
+
+    [Fact]
+    public async Task ConditionalArgumentWithoutATypeOfItsOwn_SelectsTheOverloadWhoseParameterTypeConvertsToTheOther()
+    {
+        // Both branches convert to Float and to Double; Float converts to Double, so it wins.
+        await AssertRunsAsync("""
+            func Show(value: Double) { Print("D $value") }
+            func Show(value: Float) { Print("F $value") }
+
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+            }
+            """, """
+            F 1
+
+            """);
+    }
+
+    [Fact]
     public async Task OverloadsChosenByType_CallTheirOwnDefaultStub()
     {
         await AssertRunsAsync("""
