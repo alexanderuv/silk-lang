@@ -1,0 +1,6 @@
+func Main() {
+    let s = "x${1
+    let t = "${"a\
+    Print(1)
+    Print("b")
+}

@@ -106,4 +106,16 @@ public sealed class TokenSpellingTests
         Assert.Equal("string text", TokenSpelling.Of(content, source));
         Assert.Equal("end of string", TokenSpelling.Of(end, source));
     }
+
+    [Fact]
+    public void FoundInterpolationEnd_IsQuotedUnlessTheStringEndedThere()
+    {
+        // The lexer ends a '${' left open at its line break in a zero-length '}'.
+        var source = SourceText.From("\"${y}\" \"${y");
+        var written = new Token(TokenKind.InterpolationEnd, new TextSpan(4, 1), null, [], []);
+        var supplied = new Token(TokenKind.InterpolationEnd, new TextSpan(11, 0), null, [], []);
+
+        Assert.Equal("'}'", TokenSpelling.Of(written, source));
+        Assert.Equal("end of string", TokenSpelling.Of(supplied, source));
+    }
 }

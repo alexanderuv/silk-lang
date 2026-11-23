@@ -99,6 +99,10 @@ public sealed class LexerErrorTests
     [InlineData("\"$a", 3, 0)]
     [InlineData("\"${a}", 5, 0)]
     [InlineData("\"x$a y", 4, 2)]
+    [InlineData("\"${a", 4, 0)]
+    [InlineData("\"x${a + b", 9, 0)]
+    [InlineData("\"${a // c", 9, 0)]
+    [InlineData("\"${ { a", 7, 0)]
     public void UnterminatedString_EndsAtItsLine(string text, int contentStart, int contentLength)
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics(text + "\nx");
@@ -117,6 +121,8 @@ public sealed class LexerErrorTests
     [InlineData("\"$a", 3, 0)]
     [InlineData("\"${a}", 5, 0)]
     [InlineData("\"\"\"${a} b", 7, 2)]
+    [InlineData("\"${a", 4, 0)]
+    [InlineData("\"\"\"${a", 6, 0)]
     public void UnterminatedString_EndsAtTheEndOfTheFile(string text, int contentStart, int contentLength)
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics(text);
@@ -126,6 +132,95 @@ public sealed class LexerErrorTests
         var stringEnd = Assert.Single(tokens, t => t.Kind == TokenKind.StringEnd);
         Assert.Equal(new TextSpan(text.Length, 0), stringEnd.Span);
         Assert.Equal(TokenKind.EndOfFile, tokens[^1].Kind);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void UnterminatedInterpolation_EndsWithItsStringAtTheLineBreak(string newline)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics($"\"x${{a{newline}x");
+
+        // One error, for the string; none for the missing '}'.
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", start: 5, length: 0);
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.StringContent, TokenKind.InterpolationStart, TokenKind.Identifier,
+             TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.Identifier, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Empty(tokens[3].TrailingTrivia);
+        Assert.Equal(new TextSpan(5, 0), tokens[4].Span);
+        Assert.Equal(new TextSpan(5, 0), tokens[5].Span);
+        Assert.Contains(tokens[5].TrailingTrivia, t => t.Kind == SyntaxTriviaKind.EndOfLine);
+        Assert.Equal("x", tokens[6].Value);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void BlockComment_InInterpolation_EndsWithItsStringAtTheLineBreak(string newline)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics($"\"${{a /* b{newline}x");
+
+        // The comment cannot carry the string onto the next line, and it is cut off with
+        // the string rather than left open, so only the string is reported.
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", start: 9, length: 0);
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.Identifier,
+             TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.Identifier, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Equal(new TextSpan(9, 0), tokens[4].Span);
+        Assert.Equal("x", tokens[5].Value);
+    }
+
+    [Fact]
+    public void BlockComment_InInterpolation_AtTheEndOfTheFile_IsReportedWithItsString()
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics("let s = \"${a /* b");
+
+        // No later line can close the comment, so it is reported as well as the string.
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Unterminated block comment", start: 13, length: 4),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 17, length: 0));
+        Assert.Equal(
+            [TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
+            tokens[^3..].Select(t => t.Kind));
+    }
+
+    [Fact]
+    public void UnterminatedInterpolation_EndsWithItsStringAtTheEndOfTheFile()
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics("let s = \"${a");
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", start: 12, length: 0);
+        Assert.Equal(
+            [TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
+            tokens[^3..].Select(t => t.Kind));
+        Assert.Equal(new TextSpan(12, 0), tokens[^3].Span);
+        Assert.Equal(new TextSpan(12, 0), tokens[^2].Span);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void UnterminatedStringInsideAnInterpolation_EndsBothStringsAtTheLineBreak(string newline)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics($"\"${{\"a\\{newline}x");
+
+        // Each string is unterminated and reported once; nothing is reported past the line.
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Invalid escape sequence '\\'", start: 5, length: 1),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 4, length: 2),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 6, length: 0));
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.StringStart, TokenKind.StringContent,
+             TokenKind.StringEnd, TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.Identifier,
+             TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Empty(tokens[4].TrailingTrivia);
+        Assert.Contains(tokens[6].TrailingTrivia, t => t.Kind == SyntaxTriviaKind.EndOfLine);
+        Assert.Equal("x", tokens[7].Value);
     }
 
     [Theory]
