@@ -161,13 +161,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a parameter's type annotation. <c>Unit</c> is rejected, and the parameter typed
-    /// Error: it is emitted as <c>void</c>, which a CLR signature allows only as a return type.
+    /// Binds a parameter's type annotation. Rejects <c>Unit</c>, which is emitted as <c>void</c>
+    /// and so can appear in a CLR signature only as a return type; the parameter then takes
+    /// <see cref="TypeSymbol.Error"/>, so its uses and calls to its function report nothing more.
     /// </summary>
     private TypeSymbol BindParameterType(string name, Syntax.Nodes.Types.TypeSyntax? typeSyntax)
     {
         var type = BindType(typeSyntax);
-        if (type != TypeSymbol.Unit || typeSyntax is null)
+        // A missing annotation binds to Error, never Unit.
+        if (typeSyntax is null || type != TypeSymbol.Unit)
             return type;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.UnitParameter, typeSyntax.Span, name);

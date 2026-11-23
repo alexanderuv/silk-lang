@@ -7,7 +7,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// Function declaration rules: return-type inference for expression bodies
-/// (spec 3.6) and entry-point validation.
+/// (spec 3.6), parameter types (rule 4.16) and entry-point validation.
 /// </summary>
 public sealed class BinderFunctionDeclarationTests
 {
@@ -246,14 +246,10 @@ public sealed class BinderFunctionDeclarationTests
             func Main() { }
             """);
 
+        var id = DiagnosticDescriptors.Binder.UnitParameter.Id;
         Assert.Equal(
-            [(1, 11, "Parameter 'a' cannot have type 'Unit'"), (1, 20, "Parameter 'b' cannot have type 'Unit'")],
-            diagnostics.Select(d =>
-            {
-                Assert.Equal(DiagnosticDescriptors.Binder.UnitParameter, d.Descriptor);
-                var (line, column) = source.GetLineAndColumn(d.Span.Start);
-                return (line, column, d.Message);
-            }));
+            [(id, (1, 11), "Parameter 'a' cannot have type 'Unit'"), (id, (1, 20), "Parameter 'b' cannot have type 'Unit'")],
+            diagnostics.Select(d => (d.Descriptor.Id, source.GetLineAndColumn(d.Span.Start), d.Message)));
     }
 
     [Theory]

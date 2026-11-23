@@ -378,7 +378,7 @@ Send("Alice", "Hello")                       // Positional
 Send(recipient: "Alice", message: "Hello")   // Named by the parameter names
 ```
 
-> **Rule 4.16:** A parameter is `name: Type`, wherever parameters appear: functions, `init`, primary constructors and subscripts. There are no external parameter labels; writing `label name: Type` or `_ name: Type` is a syntax error. A named argument uses the parameter name. A parameter cannot have type `Unit`, and a call to a function that declares one reports nothing further.
+> **Rule 4.16:** A parameter is `name: Type`, wherever parameters appear: functions, `init`, primary constructors and subscripts. There are no external parameter labels; writing `label name: Type` or `_ name: Type` is a syntax error. A named argument uses the parameter name. A parameter cannot have type `Unit`; an argument passed for such a parameter is not checked against it.
 
 ### Default Parameters
 
