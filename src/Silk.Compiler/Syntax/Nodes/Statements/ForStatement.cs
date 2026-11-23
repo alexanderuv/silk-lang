@@ -33,16 +33,24 @@ internal sealed class ForStatement(
     public Token? BindingKeyword { get; } = bindingKeyword;
 
     /// <summary>
-    /// Gets the loop variable's name. For a destructuring loop it is the first name
-    /// of <see cref="Destructuring"/>, which holds it.
+    /// Gets the single loop variable's name, or <see langword="null"/> for a destructuring
+    /// loop. Exactly one of <see cref="VariableName"/> and <see cref="Destructuring"/> is set.
     /// </summary>
-    public Token Variable => variableName ?? Destructuring!.Names[0];
+    public Token? VariableName { get; } = (variableName is null) != (destructuring is null)
+        ? variableName
+        : throw new ArgumentException("A 'for' loop has either a variable name or a destructuring pattern.", nameof(variableName));
 
     /// <summary>
     /// Gets the names the element is destructured into, or <see langword="null"/>
     /// for a single loop variable.
     /// </summary>
     public DestructuringPattern? Destructuring { get; } = destructuring;
+
+    /// <summary>
+    /// Gets the loop variable's name: <see cref="VariableName"/>, or for a destructuring
+    /// loop the first name of <see cref="Destructuring"/>, which holds it.
+    /// </summary>
+    public Token Variable => VariableName ?? Destructuring!.Names[0];
 
     public Token? Colon { get; } = colon;
     public TypeSyntax? VariableType { get; } = variableType;

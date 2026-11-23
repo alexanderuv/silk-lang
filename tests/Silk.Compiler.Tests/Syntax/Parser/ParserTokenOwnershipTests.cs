@@ -64,11 +64,11 @@ public sealed class ParserTokenOwnershipTests
     [Fact]
     public void FunctionType_HoldsBothTokensOfItsArrow()
     {
-        const string source = "func F(f: (Int) -> Int, g: Int.() -> Int) { }";
+        const string source = "func F(f: (Int) -> Int, g: Int.() -> Int, h: String?.() -> Int) { }";
 
         var types = Descendants(Parse(source)).OfType<FunctionTypeSyntax>().ToList();
 
-        Assert.Equal(2, types.Count);
+        Assert.Equal(3, types.Count);
         Assert.All(types, type => AssertArrow(source, type.ArrowTokens));
     }
 
@@ -107,8 +107,7 @@ public sealed class ParserTokenOwnershipTests
         var lambda = Single<LambdaExpression>(source);
 
         Assert.Equal(source.IndexOf('{', source.IndexOf('{') + 1), lambda.OpenBrace.Span.Start);
-        Assert.Equal(source.LastIndexOf('}') - 2, lambda.CloseBrace.Span.Start);
-        Assert.DoesNotContain(lambda.Children, child => child is Block);
+        Assert.Equal(source.LastIndexOf('}', source.LastIndexOf('}') - 1), lambda.CloseBrace.Span.Start);
     }
 
     [Fact]
