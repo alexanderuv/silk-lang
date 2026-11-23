@@ -46,6 +46,8 @@ public sealed class CompilationTests
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
+        // An interpolation in a raw string may span lines.
+        { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         { "variables.silk", "Silk\n" },
     };
@@ -96,6 +98,18 @@ public sealed class CompilationTests
         { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
+        // An interpolation in a regular string cannot span lines: the string ends at the
+        // first line break, and the rest of the expression is read as code.
+        {
+            "errors/multi-line-interpolation.silk",
+            [
+                $"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal",
+                $"{Parser.UnexpectedToken.Id} 2:20: Unexpected end of string",
+                $"{Parser.MissingSeparator.Id} 3:10: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.UnexpectedToken.Id} 3:12: Unexpected string",
+                $"{Lexer.UnterminatedString.Id} 3:13: Unterminated string literal",
+            ]
+        },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         // A syntax error does not hide a type error: both are reported, in source order.
         {

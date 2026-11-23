@@ -248,6 +248,23 @@ public sealed class LexerInterpolationTests
             tokens.Select(t => t.Kind));
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void RawStringInsideStringInterpolation_MaySpanLines(string newline)
+    {
+        // The raw string carries the line break, so the regular string around it stays open.
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From($"\"${{\"\"\"a{newline}b\"\"\"}}\""));
+        var tokens = lexer.Tokenize().ToList();
+
+        Assert.Empty(lexer.Diagnostics);
+        Assert.Equal(
+            [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.RawStringLiteral,
+             TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.EndOfFile],
+            tokens.Select(t => t.Kind));
+        Assert.Equal("a\nb", tokens[2].Value);
+    }
+
     [Fact]
     public void StringInsideRawStringInterpolation_DoesNotEndTheInterpolationAtItsLine()
     {

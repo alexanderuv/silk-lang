@@ -161,11 +161,9 @@ public sealed class LexerErrorTests
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics($"\"${{a /* b{newline}x");
 
-        // The comment cannot carry the string onto the next line.
-        Assert.Collection(
-            diagnostics,
-            d => AssertDiagnostic(d, "Unterminated block comment", start: 5, length: 4),
-            d => AssertDiagnostic(d, "Unterminated string literal", start: 9, length: 0));
+        // The comment cannot carry the string onto the next line, and it is cut off with
+        // the string rather than left open, so only the string is reported.
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", start: 9, length: 0);
         Assert.Equal(
             [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.Identifier,
              TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.Identifier, TokenKind.EndOfFile],

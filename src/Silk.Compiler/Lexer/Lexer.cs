@@ -532,6 +532,7 @@ internal sealed class Lexer(SourceText source)
 
         // Inside an interpolation of a non-raw string, a comment ends at its line break
         // as the string does, so that it cannot carry the string onto the next line.
+        // Only the string is reported then: the comment may well close on a later line.
         var singleLine = InSingleLineInterpolation;
 
         while (depth > 0 && !IsAtEnd && !(singleLine && Current == '\n'))
@@ -552,7 +553,7 @@ internal sealed class Lexer(SourceText source)
             }
         }
 
-        if (depth > 0)
+        if (depth > 0 && IsAtEnd)
         {
             ReportUnterminatedBlockComment(new TextSpan(start, _position - start));
         }

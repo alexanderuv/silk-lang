@@ -43,7 +43,7 @@ let x = 10  // This is also a comment
 
 ### Block Comments
 
-Block comments begin with `/*` and end with `*/`. They may span multiple lines and may be nested:
+Block comments begin with `/*` and end with `*/`. They may span multiple lines and may be nested. The exception is a block comment inside an interpolation of a regular string, which stays on one line like its string ([String Literals](#string-literals)):
 
 ```silk
 /* This is a block comment */
@@ -256,7 +256,7 @@ stringLiteral = '"' { stringCharacter | escapeSequence | interpolation } '"' ;
 stringCharacter = (* any character except ", \, $ and a line break *) ;
 ```
 
-A regular string stays on one line: no line break may appear in it, not even inside an interpolation `${ … }`. A string still open at the end of its line is reported unterminated and ends there. Use a raw string for text, or an interpolated expression, that spans lines.
+A regular string stays on one line: no line break may appear in it, not even inside an interpolation `${ … }`, including in a comment there. The only exception is a raw string nested in an interpolation, which may span lines as raw strings do. A string still open at the end of its line is reported unterminated and ends there, along with any interpolation or comment still open in it. Use a raw string for text, or an interpolated expression, that spans lines.
 
 **Examples:**
 ```silk
