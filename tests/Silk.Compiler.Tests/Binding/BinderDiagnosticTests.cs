@@ -94,15 +94,40 @@ public sealed class BinderDiagnosticTests
     }
 
     [Fact]
-    public void CallingTheResultOfACall_IsDescribedInWords()
+    public void CallingTheResultOfACall_IsReportedAsNotCallable()
+    {
+        var d = AssertSingleError("""
+            func G(): Int { return 1 }
+            func Main() {
+                G()()
+            }
+            """, DiagnosticDescriptors.Binder.NotCallableValue, 3, 5);
+        Assert.Equal("A value of type 'Int' cannot be called", d.Message);
+        Assert.Equal("G()".Length, d.Span.Length);
+    }
+
+    [Fact]
+    public void CallingTheResultOfAUnitCall_IsReportedAsNotCallable()
     {
         var d = AssertSingleError("""
             func F() { }
             func Main() {
                 F()()
             }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
-        Assert.Equal("Calling the result of a call is not yet supported by the compiler", d.Message);
+            """, DiagnosticDescriptors.Binder.NotCallableValue, 3, 5);
+        Assert.Equal("A value of type 'Unit' cannot be called", d.Message);
+    }
+
+    [Fact]
+    public void CallingTheResultOfANonCallableCall_ReportsOnlyTheInnerCall()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                1()()
+            }
+            """, DiagnosticDescriptors.Binder.NotCallableValue, 2, 5);
+        Assert.Equal("A value of type 'Int' cannot be called", d.Message);
+        Assert.Equal(1, d.Span.Length);
     }
 
     [Fact]

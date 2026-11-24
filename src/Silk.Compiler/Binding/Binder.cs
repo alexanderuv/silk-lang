@@ -963,10 +963,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a call whose callee is not a name, none of which can be called yet. A callee
-    /// that could later have a function type, such as a member, a call's result, a lambda
-    /// or a function named in parentheses, is not yet supported. Any other callee is bound,
-    /// so errors inside it are reported, and a value of a type that cannot be called is
-    /// reported as such.
+    /// that could later have a function type whatever it binds to, a member, a lambda or a
+    /// function named in parentheses, is not yet supported. Any other callee, including a
+    /// call's result, is bound, so errors inside it are reported, and a value of a type
+    /// that cannot be called is reported as such.
     /// </summary>
     private BoundExpression BindCallOfValue(CallExpression syntax, BindingContext context)
     {
@@ -977,7 +977,7 @@ internal sealed partial class Binder
 
         var couldBeAFunction = inner switch
         {
-            CallExpression or MemberAccessExpression or LambdaExpression => true,
+            MemberAccessExpression or LambdaExpression => true,
             IdentifierExpression name => context.Scope.LookupValue(name.Name) is FunctionSymbol,
             _ => false,
         };
