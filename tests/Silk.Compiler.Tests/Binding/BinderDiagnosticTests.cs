@@ -187,6 +187,17 @@ public sealed class BinderDiagnosticTests
     {
         var d = AssertSingleError("""
             func Main() {
+                let x = { 1 }()
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 13);
+        Assert.Equal("Calling a lambda expression is not yet supported by the compiler", d.Message);
+    }
+
+    [Fact]
+    public void CallingAParenthesizedLambda_IsNotYetSupported()
+    {
+        var d = AssertSingleError("""
+            func Main() {
                 let x = ({ 1 })()
             }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 13);
