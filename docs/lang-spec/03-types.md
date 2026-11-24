@@ -386,7 +386,7 @@ func Countdown(n: Int) = Countdown(n - 1)        // Error: add a return type ann
 func Countdown(n: Int): Int = Countdown(n - 1)   // OK
 ```
 
-The dependency can run through other functions. Every function in such a cycle is reported, whatever order the functions are declared in, and annotating any one of them breaks the cycle:
+The dependency can run through other functions. Every function in such a cycle is reported, whatever order the functions are declared in, with a note at the call that leads to the next function in the cycle, and annotating any one of them breaks the cycle:
 
 ```silk
 func IsEven(n: Int) = n == 0 || IsOdd(n - 1)     // Error: add a return type annotation

@@ -115,10 +115,10 @@ public static class Program
 
         var diagnostics = compile(sourceText, moduleName, outputPath, new CompilationOptions(target));
 
-        // Format: file:line:column: severity: message
-        foreach (var diagnostic in diagnostics)
+        // Format: file:line:column: severity: message, then a line for each note
+        foreach (var line in diagnostics.SelectMany(diagnostic => DiagnosticFormatter.FormatLines(diagnostic, sourceText, sourcePath)))
         {
-            stderr.WriteLine(DiagnosticFormatter.Format(diagnostic, sourceText, sourcePath));
+            stderr.WriteLine(line);
         }
 
         if (diagnostics.HasErrors)

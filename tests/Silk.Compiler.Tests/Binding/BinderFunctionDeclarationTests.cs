@@ -103,15 +103,21 @@ public sealed class BinderFunctionDeclarationTests
     [Fact]
     public void RecursiveExpressionBody_WithoutAnnotation_RequiresAnnotation()
     {
-        var d = AssertSingleError("""
+        var (_, diagnostics, source) = Analyze("""
             func F() = F()
             func Main() {
                 F()
             }
-            """, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, 1, 6);
+            """);
+
         Assert.Equal(
-            "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
-            d.Message);
+            [
+                """
+                prog.silk:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:1:12: note: 'F' calls 'F' here
+                """,
+            ],
+            Formatted(diagnostics, source));
     }
 
     [Fact]
@@ -127,12 +133,58 @@ public sealed class BinderFunctionDeclarationTests
 
         Assert.Equal(
             [
-                ("SILK2028", (1, 6), "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation"),
-                ("SILK2028", (2, 6), "The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation"),
+                """
+                prog.silk:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:1:12: note: 'F' calls 'G' here
+                """,
+                """
+                prog.silk:2:6: error: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:2:12: note: 'G' calls 'F' here
+                """,
             ],
-            diagnostics.Select(d => (d.Descriptor.Id, source.GetLineAndColumn(d.Span.Start), d.Message)));
+            Formatted(diagnostics, source));
         Assert.Same(TypeSymbol.Error, ReturnTypeOf(program, "F"));
         Assert.Same(TypeSymbol.Error, ReturnTypeOf(program, "G"));
+    }
+
+    [Fact]
+    public void MutuallyRecursiveExpressionBodies_DeclaredInReverse_ReportTheSameNotes()
+    {
+        var (_, diagnostics, source) = Analyze("""
+            func G() = F()
+            func F() = G()
+            func Main() { }
+            """);
+
+        Assert.Equal(
+            [
+                """
+                prog.silk:1:6: error: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:1:12: note: 'G' calls 'F' here
+                """,
+                """
+                prog.silk:2:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:2:12: note: 'F' calls 'G' here
+                """,
+            ],
+            Formatted(diagnostics, source));
+    }
+
+    [Theory]
+    [InlineData("func A() = B()\nfunc B() = C()\nfunc C() = A()")]
+    [InlineData("func C() = A()\nfunc B() = C()\nfunc A() = B()")]
+    [InlineData("func B() = C()\nfunc A() = B()\nfunc C() = A()")]
+    public void ThreeFunctionCycle_InAnyDeclarationOrder_NotesTheCallEachMakesToTheNext(string functions)
+    {
+        var (_, diagnostics, source) = Analyze($"{functions}\nfunc Main() {{ }}");
+
+        Assert.Equal(
+            [
+                ("A", "The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation", "B()", "'A' calls 'B' here"),
+                ("B", "The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation", "C()", "'B' calls 'C' here"),
+                ("C", "The return type of 'C' cannot be inferred because its body depends on it; add a return type annotation", "A()", "'C' calls 'A' here"),
+            ],
+            diagnostics.Select(d => (source.GetText(d.Span), d.Message, source.GetText(Assert.Single(d.Notes).Span), d.Notes[0].Message)).Order());
     }
 
     [Theory]
@@ -144,11 +196,11 @@ public sealed class BinderFunctionDeclarationTests
 
         Assert.Equal(
             [
-                ("SILK2028", "A", "The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation"),
-                ("SILK2028", "B", "The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation"),
-                ("SILK2028", "C", "The return type of 'C' cannot be inferred because its body depends on it; add a return type annotation"),
+                ("SILK2028", "A", "The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation", "'A' calls 'B' here"),
+                ("SILK2028", "B", "The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation", "'B' calls 'C' here"),
+                ("SILK2028", "C", "The return type of 'C' cannot be inferred because its body depends on it; add a return type annotation", "'C' calls 'B' here"),
             ],
-            diagnostics.Select(d => (d.Descriptor.Id, source.GetText(d.Span), d.Message)).Order());
+            diagnostics.Select(d => (d.Descriptor.Id, source.GetText(d.Span), d.Message, Assert.Single(d.Notes).Message)).Order());
         Assert.All(program.Functions.Where(f => f.Symbol.Name != "Main"), f => Assert.Same(TypeSymbol.Error, f.Symbol.ReturnType));
     }
 
@@ -176,7 +228,18 @@ public sealed class BinderFunctionDeclarationTests
             func Main() { }
             """);
 
-        Assert.Equal([(1, 6), (3, 6)], diagnostics.Select(d => source.GetLineAndColumn(d.Span.Start)));
+        Assert.Equal(
+            [
+                """
+                prog.silk:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:1:12: note: 'F' calls 'G' here
+                """,
+                """
+                prog.silk:3:6: error: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:3:21: note: 'G' calls 'F' here
+                """,
+            ],
+            Formatted(diagnostics, source));
         Assert.Same(TypeSymbol.Int, program.Functions.Single(f => f.Symbol.Name == "F" && f.Symbol.Parameters.Count == 1).Symbol.ReturnType);
     }
 
@@ -199,7 +262,7 @@ public sealed class BinderFunctionDeclarationTests
             var (program, diagnostics, _) = Analyze(source);
             return (
                 [.. program.Functions.Select(f => (f.Symbol.Name, f.Symbol.ReturnType.Name)).Order()],
-                [.. diagnostics.Select(d => (d.Descriptor.Id, d.Message))]);
+                [.. diagnostics.Select(d => (d.Descriptor.Id, string.Join(" / ", [d.Message, .. d.Notes.Select(n => n.Message)])))]);
         }
     }
 

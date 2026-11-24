@@ -81,6 +81,23 @@ public sealed class DiagnosticFormatterTests
     }
 
     [Fact]
+    public void FormatLines_DiagnosticWithNotes_GivesItsLineThenALineForEachNote()
+    {
+        var text = SourceText.From("func F(a: Int) {}\nfunc F(b: Int) {}");
+        var first = text.Text.IndexOf('a');
+        var second = text.Text.IndexOf('b');
+        var diagnostic = new DiagnosticBag().Report(
+            TestError,
+            new TextSpan(first, 1),
+            notes: [new DiagnosticNote(new TextSpan(second, 1), "second")],
+            "a");
+
+        Assert.Equal(
+            ["f.silk:1:8: error: Invalid character 'a'", "f.silk:2:8: note: second"],
+            DiagnosticFormatter.FormatLines(diagnostic, text, "f.silk"));
+    }
+
+    [Fact]
     public void Diagnostic_WithoutNotes_HasEmptyNotes()
     {
         Assert.Empty(MakeDiagnostic(new TextSpan(0, 1), "a").Notes);
