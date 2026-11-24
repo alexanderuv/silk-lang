@@ -29,7 +29,7 @@ internal sealed partial class Binder
     // Trial bindings of call arguments, by argument and the type expected of it (null for
     // its own type). An argument binds the same wherever it is bound from, so nested calls
     // do not repeat their trials for every trial of the calls around them.
-    private readonly Dictionary<(Expression Argument, TypeSymbol? ExpectedType), BoundExpression> _argumentTrials = [];
+    private readonly Dictionary<(Expression Argument, TypeSymbol? ExpectedType), ArgumentTrial> _argumentTrials = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes

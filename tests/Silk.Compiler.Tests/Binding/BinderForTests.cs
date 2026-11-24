@@ -54,6 +54,29 @@ public sealed class BinderForTests
         Assert.Equal(TypeSymbol.UInt8, loop.Variable.Type);
     }
 
+    [Theory]
+    [InlineData("70000...s")]
+    [InlineData("s...70000")]
+    [InlineData("70000..<s")]
+    public void LiteralBoundTheOtherCannotHold_WidensTheOtherBound(string range)
+    {
+        // 70000 does not fit Int16, so the bounds unify as Int, whichever side it is on.
+        var loop = BindFor($"for i in {range} {{ }}", "let s: Int16 = 1");
+        Assert.Equal(TypeSymbol.Int, loop.Variable.Type);
+        Assert.Equal(TypeSymbol.Int, loop.Lower.Type);
+        Assert.Equal(TypeSymbol.Int, loop.Upper.Type);
+    }
+
+    [Theory]
+    [InlineData("(if c { 0 } else { 1 })...s")]
+    [InlineData("s...(if c { 0 } else { 1 })")]
+    [InlineData("(c ? 0 : 1)...s")]
+    public void ConditionalOfLiterals_AdaptsToTheOtherBound(string range)
+    {
+        var loop = BindFor($"for i in {range} {{ }}", "let c = true\nlet s: Int16 = 1");
+        Assert.Equal(TypeSymbol.Int16, loop.Variable.Type);
+    }
+
     [Fact]
     public void WhenBound_AdaptsToTheOtherBound()
     {
@@ -66,6 +89,19 @@ public sealed class BinderForTests
     {
         var loop = BindFor("for i: Long in (if c { a } else { b })...5 { }", "let c = true\nlet a: Int16 = 1\nlet b: Int32 = 2");
         Assert.Equal(TypeSymbol.Long, Assert.IsType<BoundIfExpression>(loop.Lower).Type);
+    }
+
+    [Fact]
+    public void NonIntegerAnnotation_OfAConditionalBound_IsTheOnlyError()
+    {
+        // The bounds are not bound against a non-integer annotation, so they report nothing.
+        var d = AssertSingleError("""
+            func Main() {
+                let c = true
+                for i: String in (if c { 0 } else { 1 })...3 { }
+            }
+            """, DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, 3, 12);
+        Assert.Equal("The bounds of a range must be integers, not 'String'", d.Message);
     }
 
     [Fact]

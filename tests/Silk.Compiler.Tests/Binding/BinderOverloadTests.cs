@@ -544,6 +544,158 @@ public sealed class BinderOverloadTests
         Assert.Equal("UInt8", Assert.Single(call.Arguments).Type.Name);
     }
 
+    [Theory]
+    [InlineData("if c { a } else { b }")]
+    [InlineData("when { c -> a; else -> b }")]
+    [InlineData("c ? a : b")]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_SkipsTheOverloadItsBranchesDoNotConvertTo(string argument)
+    {
+        // Int16 and UInt16 have no common type; both convert to Double, neither to String.
+        var program = AssertNoDiagnostics($$"""
+            func Show(value: Double) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show({{argument}})
+            }
+            """);
+
+        var call = CallInMain(program, 3);
+        Assert.Equal("Double", call.Function.Parameters[0].Type.Name);
+        Assert.Equal("Double", Assert.Single(call.Arguments).Type.Name);
+    }
+
+    [Theory]
+    [InlineData("func Show(value: Double) { }\nfunc Show(value: Float) { }")]
+    [InlineData("func Show(value: Float) { }\nfunc Show(value: Double) { }")]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_PrefersTheParameterTypeThatConvertsToTheOther(string overloads)
+    {
+        // Float converts implicitly to Double, so Show(Float) is the more specific.
+        var program = AssertNoDiagnostics($$"""
+            {{overloads}}
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+            }
+            """);
+
+        Assert.Equal("Float", CallInMain(program, 3).Function.Parameters[0].Type.Name);
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnNoOverloadAccepts_ReportsOnlyItsBranches()
+    {
+        // The call fails only because of the conditional, which is reported on its own.
+        var d = AssertSingleError("""
+            func Show(value: String) { }
+            func Show(value: Bool) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b })
+            }
+            """, DiagnosticDescriptors.Binder.IncompatibleBranchTypes, 7, 10);
+        Assert.Equal("The branches of 'if' have incompatible types 'Int16' and 'UInt16'", d.Message);
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnAndAnotherThatFitsNoOverload_ReportsBoth()
+    {
+        var (program, source) = Bind("""
+            func Show(value: Double, other: String) { }
+            func Show(value: Float, other: Bool) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b }, 5)
+            }
+            """);
+
+        Assert.Equal(
+            [
+                (DiagnosticDescriptors.Binder.IncompatibleBranchTypes, (7, 10), "The branches of 'if' have incompatible types 'Int16' and 'UInt16'"),
+                (DiagnosticDescriptors.Binder.NoMatchingOverload, (7, 5), "No overload of 'Show' accepts these arguments"),
+            ],
+            program.Diagnostics.Select(d => (d.Descriptor, LineAndColumn(source, d.Span), d.Message)));
+    }
+
+    [Fact]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwnTiedBetweenOverloads_ReportsOnlyTheAmbiguity()
+    {
+        // The conditional fits both overloads, Float better and Double worse than the
+        // literal fits Long and Int, so neither is more specific. The conditional is no error.
+        var d = AssertSingleError("""
+            func Show(v: Float, w: Long) { }
+            func Show(v: Double, w: Int) { }
+            func Main() {
+                let c = true
+                let a: Int16 = 1
+                let b: UInt16 = 2
+                Show(if c { a } else { b }, 1)
+            }
+            """, DiagnosticDescriptors.Binder.AmbiguousCall, 7, 5);
+        Assert.Equal("The call to 'Show' is ambiguous between 2 overloads", d.Message);
+    }
+
+    [Fact]
+    public void Call_WithAnErroneousConditionalArgumentTiedBetweenOverloads_ReportsOnlyTheError()
+    {
+        // The branch's error, not the branches' types, keeps the conditional from having a
+        // type of its own, so the tie follows from that error.
+        // Its other branch converts to only one of the tied types, so binding it against
+        // the other must not report it.
+        var d = AssertSingleError("""
+            func Show(v: Int16) { }
+            func Show(v: UInt16) { }
+            func Main() {
+                let c = true
+                let b: UInt16 = 2
+                Show(if c { missing } else { b })
+            }
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 6, 17);
+        Assert.Equal("The name 'missing' does not exist in the current context", d.Message);
+    }
+
+    [Theory]
+    [InlineData("func Show(v: Foo) { }\nfunc Show(v: Double) { }", 1)]
+    [InlineData("func Show(v: Double) { }\nfunc Show(v: Foo) { }", 2)]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_ReportsOnlyAnUndefinedParameterType(string overloads, int line)
+    {
+        // Whichever overload is declared first, only the parameter's own error is reported.
+        var d = AssertSingleError(CallWithAConditionalWithoutATypeOfItsOwn(overloads),
+            DiagnosticDescriptors.Binder.UndefinedType, line, 14);
+        Assert.Equal("The type 'Foo' could not be found", d.Message);
+    }
+
+    [Theory]
+    [InlineData("func Show(v: Unit) { }\nfunc Show(v: Double) { }", 1)]
+    [InlineData("func Show(v: Double) { }\nfunc Show(v: Unit) { }", 2)]
+    [InlineData("func Show(v: Unit) { }", 1)]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_ReportsOnlyAUnitParameter(string overloads, int line)
+    {
+        // Whichever overload is declared first, and with a single candidate, only the
+        // parameter's own error is reported.
+        var d = AssertSingleError(CallWithAConditionalWithoutATypeOfItsOwn(overloads),
+            DiagnosticDescriptors.Binder.UnitParameter, line, 14);
+        Assert.Equal("Parameter 'v' cannot have type 'Unit'", d.Message);
+    }
+
+    private static string CallWithAConditionalWithoutATypeOfItsOwn(string overloads) => $$"""
+        {{overloads}}
+        func Main() {
+            let c = true
+            let a: Int16 = 1
+            let b: UInt16 = 2
+            Show(if c { a } else { b })
+        }
+        """;
+
     [Fact]
     public void Call_WithAWhenArgumentAdaptingToEitherOverload_IsAmbiguous()
     {
