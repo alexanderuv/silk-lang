@@ -879,15 +879,7 @@ internal sealed partial class Binder
     {
         // Only calls to top-level functions by name are supported so far.
         if (syntax.Callee is not IdentifierExpression identifier)
-        {
-            ReportUnsupported(syntax.Callee.Span, syntax.Callee switch
-            {
-                CallExpression => "Calling the result of a call",
-                MemberAccessExpression => "Calling a member",
-                _ => $"Calling {syntax.Callee.DescriptionWithArticle}",
-            });
-            return new BoundErrorExpression(syntax);
-        }
+            return BindCallOfValue(syntax, context);
 
         if (syntax.TrailingLambda is not null)
         {
@@ -967,6 +959,49 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument);
+    }
+
+    /// <summary>
+    /// Binds a call whose callee is not a name, none of which can be called yet. A callee
+    /// that could later have a function type, such as a member, a call's result, a lambda
+    /// or a function named in parentheses, is not yet supported. Any other callee is bound,
+    /// so errors inside it are reported, and a value of a type that cannot be called is
+    /// reported as such.
+    /// </summary>
+    private BoundExpression BindCallOfValue(CallExpression syntax, BindingContext context)
+    {
+        var callee = syntax.Callee;
+        var inner = callee;
+        while (inner is ParenthesizedExpression parenthesized)
+            inner = parenthesized.Expression;
+
+        var couldBeAFunction = inner switch
+        {
+            CallExpression or MemberAccessExpression or LambdaExpression => true,
+            IdentifierExpression name => context.Scope.LookupValue(name.Name) is FunctionSymbol,
+            _ => false,
+        };
+
+        if (!couldBeAFunction)
+        {
+            var value = BindExpression(callee, context);
+            if (value.Type == TypeSymbol.Error)
+                return new BoundErrorExpression(syntax);
+
+            if (value.Type is not FunctionTypeSymbol)
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallableValue, callee.Span, value.Type.Name);
+                return new BoundErrorExpression(syntax);
+            }
+        }
+
+        ReportUnsupported(callee.Span, callee switch
+        {
+            CallExpression => "Calling the result of a call",
+            MemberAccessExpression => "Calling a member",
+            _ => $"Calling {callee.DescriptionWithArticle}",
+        });
+        return new BoundErrorExpression(syntax);
     }
 
     /// <summary>
