@@ -984,7 +984,7 @@ binaryDigit
     ;
 
 NEWLINE
-    = (* a line break; not a token: the lexer keeps it as EndOfLine trivia (see statementTerminator) *)
+    = (* a line break: EndOfLine trivia, not a token (see statementTerminator) *)
     ;
 
 EOF
