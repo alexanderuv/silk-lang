@@ -81,6 +81,8 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
             ]
         },
+        // A value whose type can never be called is reported as such, not as unsupported.
+        { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },
         // A '${' left open ends with its string at the line break: nothing about the

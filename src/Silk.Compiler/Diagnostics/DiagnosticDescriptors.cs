@@ -586,6 +586,16 @@ internal static class DiagnosticDescriptors
             title: "Parameter of type Unit",
             messageFormat: "Parameter '{0}' cannot have type 'Unit'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A call whose callee is not a bare name, such as a literal or a parenthesized
+        /// expression, and whose type cannot be called. Argument: the callee's type.
+        /// </summary>
+        public static readonly DiagnosticDescriptor NotCallableValue = new(
+            id: "SILK2060",
+            title: "Not callable",
+            messageFormat: "A value of type '{0}' cannot be called",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
