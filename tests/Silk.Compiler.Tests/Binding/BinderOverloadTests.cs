@@ -869,18 +869,18 @@ public sealed class BinderOverloadTests
     [Fact]
     public void Call_NotesACycleWhoseInferenceATrialStarted()
     {
-        // A trial of Show's argument starts inferring Back's return type.
+        // A trial of Show's conditional argument starts inferring Back's return type.
         var (program, source) = Bind("""
             func Show(value: UInt8): Int = 0
             func Show(value: String): Int = 1
-            func Start() = Show(Back())
+            func Start() = Show(if true { Back() } else { 2 })
             func Back() = Start()
             func Main() { }
             """);
 
         Assert.Equal(
             [
-                ((3, 6), "'Start' calls 'Back' here", (3, 21)),
+                ((3, 6), "'Start' calls 'Back' here", (3, 31)),
                 ((4, 6), "'Back' calls 'Start' here", (4, 15)),
             ],
             program.Diagnostics.Select(d => (LineAndColumn(source, d.Span), Assert.Single(d.Notes).Message, LineAndColumn(source, d.Notes[0].Span))));

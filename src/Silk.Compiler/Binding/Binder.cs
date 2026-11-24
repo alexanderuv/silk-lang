@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
@@ -38,17 +37,17 @@ internal sealed partial class Binder
     private readonly List<FunctionSymbol> _declaredFunctions = [];
     // The bodies bound to infer return types, kept for pass 2.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
-    // The functions whose return types are being inferred, innermost last, each with the
-    // call in the function before it that started its inference: when one is needed
-    // again, it and those after it form a cycle, which these calls continue.
-    private readonly List<(FunctionSymbol Function, CallExpression? EnteredBy)> _returnTypesBeingInferred = [];
-    // The call whose callee's return type is being read, while that read is under way
-    // and no inference it starts is binding a body.
-    private CallExpression? _callReadingReturnType;
-    // The functions found in a cycle of return-type inference, each reported once.
+    // The functions whose return types are being inferred, innermost last: when one is
+    // needed again, it and those after it form a cycle.
+    private readonly List<FunctionSymbol> _returnTypesBeingInferred = [];
+    // The functions found in a cycle of return-type inference, reported once every body
+    // is bound (see ReportReturnTypeCycles).
     private readonly HashSet<FunctionSymbol> _functionsInCycles = [];
-    // The functions whose parameter defaults are being bound, so a cycle through one of
-    // them is blamed on its defaults rather than its body.
+    // The calls bound while inferring a return type to functions whose return types are
+    // inferred, by call: the edges a cycle of inference runs along.
+    private readonly Dictionary<CallExpression, InferenceCall> _inferenceCalls = [];
+    // The functions whose parameter defaults are being bound, so a call in a default is
+    // told apart from one in the body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
     /// <summary>
@@ -104,6 +103,8 @@ internal sealed partial class Binder
                 mainFunction = boundFunction;
             }
         }
+
+        ReportReturnTypeCycles();
 
         // A Main the parser abandoned is declared, typed Error, so it is not missing.
         if (mainFunction is not null)
@@ -274,13 +275,9 @@ internal sealed partial class Binder
         _diagnostics = held ?? diagnostics;
         _trialDepth = 0;
 
-        // The calls in this body read return types of their own.
-        var enteredBy = _callReadingReturnType;
-        _callReadingReturnType = null;
-        _returnTypesBeingInferred.Add((symbol, enteredBy));
+        _returnTypesBeingInferred.Add(symbol);
         _boundFunctions[symbol] = BindFunction(symbol, out var bodyType);
         _returnTypesBeingInferred.RemoveAt(_returnTypesBeingInferred.Count - 1);
-        _callReadingReturnType = enteredBy;
         (_diagnostics, _trialDepth) = (diagnostics, trialDepth);
         if (held is not null)
             _heldInferenceDiagnostics.Add(symbol, held);
@@ -289,11 +286,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that the return type of <paramref name="symbol"/> was read while being
-    /// inferred. It and every function whose inference started inside its own form the
-    /// cycle, and each is reported once, at its name, for the part of it being bound (its
-    /// defaults or its body), so the function a cycle is entered through does not matter.
-    /// Each report notes the call in that part that leads to the next function in the cycle.
+    /// Records that the return type of <paramref name="symbol"/> was read while being
+    /// inferred. It and every function whose inference started inside its own form a
+    /// cycle; each is typed Error and reported once every body is bound.
     /// </summary>
     private void ReportReturnTypeCycle(FunctionSymbol symbol)
     {
@@ -301,27 +296,82 @@ internal sealed partial class Binder
         if (_trialDepth > 0)
             return;
 
-        // Each function in the cycle calls the next, by the call that started the next's
-        // inference, and the last calls the first by the call reading its return type now.
-        var cycle = _returnTypesBeingInferred[_returnTypesBeingInferred.FindIndex(entry => entry.Function == symbol)..];
-        List<(FunctionSymbol Function, FunctionSymbol Next, CallExpression? Call)> newlyFound = [];
-        for (var i = 0; i < cycle.Count; i++)
-        {
-            var (next, call) = i + 1 < cycle.Count ? cycle[i + 1] : (symbol, _callReadingReturnType);
-            if (_functionsInCycles.Add(cycle[i].Function))
-                newlyFound.Add((cycle[i].Function, next, call));
-        }
+        _functionsInCycles.UnionWith(_returnTypesBeingInferred[_returnTypesBeingInferred.IndexOf(symbol)..]);
+    }
 
-        newlyFound.Sort(static (first, second) => DeclarationOf(first.Function).Span.Start.CompareTo(DeclarationOf(second.Function).Span.Start));
-        foreach (var (function, next, call) in newlyFound)
+    /// <summary>
+    /// Records a call, from the function whose return type is being inferred, to
+    /// <paramref name="callee"/> if its return type is inferred too.
+    /// </summary>
+    private void RecordInferenceCall(CallExpression call, FunctionSymbol callee)
+    {
+        if (!callee.IsReturnTypeInferred || _returnTypesBeingInferred.Count == 0)
+            return;
+
+        // A trial binds the call to the same callee as the binding it is a trial for.
+        var caller = _returnTypesBeingInferred[^1];
+        _inferenceCalls.TryAdd(call, new InferenceCall(caller, callee, call, _defaultsBeingBound.Contains(caller)));
+    }
+
+    /// <summary>
+    /// Reports each function found in a cycle of return-type inference, at its name, with
+    /// a note at its first call, in source order, to a function in the same cycle: one
+    /// that calls it back, directly or through others. All calls are known once every body
+    /// is bound, so the report does not depend on which function inference started from.
+    /// The error blames the part of the function, its defaults or its body, the call is in.
+    /// </summary>
+    private void ReportReturnTypeCycles()
+    {
+        var callsByCaller = _inferenceCalls.Values.ToLookup(static call => call.Caller);
+        foreach (var function in _functionsInCycles.OrderBy(static function => DeclarationOf(function).Span.Start))
         {
-            var descriptor = _defaultsBeingBound.Contains(function)
+            // The call that put the function in its cycle leads back to it, so one exists.
+            var call = callsByCaller[function]
+                .OrderBy(static call => call.Syntax.Span.Start)
+                .FirstOrDefault(call => Reaches(call.Callee, function, callsByCaller))
+                ?? throw new UnreachableException($"Function '{function.Name}' is in a cycle but calls nothing that leads back to it.");
+
+            var descriptor = call.IsInDefault
                 ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
                 : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
-            ImmutableArray<DiagnosticNote> notes = call is null ? [] : [new DiagnosticNote(call.Span, $"'{function.Name}' calls '{next.Name}' here")];
-            _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span, notes, function.Name);
+            _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span,
+                [new DiagnosticNote(call.Syntax.Span, $"'{function.Name}' calls '{call.Callee.Name}' here")],
+                function.Name);
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is called from
+    /// it, directly or through other calls in <paramref name="callsByCaller"/>.
+    /// </summary>
+    private static bool Reaches(FunctionSymbol start, FunctionSymbol target, ILookup<FunctionSymbol, InferenceCall> callsByCaller)
+    {
+        HashSet<FunctionSymbol> seen = [start];
+        Stack<FunctionSymbol> pending = new([start]);
+        while (pending.TryPop(out var function))
+        {
+            if (function == target)
+                return true;
+
+            foreach (var call in callsByCaller[function])
+            {
+                if (seen.Add(call.Callee))
+                    pending.Push(call.Callee);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A call, bound while inferring the return type of <paramref name="Caller"/>, to
+    /// <paramref name="Callee"/>, whose return type is inferred too.
+    /// </summary>
+    /// <param name="Caller">The function the call is in.</param>
+    /// <param name="Callee">The function the call resolved to.</param>
+    /// <param name="Syntax">The call.</param>
+    /// <param name="IsInDefault">Whether the call is in one of the caller's default values.</param>
+    private sealed record InferenceCall(FunctionSymbol Caller, FunctionSymbol Callee, CallExpression Syntax, bool IsInDefault);
 
     /// <summary>
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body,
@@ -955,11 +1005,9 @@ internal sealed partial class Binder
         }
 
         // The call's type is the callee's return type, so a callee that depends on its
-        // caller's inferred return type is a cycle even when the call fails below. A cycle
-        // this read starts or closes notes this call.
-        _callReadingReturnType = syntax;
+        // caller's inferred return type is a cycle even when the call fails below.
+        RecordInferenceCall(syntax, function);
         _ = function.ReturnType;
-        _callReadingReturnType = null;
         ReportHeldInferenceDiagnostics(function);
 
         if (MapArguments(syntax, function) is not { } mapping)

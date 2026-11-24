@@ -1,6 +1,7 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -257,12 +258,63 @@ public sealed class BinderFunctionDeclarationTests
         Assert.Equal(inOrder.Types, swapped.Types);
         Assert.Equal(inOrder.Diagnostics.Order(), swapped.Diagnostics.Order());
 
-        static (IEnumerable<(string, string)> Types, IEnumerable<(string, string)> Diagnostics) Outcome(string source)
+        static (IEnumerable<(string, string)> Types, IEnumerable<string> Diagnostics) Outcome(string source)
         {
-            var (program, diagnostics, _) = Analyze(source);
+            var (program, diagnostics, text) = Analyze(source);
             return (
                 [.. program.Functions.Select(f => (f.Symbol.Name, f.Symbol.ReturnType.Name)).Order()],
-                [.. diagnostics.Select(d => (d.Descriptor.Id, string.Join(" / ", [d.Message, .. d.Notes.Select(n => n.Message)])))]);
+                CycleReports(diagnostics, text));
+        }
+    }
+
+    [Theory]
+    [InlineData("func A() = B() + C()\nfunc B() = C()\nfunc C() = B() + A()")]
+    [InlineData("func C() = B() + A()\nfunc B() = C()\nfunc A() = B() + C()")]
+    public void FunctionCallingIntoItsCycleTwice_InEitherOrder_IsNotedAtItsFirstSuchCall(string functions)
+    {
+        var (_, diagnostics, source) = Analyze($"{functions}\nfunc Main() {{ }}");
+
+        Assert.Equal(
+            [
+                "'A' SILK2028: 'A' calls 'B' here, at 12 of 'func A() = B() + C()'",
+                "'B' SILK2028: 'B' calls 'C' here, at 12 of 'func B() = C()'",
+                "'C' SILK2028: 'C' calls 'B' here, at 12 of 'func C() = B() + A()'",
+            ],
+            CycleReports(diagnostics, source));
+    }
+
+    [Theory]
+    [InlineData("func A(x: Int = B()) = C()\nfunc B() = C()\nfunc C() = B() + A()")]
+    [InlineData("func C() = B() + A()\nfunc B() = C()\nfunc A(x: Int = B()) = C()")]
+    public void FunctionCallingIntoItsCycleFromADefaultAndItsBody_InEitherOrder_IsBlamedOnTheDefault(string functions)
+    {
+        var (_, diagnostics, source) = Analyze($"{functions}\nfunc Main() {{ }}");
+
+        Assert.Equal(
+            [
+                "'A' SILK2053: 'A' calls 'B' here, at 17 of 'func A(x: Int = B()) = C()'",
+                "'B' SILK2028: 'B' calls 'C' here, at 12 of 'func B() = C()'",
+                "'C' SILK2028: 'C' calls 'B' here, at 12 of 'func C() = B() + A()'",
+            ],
+            CycleReports(diagnostics, source));
+    }
+
+    /// <summary>
+    /// Describes each diagnostic by the text it points at, its id and its notes, each note
+    /// by its message, its column and the text of its line, in order: what stays the same
+    /// when the declarations are reordered.
+    /// </summary>
+    private static IEnumerable<string> CycleReports(IEnumerable<Diagnostic> diagnostics, SourceText source)
+    {
+        var lines = source.Text.Split('\n');
+        return diagnostics
+            .Select(d => $"'{source.GetText(d.Span)}' {d.Descriptor.Id}: {string.Join("; ", d.Notes.Select(Describe))}")
+            .Order();
+
+        string Describe(DiagnosticNote note)
+        {
+            var (line, column) = source.GetLineAndColumn(note.Span.Start);
+            return $"{note.Message}, at {column} of '{lines[line - 1]}'";
         }
     }
 
