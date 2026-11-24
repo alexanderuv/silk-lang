@@ -158,6 +158,11 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
+        // An expected type that failed to bind was reported where it is written, and
+        // nothing converts to it or fails to.
+        if (expectedType == TypeSymbol.Error)
+            return TypeSymbol.Error;
+
         if (expectedType is { HasValue: true })
             return expectedType;
 
@@ -411,8 +416,8 @@ internal sealed partial class Binder
     /// Finds the element type of a range from its bound bounds, as the branches of an
     /// <c>if</c> unify (see <see cref="CommonType"/>), whichever side each bound is on: a
     /// bound that ends in unsuffixed literals adapts to the other bound when it fits,
-    /// and otherwise keeps its own type, which the other bound widens to. Reports non-integer and incompatible bounds, and
-    /// returns the error type for them.
+    /// and otherwise keeps its own type, which the other bound widens to. Reports
+    /// non-integer and incompatible bounds, and returns the error type for them.
     /// </summary>
     private TypeSymbol RangeElementType(RangeExpression range, FlexibleValue lower, FlexibleValue upper)
     {

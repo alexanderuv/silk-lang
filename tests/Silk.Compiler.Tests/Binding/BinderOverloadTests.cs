@@ -648,16 +648,53 @@ public sealed class BinderOverloadTests
     {
         // The branch's error, not the branches' types, keeps the conditional from having a
         // type of its own, so the tie follows from that error.
+        // Its other branch converts to only one of the tied types, so binding it against
+        // the other must not report it.
         var d = AssertSingleError("""
             func Show(v: Int16) { }
             func Show(v: UInt16) { }
             func Main() {
                 let c = true
-                Show(if c { missing } else { 1 })
+                let b: UInt16 = 2
+                Show(if c { missing } else { b })
             }
-            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 5, 17);
-        Assert.Contains("'missing'", d.Message, StringComparison.Ordinal);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 6, 17);
+        Assert.Equal("The name 'missing' does not exist in the current context", d.Message);
     }
+
+    [Theory]
+    [InlineData("func Show(v: Foo) { }\nfunc Show(v: Double) { }", 1)]
+    [InlineData("func Show(v: Double) { }\nfunc Show(v: Foo) { }", 2)]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_ReportsOnlyAnUndefinedParameterType(string overloads, int line)
+    {
+        // Whichever overload is declared first, only the parameter's own error is reported.
+        var d = AssertSingleError(CallWithAConditionalWithoutATypeOfItsOwn(overloads),
+            DiagnosticDescriptors.Binder.UndefinedType, line, 14);
+        Assert.Equal("The type 'Foo' could not be found", d.Message);
+    }
+
+    [Theory]
+    [InlineData("func Show(v: Unit) { }\nfunc Show(v: Double) { }", 1)]
+    [InlineData("func Show(v: Double) { }\nfunc Show(v: Unit) { }", 2)]
+    [InlineData("func Show(v: Unit) { }", 1)]
+    public void Call_WithAConditionalArgumentWithoutATypeOfItsOwn_ReportsOnlyAUnitParameter(string overloads, int line)
+    {
+        // Whichever overload is declared first, and with a single candidate, only the
+        // parameter's own error is reported.
+        var d = AssertSingleError(CallWithAConditionalWithoutATypeOfItsOwn(overloads),
+            DiagnosticDescriptors.Binder.UnitParameter, line, 14);
+        Assert.Equal("Parameter 'v' cannot have type 'Unit'", d.Message);
+    }
+
+    private static string CallWithAConditionalWithoutATypeOfItsOwn(string overloads) => $$"""
+        {{overloads}}
+        func Main() {
+            let c = true
+            let a: Int16 = 1
+            let b: UInt16 = 2
+            Show(if c { a } else { b })
+        }
+        """;
 
     [Fact]
     public void Call_WithAWhenArgumentAdaptingToEitherOverload_IsAmbiguous()
