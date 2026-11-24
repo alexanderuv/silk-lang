@@ -124,7 +124,8 @@ internal sealed partial class Binder
     /// Finds the type of a conditional expression from its bound branches. Branches of
     /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. Where the use expects a
     /// type, the type is the expected type, and each branch is converted to it when the
-    /// conditional settles, so a branch that does not convert is reported at that branch.
+    /// conditional settles, so a branch that does not convert is reported at that branch;
+    /// an expected type that failed to bind gives the error type, reporting nothing more.
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
     /// only the exact widenings apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, but
     /// <c>Int</c> and <c>String</c> are an error. Branches without a value give
