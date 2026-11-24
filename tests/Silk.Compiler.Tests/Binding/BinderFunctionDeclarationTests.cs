@@ -179,13 +179,16 @@ public sealed class BinderFunctionDeclarationTests
     {
         var (_, diagnostics, source) = Analyze($"{functions}\nfunc Main() {{ }}");
 
+        Assert.All(diagnostics, d => Assert.Equal(
+            $"The return type of '{source.GetText(d.Span)}' cannot be inferred because its body depends on it; add a return type annotation",
+            d.Message));
         Assert.Equal(
             [
-                ("A", "The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation", "B()", "'A' calls 'B' here"),
-                ("B", "The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation", "C()", "'B' calls 'C' here"),
-                ("C", "The return type of 'C' cannot be inferred because its body depends on it; add a return type annotation", "A()", "'C' calls 'A' here"),
+                "'A' SILK2028: 'A' calls 'B' here, at 12 of 'func A() = B()'",
+                "'B' SILK2028: 'B' calls 'C' here, at 12 of 'func B() = C()'",
+                "'C' SILK2028: 'C' calls 'A' here, at 12 of 'func C() = A()'",
             ],
-            diagnostics.Select(d => (source.GetText(d.Span), d.Message, source.GetText(Assert.Single(d.Notes).Span), d.Notes[0].Message)).Order());
+            CycleReports(diagnostics, source));
     }
 
     [Theory]
@@ -197,11 +200,11 @@ public sealed class BinderFunctionDeclarationTests
 
         Assert.Equal(
             [
-                ("SILK2028", "A", "The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation", "'A' calls 'B' here"),
-                ("SILK2028", "B", "The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation", "'B' calls 'C' here"),
-                ("SILK2028", "C", "The return type of 'C' cannot be inferred because its body depends on it; add a return type annotation", "'C' calls 'B' here"),
+                "'A' SILK2028: 'A' calls 'B' here, at 12 of 'func A() = B()'",
+                "'B' SILK2028: 'B' calls 'C' here, at 12 of 'func B() = C() + A()'",
+                "'C' SILK2028: 'C' calls 'B' here, at 12 of 'func C() = B()'",
             ],
-            diagnostics.Select(d => (d.Descriptor.Id, source.GetText(d.Span), d.Message, Assert.Single(d.Notes).Message)).Order());
+            CycleReports(diagnostics, source));
         Assert.All(program.Functions.Where(f => f.Symbol.Name != "Main"), f => Assert.Same(TypeSymbol.Error, f.Symbol.ReturnType));
     }
 
@@ -233,15 +236,61 @@ public sealed class BinderFunctionDeclarationTests
             [
                 """
                 prog.silk:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
-                prog.silk:1:12: note: 'F' calls 'G' here
+                prog.silk:1:12: note: 'F()' calls 'G' here
                 """,
                 """
                 prog.silk:3:6: error: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation
-                prog.silk:3:21: note: 'G' calls 'F' here
+                prog.silk:3:21: note: 'G' calls 'F()' here
                 """,
             ],
             Formatted(diagnostics, source));
         Assert.Same(TypeSymbol.Int, program.Functions.Single(f => f.Symbol.Name == "F" && f.Symbol.Parameters.Count == 1).Symbol.ReturnType);
+    }
+
+    [Fact]
+    public void CycleBetweenTwoOverloads_NamesEachBySignatureInItsNote()
+    {
+        var (_, diagnostics, source) = Analyze("""
+            func F(x: Int) = F("s")
+            func F(s: String) = F(1)
+            func Main() { }
+            """);
+
+        Assert.Equal(
+            [
+                """
+                prog.silk:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:1:18: note: 'F(Int)' calls 'F(String)' here
+                """,
+                """
+                prog.silk:2:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:2:21: note: 'F(String)' calls 'F(Int)' here
+                """,
+            ],
+            Formatted(diagnostics, source));
+    }
+
+    [Fact]
+    public void CycleThroughACallWhoseResultIsCalled_NotesTheInnerCall()
+    {
+        var (_, diagnostics, source) = Analyze("""
+            func F() = G()()
+            func G() = F()
+            func Main() { }
+            """);
+
+        Assert.Equal(
+            [
+                """
+                prog.silk:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:1:12: note: 'F' calls 'G' here
+                """,
+                """
+                prog.silk:2:6: error: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation
+                prog.silk:2:12: note: 'G' calls 'F' here
+                """,
+            ],
+            Formatted(diagnostics, source));
     }
 
     [Theory]

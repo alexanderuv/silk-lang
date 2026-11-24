@@ -57,7 +57,7 @@ public sealed class FunctionDeclarationTests
     [Fact]
     public void MutualRecursion_WithoutAnnotations_ProducesNoAssembly()
     {
-        var (diagnostics, _) = CompileWithErrors("""
+        var (diagnostics, source) = CompileWithErrors("""
             func IsEven(n: Int) = n == 0 || IsOdd(n - 1)
             func IsOdd(n: Int) = n != 0 && IsEven(n - 1)
             func Main() {
@@ -65,8 +65,11 @@ public sealed class FunctionDeclarationTests
             }
             """);
         Assert.Equal(
-            [DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred.Id, DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred.Id],
-            diagnostics.Select(d => d.Descriptor.Id));
+            [
+                (DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred.Id, "'IsEven' calls 'IsOdd' here", (1, 33)),
+                (DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred.Id, "'IsOdd' calls 'IsEven' here", (2, 32)),
+            ],
+            diagnostics.Select(d => (d.Descriptor.Id, Assert.Single(d.Notes).Message, source.GetLineAndColumn(d.Notes[0].Span.Start))));
     }
 
     [Fact]

@@ -103,11 +103,11 @@ public sealed class SymbolTests
         Assert.True(function.IsBuiltIn);
     }
 
-    private static FunctionSymbol Inferred(Func<FunctionSymbol, TypeSymbol> infer, Action<FunctionSymbol> reportCycle)
+    private static FunctionSymbol Inferred(Func<FunctionSymbol, TypeSymbol> infer, Action<FunctionSymbol> recordCycle)
     {
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("func F() = 1")));
         var declaration = (FunctionDeclaration)parser.Parse().Declarations[0];
-        return FunctionSymbol.WithInferredReturnType("F", [], declaration, infer, reportCycle);
+        return FunctionSymbol.WithInferredReturnType("F", [], declaration, infer, recordCycle);
     }
 
     [Fact]

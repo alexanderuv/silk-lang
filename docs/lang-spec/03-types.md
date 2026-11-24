@@ -386,12 +386,14 @@ func Countdown(n: Int) = Countdown(n - 1)        // Error: add a return type ann
 func Countdown(n: Int): Int = Countdown(n - 1)   // OK
 ```
 
-The dependency can run through other functions. Every function in such a cycle is reported, whatever order the functions are declared in, with a note at the call that leads to the next function in the cycle, and annotating any one of them breaks the cycle:
+The dependency can run through other functions. Every function in such a cycle is reported, whatever order the functions are declared in, and annotating any one of them breaks the cycle:
 
 ```silk
 func IsEven(n: Int) = n == 0 || IsOdd(n - 1)     // Error: add a return type annotation
 func IsOdd(n: Int) = n != 0 && IsEven(n - 1)     // Error: add a return type annotation
 ```
+
+Each error has a note at the function's first call, in source order, to a function in the same cycle: here, `IsOdd(n - 1)` in `IsEven` and `IsEven(n - 1)` in `IsOdd`. When that call is in a default value, the error says that a default value depends on the return type.
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 

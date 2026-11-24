@@ -131,7 +131,7 @@ internal sealed partial class Binder
         // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
         // without an annotation return Unit (rule 3.11).
         var functionSymbol = declaration is { ReturnType: null, Body: ExpressionFunctionBody }
-            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, ReportReturnTypeCycle)
+            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordReturnTypeCycle)
             : new FunctionSymbol(
                 name: name,
                 parameters: parameters,
@@ -290,7 +290,7 @@ internal sealed partial class Binder
     /// inferred. It and every function whose inference started inside its own form a
     /// cycle; each is typed Error and reported once every body is bound.
     /// </summary>
-    private void ReportReturnTypeCycle(FunctionSymbol symbol)
+    private void RecordReturnTypeCycle(FunctionSymbol symbol)
     {
         // The binding that keeps a trial's result reads the return type again.
         if (_trialDepth > 0)
@@ -310,7 +310,8 @@ internal sealed partial class Binder
 
         // A trial binds the call to the same callee as the binding it is a trial for.
         var caller = _returnTypesBeingInferred[^1];
-        _inferenceCalls.TryAdd(call, new InferenceCall(caller, callee, call, _defaultsBeingBound.Contains(caller)));
+        if (!_inferenceCalls.TryAdd(call, new InferenceCall(caller, callee, call, _defaultsBeingBound.Contains(caller))))
+            Debug.Assert(_inferenceCalls[call].Callee == callee, $"A call to '{callee.Name}' was bound to another overload before.");
     }
 
     /// <summary>
@@ -319,9 +320,13 @@ internal sealed partial class Binder
     /// that calls it back, directly or through others. All calls are known once every body
     /// is bound, so the report does not depend on which function inference started from.
     /// The error blames the part of the function, its defaults or its body, the call is in.
+    /// A function whose name is overloaded is named in the note by its parameter types.
     /// </summary>
     private void ReportReturnTypeCycles()
     {
+        if (_functionsInCycles.Count == 0)
+            return;
+
         var callsByCaller = _inferenceCalls.Values.ToLookup(static call => call.Caller);
         foreach (var function in _functionsInCycles.OrderBy(static function => DeclarationOf(function).Span.Start))
         {
@@ -335,10 +340,17 @@ internal sealed partial class Binder
                 ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
                 : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
             _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span,
-                [new DiagnosticNote(call.Syntax.Span, $"'{function.Name}' calls '{call.Callee.Name}' here")],
+                [new DiagnosticNote(call.Syntax.Span, $"'{NameInCycle(function)}' calls '{NameInCycle(call.Callee)}' here")],
                 function.Name);
         }
     }
+
+    /// <summary>
+    /// Names a function in a cycle note: by its name, or, when the name is overloaded, by
+    /// its signature with parameter types, such as <c>F(Int)</c>.
+    /// </summary>
+    private string NameInCycle(FunctionSymbol function)
+        => _topLevelScope.LookupLocalValueCandidates(function.Name).Length > 1 ? SignatureWithTypes(function) : function.Name;
 
     /// <summary>
     /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is called from
