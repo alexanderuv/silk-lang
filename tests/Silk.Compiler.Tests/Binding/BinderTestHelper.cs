@@ -72,6 +72,13 @@ internal static class BinderTestHelper
     }
 
     /// <summary>
+    /// Formats each diagnostic as the CLI prints it, notes included, for a file named
+    /// <c>prog.silk</c>, in the order they were reported.
+    /// </summary>
+    public static IEnumerable<string> Formatted(IEnumerable<Diagnostic> diagnostics, SourceText source)
+        => diagnostics.Select(d => DiagnosticFormatter.Format(d, source, "prog.silk"));
+
+    /// <summary>
     /// Binds <c>func Main() { &lt;body&gt; }</c> and returns Main's bound statements.
     /// </summary>
     public static IReadOnlyList<BoundStatement> BindMainBody(string body)

@@ -46,6 +46,32 @@ public sealed class ProgramTests : IDisposable
     }
 
     [Fact]
+    public void Run_ReturnTypeCycle_PrintsEachErrorFollowedByItsNoteOnLinesOfTheirOwn()
+    {
+        File.WriteAllText(_sourcePath, """
+            func F() = G()
+            func G() = F()
+            func Main() { }
+            """);
+        // The writer's own line ending ends each note's line too.
+        var stderr = new StringWriter { NewLine = "\r\n" };
+
+        var exitCode = Program.Run([_sourcePath, "-o", _outputPath], new StringWriter(), stderr,
+            (source, moduleName, outputPath, options) => new Compilation(source, moduleName, options).Compile(new DiskAssemblyOutput(outputPath)));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(
+            string.Join("\r\n",
+                $"{_sourcePath}:1:6: error: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation",
+                $"{_sourcePath}:1:12: note: 'F' calls 'G' here",
+                $"{_sourcePath}:2:6: error: The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation",
+                $"{_sourcePath}:2:12: note: 'G' calls 'F' here",
+                ""),
+            stderr.ToString());
+        Assert.False(File.Exists(_outputPath));
+    }
+
+    [Fact]
     public async Task Main_SuccessfulCompilation_ExitsZeroAndWritesAnAssemblyThatRuns()
     {
         var exitCode = Program.Main([_sourcePath, "-o", _outputPath]);

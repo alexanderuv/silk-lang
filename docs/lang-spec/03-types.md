@@ -393,6 +393,8 @@ func IsEven(n: Int) = n == 0 || IsOdd(n - 1)     // Error: add a return type ann
 func IsOdd(n: Int) = n != 0 && IsEven(n - 1)     // Error: add a return type annotation
 ```
 
+Each error has a note at the function's first call, in source order, to a function in the same cycle: here, `IsOdd(n - 1)` in `IsEven` and `IsEven(n - 1)` in `IsOdd`. When that call is in a default value, the error says that a default value depends on the return type.
+
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
 > **Rule 3.11.1:** A function whose return type is not `Unit` must not be able to reach the end of its body: every path ends in a `return` or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.

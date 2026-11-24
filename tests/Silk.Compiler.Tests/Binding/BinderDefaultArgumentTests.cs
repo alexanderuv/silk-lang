@@ -209,6 +209,9 @@ public sealed class BinderDefaultArgumentTests
         Assert.Equal(
             "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation",
             d.Message);
+        var note = Assert.Single(d.Notes);
+        Assert.Equal("'F' calls 'F' here", note.Message);
+        Assert.Equal(new TextSpan(16, 3), note.Span); // F() in the default
     }
 
     [Theory]
@@ -220,10 +223,10 @@ public sealed class BinderDefaultArgumentTests
 
         Assert.Equal(
             [
-                ("F", "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation"),
-                ("G", "The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation"),
+                ("F", "The return type of 'F' cannot be inferred because a default value depends on it; add a return type annotation", "G()", "'F' calls 'G' here"),
+                ("G", "The return type of 'G' cannot be inferred because its body depends on it; add a return type annotation", "F(1)", "'G' calls 'F' here"),
             ],
-            program.Diagnostics.Select(d => (text.GetText(d.Span), d.Message)).Order());
+            program.Diagnostics.Select(d => (text.GetText(d.Span), d.Message, text.GetText(Assert.Single(d.Notes).Span), d.Notes[0].Message)).Order());
     }
 
     [Fact]
@@ -237,10 +240,10 @@ public sealed class BinderDefaultArgumentTests
 
         Assert.Equal(
             [
-                ("F", "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation"),
-                ("G", "The return type of 'G' cannot be inferred because a default value depends on it; add a return type annotation"),
+                ("F", "The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation", "G()", "'F' calls 'G' here"),
+                ("G", "The return type of 'G' cannot be inferred because a default value depends on it; add a return type annotation", "F()", "'G' calls 'F' here"),
             ],
-            program.Diagnostics.Select(d => (text.GetText(d.Span), d.Message)));
+            program.Diagnostics.Select(d => (text.GetText(d.Span), d.Message, text.GetText(Assert.Single(d.Notes).Span), d.Notes[0].Message)));
     }
 
     [Fact]

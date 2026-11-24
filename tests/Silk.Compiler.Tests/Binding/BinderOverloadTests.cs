@@ -861,6 +861,29 @@ public sealed class BinderOverloadTests
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, diagnostic.Descriptor);
         Assert.Equal((3, 6), LineAndColumn(source, diagnostic.Span));
+        Assert.Equal(
+            [("'Loop' calls 'Loop' here", (3, 30))],
+            diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
+    }
+
+    [Fact]
+    public void Call_NotesACycleWhoseInferenceATrialStarted()
+    {
+        // A trial of Show's conditional argument starts inferring Back's return type.
+        var (program, source) = Bind("""
+            func Show(value: UInt8): Int = 0
+            func Show(value: String): Int = 1
+            func Start() = Show(if true { Back() } else { 2 })
+            func Back() = Start()
+            func Main() { }
+            """);
+
+        Assert.Equal(
+            [
+                ((3, 6), "'Start' calls 'Back' here", (3, 31)),
+                ((4, 6), "'Back' calls 'Start' here", (4, 15)),
+            ],
+            program.Diagnostics.Select(d => (LineAndColumn(source, d.Span), Assert.Single(d.Notes).Message, LineAndColumn(source, d.Notes[0].Span))));
     }
 
     [Fact]

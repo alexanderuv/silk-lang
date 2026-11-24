@@ -36,7 +36,7 @@ internal sealed class FunctionSymbol(
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is
     /// inferred (<see cref="IsReturnTypeInferred"/>), the first read infers it by binding
-    /// the body; a read while that inference is under way is a cycle, which is reported
+    /// the body; a read while that inference is under way is a cycle, which is recorded
     /// and reads as the error type.
     /// </summary>
     public TypeSymbol ReturnType => _returnType ?? InferReturnType();
@@ -55,18 +55,18 @@ internal sealed class FunctionSymbol(
     /// <param name="parameters">The function's parameters.</param>
     /// <param name="declaration">The declaration, whose expression body gives the return type.</param>
     /// <param name="inferReturnType">Binds the function's body and returns its type; called once.</param>
-    /// <param name="reportCycle">Reports that the return type was read while being inferred.</param>
+    /// <param name="recordCycle">Records a cycle: a read of the return type while it is being inferred.</param>
     public static FunctionSymbol WithInferredReturnType(
         string name,
         IReadOnlyList<ParameterSymbol> parameters,
         FunctionDeclaration declaration,
         Func<FunctionSymbol, TypeSymbol> inferReturnType,
-        Action<FunctionSymbol> reportCycle)
+        Action<FunctionSymbol> recordCycle)
         => new(name, parameters, TypeSymbol.Error, isBuiltIn: false, declaration)
         {
             IsReturnTypeInferred = true,
             _returnType = null,
-            _inference = new(inferReturnType, reportCycle),
+            _inference = new(inferReturnType, recordCycle),
         };
 
     private TypeSymbol InferReturnType()
@@ -75,7 +75,7 @@ internal sealed class FunctionSymbol(
 
         if (_isInferringReturnType)
         {
-            _inference.ReportCycle(this);
+            _inference.RecordCycle(this);
             return TypeSymbol.Error;
         }
 
@@ -87,9 +87,9 @@ internal sealed class FunctionSymbol(
     }
 
     /// <summary>
-    /// The binder's callbacks that infer a return type and report a cycle in inferring it.
+    /// The binder's callbacks that infer a return type and record a cycle in inferring it.
     /// </summary>
-    private sealed record ReturnTypeInference(Func<FunctionSymbol, TypeSymbol> Infer, Action<FunctionSymbol> ReportCycle);
+    private sealed record ReturnTypeInference(Func<FunctionSymbol, TypeSymbol> Infer, Action<FunctionSymbol> RecordCycle);
 
     /// <summary>
     /// Gets whether this is a built-in function.
