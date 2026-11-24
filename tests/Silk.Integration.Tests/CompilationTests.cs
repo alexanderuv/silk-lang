@@ -1,3 +1,5 @@
+using Silk.Compiler.Text;
+using Silk.Testing;
 using static Silk.Compiler.Diagnostics.DiagnosticDescriptors;
 using static Silk.Testing.ProgramRunner;
 
@@ -46,6 +48,8 @@ public sealed class CompilationTests
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
+        // An interpolation in a raw string may span lines.
+        { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         { "variables.silk", "Silk\n" },
     };
@@ -79,12 +83,35 @@ public sealed class CompilationTests
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },
+        // A '${' left open ends with its string at the line break: nothing about the
+        // missing '}', and nothing on the lines after. A string cut off inside it ends too.
+        {
+            "errors/interpolation-at-line-end.silk",
+            [
+                $"{Lexer.UnterminatedString.Id} 2:18: Unterminated string literal",
+                $"{Lexer.UnterminatedString.Id} 3:17: Unterminated string literal",
+                $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
+                $"{Lexer.UnterminatedString.Id} 3:19: Unterminated string literal",
+            ]
+        },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UnsupportedConstruct.Id} 2:5: Calling a member is not yet supported by the compiler"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
         { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
+        // An interpolation in a regular string cannot span lines: the string ends at the
+        // first line break, and the rest of the expression is read as code.
+        {
+            "errors/multi-line-interpolation.silk",
+            [
+                $"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal",
+                $"{Parser.UnexpectedToken.Id} 2:20: Unexpected end of string",
+                $"{Parser.MissingSeparator.Id} 3:10: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.UnexpectedToken.Id} 3:12: Unexpected string",
+                $"{Lexer.UnterminatedString.Id} 3:13: Unterminated string literal",
+            ]
+        },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         // A syntax error does not hide a type error: both are reported, in source order.
         {
@@ -120,17 +147,41 @@ public sealed class CompilationTests
     public void FailingFixture_ReportsItsDiagnostics(string fixture, string[] expectedDiagnostics)
         => AssertDiagnostics(ReadFixture(fixture), expectedDiagnostics);
 
+    private static readonly string[] FixturesOnDisk =
+    [
+        .. Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(FixturesDirectory, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Every fixture under <c>fixtures/</c>, as a path relative to it.
+    /// </summary>
+    public static TheoryData<string> Fixtures { get; } = new(FixturesOnDisk);
+
     [Fact]
     public void EveryFixture_RunsOrFailsUnderTest()
     {
-        var onDisk = Directory.GetFiles(FixturesDirectory, "*.silk", SearchOption.AllDirectories)
-            .Select(file => Path.GetRelativePath(FixturesDirectory, file).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal);
         var underTest = RunningFixtures.Select(row => (string)row[0])
             .Concat(FailingFixtures.Select(row => (string)row[0]))
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(underTest, onDisk);
+        Assert.Equal(underTest, FixturesOnDisk);
+    }
+
+    /// <summary>
+    /// Each token of a fixture, whether it parses cleanly or not, is held by exactly one
+    /// node of its syntax tree.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Fixture_GivesEveryTokenOneOwner(string fixture)
+    {
+        var source = SourceText.From(ReadFixture(fixture));
+
+        var unit = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(source)).Parse();
+
+        TokenOwnership.AssertEveryTokenHasOneOwner(source, unit);
     }
 
     [Fact]

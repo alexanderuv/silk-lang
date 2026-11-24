@@ -285,7 +285,7 @@ public sealed class ParserControlFlowTests
 
         var whenExpr = Assert.IsType<WhenExpression>(expr);
         var entry = whenExpr.Entries[0];
-        Assert.Equal(3, entry.Conditions.Length);
+        Assert.Equal(3, entry.Conditions.Count);
     }
 
     [Fact]

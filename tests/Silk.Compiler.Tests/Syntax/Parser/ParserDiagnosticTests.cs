@@ -117,6 +117,32 @@ public sealed class ParserDiagnosticTests
     }
 
     [Theory]
+    [InlineData("func F() = \"${1 +\nfunc G() = 1", "SILK1002", "Unexpected end of string")]
+    [InlineData("func F() = \"${(1\nfunc G() = 1", "SILK1001", "Expected ')', got end of string")]
+    public void InterpolationCutOffAtItsLineBreak_IsDescribedAsTheEndOfTheString(string source, string id, string message)
+    {
+        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
+        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        parser.Parse();
+
+        // Both errors are at the line break, where the string ends; none follow it.
+        var lineBreak = new TextSpan(source.IndexOf('\n', StringComparison.Ordinal), 0);
+        Assert.Collection(
+            parser.Diagnostics,
+            d =>
+            {
+                Assert.Equal("Unterminated string literal", d.Message);
+                Assert.Equal(lineBreak, d.Span);
+            },
+            d =>
+            {
+                Assert.Equal(id, d.Descriptor.Id);
+                Assert.Equal(message, d.Message);
+                Assert.Equal(lineBreak, d.Span);
+            });
+    }
+
+    [Theory]
     [InlineData("func F() {\n    let s = \"\"\"abc\nline two\n")]
     [InlineData("func F() { let s = \"\"\"abc }")]
     [InlineData("func F() { }\n\"\"\"abc")]

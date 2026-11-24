@@ -49,7 +49,7 @@ internal sealed partial class Parser
     /// condition or a lambda's parameters. Declared before <see cref="InfixOperators"/>,
     /// which holds it.
     /// </summary>
-    private static readonly InfixOperator Arrow = new([TokenKind.Minus, TokenKind.GreaterThan], Precedence.None, Associativity.Left, Parse: null);
+    private static readonly InfixOperator ArrowOperator = new([TokenKind.Minus, TokenKind.GreaterThan], Precedence.None, Associativity.Left, Parse: null);
 
     /// <summary>
     /// The infix operator table, keyed by first token kind. Each key's entries are
@@ -88,7 +88,7 @@ internal sealed partial class Parser
             new([TokenKind.Question], Precedence.Ternary, Associativity.Right,
                 static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseTernaryExpression(left, op, ctx)),
 
-            Arrow,
+            ArrowOperator,
         ];
 
         foreach (var unary in UnaryOperatorTable.ByKind.Values.Where(unary => unary.IsPostfix))
@@ -155,7 +155,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current tokens spell <c>-&gt;</c>.
     /// </summary>
-    private bool IsArrowNext() => ReferenceEquals(MatchInfixOperator(), Arrow);
+    private bool IsArrowNext() => ReferenceEquals(MatchInfixOperator(), ArrowOperator);
 
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);
