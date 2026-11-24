@@ -98,7 +98,9 @@ internal sealed partial class Binder
     /// are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
     /// are discarded, a conditional argument being tested against each candidate by a
     /// trial against its parameter's type, and then every argument is bound against the
-    /// chosen overload.
+    /// chosen overload. A call ambiguous between several overloads binds its arguments
+    /// against the first of them, which they all fit, so that only the ambiguity is
+    /// reported.
     /// </summary>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
@@ -107,7 +109,7 @@ internal sealed partial class Binder
         if (!arguments.Any(static argument => IsConditional(argument.Expression)))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
-            return (boundFirst, ResolveOverload(levels, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type)));
+            return (boundFirst, ResolveOverload(levels, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
         // A name with a single candidate refers to it whatever the arguments.
@@ -115,31 +117,60 @@ internal sealed partial class Binder
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, context);
 
-        var uses = resolution.Function is { } function ? ArgumentUses(function, arguments) : null;
+        var uses = (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
             BindArgument(argument.Expression, uses?[i] ?? ExpressionUse.Value, context))];
         return (bound, resolution);
     }
 
     /// <summary>
-    /// Chooses among several candidates by the types of trial bindings of the arguments:
-    /// each argument's own type, and, for a conditional argument, its type when bound
-    /// against each candidate's parameter type.
+    /// Chooses among several candidates by trial bindings of the arguments: each
+    /// argument's own type, and, for a conditional argument, whether its branches convert
+    /// to each candidate's parameter type when bound against it.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
     {
-        List<BoundExpression> boundWithOwnTypes = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
+        List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
+        List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
             var expression = arguments[argument].Expression;
-            var trial = IsConditional(expression) ? BindInTrial(expression, type, context) : boundWithOwnTypes[argument];
-            return CanConvert(trial, type);
+            if (!IsConditional(expression))
+                return CanConvert(boundWithOwnTypes[argument], type);
+
+            // Bound against a type, a conditional takes it, and converts each branch to it;
+            // the candidate fits only when every branch converts. A conditional that fails
+            // to bind for another reason fits every candidate, as an erroneous argument does.
+            var trial = BindInTrial(expression, type, context).Value;
+            return trial.Type == TypeSymbol.Error || CanSettle(trial, type);
         }
 
-        return ResolveOverload(levels, arguments, boundWithOwnTypes, ArgumentConvertsTo);
+        return ResolveOverload(levels, arguments, boundWithOwnTypes, ArgumentConvertsTo,
+            argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
     }
+
+    /// <summary>
+    /// Gets whether an argument, bound with its own type, has none only because it is a
+    /// conditional whose branches do not unify: every branch has a value, none of them
+    /// erroneous, and binding the conditional against a type they all convert to would
+    /// report nothing. A conditional that failed for another reason is erroneous instead.
+    /// </summary>
+    private static bool HasNoTypeOfItsOwn(FlexibleValue argument)
+        => argument is FlexibleIf or FlexibleWhen && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
+
+    /// <summary>
+    /// Gets whether every expression <paramref name="value"/> ends in has a value or never
+    /// completes: none is erroneous, of type <c>Unit</c>, or a conditional without one.
+    /// </summary>
+    private static bool HasOnlyValuedBranches(FlexibleValue value) => value switch
+    {
+        SettledValue settled => settled.Type.HasValue || settled.Type == TypeSymbol.Nothing,
+        FlexibleBlock block => block.Value is { } blockValue && HasOnlyValuedBranches(blockValue),
+        FlexibleIf { Else: null } => false,
+        _ => value.Type != TypeSymbol.Unit && Branches(value).All(HasOnlyValuedBranches),
+    };
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
@@ -165,7 +196,7 @@ internal sealed partial class Binder
     private BoundExpression BindArgument(Expression argument, ExpressionUse use, BindingContext context)
         => _trialDepth == 0
             ? BindExpression(argument, context, use)
-            : BindInTrial(argument, IsConditional(argument) ? use.ExpectedType : null, context);
+            : BindInTrial(argument, IsConditional(argument) ? use.ExpectedType : null, context).Bound;
 
     /// <summary>
     /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
@@ -178,21 +209,22 @@ internal sealed partial class Binder
     /// own type when <see langword="null"/>, once per argument and type: an argument binds
     /// the same wherever it is bound from.
     /// </summary>
-    private BoundExpression BindInTrial(Expression argument, TypeSymbol? expectedType, BindingContext context)
+    private ArgumentTrial BindInTrial(Expression argument, TypeSymbol? expectedType, BindingContext context)
     {
-        if (_argumentTrials.TryGetValue((argument, expectedType), out var bound))
-            return bound;
+        if (_argumentTrials.TryGetValue((argument, expectedType), out var trial))
+            return trial;
 
         // A trial's diagnostics are discarded. A function body it binds to infer a return
         // type is bound once, so that body's diagnostics are held instead (see
         // ReportHeldInferenceDiagnostics).
         var diagnostics = _diagnostics;
         (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-        bound = BindExpression(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
+        var value = BindFlexible(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
+        trial = new ArgumentTrial(value, Settle(value));
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
-        _argumentTrials.Add((argument, expectedType), bound);
-        return bound;
+        _argumentTrials.Add((argument, expectedType), trial);
+        return trial;
     }
 
     /// <summary>
@@ -227,11 +259,16 @@ internal sealed partial class Binder
     /// <param name="arguments">The call's arguments.</param>
     /// <param name="boundArguments">The arguments bound with their own types.</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
+    /// <param name="hasNoTypeOfItsOwn">
+    /// Gets whether an argument, by index, is a conditional without a type of its own (see
+    /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
+    /// </param>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
-        Func<int, TypeSymbol, bool> argumentConvertsTo)
+        Func<int, TypeSymbol, bool> argumentConvertsTo,
+        Func<int, bool> hasNoTypeOfItsOwn)
     {
         var names = ArgumentNames(arguments);
         List<Fit> fitting = [];
@@ -249,13 +286,13 @@ internal sealed partial class Binder
 
             // The candidates no other is more specific than: the one the call refers to, or
             // those it is ambiguous between.
-            var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments))).ToList();
+            var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
             if (best.Count == 1)
                 return new(best[0].Function, [best[0].Function]);
 
             // A tie an earlier error may cause is left unbroken: fixing that error could make
             // any of the tied candidates, with or without defaults, the right one.
-            if (IsAmbiguityFromErrors(best, boundArguments))
+            if (IsAmbiguityFromErrors(best, boundArguments, hasNoTypeOfItsOwn))
                 return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
             // On a tie, the candidates that fill no parameter from a default win.
@@ -272,29 +309,39 @@ internal sealed partial class Binder
 
         return fitting.Count == 1
             ? new(fitting[0].Function, [fitting[0].Function])
-            : new(null, [], AreValuelessArgumentsAllThatFail(fitting, boundArguments, argumentConvertsTo));
+            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, argumentConvertsTo, hasNoTypeOfItsOwn));
     }
 
     /// <summary>
-    /// Gets whether a call no overload accepts fails only because of arguments without a
-    /// value: some candidate that fits by arity and names accepts every other argument.
-    /// Each such argument is reported on its own.
+    /// Gets whether a call no overload accepts fails only because of arguments reported
+    /// on their own: some candidate that fits by arity and names accepts every other
+    /// argument. An argument without a value is reported as having none, and a
+    /// conditional without a type of its own, bound with no overload chosen, as having
+    /// incompatible branches.
     /// </summary>
-    private static bool AreValuelessArgumentsAllThatFail(
-        List<Fit> fitting, IReadOnlyList<BoundExpression> arguments, Func<int, TypeSymbol, bool> argumentConvertsTo)
-        => arguments.Any(static argument => argument.Type == TypeSymbol.Unit)
-            && fitting.Any(fit => Enumerable.Range(0, arguments.Count)
-                .All(i => arguments[i].Type == TypeSymbol.Unit || Accepts(fit, i, arguments[i], argumentConvertsTo)));
+    private static bool AreArgumentsReportedOnTheirOwnAllThatFail(
+        List<Fit> fitting,
+        IReadOnlyList<BoundExpression> arguments,
+        Func<int, TypeSymbol, bool> argumentConvertsTo,
+        Func<int, bool> hasNoTypeOfItsOwn)
+    {
+        bool IsReportedOnItsOwn(int i) => arguments[i].Type == TypeSymbol.Unit || hasNoTypeOfItsOwn(i);
+
+        var indices = Enumerable.Range(0, arguments.Count);
+        return indices.Any(IsReportedOnItsOwn)
+            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || Accepts(fit, i, arguments[i], argumentConvertsTo)));
+    }
 
     /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
     /// already reported: at some argument, the argument or a tied candidate's parameter
     /// type failed to bind, and the tied candidates' parameter types there may differ.
-    /// Fixing that error could then make the argument match one of them exactly.
+    /// Fixing that error could then make the argument match one of them exactly. A
+    /// conditional without a type of its own is not an error: it fits each tied candidate.
     /// </summary>
-    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments)
+    private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
         => Enumerable.Range(0, arguments.Count).Any(i =>
-            (arguments[i].Type == TypeSymbol.Error || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
+            ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
             && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
 
     /// <summary>
@@ -352,21 +399,31 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
-    /// for these arguments: an exact match beats a widening, parameter by parameter. No
-    /// argument may match its parameter's type exactly in <paramref name="second"/> but not
-    /// in <paramref name="first"/>, and at least one must do so the other way round.
+    /// for these arguments, parameter by parameter. No argument may fit its parameter in
+    /// <paramref name="second"/> better than in <paramref name="first"/>, and at least one
+    /// must fit better in <paramref name="first"/>. An argument fits better where it
+    /// matches the parameter's type exactly and not the other's: an exact match beats a
+    /// widening. A conditional argument without a type of its own, whose branches do not
+    /// unify on their own, matches no type exactly; it fits better the parameter whose type
+    /// converts implicitly to the other's, the narrower of the two.
     /// </summary>
-    private static bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments)
+    /// <param name="first">The candidate that may be more specific.</param>
+    /// <param name="second">The candidate it is compared with.</param>
+    /// <param name="arguments">The arguments bound with their own types.</param>
+    /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, is a conditional without a type of its own.</param>
+    private static bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
     {
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
-            var firstIsExact = first.ParameterTypeFor(i) == arguments[i].Type;
-            var secondIsExact = second.ParameterTypeFor(i) == arguments[i].Type;
-            if (secondIsExact && !firstIsExact)
+            var (firstType, secondType) = (first.ParameterTypeFor(i), second.ParameterTypeFor(i));
+            var (firstFitsBetter, secondFitsBetter) = hasNoTypeOfItsOwn(i)
+                ? (Conversions.IsImplicit(firstType, secondType), Conversions.IsImplicit(secondType, firstType))
+                : (firstType == arguments[i].Type, secondType == arguments[i].Type);
+            if (secondFitsBetter && !firstFitsBetter)
                 return false;
 
-            better |= firstIsExact && !secondIsExact;
+            better |= firstFitsBetter && !secondFitsBetter;
         }
 
         return better;
@@ -437,13 +494,21 @@ internal sealed partial class Binder
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
     /// ambiguity left by an erroneous argument or parameter type (decided before the tie is
-    /// broken by defaults, so such a tie is never broken), or no overload fitting
-    /// only because of arguments without a value. The failure is then not reported.
+    /// broken by defaults, so such a tie is never broken), or no overload fitting only
+    /// because of arguments without a value or conditional arguments without a type of
+    /// their own. The failure is then not reported.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false);
+
+    /// <summary>
+    /// A trial binding of a call argument, against a type or with its own.
+    /// </summary>
+    /// <param name="Value">The argument before it settles, whose branches, for a conditional, can each be tested against a type.</param>
+    /// <param name="Bound">The argument settled on its type.</param>
+    private readonly record struct ArgumentTrial(FlexibleValue Value, BoundExpression Bound);
 
     /// <summary>
     /// A candidate whose parameters a call's arguments fill, with the way they fill them.

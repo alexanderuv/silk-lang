@@ -6,9 +6,9 @@ namespace Silk.Compiler.Binding;
 /// How the position an expression is bound in uses its value: whether the value is used
 /// at all, and the type the position expects of it, if it expects one. An <c>if</c> or
 /// <c>when</c> whose value is discarded is a statement, whose branches need no value and
-/// need not unify; one whose value is used settles on the expected type when every
-/// branch converts to it, so the integer literals its branches end in are bound as that
-/// type.
+/// need not unify; one whose value is used against an expected type takes that type,
+/// each branch converted to it (and reported where it does not convert), so the integer
+/// literals its branches end in are bound as that type.
 /// </summary>
 /// <param name="IsValueUsed">Whether the value is used, rather than discarded.</param>
 /// <param name="ExpectedType">

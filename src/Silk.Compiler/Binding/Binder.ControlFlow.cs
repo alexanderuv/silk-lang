@@ -122,12 +122,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type of a conditional expression from its bound branches. Branches of
-    /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. The type is the
-    /// expected type when every branch settles on it (see <see cref="CanSettle"/>), and
-    /// otherwise the branch type every other branch settles on, preferring a branch that
-    /// does not end in unsuffixed literals, so only the exact widenings apply: <c>Int</c>
-    /// and <c>Long</c> give <c>Long</c>, but <c>Int</c> and <c>String</c> are an error.
-    /// Branches without a value give <c>Unit</c>, and mixing them with values is an error.
+    /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. Where the use expects a
+    /// type, the type is the expected type, and each branch is converted to it when the
+    /// conditional settles, so a branch that does not convert is reported at that branch;
+    /// an expected type that failed to bind gives the error type, reporting nothing more.
+    /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
+    /// only the exact widenings apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, but
+    /// <c>Int</c> and <c>String</c> are an error. Branches without a value give
+    /// <c>Unit</c>, and mixing them with values is an error.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
@@ -157,21 +159,37 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
-        if (expectedType is { HasValue: true } && values.All(v => CanSettle(v, expectedType)))
+        // An expected type that failed to bind was reported where it is written, and
+        // nothing converts to it or fails to.
+        if (expectedType == TypeSymbol.Error)
+            return TypeSymbol.Error;
+
+        if (expectedType is { HasValue: true })
             return expectedType;
 
-        var candidates = values.OrderBy(v => EndsInLiterals(v) ? 1 : 0).Select(v => v.Type).Distinct();
-        var type = candidates.FirstOrDefault(t => values.All(v => CanSettle(v, t)));
-        if (type is null)
-        {
-            var first = values[0].Type;
-            var other = values.First(v => !CanSettle(v, first)).Type;
-            _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
-            return TypeSymbol.Error;
-        }
+        if (CommonType(values) is { } type)
+            return type;
 
-        return type;
+        var first = values[0].Type;
+        var other = values.First(v => !CanSettle(v, first)).Type;
+        _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
+        return TypeSymbol.Error;
     }
+
+    /// <summary>
+    /// Finds the type of one of <paramref name="values"/> that every other settles on,
+    /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
+    /// literal adapts to the other values when it fits, and otherwise keeps its own type,
+    /// which the other values widen to.
+    /// The branches of a conditional and the bounds of a range unify this way.
+    /// </summary>
+    /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
+    private static TypeSymbol? CommonType(IReadOnlyList<FlexibleValue> values)
+        => values
+            .OrderBy(static v => EndsInLiterals(v) ? 1 : 0)
+            .Select(static v => v.Type)
+            .Distinct()
+            .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
 
     /// <summary>
     /// Gets whether every value <paramref name="value"/> can produce is an unsuffixed
@@ -364,16 +382,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the bounds of a range and finds its element type: the type of
-    /// <paramref name="annotation"/> if given, otherwise the type of a bound the other
-    /// settles on (an unsuffixed literal adapts to the other bound). The element type
-    /// must be an integer.
+    /// <paramref name="annotation"/> if given, otherwise the bounds' common type (see
+    /// <see cref="RangeElementType"/>). The element type must be an integer.
     /// </summary>
     private (BoundExpression Lower, BoundExpression Upper, TypeSymbol ElementType) BindRangeBounds(
         RangeExpression range, Syntax.Nodes.Types.TypeSyntax? annotation, BindingContext context)
     {
         // The annotation is bound before the bounds, so its diagnostics come first.
         var annotatedType = annotation is null ? null : BindType(annotation);
-        var use = annotatedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(annotatedType);
+
+        // Only an integer annotation is expected of the bounds; any other is reported alone.
+        var use = annotatedType is { IsInteger: true } ? ExpressionUse.Expecting(annotatedType) : ExpressionUse.Value;
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, context, use);
 
@@ -395,9 +414,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the element type of a range from its bound bounds: the type of a bound
-    /// the other settles on, preferring a bound that is not an unsuffixed literal.
-    /// Reports non-integer and incompatible bounds, and returns the error type for them.
+    /// Finds the element type of a range from its bound bounds, as the branches of an
+    /// <c>if</c> unify (see <see cref="CommonType"/>), whichever side each bound is on: a
+    /// bound that ends in unsuffixed literals adapts to the other bound when it fits,
+    /// and otherwise keeps its own type, which the other bound widens to. Reports
+    /// non-integer and incompatible bounds, and returns the error type for them.
     /// </summary>
     private TypeSymbol RangeElementType(RangeExpression range, FlexibleValue lower, FlexibleValue upper)
     {
@@ -405,10 +426,8 @@ internal sealed partial class Binder
         if (!CheckRangeBound(lower) || !CheckRangeBound(upper))
             return TypeSymbol.Error;
 
-        if (CanSettle(upper, lower.Type) && !(IsAdaptableLiteral(lower) && !IsAdaptableLiteral(upper)))
-            return lower.Type;
-        if (CanSettle(lower, upper.Type))
-            return upper.Type;
+        if (CommonType([lower, upper]) is { } type)
+            return type;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleRangeBounds, range.Span, lower.Type.Name, upper.Type.Name);
         return TypeSymbol.Error;

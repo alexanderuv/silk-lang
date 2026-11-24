@@ -167,6 +167,35 @@ public sealed class CompilationTests
     }
 
     [Fact]
+    public void Compile_DiagnosticsOfBodiesFirstBoundInOverloadTrials_AreReportedInSourceOrder()
+    {
+        // H and G are first bound while the overloads of Show are tried against the
+        // conditional argument, H before G, but G's error comes first in the source.
+        const string source = """
+            func G() = H() + missingG
+            func H() = missingH
+            func Show(value: Int) { }
+            func Show(value: String) { }
+            func Main() {
+                let c = true
+                Show(if c { H() } else { mid + G() })
+            }
+            """;
+        var text = SourceText.From(source);
+
+        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [("missingG", 1, 18), ("missingH", 2, 12), ("mid", 7, 30)],
+            diagnostics.Select(diagnostic =>
+            {
+                var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+                return (source.Substring(diagnostic.Span.Start, diagnostic.Span.Length), line, column);
+            }));
+        Assert.All(diagnostics, diagnostic => Assert.Same(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor));
+    }
+
+    [Fact]
     public void Compile_ExceptionDuringCompilation_ReturnsInternalCompilerError()
     {
         var compilation = CompilationThatThrows(new InvalidOperationException("Unknown binary operator 'Foo'."));
