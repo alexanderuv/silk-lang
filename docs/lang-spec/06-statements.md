@@ -248,7 +248,7 @@ for i: Long in 1...3 { }      // explicit element type
 
 > **Rule 6.16.1:** The loop variable is immutable and scoped to the loop: it is not visible after the loop or in the range's bounds, and assigning it is an error. It takes no keyword: `for let x in` and `for var x in` are errors. The body may declare a variable that shadows it.
 
-> **Rule 6.16.2:** A range's bounds must be integers. The element type is the loop variable's annotated type, if any; otherwise it is the type of the bound the other converts to implicitly, with an unsuffixed literal adapting to the other bound (`0...n` with `n: UInt8` iterates `UInt8`). Bounds whose types don't convert into one another, such as `Int` and `UInt32`, are an error.
+> **Rule 6.16.2:** A range's bounds must be integers. The element type is the loop variable's annotated type, if any; otherwise the bounds unify as the branches of an `if` do (rule 5.9.2), whichever side each is on. A bound that is an unsuffixed literal, or a conditional of them, adapts to the other bound when it fits (`0...n` with `n: UInt8` iterates `UInt8`, and so does `(if c { 0 } else { 1 })...n`), and otherwise takes its own type, which the other bound converts to (`70000...s` and `s...70000` with `s: Int16` both iterate `Int`). Bounds whose types don't convert into one another, such as `Int` and `UInt32`, are an error.
 
 > **Rule 6.16.3:** Both bounds are evaluated exactly once, lower first, before the first iteration. The loop visits the values in increasing order and never overflows: `for i in (Int.MaxValue - 2)...Int.MaxValue` runs three times. A range whose start is past its end (`5...1`, `3..<3`) is empty.
 

@@ -122,6 +122,27 @@ public sealed class BinderWhenSubjectTests
         Assert.Equal(TypeSymbol.UInt8, test.Upper.Type);
     }
 
+    [Theory]
+    [InlineData("70000...s")]
+    [InlineData("s...70000")]
+    public void InConditionWithALiteralBoundTheSubjectCannotHold_ComparesInTheRangesType(string range)
+    {
+        // 70000 does not fit Int16, so the range is an Int range, whichever side it is on,
+        // and the subject widens to Int.
+        var program = AssertNoDiagnostics($$"""
+            func Main() {
+                let s: Int16 = 1
+                when s {
+                    in {{range}} -> Print("in")
+                }
+            }
+            """);
+
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[1]).Expression);
+        var test = Assert.IsType<BoundRangeTestExpression>(Assert.Single(when.Entries[0].Conditions));
+        Assert.Equal([TypeSymbol.Int, TypeSymbol.Int, TypeSymbol.Int], [test.Value.Type, test.Lower.Type, test.Upper.Type]);
+    }
+
     [Fact]
     public void IncomparableValue_IsAnError()
     {
