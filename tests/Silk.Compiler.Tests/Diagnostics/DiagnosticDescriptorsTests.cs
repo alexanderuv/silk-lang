@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Reflection;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Tests.Helpers;
 
 namespace Silk.Compiler.Tests.Diagnostics;
 
@@ -87,10 +88,7 @@ public sealed class DiagnosticDescriptorsTests
     [Fact]
     public void Compiler_ConstructsDescriptorsOnlyInTheRegistry()
     {
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "Silk.slnx")))
-            dir = Directory.GetParent(dir)?.FullName;
-        Assert.NotNull(dir);
+        var dir = RepositoryRoot.Path;
 
         var compilerSources = Path.Combine(dir, "src", "Silk.Compiler");
         var registry = Path.Combine(compilerSources, "Diagnostics", "DiagnosticDescriptors.cs");

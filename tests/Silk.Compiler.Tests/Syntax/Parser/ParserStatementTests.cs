@@ -296,6 +296,27 @@ public sealed class ParserStatementTests
         Assert.Equal(block.OpenBrace.Span.End + 1, statement.Span.Start);
     }
 
+    // A loop body is a block (grammar/silk.ebnf): unlike a when entry's controlBody,
+    // a single statement without braces is not a loop body.
+    [Theory]
+    [InlineData("while c F()", "'F'", 8)]
+    [InlineData("while c x = 1", "'x'", 8)]
+    [InlineData("for i in items F(i)", "'F'", 15)]
+    [InlineData("do F() while c", "'F'", 3)]
+    [InlineData("outer@ while c F()", "'F'", 15)]
+    [InlineData("outer@ for i in items F(i)", "'F'", 22)]
+    [InlineData("outer@ do F() while c", "'F'", 10)]
+    public void Parse_LoopBodyWithoutBraces_IsReportedOnce(string source, string found, int column)
+    {
+        var block = ParseBlock(source, out var diagnostics);
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
+        Assert.Equal($"Expected '{{', got {found}", only.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+        AssertAbandoned(block, source);
+    }
+
     [Fact]
     public void Parse_LetLocal_IsALocalDeclarationStatement()
     {
