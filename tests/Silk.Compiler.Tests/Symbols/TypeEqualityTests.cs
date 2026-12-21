@@ -182,6 +182,17 @@ public sealed class TypeEqualityTests
     }
 
     [Fact]
+    public void ArrayType_WithoutNullability_IsOneTypeForAllThatDifferOnlyInIt()
+    {
+        var nullable = new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Nullable);
+        var words = new ArrayTypeSymbol(TypeSymbol.String);
+
+        Assert.True(nullable.WithoutNullability == words);
+        Assert.True(new ArrayTypeSymbol(nullable, ElementNullability.Unannotated).WithoutNullability == new ArrayTypeSymbol(words));
+        Assert.False(nullable.WithoutNullability == new ArrayTypeSymbol(TypeSymbol.Any));
+    }
+
+    [Fact]
     public void FunctionTypes_CompareByParameterAndReturnTypes()
     {
         var first = new FunctionTypeSymbol([TypeSymbol.Int, TypeSymbol.String], TypeSymbol.Bool);

@@ -267,6 +267,22 @@ public sealed class ReferenceSetTests : IDisposable
             => $"{method.DeclaringType.Name}({string.Join(", ", method.ParameterTypes.Select(static type => type.Name))})";
     }
 
+    [Fact]
+    public void FindMembers_PlacesIndexersAsItDoesMethods()
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var levels = FindType(core.References, "System", "LegacyFiller").LookupLevels.FindMembers(static type => type.Indexers);
+
+        // The override says nothing about null, unlike what it overrides.
+        Assert.Equal(["LegacyFiller(Any)", "LegacyFiller(Array<String!>)"], levels.Take(2).Select(static level =>
+        {
+            var indexer = Assert.Single(level);
+            return $"{indexer.DeclaringType.Name}({indexer.Parameters[0].Type.Name})";
+        }));
+        Assert.Empty(levels[2]);
+    }
+
     [Theory]
     [InlineData("System.Text", "StringBuilder", "Class")]
     [InlineData("System", "Action", "Class")]

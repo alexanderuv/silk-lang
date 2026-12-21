@@ -281,3 +281,49 @@ public static class SameNames
     /// <summary>Takes only one of the types.</summary>
     public static string TakeOne(Lib.Item item) => item.Describe();
 }
+
+/// <summary>A class with overloads that have optional arguments and arrays.</summary>
+public class Filler
+{
+    /// <summary>Matches an <c>Int</c> less well than the other.</summary>
+    public string Fill(long value) => $"long {value}";
+
+    /// <summary>Matches an <c>Int</c> exactly, with a default.</summary>
+    public string Fill(int value, int times = 2) => $"int {value} {times}";
+
+    /// <summary>Is not chosen over a method of the derived class with a default.</summary>
+    public string Level(int value) => $"Filler {value}";
+
+    /// <summary>Differs from the other in what it says about null, and in the second parameter.</summary>
+    public string Pick(string[] names, object other) => $"any {names.Length} {other}";
+
+    /// <summary>Has the closer type for a text.</summary>
+    public string Pick(string?[] names, string other) => $"text {names.Length} {other}";
+
+    /// <summary>Is overridden by a method that says nothing about null.</summary>
+    public virtual string Join(string?[] names, int from = 1) => $"Filler {names.Length} {from}";
+
+    /// <summary>An indexer that is overridden by one that says nothing about null.</summary>
+    public virtual string this[string?[] names, int from = 1] => $"Filler {names.Length} {from}";
+}
+
+#nullable disable
+/// <summary>A class that overrides members without saying anything about null.</summary>
+public class LegacyFiller : Filler
+{
+    /// <summary>Is chosen over the exact match in the base class.</summary>
+    public string Level(int value, int extra = 5) => $"LegacyFiller {value} {extra}";
+
+    /// <summary>Counts at the level of <see cref="Filler"/>.</summary>
+    public override string Join(string[] names, int from = 3) => $"LegacyFiller {names.Length} {from}";
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string Join(object names) => "any";
+
+    /// <summary>Counts at the level of <see cref="Filler"/>.</summary>
+    public override string this[string[] names, int from = 3] => $"LegacyFiller {names.Length} {from}";
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string this[object names] => "any";
+}
+#nullable restore

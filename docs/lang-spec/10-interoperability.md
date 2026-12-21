@@ -367,7 +367,7 @@ if Version.TryParse("1.2", &v) {
 
 ### Nullability of Array Elements
 
-> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations is an `Array<String!>`, which rule 7.16.1 converts both ways. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment or a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
+> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations is an `Array<String!>`, which rule 7.16.1 converts both ways. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment or a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
 
 The conversion exists because .NET methods that only read an array usually take one that may hold nulls. A method that stores a null in the array breaks the promise of `Array<T>`, and Silk does not check for this.
 

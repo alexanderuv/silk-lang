@@ -145,6 +145,43 @@ public sealed class DotNetOverloadTests
         """, "IFileSource f\nIAnySource c\nISource f\nISource c\nINetSource p\ntrue\ntrue\ntrue\n");
 
     [Fact]
+    public Task Defaults_CountAfterTheTypesAndTheLevels() => AssertBodyRunsAsync("""
+        let filler = LegacyFiller()
+        Print(filler.Fill(1))
+        Print(filler.Fill(1L))
+        Print(filler.Level(1))
+        let words = "a b".Split(' ')
+        Print(filler.Join(words))
+        Print(filler.Join(words, 4))
+        Print(filler[words])
+        Print(filler[words, 4])
+        let known: Filler = filler
+        Print(known.Level(1))
+        Print(known.Join(words))
+        Print(known[words])
+        """, """
+        int 1 2
+        long 1
+        LegacyFiller 1 5
+        any
+        LegacyFiller 2 4
+        any
+        LegacyFiller 2 4
+        Filler 1
+        LegacyFiller 2 1
+        LegacyFiller 2 1
+
+        """);
+
+    [Fact]
+    public Task WhatArraysSayAboutNull_DoesNotCountInTheChoice() => AssertBodyRunsAsync("""
+        let filler = Filler()
+        Print(filler.Pick("a b".Split(' '), "x"))
+        Print(filler.Pick(Legacy.Items(), "x"))
+        Print(filler.Pick(names: "a b".Split(' '), other: 5))
+        """, "text 2 x\ntext 2 x\nany 2 5\n");
+
+    [Fact]
     public void MembersOfUnrelatedInterfaces_AreAmbiguous() => AssertErrorWithNotes("""Sources.Make().Connect("p")""", """
         prog.silk:2:16: error: The call to 'INetSource.Connect' is ambiguous between 2 overloads
         prog.silk:2:16: note: Candidate: INetSource.Connect(name: String)

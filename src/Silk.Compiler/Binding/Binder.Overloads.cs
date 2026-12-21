@@ -491,13 +491,13 @@ internal sealed partial class Binder
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
-            var type = hasNoTypeOfItsOwn(i) ? null : arguments[i].Type;
+            var type = hasNoTypeOfItsOwn(i) ? null : WithoutNullability(arguments[i].Type);
 
             // An erroneous argument fits all parameters alike.
             if (type == TypeSymbol.Error)
                 continue;
 
-            var (firstType, secondType) = (first.ParameterTypeFor(i), second.ParameterTypeFor(i));
+            var (firstType, secondType) = (WithoutNullability(first.ParameterTypeFor(i)), WithoutNullability(second.ParameterTypeFor(i)));
             if (FitsBetter(type, secondType, firstType))
                 return false;
 
@@ -505,6 +505,9 @@ internal sealed partial class Binder
         }
 
         return better;
+
+        // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
+        static TypeSymbol WithoutNullability(TypeSymbol type) => type is ArrayTypeSymbol array ? array.WithoutNullability : type;
     }
 
     /// <summary>
