@@ -118,9 +118,10 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the type operand of <c>is</c> or <c>as</c>. As in any type, a <c>?</c>
-    /// written against the type makes it nullable (<c>x as Int?</c>); a <c>?</c> with
-    /// whitespace before it is left to start a ternary (<c>x as Int ? a : b</c>).
+    /// Parses the type operand of <c>is</c> or <c>as</c>, or of a <c>when</c> entry's
+    /// <c>is</c> condition. As in any type, a <c>?</c> written against the type makes it
+    /// nullable (<c>x as Int?</c>); a <c>?</c> with whitespace before it is left to start
+    /// a ternary (<c>x as Int ? a : b</c>), which a <c>when</c> condition cannot hold.
     /// </summary>
     private TypeSyntax ParseOperandType()
     {

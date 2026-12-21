@@ -321,6 +321,43 @@ public sealed class ParserControlFlowTests
         Assert.True(condition.IsNegated);
     }
 
+    [Theory]
+    [InlineData("is Int?", false)]
+    [InlineData("!is Int?", true)]
+    public void Parse_WhenEntryWithNullableIsCondition(string source, bool isNegated)
+    {
+        var expr = ParseExpression($"when (x) {{ {source} -> a }}");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        var condition = Assert.IsType<IsWhenCondition>(Assert.Single(whenExpr.Entries[0].Conditions));
+        Assert.Equal(isNegated, condition.IsNegated);
+        AssertNullableInt(condition.Type);
+    }
+
+    [Fact]
+    public void Parse_WhenEntryWithNullableIsConditionsInAList()
+    {
+        var expr = ParseExpression("when (x) { is Int?, 1, !is Int?, is Int -> a }");
+
+        var whenExpr = Assert.IsType<WhenExpression>(expr);
+        Assert.Collection(whenExpr.Entries[0].Conditions,
+            first => AssertNullableInt(Assert.IsType<IsWhenCondition>(first).Type),
+            second => Assert.IsType<ExpressionWhenCondition>(second),
+            third =>
+            {
+                var condition = Assert.IsType<IsWhenCondition>(third);
+                Assert.True(condition.IsNegated);
+                AssertNullableInt(condition.Type);
+            },
+            fourth => Assert.IsType<SimpleTypeSyntax>(Assert.IsType<IsWhenCondition>(fourth).Type));
+    }
+
+    private static void AssertNullableInt(TypeSyntax type)
+    {
+        var nullable = Assert.IsType<NullableTypeSyntax>(type);
+        Assert.Equal("Int", Assert.IsType<SimpleTypeSyntax>(nullable.ElementType).Name.Value);
+    }
+
     [Fact]
     public void Parse_WhenEntryWithNegatedInCondition()
     {
