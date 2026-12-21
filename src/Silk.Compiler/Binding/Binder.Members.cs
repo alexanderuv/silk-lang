@@ -88,6 +88,38 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Checks that <paramref name="value"/>, bound from a call, a member or a subscript, is not one
+    /// that .NET says may be null, unless it is discarded. Until there are nullable types,
+    /// such a value has none.
+    /// </summary>
+    /// <returns><paramref name="value"/>, or an erroneous expression after reporting it.</returns>
+    private BoundExpression CheckNotNull(BoundExpression value, ExpressionUse use)
+    {
+        if (use.IsDiscardedInTheEnd)
+            return value;
+
+        (string Type, string Name)? nullable = value switch
+        {
+            BoundFieldExpression { Field: { MayBeNull: true } field } => (field.DeclaringType.SilkName, field.Name),
+            BoundCallExpression { Property: { MayBeNull: true } property } => (property.DeclaringType.SilkName, property.MemberName),
+            BoundCallExpression { Function: MetadataMethod { MayReturnNull: true } method } => (method.DeclaringType.SilkName, method.Name),
+            BoundElementExpression { Array.Type: ArrayTypeSymbol { ElementMayBeNull: true } array } => (array.Name, MetadataIndexer.SilkName),
+            _ => null,
+        };
+        if (nullable is not var (type, name))
+            return value;
+
+        var position = (value.Syntax is CallExpression call ? call.Callee : value.Syntax) switch
+        {
+            MemberAccessExpression member => member.MemberName.Span,
+            IndexExpression subscript => subscript.OpenBracket.Span,
+            _ => throw new UnreachableException("A .NET member is named after a dot, or has no name between brackets."),
+        };
+        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, position, type, name);
+        return new BoundErrorExpression(value.Syntax);
+    }
+
+    /// <summary>
     /// Reads <paramref name="member"/>, which can be read, of <paramref name="receiver"/>. A
     /// property is read by a call of its getter.
     /// </summary>

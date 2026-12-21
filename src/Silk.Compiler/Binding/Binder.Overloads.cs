@@ -358,7 +358,9 @@ internal sealed partial class Binder
         => fit.Function is MetadataMethod method
             && fit.Mapping.ParameterForArgument[argument] is var parameter
             && method.Parameters[parameter].IsVararg
-            && method.ParameterTypes[parameter] == expression.Type;
+            && method.ParameterTypes[parameter] is ArrayTypeSymbol { ElementType: var elementType }
+            && expression.Type is ArrayTypeSymbol array
+            && array.ElementType == elementType;
 
     /// <summary>
     /// Gets the one of <paramref name="functions"/>, which no program can use, that is closest

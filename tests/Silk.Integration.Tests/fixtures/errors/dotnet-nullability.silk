@@ -1,0 +1,17 @@
+// .NET values that may be null cannot be used yet.
+func Read(): String = Console.ReadLine()
+
+func Main() {
+    let line = Console.ReadLine()
+    Print(Console.ReadLine())
+    Print(Environment.GetEnvironmentVariable("HOME").Length)
+
+    let error = Exception("broken")
+    let cause: Any = error.InnerException
+    error.InnerException.Source = "engine"
+    error.Source += "!"
+    if error.HelpLink == "" { }
+
+    // Neither can the literal.
+    error.Source = null
+}

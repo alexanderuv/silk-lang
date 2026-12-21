@@ -50,6 +50,9 @@ internal sealed class MetadataProperty : MetadataValueMember
     public bool IsVisibleToDerivedTypes => Getter is { IsVisibleToDerivedTypes: true } || Setter is { IsVisibleToDerivedTypes: true };
 
     /// <inheritdoc/>
+    public override bool MayBeNull => Getter?.Method is { MayReturnNull: true };
+
+    /// <inheritdoc/>
     public override string KindName => "property";
 
     /// <inheritdoc/>
@@ -106,7 +109,16 @@ internal sealed class MetadataProperty : MetadataValueMember
             setter?.Method?.Obstacle,
         ];
         return new MetadataProperty(
-            declaringType, handle, name, type.Type, isIndexer, attributes.HasFlag(MethodAttributes.Static), getter, setter, obstacles.Aggregate(MemberObstacle.Worst));
+            declaringType,
+            handle,
+            name,
+            NullableAnnotations.AnnotateElements(
+                reader, type.Type, definition.GetCustomAttributes(), () => NullableAnnotations.FindContext(reader, definition.GetDeclaringType())),
+            isIndexer,
+            attributes.HasFlag(MethodAttributes.Static),
+            getter,
+            setter,
+            obstacles.Aggregate(MemberObstacle.Worst));
 
         MetadataAccessor? ReadAccessor(MethodDefinitionHandle accessor)
             => accessor.IsNil ? null : new MetadataAccessor(

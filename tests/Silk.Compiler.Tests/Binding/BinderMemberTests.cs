@@ -143,5 +143,23 @@ public sealed class BinderMemberTests
         AssertSingleError("func Main() { Math.PI() }", DiagnosticDescriptors.Binder.NotCallable, 1, 20);
     }
 
+    [Fact]
+    public void ValueThatMayBeNull_KeepsItsType_WhereItIsDiscarded()
+    {
+        var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody("(Console.ReadLine())")[^1]);
+
+        Assert.Equal(TypeSymbol.String, Assert.IsType<BoundCallExpression>(statement.Expression).Type);
+    }
+
+    [Fact]
+    public void ValueThatMayBeNull_IsAnErrorAtTheMember_WhereItIsUsed()
+    {
+        AssertSingleError("func Main() { let x = Console.ReadLine() }", DiagnosticDescriptors.Binder.MemberMayBeNull, 1, 31);
+        AssertSingleError("func Main() { Exception().InnerException.Message }", DiagnosticDescriptors.Binder.MemberMayBeNull, 1, 27);
+
+        // An argument is bound several times to choose the overload.
+        AssertSingleError("func Main() { Print(Math.Max(1, Console.ReadLine().Length)) }", DiagnosticDescriptors.Binder.MemberMayBeNull, 1, 41);
+    }
+
     private static VariableSymbol VariableOf(BoundExpression? expression) => Assert.IsType<BoundVariableExpression>(expression).Variable;
 }

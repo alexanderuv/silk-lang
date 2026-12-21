@@ -136,6 +136,23 @@ public sealed class TypeEqualityTests
     }
 
     [Fact]
+    public void ArrayType_WhoseElementsMayBeNull_IsAnotherTypeThatAcceptsTheFirst()
+    {
+        var words = new ArrayTypeSymbol(TypeSymbol.String);
+        var maybeWords = new ArrayTypeSymbol(TypeSymbol.String, elementMayBeNull: true);
+        Assert.Equal("Array<String?>", maybeWords.Name);
+        Assert.False(words == maybeWords);
+        Assert.True(maybeWords == new ArrayTypeSymbol(TypeSymbol.String, elementMayBeNull: true));
+
+        Assert.True(maybeWords.Accepts(words));
+        Assert.True(maybeWords.Accepts(maybeWords));
+        Assert.False(words.Accepts(maybeWords));
+        Assert.False(new ArrayTypeSymbol(TypeSymbol.Any, elementMayBeNull: true).Accepts(words));
+        Assert.True(new ArrayTypeSymbol(maybeWords).Accepts(new ArrayTypeSymbol(words)));
+        Assert.False(new ArrayTypeSymbol(words, elementMayBeNull: true).Accepts(new ArrayTypeSymbol(maybeWords)));
+    }
+
+    [Fact]
     public void FunctionTypes_CompareByParameterAndReturnTypes()
     {
         var first = new FunctionTypeSymbol([TypeSymbol.Int, TypeSymbol.String], TypeSymbol.Bool);

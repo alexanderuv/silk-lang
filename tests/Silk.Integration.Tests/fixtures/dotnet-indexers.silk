@@ -28,10 +28,11 @@ func Main() {
     words[i] = words[0]
     Print("$i ${words[0]}-${words[1]}-${words[2]}")
 
-    // Everything converts to an element of type 'Any'.
+    // An element that may be null can be assigned. Everything converts to one of type 'Any'.
     let values = System.Collections.ArrayList()
     values.Add(5)
     let copy = values.ToArray()
     copy[0] = DayOfWeek.Friday
-    Print("${values[0].ToString()} ${copy[0].ToString()}")
+    values[0] = copy
+    Print("${values.Count} ${copy.Length}")
 }

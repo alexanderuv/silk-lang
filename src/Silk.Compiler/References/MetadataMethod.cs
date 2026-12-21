@@ -20,6 +20,8 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public const string ConstructorName = ".ctor";
 
+    private bool? _mayReturnNull;
+
     private MetadataMethod(
         MetadataTypeSymbol declaringType,
         MethodDefinitionHandle handle,
@@ -66,6 +68,16 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor (rule 5.5.8).</summary>
     public override string MemberName => IsConstructor ? "init" : Name;
 
+    /// <summary>
+    /// Gets whether the method returns a reference and says that it may be null. What
+    /// <c>ToString()</c> and <c>GetType()</c> say does not count: on every type, they have the
+    /// signatures of those of <c>Any</c> (section 3.1).
+    /// </summary>
+    public bool MayReturnNull => _mayReturnNull ??= ReturnType is { HasValue: true, IsValueType: false }
+        && !IsConstructor
+        && !HasSignatureOfAMemberOfAny
+        && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayReturnNull(reader, Handle));
+
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
     {
@@ -101,6 +113,17 @@ internal sealed class MetadataMethod : MetadataFunction
     public override string DisplayName => IsConstructor ? DeclaringType.SilkName : base.DisplayName;
 
     /// <summary>
+    /// Gets whether this is a <c>ToString()</c> or <c>GetType()</c> as <c>Any</c> has it, the
+    /// members of <c>Any</c> that return references.
+    /// </summary>
+    private bool HasSignatureOfAMemberOfAny => !IsStatic && Parameters is [] && (Name, ReturnType) switch
+    {
+        ("ToString", var type) => type == TypeSymbol.String,
+        ("GetType", MetadataTypeSymbol type) => type is { Namespace: "System", MetadataName: "Type", DeclaringType: null },
+        _ => false,
+    };
+
+    /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.
     /// </summary>
     /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>
@@ -128,11 +151,14 @@ internal sealed class MetadataMethod : MetadataFunction
 
         // A parameter without a name or attributes may have no row of its own.
         var rows = new Parameter?[types.Length];
+        CustomAttributeHandleCollection? returnAttributes = null;
         foreach (var parameterHandle in definition.GetParameters())
         {
             // Row 0 is for the return value.
             var row = reader.GetParameter(parameterHandle);
-            if (row.SequenceNumber > 0 && row.SequenceNumber <= rows.Length)
+            if (row.SequenceNumber == 0)
+                returnAttributes = row.GetCustomAttributes();
+            else if (row.SequenceNumber <= rows.Length)
                 rows[row.SequenceNumber - 1] = row;
         }
 
@@ -149,7 +175,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
             if (rows[i] is not { } row)
             {
-                parameters.Add(new ParameterSymbol("", type.Type, i, isRef: type.IsByReference));
+                parameters.Add(new ParameterSymbol("", Annotate(type.Type, attributes: null, isParameter: true), i, isRef: type.IsByReference));
                 continue;
             }
 
@@ -164,7 +190,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
             parameters.Add(new ParameterSymbol(
                 reader.GetString(row.Name),
-                varargType ?? type.Type,
+                varargType ?? Annotate(type.Type, attributes, isParameter: true),
                 i,
                 hasDefault: varargType is null && row.Attributes.HasFlag(ParameterAttributes.Optional),
                 isVararg: varargType is not null,
@@ -179,9 +205,12 @@ internal sealed class MetadataMethod : MetadataFunction
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
-            isConstructor ? declaringType.SilkType : signature.ReturnType.Type,
+            isConstructor ? declaringType.SilkType : Annotate(signature.ReturnType.Type, returnAttributes, isParameter: false),
             signature.ReturnType.IsExternalInit,
             obstacle);
+
+        TypeSymbol Annotate(TypeSymbol type, CustomAttributeHandleCollection? attributes, bool isParameter)
+            => NullableAnnotations.AnnotateElements(reader, type, attributes, () => NullableAnnotations.FindContext(reader, definition), isParameter);
     }
 
     /// <inheritdoc/>

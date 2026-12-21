@@ -311,14 +311,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
-    /// Finds the indexer with parameters of the types <paramref name="parameterTypes"/> that one
+    /// Finds the indexer whose signature has the types <paramref name="parameterTypes"/> that one
     /// of this type's overrides, as <see cref="FindOverriddenProperty"/> does for a property without any.
     /// </summary>
     public MetadataProperty? FindOverriddenIndexer(ImmutableArray<TypeSymbol> parameterTypes)
         => LookupLevels.Types.Skip(1)
             .SelectMany(static level => level)
             .SelectMany(static type => type.Indexers)
-            .FirstOrDefault(indexer => indexer.Parameters.Select(static parameter => parameter.Type).SequenceEqual(parameterTypes))
+            .FirstOrDefault(indexer => indexer.ParameterTypes.SequenceEqual(parameterTypes))
             ?.Property;
 
     /// <summary>

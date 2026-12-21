@@ -27,6 +27,12 @@ internal sealed class MetadataIndexer : MetadataFunction
     /// <summary>Gets the property in metadata.</summary>
     public MetadataProperty Property { get; }
 
+    /// <summary>
+    /// Gets the types of the parameters as the signature has them, without what annotations say
+    /// about null, which an override may say differently.
+    /// </summary>
+    public IEnumerable<TypeSymbol> ParameterTypes => _accessor.ParameterTypes.Take(Parameters.Count);
+
     /// <inheritdoc/>
     public override string MemberName => SilkName;
 

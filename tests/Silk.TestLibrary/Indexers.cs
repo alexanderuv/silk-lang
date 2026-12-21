@@ -222,6 +222,13 @@ public class Rows
         set => Console.WriteLine($"base {name} = {value}");
     }
 
+    /// <summary>Is overridden, and takes an array.</summary>
+    public virtual string this[string?[] names]
+    {
+        get => $"{names.Length} names";
+        set => Console.WriteLine($"base {names.Length} names = {value}");
+    }
+
     /// <summary>Is inherited.</summary>
     public string this[int first, int second] => $"rows {first} {second}";
 }
@@ -237,6 +244,9 @@ public class HalfRows : Rows
 
     /// <inheritdoc/>
     public override string this[string name] => $"derived {name}";
+
+    /// <inheritdoc/>
+    public override string this[string?[] names] => $"derived {names.Length} names";
 }
 
 /// <summary>An interface with an indexer.</summary>

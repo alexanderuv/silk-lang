@@ -15,4 +15,9 @@ func Main() {
     let word: Int = words
     words[0].Length = 1
     Print(words?[0])
+
+    // These say that they may be null.
+    let values = System.Collections.ArrayList()
+    Print(values[0].ToString())
+    Print(values.ToArray()[0].ToString())
 }

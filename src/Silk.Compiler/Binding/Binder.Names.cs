@@ -116,7 +116,7 @@ internal sealed partial class Binder
 
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
                 var meaning = ResolveMember(member, syntax.Name, context);
-                return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(BindMemberRead(member, meaning));
+                return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(CheckNotNull(BindMemberRead(member, meaning), ExpressionUse.Value));
 
             default:
                 return AsMeaning(BindExpression(syntax.Target, context));

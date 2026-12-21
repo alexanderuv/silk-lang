@@ -119,11 +119,18 @@ internal sealed partial class Binder
 
                 break;
             case IndexExpression index:
-                var element = ResolveSubscript(index, context);
-                return element is IndexerTarget { Property: var property, Receiver: var indexed }
-                    && !CheckCanAssign(index.OpenBracket.Span, index, property, indexed, isRead)
-                        ? null
-                        : element;
+                var bracket = index.OpenBracket.Span;
+                switch (ResolveSubscript(index, context))
+                {
+                    case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
+                        return CheckCanAssign(bracket, index, property, indexed, isRead) ? indexer : null;
+                    case ElementTarget { Array.Type: ArrayTypeSymbol { ElementMayBeNull: true } array } when isRead:
+                        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
+                        return null;
+                    case var element:
+                        return element;
+                }
+
             case SelfExpression:
                 BindUnsupportedExpression(target);
                 return null;
@@ -181,6 +188,12 @@ internal sealed partial class Binder
 
         if (isRead && !CheckCanRead(name, member))
             return false;
+
+        if (isRead && member.MayBeNull)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, name, member.DeclaringType.SilkName, member.MemberName);
+            return false;
+        }
 
         // A setter that does not change its struct can be used on any (rule 4.4).
         var setter = (member as MetadataProperty)?.Setter?.Method;

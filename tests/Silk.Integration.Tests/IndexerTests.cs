@@ -32,17 +32,17 @@ public sealed class IndexerTests
             let table = Hashtable()
             table["a"] = 1
             table[2] = "b"
-            Print("${table.Count} ${table[2].ToString()}")
+            Print("${table.Count} ${table.ContainsKey(2)}")
             let list = ArrayList()
             list.Add("x")
             list[0] = DayOfWeek.Friday
-            Print(list[0].ToString())
+            Print(list.Contains(DayOfWeek.Friday))
             var v = Vector2(1f, 2f)
             v[0] += 3f
             Print(v[0] + v[1])
             Print(Matrix4x4.Identity[1, 1])
         }
-        """, "b\n1 obc\n2 b\nFriday\n6\n1\n");
+        """, "b\n1 obc\n2 true\ntrue\n6\n1\n");
 
     [Fact]
     public Task Overload_IsChosenByTheArguments() => AssertBodyRunsAsync("""
@@ -106,11 +106,14 @@ public sealed class IndexerTests
         rows[1] = "a"
         Print(rows["n"])
         rows["n"] = "b"
+        let names = "a b".Split(' ')
+        Print(rows[names])
+        rows[names] = "c"
         Print(rows[1, 2])
         rows[3] += "c"
         Print(RowMaker.Make()[4])
         Print(NamedIndexer()[4])
-        """, "row 1\nderived 1 = a\nderived n\nbase n = b\nrows 1 2\nderived 3 = row 3c\n12\n8\n");
+        """, "row 1\nderived 1 = a\nderived n\nbase n = b\nderived 2 names\nbase 2 names = c\nrows 1 2\nderived 3 = row 3c\n12\n8\n");
 
     [Fact]
     public Task IndexerOfAStruct_ChangesTheVariableThatHoldsIt() => AssertBodyRunsAsync("""
@@ -139,10 +142,10 @@ public sealed class IndexerTests
         """, "3\n13\nset 4 = 5\n");
 
     [Theory]
-    [InlineData("Print(5[0])", "SILK2089 2:8: A value of type 'Int' cannot be indexed")]
-    [InlineData("Guid()[1] = 2", "SILK2089 2:7: A value of type 'Guid' cannot be indexed")]
-    [InlineData("NotIndexed()[1]++", "SILK2089 2:13: A value of type 'NotIndexed' cannot be indexed")]
-    [InlineData("let a: Any = \"abc\"\nPrint(a[0])", "SILK2089 3:8: A value of type 'Any' cannot be indexed")]
+    [InlineData("Print(5[0])", "SILK2090 2:8: A value of type 'Int' cannot be indexed")]
+    [InlineData("Guid()[1] = 2", "SILK2090 2:7: A value of type 'Guid' cannot be indexed")]
+    [InlineData("NotIndexed()[1]++", "SILK2090 2:13: A value of type 'NotIndexed' cannot be indexed")]
+    [InlineData("let a: Any = \"abc\"\nPrint(a[0])", "SILK2090 3:8: A value of type 'Any' cannot be indexed")]
     [InlineData("Print(Print(1)[0])", "SILK2016 2:7: An expression of type 'Unit' does not produce a value")]
     [InlineData("Print(String[0])", "SILK2064 2:7: 'String' is a type and cannot be used as a value")]
     // No getter or setter that a program can use.
@@ -182,5 +185,5 @@ public sealed class IndexerTests
         """,
         "SILK2076 2:23: 'subscript' is obsolete: Use another one.",
         "SILK2076 3:17: 'subscript' is obsolete: Use another one.",
-        "SILK2089 4:12: A value of type 'Int' cannot be indexed");
+        "SILK2090 4:12: A value of type 'Int' cannot be indexed");
 }
