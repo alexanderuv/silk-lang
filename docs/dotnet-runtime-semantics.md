@@ -425,6 +425,8 @@ C# and VB recognize an indexer only when the declaring type has `[DefaultMember(
 
 The same source and module name always produce the same bytes. The module version ID (MVID) and the PE header timestamp are not random or clock-based: the emitter reserves the MVID, serializes the image, and then derives both from a SHA-256 hash of the image (`BlobContentId.FromHash`), patching the MVID in place. The timestamp's high bit is set, marking it as not a real time.
 
+The bytes depend on the content of the reference assemblies (10.12) but not on the folder they are in or the order the file system lists them: the target's assemblies are ordered by file name.
+
 ### 10.10 Default Arguments
 
 Silk represents default arguments the way Kotlin does on the JVM. The defaults live in the callee, so changing a default reaches existing callers without recompiling them.
@@ -500,8 +502,9 @@ call int32 Pair(int32, int32)
 
 The compiler reads types only from the target framework's reference assemblies and from extra references. It never loads them for execution, and never reads the implementation assemblies of the runtime it runs on: these would put references to `System.Private.CoreLib` into the output.
 
-- **Location.** `<dotnet root>/packs/Microsoft.NETCore.App.Ref/<version>/ref/<tfm>/*.dll`. The dotnet root is the one the running runtime belongs to, then `DOTNET_ROOT`. The version is the highest installed patch of the target's major and minor version.
-- **References.** An output assembly references only the assemblies whose types it uses, each with the name, version and public key token of the reference assembly. A reference pack has several tokens and versions. A type forwarded to another assembly is the same type as the one it is forwarded to.
+- **Location.** `<dotnet root>/packs/Microsoft.NETCore.App.Ref/<version>/ref/<tfm>/*.dll`. The dotnet root is the one the running runtime belongs to, then `DOTNET_ROOT`. The version is the highest installed patch of the target's major and minor version; previews are not used. When no pack is found, or a reference cannot be read, the program is not bound: the only other errors reported are syntax errors.
+- **References.** An output assembly references only the assemblies whose types it uses, each with the name, version and public key token of the reference assembly. A reference pack has several tokens and versions. A type forwarded to another assembly is the same type as the one it is forwarded to. Of two references with the same assembly name, the higher version is used, so an extra reference can replace one of the target's. Otherwise a type of the target comes before one with the same full name in an extra reference.
+- **Types the compiler needs.** The .NET types that represent the primitive types, and those the emitted code uses even when the program names no .NET type, such as `Console` and `CultureInfo`, are looked up in the same references. A missing one is an error, whether or not the program uses it.
 - **Laziness.** Assemblies are indexed by type name. The members of a type are read when it is first used.
 - **Call kinds.** Every function symbol says how it is called: a method of this assembly (`MethodDef`), a method of another assembly (`MemberRef`), or an intrinsic that the lowerer replaces. The intrinsics are `Print` and the numeric conversion members (spec rule 3.8.3). One bound and lowered call node, with an optional receiver, serves all of them.
 - **By-reference arguments.** An argument marked with `&` is emitted as `ldloca`, `ldflda`, `ldsflda` or `ldelema`. When named arguments are out of order (10.11), the address goes into a local of type `T&`.

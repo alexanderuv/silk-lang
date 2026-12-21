@@ -3,13 +3,13 @@ using System.Diagnostics.CodeAnalysis;
 namespace Silk.Compiler;
 
 /// <summary>
-/// A .NET target framework a compilation can produce an application for, with the assembly
-/// reference versions and runtime configuration values that target implies.
+/// A .NET target framework a compilation can produce an application for, with the version of
+/// its reference assemblies and the runtime configuration values that target implies.
 /// </summary>
 /// <remarks>
-/// Every target version the compiler writes comes from this table, both the reference versions
-/// the emitter writes and the runtime configuration <see cref="DiskAssemblyOutput"/> writes;
-/// nothing else in the compiler spells out a framework version.
+/// Every framework version the compiler uses comes from this table, both the one whose reference
+/// assemblies it reads and the runtime configuration <see cref="DiskAssemblyOutput"/> writes;
+/// nothing else in the compiler spells one out.
 /// </remarks>
 public sealed class TargetFramework
 {
@@ -18,7 +18,7 @@ public sealed class TargetFramework
     /// </summary>
     public static TargetFramework Net10 { get; } = new(
         moniker: "net10.0",
-        referenceAssemblyVersion: new Version(10, 0, 0, 0),
+        version: new Version(10, 0),
         runtimeFrameworkName: "Microsoft.NETCore.App",
         runtimeFrameworkVersion: "10.0.0");
 
@@ -29,12 +29,12 @@ public sealed class TargetFramework
 
     private TargetFramework(
         string moniker,
-        Version referenceAssemblyVersion,
+        Version version,
         string runtimeFrameworkName,
         string runtimeFrameworkVersion)
     {
         Moniker = moniker;
-        ReferenceAssemblyVersion = referenceAssemblyVersion;
+        Version = version;
         RuntimeFrameworkName = runtimeFrameworkName;
         RuntimeFrameworkVersion = runtimeFrameworkVersion;
     }
@@ -46,10 +46,10 @@ public sealed class TargetFramework
     public string Moniker { get; }
 
     /// <summary>
-    /// The version of the framework assemblies (<c>System.Runtime</c>, <c>System.Console</c>)
-    /// the emitted assembly references.
+    /// The major and minor version of .NET. The compiler reads types from the reference
+    /// assemblies of the highest installed patch of it.
     /// </summary>
-    public Version ReferenceAssemblyVersion { get; }
+    public Version Version { get; }
 
     /// <summary>
     /// The shared framework the runtime configuration asks the host to load.

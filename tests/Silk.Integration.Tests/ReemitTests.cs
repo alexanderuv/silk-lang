@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler;
 using Silk.Compiler.Emit;
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -47,8 +48,9 @@ public sealed class ReemitTests
     public async Task SameLoweredProgram_EmittedTwice_BothRun()
     {
         var program = Lower(Source);
-        var first = new Emitter(program, "program", TargetFramework.Net10).Emit();
-        var second = new Emitter(program, "program", TargetFramework.Net10).Emit();
+        var core = TestReferences.LoadCore(CompilationOptions.Default);
+        var first = new Emitter(program, "program", core).Emit();
+        var second = new Emitter(program, "program", core).Emit();
 
         Assert.Equal(first.ToArray(), second.ToArray());
         ImmutableArray<byte>[] images = [first, second];

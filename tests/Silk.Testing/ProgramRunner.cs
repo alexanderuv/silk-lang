@@ -141,7 +141,7 @@ internal static class ProgramRunner
     public static LoweredProgram Lower(string source)
     {
         LoweredProgram? lowered = null;
-        var diagnostics = new Compilation(SourceText.From(source), CompilationOptions.Default, program =>
+        var diagnostics = new Compilation(SourceText.From(source), CompilationOptions.Default, (program, _) =>
         {
             lowered = program;
             return [];
@@ -162,10 +162,10 @@ internal static class ProgramRunner
         var options = CompilationOptions.Default;
         var output = new InMemoryAssemblyOutput();
         LoweredProgram? emitted = null;
-        var diagnostics = new Compilation(SourceText.From(source), options, program =>
+        var diagnostics = new Compilation(SourceText.From(source), options, (program, core) =>
         {
             emitted = program;
-            return new Emitter(program, moduleName, options.TargetFramework).Emit();
+            return new Emitter(program, moduleName, core).Emit();
         }).Compile(output);
 
         // Asserted after compiling: Compilation reports an exception thrown while emitting as

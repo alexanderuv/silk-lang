@@ -11,7 +11,7 @@ namespace Silk.Compiler.Binding;
 /// <param name="Left">The type of the first parameter.</param>
 /// <param name="Right">The type of the second parameter.</param>
 /// <param name="Result">The return type.</param>
-internal sealed record OperatorMethod(TypeSymbol DeclaringType, string Name, TypeSymbol Left, TypeSymbol Right, TypeSymbol Result);
+internal sealed record OperatorMethod(PrimitiveTypeSymbol DeclaringType, string Name, TypeSymbol Left, TypeSymbol Right, TypeSymbol Result);
 
 /// <summary>
 /// The IL a resolved operator emits once its operands are on the stack: its constant,

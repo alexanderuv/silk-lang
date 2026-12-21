@@ -3,8 +3,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Tests.Symbols;
 
 /// <summary>
-/// Types have one equality rule: constructed, nullable and function types compare by
-/// structure, and named, primitive and error types by identity.
+/// Types have one equality rule: constructed, nullable, function and array types compare
+/// by structure, and named, primitive and error types by identity.
 /// </summary>
 public sealed class TypeEqualityTests
 {
@@ -121,6 +121,18 @@ public sealed class TypeEqualityTests
         Assert.False(first == new NullableTypeSymbol(TypeSymbol.Int));
         Assert.False(first == TypeSymbol.String);
         Assert.Equal("String?", first.Name);
+    }
+
+    [Fact]
+    public void ArrayTypes_CompareByElementType()
+    {
+        var first = new ArrayTypeSymbol(TypeSymbol.String);
+
+        Assert.True(first == new ArrayTypeSymbol(TypeSymbol.String));
+        Assert.Equal(first.GetHashCode(), new ArrayTypeSymbol(TypeSymbol.String).GetHashCode());
+        Assert.False(first == new ArrayTypeSymbol(TypeSymbol.Int));
+        Assert.False(first == TypeSymbol.String);
+        Assert.Equal("Array<String>", first.Name);
     }
 
     [Fact]

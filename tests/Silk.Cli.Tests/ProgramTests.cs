@@ -26,7 +26,7 @@ public sealed class ProgramTests : IDisposable
 
     private static DiagnosticBag CompileWithCrashingEmitter(
         SourceText source, string moduleName, string outputPath, CompilationOptions options) =>
-        new Compilation(source, options, _ => throw new InvalidOperationException("Unknown binary operator 'Foo'."))
+        new Compilation(source, options, (_, _) => throw new InvalidOperationException("Unknown binary operator 'Foo'."))
             .Compile(new DiskAssemblyOutput(outputPath));
 
     [Fact]
@@ -121,15 +121,17 @@ public sealed class ProgramTests : IDisposable
         Assert.Same(TargetFramework.Net10, received?.TargetFramework);
     }
 
-    [Fact]
-    public void Run_UnsupportedTarget_ListsValidTargetsAndExitsNonZero()
+    [Theory]
+    [InlineData("net8.0")]
+    [InlineData("netstandard2.1")]
+    public void Run_UnsupportedTarget_ListsValidTargetsAndExitsNonZero(string target)
     {
         var stdout = new StringWriter();
         var stderr = new StringWriter();
         var compiled = false;
 
         var exitCode = Program.Run(
-            [_sourcePath, "--target", "net8.0", "-o", _outputPath], stdout, stderr,
+            [_sourcePath, "--target", target, "-o", _outputPath], stdout, stderr,
             (_, _, _, _) =>
             {
                 compiled = true;
@@ -138,7 +140,7 @@ public sealed class ProgramTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Equal(
-            $"Error: Unknown target 'net8.0'. Valid targets: net10.0{Environment.NewLine}",
+            $"Error: Unknown target '{target}'. Valid targets: net10.0{Environment.NewLine}",
             stderr.ToString());
         Assert.False(compiled);
         Assert.False(File.Exists(_outputPath));

@@ -15,7 +15,7 @@ public sealed class EmitterTests
     {
         var program = new LoweredProgram(functions: [], mainFunction: null);
 
-        var image = new Emitter(program, "test", TargetFramework.Net10).Emit();
+        var image = new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit();
 
         IlVerifier.AssertVerifies([.. image]);
         using var pe = new PEReader(image);
@@ -71,7 +71,7 @@ public sealed class EmitterTests
         var bound = BinderTestHelper.AssertNoDiagnostics(source);
         var program = new LoweredProgram(bound.Functions, bound.MainFunction);
         var exception = Assert.Throws<UnreachableException>(
-            () => new Emitter(program, "test", TargetFramework.Net10).Emit());
+            () => new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit());
         Assert.Equal(message, exception.Message);
     }
 }

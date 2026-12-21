@@ -17,7 +17,7 @@ public sealed class CompilationTests
         """;
 
     private static Compilation CompilationThatThrows(Exception exception) =>
-        new(SourceText.From(Source), CompilationOptions.Default, _ => throw exception);
+        new(SourceText.From(Source), CompilationOptions.Default, (_, _) => throw exception);
 
     [Fact]
     public void Compile_EmitsTheLoweredProgram()
@@ -30,7 +30,7 @@ public sealed class CompilationTests
             }
             """;
         LoweredProgram? emitted = null;
-        var compilation = new Compilation(SourceText.From(source), CompilationOptions.Default, program =>
+        var compilation = new Compilation(SourceText.From(source), CompilationOptions.Default, (program, _) =>
         {
             emitted = program;
             return [];
@@ -49,7 +49,7 @@ public sealed class CompilationTests
         ImmutableArray<byte> image = [1, 2, 3];
         var output = new InMemoryAssemblyOutput();
 
-        new Compilation(SourceText.From(Source), CompilationOptions.Default, _ => image).Compile(output);
+        new Compilation(SourceText.From(Source), CompilationOptions.Default, (_, _) => image).Compile(output);
 
         Assert.True(output.IsWritten);
         Assert.Equal(image.ToArray(), output.Image.ToArray());
@@ -92,7 +92,7 @@ public sealed class CompilationTests
     {
         var output = new InMemoryAssemblyOutput();
         var emitted = false;
-        var compilation = new Compilation(SourceText.From("func Main() { let x = }"), CompilationOptions.Default, _ =>
+        var compilation = new Compilation(SourceText.From("func Main() { let x = }"), CompilationOptions.Default, (_, _) =>
         {
             emitted = true;
             return [];

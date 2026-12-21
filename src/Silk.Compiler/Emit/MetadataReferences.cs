@@ -1,217 +1,180 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The references of an emitted module to framework assemblies, types and members.
+/// The references of an emitted module to assemblies, types and members of the reference set.
 /// Each AssemblyRef, TypeRef and MemberRef row is added once, on first use, and the
-/// same handle is returned after that, so each <c>Get</c> method may add rows.
+/// same handle is returned after that, so each <c>Get</c> method may add rows and the module
+/// references only the assemblies whose types it uses.
 /// </summary>
-internal sealed class MetadataReferences
+/// <param name="metadata">The module's metadata.</param>
+/// <param name="core">The .NET types the compiler itself needs.</param>
+internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes core)
 {
-    /// <summary>
-    /// The public key token of the framework assemblies (the ECMA key), which every target shares.
-    /// </summary>
-    private static readonly byte[] FrameworkPublicKeyToken = [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
+    private readonly MetadataBuilder _metadata = metadata;
+    private readonly CoreTypes _core = core;
 
-    private readonly MetadataBuilder _metadata;
-    private readonly TargetFramework _target;
-
-    // System.Runtime holds the built-in types; System.Console holds Console.
-    private readonly AssemblyReferenceHandle _systemRuntime;
-    private readonly AssemblyReferenceHandle _systemConsole;
-
-    private readonly Dictionary<(AssemblyReferenceHandle Assembly, string Namespace, string Name), TypeReferenceHandle> _types = new();
-    private readonly Dictionary<(TypeReferenceHandle Parent, string Name, BlobHandle Signature), MemberReferenceHandle> _members = new();
-
-    /// <summary>
-    /// Adds the references to the framework assemblies of <paramref name="target"/> to
-    /// <paramref name="metadata"/>.
-    /// </summary>
-    public MetadataReferences(MetadataBuilder metadata, TargetFramework target)
-    {
-        _metadata = metadata;
-        _target = target;
-        _systemRuntime = AddFrameworkAssemblyReference("System.Runtime");
-        _systemConsole = AddFrameworkAssemblyReference("System.Console");
-    }
+    private readonly Dictionary<ReferenceAssembly, AssemblyReferenceHandle> _assemblies = [];
+    private readonly Dictionary<MetadataTypeSymbol, TypeReferenceHandle> _types = [];
+    private readonly Dictionary<MetadataMethod, CallTarget> _methods = [];
 
     /// <summary>
     /// <c>System.Object</c>.
     /// </summary>
-    public TypeReferenceHandle GetObject() => GetTypeReference(_systemRuntime, "System", "Object");
+    public TypeReferenceHandle GetObject() => GetTypeReference(_core.Object);
 
     /// <summary>
     /// <c>System.String</c>.
     /// </summary>
-    public TypeReferenceHandle GetString() => GetTypeReference(_systemRuntime, "System", "String");
+    public TypeReferenceHandle GetString() => GetTypeReference(_core.String);
 
     /// <summary>
     /// <c>Console.WriteLine(String)</c>.
     /// </summary>
     public CallTarget GetConsoleWriteLine()
-        => GetMethodReference(GetTypeReference(_systemConsole, "System", "Console"), "WriteLine",
-            returnType: null,
-            static parameters => parameters.AddParameter().Type().String(),
-            parameterCount: 1);
+        => GetStaticMethod(_core.Console, "WriteLine", TypeSymbol.String);
 
     /// <summary>
     /// <c>String.Concat(String[])</c>.
     /// </summary>
     public CallTarget GetStringConcatOfArray()
-        => GetMethodReference(GetString(), "Concat",
-            static type => type.String(),
-            static parameters => parameters.AddParameter().Type().SZArray().String(),
-            parameterCount: 1);
+        => GetStaticMethod(_core.String, "Concat", new ArrayTypeSymbol(TypeSymbol.String));
 
     /// <summary>
     /// <c>CultureInfo.InvariantCulture</c>'s getter.
     /// </summary>
     public CallTarget GetInvariantCulture()
-    {
-        var cultureInfo = GetTypeReference(_systemRuntime, "System.Globalization", "CultureInfo");
-        return GetMethodReference(cultureInfo, "get_InvariantCulture",
-            returnType => returnType.Type(cultureInfo, isValueType: false),
-            static _ => { },
-            parameterCount: 0);
-    }
+        => GetStaticMethod(_core.CultureInfo, "get_InvariantCulture");
 
     /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.
     /// </summary>
-    public MemberReferenceHandle GetCompilerGeneratedConstructor()
-    {
-        var type = GetTypeReference(_systemRuntime, "System.Runtime.CompilerServices", "CompilerGeneratedAttribute");
-        var signature = new BlobBuilder();
-        new BlobEncoder(signature)
-            .MethodSignature(isInstanceMethod: true)
-            .Parameters(0, static returnType => returnType.Void(), static _ => { });
-        return GetMemberReference(type, ".ctor", _metadata.GetOrAddBlob(signature));
-    }
+    public EntityHandle GetCompilerGeneratedConstructor()
+        => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(".ctor", isStatic: false)).Method;
 
     /// <summary>
     /// <c>String.Concat</c> of <paramref name="count"/> strings, each a separate argument.
     /// </summary>
     public CallTarget GetStringConcat(int count)
-        => GetMethodReference(GetString(), "Concat",
-            static type => type.String(),
-            parameters =>
-            {
-                for (var i = 0; i < count; i++)
-                    parameters.AddParameter().Type().String();
-            },
-            parameterCount: count);
+        => GetStaticMethod(_core.String, "Concat", [.. Enumerable.Repeat(TypeSymbol.String, count)]);
 
     /// <summary>
     /// <c>Convert.ToString(value, IFormatProvider)</c> for a value of <paramref name="type"/>.
     /// </summary>
     public CallTarget GetConvertToString(TypeSymbol type)
-    {
-        var formatProvider = GetTypeReference(_systemRuntime, "System", "IFormatProvider");
-        return GetMethodReference(GetTypeReference(_systemRuntime, "System", "Convert"), "ToString",
-            static returnType => returnType.String(),
-            parameters =>
-            {
-                TypeMapper.Encode(parameters.AddParameter().Type(), type);
-                parameters.AddParameter().Type().Type(formatProvider, isValueType: false);
-            },
-            parameterCount: 2);
-    }
+        => GetStaticMethod(_core.Convert, "ToString", type, _core.FormatProvider);
 
     /// <summary>
-    /// The static method an operator calls. Built-in types are declared in <c>System.Runtime</c>.
+    /// The static method an operator calls.
     /// </summary>
     public CallTarget GetOperatorMethod(OperatorMethod method)
+        => GetStaticMethod(_core.GetPrimitive(method.DeclaringType), method.Name, method.Left, method.Right);
+
+    private CallTarget GetStaticMethod(MetadataTypeSymbol type, string name, params ReadOnlySpan<TypeSymbol> parameterTypes)
+        => GetMethodReference(type.GetRequiredMethod(name, isStatic: true, parameterTypes));
+
+    /// <summary>
+    /// Returns the reference to <paramref name="assembly"/>, adding the AssemblyRef row, with
+    /// the identity of the reference assembly, on first use.
+    /// </summary>
+    private AssemblyReferenceHandle GetAssemblyReference(ReferenceAssembly assembly)
     {
-        var (@namespace, name) = TypeMapper.GetMetadataName(method.DeclaringType);
-        return GetMethodReference(
-            GetTypeReference(_systemRuntime, @namespace, name),
-            method.Name,
-            type => TypeMapper.Encode(type, method.Result),
-            parameters =>
-            {
-                TypeMapper.Encode(parameters.AddParameter().Type(), method.Left);
-                TypeMapper.Encode(parameters.AddParameter().Type(), method.Right);
-            },
-            parameterCount: 2);
+        if (!_assemblies.TryGetValue(assembly, out var handle))
+        {
+            var identity = assembly.Identity;
+            handle = _metadata.AddAssemblyReference(
+                name: _metadata.GetOrAddString(assembly.Name),
+                version: identity.Version ?? new Version(0, 0, 0, 0),
+                culture: string.IsNullOrEmpty(identity.CultureName) ? default : _metadata.GetOrAddString(identity.CultureName),
+                publicKeyOrToken: identity.GetPublicKeyToken() is { Length: > 0 } token ? _metadata.GetOrAddBlob(token) : default,
+                flags: default,
+                hashValue: default);
+            _assemblies.Add(assembly, handle);
+        }
+
+        return handle;
     }
 
     /// <summary>
-    /// Adds a reference to the framework assembly <paramref name="name"/> at the target's version.
+    /// Returns the reference to <paramref name="type"/>, adding the TypeRef row on first use.
     /// </summary>
-    private AssemblyReferenceHandle AddFrameworkAssemblyReference(string name) =>
-        _metadata.AddAssemblyReference(
-            name: _metadata.GetOrAddString(name),
-            version: _target.ReferenceAssemblyVersion,
-            culture: default,
-            publicKeyOrToken: _metadata.GetOrAddBlob(FrameworkPublicKeyToken),
-            flags: default,
-            hashValue: default);
-
-    /// <summary>
-    /// Returns the reference to an external type, adding the TypeRef row on first use.
-    /// </summary>
-    private TypeReferenceHandle GetTypeReference(AssemblyReferenceHandle assembly, string @namespace, string name)
+    private TypeReferenceHandle GetTypeReference(MetadataTypeSymbol type)
     {
-        var key = (assembly, @namespace, name);
-        if (!_types.TryGetValue(key, out var handle))
+        if (!_types.TryGetValue(type, out var handle))
         {
             handle = _metadata.AddTypeReference(
-                resolutionScope: assembly,
-                @namespace: _metadata.GetOrAddString(@namespace),
-                name: _metadata.GetOrAddString(name));
-            _types.Add(key, handle);
+                resolutionScope: GetAssemblyReference(type.Assembly),
+                @namespace: type.Namespace.Length == 0 ? default : _metadata.GetOrAddString(type.Namespace),
+                name: _metadata.GetOrAddString(type.MetadataName));
+            _types.Add(type, handle);
         }
 
         return handle;
     }
 
     /// <summary>
-    /// Returns a call of a static method on an external type, adding the MemberRef row
-    /// on first use. Overloads are told apart by their signature blob, which the
-    /// metadata builder deduplicates. A null <paramref name="returnType"/> means the
-    /// method returns <c>void</c>.
+    /// Returns a call of <paramref name="method"/>, adding the MemberRef row, with the
+    /// signature read from the reference assembly, on first use.
     /// </summary>
-    private CallTarget GetMethodReference(
-        TypeReferenceHandle parent,
-        string name,
-        Action<SignatureTypeEncoder>? returnType,
-        Action<ParametersEncoder> parameters,
-        int parameterCount)
+    private CallTarget GetMethodReference(MetadataMethod method)
     {
-        var signature = new BlobBuilder();
-        new BlobEncoder(signature)
-            .MethodSignature()
-            .Parameters(parameterCount,
-                encoder =>
-                {
-                    if (returnType is null)
-                        encoder.Void();
-                    else
-                        returnType(encoder.Type());
-                },
-                parameters);
-
-        var handle = GetMemberReference(parent, name, _metadata.GetOrAddBlob(signature));
-        return new CallTarget(handle, parameterCount, ReturnsValue: returnType is not null);
-    }
-
-    /// <summary>
-    /// Returns the reference to a member of <paramref name="parent"/>, adding the
-    /// MemberRef row on first use.
-    /// </summary>
-    private MemberReferenceHandle GetMemberReference(TypeReferenceHandle parent, string name, BlobHandle signature)
-    {
-        var key = (parent, name, signature);
-        if (!_members.TryGetValue(key, out var handle))
+        if (!_methods.TryGetValue(method, out var target))
         {
-            handle = _metadata.AddMemberReference(parent, _metadata.GetOrAddString(name), signature);
-            _members.Add(key, handle);
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature)
+                .MethodSignature(isInstanceMethod: !method.IsStatic)
+                .Parameters(method.ParameterTypes.Length,
+                    returnType =>
+                    {
+                        if (TypeMapper.ReturnsValue(method.ReturnType))
+                            Encode(returnType.Type(), method.ReturnType);
+                        else
+                            returnType.Void();
+                    },
+                    parameters =>
+                    {
+                        foreach (var type in method.ParameterTypes)
+                            Encode(parameters.AddParameter().Type(), type);
+                    });
+
+            var handle = _metadata.AddMemberReference(
+                GetTypeReference(method.DeclaringType),
+                _metadata.GetOrAddString(method.Name),
+                _metadata.GetOrAddBlob(signature));
+            target = new CallTarget(
+                handle,
+                method.ParameterTypes.Length + (method.IsStatic ? 0 : 1),
+                TypeMapper.ReturnsValue(method.ReturnType));
+            _methods.Add(method, target);
         }
 
-        return handle;
+        return target;
+    }
+
+    /// <summary>
+    /// Encodes a type from the signature of a .NET method.
+    /// </summary>
+    private void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
+    {
+        switch (type)
+        {
+            case MetadataTypeSymbol when type == _core.Object:
+                encoder.Object();
+                break;
+            case MetadataTypeSymbol named:
+                encoder.Type(GetTypeReference(named), named.IsValueType);
+                break;
+            case ArrayTypeSymbol array:
+                Encode(encoder.SZArray(), array.ElementType);
+                break;
+            default:
+                TypeMapper.Encode(encoder, type);
+                break;
+        }
     }
 }

@@ -4,6 +4,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -14,8 +15,8 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 /// <param name="program">The lowered program to emit.</param>
 /// <param name="moduleName">The name of the assembly and its module.</param>
-/// <param name="target">The target framework the assembly references and runs on.</param>
-internal sealed class Emitter(LoweredProgram program, string moduleName, TargetFramework target)
+/// <param name="core">The .NET types the assembly refers to, from the target's reference assemblies.</param>
+internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTypes core)
 {
     /// <summary>
     /// The attributes of every emitted function.
@@ -30,7 +31,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
 
     private readonly LoweredProgram _program = program;
     private readonly string _moduleName = moduleName;
-    private readonly TargetFramework _target = target;
+    private readonly CoreTypes _core = core;
 
     /// <summary>
     /// Emits the lowered program as a .NET assembly, without writing it anywhere.
@@ -42,7 +43,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, TargetF
     public ImmutableArray<byte> Emit()
     {
         var metadata = new MetadataBuilder();
-        var references = new MetadataReferences(metadata, _target);
+        var references = new MetadataReferences(metadata, _core);
 
         // Every function is a static method of Program, followed by its $default stub
         // when it has defaults.

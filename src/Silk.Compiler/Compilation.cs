@@ -4,6 +4,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.References;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
@@ -15,8 +16,8 @@ namespace Silk.Compiler;
 public sealed class Compilation
 {
     private readonly SourceText _source;
-    private readonly TargetFramework _target;
-    private readonly Func<LoweredProgram, ImmutableArray<byte>> _emit;
+    private readonly CompilationOptions _options;
+    private readonly Func<LoweredProgram, CoreTypes, ImmutableArray<byte>> _emit;
 
     /// <summary>
     /// Creates a compilation of <paramref name="source"/> into an assembly named <paramref name="moduleName"/>,
@@ -32,18 +33,19 @@ public sealed class Compilation
     /// shaped by <paramref name="options"/>.
     /// </summary>
     public Compilation(SourceText source, string moduleName, CompilationOptions options)
-        : this(source, options, program => new Emitter(program, moduleName, options.TargetFramework).Emit())
+        : this(source, options, (program, core) => new Emitter(program, moduleName, core).Emit())
     {
     }
 
     /// <summary>
     /// Creates a compilation whose emission phase is <paramref name="emit"/>, which receives the
-    /// lowered program and returns the PE image of the assembly for the target of <paramref name="options"/>.
+    /// lowered program and the .NET types of the target of <paramref name="options"/>, and returns
+    /// the PE image of the assembly.
     /// </summary>
-    internal Compilation(SourceText source, CompilationOptions options, Func<LoweredProgram, ImmutableArray<byte>> emit)
+    internal Compilation(SourceText source, CompilationOptions options, Func<LoweredProgram, CoreTypes, ImmutableArray<byte>> emit)
     {
         _source = source;
-        _target = options.TargetFramework;
+        _options = options;
         _emit = emit;
     }
 
@@ -66,6 +68,13 @@ public sealed class Compilation
         {
             return CompilePhases(output);
         }
+        catch (UnreadableReferenceException exception)
+        {
+            // Members are read when they are first used, so any phase can find the metadata corrupt.
+            var diagnostics = new DiagnosticBag();
+            diagnostics.Report(DiagnosticDescriptors.Binder.UnreadableReference, default, exception.Path, exception.Reason);
+            return diagnostics;
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var diagnostics = new DiagnosticBag();
@@ -80,6 +89,15 @@ public sealed class Compilation
         var lexer = new Lexer.Lexer(_source);
         var parser = new Parser(lexer);
         var compilationUnit = parser.Parse();
+
+        // The .NET types come from the assemblies the program references. Without them, the
+        // syntax errors are all that can be reported with certainty.
+        var referenceDiagnostics = new DiagnosticBag();
+        if (ReferenceSet.Load(_options, referenceDiagnostics) is not { } references
+            || CoreTypes.Load(references, referenceDiagnostics) is not { } core)
+        {
+            return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics);
+        }
 
         // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
         // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
@@ -100,7 +118,7 @@ public sealed class Compilation
             return diagnostics;
 
         // Phase 5: Emission, to memory, then the one write of the output
-        output.Write(_emit(loweredProgram), _target);
+        output.Write(_emit(loweredProgram, core), _options.TargetFramework);
 
         return diagnostics;
     }
