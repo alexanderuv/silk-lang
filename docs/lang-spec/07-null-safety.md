@@ -4,7 +4,7 @@ This chapter specifies Silk's null safety system, which prevents null pointer ex
 
 ## 7.1 Nullable vs Non-Nullable Types
 
-Every type in Silk exists in two variants:
+Every type except `Unit`, `Nothing` and some type parameters ([rule 8.4.2](08-generics.md#reference-type-constraint)) exists in two variants:
 
 | Type | Description | Can hold null |
 |------|-------------|---------------|
@@ -21,9 +21,19 @@ let nickname: String? = null   // Can be null
 
 > **Rule 7.1:** Non-nullable types cannot hold the value `null`.
 
+In a few cases a value of a non-nullable type can still be `null` at run time:
+
+- a property of a struct that .NET creates with every field zero ([rule 4.4.12](04-declarations.md#recursion-zero-values-and-readonly))
+- a property that is read before its initializer has run ([rule 4.7.4](04-declarations.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
+- an element of a .NET collection without nullability annotations (rule 7.16.1)
+- an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
+- a smart-cast property of a struct that is replaced while one of its members runs (rule 7.12)
+
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
 
 > **Rule 7.3:** `T?` is NOT a subtype of `T` (nullable cannot be assigned to non-nullable without handling).
+
+> **Rule 7.3.1:** A nullable value has no members of its own, not even those of `Any`: use `?.`, `!!` or a check for `null`. The members of .NET's `Nullable<T>`, such as `HasValue` and `Value`, cannot be used.
 
 ## 7.2 Null Safety Operators
 
@@ -42,38 +52,42 @@ Chaining safe calls:
 
 ```silk
 let city: String? = person?.Address?.City?.Name
+
+let city = person?.Address.City   // error: person?.Address may be null
 ```
 
-> **Rule 7.4:** `a?.b` has type `B?` where `B` is the type of `b`.
+> **Rule 7.4:** `a?.b` has type `B?` where `B` is the type of `b`, or `B` when that is already nullable. If `b` is a call that returns `Unit` or `Nothing`, `a?.b` has type `Unit`. The rest of a chain is not skipped: `a?.b.c` is an error, because `a?.b` is nullable. Write `a?.b?.c`.
 
-> **Rule 7.5:** If `a` is `null`, `a?.b` returns `null` without evaluating `b`.
+> **Rule 7.5:** `a` is evaluated once. If it is `null`, `a?.b` is `null`, and the arguments of `b` are not evaluated.
 
-### Elvis Operator (`?:`)
+`a?[i]` reads an element in the same way: it is `null` when `a` is null, and `i` is then not evaluated. A safe call can also be assigned to, as in `person?.Age = 30` ([rule 6.9.3.1](06-statements.md#compound-assignment)).
+
+### Null Coalescing Operator (`??`)
 
 Provides a default value when the left operand is null:
 
 ```silk
-let name: String = person?.Name ?: "Unknown"
-let length: Int = text?.Length ?: 0
+let name: String = person?.Name ?? "Unknown"
+let length: Int = text?.Length ?? 0
 ```
 
-Elvis with throw:
+With `throw`:
 
 ```silk
-let value = GetValue() ?: throw IllegalStateException("Value required")
+let value = GetValue() ?? throw InvalidOperationException("Value required")
 ```
 
-Elvis with return:
+With `return`:
 
 ```silk
 func Process(input: String?) {
-    let value = input ?: return
-    // input is smart-cast to String here
+    let value = input ?? return
+    // value is a String, and input is smart-cast to String here
     Print(value.Length)
 }
 ```
 
-> **Rule 7.6:** `a ?: b` has type that is the common supertype of non-null `A` and `B`.
+> **Rule 7.6:** The type of `a ?? b` is found as for the branches of an `if` ([rule 5.9.2](05-expressions.md#if-expression)), from the non-nullable type of `a` and the type of `b`. It is nullable only if `b` is. An expected type applies to both operands, and `b` may have type `Nothing`.
 
 > **Rule 7.7:** `b` is evaluated only if `a` is `null`.
 
@@ -89,7 +103,7 @@ let name: String = nullableName!!
 
 > **Rule 7.8:** `a!!` has type `T` where `a` has type `T?`.
 
-> **Rule 7.9:** If `a` is `null`, `a!!` throws `NullReferenceException`.
+> **Rule 7.9:** If `a` is `null`, `a!!` throws `System.NullReferenceException` with the message `A value expected to be non-null was null.`
 
 **Warning:** Use `!!` sparingly. Prefer safe calls or null checks.
 
@@ -104,9 +118,18 @@ let str: String? = value as? String
 let str: String? = if value is String { value } else { null }
 ```
 
-> **Rule 7.10:** `a as? T` has type `T?`.
+> **Rule 7.10:** `a as? T` has type `T?`. `a as? T?` has the same type.
 
 > **Rule 7.11:** If `a` is not of type `T`, `a as? T` returns `null` (doesn't throw).
+
+### Null Operators on Non-Null Values
+
+> **Rule 7.11.1:** Using `?.`, `?[`, `??` or `!!` on a value whose type is not nullable, or comparing it with `null`, is a warning. The type is the one after smart casts. The operator keeps its usual meaning. Platform types never cause this warning.
+
+```silk
+let name: String = "Ann"
+let length = name?.Length    // warning: name is never null
+```
 
 ## 7.3 Smart Casts
 
@@ -171,7 +194,7 @@ func Process(value: Any?) = when {
 func ProcessSealed(result: Result<String>) = when result {
     is Result.Success -> result.Value.ToUpper()      // Smart cast
     is Result.Error -> "Error: ${result.Message}"      // Smart cast
-    Result.Loading -> "Loading..."
+    is Result.Loading -> "Loading..."
 }
 ```
 
@@ -184,7 +207,9 @@ func ProcessSealed(result: Result<String>) = when result {
 | `x is T` | `x` is `T` in then-branch |
 | `x !is T` | `x` is `T` after (if returns/throws) |
 | `x != null && expr` | `x` is non-nullable during `expr` evaluation |
-| `x == null \|\| return` | `x` is non-nullable after |
+| `x ?? return` | `x` is non-nullable after |
+| `x!!` | `x` is non-nullable after |
+| `x as T` | `x` is `T` after |
 
 ### Smart Cast Limitations
 
@@ -210,13 +235,31 @@ class Example {
 }
 ```
 
-> **Rule 7.12:** Smart casts apply to `let` local variables and parameters.
+> **Rule 7.12:** Smart casts apply to values that cannot change:
+>
+> - `let` locals, parameters that are not `ref`, and loop variables
+> - `self`, except in a `mutating` member, an initializer block or a constructor of a struct. In other members of a struct, this assumes that the variable holding the struct is not replaced while the member runs. If it is, for example by an assignment to the array element the method was called on, a smart-cast property can be null or have another type.
+> - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`.
 
-> **Rule 7.13:** Smart casts do NOT apply to `var` variables (could be modified).
+> **Rule 7.12.1:** A test of `x` is one of these, and tests can be combined with `!`, `&&`, `||` and parentheses:
+>
+> - `x == null` or `x != null`, in either order and also with `===` and `!==`
+> - `x is T` or `x !is T`. Where `x is T?` is false, `x` is not null.
+> - a call described in [rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)
+>
+> `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop that the other paths leave with `return`, `break`, `continue` or `throw`.
+>
+> `x!!`, `x as T`, and `x ?? e` with `e` of type `Nothing` narrow `x` in everything that runs after them. Nothing else narrows: `a?.B != null` does not narrow `a`, and neither does a test whose result is stored in a variable.
+
+> **Rule 7.12.2:** Several tests add up: the value converts to every type proved for it and has the members of all of them. Where two of the types offer the same member, the type tested last is used. The inferred type of the value, as in `let y = x`, is the proved type that derives from all the others, or the type tested last when there is none.
+
+> **Rule 7.13:** Smart casts do NOT apply to `var` variables and properties, even when they are never reassigned.
 
 > **Rule 7.14:** Smart casts do NOT apply to properties with custom getters (could return different values).
 
-> **Rule 7.15:** Smart casts do NOT apply to open properties (could be overridden).
+> **Rule 7.15:** Smart casts do NOT apply to properties that are `open`, `abstract` or `override`, or that an interface declares (another type may compute them).
+
+> **Rule 7.15.1:** A smart cast from before a `try` holds in all its blocks and after it. One made inside the `try` block does not hold in a `catch` or `finally` block, because the exception may have come before the check. After the `try` it holds only if it holds at the end of every `try` and `catch` block that can complete. The variable of a `catch` is smart-cast like a `let` local.
 
 ## 7.4 Nullable Type Operations
 
@@ -245,13 +288,13 @@ These scope functions are helpful with nullable types:
 ```silk
 // Run block with non-null receiver
 name?.Run {
-    Print(Uppercase())    // 'this' is non-null String
+    Print(ToUpper())      // 'self' is non-null String
 }
 
 // Apply for configuration
 person?.Apply {
-    name = "Updated"
-    age = 30
+    Name = "Updated"
+    Age = 30
 }
 ```
 
@@ -276,36 +319,19 @@ Platform types are flexible: they can be used as either nullable or non-nullable
 let netResult = dotNetObject.GetValue()  // Platform type
 
 // Both are allowed:
-let nonNull: String = netResult   // OK, but may throw at runtime
+let nonNull: String = netResult   // OK, throws here if the value is null
 let nullable: String? = netResult // OK, safe
 ```
 
-> **Rule 7.16:** Platform types can be assigned to both `T` and `T?` without error.
+> **Rule 7.16:** A platform type `T!` converts to `T` and to `T?`, and `T`, `T?` and `null` convert to it. Its members can be used with `.`, and `?.`, `??`, `!!` and comparisons with `null` apply to it. A type inferred from it is `T!` as well. In a conditional, `T!` with a branch of type `T?` or `null` gives `T?`, and otherwise `T!`. `a ?? b` with `a: T!` uses `T` as the non-nullable type of `a`. Only reference types can be platform types.
 
-> **Rule 7.17:** Using a platform type as non-nullable may throw at runtime if the value is actually null.
+> **Rule 7.16.1:** A type argument can be a platform type. `MutableList<String!>` converts to `MutableList<String>` and to `MutableList<String?>`, and they convert to it. Elements read through the platform type are platform values (rule 7.17). After a conversion to `MutableList<String>`, elements are not checked.
+
+> **Rule 7.17:** Converting a platform value to a type that is not nullable, `T` or a supertype of it such as `Any`, checks it, and throws as `!!` does (rule 7.9) if it is null. Values that .NET annotates as non-null are not checked.
 
 ### Reading .NET Nullability Annotations
 
-Silk respects .NET nullability attributes:
-
-| .NET Attribute | Silk Type |
-|----------------|-----------|
-| `[NotNull]` | Non-nullable `T` |
-| `[MaybeNull]` | Nullable `T?` |
-| `[AllowNull]` | Accepts nullable |
-| None | Platform type `T!` |
-
-### Warning on Platform Types
-
-```
-warning[W0010]: Platform type 'String!' used implicitly
-  --> src/main.silk:5:12
-   |
- 5 |     return list.Get(0)
-   |            ^^^^^^^^^^^
-   |
-   = help: add explicit type annotation: String or String?
-```
+Silk reads nullable annotations and flow attributes from .NET metadata: see [10.6](10-interoperability.md#106-nullability-interop). A member without annotations has a platform type.
 
 ## 7.6 Nullability in Collections
 
@@ -316,7 +342,7 @@ let names: List<String?> = ["Alice", null, "Bob"]
 
 for name in names {
     // name is String? here
-    Print(name ?: "(unknown)")
+    Print(name ?? "(unknown)")
 }
 ```
 
@@ -342,9 +368,8 @@ let nonNullNames: List<String> = names.FilterNotNull()
 ### Nullable Type Parameters
 
 ```silk
-func Process<T>(value: T?) {
-    // T could be nullable or non-nullable
-    // value is always nullable here
+func Process<T : AnyObject>(value: T?) {
+    // value may be null
 }
 
 func ProcessNonNull<T : Any>(value: T) {
@@ -353,11 +378,13 @@ func ProcessNonNull<T : Any>(value: T) {
 }
 ```
 
+`T?` needs a `T` that is a reference type ([rule 8.4.2](08-generics.md#reference-type-constraint)).
+
 ### Generic Constraints
 
 ```silk
-func RequireNonNull<T : Any>(value: T?): T {
-    return value ?: throw IllegalArgumentException("null value")
+func RequireNonNull<T : AnyObject>(value: T?): T {
+    return value ?? throw ArgumentException("null value")
 }
 ```
 
@@ -373,11 +400,11 @@ class User(let Name: String)
 class User(let Name: String, let Nickname: String?)
 ```
 
-### Use Safe Calls and Elvis
+### Use Safe Calls and `??`
 
 ```silk
 // Good
-let length = name?.Length ?: 0
+let length = name?.Length ?? 0
 
 // Avoid !! unless you're certain
 let length = name!!.Length  // Can throw
@@ -386,10 +413,10 @@ let length = name!!.Length  // Can throw
 ### Early Return for Null Checks
 
 ```silk
-func Process(input: String?): Result {
-    let value = input ?: return Result.Error("Input required")
+func Process(input: String?): Result<String> {
+    let value = input ?? return Result.Error("Input required")
     // value is non-null here
-    return Result.Success(value.Process())
+    return Result.Success(value.ToUpper())
 }
 ```
 

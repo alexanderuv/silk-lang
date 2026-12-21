@@ -23,19 +23,20 @@
    ============================================================================ *)
 
 compilationUnit
-    = [ namespaceDirective ] { importDirective } { declaration } EOF
+    = [ namespaceDirective ] { importDirective }
+      [ declaration { statementTerminator declaration } [ statementTerminator ] ] EOF
     ;
 
 namespaceDirective
-    = "namespace" qualifiedName
+    = "namespace" qualifiedName statementTerminator
     ;
 
 importDirective
-    = "import" qualifiedName [ "as" IDENTIFIER ]
+    = "import" qualifiedName [ "as" IDENTIFIER ] statementTerminator
     ;
 
-(* Semantic validation: `as` aliases are only valid for types, not namespaces.
-   The compiler should emit an error if a namespace is imported with an alias. *)
+(* The end of the file also ends a directive. Semantic validation: `as` is only
+   valid for a type; a namespace imported with an alias is an error. *)
 
 qualifiedName
     = IDENTIFIER { "." IDENTIFIER }
@@ -100,8 +101,8 @@ parameterModifier
    Struct Declaration
    ============================================================================
 
-   Structs are value types with automatic value equality, hashCode, and toString.
-   Primary constructor parameters become fields.
+   Structs are value types with a generated Equals, GetHashCode, ToString and Copy.
+   Primary constructor parameters with `let` or `var` become properties.
 
    `local struct` creates a stack-only type that cannot escape to the heap.
    ============================================================================ *)
@@ -132,7 +133,7 @@ interfaceTypes
     ;
 
 structBody
-    = "{" { structMember } "}"
+    = "{" [ structMember { statementTerminator structMember } [ statementTerminator ] ] "}"
     ;
 
 structMember
@@ -160,15 +161,6 @@ classDeclaration
       [ classBody ]
     ;
 
-
-classParameters
-    = classParameter { "," classParameter }
-    ;
-
-classParameter
-    = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
-    ;
-
 delegationSpecifiers
     = delegationSpecifier { "," delegationSpecifier }
     ;
@@ -183,24 +175,29 @@ constructorInvocation
     ;
 
 classBody
-    = "{" { classMember } "}"
+    = "{" [ classMember { statementTerminator classMember } [ statementTerminator ] ] "}"
     ;
 
 classMember
     = declaration
     | initializer
-    | deinitializer
     ;
 
 initializer
-    = modifiers "init" "(" [ parameters ] ")" block
+    = initializerBlock
+    | constructorDeclaration
     ;
 
-(* Initializer delegation: call `self.init(...)` or `super.init(...)` in the body.
-   Type metadata: use `Type.self` to get the metatype value. *)
+(* Runs during construction, in source order with property initializers. *)
+initializerBlock
+    = "init" block
+    ;
 
-deinitializer
-    = "deinit" block
+(* An additional constructor. It delegates with `self.init(...)` or
+   `super.init(...)`, which must be its first statement.
+   Type metadata: use `Type.self` to get the metatype value. *)
+constructorDeclaration
+    = modifiers "init" "(" [ parameters ] ")" block
     ;
 
 
@@ -217,7 +214,7 @@ interfaceDeclaration
     ;
 
 interfaceBody
-    = "{" { interfaceMember } "}"
+    = "{" [ interfaceMember { statementTerminator interfaceMember } [ statementTerminator ] ] "}"
     ;
 
 interfaceMember
@@ -248,11 +245,11 @@ objectDeclaration
    - Can add methods, computed properties, subscripts, and initializers
    - Can add interface conformance
    - Cannot add stored properties
-   - Must be in the same module as the extended type (for non-generic extensions)
+   - Must be in the same assembly as the extended type (for non-generic extensions)
 
    Generic extensions allow extending all types matching a constraint:
      extension<T> T { ... }                    // Extend all types
-     extension<T: Comparable> T { ... }        // Extend types with constraint
+     extension<T : IComparable<T>> T { ... }   // Extend types with constraint
      extension<T> List<T> { ... }              // Extend generic types
    ============================================================================ *)
 
@@ -264,7 +261,7 @@ extensionDeclaration
     ;
 
 extensionBody
-    = "{" { extensionMember } "}"
+    = "{" [ extensionMember { statementTerminator extensionMember } [ statementTerminator ] ] "}"
     ;
 
 extensionMember
@@ -323,14 +320,16 @@ block
     = "{" [ statement { statementTerminator statement } [ statementTerminator ] ] "}"
     ;
 
-(* Statements within a block (and at top level) are separated by an explicit ';'
-   OR by a NEWLINE. Swift-style asymmetric continuation: an expression continues
-   onto the next line if and only if the previous line ended with a token that
-   demands a right-hand side (binary infix operator, '.', etc.). The ternary is
-   the exception: a line starting with a lone '?' continues the expression as a
-   ternary, and a line starting with ':' continues an open ternary, since no
-   statement starts with either. NEWLINEs inside
-   '(' or '[' are suppressed so multi-line argument lists / array literals work.
+(* Statements within a block, members of a type and top-level declarations are
+   separated by an explicit ';' OR by a NEWLINE. Swift-style asymmetric
+   continuation: an expression continues onto the next line if the previous line
+   ended with a token that demands a right-hand side (binary infix operator, '.',
+   etc.). Some lines continue the one before them, since no statement starts with
+   these tokens: a line starting with '.', '?.' or '??' continues the expression, a
+   lone '?' continues it as a ternary, ':' continues an open ternary, and 'else',
+   'catch' and 'finally' continue the 'if' or 'try' before them. An 'else' followed
+   by '->' starts a when entry instead. NEWLINEs inside '(' or '[' are suppressed so
+   multi-line argument lists / array literals work.
    The lexer keeps a line break as EndOfLine trivia: the first one trails the
    token before it, and any more lead the token after it. The parser checks
    both to apply the rule. *)
@@ -347,27 +346,29 @@ statementTerminator
 propertyDeclaration
     = modifiers ( "let" | "var" )
       IDENTIFIER
-      [ typeParameters ]
       [ ":" type ]
       [ "=" expression ]
       [ propertyAccessors ]
     ;
 
+(* Accessors may start on a new line, and have no braces around them
+   (rule 4.22.8). *)
 propertyAccessors
     = getter [ setter ]
     | setter [ getter ]
     ;
 
+(* `get` or `set` without parentheses and body is the generated accessor. *)
 getter
-    = modifiers "get" [ "(" ")" ] [ functionBody ]
+    = modifiers "get" [ "(" ")" functionBody ]
     ;
 
 setter
-    = modifiers "set" [ "(" setterParameter ")" ] [ functionBody ]
+    = modifiers "set" [ "(" setterParameter ")" functionBody ]
     ;
 
 setterParameter
-    = [ IDENTIFIER ":" ] type
+    = IDENTIFIER [ ":" type ]
     ;
 
 
@@ -381,10 +382,8 @@ setterParameter
 
 subscriptDeclaration
     = modifiers "subscript"
-      [ typeParameters ]
       "(" [ parameters ] ")"
       "->" type
-      [ typeConstraints ]
       ( subscriptBody | "=" expression )
     ;
 
@@ -406,7 +405,7 @@ enumDeclaration
     ;
 
 enumBody
-    = "{" [ enumEntries ] [ ";" { classMember } ] "}"
+    = "{" [ enumEntries ] [ ";" [ classMember { statementTerminator classMember } [ statementTerminator ] ] ] "}"
     ;
 
 enumEntries
@@ -424,6 +423,7 @@ enumEntry
 
    Silk provides built-in constraints for generic math:
      Numeric, Integer, FloatingPoint, Signed, Unsigned
+   They can be used only as bounds (rule 8.4.3).
    ============================================================================ *)
 
 typeParameters
@@ -438,6 +438,8 @@ typeBound
     = type { "&" type }
     ;
 
+(* Only on the type parameters of an interface (rule 8.5.1). There is no variance
+   at a use: MutableList<out Any> is an error (rule 8.9.1). *)
 varianceModifier
     = "in" | "out"
     ;
@@ -448,7 +450,6 @@ typeArguments
 
 typeArgument
     = type
-    | varianceModifier type
     ;
 
 typeConstraints
@@ -483,9 +484,10 @@ simpleType
     = IDENTIFIER [ typeArguments ]
     ;
 
-(* The "?" touches its type (rule 5.9.7): Int?. *)
+(* The "?" touches its type (rule 5.9.7): Int?. "T??" is not a type, because "??"
+   is an operator (rule 3.7.2). *)
 nullableType
-    = typeReference "?"
+    = ( typeReference | parenthesizedType ) "?"
     ;
 
 (* In a nullable receiver, String?.() -> Int, the "?." token is the receiver's
@@ -526,8 +528,11 @@ assignmentOperator
     = "=" | "+=" | "-=" | "*=" | "/=" | "%="
     ;
 
+(* "self = value" replaces a whole struct; "self" takes no other assignment
+   operator (rule 4.4.4). *)
 assignableExpression
     = IDENTIFIER
+    | "self"
     | postfixUnaryExpression navigationSuffix
     | postfixUnaryExpression indexingSuffix
     ;
@@ -581,27 +586,28 @@ expression
     ;
 
 (* Precedence 2: Ternary conditional. Right-associative:
-   a ? b : c ? d : e groups as a ? b : (c ? d : e). "?.", "?:" and "?[" are
+   a ? b : c ? d : e groups as a ? b : (c ? d : e). "?.", "??" and "?[" are
    single tokens, formed by maximal munch, so the ternary's "?" is a lone "?"
-   token: a?b:c is a ternary, a?:b is Elvis. The nullableType "?" touches its
-   type, so after the type of "as", "as?" or "is" a "?" with whitespace before it
-   starts a ternary: x as Int? casts to Int?, x as Int ? a : b is a ternary
+   token: a?b:c is a ternary, and a?:b is a ternary missing its first branch, an
+   error. The nullableType "?" touches its type, so after the type of "as", "as?"
+   or "is" a "?" with whitespace before it starts a ternary: x as Int? casts to
+   Int?, x as Int ? a : b is a ternary, and x as Int?? y is (x as Int) ?? y
    (rule 5.9.7). The ternary may break its line before or after "?" and ":". *)
 ternaryExpression
     = disjunction [ "?" expression ":" ternaryExpression ]
     ;
 
-(* Precedence 4: Logical OR *)
+(* Precedence 3: Logical OR *)
 disjunction
     = conjunction { "||" conjunction }
     ;
 
-(* Precedence 5: Logical AND *)
+(* Precedence 4: Logical AND *)
 conjunction
     = equality { "&&" equality }
     ;
 
-(* Precedence 6: Equality *)
+(* Precedence 5: Equality *)
 equality
     = comparison { equalityOperator comparison }
     ;
@@ -610,28 +616,34 @@ equalityOperator
     = "==" | "!=" | "===" | "!=="
     ;
 
-(* Precedence 7: Comparison *)
+(* Precedence 6: Comparison *)
 comparison
-    = infixOperation { comparisonOperator infixOperation }
+    = typeCheck { comparisonOperator typeCheck }
     ;
 
 comparisonOperator
     = "<" | ">" | "<=" | ">="
     ;
 
-(* Precedence 8-9: Infix operations (in, is) *)
+(* Precedence 7: Type check *)
+typeCheck
+    = infixOperation { ( "is" | "!is" ) type }
+    ;
+
+(* Precedence 8: Containment and user-defined infix functions *)
 infixOperation
-    = elvisExpression { infixOperator elvisExpression }
+    = nullCoalescingExpression { infixOperator nullCoalescingExpression }
     ;
 
 infixOperator
-    = "in" | "!in" | "is" | "!is"
+    = "in" | "!in"
     | IDENTIFIER   (* user-defined infix functions *)
     ;
 
-(* Precedence 3: Elvis operator *)
-elvisExpression
-    = rangeExpression { "?:" rangeExpression }
+(* Precedence 9: Null coalescing. Right-associative: a ?? b ?? c groups as
+   a ?? (b ?? c). A jumpExpression is valid on the right: x ?? return. *)
+nullCoalescingExpression
+    = rangeExpression [ "??" nullCoalescingExpression ]
     ;
 
 (* Precedence 10: Range *)
@@ -679,7 +691,7 @@ prefixUnaryOperator
     = "+" | "-" | "!" | "++" | "--"
     ;
 
-(* Precedence 15-16: Postfix unary *)
+(* Precedence 16: Postfix unary *)
 postfixUnaryExpression
     = primaryExpression { postfixUnarySuffix }
     ;
@@ -696,7 +708,7 @@ postfixUnaryOperator
     ;
 
 callSuffix
-    = [ typeArguments ] "(" [ arguments ] ")" [ lambdaLiteral ]
+    = "(" [ arguments ] ")" [ lambdaLiteral ]
     | lambdaLiteral
     ;
 
@@ -705,7 +717,7 @@ arguments
     ;
 
 argument
-    = [ IDENTIFIER ":" ] expression      (* name: value syntax for named arguments *)
+    = [ IDENTIFIER ":" ] ( expression | "&" postfixUnaryExpression )      (* name: value; &x passes a variable by reference *)
     ;
 
 indexingSuffix
@@ -716,7 +728,7 @@ indexingSuffix
    token.class, range.in. Type.init is a constructor reference and Type.self
    is metatype access. *)
 navigationSuffix
-    = memberAccessOperator memberName
+    = memberAccessOperator memberName [ typeArguments ]
     ;
 
 memberName
@@ -772,12 +784,15 @@ selfExpression
     = "self" [ "@" IDENTIFIER ]
     ;
 
+(* Always followed by "." and a member (rule 5.5.9). *)
 superExpression
     = "super" [ "<" type ">" ] [ "@" IDENTIFIER ]
     ;
 
+(* In an expression, the "<" of type arguments touches the name before it
+   (rule 5.5.12). *)
 simpleIdentifier
-    = IDENTIFIER
+    = IDENTIFIER [ typeArguments ]
     ;
 
 
@@ -790,7 +805,7 @@ ifExpression
     ;
 
 whenExpression
-    = "when" [ expression ] "{" { whenEntry } "}"
+    = "when" [ expression ] "{" [ whenEntry { statementTerminator whenEntry } [ statementTerminator ] ] "}"
     ;
 
 whenEntry
@@ -812,7 +827,7 @@ whenCondition
    ============================================================================ *)
 
 tryExpression
-    = "try" block { catchBlock } [ finallyBlock ]
+    = "try" block ( catchBlock { catchBlock } [ finallyBlock ] | finallyBlock )
     ;
 
 catchBlock
@@ -894,12 +909,12 @@ stackallocExpression
    ============================================================================ *)
 
 IDENTIFIER
-    = letter { letter | digit | "_" }
-    | "`" { escapedIdentifierCharacter } "`"   (* escaped identifier *)
+    = nameText                             (* that is not a hard keyword *)
+    | "`" ( nameText | KEYWORD ) "`"       (* escaped identifier *)
     ;
 
-escapedIdentifierCharacter
-    = (* any character except "`" *)
+nameText
+    = ( letter | "_" ) { letter | digit | "_" }
     ;
 
 INTEGER_LITERAL
@@ -1018,14 +1033,14 @@ unicodeLetter
 (*
 Hard Keywords (always reserved):
     abstract   as         break      catch      class      const
-    continue   deinit     do         else       enum       false
-    final      finally    for        func       get        if
-    import     in         init       interface  internal   is
-    let        local      mutating   namespace  null       object
-    open       operator   out        override   private    protected
-    public     ref        return     sealed     self       set
-    stackalloc struct     subscript  super      throw      true
-    try        var        when       where      while
+    continue   do         else       enum       false      final
+    finally    for        func       get        if         import
+    in         init       interface  internal   is         let
+    local      mutating   namespace  null       object     open
+    operator   out        override   private    protected  public
+    ref        return     sealed     self       set        stackalloc
+    struct     subscript  super      throw      true       try
+    var        when       where      while
 
 Soft Keywords (contextual):
     by         extension  field      infix      it         vararg
@@ -1038,20 +1053,19 @@ Soft Keywords (contextual):
 
    | Precedence | Operators                          | Associativity |
    |------------|------------------------------------|---------------|
-   | 16         | () [] ?[] . ?. !!                  | Left          |
-   | 15         | ++ -- (postfix)                    | Left          |
+   | 16         | () [] ?[] . ?. !! ++ -- (postfix)  | Left          |
    | 14         | ! - + (unary) ++ -- (prefix)       | Right         |
    | 13         | as as?                             | Left          |
    | 12         | * / %                              | Left          |
    | 11         | + -                                | Left          |
    | 10         | ... ..<                            | Left          |
-   | 9          | in !in                             | Left          |
-   | 8          | is !is                             | Left          |
-   | 7          | < > <= >=                          | Left          |
-   | 6          | == != === !==                      | Left          |
-   | 5          | &&                                 | Left          |
-   | 4          | ||                                 | Left          |
-   | 3          | ?:                                 | Right         |
+   | 9          | ??                                 | Right         |
+   | 8          | in !in                             | Left          |
+   | 7          | is !is                             | Left          |
+   | 6          | < > <= >=                          | Left          |
+   | 5          | == != === !==                      | Left          |
+   | 4          | &&                                 | Left          |
+   | 3          | ||                                 | Left          |
    | 2          | ? : (ternary)                      | Right         |
    | 1          | = += -= *= /= %=                   | None          |
 

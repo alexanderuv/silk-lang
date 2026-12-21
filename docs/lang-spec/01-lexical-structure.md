@@ -13,7 +13,7 @@ sourceElement = whitespace | comment | token ;
 
 ## 1.2 Whitespace
 
-Whitespace separates tokens but is otherwise insignificant. Whitespace characters are:
+Whitespace separates tokens and is otherwise insignificant, with few exceptions: a newline can end a statement ([rule 6.27](06-statements.md#67-statement-termination)), and the `?` of a nullable type ([rule 5.9.7](05-expressions.md#ternary-expression)) and the `<` of type arguments in an expression ([rule 5.5.12](05-expressions.md#function-call-precedence-16)) must follow without a space. Whitespace characters are:
 
 | Character | Name | Unicode |
 |-----------|------|---------|
@@ -67,14 +67,15 @@ comment = lineComment | blockComment ;
 Identifiers name entities such as variables, functions, classes, and properties.
 
 ```ebnf
-identifier = letter { letter | digit | "_" } ;
+identifier = nameText | "`" ( nameText | keyword ) "`" ;
+nameText = ( letter | "_" ) { letter | digit | "_" } ;
 letter = "a"..."z" | "A"..."Z" | unicodeLetter ;
 digit = "0"..."9" ;
 unicodeLetter = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *) ;
 ```
 
 **Rules:**
-1. Identifiers must begin with a letter (including Unicode letters)
+1. Identifiers must begin with a letter (including Unicode letters) or an underscore
 2. Subsequent characters may be letters, digits, or underscores
 3. Identifiers are case-sensitive
 4. Keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.`
@@ -97,6 +98,8 @@ let `class` = "reserved word as identifier"
 func `func`() { }
 ```
 
+The text between the backticks follows the rules for identifiers and keywords: spaces, punctuation and a leading digit are errors. An escaped name never acts as a keyword, and `` `count` `` and `count` are the same name.
+
 A member name after `.` or `?.` needs no backticks, because only a name can appear there:
 
 ```silk
@@ -114,22 +117,22 @@ Keywords are reserved words with special meaning. They cannot be used as identif
 Hard keywords are always reserved:
 
 ```
-abstract   as         break      by         catch      class
-const      continue   deinit     do         else       enum
-false      final      finally    for        func       get
-if         import     in         init       interface  internal
-is         let        local      mutating   namespace  null
-object     open       operator   out        override   private
-protected  public     ref        return     sealed     self
-set        stackalloc struct     super      throw      true
-try        var        vararg     when       where      while
+abstract   as         break      catch      class      const
+continue   do         else       enum       false      final
+finally    for        func       get        if         import
+in         init       interface  internal   is         let
+local      mutating   namespace  null       object     open
+operator   out        override   private    protected  public
+ref        return     sealed     self       set        stackalloc
+struct     subscript  super      throw      true       try
+var        when       where      while
 ```
 
 **Notes:**
 - `struct` denotes value types; `local struct` denotes stack-only types
 - `namespace` specifies the namespace for declarations
 - Type aliases use `import X.Y.Z as Alias` syntax
-- Classes and members are final by default; use `open` to allow overriding
+- Classes and members are final by default; use `open` to allow extending or overriding. A member marked `override` stays open unless it is also `final`
 - `mutating` marks struct methods and setters that modify the struct
 - `self` refers to the current instance (not `this`)
 
@@ -139,10 +142,12 @@ Soft keywords have special meaning only in certain contexts:
 
 | Keyword | Context |
 |---------|---------|
+| `by` | Delegation |
 | `extension` | Extension function or property declaration |
 | `field` | Property backing field reference |
 | `it` | Implicit lambda parameter |
 | `infix` | Infix function declaration |
+| `vararg` | Parameter that takes a variable number of arguments |
 
 ## 1.6 Operators and Punctuation
 
@@ -153,27 +158,28 @@ Soft keywords have special meaning only in certain contexts:
 =    ==   !=   ===  !==         // Assignment and equality
 <    >    <=   >=               // Comparison
 &&   ||   !                     // Logical
-?.   ?:   ?[   !!   ?           // Null safety
+?.   ??   ?[   !!   ?           // Null safety
 ?    :                          // Ternary (c ? a : b)
 ++   --                         // Increment/decrement
 +=   -=   *=   /=   %=          // Compound assignment
 ->   ...  ..<                   // Special operators
-&    |    ^    ~    <<   >>     // Bitwise (via functions)
+&                               // By-reference argument, several type bounds, bitwise (via functions)
+|    ^    ~    <<   >>          // Bitwise (via functions)
 \                               // KeyPath prefix
 ```
 
-`?.`, `?:` and `?[` are single tokens, formed by maximal munch: a `?` directly followed by `.`, `:` or `[` is read as one token, so `a?.b` holds `?.` and `a ? .b` holds `?` and `.`. In the receiver of a function type, a `?.` token is the nullable marker followed by `.` (`String?.() -> Int`). Any other `?` is a token of its own: the nullable marker when it touches the type before it, or the start of a ternary in an expression ([rules 5.9.6 and 5.9.7](05-expressions.md#ternary-expression)).
+`?.`, `??` and `?[` are single tokens, formed by maximal munch: a `?` directly followed by `.`, `?` or `[` is read as one token with it, so `a?.b` holds `?.` and `a ? .b` holds `?` and `.`, and `x as Int?? 0` is `(x as Int) ?? 0`. A `?` followed by `:` is two tokens: in `c ? x as Int?: y`, the `?` ends the type and the `:` belongs to the ternary. In the receiver of a function type, a `?.` token is the nullable marker followed by `.` (`String?.() -> Int`). Any other `?` is a token of its own: the nullable marker when it touches the type before it, or the start of a ternary in an expression ([rules 5.9.6 and 5.9.7](05-expressions.md#ternary-expression)).
 
 ### Punctuation
 
 ```
 (  )      // Parentheses - grouping, function calls
 {  }      // Braces - blocks, lambdas
-[  ]      // Brackets - indexing, type parameters
+[  ]      // Brackets - indexing, list and map literals
 ,         // Comma - separator
 .         // Dot - member access
 :         // Colon - type annotation, inheritance
-;         // Semicolon - optional statement terminator
+;         // Semicolon - ends a statement, declaration or member, like a newline
 @         // At - annotations
 $         // Dollar - string interpolation
 ```
@@ -378,7 +384,6 @@ All symbols use PascalCase except private fields and local variables:
 | Enum members | PascalCase | `North`, `South`, `Red`, `Green` |
 | Methods and functions | PascalCase | `GetName()`, `Calculate()`, `ToString()` |
 | Properties | PascalCase | `Name`, `Count`, `IsValid` |
-| Public fields | PascalCase | `Value`, `Data` |
 | Type parameters | PascalCase | `T`, `TKey`, `TValue` |
 | Namespaces | PascalCase | `System.Collections`, `MyApp.Models` |
 

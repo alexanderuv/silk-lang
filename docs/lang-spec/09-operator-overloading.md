@@ -99,7 +99,7 @@ let discounted = total / 2     // Money(540)
 | `a..<b` | `operator func..<(other: T): R` |
 
 ```silk
-struct Date(let Days: Int) : Comparable<Date> {
+struct Date(let Days: Int) : IComparable<Date> {
     operator func...(other: Date) = DateRange(self, other)
     override func CompareTo(other: Date): Int = Days.CompareTo(other.Days)
 }
@@ -136,11 +136,11 @@ Indexed access is defined using the `subscript` keyword (see Chapter 4.9 for ful
 
 ```silk
 class Matrix(let Rows: Int, let Cols: Int) {
-    private let Data = Array(Rows) { DoubleArray(Cols) }
+    private let Data = Array<Double>(Rows * Cols, 0.0)
 
     subscript(row: Int, col: Int) -> Double {
-        get() = Data[row][col]
-        set(value) { Data[row][col] = value }
+        get() = Data[row * Cols + col]
+        set(value) { Data[row * Cols + col] = value }
     }
 }
 
@@ -190,8 +190,9 @@ Comparison operators map to `IComparable<T>.CompareTo`:
 | `a >= b` | `a.CompareTo(b) >= 0` |
 
 ```silk
-class Version(let Major: Int, let Minor: Int) : Comparable<Version> {
-    override func CompareTo(other: Version): Int {
+class Version(let Major: Int, let Minor: Int) : IComparable<Version> {
+    override func CompareTo(other: Version?): Int {
+        if other == null { return 1 }
         return when {
             Major != other.Major -> Major - other.Major
             else -> Minor - other.Minor
@@ -205,9 +206,11 @@ v1 < v2   // true
 v1 >= v2  // false
 ```
 
+A class takes `other: Version?`, because .NET declares the parameter as `T?`. For a struct that is the type itself, as in `Date` above ([rule 8.4.2.1](08-generics.md#reference-type-constraint)).
+
 > **Rule 9.6:** `CompareTo` must return `Int`.
 
-> **Rule 9.7:** Implementing `Comparable<T>` automatically provides comparison operators.
+> **Rule 9.7:** Implementing `IComparable<T>` automatically provides comparison operators.
 
 ### Equality Operators
 
@@ -215,7 +218,7 @@ Equality maps to `Equals`:
 
 | Expression | Maps to |
 |------------|---------|
-| `a == b` | `a?.Equals(b) ?: (b === null)` |
+| `a == b` | `a?.Equals(b) ?? (b === null)` |
 | `a != b` | `!(a == b)` |
 
 ```silk
@@ -228,6 +231,8 @@ struct Point(let X: Int, let Y: Int) {
     override func GetHashCode(): Int = 31 * X + Y
 }
 ```
+
+A type that overrides `Equals` must also override `GetHashCode` (rules [4.4.6](04-declarations.md#generated-members) and [4.9.6](04-declarations.md#overriding-members)). [Section 5.3](05-expressions.md#53-operators) says which operands `==` accepts and how it treats numbers, collections and .NET types.
 
 > **Rule 9.8:** `==` calls `Equals`, handling null correctly. For collections that are not `null`, `==` compares contents instead ([rule 5.5.5.1](05-expressions.md)).
 
@@ -250,7 +255,7 @@ class Counter(var Value: Int) {
     }
 }
 
-let c = Counter(0)
+var c = Counter(0)
 c += 5  // c.Value is now 5
 ```
 
@@ -326,7 +331,7 @@ for (key, value) in map {
 | `a[i] = v` | `subscript(i: I) -> R { set(v) }` |
 | `a()` | `operator func()(): R` |
 | `a(x)` | `operator func()(x: T): R` |
-| `a < b` | `IComparable<T>.CompareTo(other: T): Int` |
+| `a < b` | `IComparable<T>.CompareTo(other: T?): Int` |
 | `a == b` | `Equals(other: Any?): Bool` |
 | `a += b` | `operator func+=(other: T)` |
 | destructuring | `operator func Component1(): T` |

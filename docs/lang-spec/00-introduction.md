@@ -33,7 +33,7 @@ Silk adopts proven language constructs from Kotlin and Swift, adapted for .NET s
 - Properties with custom getters/setters
 - Primary constructors and init blocks
 - Extension functions and properties
-- Null safety with nullable types (`?`) and safe calls (`?.`, `?:`)
+- Null safety with nullable types (`?`) and the operators `?.` and `??`
 - Smart casts and type checking (`is`, `as`, `as?`)
 - When expressions (pattern matching)
 - Lambda expressions and higher-order functions
@@ -64,14 +64,14 @@ Silk is not a clone of any single language, but rather a synthesis of ideas from
 - Primary constructors and `init` blocks
 - Data classes and sealed class hierarchies
 - Extension functions and properties
-- Null safety operators (`?.`, `?:`)
+- Null safety with nullable types and safe calls (`?.`)
 - `when` expressions
 - Contracts for compiler guarantees and smart casts
 
 ### From Swift
 - Clear distinction between value and reference semantics
 - Trailing closure syntax
-- Strong emphasis on optionals and safe unwrapping
+- Strong emphasis on optionals and safe unwrapping, with `??` for a default value
 - Computed properties with explicit `get`/`set`
 
 ### Comparison with Source Languages
@@ -81,7 +81,7 @@ Silk is not a clone of any single language, but rather a synthesis of ideas from
 | Runtime | JVM | Apple platforms / LLVM | .NET CLR |
 | Generics | Type erasure | Reified | Reified |
 | Async | Coroutines/suspend | async/await | TBD |
-| Null handling | `?` / `?.` / `?:` | Optionals / `?` / `??` | `?` / `?.` / `?:` |
+| Null handling | `?` / `?.` / `?:` | Optionals / `?` / `??` | `?` / `?.` / `??` |
 | Interop | Java | Objective-C / C | C# / F# / .NET |
 
 ## Relationship to .NET
@@ -126,7 +126,7 @@ This specification uses Extended Backus-Naur Form (EBNF) for grammar rules:
 
 **Example:**
 ```ebnf
-identifier = letter { letter | digit | "_" } ;
+identifier = ( letter | "_" ) { letter | digit | "_" } ;
 letter = "a" | "b" | ... | "z" | "A" | "B" | ... | "Z" ;
 digit = "0" | "1" | ... | "9" ;
 ```

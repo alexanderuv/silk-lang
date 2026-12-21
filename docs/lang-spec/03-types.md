@@ -31,29 +31,30 @@ PrintAnything("hello")   // String
 PrintAnything(MyClass()) // Any class
 ```
 
-`Any` provides three members available on all types:
+`Any` provides four members available on all types:
 
 | Method | Description |
 |--------|-------------|
 | `Equals(other: Any?): Bool` | Instance equality |
 | `GetHashCode(): Int` | Hash code for collections |
 | `ToString(): String` | String representation |
+| `GetType(): System.Type` | The value's runtime type |
+
+These members have these signatures on every type, whatever annotation a .NET type gives them. A direct call of `ToString()` that returns null throws `NullReferenceException`. Text conversion (`Print`, templates and `+`) does not throw; it prints nothing ([3.8](#38-conversion-to-string)).
 
 #### Runtime Representation
 
-At runtime, `Any` maps to `System.Object`. However, `Any` presents a restricted interface—only the three methods above are exposed. The following `System.Object` members are intentionally excluded from `Any`:
+At runtime, `Any` maps to `System.Object`. However, `Any` presents a restricted interface: only the four methods above are exposed. The following `System.Object` members are intentionally excluded from `Any`:
 
 | Excluded Member | Reason |
 |-----------------|--------|
 | `MemberwiseClone()` | Protected; shallow copy rarely needed |
 | `Finalize()` | Protected; discouraged in modern .NET |
-| `ReferenceEquals()` | Available as stdlib function, not a method on `Any` |
-
-Note: `GetType()` is available for runtime type inspection.
+| `ReferenceEquals()` | Static; use `===`, or `Object.ReferenceEquals(a, b)` |
 
 #### Boxing of Value Types
 
-Value types (`Int`, `Bool`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any`, implicit boxing occurs:
+Value types (`Int`, `Bool`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any` or to an interface type, implicit boxing occurs:
 
 ```silk
 let x: Int = 42        // Stored as unboxed System.Int32
@@ -64,7 +65,7 @@ func Process(value: Any) { ... }
 Process(42)            // Int is boxed when passed
 ```
 
-> **Rule 3.1:** When a value type is used where `Any` is expected, the value is implicitly boxed. This has performance implications for hot paths.
+> **Rule 3.1:** When a value type is used where `Any` or an interface type is expected, the value is implicitly boxed: it is copied into a new object. This has performance implications for hot paths.
 
 ### AnyObject
 
@@ -102,7 +103,7 @@ let d: Any = 42               // OK: boxed
 
 ```silk
 func Fail(message: String): Nothing {
-    throw IllegalArgumentException(message)
+    throw ArgumentException(message)
 }
 
 // Nothing is a subtype of any type, so this is valid:
@@ -111,7 +112,7 @@ let x: Int = if condition { 42 } else { Fail("error") }
 
 ### Unit
 
-`Unit` represents the absence of a meaningful value. It is similar to `void` in other languages but is a real type with a single value.
+`Unit` represents the absence of a meaningful value, like `void` in C#. It is the result type of a function that returns nothing. It cannot be the type of a parameter (rule 4.16) or a property (rule 4.22.9), nor a type argument (rule 8.3.3).
 
 ```silk
 func PrintHello(): Unit {
@@ -206,6 +207,8 @@ b++                      // b is 0
 b += 1                   // Error: Int does not convert implicitly to UInt8
 ```
 
+> **Rule 3.1.6:** `NInt` and `NUInt` have no literals, and no implicit conversions to or from other numeric types. They convert through .NET's own members: `NInt(5)` and `size.ToInt64()`.
+
 #### Floating-Point Types
 
 ```silk
@@ -253,13 +256,19 @@ let multiline: String = """
 
 > **Rule 3.4:** `Nothing` is a subtype of all types.
 
-> **Rule 3.4.1:** `Nothing` has no values, so an expression of type `Nothing` never completes normally. It converts implicitly to every type, which lets `return`, `break` and `continue` stand in for a value (`let n = if ok { 1 } else { return }`). It is an error to use one where a value is needed but no type is known: as the operand of an operator, a template part, the argument of `Print`, or the initializer of an unannotated local. The compiler does not yet accept `Nothing` in a type annotation.
+> **Rule 3.4.1:** `Nothing` has no values, so an expression of type `Nothing` never completes normally. It converts implicitly to every type, which lets `return`, `break`, `continue` and `throw` stand in for a value (`let n = if ok { 1 } else { return }`). It is an error to use one where a value is needed but no type is known: as the operand of an operator other than the right side of `??`, a template part, the argument of `Print`, or the initializer of an unannotated local. `Nothing` can be written only as the return type of a function. Anywhere else, such as the type of a variable, parameter or property, a type argument, the result of a function type, or `Nothing?`, it is an error.
+
+> **Rule 3.4.2:** A function that returns `Nothing` must never complete: every path ends in a `throw`, in a loop that never exits, or in a call of another function that returns `Nothing`. An expression-bodied function whose body has type `Nothing`, such as `func Fail(m: String) = throw ArgumentException(m)`, is inferred to return `Nothing`. A member that returns `Nothing` can override or implement only a member that returns `Nothing`, and only such a member can override or implement it.
 
 > **Rule 3.5:** All non-nullable types are subtypes of `Any`.
 
 > **Rule 3.6:** `T` is a subtype of `T?` (non-nullable to nullable widening).
 
 > **Rule 3.7:** `T?` is NOT a subtype of `T` (nullable to non-nullable requires explicit handling).
+
+> **Rule 3.7.1:** `Unit?` and `Nothing?` cannot be written as types.
+
+> **Rule 3.7.2:** Making a nullable type nullable again changes nothing: `(T?)?` is `T?`. `T??` is not a type, because `??` is an operator. For a value type, .NET's `Nullable<T>` is the same type as `T?`.
 
 ### Numeric Promotion
 
@@ -276,7 +285,7 @@ To floating point:
   Int32, UInt32              →         Double
 ```
 
-These are the only implicit numeric conversions (along with their transitive combinations). Everything else needs an explicit conversion and is a compile-time error when written implicitly:
+These are the only implicit numeric conversions (along with their transitive combinations, except that `Char` converts only to `Int32` and `Int64`). Everything else needs an explicit conversion (rule 3.8.3) and is a compile-time error when written implicitly:
 
 - any narrowing, such as `Int64 → Int32` or `Double → Float`;
 - `Int64`/`UInt64` → `Float`/`Double`, and `Int32`/`UInt32` → `Float`, which can round;
@@ -284,6 +293,14 @@ These are the only implicit numeric conversions (along with their transitive com
 - any conversion between `Char` and a numeric type other than `Char → Int32`/`Int64`.
 
 > **Rule 3.8:** Numeric conversion is implicit only when no precision is lost, as listed above. It applies to local initializers with a declared type, assignments and compound assignments, call arguments, return values, and binary operands.
+
+> **Rule 3.8.1:** If `T` converts implicitly to `U`, then `T` and `T?` both convert implicitly to `U?`, and null converts to null. An unsuffixed literal adapts to `U?` as it does to `U` (rule 3.1.1).
+
+```silk
+let n: Int? = 5
+let wide: Long? = n        // Int? → Long?; null stays null
+let small: Byte? = 200     // the literal adopts UInt8
+```
 
 For a binary operator, the operands are converted as follows:
 
@@ -305,9 +322,32 @@ let f = 0.5f * 2           // Float: the literal 2 adopts Float
 let bad = l + d            // Error: Long and Double have no exact common type
 let lossy: Float = i       // Error: Int → Float can round
 ```
+
+> **Rule 3.8.2:** Conversion operators that a .NET type defines (`op_Implicit`, `op_Explicit`) are never applied. Use a constructor or a conversion method, such as `Decimal(5)`.
+
+### Explicit Numeric Conversions
+
+> **Rule 3.8.3:** Every numeric type (`Int8` to `UInt64`, `Float` and `Double`) has these members, which convert the value explicitly: `ToInt8()`, `ToInt16()`, `ToInt()`, `ToLong()`, `ToUInt8()`, `ToUInt16()`, `ToUInt32()`, `ToUInt64()`, `ToFloat()` and `ToDouble()`.
+>
+> - **Between integer types**, a value that does not fit keeps its low bits, as in C# and as integer arithmetic does (rule 5.5.1): `n.ToInt()` is `705032704` when `n` is `5000000000L`.
+> - **From `Float` or `Double` to an integer type**, the fraction is dropped, so `(-2.9).ToInt()` is `-2`. A value that does not fit becomes the smallest or largest value of the target type, and `NaN` becomes `0`.
+> - **To `Float` or `Double`**, the result is the nearest value of that type, and a `Double` too large for `Float` becomes an infinity.
+> - **A numeric literal**, with or without a sign, whose value without its fraction does not fit the integer type is a compile-time error: `300.ToUInt8()`.
+>
+> To get an exception instead, use `System.Convert`, such as `Convert.ToInt32(n)`, which also rounds instead of dropping the fraction. The compiler supplies these members: they are not part of the .NET type, so C# does not see them and they cannot be used through `Any`.
+
+```silk
+let total: Long = 5000000000L
+let ratio = total.ToDouble() / 3.0
+let count: Int = (2.9).ToInt()       // 2
+let small: Byte = 200.ToUInt8()      // 200
+```
+
+`Char` has no such members. Convert it with `System.Convert`: `Convert.ToChar(65)`, `Convert.ToUInt16('A')`.
+
 ## 3.4 Nullable Types
 
-Any type `T` can be made nullable by appending `?`:
+A type `T` is made nullable by appending `?`. Not possible are `Unit` and `Nothing` (rule 3.7.1), and a type parameter that is not known to be a reference type ([rule 8.4.2](08-generics.md#84-type-parameter-constraints)).
 
 ```silk
 let name: String = "Alice"     // Non-nullable
@@ -324,7 +364,7 @@ See [Chapter 7](07-null-safety.md) for complete null safety rules.
 Function types represent functions as values:
 
 ```ebnf
-functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" returnType ;
+functionType = [ receiverType "." ] "(" [ parameterTypes ] ")" "->" type ;
 ```
 
 | Syntax | Description |
@@ -419,9 +459,9 @@ Each error has a note at the function's first call, in source order, to a functi
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
-> **Rule 3.11.1:** A function whose return type is not `Unit` must not be able to reach the end of its body: every path ends in a `return` or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.
+> **Rule 3.11.1:** A function whose return type is neither `Unit` nor `Nothing` (rule 3.4.2) must not be able to reach the end of its body: every path ends in a `return`, in another expression of type `Nothing` such as `throw`, or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.
 
-> **Rule 3.11.2:** An expression-bodied function without a return type annotation infers its type from its body, so that body cannot contain `return`.
+> **Rule 3.11.2:** An expression-bodied function without a return type annotation infers its type from its body, so that body cannot contain `return`. A body of type `Nothing`, such as a `throw`, makes the function return `Nothing` (rule 3.4.2).
 
 ```silk
 // Unit return is implicit:
@@ -489,11 +529,35 @@ let str: String? = value as? String
 
 ### Unsafe Cast with `as`
 
-Throws `ClassCastException` if the cast fails:
+Throws an exception if the cast fails (rule 3.15.1):
 
 ```silk
 let str: String = value as String  // May throw
 ```
+
+### Rules for Type Tests and Casts
+
+> **Rule 3.15:** `is`, `as` and `as?` test the type of the object that a value refers to. They never convert a value to another type, apart from boxing and unboxing. A cast between two different numeric types is therefore an error, even where an implicit conversion exists; use a conversion such as `ToInt()` (rule 3.8.3).
+
+> **Rule 3.15.1:** `x is T` is false for null, and `x is T?` is true. `x as T` succeeds exactly when `x is T` is true: a boxed enum is not its underlying integer type, nor the reverse. Otherwise it throws `System.NullReferenceException` when `x` is null, and `System.InvalidCastException` when it is not. `x as T?` lets null through. `x as? T` and `x as? T?` both have type `T?`. For a type parameter, rule 8.10 says what happens to null.
+
+For an `x` of type `Any?`:
+
+| `x` | `x is String` | `x is String?` | `x as String` | `x as String?` | `x as? String` |
+|-----|---------------|----------------|---------------|----------------|----------------|
+| `"a"` | `true` | `true` | `"a"` | `"a"` | `"a"` |
+| `null` | `false` | `true` | `NullReferenceException` | `null` | `null` |
+| `42` | `false` | `false` | `InvalidCastException` | `InvalidCastException` | `null` |
+
+> **Rule 3.15.2:** A test or cast, `as?` included, that can never succeed is an error. The types are compared without their `?`. This is so:
+>
+> - between two classes of which neither extends the other;
+> - between an interface and a struct, a primitive type or a class that cannot be extended, when that type does not implement the interface;
+> - between a value type and any other type that is not a supertype of it.
+>
+> Types that are or contain a type parameter count here only when no type argument could make the test succeed: `value is Int` is allowed for a `value: T`, and `box is Box<Int>` for a `box: Box<T>`. Two function types, or two array types, count only when .NET could not convert one to the other: a `() -> Any` may hold a `() -> String`.
+>
+> An `is` or `!is` test that always has the same result for another reason is a warning, and so is an `is` condition of a `when` whose type an earlier `is` condition covers. `x as T` is allowed without a warning when `x` already has type `T` or a subtype. The operand is evaluated in every case. `T` must be a type that has values: `Unit` and `Nothing` are errors.
 
 ## 3.8 Conversion to String
 
@@ -506,6 +570,12 @@ Every value has exactly one text form. It is used everywhere a value becomes tex
 | Integer types | Decimal digits, with a leading `-` when negative | `-42` |
 | `Float`, `Double` | The shortest text that reads back as the same value, with `.` as the decimal point; `NaN`, `Infinity`, `-Infinity` | `3.75`, `6`, `1E+20` |
 | `Char` | The character itself | `A` |
+| `null` | The keyword `null` | `null` |
+| `Any`, `AnyObject`, an interface or a type parameter | The text form of the value it holds | `true` |
+| Silk struct | Its name, then each stored property as `Name=value` (rule 3.12.2) | `Point(X=1, Y=2)` |
+| .NET enum | The member's name | `Monday` |
+| Any other type that implements `System.IFormattable` | Its default format in the invariant culture | `01/15/2024 00:00:00` |
+| Any other type | The result of `ToString()`, or nothing when that is null | |
 
 ```silk
 let ok = true
@@ -513,7 +583,19 @@ Print(ok)            // true
 Print("ok=$ok")      // ok=true
 ```
 
-> **Rule 3.12:** A value's text form does not depend on the machine's locale or culture settings.
+A class that does not override `ToString()` has its full .NET name as its text, such as `My.App.Person`.
+
+> **Rule 3.12:** A value's text form does not depend on the machine's locale or culture settings. Calling `ToString()` yourself follows .NET, which may use the current culture.
+
+> **Rule 3.12.1:** The text form of a nullable value is `null` when it is null, and otherwise the text form of the value it holds.
+
+> **Rule 3.12.2:** A struct's text form is what its `ToString` returns. The generated `ToString` gives the struct's name without its namespace, then each stored property in the order of [rule 4.4.5](04-declarations.md#42-structs), separated by `, `, in parentheses. A property's value is the one that reading the property gives, in its own text form, and a null is `null`. A struct named `Empty` without stored properties is `Empty()`.
+
+```silk
+struct User(let Name: String, let Nick: String?, let Active: Bool)
+
+Print(User("Ann", null, true))    // User(Name=Ann, Nick=null, Active=true)
+```
 
 ## 3.9 Type Compatibility Rules Summary
 
@@ -529,7 +611,7 @@ Print("ok=$ok")      // ok=true
 | `Int` | `Float` | No (may round) |
 | `Long` | `Double` | No (may round) |
 | `Int` | `UInt32` | No (signed and unsigned never mix) |
-| `Long` | `Int` | No (narrowing requires explicit cast) |
+| `Long` | `Int` | No (narrowing; use `ToInt()`) |
 
 ## 3.10 Collection Types
 
@@ -547,8 +629,8 @@ let ys: MutableList<Int> = [1, 2, 3]
 ys.Add(4)                                // OK
 xs.Add(4)                                // error: List<Int> has no Add
 
-func Total(items: List<Int>): Int        // cannot change the list
-func Fill(items: MutableList<Int>)       // may change the list
+func Total(items: List<Int>): Int { ... }       // cannot change the list
+func Fill(items: MutableList<Int>) { ... }      // may change the list
 
 Total(ys)                                // OK: a MutableList is a List
 Fill(xs)                                 // error: a List is not a MutableList
@@ -569,3 +651,10 @@ These are Silk names for .NET types, not new collection classes ([10.3](10-inter
 > **Rule 3.13.5:** An `Array<T>` is a `List<T>`, because .NET arrays implement `IReadOnlyList<T>`. It is not a `MutableList<T>`, because its length is fixed.
 
 > **Rule 3.13.6:** Operations that a collection's .NET type lacks, such as `Contains` on a `List` (used by `in`), `Map` and `Filter`, are extension functions in the standard library.
+
+> **Rule 3.13.7:** `Array<T>(length, value)` creates an array in which every element is `value`, which is evaluated once. `T` can be inferred from `value`. A negative length throws `System.OverflowException`. An array cannot be created without a value for its elements.
+
+```silk
+let zeros = Array<Int>(3, 0)      // 0, 0, 0
+let names = Array(2, "")          // Array<String>
+```
