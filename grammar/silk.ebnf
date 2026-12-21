@@ -279,7 +279,8 @@ extensionMember
    Function Declaration
    ============================================================================
 
-   `mutating` marks methods that modify state - can only be called on `var` bindings.
+   `mutating` marks struct methods that modify the struct - can only be called on
+   `var` bindings. It is an error on any other function (a semantic check).
    ============================================================================ *)
 
 functionDeclaration
@@ -299,10 +300,9 @@ parameters
 (* Parameter syntax:
      name: Type              - parameter (arguments are named by the parameter name)
      name: ref Type          - pass by reference
-     name: mutating Type     - allows calling mutating methods
      vararg name: Type       - variable number of arguments
 
-   "vararg" goes before the name; "ref" and "mutating" go before the type.
+   "vararg" goes before the name; "ref" goes before the type.
    There are no external parameter labels: `label name: Type` and `_ name: Type`
    are parse errors. *)
 parameter
@@ -311,7 +311,6 @@ parameter
 
 typeModifier
     = "ref"                     (* pass by reference *)
-    | "mutating"                (* allows calling mutating methods on parameter *)
     ;
 
 functionBody

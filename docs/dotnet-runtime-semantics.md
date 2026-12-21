@@ -540,9 +540,9 @@ local struct Tokenizer(let Input: ReadOnlySpan<Char>, var Position: Int)   // ho
 
 ### 11.3 Binding-Based Mutability
 
-**Status: Specified for structs. Conflict for classes and .NET types.** Decide this before V4 binds instance calls on .NET objects.
+**Status: Specified** (spec 4.2, rules 4.4, 4.4.1, 6.4 and 6.6).
 
-`let` and `var` control both reassignment and whether `mutating` members can be called:
+For structs, `let` and `var` control both reassignment and whether `mutating` members can be called. For classes they control only reassignment.
 
 ```silk
 struct Counter(var Count: Int) {
@@ -557,7 +557,7 @@ b.Increment()        // OK
 
 **For structs this is sound.** A struct value belongs to exactly one variable, so restricting the variable restricts the value. Swift uses the same model.
 
-**For classes it only restricts one reference.** Any other reference to the same object can still mutate it:
+**For classes it would only restrict one reference.** Any other reference to the same object could still mutate it:
 
 ```silk
 let frozen = Inventory()
@@ -567,26 +567,22 @@ other.Add(item)      // allowed: 'other' is var, and 'frozen' sees the change
 
 Rust makes the equivalent rule sound by forbidding this aliasing. Silk has no such rule, so on classes `let` cannot mean "immutable". Swift's `let` on a class reference only prevents reassignment.
 
-**The sources disagree:**
+**So Silk follows Swift: `mutating` is for structs only.** A class object can be changed through a `let` binding or a parameter, whether the class comes from Silk or .NET:
 
-| Source | Says |
-|--------|------|
-| This document (11.4, 11.11), spec 4.5 (`mutating` in an `object`), spec 8.6 (`mutating` parameters) | `mutating` applies to class methods, and calling one on a `let` binding is an error |
-| Spec 10.2/10.4, V4's done-when program | `let list = List<String>(); list.Add("hello")` and `let sb = StringBuilder(); sb.Append(…)` compile without errors |
-| V6's done-when program | `let p = Person(…); p.Age = 18`: assigning a `var` property through a `let` class binding is allowed |
+```silk
+let list = List<String>()
+list.Add("hello")    // OK: 'let' only prevents reassigning 'list'
+```
 
-Choosing between "Swift model: `mutating` is for value types only" and "binding mutability on classes as an alias-level lint" changes how V4, V6, and V14 bind calls. Record the decision in the spec and in an ADR.
+Enforcing `mutating` on classes was rejected because .NET metadata does not say which class methods mutate the object (11.11). Checking only Silk classes would make the keyword look like a guarantee it cannot give. `mutating` parameters (`x: mutating T`) were dropped for the same reason: for a class they could not be checked, and for a struct they would change only the callee's copy. A read-only type such as `IReadOnlyList<T>` expresses the intent instead, and C# callers understand it.
 
 ### 11.4 The `mutating` Keyword
 
-**Status: Specified for structs** (spec 4.2, rule 4.4). For classes it depends on 11.3.
+**Status: Specified** (spec 4.2, rules 4.4 and 4.4.1). Struct members only.
 
-Inside a struct, a `mutating` method may assign to fields and call other `mutating` methods on `self`. A non-mutating method may do neither. The compiler can check this completely for Silk-defined structs. For classes it cannot, because a method can mutate through other objects and through .NET calls whose effects are unknown.
+Inside a struct, a `mutating` method may assign to fields and call other `mutating` methods on `self`. A non-mutating method may do neither. The compiler can check this completely for Silk-defined structs.
 
-**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it:
-
-- **Struct members:** emit every non-`mutating` method and getter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading the assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
-- **Class members** (only if 11.3 keeps `mutating` on classes): no CLR or C# concept exists, so this needs a Silk-specific attribute in a runtime assembly (for example `Silk.Runtime.MutatingAttribute`).
+**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method and getter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading the assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
 
 ### 11.5 Struct Field Mutability
 
@@ -634,7 +630,7 @@ The call-site syntax is open: spec 4.7 writes `Increment(&x)` and V18's done-whe
 
 ### 11.7 Indexers Return References
 
-**Status: Proposed. Conflicts with spec 10.3 and 11.3.** Settle it in V15 together with the subscript syntax.
+**Status: Proposed. Conflicts with spec 10.3.** Settle it in V15 together with the subscript syntax.
 
 The original proposal was for collection subscripts to return `ref T`, so that `points[0].X = 10` modifies the element in place.
 
@@ -646,7 +642,6 @@ The original proposal was for collection subscripts to return `ref T`, so that `
 - A reference into a `List<T>`'s backing array goes stale when the list grows, and later writes go to the abandoned array.
 - C# forbids a `set` accessor on a ref-returning indexer. Writes go through the returned reference instead.
 - The grammar has no syntax for a `ref` return type (`subscript(i: Int) -> T` only).
-- `let arr = [1, 2, 3]; arr[0] = 5` (the original example) writes through a `let` binding, which contradicts 11.3 if setting an element counts as mutation.
 
 **Alternative that works with every .NET indexer: write-back** (Swift's approach). Lower `a[i].X = v` to:
 
@@ -665,7 +660,7 @@ let buffer = stackalloc [100] Int      // grammar form; a Span<Int>
 ```
 
 - The result is a `Span<T>`, and `T` must be unmanaged (section 7).
-- Writing `buffer[0] = n` through a `let` binding writes through the span without changing the span itself. Whether that counts as mutating under 11.3 must be decided. V18's done-when program does exactly this.
+- Writing `buffer[0] = n` through a `let` binding writes through the span without changing the span itself. `Span<T>` is a `readonly struct`, so this does not count as mutating it (11.11), and V18's done-when program does exactly this.
 - The grammar's single-value form `stackalloc LargeStruct(…)` has no clear purpose (a struct local is already on the stack) and no defined result type. Define it or drop it in V18.
 - Escape analysis to put class instances on the stack automatically is a JIT concern. .NET 9 and later do this in limited cases, so the Silk compiler should not attempt it.
 
@@ -722,29 +717,22 @@ class Circle(let Radius: Double) : Shape() {
 
 ### 11.11 .NET Interop and Mutability
 
-**Status: Proposed. Conflicts with spec chapter 10 and V4** (see 11.3).
+**Status: Specified for classes** (rule 6.4). One question about structs is open.
 
-The problem: the compiler cannot tell which methods of a .NET class mutate the object. The original proposal had three tiers:
+- **.NET classes are unrestricted.** Metadata does not say which methods mutate the object. `[Pure]` exists but is applied sparsely.
+- **.NET structs carry the information in part.** `[IsReadOnly]` on the type or member reliably marks non-mutating members (section 5), so they can be called on a `let` binding. A member without it may or may not mutate, because older libraries do not always mark theirs.
 
-1. Silk-defined types: enforced through `mutating`.
-2. .NET types described by annotation files that list their mutating members.
-3. Other .NET types: `let` prevents only reassignment, and every call warns "mutability cannot be verified".
+**Open:** what a call to an unmarked .NET struct member does on a `let` binding. It can be an error, or it can run on a copy as C# does for read-only locations. Decide this in V4.
 
-Before adopting any of this:
-
-- **Tier 3 warns on almost every line of interop code.** V4's done-when program would produce a warning for each `StringBuilder.Append`, and spec chapter 10's examples would be either errors or warnings.
-- **Metadata tells you about structs, not classes.** For .NET structs, `[IsReadOnly]` on the type or member reliably marks non-mutating members (section 5). For classes there is nothing. `[Pure]` exists but is applied sparsely.
-- **The annotation-file syntax the original draft used** (`@extern class`, `func get Count()`, `operator set`) is not in the grammar. It would need its own design.
-
-If 11.3 adopts the Swift model, this whole section reduces to: .NET structs follow `[IsReadOnly]`, and .NET classes are unrestricted.
+An earlier proposal described mutating .NET members in annotation files and warned on every other call. It was rejected: it would warn on almost every line of interop code, and it needed annotations for every library.
 
 ### 11.12 Silk Standard Library
 
 **Status: Proposed. Conflicts with spec 10.3** (V14 decides).
 
-The original proposal was for Silk's `List<T>`, `Map<K,V>`, and `Set<T>` to be wrapper classes that track mutability. Spec 10.3 instead maps them to `IList<T>`, `IDictionary<K,V>`, and `ISet<T>`, and V14 builds the standard library in C# for consumption through interop.
+The original proposal was for Silk's `List<T>`, `Map<K,V>`, and `Set<T>` to be wrapper classes that track mutability, which 11.3 now rules out as a reason for wrappers. Spec 10.3 instead maps them to `IList<T>`, `IDictionary<K,V>`, and `ISet<T>`, and V14 builds the standard library in C# for consumption through interop.
 
-The trade-off: wrapper classes must implement the .NET collection interfaces, or every call into a .NET API needs a conversion. That runs against principle 2 ("every .NET type is usable from Silk without wrappers"). Interface mappings, in turn, cannot return element references (11.7) and cannot carry `mutating` metadata (11.4).
+The trade-off: wrapper classes must implement the .NET collection interfaces, or every call into a .NET API needs a conversion. That runs against principle 2 ("every .NET type is usable from Silk without wrappers"). Interface mappings, in turn, cannot return element references (11.7).
 
 Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a Kotlin-style `iterator()` method.
 
@@ -755,12 +743,12 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Record semantics | `record` / `record struct` | Every struct (11.1) | Specified |
 | Stack-only types | `ref struct` | `local struct` (11.2) | Specified |
 | Mutability of structs | Type-based (`readonly`) | Binding-based (`let`/`var`) + `mutating` (11.3, 11.4) | Specified |
-| Mutability of classes | None | `mutating` on classes? (11.3) | Conflict |
+| Mutability of classes | None | None: `let` prevents only reassignment (11.3) | Specified |
 | Large struct passing | By value, `in` opt-in | Automatic `in` (11.6) | Proposed, not recommended |
 | Subscript returns | Value (ref opt-in) | `ref T` (11.7) | Proposed, conflicts |
 | Stack allocation | `stackalloc T[n]` | `stackalloc [n] T` (11.8) | Syntax open (V18) |
 | Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Proposed |
-| .NET mutability | — | Annotation tiers (11.11) | Proposed, conflicts |
+| .NET mutability | — | Classes unrestricted, structs follow `[IsReadOnly]` (11.11) | Unmarked struct members open (V4) |
 | Collections | BCL types | Wrappers vs interface mappings (11.12) | Conflict |
 
 ---
@@ -769,13 +757,14 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 
 | Question | Owner |
 |----------|-------|
-| Does `mutating` apply to class methods? What do `let` bindings of classes and .NET objects allow? (11.3, 11.11) | Before V4 |
+| What does calling an unmarked .NET struct member on a `let` binding do: an error, or a call on a copy (11.11)? | V4 |
+| Can a `mutating` struct method implement an interface method, given that interfaces cannot declare one (11.4)? | V7 |
 | What CLR type represents `Unit` as a value, such as a generic argument (10.5)? | V10/V11 |
 | How does `T?` behave for an unconstrained `T`, given that `String?` and `Int?` have different representations (10.4)? | V8/V10 |
 | Struct fields of non-nullable reference type are `null` in the zero default (section 2). Accept this, warn about it, or restrict it? | V5/V8 |
 | Copy syntax for structs (11.1). | V5/V15 |
 | Ref-returning subscripts versus write-back (11.7), and the subscript return syntax. | V15 |
-| `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form; writes to a `let`-bound span (11.6, 11.2, 11.8). | V18 |
+| `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
 | Standard library collections: wrappers or interface mappings (11.12)? | V14 |
 

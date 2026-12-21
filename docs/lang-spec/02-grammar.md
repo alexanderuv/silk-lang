@@ -202,7 +202,7 @@ extension<T> List<T> {
 
 ### Function Declaration
 
-The `mutating` modifier marks methods that modify state - can only be called on `var` bindings.
+The `mutating` modifier marks struct methods that modify the struct - can only be called on `var` bindings.
 
 ```ebnf
 functionDeclaration = modifiers "func"
@@ -217,7 +217,7 @@ parameters = parameter { "," parameter } ;
 
 parameter = [ parameterModifier ] IDENTIFIER ":" [ typeModifier ] type [ "=" expression ] ;
 
-typeModifier = "ref" | "mutating" ;
+typeModifier = "ref" ;
 
 functionBody = block | "=" expression ;
 

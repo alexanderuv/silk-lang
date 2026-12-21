@@ -75,6 +75,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(vararg vararg a: Int) { }", "SILK1007", "Expected parameter name")]
     [InlineData("func F(ref a: Int) { }", "SILK1007", "Expected parameter name")]
     [InlineData("func F(mutating a: Int) { }", "SILK1007", "Expected parameter name")]
+    [InlineData("func F(a: mutating Int) { }", "SILK1003", "Expected type, got 'mutating'")]
     [InlineData("func F(a: ref mutating Int) { }", "SILK1003", "Expected type, got 'mutating'")]
     [InlineData("class C(ref a: Int)", "SILK1007", "Expected parameter name")]
     [InlineData("class C(vararg vararg a: Int)", "SILK1007", "Expected parameter name")]

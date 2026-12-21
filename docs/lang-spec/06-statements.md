@@ -31,7 +31,7 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. Compound assignment and `++`/`--` are always errors on a `let`.
 
-> **Rule 6.4:** For classes, `let` prevents reassignment but allows calling `mutating` methods (mutability is controlled by the type's methods).
+> **Rule 6.4:** For classes, including .NET classes, `let` only prevents reassignment. Any method can be called and any `var` property assigned through a `let` binding, because the binding holds a reference and other references can change the same object.
 
 ### Var Declarations (Mutable Binding)
 
@@ -43,7 +43,7 @@ var result: Int          // Uninitialized
 
 > **Rule 6.5:** `var` bindings can be reassigned.
 
-> **Rule 6.6:** `var` bindings allow calling `mutating` methods on structs/classes.
+> **Rule 6.6:** For structs, only a `var` binding allows calling `mutating` methods and assigning `var` fields.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
 

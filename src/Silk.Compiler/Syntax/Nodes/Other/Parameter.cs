@@ -12,7 +12,7 @@ internal sealed class Parameter(
     Modifier? varargModifier,
     Token name,
     Token colon,
-    Modifier? typeModifier,
+    Modifier? refModifier,
     TypeSyntax type,
     Token? equalsToken,
     Expression? defaultValue) : SyntaxNode
@@ -22,8 +22,8 @@ internal sealed class Parameter(
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;
 
-    /// <summary>Gets the <c>ref</c> or <c>mutating</c> before the type, or null.</summary>
-    public Modifier? TypeModifier { get; } = typeModifier;
+    /// <summary>Gets the <c>ref</c> before the type, or null.</summary>
+    public Modifier? RefModifier { get; } = refModifier;
     public TypeSyntax Type { get; } = type;
     public Token? EqualsToken { get; } = equalsToken;
     public Expression? DefaultValue { get; } = defaultValue;

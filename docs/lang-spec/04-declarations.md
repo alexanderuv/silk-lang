@@ -87,7 +87,14 @@ var c2 = Counter(0)
 c2.Increment()  // OK: 'var' binding allows mutating calls
 ```
 
-> **Rule 4.4:** `mutating` methods can only be called on `var` bindings.
+> **Rule 4.4:** `mutating` methods can only be called on `var` bindings. A parameter is not one, unless it is a `ref` parameter.
+
+> **Rule 4.4.1:** `mutating` applies only to struct members. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
+
+```silk
+func Total(items: IReadOnlyList<Int>): Int   // cannot call Add: the type has no such method
+func Fill(items: List<Int>, value: Int)      // may change the list
+```
 
 > **Rule 4.5:** Structs with only `let` fields are implicitly `readonly` (no defensive copies needed).
 
@@ -270,7 +277,7 @@ class C : A, B {
 object Logger {
     private var logs: List<String> = []
 
-    mutating func Log(message: String) {
+    func Log(message: String) {
         logs.Add(message)
         Print(message)
     }
@@ -562,7 +569,7 @@ Sum(*array)            // Spread operator
 Sum(0, *array, 4)      // Mixed
 ```
 
-> **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name, and in a primary constructor after any other modifiers and before `let` or `var`. In a function's parameters, `ref` and `mutating` go after the colon, before the type.
+> **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name, and in a primary constructor after any other modifiers and before `let` or `var`. In a function's parameters, `ref` goes after the colon, before the type.
 
 > **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must be named.
 
