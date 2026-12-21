@@ -186,6 +186,12 @@ internal sealed partial class Binder
             return false;
         }
 
+        if (member is MetadataProperty { Setter.Method: { Obstacle: { } obstacle } blocked })
+        {
+            ReportObstacle(name, blocked.DeclaringType, member.MemberName, obstacle);
+            return false;
+        }
+
         if (isRead && !CheckCanRead(name, member))
             return false;
 

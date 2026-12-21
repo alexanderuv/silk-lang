@@ -139,6 +139,48 @@ public sealed class DotNetOverloadTests
         """, "GenericPerformer s\nGenericPerformer s\nGenericPerformer\nList`1\n");
 
     [Fact]
+    public Task OverrideThatCannotBeUsed_GivesItsParameterNamesAndDefaults() => AssertBodyRunsAsync("""
+        let a = Actor()
+        Print(a.Count())
+        Print(a.Count(y: 3))
+        Print(a[1])
+        Print(a[1, 2])
+        """, "GenericPerformer 5\nGenericPerformer 3\nGenericPerformer 1 6\nGenericPerformer 1 2\n");
+
+    [Theory]
+    [InlineData("Actor().Count(x: 3)", "SILK2047 2:15: 'Performer.Count' has no parameter named 'x'")]
+    [InlineData("Actor().Grow(1)", "SILK2069 2:9: 'GenericPerformer.Grow' cannot be used from Silk because it uses an array with more than one dimension")]
+    public void OverrideThatCannotBeUsed_IsWhatAnErrorIsAbout(string call, string expected) => AssertErrors(call, expected);
+
+    [Fact]
+    public Task PropertyOverriddenInAGenericClass_IsThatOfItsFirstDeclaration() => AssertBodyRunsAsync("""
+        let a = Actor()
+        Print(a.Mood)
+        Print(a.Pace)
+        a.Pace = "fast"
+        Print(a.Kind.ToString())
+        """, "GenericPerformer\nGenericPerformer pace\nPerformer pace = fast\nSystem.Collections.Generic.List`1[System.Int32]\n");
+
+    [Fact]
+    public Task IndexerOfAGenericClass_ThatIsOverriddenInPart_IsUsedThroughTheOverride() => AssertBodyRunsAsync("""
+        Print(GetKeyed()["a"])
+        Print(MoreGetKeyed()["b"])
+        SetKeyed()["c"] = "x"
+        IntLot()[1] = "y"
+        """, "GetKeyed a\nGetKeyed b\nSetKeyed c = x\nIntLot 1 = y\n");
+
+    [Theory]
+    [InlineData("GetKeyed()[\"a\"] = \"b\"", "SILK2068 2:11: 'Keyed.subscript' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("Print(SetKeyed()[\"a\"])", "SILK2068 2:17: 'Keyed.subscript' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("Print(IntLot()[1])", "SILK2068 2:15: 'GenericLot.subscript' needs generic types, which is not yet supported by the compiler")]
+    public void AccessorOfAGenericClass_IsAnErrorWhereItIsCalled(string statement, string expected) => AssertErrors(statement, expected);
+
+    [Fact]
+    public Task OverrideTwoClassesBelowAGenericOne_CountsWhereItIsFirstDeclared() => AssertBodyRunsAsync("""
+        Print(TextStage().Play("s"))
+        """, "TextStage any s\n");
+
+    [Fact]
     public Task OverrideInAClassWithAGenericBase_IsOfTheMemberWithItsParameters() => AssertBodyRunsAsync("""
         let a = Actor()
         Print(a.Tag("s"))

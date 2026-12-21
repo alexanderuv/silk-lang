@@ -32,19 +32,20 @@ internal sealed record LookupLevels(
     /// Finds the members of one name by level, innermost first. A member that one of a more derived
     /// type hides, which has the same parameters, is left out. A member with overrides counts at the
     /// level that first declared it, and is there once: as the most derived declaration that a
-    /// program can use, or as the most derived one if it can use none.
+    /// program can use, or as the most derived one if it can use none. Its parameter names and
+    /// defaults are always those of the most derived one (rule 4.17.6).
     /// </summary>
     /// <param name="declaredBy">Gets the public members of the name that a type declares.</param>
     public ImmutableArray<ImmutableArray<TMember>> FindMembers<TMember>(Func<MetadataTypeSymbol, IEnumerable<TMember>> declaredBy)
         where TMember : MetadataFunction
     {
         // From the outermost level in, so that what a member overrides or hides is already there.
-        List<(int Level, TMember Member, ImmutableArray<string> Parameters)> found = [];
+        List<Entry<TMember>> found = [];
         for (var level = Types.Length - 1; level >= 0; level--)
         {
             var declared = Types[level]
                 .SelectMany(declaredBy)
-                .Select(member => (Level: level, Member: member, Parameters: member.IdentifyParameters(TypeArgumentsOf(member.DeclaringType))))
+                .Select(member => new Entry<TMember>(level, member, member, member.IdentifyParameters(TypeArgumentsOf(member.DeclaringType))))
                 .ToList();
 
             // Only the interfaces that another extends share a level, and they may extend each other.
@@ -60,22 +61,36 @@ internal sealed record LookupLevels(
                     found.RemoveAll(other => other.Level > entry.Level && HaveSameSignature(other, entry));
                     found.Add(entry);
                 }
-                else if (entry.Member.Obstacle is null || found[overridden].Member.Obstacle is not null)
+                else
                 {
                     // A call of either runs the override, so one that a program cannot use, such as one
-                    // in a generic class, leaves the other as it is.
-                    found[overridden] = entry with { Level = found[overridden].Level };
+                    // in a generic class, leaves the other as the member that the call names.
+                    var named = found[overridden];
+                    found[overridden] = entry.Member.Obstacle is null || named.Member.Obstacle is not null
+                        ? entry with { Level = named.Level }
+                        : named with { Declaration = entry.Member };
                 }
             }
         }
 
-        var levels = found.ToLookup(static entry => entry.Level, static entry => entry.Member);
+        var levels = found.ToLookup(
+            static entry => entry.Level,
+            static entry => entry.Member == entry.Declaration ? entry.Member : (TMember)entry.Member.WithParametersOf(entry.Declaration));
         return [.. Enumerable.Range(0, Types.Length).Select(level => levels[level].ToImmutableArray())];
 
-        static bool HaveSameSignature(
-            (int Level, TMember Member, ImmutableArray<string> Parameters) first, (int Level, TMember Member, ImmutableArray<string> Parameters) second)
+        static bool HaveSameSignature(Entry<TMember> first, Entry<TMember> second)
             => first.Member.Arity == second.Member.Arity && first.Parameters.SequenceEqual(second.Parameters);
     }
+
+    /// <summary>
+    /// A member found at a level.
+    /// </summary>
+    /// <param name="Level">The level, which for an override is that of the first declaration.</param>
+    /// <param name="Member">The member that a call names.</param>
+    /// <param name="Declaration">The most derived declaration, which names the parameters.</param>
+    /// <param name="Parameters">The parameters of <paramref name="Member"/>, as <see cref="MetadataFunction.IdentifyParameters"/> gives them.</param>
+    private readonly record struct Entry<TMember>(int Level, TMember Member, TMember Declaration, ImmutableArray<string> Parameters)
+        where TMember : MetadataFunction;
 
     private static bool IsInMoreDerivedType(MetadataFunction member, MetadataFunction other)
         => member.DeclaringType != other.DeclaringType && member.DeclaringType.Supertypes.Types.Contains(other.DeclaringType);

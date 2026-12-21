@@ -370,8 +370,30 @@ public class Performer
     /// <summary>Takes a text.</summary>
     public string Tag(string text) => $"Performer {text}";
 
+    /// <summary>Is overridden in a generic class with another name and default.</summary>
+    public virtual string Count(int x = 1) => $"Performer {x}";
+
+    /// <summary>Is overridden in a generic class, and no program can use either.</summary>
+    public virtual string Grow(int[,] cells) => "Performer";
+
+    /// <summary>A property that is overridden in a generic class.</summary>
+    public virtual string Mood => "Performer";
+
+    /// <summary>A property of which a generic class overrides only the getter.</summary>
+    public virtual string Pace
+    {
+        get => "Performer pace";
+        set => Console.WriteLine($"Performer pace = {value}");
+    }
+
+    /// <summary>A property that is overridden by one of a generic type.</summary>
+    public virtual object Kind => "Performer";
+
     /// <summary>An indexer that is overridden in a generic class.</summary>
     public virtual string this[string key] => $"Performer {key}";
+
+    /// <summary>An indexer that is overridden in a generic class with another name and default.</summary>
+    public virtual string this[int index, int step = 1] => $"Performer {index} {step}";
 
     /// <summary>An indexer that takes any object.</summary>
     public string this[object key] => $"Performer any {key}";
@@ -391,7 +413,22 @@ public class GenericPerformer<T> : Performer
     public virtual string Say(T value) => $"GenericPerformer {value}";
 
     /// <inheritdoc/>
+    public override string Count(int y = 5) => $"GenericPerformer {y}";
+
+    /// <inheritdoc/>
+    public override string Grow(int[,] cells) => "GenericPerformer";
+
+    /// <inheritdoc/>
+    public override string Mood => "GenericPerformer";
+
+    /// <inheritdoc/>
+    public override string Pace => "GenericPerformer pace";
+
+    /// <inheritdoc/>
     public override string this[string key] => $"GenericPerformer {key}";
+
+    /// <inheritdoc/>
+    public override string this[int at, int jump = 6] => $"GenericPerformer {at} {jump}";
 
     /// <inheritdoc/>
     public override string ToString() => "GenericPerformer";
@@ -410,6 +447,9 @@ public sealed class Actor : MiddlePerformer<object>
 {
     /// <inheritdoc/>
     public override Collections.Generic.List<int> Make(string text) => [text.Length];
+
+    /// <inheritdoc/>
+    public override Collections.Generic.List<int> Kind => [1];
 
     /// <summary>Overrides the method of <see cref="Performer"/>, not the one of the generic class.</summary>
     public override string Tag(object value) => $"Actor any {value}";
@@ -467,4 +507,91 @@ public sealed class Shifter
 
         set => Console.WriteLine($"set {index} = {value}");
     }
+}
+
+/// <summary>A generic class with an indexer that others override in part.</summary>
+/// <typeparam name="T">The type of the key.</typeparam>
+public class Keyed<T>
+{
+    /// <summary>An indexer whose accessors no program can use.</summary>
+    public virtual string this[T key]
+    {
+        get => $"Keyed {key}";
+        set => Console.WriteLine($"Keyed {key} = {value}");
+    }
+}
+
+/// <summary>Overrides only the getter.</summary>
+public class GetKeyed : Keyed<string>
+{
+    /// <inheritdoc/>
+    public override string this[string key] => $"GetKeyed {key}";
+}
+
+/// <summary>Overrides only the setter.</summary>
+public sealed class SetKeyed : Keyed<string>
+{
+    /// <inheritdoc/>
+    public override string this[string key]
+    {
+        set => Console.WriteLine($"SetKeyed {key} = {value}");
+    }
+}
+
+/// <summary>Inherits the override of the getter.</summary>
+public sealed class MoreGetKeyed : GetKeyed;
+
+/// <summary>A class with an indexer for any key.</summary>
+public class Lot
+{
+    /// <summary>Is not overridden.</summary>
+    public virtual string this[object key]
+    {
+        get => $"Lot {key}";
+        set => Console.WriteLine($"Lot {key} = {value}");
+    }
+}
+
+/// <summary>A generic class with an indexer for its type argument.</summary>
+/// <typeparam name="T">The type of the key.</typeparam>
+public class GenericLot<T> : Lot
+{
+    /// <summary>Is overridden for one type argument, in part.</summary>
+    public virtual string this[T key]
+    {
+        get => $"GenericLot {key}";
+        set => Console.WriteLine($"GenericLot {key} = {value}");
+    }
+}
+
+/// <summary>Overrides only the setter of the indexer of the generic class.</summary>
+public sealed class IntLot : GenericLot<int>
+{
+    /// <inheritdoc/>
+    public override string this[int key]
+    {
+        set => Console.WriteLine($"IntLot {key} = {value}");
+    }
+}
+
+/// <summary>A generic class whose method a class overrides two levels down.</summary>
+/// <typeparam name="T">The type of the argument.</typeparam>
+public class Stage<T>
+{
+    /// <summary>Is overridden for one type argument.</summary>
+    public virtual string Play(T value) => $"Stage {value}";
+}
+
+/// <summary>Gives its own type argument to its base class.</summary>
+/// <typeparam name="T">The type of the argument.</typeparam>
+public class MidStage<T> : Stage<T>;
+
+/// <summary>Overrides the method of <see cref="Stage{T}"/> for texts.</summary>
+public sealed class TextStage : MidStage<string>
+{
+    /// <summary>Counts at the level of <see cref="Stage{T}"/>.</summary>
+    public override string Play(string value) => $"TextStage {value}";
+
+    /// <summary>Is chosen over the override.</summary>
+    public string Play(object value) => $"TextStage any {value}";
 }

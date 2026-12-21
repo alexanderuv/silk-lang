@@ -7,7 +7,8 @@ namespace Silk.Compiler.References;
 
 /// <summary>
 /// A public method or constructor of a type declared in a referenced assembly. There is one
-/// instance per method, so methods are told apart by identity.
+/// instance per method, so methods are told apart by identity, apart from those that
+/// <see cref="WithParametersOf"/> makes, which have the <see cref="Handle"/> of the method.
 /// </summary>
 /// <remarks>
 /// A method that a program cannot use has an <see cref="MetadataFunction.Obstacle"/>. The types
@@ -21,6 +22,9 @@ internal sealed class MetadataMethod : MetadataFunction
     public const string ConstructorName = ".ctor";
 
     private bool? _mayReturnNull;
+
+    // The override whose parameter names and defaults these are, or null if they are this method's own.
+    private readonly MetadataMethod? _declaration;
 
     // What IdentifyParameters returns when the declaring type has no type arguments.
     private ImmutableArray<string> _parameterIdentities;
@@ -49,6 +53,21 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = isReadOnly;
         IsInitOnly = isInitOnly;
         ParameterTypes = parameterTypes;
+    }
+
+    private MetadataMethod(MetadataMethod method, MetadataMethod declaration)
+        : base(method.Name, method.ParametersNamedBy(declaration), method.ReturnType, method.DeclaringType, method.Obstacle)
+    {
+        Handle = method.Handle;
+        Arity = method.Arity;
+        IsStatic = method.IsStatic;
+        IsVirtual = method.IsVirtual;
+        IsOverride = method.IsOverride;
+        IsSpecialName = method.IsSpecialName;
+        IsReadOnly = method.IsReadOnly;
+        IsInitOnly = method.IsInitOnly;
+        ParameterTypes = method.ParameterTypes;
+        _declaration = declaration;
     }
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
@@ -247,7 +266,10 @@ internal sealed class MetadataMethod : MetadataFunction
     }
 
     /// <inheritdoc/>
-    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => DeclaringType.Assembly.Read(reader =>
+    public override MetadataFunction WithParametersOf(MetadataFunction declaration) => new MetadataMethod(this, (MetadataMethod)declaration);
+
+    /// <inheritdoc/>
+    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => _declaration?.ReadDefault(parameter) ?? DeclaringType.Assembly.Read(reader =>
     {
         var row = reader.GetMethodDefinition(Handle).GetParameters()
             .Select(reader.GetParameter)
@@ -265,7 +287,7 @@ internal sealed class MetadataMethod : MetadataFunction
     /// Gets whether a method overrides one of a base type. A C# override that returns a more
     /// derived type is a new method in metadata, with an attribute that says what it is.
     /// </summary>
-    private static bool OverridesAnother(MetadataReader reader, MethodDefinition definition)
+    public static bool OverridesAnother(MetadataReader reader, MethodDefinition definition)
         => definition.Attributes.HasFlag(MethodAttributes.Virtual)
             && (!definition.Attributes.HasFlag(MethodAttributes.NewSlot)
                 || MetadataAttributes.HasPreserveBaseOverrides(reader, definition.GetCustomAttributes()));

@@ -68,6 +68,20 @@ internal abstract class MetadataFunction(
     public abstract ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments);
 
     /// <summary>
+    /// Gets this member with the parameter names and defaults of <paramref name="declaration"/>, an
+    /// override of it that a program cannot use, and otherwise as it is.
+    /// </summary>
+    public abstract MetadataFunction WithParametersOf(MetadataFunction declaration);
+
+    /// <summary>
+    /// Gets the parameters of this member with the names and defaults of those of <paramref name="declaration"/>.
+    /// </summary>
+    protected ImmutableArray<ParameterSymbol> ParametersNamedBy(MetadataFunction declaration)
+        => [.. Parameters.Select((parameter, i) => declaration.Parameters[i] is var named
+            ? new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.IsRef, parameter.IsIn)
+            : parameter)];
+
+    /// <summary>
     /// Reads what a call passes for <paramref name="parameter"/>, one that has a default, when it
     /// has no argument for it.
     /// </summary>

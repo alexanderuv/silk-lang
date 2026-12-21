@@ -22,7 +22,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
 
     private readonly Dictionary<ReferenceAssembly, AssemblyReferenceHandle> _assemblies = [];
     private readonly Dictionary<MetadataTypeSymbol, TypeReferenceHandle> _types = [];
-    private readonly Dictionary<MetadataMethod, CallTarget> _methods = [];
+    private readonly Dictionary<(ReferenceAssembly Assembly, MethodDefinitionHandle Method), CallTarget> _methods = [];
     private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
 
     /// <summary>
@@ -119,7 +119,8 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public CallTarget GetMethodReference(MetadataMethod method)
     {
-        if (!_methods.TryGetValue(method, out var target))
+        var key = (method.DeclaringType.Assembly, method.Handle);
+        if (!_methods.TryGetValue(key, out var target))
         {
             var handle = AddMemberReference(
                 method.DeclaringType,
@@ -130,7 +131,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
                 handle,
                 method.ParameterTypes.Length + (method.IsStatic || method.IsConstructor ? 0 : 1),
                 TypeMapper.ReturnsValue(method.ReturnType));
-            _methods.Add(method, target);
+            _methods.Add(key, target);
         }
 
         return target;

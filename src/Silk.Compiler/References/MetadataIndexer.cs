@@ -17,11 +17,22 @@ internal sealed class MetadataIndexer : MetadataFunction
     // The accessor that has the parameters.
     private readonly MetadataMethod _accessor;
 
+    // The override whose parameter names and defaults these are, or null if they are this indexer's own.
+    private readonly MetadataIndexer? _declaration;
+
     private MetadataIndexer(MetadataProperty property, MetadataMethod accessor, int parameterCount)
         : base(property.Name, [.. accessor.Parameters.Take(parameterCount)], property.Type, property.DeclaringType, property.Obstacle)
     {
         Property = property;
         _accessor = accessor;
+    }
+
+    private MetadataIndexer(MetadataIndexer indexer, MetadataIndexer declaration)
+        : base(indexer.Name, indexer.ParametersNamedBy(declaration), indexer.ReturnType, indexer.DeclaringType, indexer.Obstacle)
+    {
+        Property = indexer.Property;
+        _accessor = indexer._accessor;
+        _declaration = declaration;
     }
 
     /// <summary>Gets the property in metadata.</summary>
@@ -58,5 +69,8 @@ internal sealed class MetadataIndexer : MetadataFunction
         => _accessor.IdentifyParameters(typeArguments)[..Parameters.Count];
 
     /// <inheritdoc/>
-    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => _accessor.ReadDefault(parameter);
+    public override MetadataFunction WithParametersOf(MetadataFunction declaration) => new MetadataIndexer(this, (MetadataIndexer)declaration);
+
+    /// <inheritdoc/>
+    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => _declaration?.ReadDefault(parameter) ?? _accessor.ReadDefault(parameter);
 }

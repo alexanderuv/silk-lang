@@ -9,6 +9,10 @@ namespace Silk.Compiler.References;
 /// A public property of a type declared in a referenced assembly, or a C# indexer, which is a
 /// property with parameters.
 /// </summary>
+/// <remarks>
+/// Its <see cref="MetadataValueMember.Obstacle"/> is about the property and the accessors it
+/// declares. One that it inherits has its own, which counts only where it is called.
+/// </remarks>
 internal sealed class MetadataProperty : MetadataValueMember
 {
     private readonly PropertyDefinitionHandle _handle;
@@ -20,6 +24,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         TypeSymbol type,
         bool isIndexer,
         bool isStatic,
+        MetadataProperty? overridden,
         MetadataAccessor? getter,
         MetadataAccessor? setter,
         MemberObstacle? obstacle)
@@ -27,12 +32,19 @@ internal sealed class MetadataProperty : MetadataValueMember
     {
         _handle = handle;
         IsIndexer = isIndexer;
+        Overridden = overridden;
         Getter = getter;
         Setter = setter;
     }
 
     /// <summary>Gets whether the property has parameters, and so is used through a <see cref="MetadataIndexer"/>.</summary>
     public bool IsIndexer { get; }
+
+    /// <summary>
+    /// Gets the property that this one overrides, or <see langword="null"/> if it overrides none
+    /// that a type of another assembly can see.
+    /// </summary>
+    public MetadataProperty? Overridden { get; }
 
     /// <inheritdoc/>
     public override string MemberName => IsIndexer ? MetadataIndexer.SilkName : Name;
@@ -85,18 +97,18 @@ internal sealed class MetadataProperty : MetadataValueMember
         var accessors = definition.GetAccessors();
         var getter = ReadAccessor(accessors.Getter);
         var setter = ReadAccessor(accessors.Setter);
-        var attributes = reader.GetMethodDefinition(accessors.Getter.IsNil ? accessors.Setter : accessors.Getter).Attributes;
+        var accessor = reader.GetMethodDefinition(accessors.Getter.IsNil ? accessors.Setter : accessors.Getter);
+        var attributes = accessor.Attributes;
+        var ownObstacles = (getter?.Method?.Obstacle, setter?.Method?.Obstacle);
 
-        // An override that leaves an accessor out does not take it away.
-        var isOverride = (attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual;
-        if (isOverride && (getter is null || setter is null))
-        {
-            var overridden = isIndexer
-                ? FindOverriddenIndexer()
-                : declaringType.FindOverriddenProperty(name);
-            getter ??= overridden?.Getter;
-            setter ??= overridden?.Setter;
-        }
+        // An override that leaves an accessor out does not take it away. Of those it inherits, it
+        // has the most derived one that a program can use, if there is one, since they all run the
+        // same code.
+        var overridden = !MetadataMethod.OverridesAnother(reader, accessor) ? null
+            : isIndexer ? FindOverriddenIndexer()
+            : declaringType.FindOverriddenProperty(name);
+        getter ??= Inherit(static property => property.Getter);
+        setter ??= Inherit(static property => property.Setter);
 
         MemberObstacle?[] obstacles =
         [
@@ -105,8 +117,8 @@ internal sealed class MetadataProperty : MetadataValueMember
             declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null,
             type.Obstacle,
             type.IsByReference ? MemberObstacle.RefReturns : null,
-            getter?.Method?.Obstacle,
-            setter?.Method?.Obstacle,
+            ownObstacles.Item1,
+            ownObstacles.Item2,
         ];
         return new MetadataProperty(
             declaringType,
@@ -116,9 +128,21 @@ internal sealed class MetadataProperty : MetadataValueMember
                 reader, type.Type, definition.GetCustomAttributes(), () => NullableAnnotations.FindContext(reader, definition.GetDeclaringType())),
             isIndexer,
             attributes.HasFlag(MethodAttributes.Static),
+            overridden,
             getter,
             setter,
             obstacles.Aggregate(MemberObstacle.Worst));
+
+        MetadataAccessor? Inherit(Func<MetadataProperty, MetadataAccessor?> accessorOf)
+        {
+            for (var property = overridden; property is not null; property = property.Overridden)
+            {
+                if (accessorOf(property) is { Method.Obstacle: null } usable)
+                    return usable;
+            }
+
+            return overridden is null ? null : accessorOf(overridden);
+        }
 
         // The accessor that the override does have says what its parameters are.
         MetadataProperty? FindOverriddenIndexer()
