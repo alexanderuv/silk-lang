@@ -61,18 +61,18 @@ public sealed class CompilationReferencesTests : IDisposable
             CompileWithErrors(HelloWorld, CompilationOptions.Default with { ReferencePaths = [.. references.Select(reference => reference.Path)] }));
 
     /// <summary>
-    /// Gives the first metadata stream of <paramref name="image"/> a size that overflows when
-    /// it is added to its offset.
+    /// Gives the metadata of <paramref name="image"/> a negative number of streams, for which
+    /// the metadata reader throws an <see cref="OverflowException"/>.
     /// </summary>
-    private static byte[] WithCorruptStreamHeader(byte[] image)
+    private static byte[] WithNegativeStreamCount(byte[] image)
     {
         using var pe = new PEReader([.. image]);
         var metadata = image.AsSpan(pe.PEHeaders.MetadataStartOffset);
 
-        // The metadata root: 12 bytes, the length of the version string and the string, 4 bytes,
-        // and then the first stream's offset and size (ECMA-335 II.24.2.1).
-        var stream = 16 + BinaryPrimitives.ReadInt32LittleEndian(metadata[12..]) + 4;
-        BinaryPrimitives.WriteUInt32LittleEndian(metadata[(stream + 4)..], uint.MaxValue);
+        // The metadata root: 12 bytes, the length of the version string and the string, 2 bytes
+        // of flags, and the number of streams (ECMA-335 II.24.2.1).
+        var count = 16 + BinaryPrimitives.ReadInt32LittleEndian(metadata[12..]) + 2;
+        BinaryPrimitives.WriteInt16LittleEndian(metadata[count..], -1);
         return image;
     }
 
@@ -124,8 +124,8 @@ public sealed class CompilationReferencesTests : IDisposable
         File.WriteAllBytes(truncated, Lib.Build()[..600]);
         var module = _directory.Combine("Module.dll");
         File.WriteAllBytes(module, new TestAssembly("Module") { IsModule = true, Types = [("Lib", "Thing")] }.Build());
-        var corruptHeader = _directory.Combine("CorruptHeader.dll");
-        File.WriteAllBytes(corruptHeader, WithCorruptStreamHeader(Lib.Build()));
+        var negativeCount = _directory.Combine("NegativeCount.dll");
+        File.WriteAllBytes(negativeCount, WithNegativeStreamCount(Lib.Build()));
         var large = _directory.Combine("Large.dll");
         using (var stream = File.Create(large))
             stream.SetLength(int.MaxValue + 1L);
@@ -135,7 +135,7 @@ public sealed class CompilationReferencesTests : IDisposable
             (_directory.FullPath, "it is a folder, not a file"),
             (truncated, "it is not a valid .NET assembly"),
             (module, "it is not a valid .NET assembly"),
-            (corruptHeader, "it is not a valid .NET assembly"),
+            (negativeCount, "it is not a valid .NET assembly"),
             (large, "it is larger than 2 GB"));
     }
 
