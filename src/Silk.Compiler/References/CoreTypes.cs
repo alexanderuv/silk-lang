@@ -110,6 +110,26 @@ internal sealed class CoreTypes
     };
 
     /// <summary>
+    /// Finds a type that the references do not have and that may decide whether
+    /// <paramref name="type"/>, which is not known to be a subtype of <paramref name="supertype"/>,
+    /// is one after all: a base class, which can have any supertype, or an interface, which can
+    /// only extend others.
+    /// </summary>
+    /// <returns>The missing type, or <see langword="null"/> if there is none.</returns>
+    public MemberObstacle? FindMissingSupertype(TypeSymbol type, TypeSymbol supertype)
+    {
+        if (supertype is not MetadataTypeSymbol { IsValueType: false } target || FindDefinition(type) is not { } definition)
+            return null;
+
+        var missing = target.Kind == MetadataTypeKind.Interface ? definition.Supertypes.Missing
+            : definition.Kind == MetadataTypeKind.Interface ? null
+            : definition.LookupLevels.Missing;
+
+        // A type of another module of the same assembly has no assembly to reference.
+        return missing is { Assembly: not null } ? missing : null;
+    }
+
+    /// <summary>
     /// Finds the primitive type that <paramref name="type"/> represents, such as <c>Int</c> for
     /// <c>System.Int32</c>.
     /// </summary>

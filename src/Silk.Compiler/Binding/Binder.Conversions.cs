@@ -1,5 +1,4 @@
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -60,9 +59,10 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
                 type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType));
         }
-        else if (targetType is MetadataTypeSymbol { IsValueType: false } && _core.FindDefinition(type)?.Supertypes.Missing is { Assembly: not null } missing)
+        else if (_core.FindMissingSupertype(type, targetType) is { } missing)
         {
-            // Whether the type converts depends on a supertype that the references do not have.
+            // Only a conversion to one known type says so. Where no overload fits, or branches have
+            // no common type, the types that were tried are reported instead.
             ReportMissingType(expression.Syntax!.Span, missing);
         }
         else if (reportTypeMismatch is not null)

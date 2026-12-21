@@ -103,8 +103,7 @@ internal class FunctionSymbol(
     public virtual CallKind CallKind => Intrinsic is null ? CallKind.ThisAssembly : CallKind.Intrinsic;
 
     /// <summary>
-    /// Gets which intrinsic this is, or <see langword="null"/> if it is a method. Everything that
-    /// treats an intrinsic differently from a method goes by this.
+    /// Gets which intrinsic this is, or <see langword="null"/> if it is a method.
     /// </summary>
     public Intrinsic? Intrinsic { get; } = intrinsic;
 

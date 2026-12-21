@@ -277,6 +277,28 @@ public sealed class CompilationReferencesTests : IDisposable
         Assert.Equal(expected, diagnostics.Select(diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Span.Start}: {diagnostic.Message}"));
     }
 
+    [Theory]
+    [InlineData("Object", 0x12, "let x: IDisposable = Thing.M()", "SILK2070 35: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Object", 0x12, "let x: System.IO.Stream = Thing.M()", "SILK2009 40: Cannot convert type 'Thing' to 'Stream'")]
+    [InlineData("ValueType", 0x11, "let x: IDisposable = Thing.M()", "SILK2070 35: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("ValueType", 0x11, "let x: Array = Thing.M()", "SILK2009 29: Cannot convert type 'Thing' to 'Array'")]
+    public void Conversion_WhenAnInterfaceIsNotReferenced_NamesItsAssemblyOnlyForAnInterface(string baseType, byte typeCode, string statement, string expected)
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing"), ("System.Runtime", "System", baseType)],
+            BaseType = MetadataTokens.TypeReferenceHandle(2),
+            Interface = MetadataTokens.TypeReferenceHandle(1),
+            Methods = [("M", [0x00, 0x00, typeCode, 0x08])], // static Thing M()
+        }.Build());
+
+        Assert.Equal(
+            [expected],
+            CompileWithErrors($"func Main() {{ {statement} }}", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
     [Fact]
     public void MethodWithATypeItsAssemblyDoesNotHave_IsAnErrorAboutTheReferencedVersion()
     {

@@ -96,6 +96,15 @@ public sealed class NativeIntegerTests
         => AssertDiagnostics($"func Main() {{\nvar n = NInt(1)\nPrint({expression})\n}}",
             $"SILK2015 3:{column}: An operator on 'NInt' or 'NUInt' is not yet supported by the compiler");
 
+    [Theory]
+    [InlineData("for i in n..<n { }", 10)]
+    [InlineData("for i in 1...n { }", 14)]
+    [InlineData("for i: NUInt in 1..<5 { }", 8)]
+    [InlineData("Print(when 1 { in 0...n -> 1; else -> 2 })", 23)]
+    public void Range_IsNotYetSupported(string statement, int column)
+        => AssertDiagnostics($"func Main() {{\nlet n = NInt(1)\n{statement}\n}}",
+            $"SILK2015 3:{column}: A range of 'NInt' or 'NUInt' is not yet supported by the compiler");
+
     [Fact]
     public void CompoundAssignment_IsNotYetSupported()
         => AssertDiagnostics("func Main() {\nvar n = NInt(1)\nn += n\n}",

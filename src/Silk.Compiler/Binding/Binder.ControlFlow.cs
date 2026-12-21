@@ -400,7 +400,7 @@ internal sealed partial class Binder
         {
             if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotation.Span, annotatedType.Name);
+                ReportNotAnInteger(annotation.Span, annotatedType);
                 return (Settle(lower), Settle(upper), TypeSymbol.Error);
             }
 
@@ -445,8 +445,20 @@ internal sealed partial class Binder
         if (bound.Type.IsInteger)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, bound.Syntax.Span, bound.Type.Name);
+        ReportNotAnInteger(bound.Syntax.Span, bound.Type);
         return false;
+    }
+
+    /// <summary>
+    /// Reports a range whose bounds have <paramref name="type"/>, which no range can have, or, for
+    /// a native-sized integer, cannot have yet.
+    /// </summary>
+    private void ReportNotAnInteger(Text.TextSpan span, TypeSymbol type)
+    {
+        if (IsNativeInteger(type))
+            ReportUnsupported(span, "A range of 'NInt' or 'NUInt'");
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, span, type.Name);
     }
 
     /// <summary>
