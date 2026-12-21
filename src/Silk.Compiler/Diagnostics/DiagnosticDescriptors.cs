@@ -767,7 +767,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>A method used as a value. Arguments: its type and its name.</summary>
         public static readonly DiagnosticDescriptor MemberIsMethod = new(
-            id: "SILK2079",
+            id: "SILK2084",
             title: "Method used as a value",
             messageFormat: "'{0}.{1}' is a method and must be called",
             severity: DiagnosticSeverity.Error);
@@ -777,14 +777,14 @@ internal static class DiagnosticDescriptors
         /// Arguments: its type, its name and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotAssignToMember = new(
-            id: "SILK2080",
+            id: "SILK2085",
             title: "Cannot assign to a member",
             messageFormat: "Cannot assign to '{0}.{1}' because {2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A read of a property without a getter that can be used. Arguments: its type, its name and the reason.</summary>
         public static readonly DiagnosticDescriptor CannotReadMember = new(
-            id: "SILK2081",
+            id: "SILK2086",
             title: "Cannot read a member",
             messageFormat: "Cannot read '{0}.{1}' because {2}",
             severity: DiagnosticSeverity.Error);
@@ -794,7 +794,7 @@ internal static class DiagnosticDescriptors
         /// Arguments: the member and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeMember = new(
-            id: "SILK2082",
+            id: "SILK2087",
             title: "Cannot change a struct",
             messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);

@@ -381,11 +381,11 @@ public sealed class MemberTests
 
     [Theory]
     // A method is not a value.
-    [InlineData("let f = System.Text.StringBuilder().ToString", "SILK2079 2:37: 'StringBuilder.ToString' is a method and must be called")]
-    [InlineData("Print(Math.Max)", "SILK2079 2:12: 'Math.Max' is a method and must be called")]
-    [InlineData("\"abc\".Trim.Length", "SILK2079 2:7: 'String.Trim' is a method and must be called")]
+    [InlineData("let f = System.Text.StringBuilder().ToString", "SILK2084 2:37: 'StringBuilder.ToString' is a method and must be called")]
+    [InlineData("Print(Math.Max)", "SILK2084 2:12: 'Math.Max' is a method and must be called")]
+    [InlineData("\"abc\".Trim.Length", "SILK2084 2:7: 'String.Trim' is a method and must be called")]
     [InlineData("HalfTraced().Narrow = 1", "SILK2024 2:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
-    [InlineData("Print(HalfTraced().Narrow)", "SILK2079 2:20: 'HalfTraced.Narrow' is a method and must be called")]
+    [InlineData("Print(HalfTraced().Narrow)", "SILK2084 2:20: 'HalfTraced.Narrow' is a method and must be called")]
     // A property, field or constant cannot be called.
     [InlineData("Math.PI()", "SILK2058 2:6: 'PI' is a constant of type 'Double' and cannot be called")]
     [InlineData("Fields().Name()", "SILK2058 2:10: 'Name' is a field of type 'String' and cannot be called")]
@@ -428,21 +428,21 @@ public sealed class MemberTests
     public void MemberThatCannotBeUsed_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Theory]
-    [InlineData("\"abc\".Length = 1", "SILK2080 2:7: Cannot assign to 'String.Length' because it has no setter")]
-    [InlineData("\"abc\".Length += 1", "SILK2080 2:7: Cannot assign to 'String.Length' because it has no setter")]
-    [InlineData("\"abc\".Length++", "SILK2080 2:7: Cannot assign to 'String.Length' because it has no setter")]
-    [InlineData("Library.Calls = 1", "SILK2080 2:9: Cannot assign to 'Library.Calls' because its setter is private")]
-    [InlineData("Traced().HiddenSetter = 1", "SILK2080 2:10: Cannot assign to 'Traced.HiddenSetter' because its setter is protected")]
-    [InlineData("Traced().InitOnly = 1", "SILK2080 2:10: Cannot assign to 'Traced.InitOnly' because it can only be set while the object is created")]
-    [InlineData("Int.MaxValue = 1", "SILK2080 2:5: Cannot assign to 'Int.MaxValue' because it is a constant")]
-    [InlineData("--DayOfWeek.Friday", "SILK2080 2:13: Cannot assign to 'DayOfWeek.Friday' because it is a constant")]
-    [InlineData("String.Empty = \"a\"", "SILK2080 2:8: Cannot assign to 'String.Empty' because it is a read-only field")]
-    [InlineData("Fields().Name = \"a\"", "SILK2080 2:10: Cannot assign to 'Fields.Name' because it is a read-only field")]
-    [InlineData("Spot(1).Start = 1", "SILK2080 2:9: Cannot assign to 'Spot.Start' because it is a read-only field")]
-    [InlineData("Print(Traced().WriteOnly)", "SILK2081 2:16: Cannot read 'Traced.WriteOnly' because it has no getter")]
-    [InlineData("Traced().WriteOnly += 1", "SILK2081 2:10: Cannot read 'Traced.WriteOnly' because it has no getter")]
-    [InlineData("Traced().WriteOnly.ToString()", "SILK2081 2:10: Cannot read 'Traced.WriteOnly' because it has no getter")]
-    [InlineData("Print(Traced().HiddenGetter)", "SILK2081 2:16: Cannot read 'Traced.HiddenGetter' because its getter is private")]
+    [InlineData("\"abc\".Length = 1", "SILK2085 2:7: Cannot assign to 'String.Length' because it has no setter")]
+    [InlineData("\"abc\".Length += 1", "SILK2085 2:7: Cannot assign to 'String.Length' because it has no setter")]
+    [InlineData("\"abc\".Length++", "SILK2085 2:7: Cannot assign to 'String.Length' because it has no setter")]
+    [InlineData("Library.Calls = 1", "SILK2085 2:9: Cannot assign to 'Library.Calls' because its setter is private")]
+    [InlineData("Traced().HiddenSetter = 1", "SILK2085 2:10: Cannot assign to 'Traced.HiddenSetter' because its setter is protected")]
+    [InlineData("Traced().InitOnly = 1", "SILK2085 2:10: Cannot assign to 'Traced.InitOnly' because it can only be set while the object is created")]
+    [InlineData("Int.MaxValue = 1", "SILK2085 2:5: Cannot assign to 'Int.MaxValue' because it is a constant")]
+    [InlineData("--DayOfWeek.Friday", "SILK2085 2:13: Cannot assign to 'DayOfWeek.Friday' because it is a constant")]
+    [InlineData("String.Empty = \"a\"", "SILK2085 2:8: Cannot assign to 'String.Empty' because it is a read-only field")]
+    [InlineData("Fields().Name = \"a\"", "SILK2085 2:10: Cannot assign to 'Fields.Name' because it is a read-only field")]
+    [InlineData("Spot(1).Start = 1", "SILK2085 2:9: Cannot assign to 'Spot.Start' because it is a read-only field")]
+    [InlineData("Print(Traced().WriteOnly)", "SILK2086 2:16: Cannot read 'Traced.WriteOnly' because it has no getter")]
+    [InlineData("Traced().WriteOnly += 1", "SILK2086 2:10: Cannot read 'Traced.WriteOnly' because it has no getter")]
+    [InlineData("Traced().WriteOnly.ToString()", "SILK2086 2:10: Cannot read 'Traced.WriteOnly' because it has no getter")]
+    [InlineData("Print(Traced().HiddenGetter)", "SILK2086 2:16: Cannot read 'Traced.HiddenGetter' because its getter is private")]
     public void MemberThatCannotBeReadOrAssigned_IsAnErrorWithItsReason(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]
@@ -454,32 +454,32 @@ public sealed class MemberTests
         """, "write 3\n4\n");
 
     [Theory]
-    [InlineData("let p = Spot(1); p.X = 2", "SILK2082 2:20: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("let p = Spot(1); p.Y++", "SILK2082 2:20: Cannot change 'Y' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("let l = Line(); l.From.X += 2", "SILK2082 2:24: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("var l = Line(); l.Fixed.X = 2", "SILK2082 2:25: Cannot change 'X' because 'Fixed' is a read-only field")]
-    [InlineData("Fields.Origin.X = 2", "SILK2082 2:15: Cannot change 'X' because 'Origin' is a read-only field")]
-    [InlineData("Spot(1).X = 2", "SILK2082 2:9: Cannot change 'X' because it belongs to a copy returned by a call")]
-    [InlineData("Spot(1).Y = 2", "SILK2082 2:9: Cannot change 'Y' because it belongs to a copy returned by a call")]
-    [InlineData("(true ? Spot(1) : Spot(2)).X = 2", "SILK2082 2:28: Cannot change 'X' because it belongs to a copy")]
+    [InlineData("let p = Spot(1); p.X = 2", "SILK2087 2:20: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("let p = Spot(1); p.Y++", "SILK2087 2:20: Cannot change 'Y' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("let l = Line(); l.From.X += 2", "SILK2087 2:24: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("var l = Line(); l.Fixed.X = 2", "SILK2087 2:25: Cannot change 'X' because 'Fixed' is a read-only field")]
+    [InlineData("Fields.Origin.X = 2", "SILK2087 2:15: Cannot change 'X' because 'Origin' is a read-only field")]
+    [InlineData("Spot(1).X = 2", "SILK2087 2:9: Cannot change 'X' because it belongs to a copy returned by a call")]
+    [InlineData("Spot(1).Y = 2", "SILK2087 2:9: Cannot change 'Y' because it belongs to a copy returned by a call")]
+    [InlineData("(true ? Spot(1) : Spot(2)).X = 2", "SILK2087 2:28: Cannot change 'X' because it belongs to a copy")]
     [InlineData("Traced().Place.X = 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     [InlineData("Traced().Place.Y += 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     [InlineData("var l = Line(); l.To.X = 1", "SILK2015 2:17: Changing a struct through a .NET property is not yet supported by the compiler")]
     // The copy could never be stored back.
-    [InlineData("Traced().FixedPlace.X = 1", "SILK2082 2:21: Cannot change 'X' because 'FixedPlace' has no setter")]
-    [InlineData("Traced().FixedLine.From.X = 1", "SILK2082 2:25: Cannot change 'X' because 'FixedLine' has no setter")]
-    [InlineData("Traced().FixedLine.To.X++", "SILK2082 2:23: Cannot change 'X' because 'FixedLine' has no setter")]
-    [InlineData("Traced().InitPlace.X = 1", "SILK2082 2:20: Cannot change 'X' because 'InitPlace' can only be set while the object is created")]
-    [InlineData("Traced().HiddenPlace.X += 1", "SILK2082 2:22: Cannot change 'X' because the setter of 'HiddenPlace' is private")]
-    [InlineData("let l = Line(); l.To.X = 1", "SILK2082 2:22: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("Line().To.X = 1", "SILK2082 2:11: Cannot change 'X' because it belongs to a copy returned by a call")]
+    [InlineData("Traced().FixedPlace.X = 1", "SILK2087 2:21: Cannot change 'X' because 'FixedPlace' has no setter")]
+    [InlineData("Traced().FixedLine.From.X = 1", "SILK2087 2:25: Cannot change 'X' because 'FixedLine' has no setter")]
+    [InlineData("Traced().FixedLine.To.X++", "SILK2087 2:23: Cannot change 'X' because 'FixedLine' has no setter")]
+    [InlineData("Traced().InitPlace.X = 1", "SILK2087 2:20: Cannot change 'X' because 'InitPlace' can only be set while the object is created")]
+    [InlineData("Traced().HiddenPlace.X += 1", "SILK2087 2:22: Cannot change 'X' because the setter of 'HiddenPlace' is private")]
+    [InlineData("let l = Line(); l.To.X = 1", "SILK2087 2:22: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("Line().To.X = 1", "SILK2087 2:11: Cannot change 'X' because it belongs to a copy returned by a call")]
     public void StructThatMayNotChange_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]
     public void ParameterThatIsAStruct_MayNotChange() => AssertDiagnostics(WithLibrary, """
         func F(p: System.Spot) { p.X = 1 }
         func Main() { }
-        """, "SILK2082 1:28: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first");
+        """, "SILK2087 1:28: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first");
 
     [Theory]
     [InlineData("Traced().Narrow = 1.5", "SILK2026 2:19: Cannot implicitly convert type 'Double' to 'UInt8' because the conversion could lose data; an explicit conversion is required")]
@@ -496,7 +496,7 @@ public sealed class MemberTests
     [Fact]
     public void ErrorsInTheValue_AreReportedWithThoseInTheTarget() => AssertErrors(
         "\"abc\".Length = nope",
-        "SILK2080 2:7: Cannot assign to 'String.Length' because it has no setter",
+        "SILK2085 2:7: Cannot assign to 'String.Length' because it has no setter",
         "SILK2001 2:16: The name 'nope' does not exist in the current context");
 
     [Fact]
