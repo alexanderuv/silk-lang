@@ -61,6 +61,7 @@ public sealed class CompilationTests
             """
         },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
+        { "dotnet-structs.silk", "1\n2 1\n0\n2\n{X=10,Y=12}\n{X=3,Y=4} {X=4,Y=4}\n" },
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
@@ -149,6 +150,17 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedTypeInNamespace.Id} 14:12: The namespace 'System' has no type named 'Nope'",
                 $"{Binder.UndefinedType.Id} 15:18: The type 'Text.StringBuilder' could not be found",
                 $"{Binder.ObsoleteAsError.Id} 18:16: 'GetHashCode' is obsolete: HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.",
+            ]
+        },
+        {
+            "errors/dotnet-structs.silk",
+            [
+                $"{Binder.CannotChangeMember.Id} 5:7: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first",
+                $"{Binder.CannotChangeMember.Id} 10:7: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 11:7: Cannot change 'Y' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 13:17: Cannot change 'X' because it belongs to a copy returned by a call",
+                $"{Binder.CannotChangeMember.Id} 14:17: Cannot change 'X' because 'Empty' is a read-only field",
+                $"{Binder.UnsupportedConstruct.Id} 17:5: Changing a struct through a .NET property is not yet supported by the compiler",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },

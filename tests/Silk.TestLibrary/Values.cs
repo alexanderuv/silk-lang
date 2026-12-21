@@ -202,6 +202,18 @@ public struct Line
     public Spot To { get; set; }
 }
 
+/// <summary>A struct that never changes, and is marked so. Its setter changes what it refers to.</summary>
+/// <param name="target">The object it refers to.</param>
+public readonly struct SpotReference(Fields target)
+{
+    /// <summary>Gets or sets a field of the object.</summary>
+    public int X
+    {
+        get => target.Spot.X;
+        set => target.Spot.X = value;
+    }
+}
+
 /// <summary>A class with fields.</summary>
 public class Fields
 {
