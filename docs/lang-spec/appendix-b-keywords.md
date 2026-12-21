@@ -110,16 +110,16 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 
 ## Soft Keywords
 
-Soft keywords have special meaning only in certain contexts. Outside those contexts, they can be used as identifiers.
+Soft keywords have special meaning only in their own context. Anywhere else, each is an ordinary identifier and needs no backticks ([section 1.5](01-lexical-structure.md#soft-keywords)).
 
 | Keyword | Context | Description |
 |---------|---------|-------------|
-| `field` | Property accessor | Backing field reference |
-| `it` | Lambda | Implicit single parameter |
-| `extension` | Declaration | Extension block for code partitioning (like C# partial class) |
-| `infix` | Declaration | Function that can be called with infix notation |
-| `by` | Declaration | Delegation |
-| `vararg` | Parameter | Variable number of arguments |
+| `by` | After a base type or a property's type, where delegation is written | Delegation |
+| `extension` | At the start of an extension declaration | Extension block for code partitioning (like C# partial class) |
+| `field` | Inside a property accessor | Backing field reference |
+| `infix` | As a modifier before `func` | Function that can be called with infix notation |
+| `it` | Inside a lambda without a parameter list | Implicit single parameter |
+| `vararg` | As a modifier before a parameter's name | Variable number of arguments |
 
 ## Complete Alphabetical List
 
@@ -145,7 +145,7 @@ by         extension  field      infix      it         vararg
 
 ## Using Keywords as Identifiers
 
-To use a keyword as an identifier, enclose it in backticks:
+To use a hard keyword as an identifier, enclose it in backticks:
 
 ```silk
 let `class` = "not a class declaration"

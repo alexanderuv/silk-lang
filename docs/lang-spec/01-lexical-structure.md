@@ -67,7 +67,7 @@ comment = lineComment | blockComment ;
 Identifiers name entities such as variables, functions, classes, and properties.
 
 ```ebnf
-identifier = nameText | "`" ( nameText | keyword ) "`" ;
+identifier = nameText (* that is not a hard keyword *) | "`" ( nameText | keyword ) "`" ;
 nameText = ( letter | "_" ) { letter | digit | "_" } ;
 letter = "a"..."z" | "A"..."Z" | unicodeLetter ;
 digit = "0"..."9" ;
@@ -78,7 +78,7 @@ unicodeLetter = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *) ;
 1. Identifiers must begin with a letter (including Unicode letters) or an underscore
 2. Subsequent characters may be letters, digits, or underscores
 3. Identifiers are case-sensitive
-4. Keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.`
+4. Hard keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.`
 
 **Examples:**
 ```silk
@@ -91,7 +91,7 @@ PascalCase
 
 ### Escaped Identifiers
 
-To use a keyword as an identifier, surround it with backticks:
+To use a hard keyword as an identifier, surround it with backticks:
 
 ```silk
 let `class` = "reserved word as identifier"
@@ -112,11 +112,11 @@ person?.in
 
 ## 1.5 Keywords
 
-Keywords are reserved words with special meaning. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.`.
+Keywords are words with special meaning. Hard keywords have it everywhere, soft keywords only in certain contexts.
 
 ### Hard Keywords
 
-Hard keywords are always reserved:
+Hard keywords are always reserved. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.`:
 
 ```
 abstract   as         break      catch      class      const
@@ -140,16 +140,26 @@ var        when       where      while
 
 ### Soft Keywords
 
-Soft keywords have special meaning only in certain contexts:
+Soft keywords have special meaning only in their own context. Anywhere else, each is an ordinary identifier and needs no backticks:
 
-| Keyword | Context |
-|---------|---------|
-| `by` | Delegation |
-| `extension` | Extension function or property declaration |
-| `field` | Property backing field reference |
-| `it` | Implicit lambda parameter |
-| `infix` | Infix function declaration |
-| `vararg` | Parameter that takes a variable number of arguments |
+| Keyword | Context | Meaning |
+|---------|---------|---------|
+| `by` | After a base type or a property's type, where delegation is written | Delegation |
+| `extension` | At the start of an extension declaration | Extension block |
+| `field` | Inside a property accessor | The property's backing field |
+| `infix` | As a modifier before `func` | Function that can be called with infix notation |
+| `it` | Inside a lambda without a parameter list | The lambda's implicit parameter |
+| `vararg` | As a modifier before a parameter's name | Parameter that takes a variable number of arguments |
+
+```silk
+func Twice(by: Int): Int = by * 2
+func Count(vararg: Int): Int = vararg   // An ordinary parameter named 'vararg'
+
+let it = 7
+Twice(by: it)                           // 14
+```
+
+A statement that starts with `extension` is an extension declaration when the extended type, or the type parameters before it, follow on the same line. Otherwise `extension` is a name, as in `extension = 1` and `extension(2)`.
 
 ## 1.6 Operators and Punctuation
 

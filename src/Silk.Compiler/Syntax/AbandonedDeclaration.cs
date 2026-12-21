@@ -30,7 +30,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
 
         // An extension declares no name: the identifier after it is the type it extends.
         var keyword = tokens[i].Kind;
-        Token? name = keyword != TokenKind.ExtensionKeyword && i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.Identifier
+        Token? name = keyword != TokenKind.ExtensionKeyword && i + 1 < tokens.Length && Parser.IsIdentifier(tokens[i + 1].Kind)
             ? tokens[i + 1]
             : null;
         return new AbandonedDeclaration(keyword, name);

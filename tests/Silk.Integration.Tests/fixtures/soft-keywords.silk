@@ -1,0 +1,28 @@
+func Twice(by: Int): Int = by * 2
+
+func Subtract(vararg: Int, infix: Int): Int = vararg - infix
+
+func extension(field: Int): Int = field + 1
+
+func Main() {
+    let it = 7
+    Print(Twice(by: it))
+
+    // With and without backticks, it is the same name.
+    var infix = `it`
+    infix += 1
+    Print("$infix ${infix}")
+    Print(Subtract(infix: 1, vararg: infix))
+
+    extension(1)
+    Print(extension(field: 2))
+
+    var vararg = 0
+    by@ while true {
+        while true {
+            vararg = vararg + 1
+            break@by
+        }
+    }
+    Print(vararg)
+}

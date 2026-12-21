@@ -169,7 +169,7 @@ internal sealed partial class Parser
         TypeSyntax? exceptionType = null;
 
         // Check for parameter: name: Type or just { for catch-all
-        if (Check(TokenKind.Identifier))
+        if (IsIdentifier(Current.Kind))
         {
             name = Advance();
             colon = ExpectAfter(TokenKind.Colon, "'catch' parameter name");
@@ -190,7 +190,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
+            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         // The value is optional. A newline ends a bare `return`, like any other
@@ -219,7 +219,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
+            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new BreakExpression(breakKeyword, atToken, label);
@@ -236,7 +236,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.At))
         {
             atToken = Advance();
-            label = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedLabelName);
+            label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
         }
 
         return new ContinueExpression(continueKeyword, atToken, label);
@@ -298,7 +298,7 @@ internal sealed partial class Parser
 
         // Optional type
         TypeSyntax? type = null;
-        if (Check(TokenKind.Identifier))
+        if (IsIdentifier(Current.Kind))
         {
             type = ParseTypeSyntax();
         }
@@ -308,7 +308,7 @@ internal sealed partial class Parser
         while (Check(TokenKind.Dot))
         {
             var dot = Advance();
-            var member = ExpectName(DiagnosticDescriptors.Parser.ExpectedKeyPathMember);
+            var member = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedKeyPathMember);
             components.Add(new KeyPathComponent(dot, member));
         }
 
@@ -354,7 +354,7 @@ internal sealed partial class Parser
             return true;
 
         // Check for identifier patterns
-        if (Check(TokenKind.Identifier))
+        if (IsIdentifier(Current.Kind))
         {
             Advance();
 
@@ -434,7 +434,7 @@ internal sealed partial class Parser
 
     private LambdaParameter ParseLambdaParameter()
     {
-        var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         Token? colon = null;
         TypeSyntax? type = null;

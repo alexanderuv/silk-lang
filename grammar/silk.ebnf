@@ -1048,6 +1048,19 @@ Hard Keywords (always reserved):
 
 Soft Keywords (contextual):
     by         extension  field      infix      it         vararg
+
+A soft keyword is a keyword only in its own context, and an IDENTIFIER anywhere else:
+    by         after a base type or a property's type, where delegation is written
+    extension  at the start of an extension declaration
+    field      inside a property accessor
+    infix      as a modifier before "func"
+    it         inside a lambda without a parameter list
+    vararg     as a modifier before a parameter's name: "vararg: Int" declares a
+               parameter named vararg
+
+A statement can start with a name, so there "extension" starts a declaration only when
+its type or type parameters follow on the same line: "extension Person { }" is a
+declaration, and "extension = 1" and "extension(2)" are not.
 *)
 
 
