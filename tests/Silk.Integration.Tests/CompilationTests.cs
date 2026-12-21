@@ -115,6 +115,14 @@ public sealed class CompilationTests
             ]
         },
         { "errors/mutating-function.silk", [$"{Binder.MutatingOutsideStruct.Id} 1:1: 'mutating' applies only to struct members"] },
+        // Each modifier is reported once, and the calls to its function report nothing more.
+        {
+            "errors/parameter-modifiers.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:14: A 'ref' parameter is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:10: A 'vararg' parameter is not yet supported by the compiler",
+            ]
+        },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         // A syntax error does not hide a type error: both are reported, in source order.
         {

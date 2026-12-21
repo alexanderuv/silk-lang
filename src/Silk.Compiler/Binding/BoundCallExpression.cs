@@ -15,7 +15,9 @@ namespace Silk.Compiler.Binding;
 /// is stored as <see langword="null"/>.
 /// </param>
 /// <remarks>
-/// A parameter that no argument fills takes its default.
+/// A parameter that no argument fills takes its default. A <c>vararg</c> parameter, which
+/// is reported as not yet supported, may be filled by several arguments or by none, so such
+/// a call is bound but never emitted.
 /// </remarks>
 internal sealed class BoundCallExpression(
     SyntaxNode syntax,

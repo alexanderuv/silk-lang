@@ -3,7 +3,13 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// Represents a function parameter in the symbol table.
 /// </summary>
-internal sealed class ParameterSymbol(string name, TypeSymbol type, int ordinal = 0, bool hasDefault = false) : ValueSymbol
+internal sealed class ParameterSymbol(
+    string name,
+    TypeSymbol type,
+    int ordinal = 0,
+    bool hasDefault = false,
+    bool isVararg = false,
+    bool isRef = false) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
@@ -22,4 +28,15 @@ internal sealed class ParameterSymbol(string name, TypeSymbol type, int ordinal 
     /// Gets whether this parameter declares a default value, so a call may omit its argument.
     /// </summary>
     public bool HasDefault { get; } = hasDefault;
+
+    /// <summary>
+    /// Gets whether this parameter is declared <c>vararg</c>, so a call may pass any number
+    /// of arguments for it, or none.
+    /// </summary>
+    public bool IsVararg { get; } = isVararg;
+
+    /// <summary>
+    /// Gets whether this parameter is declared <c>ref</c>.
+    /// </summary>
+    public bool IsRef { get; } = isRef;
 }

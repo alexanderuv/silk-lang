@@ -9,7 +9,9 @@ namespace Silk.Compiler.Binding;
 /// arguments fill parameters from the left, a named argument fills the parameter with
 /// its name, a named argument may be followed by a positional one only when it is in
 /// its own position, each parameter receives at most one argument, and a parameter
-/// with a default may receive none.
+/// with a default may receive none. A <c>vararg</c> parameter instead receives any number
+/// of arguments: every positional argument from its position on, so the parameters after
+/// it are filled by name.
 /// </summary>
 /// <remarks>
 /// The mapping depends only on the parameters and the argument names, not on types, so
@@ -36,21 +38,21 @@ internal sealed class ArgumentMapping
     public ImmutableArray<int> ParameterForArgument { get; }
 
     /// <summary>
-    /// Gets, for each parameter, the index of the argument that fills it, or <c>-1</c>
-    /// when no argument does.
+    /// Gets, for each parameter, the index of the argument that fills it, the first one
+    /// for a <c>vararg</c> parameter, or <c>-1</c> when no argument does.
     /// </summary>
     public ImmutableArray<int> ArgumentForParameter { get; }
 
     /// <summary>
     /// Gets the problems found, in argument order, followed by one
     /// <see cref="ArgumentMappingErrorKind.MissingArgument"/> per unfilled parameter
-    /// without a default.
+    /// that is not <c>vararg</c> and has no default.
     /// </summary>
     public ImmutableArray<ArgumentMappingError> Errors { get; }
 
     /// <summary>
-    /// Gets whether every argument fills a parameter and every parameter without a
-    /// default is filled once.
+    /// Gets whether every argument fills a parameter and every parameter that needs an
+    /// argument has one.
     /// </summary>
     public bool Succeeded => Errors.IsEmpty;
 
@@ -68,6 +70,7 @@ internal sealed class ArgumentMapping
         var argumentForParameter = new int[parameters.Count];
         Array.Fill(argumentForParameter, -1);
         var errors = ImmutableArray.CreateBuilder<ArgumentMappingError>();
+        var vararg = IndexOfVararg(parameters);
 
         // Set once a named argument fills a parameter other than the one at its position;
         // from then on a positional argument has no position to fill.
@@ -84,6 +87,10 @@ internal sealed class ArgumentMapping
                 if (afterMisplacedNamed)
                 {
                     errors.Add(new(ArgumentMappingErrorKind.PositionalAfterMisplacedNamed, i, -1));
+                }
+                else if (vararg >= 0 && i >= vararg)
+                {
+                    FillVararg(i);
                 }
                 else if (i >= parameters.Count)
                 {
@@ -113,7 +120,7 @@ internal sealed class ArgumentMapping
 
         for (var p = 0; p < argumentForParameter.Length; p++)
         {
-            if (argumentForParameter[p] < 0 && !parameters[p].HasDefault)
+            if (argumentForParameter[p] < 0 && parameters[p] is { HasDefault: false, IsVararg: false })
                 errors.Add(new(ArgumentMappingErrorKind.MissingArgument, -1, p));
         }
 
@@ -133,6 +140,28 @@ internal sealed class ArgumentMapping
             argumentForParameter[parameter] = argument;
             parameterForArgument[argument] = parameter;
         }
+
+        void FillVararg(int argument)
+        {
+            if (argumentForParameter[vararg] < 0)
+                argumentForParameter[vararg] = argument;
+
+            parameterForArgument[argument] = vararg;
+        }
+    }
+
+    /// <summary>
+    /// Gets the index of the first <c>vararg</c> parameter, or <c>-1</c> when there is none.
+    /// </summary>
+    private static int IndexOfVararg(IReadOnlyList<ParameterSymbol> parameters)
+    {
+        for (var p = 0; p < parameters.Count; p++)
+        {
+            if (parameters[p].IsVararg)
+                return p;
+        }
+
+        return -1;
     }
 
     private static int IndexOf(IReadOnlyList<ParameterSymbol> parameters, string name)
@@ -161,10 +190,10 @@ internal enum ArgumentMappingErrorKind
     /// <summary>A positional argument follows a named argument that is not in its own position.</summary>
     PositionalAfterMisplacedNamed,
 
-    /// <summary>A positional argument comes after the last parameter.</summary>
+    /// <summary>A positional argument comes after the last parameter, and none is <c>vararg</c>.</summary>
     TooMany,
 
-    /// <summary>No argument fills a parameter that has no default.</summary>
+    /// <summary>No argument fills a parameter that is not <c>vararg</c> and has no default.</summary>
     MissingArgument,
 }
 

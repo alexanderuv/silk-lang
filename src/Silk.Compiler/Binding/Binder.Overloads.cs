@@ -47,8 +47,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether two functions have the same CLR signature as far as overloading goes:
-    /// the same parameter types in the same order. A parameter whose type failed to bind
-    /// has already been reported, so it never makes a duplicate.
+    /// the same parameter types and modifiers in the same order. A parameter whose type
+    /// failed to bind has already been reported, so it never makes a duplicate.
     /// </summary>
     private static bool HaveSameParameterTypes(FunctionSymbol first, FunctionSymbol second)
     {
@@ -57,8 +57,11 @@ internal sealed partial class Binder
 
         for (var i = 0; i < first.Parameters.Count; i++)
         {
-            var type = first.Parameters[i].Type;
-            if (type == TypeSymbol.Error || type != second.Parameters[i].Type)
+            var (parameter, other) = (first.Parameters[i], second.Parameters[i]);
+            if (parameter.Type == TypeSymbol.Error || parameter.Type != other.Type)
+                return false;
+
+            if (parameter.IsVararg != other.IsVararg || parameter.IsRef != other.IsRef)
                 return false;
         }
 
@@ -252,8 +255,8 @@ internal sealed partial class Binder
     /// When no level has an applicable candidate, a name with a single candidate selects
     /// it, and so does a call that fits exactly one candidate by arity and names, so the
     /// call reports its argument problems against that function. A tie that an erroneous
-    /// argument or parameter type may cause is not broken by defaults; it fails as
-    /// following from that error.
+    /// argument or parameter type, or an unsupported parameter modifier, may cause is not
+    /// broken by defaults; it fails as following from that error.
     /// </remarks>
     /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
     /// <param name="arguments">The call's arguments.</param>
@@ -338,9 +341,12 @@ internal sealed partial class Binder
     /// type failed to bind, and the tied candidates' parameter types there may differ.
     /// Fixing that error could then make the argument match one of them exactly. A
     /// conditional without a type of its own is not an error: it fits each tied candidate.
+    /// A tie with a candidate that has a <c>vararg</c> or <c>ref</c> parameter follows from
+    /// that modifier, which is reported as not yet supported and could decide the call.
     /// </summary>
     private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
-        => Enumerable.Range(0, arguments.Count).Any(i =>
+        => tied.Any(static fit => fit.Function.Parameters.Any(static parameter => parameter.IsVararg || parameter.IsRef))
+        || Enumerable.Range(0, arguments.Count).Any(i =>
             ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
             && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
 
@@ -493,10 +499,10 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
-    /// ambiguity left by an erroneous argument or parameter type (decided before the tie is
-    /// broken by defaults, so such a tie is never broken), or no overload fitting only
-    /// because of arguments without a value or conditional arguments without a type of
-    /// their own. The failure is then not reported.
+    /// ambiguity left by an erroneous argument or parameter type, or by an unsupported
+    /// parameter modifier (decided before the tie is broken by defaults, so such a tie is
+    /// never broken), or no overload fitting only because of arguments without a value or
+    /// conditional arguments without a type of their own. The failure is then not reported.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
