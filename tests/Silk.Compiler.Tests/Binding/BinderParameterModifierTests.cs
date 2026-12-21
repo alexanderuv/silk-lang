@@ -178,17 +178,34 @@ public sealed class BinderParameterModifierTests
         Assert.Same(BuiltInFunctions.Print, Assert.IsType<BoundCallExpression>(statement.Expression).Function);
     }
 
-    [Theory]
-    [InlineData("func F(x: ref Int): Int = x\nfunc F(text: String): String = text", new[] { RefMessage })]
-    [InlineData("func F(x: ref Int, y: ref Long): Int = x\nfunc F(x: ref Long, y: ref Int, z: Int = 1): Int = y",
-        new[] { RefMessage, RefMessage, RefMessage, RefMessage })]
-    public void RefOverload_IsChosenWhenNoOtherFits(string functions, string[] messages)
+    [Fact]
+    public void RefOverload_IsChosenWhenNoOtherFits()
     {
-        var arguments = messages.Length == 1 ? "1" : "1, 1";
-        AssertReportsOnlyModifiers($$"""
-            {{functions}}
-            func Main() { let r: Int = F({{arguments}}) }
-            """, messages);
+        AssertReportsOnlyModifiers("""
+            func F(x: ref Int): Int = x
+            func F(text: String): String = text
+            func Main() { let r: Int = F(1) }
+            """, RefMessage);
+    }
+
+    [Fact]
+    public void TieBetweenDifferentRefParameters_IsNotReported()
+    {
+        AssertReportsOnlyModifiers("""
+            func F(x: ref Int, y: ref Long) { }
+            func F(x: ref Long, y: ref Int) { }
+            func Main() { F(1, 1) }
+            """, RefMessage, RefMessage, RefMessage, RefMessage);
+    }
+
+    [Fact]
+    public void VarargParameterWithoutArguments_IsNotFilledFromADefault()
+    {
+        AssertReportsOnlyModifiers("""
+            func F(vararg n: Int): Int = 1
+            func F(vararg n: Int, d: Int = 1): String = "s"
+            func Main() { let r: Int = F() }
+            """, VarargMessage, VarargMessage);
     }
 
     [Theory]

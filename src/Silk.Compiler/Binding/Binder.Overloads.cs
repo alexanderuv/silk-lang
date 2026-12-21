@@ -347,8 +347,9 @@ internal sealed partial class Binder
     /// type failed to bind, and the tied candidates' parameter types there may differ.
     /// Fixing that error could then make the argument match one of them exactly. A
     /// conditional without a type of its own is not an error: it fits each tied candidate.
-    /// So may a tie between candidates whose <c>vararg</c> or <c>ref</c> parameters differ:
-    /// those are reported as not yet supported, and could decide the call.
+    /// A tie between candidates whose <c>vararg</c> or <c>ref</c> parameters differ also
+    /// counts as following from an error: those modifiers are reported as not yet
+    /// supported, and could decide the call.
     /// </summary>
     private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
         => tied.Skip(1).Any(fit => !HaveSameModifiedParameters(tied[0].Function, fit.Function))
@@ -548,8 +549,18 @@ internal sealed partial class Binder
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
         public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
 
-        /// <summary>Gets whether some parameter receives no argument, and so takes its default.</summary>
-        public bool FillsFromADefault => Mapping.ArgumentForParameter.Contains(-1);
+        /// <summary>
+        /// Gets whether some parameter receives no argument, and so takes its default. A
+        /// <c>vararg</c> parameter without arguments is empty instead.
+        /// </summary>
+        public bool FillsFromADefault
+        {
+            get
+            {
+                var parameters = Function.Parameters;
+                return Mapping.ArgumentForParameter.Index().Any(filled => filled.Item < 0 && !parameters[filled.Index].IsVararg);
+            }
+        }
 
         /// <summary>Gets whether some argument fills a <c>ref</c> parameter.</summary>
         public bool FillsARefParameter
