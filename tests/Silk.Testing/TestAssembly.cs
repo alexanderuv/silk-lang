@@ -7,8 +7,8 @@ using System.Reflection.PortableExecutable;
 namespace Silk.Testing;
 
 /// <summary>
-/// An assembly to reference in a test, with public classes that have no members and types it
-/// forwards to other assemblies.
+/// An assembly to reference in a test, with public classes, methods of the last one, and types
+/// it forwards to other assemblies.
 /// </summary>
 /// <param name="name">The name of the assembly.</param>
 internal sealed class TestAssembly(string name)
@@ -16,8 +16,20 @@ internal sealed class TestAssembly(string name)
     /// <summary>The version of the assembly.</summary>
     public Version Version { get; init; } = new(1, 0, 0, 0);
 
-    /// <summary>The classes the assembly declares.</summary>
+    /// <summary>The culture of the assembly, empty for a neutral one.</summary>
+    public string Culture { get; init; } = "";
+
+    /// <summary>The public key of the assembly, empty for none.</summary>
+    public ImmutableArray<byte> PublicKey { get; init; } = [];
+
+    /// <summary>Whether the file is a module without an assembly of its own.</summary>
+    public bool IsModule { get; init; }
+
+    /// <summary>The classes the assembly declares, whose TypeDef rows start at 2.</summary>
     public ImmutableArray<(string Namespace, string Name)> Types { get; init; } = [];
+
+    /// <summary>The public static methods of the last class, each with its signature as in metadata.</summary>
+    public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
@@ -28,12 +40,24 @@ internal sealed class TestAssembly(string name)
     public byte[] Build()
     {
         var metadata = new MetadataBuilder();
-        metadata.AddAssembly(metadata.GetOrAddString(name), Version, culture: default, publicKey: default, flags: default, AssemblyHashAlgorithm.None);
+        if (!IsModule)
+        {
+            metadata.AddAssembly(
+                metadata.GetOrAddString(name), Version, metadata.GetOrAddString(Culture), metadata.GetOrAddBlob(PublicKey), flags: default, AssemblyHashAlgorithm.None);
+        }
+
         metadata.AddModule(0, metadata.GetOrAddString($"{name}.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
 
         AddType(default, "", "<Module>");
         foreach (var type in Types)
             AddType(TypeAttributes.Public, type.Namespace, type.Name);
+
+        foreach (var method in Methods)
+        {
+            metadata.AddMethodDefinition(
+                MethodAttributes.Public | MethodAttributes.Static, MethodImplAttributes.IL,
+                metadata.GetOrAddString(method.Name), metadata.GetOrAddBlob(method.Signature), bodyOffset: -1, MetadataTokens.ParameterHandle(1));
+        }
 
         foreach (var forwarder in Forwarders)
         {

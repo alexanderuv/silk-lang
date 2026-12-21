@@ -11,16 +11,16 @@ internal static class ReferencePack
 {
     /// <summary>
     /// Gets the roots of the .NET installations to search, in order: the one the running
-    /// runtime belongs to, then <c>DOTNET_ROOT</c>.
+    /// runtime belongs to, then <paramref name="configuredRoot"/>.
     /// </summary>
-    public static ImmutableArray<string> GetInstalledRoots()
+    /// <param name="configuredRoot">The value of <c>DOTNET_ROOT</c>, or <see langword="null"/> if it is not set.</param>
+    public static ImmutableArray<string> GetInstalledRoots(string? configuredRoot)
     {
         // The runtime is in <dotnet root>/shared/Microsoft.NETCore.App/<version>/
         var runningRoot = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
-        var configuredRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         return string.IsNullOrEmpty(configuredRoot)
             ? [runningRoot]
-            : [.. new[] { runningRoot, Path.GetFullPath(configuredRoot) }.Distinct(StringComparer.Ordinal)];
+            : [.. new[] { runningRoot, Path.TrimEndingDirectorySeparator(Path.GetFullPath(configuredRoot)) }.Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -41,7 +41,8 @@ internal static class ReferencePack
     /// </returns>
     public static ImmutableArray<string> FindAssemblies(TargetFramework target, ImmutableArray<string> roots)
     {
-        // Folders and files that cannot be accessed are left out, as if they did not exist.
+        // A folder that cannot be read is passed over, as if it did not exist, so a lower patch
+        // or a later root is used instead.
         var accessible = new EnumerationOptions();
         foreach (var root in roots)
         {

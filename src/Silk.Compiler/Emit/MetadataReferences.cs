@@ -89,9 +89,9 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
             var identity = assembly.Identity;
             handle = _metadata.AddAssemblyReference(
                 name: _metadata.GetOrAddString(assembly.Name),
-                version: identity.Version ?? new Version(0, 0, 0, 0),
-                culture: string.IsNullOrEmpty(identity.CultureName) ? default : _metadata.GetOrAddString(identity.CultureName),
-                publicKeyOrToken: identity.GetPublicKeyToken() is { Length: > 0 } token ? _metadata.GetOrAddBlob(token) : default,
+                version: identity.Version,
+                culture: _metadata.GetOrAddString(identity.Culture),
+                publicKeyOrToken: _metadata.GetOrAddBlob(identity.PublicKeyToken),
                 flags: default,
                 hashValue: default);
             _assemblies.Add(assembly, handle);
@@ -109,7 +109,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         {
             handle = _metadata.AddTypeReference(
                 resolutionScope: GetAssemblyReference(type.Assembly),
-                @namespace: type.Namespace.Length == 0 ? default : _metadata.GetOrAddString(type.Namespace),
+                @namespace: _metadata.GetOrAddString(type.Namespace),
                 name: _metadata.GetOrAddString(type.MetadataName));
             _types.Add(type, handle);
         }
@@ -121,7 +121,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// Returns a call of <paramref name="method"/>, adding the MemberRef row, with the
     /// signature read from the reference assembly, on first use.
     /// </summary>
-    private CallTarget GetMethodReference(MetadataMethod method)
+    public CallTarget GetMethodReference(MetadataMethod method)
     {
         if (!_methods.TryGetValue(method, out var target))
         {

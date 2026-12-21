@@ -1,3 +1,4 @@
+using System.Reflection;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -78,10 +79,8 @@ public sealed class ReferenceSetTests : IDisposable
     [Fact]
     public void Forwarders_InACycle_FindNothing()
     {
-        var first = _directory.Combine("First.dll");
-        var second = _directory.Combine("Second.dll");
-        File.WriteAllBytes(first, new TestAssembly("First") { Forwarders = [("Lib", "Thing", "Second")] }.Build());
-        File.WriteAllBytes(second, new TestAssembly("Second") { Forwarders = [("Lib", "Thing", "First")] }.Build());
+        var first = Write("First.dll", new TestAssembly("First") { Forwarders = [("Lib", "Thing", "Second")] });
+        var second = Write("Second.dll", new TestAssembly("Second") { Forwarders = [("Lib", "Thing", "First")] });
 
         Assert.Null(Load(first, second).FindType("First", "Lib", "Thing"));
     }
@@ -89,8 +88,7 @@ public sealed class ReferenceSetTests : IDisposable
     [Fact]
     public void ExtraReference_AddsItsPublicTypes()
     {
-        var path = _directory.Combine("Lib.dll");
-        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("Lib", "Thing")] }.Build());
+        var path = Write("Lib.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing")] });
 
         Assert.Null(Load().FindType("Lib", "Thing"));
         Assert.Equal(path, FindType(Load(path), "Lib", "Thing").Assembly.Path);
@@ -99,26 +97,20 @@ public sealed class ReferenceSetTests : IDisposable
     [Fact]
     public void AssembliesWithOneName_TheHighestVersionIsUsed()
     {
-        string Write(string file, Version version)
-        {
-            var path = _directory.Combine(file);
-            File.WriteAllBytes(path, new TestAssembly("Lib") { Version = version, Types = [("Lib", "Thing")] }.Build());
-            return path;
-        }
-
-        var older = Write("older.dll", new Version(1, 0, 0, 0));
-        var newer = Write("newer.dll", new Version(2, 0, 0, 0));
-        var sameAsNewer = Write("same.dll", new Version(2, 0, 0, 0));
+        var older = Write("older.dll", LibOfVersion(1));
+        var newer = Write("newer.dll", LibOfVersion(2));
+        var sameAsNewer = Write("same.dll", LibOfVersion(2));
 
         Assert.Equal(newer, FindType(Load(older, newer, sameAsNewer), "Lib", "Thing").Assembly.Path);
         Assert.Equal(newer, FindType(Load(newer, older), "Lib", "Thing").Assembly.Path);
+
+        static TestAssembly LibOfVersion(int major) => new("Lib") { Version = new Version(major, 0, 0, 0), Types = [("Lib", "Thing")] };
     }
 
     [Fact]
     public void TypeOfTheTarget_ComesBeforeOneOfTheSameNameInAnExtraReference()
     {
-        var path = _directory.Combine("Lib.dll");
-        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("System", "String")] }.Build());
+        var path = Write("Lib.dll", new TestAssembly("Lib") { Types = [("System", "String")] });
 
         Assert.Equal("System.Runtime", FindType(Load(path), "System", "String").Assembly.Name);
     }
@@ -164,7 +156,7 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Fact]
-    public void Methods_LeaveOutThoseWithTypesSilkCannotRepresent()
+    public void Methods_LeaveOutOverloadsWithTypesSilkCannotRepresent()
     {
         var concat = FindType(Load(), "System", "String").Methods.Where(method => method.Name == "Concat").ToList();
 
@@ -172,5 +164,81 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.NotEmpty(concat);
         Assert.All(concat, method => Assert.All(method.ParameterTypes, type =>
             Assert.True(type is PrimitiveTypeSymbol or ArrayTypeSymbol or MetadataTypeSymbol { MetadataName: "Object" }, type.Name)));
+    }
+
+    [Theory]
+    [InlineData("System", "Environment", "GetFolderPath", "Exit")] // A nested type of the same assembly
+    [InlineData("System.Net", "WebHeaderCollection", "get_Keys", "get_AllKeys")] // A nested type of another assembly
+    [InlineData("System", "Object", "MemberwiseClone", "ToString")] // Protected
+    [InlineData("System.Runtime.CompilerServices", "RuntimeHelpers", "IsReferenceOrContainsReferences", "GetHashCode")] // Generic
+    [InlineData("System", "Int32", "TryParse", "Parse")] // An out parameter
+    public void Methods_LeaveOutThoseSilkCannotUse(string @namespace, string typeName, string leftOut, string kept)
+    {
+        var methods = FindType(Load(), @namespace, typeName).Methods;
+
+        Assert.DoesNotContain(methods, method => method.Name == leftOut);
+        Assert.Contains(methods, method => method.Name == kept);
+    }
+
+    [Fact]
+    public void Methods_LeaveOutThoseWithARequiredModifierOrVarargs()
+    {
+        // void M(int), where 0x08 is int; a modifier is followed by its type, here the TypeDef in row 2.
+        var path = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            Methods =
+            [
+                ("Plain", [0x00, 0x01, 0x01, 0x08]),
+                ("OptionalModifier", [0x00, 0x01, 0x01, 0x20, 0x08, 0x08]),
+                ("RequiredModifier", [0x00, 0x01, 0x01, 0x1f, 0x08, 0x08]),
+                ("Varargs", [0x05, 0x01, 0x01, 0x08]),
+            ],
+        });
+
+        var methods = FindType(Load(path), "Lib", "Thing").Methods;
+
+        Assert.Equal(["Plain", "OptionalModifier"], methods.Select(method => method.Name));
+        Assert.All(methods, method => Assert.Equal(TypeSymbol.Int, Assert.Single(method.ParameterTypes)));
+    }
+
+    [Fact]
+    public void AssemblyNames_AreComparedIgnoringCase()
+    {
+        var older = Write("older.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing")] });
+        var newer = Write("newer.dll", new TestAssembly("LIB") { Version = new Version(2, 0, 0, 0), Types = [("Lib", "Thing")] });
+
+        var references = Load(older, newer);
+
+        Assert.Equal(newer, FindType(references, "Lib", "Thing").Assembly.Path);
+        Assert.Same(references.FindType("Lib", "Thing"), references.FindType("lib", "Lib", "Thing"));
+    }
+
+    [Fact]
+    public void Identity_IsThatOfTheAssembly()
+    {
+        // The pack is signed with several keys, and AssemblyName computes tokens independently.
+        var paths = ReferencePack.FindAssemblies(TargetFramework.Net10, ReferencePack.GetInstalledRoots(configuredRoot: null));
+        HashSet<string> tokens = [];
+        foreach (var path in paths)
+        {
+            var expected = AssemblyName.GetAssemblyName(path);
+            var identity = ReferenceAssembly.Load(path).Identity;
+
+            Assert.Equal(expected.Name, identity.Name);
+            Assert.Equal(expected.Version, identity.Version);
+            Assert.Equal("", identity.Culture);
+            Assert.Equal(expected.GetPublicKeyToken(), identity.PublicKeyToken.ToArray());
+            tokens.Add(Convert.ToHexString(identity.PublicKeyToken.AsSpan()));
+        }
+
+        Assert.True(tokens.Count > 1);
+    }
+
+    private string Write(string file, TestAssembly assembly)
+    {
+        var path = _directory.Combine(file);
+        File.WriteAllBytes(path, assembly.Build());
+        return path;
     }
 }

@@ -68,13 +68,6 @@ public sealed class Compilation
         {
             return CompilePhases(output);
         }
-        catch (UnreadableReferenceException exception)
-        {
-            // Members are read when they are first used, so any phase can find the metadata corrupt.
-            var diagnostics = new DiagnosticBag();
-            diagnostics.Report(DiagnosticDescriptors.Binder.UnreadableReference, default, exception.Path, exception.Reason);
-            return diagnostics;
-        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var diagnostics = new DiagnosticBag();
@@ -93,11 +86,8 @@ public sealed class Compilation
         // The .NET types come from the assemblies the program references. Without them, the
         // syntax errors are all that can be reported with certainty.
         var referenceDiagnostics = new DiagnosticBag();
-        if (ReferenceSet.Load(_options, referenceDiagnostics) is not { } references
-            || CoreTypes.Load(references, referenceDiagnostics) is not { } core)
-        {
+        if (LoadCoreTypes(referenceDiagnostics) is not { } core)
             return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics);
-        }
 
         // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
         // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
@@ -118,8 +108,37 @@ public sealed class Compilation
             return diagnostics;
 
         // Phase 5: Emission, to memory, then the one write of the output
-        output.Write(_emit(loweredProgram, core), _options.TargetFramework);
+        ImmutableArray<byte> image;
+        try
+        {
+            image = _emit(loweredProgram, core);
+        }
+        catch (UnreadableReferenceException exception)
+        {
+            // Members are read when they are first used, so corrupt ones are found only here.
+            exception.ReportTo(referenceDiagnostics);
+            return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, diagnostics);
+        }
+
+        output.Write(image, _options.TargetFramework);
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// Reads the assemblies the program references and finds the types the compiler needs.
+    /// </summary>
+    /// <returns>The types, or <see langword="null"/> if an error was reported to <paramref name="diagnostics"/>.</returns>
+    private CoreTypes? LoadCoreTypes(DiagnosticBag diagnostics)
+    {
+        try
+        {
+            return ReferenceSet.Load(_options, diagnostics) is { } references ? CoreTypes.Load(references, diagnostics) : null;
+        }
+        catch (UnreadableReferenceException exception)
+        {
+            exception.ReportTo(diagnostics);
+            return null;
+        }
     }
 }

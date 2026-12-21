@@ -78,10 +78,21 @@ public sealed class ReferencePackTests : IDisposable
     }
 
     [Fact]
-    public void InstalledRoots_StartWithTheRootOfTheRunningRuntime()
+    public void InstalledRoots_AreTheRunningOneAndThenTheConfiguredOne()
     {
-        var root = ReferencePack.GetInstalledRoots()[0];
+        var running = Assert.Single(ReferencePack.GetInstalledRoots(configuredRoot: null));
+        var configured = _directory.FullPath;
 
-        Assert.True(Directory.Exists(Path.Combine(root, "shared", "Microsoft.NETCore.App")));
+        Assert.True(Directory.Exists(Path.Combine(running, "shared", "Microsoft.NETCore.App")));
+        Assert.Equal([running], ReferencePack.GetInstalledRoots("").ToArray());
+        Assert.Equal([running, configured], ReferencePack.GetInstalledRoots(configured).ToArray());
+    }
+
+    [Fact]
+    public void InstalledRoots_ListOneFolderOnce()
+    {
+        var running = Assert.Single(ReferencePack.GetInstalledRoots(configuredRoot: null));
+
+        Assert.Equal([running], ReferencePack.GetInstalledRoots(running + Path.DirectorySeparatorChar).ToArray());
     }
 }

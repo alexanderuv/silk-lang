@@ -37,7 +37,7 @@ internal sealed class ReferenceSet
     public static ReferenceSet? Load(CompilationOptions options, DiagnosticBag diagnostics)
     {
         var target = options.TargetFramework;
-        var roots = options.DotNetRoots.IsDefault ? ReferencePack.GetInstalledRoots() : options.DotNetRoots;
+        var roots = options.DotNetRoots.IsDefault ? ReferencePack.GetInstalledRoots(Environment.GetEnvironmentVariable("DOTNET_ROOT")) : options.DotNetRoots;
         var frameworkPaths = ReferencePack.FindAssemblies(target, roots);
         if (frameworkPaths.IsEmpty)
         {
@@ -58,7 +58,7 @@ internal sealed class ReferenceSet
             }
             catch (UnreadableReferenceException exception)
             {
-                diagnostics.Report(DiagnosticDescriptors.Binder.UnreadableReference, default, exception.Path, exception.Reason);
+                exception.ReportTo(diagnostics);
                 allRead = false;
             }
         }

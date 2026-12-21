@@ -35,7 +35,7 @@ internal static class TestReferences
         var target = TargetFramework.Net10;
         var directory = Path.Combine(ReferencePack.GetFolder(root, target), version, "ref", target.Moniker);
         Directory.CreateDirectory(directory);
-        foreach (var path in ReferencePack.FindAssemblies(target, ReferencePack.GetInstalledRoots()))
+        foreach (var path in ReferencePack.FindAssemblies(target, ReferencePack.GetInstalledRoots(configuredRoot: null)))
             File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
         return directory;
     }

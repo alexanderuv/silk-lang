@@ -1,7 +1,10 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
 using Silk.Compiler.References;
@@ -17,6 +20,8 @@ namespace Silk.Compiler.Tests;
 public sealed class CompilationReferencesTests : IDisposable
 {
     private const string HelloWorld = "func Main() { Print(\"Hello\") }";
+
+    private static readonly TestAssembly Lib = new("Lib") { Types = [("Lib", "Thing")] };
 
     private readonly TemporaryDirectory _directory = new();
 
@@ -45,6 +50,30 @@ public sealed class CompilationReferencesTests : IDisposable
         Assert.True(diagnostics.HasErrors);
         Assert.False(output.IsWritten);
         return [.. diagnostics.Select(diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Span.Start}: {diagnostic.Message}")];
+    }
+
+    /// <summary>
+    /// Asserts that referencing all of <paramref name="references"/> reports each, for its reason.
+    /// </summary>
+    private static void AssertUnreadable(params (string Path, string Reason)[] references)
+        => Assert.Equal(
+            references.Select(reference => $"SILK2063 0: Cannot read the reference assembly '{reference.Path}': {reference.Reason}"),
+            CompileWithErrors(HelloWorld, CompilationOptions.Default with { ReferencePaths = [.. references.Select(reference => reference.Path)] }));
+
+    /// <summary>
+    /// Gives the first metadata stream of <paramref name="image"/> a size that overflows when
+    /// it is added to its offset.
+    /// </summary>
+    private static byte[] WithCorruptStreamHeader(byte[] image)
+    {
+        using var pe = new PEReader([.. image]);
+        var metadata = image.AsSpan(pe.PEHeaders.MetadataStartOffset);
+
+        // The metadata root: 12 bytes, the length of the version string and the string, 4 bytes,
+        // and then the first stream's offset and size (ECMA-335 II.24.2.1).
+        var stream = 16 + BinaryPrimitives.ReadInt32LittleEndian(metadata[12..]) + 4;
+        BinaryPrimitives.WriteUInt32LittleEndian(metadata[(stream + 4)..], uint.MaxValue);
+        return image;
     }
 
     private static List<string> AssemblyReferences(ImmutableArray<byte> image)
@@ -92,14 +121,56 @@ public sealed class CompilationReferencesTests : IDisposable
     {
         var missing = _directory.Combine("Missing.dll");
         var truncated = _directory.Combine("Truncated.dll");
-        File.WriteAllBytes(truncated, new TestAssembly("Truncated") { Types = [("Lib", "Thing")] }.Build()[..600]);
+        File.WriteAllBytes(truncated, Lib.Build()[..600]);
+        var module = _directory.Combine("Module.dll");
+        File.WriteAllBytes(module, new TestAssembly("Module") { IsModule = true, Types = [("Lib", "Thing")] }.Build());
+        var corruptHeader = _directory.Combine("CorruptHeader.dll");
+        File.WriteAllBytes(corruptHeader, WithCorruptStreamHeader(Lib.Build()));
+        var large = _directory.Combine("Large.dll");
+        using (var stream = File.Create(large))
+            stream.SetLength(int.MaxValue + 1L);
+
+        AssertUnreadable(
+            (missing, "the file does not exist"),
+            (_directory.FullPath, "it is a folder, not a file"),
+            (truncated, "it is not a valid .NET assembly"),
+            (module, "it is not a valid .NET assembly"),
+            (corruptHeader, "it is not a valid .NET assembly"),
+            (large, "it is larger than 2 GB"));
+    }
+
+    [Fact]
+    public void ReferenceThatCannotBeOpened_IsAnErrorNamingTheFile()
+    {
+        var path = _directory.Combine("Lib.dll");
+        File.WriteAllBytes(path, Lib.Build());
+
+        // Held open without sharing: opening it again is an IOException.
+        using var open = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var error = Assert.Single(CompileWithErrors(HelloWorld, CompilationOptions.Default with { ReferencePaths = [path] }));
+
+        Assert.StartsWith($"SILK2063 0: Cannot read the reference assembly '{path}': ", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CorruptType_IsAnErrorNamingTheFile()
+    {
+        var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll");
+        var image = new TestAssembly("System.Console") { Types = [("System", "Console")] }.Build();
+        using (var pe = new PEReader([.. image]))
+        {
+            // The base type of the TypeDef in row 2, after 4 bytes of attributes and two 2-byte
+            // names: its low bits name the table, and 3 names none.
+            var reader = pe.GetMetadataReader();
+            var row = pe.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.TypeDef) + reader.GetTableRowSize(TableIndex.TypeDef);
+            image[row + 8] = 0x07;
+        }
+
+        File.WriteAllBytes(path, image);
 
         Assert.Equal(
-            [
-                $"SILK2063 0: Cannot read the reference assembly '{missing}': the file does not exist",
-                $"SILK2063 0: Cannot read the reference assembly '{truncated}': it is not a valid .NET assembly",
-            ],
-            CompileWithErrors(HelloWorld, CompilationOptions.Default with { ReferencePaths = [missing, truncated] }));
+            [$"SILK2063 0: Cannot read the reference assembly '{path}': it is not a valid .NET assembly"],
+            CompileWithErrors(HelloWorld, Isolated));
     }
 
     [Fact]
@@ -138,6 +209,17 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void ErrorFoundWhileEmitting_KeepsTheWarningsFoundBefore()
+    {
+        var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll");
+        File.WriteAllBytes(path, new TestAssembly("System.Console") { Types = [("System", "Console")] }.Build());
+
+        var errors = CompileWithErrors("func Main() { Print(1); return; Print(2) }", Isolated);
+
+        Assert.Equal(["SILK2063", "SILK2032"], errors.Select(error => error[..8]));
+    }
+
+    [Fact]
     public void TypeOnlyTheHostHas_IsNotFound()
     {
         File.Delete(Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll"));
@@ -159,28 +241,34 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
-    public void Version_ComesFromTheReferenceAssembly()
+    public void Reference_HasTheVersionCultureAndTokenOfTheReferenceAssembly()
     {
-        var folder = TestReferences.CopyPackTo(_directory.FullPath);
-        var path = Path.Combine(folder, "System.Runtime.dll");
-        var image = File.ReadAllBytes(path);
-        using (var pe = new PEReader([.. image]))
+        // A culture that does not exist, and a key that is not a real one, are recorded as they are.
+        var console = new TestAssembly("System.Console")
         {
-            // The Assembly row starts with a 4-byte hash algorithm, then the major version.
-            var reader = pe.GetMetadataReader();
-            image[pe.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.Assembly) + 4] = 42;
-        }
+            Version = new Version(1, 2, 3, 4),
+            Culture = "no-such-culture!",
+            PublicKey = [1, 2, 3],
+            Types = [("System", "Console")],
+            Methods = [("WriteLine", [0x00, 0x01, 0x01, 0x0e])], // void WriteLine(string)
+        };
+        File.WriteAllBytes(Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll"), console.Build());
 
-        File.WriteAllBytes(path, image);
+        using var pe = new PEReader(CompileUnverified(HelloWorld, Isolated));
+        var reader = pe.GetMetadataReader();
+        var reference = reader.AssemblyReferences.Select(reader.GetAssemblyReference).Single(r => reader.GetString(r.Name) == "System.Console");
 
-        Assert.StartsWith("System.Runtime, Version=42.0.0.0,", Assert.Single(AssemblyReferences(CompileUnverified("func Main() { }", Isolated))), StringComparison.Ordinal);
+        Assert.Equal(new Version(1, 2, 3, 4), reference.Version);
+        Assert.Equal("no-such-culture!", reader.GetString(reference.Culture));
+        Assert.Equal(SHA1.HashData([1, 2, 3])[^8..].Reverse(), reader.GetBlobBytes(reference.PublicKeyOrToken));
+        Assert.Equal((AssemblyFlags)0, reference.Flags);
     }
 
     [Fact]
     public void OnlyTheAssembliesOfTheTypesUsed_AreReferenced()
     {
         var extra = _directory.Combine("Lib.dll");
-        File.WriteAllBytes(extra, new TestAssembly("Lib") { Types = [("Lib", "Thing")] }.Build());
+        File.WriteAllBytes(extra, Lib.Build());
         var options = CompilationOptions.Default with { ReferencePaths = [extra] };
 
         var reference = Assert.Single(AssemblyReferences(Compile("func Main() { let s = \"a\" + 1 }", options)));

@@ -32,7 +32,7 @@ internal sealed class ReferenceAssembly
         Path = path;
         _image = image;
         _reader = image.GetMetadataReader();
-        Identity = _reader.GetAssemblyDefinition().GetAssemblyName();
+        Identity = AssemblyIdentity.Read(_reader);
         IndexNamespace(_reader.GetNamespaceDefinitionRoot(), "");
     }
 
@@ -42,14 +42,14 @@ internal sealed class ReferenceAssembly
     public string Path { get; }
 
     /// <summary>
-    /// Gets the name, version, culture and public key of the assembly.
+    /// Gets the name, version, culture and public key token of the assembly.
     /// </summary>
-    public AssemblyName Identity { get; }
+    public AssemblyIdentity Identity { get; }
 
     /// <summary>
     /// Gets the simple name of the assembly, such as <c>System.Runtime</c>.
     /// </summary>
-    public string Name => Identity.Name ?? "";
+    public string Name => Identity.Name;
 
     /// <summary>
     /// Reads the assembly at <paramref name="path"/> and indexes its types.
@@ -57,18 +57,23 @@ internal sealed class ReferenceAssembly
     /// <exception cref="UnreadableReferenceException">There is no such file, or it is not a .NET assembly.</exception>
     public static ReferenceAssembly Load(string path)
     {
+        if (Directory.Exists(path))
+            throw new UnreadableReferenceException(path, "it is a folder, not a file");
         if (!File.Exists(path))
             throw new UnreadableReferenceException(path, "the file does not exist");
 
         try
         {
             using var stream = File.OpenRead(path);
+            if (stream.Length > int.MaxValue)
+                throw new UnreadableReferenceException(path, "it is larger than 2 GB");
+
             var image = new PEReader(stream, PEStreamOptions.LeaveOpen | PEStreamOptions.PrefetchMetadata);
             return image.HasMetadata && image.GetMetadataReader().IsAssembly
                 ? new ReferenceAssembly(path, image)
                 : throw new UnreadableReferenceException(path, NotAnAssembly);
         }
-        catch (BadImageFormatException exception)
+        catch (Exception exception) when (IsMalformedMetadata(exception))
         {
             throw new UnreadableReferenceException(path, NotAnAssembly, exception);
         }
@@ -104,7 +109,7 @@ internal sealed class ReferenceAssembly
         {
             return read(_reader);
         }
-        catch (BadImageFormatException exception)
+        catch (Exception exception) when (IsMalformedMetadata(exception))
         {
             throw new UnreadableReferenceException(Path, NotAnAssembly, exception);
         }
@@ -113,6 +118,12 @@ internal sealed class ReferenceAssembly
             GC.KeepAlive(_image);
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="exception"/> is one the metadata reader throws for content that
+    /// is not valid; it adds up some sizes without checking them first.
+    /// </summary>
+    private static bool IsMalformedMetadata(Exception exception) => exception is BadImageFormatException or OverflowException;
 
     private void IndexNamespace(NamespaceDefinition definition, string name)
     {
@@ -123,10 +134,11 @@ internal sealed class ReferenceAssembly
                 _types.TryAdd((name, _reader.GetString(type.Name)), handle);
         }
 
+        // An exported type is forwarded, declared in another module, or nested in one of those.
         foreach (var handle in definition.ExportedTypes)
         {
             var type = _reader.GetExportedType(handle);
-            if (type.IsForwarder && type.Implementation.Kind == HandleKind.AssemblyReference)
+            if (type.Implementation.Kind == HandleKind.AssemblyReference)
             {
                 var target = _reader.GetAssemblyReference((AssemblyReferenceHandle)type.Implementation);
                 _forwarders.TryAdd((name, _reader.GetString(type.Name)), _reader.GetString(target.Name));

@@ -1,3 +1,5 @@
+using Silk.Compiler.Diagnostics;
+
 namespace Silk.Compiler.References;
 
 /// <summary>
@@ -19,4 +21,10 @@ internal sealed class UnreadableReferenceException(string path, string reason, E
     /// Gets what is wrong with the assembly.
     /// </summary>
     public string Reason { get; } = reason;
+
+    /// <summary>
+    /// Reports the assembly to <paramref name="diagnostics"/>, as an error without a position.
+    /// </summary>
+    public void ReportTo(DiagnosticBag diagnostics)
+        => diagnostics.Report(DiagnosticDescriptors.Binder.UnreadableReference, default, Path, Reason);
 }
