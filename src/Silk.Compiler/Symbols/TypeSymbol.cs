@@ -199,14 +199,19 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public bool IsNarrowInteger => IsInteger && BitWidth < 32;
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> is representable in this integer type.
+    /// Gets the smallest and the largest value of this integer type.
     /// </summary>
-    public bool CanRepresent(long value) => NumericKind switch
+    public (Int128 Min, Int128 Max) IntegerRange => NumericKind switch
     {
-        NumericKind.SignedInteger => value >= -(1L << (BitWidth - 1)) && (BitWidth == 64 || value < 1L << (BitWidth - 1)),
-        NumericKind.UnsignedInteger => value >= 0 && (BitWidth == 64 || value < 1L << BitWidth),
-        _ => false,
+        NumericKind.SignedInteger => (-(Int128.One << (BitWidth - 1)), (Int128.One << (BitWidth - 1)) - 1),
+        NumericKind.UnsignedInteger => (0, (Int128.One << BitWidth) - 1),
+        _ => throw new InvalidOperationException($"'{Name}' is not an integer type."),
     };
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is representable in this type, and this is an integer type.
+    /// </summary>
+    public bool CanRepresent(Int128 value) => IsInteger && IntegerRange is var (min, max) && value >= min && value <= max;
 
     /// <summary>
     /// Gets whether <paramref name="other"/> is the same type as this one.

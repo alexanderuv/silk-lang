@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -225,6 +226,26 @@ public sealed class LowererTests
         Assert.Equal(TypeSymbol.Int, test.Operator.LeftType);
         Assert.Equal(TypeSymbol.Int8, Assert.IsType<BoundConversionExpression>(test.Left).Operand.Type);
     }
+
+    // ---- numeric conversion members ----
+
+    [Theory]
+    [InlineData("ToUInt8", "UInt8")]
+    [InlineData("ToInt", "Int")] // The value of the variable, not the variable
+    public void NumericConversionMember_IsAConversionOfItsReceiver(string member, string type)
+    {
+        var conversion = Assert.IsType<BoundConversionExpression>(LowerLastInitializer($"let n = 3\nlet c = (n).{member}()"));
+
+        Assert.Equal(type, conversion.Type.Name);
+        Assert.IsType<BoundVariableExpression>(conversion.Operand);
+        Assert.IsType<CallExpression>(conversion.Syntax);
+        Assert.Null(conversion.ConstantValue);
+        Assert.False(conversion.IsPlace);
+    }
+
+    [Fact]
+    public void NumericConversionMember_OfALiteral_HasNoConstantValue()
+        => Assert.Null(Assert.IsType<BoundConversionExpression>(LowerLastInitializer("let c = 2.9.ToInt()")).ConstantValue);
 
     // ---- range tests ----
 

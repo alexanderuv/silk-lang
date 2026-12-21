@@ -61,6 +61,20 @@ public sealed class ConstantValueTests
     }
 
     [Fact]
+    public void IntegerPart_IsTheValueWithoutItsFraction()
+    {
+        Assert.Equal(-5, ConstantValue.Create(-5).IntegerPart);
+        Assert.Equal('a', ConstantValue.Create('a').IntegerPart);
+        Assert.Equal(ulong.MaxValue, ConstantValue.CreateFromBoxed(ulong.MaxValue).IntegerPart);
+        Assert.Equal(255, ConstantValue.Create(255.9).IntegerPart);
+        Assert.Equal(-2, ConstantValue.Create(-2.9f).IntegerPart);
+        Assert.Equal(0, ConstantValue.Create(-0.9).IntegerPart);
+        Assert.Equal(Int128.One << 63, ConstantValue.Create(9223372036854775808.0).IntegerPart);
+        Assert.Equal(Int128.MaxValue, ConstantValue.Create(1e300).IntegerPart);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create(true).IntegerPart);
+    }
+
+    [Fact]
     public void UInt64Constant_ConvertsToFloatingPointWhenExact()
     {
         var value = ConstantValue.Create(1L << 40).ConvertTo(SpecialType.UInt64);

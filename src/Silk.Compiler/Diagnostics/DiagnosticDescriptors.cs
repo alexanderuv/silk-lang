@@ -388,7 +388,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ExplicitConversionRequired = new(
             id: "SILK2026",
             title: "Explicit conversion required",
-            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; an explicit conversion is required",
+            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; use '{3}()' to convert it",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Operands require an explicit conversion.</summary>
@@ -825,7 +825,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor MemberIsMethod = new(
             id: "SILK2084",
             title: "Method used as a value",
-            messageFormat: "'{0}.{1}' is a method and must be called",
+            messageFormat: "'{0}' is a method and must be called",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -853,6 +853,13 @@ internal static class DiagnosticDescriptors
             id: "SILK2087",
             title: "Cannot change a struct",
             messageFormat: "Cannot change '{0}' because {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A floating-point literal converted explicitly to an integer type that cannot hold it (rule 3.8.3).</summary>
+        public static readonly DiagnosticDescriptor FloatingPointLiteralOutOfRange = new(
+            id: "SILK2088",
+            title: "Floating-point literal out of range",
+            messageFormat: "Floating-point literal '{0}' is out of range for type '{1}'",
             severity: DiagnosticSeverity.Error);
     }
 

@@ -101,6 +101,19 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     public long Int64Value => IsInteger(Type) ? unchecked((long)_bits) : throw WrongType(nameof(Int64Value));
 
     /// <summary>
+    /// Gets the value of a <c>Char</c> constant or a number without its fraction. That of a
+    /// floating-point number too large for an <see cref="Int128"/> is the largest or smallest one.
+    /// </summary>
+    public Int128 IntegerPart => Type switch
+    {
+        SpecialType.UInt64 => _bits,
+        SpecialType.Float or SpecialType.Double => Int128.CreateSaturating(_floatingPoint),
+        // The bits are sign- or zero-extended, so they read back as the value.
+        _ when IsInteger(Type) || Type == SpecialType.Char => unchecked((long)_bits),
+        _ => throw WrongType(nameof(IntegerPart)),
+    };
+
+    /// <summary>
     /// Gets the value of a <c>Float</c> constant.
     /// </summary>
     public float SingleValue => Type == SpecialType.Float ? (float)_floatingPoint : throw WrongType(nameof(SingleValue));
@@ -164,11 +177,9 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
         var targetType = TypeSymbol.FromSpecialType(target);
         if (IsInteger(Type) || Type == SpecialType.Char)
         {
-            // The bits are sign- or zero-extended, so they read back as the value. An Int128 holds
-            // every one, and compares exactly: a float-to-long cast saturates and would call
-            // Long.MaxValue exact.
-            Int128 value = Type == SpecialType.UInt64 ? _bits : unchecked((long)_bits);
-            if (targetType.IsInteger && value <= long.MaxValue && targetType.CanRepresent((long)value))
+            // An Int128 compares exactly: a float-to-long cast saturates and would call Long.MaxValue exact.
+            var value = IntegerPart;
+            if (targetType.CanRepresent(value))
                 return new(target, _bits);
 
             if (target == SpecialType.Float && (Int128)(float)value == value)

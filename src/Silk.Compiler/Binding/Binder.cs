@@ -1054,7 +1054,7 @@ internal sealed partial class Binder
             }
         }
 
-        if (!argumentsOk)
+        if (!argumentsOk || function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, function.ReturnType))
             return new BoundErrorExpression(syntax);
 
         ReportUsageNotices(function, name);

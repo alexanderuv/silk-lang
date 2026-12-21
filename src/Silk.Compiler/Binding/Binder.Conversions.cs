@@ -57,7 +57,7 @@ internal sealed partial class Binder
         if (type.IsNumeric && targetType.IsNumeric)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
-                type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType));
+                type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType), NumericConversion.NameFor(targetType));
         }
         else if (_core.FindMissingSupertype(type, targetType) is { } missing)
         {
@@ -75,6 +75,29 @@ internal sealed partial class Binder
         }
 
         return new BoundErrorExpression(expression.Syntax);
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="number"/>, which is converted explicitly, is not a literal
+    /// whose value without its fraction does not fit <paramref name="target"/>, an integer type,
+    /// or reports it (rule 3.8.3). Any other number converts, whatever its value.
+    /// </summary>
+    private bool CheckLiteralFits(BoundExpression number, TypeSymbol target)
+    {
+        // A negated literal is a literal already.
+        var signed = number;
+        while (signed is BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.Identity } plus)
+            signed = plus.Operand;
+
+        if (signed is not BoundLiteralExpression { Value: var value } || !target.IsInteger || target.CanRepresent(value.IntegerPart))
+            return true;
+
+        _diagnostics.Report(
+            signed.Type.IsInteger ? DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange : DiagnosticDescriptors.Binder.FloatingPointLiteralOutOfRange,
+            number.Syntax!.Span,
+            value,
+            target.Name);
+        return false;
     }
 
     /// <summary>

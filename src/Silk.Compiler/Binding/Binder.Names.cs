@@ -52,6 +52,9 @@ internal sealed partial class Binder
     /// </summary>
     private static (MetadataTypeSymbol Declaring, MetadataMember? Member)? FindMember(NamedType type, string name)
     {
+        if (type.Definition is { } definition && NumericConversion.Find(type.Type, name) is not null)
+            return (definition, null);
+
         (MetadataTypeSymbol Declaring, MetadataMember? Member)? inaccessible = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
@@ -67,6 +70,19 @@ internal sealed partial class Binder
         }
 
         return inaccessible;
+    }
+
+    /// <summary>
+    /// Gets the public methods <paramref name="name"/> of <paramref name="type"/> by lookup level,
+    /// innermost first. The conversion members that the compiler supplies come before those of .NET.
+    /// </summary>
+    private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name)
+    {
+        List<ImmutableArray<FunctionSymbol>> levels = [.. type.Levels
+            .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, name)).ToImmutableArray<FunctionSymbol>())];
+        if (NumericConversion.Find(type.Type, name) is { } conversion)
+            levels.Insert(0, [conversion]);
+        return levels;
     }
 
     /// <summary>
@@ -415,7 +431,7 @@ internal sealed partial class Binder
 
     /// <summary>The methods of a name, which can only be called.</summary>
     /// <param name="Method">The first of them.</param>
-    private sealed record MethodMeaning(MetadataMethod Method) : Meaning;
+    private sealed record MethodMeaning(FunctionSymbol Method) : Meaning;
 
     /// <summary>
     /// A type.

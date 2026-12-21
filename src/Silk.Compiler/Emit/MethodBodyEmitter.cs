@@ -425,12 +425,16 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Converts the value of type <paramref name="from"/> on top of the stack to
-    /// numeric type <paramref name="to"/>. The binder only inserts exact conversions:
-    /// widenings, and promotions of 8- and 16-bit integers (and <c>Char</c>) to <c>Int</c>,
-    /// which need no code because those values are already int32 on the stack.
+    /// numeric type <paramref name="to"/> (rule 3.8.3). An integer keeps its low bits. A
+    /// floating-point number becomes the nearest value of an integer type after its fraction is
+    /// dropped, and NaN becomes 0. A conversion that changes nothing on the stack, where integers
+    /// of up to 32 bits (and <c>Char</c>) are all an int32, needs no code.
     /// </summary>
     private void EmitNumericConversion(TypeSymbol from, TypeSymbol to)
     {
+        if (from == to)
+            return;
+
         // Char is an unsigned 16-bit code unit. NUInt is not numeric, but its text is that of a UInt64.
         var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger || from == TypeSymbol.Char || from == TypeSymbol.NUInt;
 
@@ -441,9 +445,54 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 _il.OpCode(ILOpCode.Conv_r_un);
             _il.OpCode(to.BitWidth == 32 ? ILOpCode.Conv_r4 : ILOpCode.Conv_r8);
         }
-        else if (to.BitWidth == 64 && from.BitWidth < 64)
+        else if (from.NumericKind == NumericKind.FloatingPoint)
         {
-            _il.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
+            // The instructions stop at the limits of the 32- and 64-bit types only.
+            if (to.IsNarrowInteger)
+                EmitClamp(from, to);
+            _il.OpCode(Conversions.InstructionFor(to));
+        }
+        else if (to.BitWidth == 64)
+        {
+            // The sign of the source, not of the target, says how it is extended.
+            if (from.BitWidth < 64)
+                _il.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
+        }
+        else if (to.IsNarrowInteger ? !Conversions.IsImplicit(from, to) : from.BitWidth > to.BitWidth)
+        {
+            _il.OpCode(Conversions.InstructionFor(to));
+        }
+    }
+
+    /// <summary>
+    /// Replaces the number of floating-point type <paramref name="type"/> on top of the stack by
+    /// the nearest limit of the 8- or 16-bit integer type <paramref name="target"/> if it is
+    /// beyond it. NaN stays.
+    /// </summary>
+    private void EmitClamp(TypeSymbol type, TypeSymbol target)
+    {
+        var (min, max) = target.IntegerRange;
+        EmitLimit(ILOpCode.Bge_un, (float)min);
+        EmitLimit(ILOpCode.Ble_un, (float)max);
+
+        // Both types hold the limits exactly. The .un branches are also taken for NaN.
+        void EmitLimit(ILOpCode isWithin, float limit)
+        {
+            var end = _il.DefineLabel();
+            _il.OpCode(ILOpCode.Dup);
+            LoadLimit();
+            _il.Branch(isWithin, end);
+            _il.OpCode(ILOpCode.Pop);
+            LoadLimit();
+            _il.MarkLabel(end);
+
+            void LoadLimit()
+            {
+                if (type.BitWidth == 32)
+                    _il.LoadConstantR4(limit);
+                else
+                    _il.LoadConstantR8(limit);
+            }
         }
     }
 

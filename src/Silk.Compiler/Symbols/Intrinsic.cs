@@ -10,4 +10,10 @@ internal enum Intrinsic
     /// its own type, so that no value is boxed to become text.
     /// </summary>
     Print,
+
+    /// <summary>
+    /// A member such as <c>ToInt()</c>, which converts the number it is called on (see
+    /// <see cref="Symbols.NumericConversion"/>).
+    /// </summary>
+    NumericConversion,
 }
