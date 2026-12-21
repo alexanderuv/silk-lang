@@ -102,18 +102,17 @@ internal sealed partial class Binder
     /// reported.
     /// </summary>
     /// <param name="syntax">The call.</param>
-    /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
-    /// <param name="unusable">
-    /// The .NET methods of the name that no program can use. They are not candidates: they
-    /// only explain why no candidate accepts the arguments (rule 10.4.3).
+    /// <param name="candidates">
+    /// The candidates. The .NET methods that no program can use only explain why no candidate
+    /// accepts the arguments (rule 10.4.3).
     /// </param>
     /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax,
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        Candidates candidates,
         BindingContext context)
     {
+        var (levels, unusable) = candidates;
         var arguments = syntax.Arguments;
         if (!arguments.Any(static argument => IsConditional(argument.Expression)))
         {
@@ -121,12 +120,16 @@ internal sealed partial class Binder
             return (boundFirst, ResolveOverload(levels, unusable, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
-        // A name with a single candidate refers to it whatever the arguments.
-        var resolution = levels is [[var only]] && unusable.IsEmpty
+        // A name with a single candidate refers to it whatever the arguments, unless it is also
+        // the name of a type whose constructors are not known.
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
-        var uses = (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
+        // What a type that is not known creates may take a conditional of any type.
+        var uses = candidates.UnresolvedType is not null && RefersToAType(resolution)
+            ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
+            : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
             BindArgument(argument.Expression, uses?[i] ?? ExpressionUse.Value, context))];
         return (bound, resolution);
@@ -331,10 +334,10 @@ internal sealed partial class Binder
             return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataMethod)fit.Function)));
 
         if (levels is [[var only]])
-            return new(only, [only]);
+            return new(only, [only], IsApplicable: false);
 
         return fitting.Count == 1
-            ? new(fitting[0].Function, [fitting[0].Function])
+            ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, argumentConvertsTo, hasNoTypeOfItsOwn));
     }
 
@@ -567,10 +570,11 @@ internal sealed partial class Binder
     private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable)
     {
         /// <summary>
-        /// Gets the types the name is ambiguous between, whose constructors are candidates only
-        /// to tell whether the call refers to a function, or <see langword="null"/> if it is not.
+        /// Gets the type of the name when it is ambiguous, or that of an import that failed. The
+        /// call is then one of a function only if a function accepts it, and constructors are
+        /// candidates only to tell that. It is <see langword="null"/> for any other name.
         /// </summary>
-        public TypeLookup? AmbiguousType { get; init; }
+        public TypeLookup? UnresolvedType { get; init; }
     }
 
     /// <summary>
@@ -594,11 +598,16 @@ internal sealed partial class Binder
     /// When no overload is selected, the .NET method that no program can use and that
     /// explains why, or <see langword="null"/>.
     /// </param>
+    /// <param name="IsApplicable">
+    /// Whether the selected overload accepts the arguments. One that does not is selected only
+    /// so that the call reports its argument problems against it.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
-        MetadataMethod? Unusable = null);
+        MetadataMethod? Unusable = null,
+        bool IsApplicable = true);
 
     /// <summary>
     /// A trial binding of a call argument, against a type or with its own.

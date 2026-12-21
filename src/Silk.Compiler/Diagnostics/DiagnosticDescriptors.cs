@@ -222,6 +222,13 @@ internal static class DiagnosticDescriptors
             title: "Misplaced namespace",
             messageFormat: "'namespace' must come before every import and declaration",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A namespace directive in a file that already has one.</summary>
+        public static readonly DiagnosticDescriptor SecondNamespace = new(
+            id: "SILK1020",
+            title: "Second namespace",
+            messageFormat: "A file can have only one 'namespace'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

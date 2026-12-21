@@ -1093,8 +1093,8 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, candidates.Levels, candidates.Unusable, context);
-        if (candidates.AmbiguousType is { } types && RefersToAType(resolution))
+        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, candidates, context);
+        if (candidates.UnresolvedType is { } types && RefersToAType(resolution))
         {
             _ = GetOnlyType(types, name);
             return new BoundErrorExpression(syntax);
@@ -1164,7 +1164,9 @@ internal sealed partial class Binder
     /// for, is not one of a function: it refers to a constructor, or no candidate accepts it.
     /// </summary>
     private static bool RefersToAType(OverloadResolution resolution)
-        => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? IsConstructor(function) : !resolution.FollowsFromErrors;
+        => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function
+            ? !resolution.IsApplicable || IsConstructor(function)
+            : !resolution.FollowsFromErrors;
 
     /// <summary>
     /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,

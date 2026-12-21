@@ -89,6 +89,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("import a.;", "SILK1011", "Expected identifier after '.'")]
     [InlineData("func F() { }\nimport a", "SILK1018", "An import must come before every other declaration")]
     [InlineData("import a\nnamespace b", "SILK1019", "'namespace' must come before every import and declaration")]
+    [InlineData("namespace a\nnamespace b", "SILK1020", "A file can have only one 'namespace'")]
     [InlineData("func F(a Int) { }", "SILK1012", "Expected ':' after parameter name")]
     [InlineData("func F() { do { } }", "SILK1012", "Expected 'while' after 'do' block")]
     [InlineData("func F() = stackalloc Int 3", "SILK1012", "Expected '[' after 'stackalloc' type")]

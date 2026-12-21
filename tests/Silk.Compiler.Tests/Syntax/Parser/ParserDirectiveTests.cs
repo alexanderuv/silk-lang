@@ -150,11 +150,31 @@ public sealed class ParserDirectiveTests
 
     [Theory]
     [InlineData("func F() { }\nnamespace N", "N")]
-    [InlineData("namespace N\nnamespace M", "N")]
     [InlineData("import A; namespace N; func F() { }", "N")]
     [InlineData("import .\nnamespace N", "N", "SILK1010 .: Expected identifier")]
     public void MisplacedNamespace_IsAnError(string source, string kept, params string[] earlier)
         => Assert.Equal(kept, Parse(source, [.. earlier, $"SILK1019 namespace: {NamespaceFirst}"]).NamespaceDirective?.Name.FullName);
+
+    [Theory]
+    [InlineData("namespace N\nnamespace M")]
+    [InlineData("namespace N\nimport A\nnamespace M")]
+    public void SecondNamespace_IsOneError(string source)
+        => Assert.Equal("N", Parse(source, "SILK1020 namespace: A file can have only one 'namespace'").NamespaceDirective?.Name.FullName);
+
+    [Theory]
+    [InlineData("func F(import: Int) { }\nimport A", "SILK1007 import: Expected parameter name", ImportFirst)]
+    [InlineData("let namespace = 3", "SILK1007 namespace: Expected property name")]
+    [InlineData("namespace My.namespace.X", "SILK1011 namespace: Expected identifier after '.'")]
+    [InlineData("import System.import.Foo\nimport A", "SILK1011 import: Expected identifier after '.'")]
+    [InlineData("func F(a: ) = a.import\nfunc G() { }", "SILK1003 ): Expected type, got ')'")]
+    public void DirectiveKeywordInsideAConstruct_IsPartOfItsError(string source, string expected, string? misplaced = null)
+        => Parse(source, misplaced is null ? [expected] : [expected, $"SILK1018 import: {misplaced}"]);
+
+    [Theory]
+    [InlineData("public import A\nimport B")]
+    [InlineData("public\nimport A\nimport B")]
+    public void ModifierBeforeAnImport_IsNoDeclaration(string source)
+        => Assert.Equal("B", Parse(source, "SILK1013 import: Expected declaration after modifiers").Imports[^1].Name.FullName);
 
     [Fact]
     public void NamespaceWithoutAName_IsOneError()

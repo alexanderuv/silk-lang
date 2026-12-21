@@ -183,8 +183,17 @@ internal sealed partial class Parser
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
-        _ => IsAtTopLevelDeclarationStart() || Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword,
+        _ => IsAtTopLevelDeclarationStart() || IsAtDirectiveStart(),
     };
+
+    /// <summary>
+    /// Whether the current token starts a namespace directive or import: its keyword at the
+    /// start of a line or after a <c>;</c>. Elsewhere it is more likely a name that needs
+    /// backticks, or a member's name.
+    /// </summary>
+    private bool IsAtDirectiveStart()
+        => Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword
+            && (IsAtStartOfLine() || Peek(-1).Kind == TokenKind.Semicolon);
 
     /// <summary>
     /// Whether the current token, at the start of a line, continues the statement before it

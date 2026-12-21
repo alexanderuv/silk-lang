@@ -160,6 +160,29 @@ public sealed class ImportTests
         """, "SILK2079 1:8: Cannot import 'No.Such.Thing': 'No' does not exist");
 
     [Theory]
+    [InlineData("StringBuilder()")]
+    [InlineData("StringBuilder(\"a\").Append(\"b\")")]
+    [InlineData("StringBuilder(if true { \"a\" } else { \"b\" })")]
+    [InlineData("StringBuilder(if true { \"a\" } else { 1 })")]
+    [InlineData("StringBuilder(text: 1)")]
+    [InlineData("let n: Int = StringBuilder(5)")]
+    public void FunctionWithTheNameOfAFailedImport_IsNotBlamedForTheCallsItDoesNotFit(string call) => AssertErrors(
+        "import System.Txt.StringBuilder; func StringBuilder(n: Int): Int = n", call,
+        "SILK2079 1:15: Cannot import 'System.Txt.StringBuilder': 'System.Txt' does not exist");
+
+    [Fact]
+    public void CallWithTheNameOfAFailedImport_StillReportsTheErrorsInItsArguments() => AssertErrors(
+        "import System.Txt.StringBuilder; func StringBuilder(n: Int): Int = n", "StringBuilder(if true { nope } else { \"b\" })",
+        "SILK2079 1:15: Cannot import 'System.Txt.StringBuilder': 'System.Txt' does not exist",
+        "SILK2001 3:25: The name 'nope' does not exist in the current context");
+
+    [Fact]
+    public void FunctionWithTheNameOfAFailedImport_IsBoundForTheCallsItFits() => AssertErrors(
+        "import System.Txt.StringBuilder; func StringBuilder(n: Int): Int = n", "let text: String = StringBuilder(5)",
+        "SILK2079 1:15: Cannot import 'System.Txt.StringBuilder': 'System.Txt' does not exist",
+        "SILK2009 3:20: Cannot convert type 'Int' to 'String'");
+
+    [Theory]
     [InlineData("import Lib.Item; import Other.Item", "1:31", "Item", "Lib.Item")]
     [InlineData("import Lib.Item as X; import Lib.Pair as X", "1:42", "X", "Lib.Item")]
     [InlineData("import System.Version; import Lib.Version", "1:35", "Version", "System.Version")]
@@ -294,6 +317,7 @@ public sealed class ImportTests
     [Theory]
     [InlineData("Item(1)")]
     [InlineData("Item(1.5)")]
+    [InlineData("Item(value: 1)")]
     [InlineData("Item(if true { 1 } else { 2 })")]
     public void CallThatNoFunctionNamedLikeAnAmbiguousTypeFits_IsAnError(string call) => AssertErrors(
         "import Lib; import Other; func Item(value: Bool) = 1", call,

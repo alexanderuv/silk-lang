@@ -203,7 +203,7 @@ internal sealed partial class Binder
             .OrderBy(static level => level.Level)
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
-            AmbiguousType = types.IsAmbiguous ? types : null,
+            UnresolvedType = types.IsAmbiguous || types.IsErroneous ? types : null,
         };
 
     /// <summary>

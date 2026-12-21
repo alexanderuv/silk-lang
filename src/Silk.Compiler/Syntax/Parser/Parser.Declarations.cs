@@ -41,7 +41,7 @@ internal sealed partial class Parser
                     node = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.TopLevel);
                     break;
                 case var kind when IsModifier(kind) || IsDeclarationKeyword(kind):
-                    hasDeclaration = true;
+                    hasDeclaration |= IsDeclarationKeyword(PeekPastModifiers());
                     node = ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel);
                     break;
                 default:
@@ -58,7 +58,7 @@ internal sealed partial class Parser
                     break;
                 case NamespaceDirective second:
                     declarations.Add(new ErrorNode(
-                        second.Span, Report(DiagnosticDescriptors.Parser.NamespaceNotFirst, keyword), TokensFrom(start)));
+                        second.Span, Report(DiagnosticDescriptors.Parser.SecondNamespace, keyword), TokensFrom(start)));
                     break;
                 case ImportDirective import:
                     if (hasDeclaration)
