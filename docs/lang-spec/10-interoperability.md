@@ -323,7 +323,7 @@ let value = person.GetValue()  // Platform type String!
 
 > **Rule 10.1:** A .NET reference type's nullability comes from its `[Nullable]`/`[NullableContext]` metadata. Oblivious or missing metadata produces a platform type.
 
-> **Rule 10.1.1:** Flow attributes on .NET members refine what rule 10.1 reads. On reference types, they change these types:
+> **Rule 10.1.1:** Flow attributes on .NET members refine what rule 10.1 reads. They change the types below when the type is a reference type after type arguments are filled in. A value type stays as it is, and a type parameter of a Silk declaration follows rule 8.4.2.1:
 >
 > - `[AllowNull]` and `[DisallowNull]` make a by-value parameter, or the setter of a property, take `T?` or `T`.
 > - `[MaybeNull]` and `[NotNull]` make a return value, or the getter of a property, `T?` or `T`.

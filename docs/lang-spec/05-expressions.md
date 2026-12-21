@@ -333,7 +333,7 @@ a === b    // false (different instances)
 
 > **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)), or the type of one must be a subtype of the other's. Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
 >
-> - `==` calls `Equals`, also on a .NET type; a `==` operator that a .NET type defines is not used. Two operands of type `Float` or `Double` are compared as rule 5.5.3.1 says, and collections as rule 5.5.5.1 says.
+> - `==` calls `Equals`, also on a .NET type; a `==` operator that a .NET type defines is not used. When the wider operand's type `C` implements `IEquatable<C>`, it calls that `Equals`, and otherwise `Equals(other: Any?)`. This is what .NET's `EqualityComparer<C>.Default` does. Two operands of type `Float` or `Double` are compared as rule 5.5.3.1 says, and collections as rule 5.5.5.1 says.
 > - Either operand may be nullable: the types are then compared without their `?`. Null equals null and nothing else.
 > - Any nullable value can be compared with the literal `null`, which never calls `Equals`.
 
@@ -344,7 +344,7 @@ a === b    // false (different instances)
 > **Rule 5.5.5.1:** `==` on two collections ([3.10](03-types.md#310-collection-types)) or arrays compares contents. It applies when the wider operand's type is `List`, `MutableList`, `Set`, `MutableSet`, `Map`, `MutableMap` or `Array`, nullable or not. The type of the other operand must be the same or a subtype of it, so a `MutableList<Int>` or an `Array<Int>` can be compared with a `List<Int>`, but not with each other.
 >
 > - Lists and arrays are equal when they have equal elements in the same order.
-> - Sets are equal when they have the same elements, and maps when they have the same number of entries and each key of the right map is in the left map with an equal value. The left collection's own lookup, which normally uses `Equals`, matches set elements and map keys.
+> - Sets are equal when they have the same number of elements and each element of the right set is in the left set, and maps when they have the same number of entries and each key of the right map is in the left map with an equal value. The left collection's own lookup, which normally uses `Equals`, matches set elements and map keys.
 > - List elements and map values are compared as the properties of a struct are ([rule 4.4.5](04-declarations.md#generated-members)), using the wider operand's element or value type: by `==`, except that `Float` and `Double`, nullable or not, and types without `==` are compared by `Equals`. So a `List<List<Int>>` compares contents at both levels.
 > - A collection equals itself, and its elements are then not compared. A `null` collection equals only `null`.
 >

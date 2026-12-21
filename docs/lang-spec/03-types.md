@@ -268,7 +268,7 @@ let multiline: String = """
 
 > **Rule 3.7.1:** `Unit?` and `Nothing?` cannot be written as types.
 
-> **Rule 3.7.2:** Making a nullable type nullable again changes nothing: `(T?)?` is `T?`. `T??` is not a type, because `??` is an operator.
+> **Rule 3.7.2:** Making a nullable type nullable again changes nothing: `(T?)?` is `T?`. `T??` is not a type, because `??` is an operator. For a value type, .NET's `Nullable<T>` is the same type as `T?`.
 
 ### Numeric Promotion
 
@@ -549,7 +549,7 @@ For an `x` of type `Any?`:
 | `null` | `false` | `true` | `NullReferenceException` | `null` | `null` |
 | `42` | `false` | `false` | `InvalidCastException` | `InvalidCastException` | `null` |
 
-> **Rule 3.15.2:** A test or cast that can never succeed is an error. This is so:
+> **Rule 3.15.2:** A test or cast, `as?` included, that can never succeed is an error. The types are compared without their `?`. This is so:
 >
 > - between two classes of which neither extends the other;
 > - between an interface and a struct, a primitive type or a class that cannot be extended, when that type does not implement the interface;

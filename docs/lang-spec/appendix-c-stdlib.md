@@ -154,6 +154,7 @@ Calls `block` with the receiver and then disposes the receiver, also when `block
 
 ```silk
 func T.Use<T : IDisposable, R>(block: (T) -> R): R
+func T.Use<T : IDisposable>(block: (T) -> Unit): Unit
 ```
 
 ## Type Conversion

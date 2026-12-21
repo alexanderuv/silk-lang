@@ -95,7 +95,7 @@ interface Consumer<in T>              // Contravariant
 >
 > The arguments are then checked against the resulting parameter types, as in any call. These details apply to the steps:
 >
-> - An argument whose class or interface implements the parameter's interface supplies the type arguments of that interface. If it implements the interface more than once, with different type arguments, `T` cannot be inferred.
+> - An argument whose type derives from the parameter's class or implements its interface supplies the type arguments of that class or interface. A return type is matched with the expected type in the same way, so `let r: Result<String> = Result.Error("x")` infers `String`. If it implements the interface more than once, with different type arguments, `T` cannot be inferred.
 > - An argument for a parameter of type `T?` supplies its type without the `?`.
 > - The `?` of an expected type is ignored when the return type is a constructed type, such as `Box<T>`.
 > - Bounds do not help to infer and are checked afterwards.
@@ -165,7 +165,7 @@ func Max<T : IComparable<T>>(a: T, b: T): T {
 > **Rule 8.2.1:** A value of a type parameter with a nullable bound may be null, although its type is written `T`:
 >
 > - It can be stored, passed on, compared with `==`, turned into text and tested against `null`.
-> - Its members need `?.`, `!!` or a null check first, as for any nullable value. After such a check its members can be used; its type is still written `T`.
+> - Its members need `?.`, `!!` or a null check first, as for any nullable value. After such a check its members can be used; its type is still written `T`. These operators and tests do not give the warning of rule 7.11.1, and `a ?? b` with `a: T` and `b: T` has type `T`.
 > - `null` does not convert to `T`.
 >
 > With a bound that is not nullable, such as `T : Any`, its members can be used directly.
@@ -461,5 +461,6 @@ Print(value.GetType())          // The type at run time, with its type arguments
 > - `null is T` is `false` for every `T`.
 > - `null as T` throws `NullReferenceException` when the bound of `T` is not nullable. When the bound is nullable, the result is null if the type argument is a reference type or a nullable value type, and `NullReferenceException` is thrown otherwise.
 > - Whether a reference type is nullable is not part of a type at run time, so `value is List<String>` is also `true` for a `List<String?>`.
+> - Tests on arrays follow .NET: an `Array<String>` held as `Any` passes `is Array<Any>`, although it does not convert to that type.
 
 > **Rule 8.11:** After `is`, `!is`, `as` and `as?`, type arguments may be left out when the static type of the value determines all of them: for `r: Result<Int>`, `r is Result.Success` tests for `Result<Int>.Success`. Otherwise leaving them out is an error, so `value is Box` is an error for `value: Any`. Everywhere else in a type they must be written.

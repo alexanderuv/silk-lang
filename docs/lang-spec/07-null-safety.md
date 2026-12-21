@@ -50,7 +50,7 @@ let city: String? = person?.Address?.City?.Name
 let city = person?.Address.City   // error: person?.Address may be null
 ```
 
-> **Rule 7.4:** `a?.b` has type `B?` where `B` is the type of `b`, or `B` when that is already nullable. If `b` is a call that returns `Unit`, `a?.b` has type `Unit`. The rest of a chain is not skipped: `a?.b.c` is an error, because `a?.b` is nullable. Write `a?.b?.c`.
+> **Rule 7.4:** `a?.b` has type `B?` where `B` is the type of `b`, or `B` when that is already nullable. If `b` is a call that returns `Unit` or `Nothing`, `a?.b` has type `Unit`. The rest of a chain is not skipped: `a?.b.c` is an error, because `a?.b` is nullable. Write `a?.b?.c`.
 
 > **Rule 7.5:** `a` is evaluated once. If it is `null`, `a?.b` is `null`, and the arguments of `b` are not evaluated.
 
@@ -232,13 +232,13 @@ class Example {
 > **Rule 7.12:** Smart casts apply to values that cannot change:
 >
 > - `let` locals, parameters that are not `ref`, and loop variables
-> - `self`, except in a `mutating` member of a struct
+> - `self`, except in a `mutating` member, an initializer block or a constructor of a struct
 > - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`.
 
 > **Rule 7.12.1:** A test of `x` is one of these, and tests can be combined with `!`, `&&`, `||` and parentheses:
 >
 > - `x == null` or `x != null`, in either order and also with `===` and `!==`
-> - `x is T` or `x !is T`
+> - `x is T` or `x !is T`. Where `x is T?` is false, `x` is not null.
 > - a call described in [rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)
 >
 > `x` is narrowed wherever every path that reaches the code has passed a test that proves the narrower type: in the right operand of `&&` and `||`, in the branches of `if`, ternaries and `when`, in later `when` entries, in loop bodies, and after a branch or loop that the other paths leave with `return`, `break`, `continue` or `throw`.
@@ -317,11 +317,11 @@ let nonNull: String = netResult   // OK, throws here if the value is null
 let nullable: String? = netResult // OK, safe
 ```
 
-> **Rule 7.16:** A platform type `T!` converts to `T` and to `T?`, and `null` converts to it. Its members can be used with `.`, and `?.`, `??`, `!!` and comparisons with `null` apply to it. A type inferred from it is `T!` as well. In a conditional, `T!` with a branch of type `T?` or `null` gives `T?`, and otherwise `T!`. `a ?? b` with `a: T!` uses `T` as the non-nullable type of `a`. Only reference types can be platform types.
+> **Rule 7.16:** A platform type `T!` converts to `T` and to `T?`, and `T`, `T?` and `null` convert to it. Its members can be used with `.`, and `?.`, `??`, `!!` and comparisons with `null` apply to it. A type inferred from it is `T!` as well. In a conditional, `T!` with a branch of type `T?` or `null` gives `T?`, and otherwise `T!`. `a ?? b` with `a: T!` uses `T` as the non-nullable type of `a`. Only reference types can be platform types.
 
 > **Rule 7.16.1:** A type argument can be a platform type. `MutableList<String!>` converts to `MutableList<String>` and to `MutableList<String?>`, and they convert to it. Elements read through the platform type are platform values (rule 7.17). After a conversion to `MutableList<String>`, elements are not checked.
 
-> **Rule 7.17:** Converting a platform value to `T` checks it, and throws as `!!` does (rule 7.9) if it is null. Values that .NET annotates as non-null are not checked.
+> **Rule 7.17:** Converting a platform value to a type that is not nullable, `T` or a supertype of it such as `Any`, checks it, and throws as `!!` does (rule 7.9) if it is null. Values that .NET annotates as non-null are not checked.
 
 ### Reading .NET Nullability Annotations
 

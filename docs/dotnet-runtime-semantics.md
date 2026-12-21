@@ -529,13 +529,13 @@ The compiler reads types only from the target framework's reference assemblies a
 
 **More specific return types.** An override of a base-class method with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
 
-**Casts.** `as` is `castclass` for a reference type and `unbox.any` for a value type. `castclass` lets null through, so a null test that throws `NullReferenceException` comes first. `unbox.any` accepts a boxed enum as its underlying integer type and the reverse, so a cast to an integer type or an enum tests with `isinst` first.
+**Casts.** `as` is `castclass` for a reference type and `unbox.any` for a value type. `castclass` lets null through, so a null test that throws `NullReferenceException` comes first. `unbox.any` accepts a boxed enum as its underlying integer type and the reverse, so a cast to an integer type, an enum or a type parameter that may be one of them tests with `isinst` first.
 
 ### 10.14 `try` Inside an Expression
 
 The evaluation stack must be empty when a `try` block starts (10.1). When a `try` is part of a larger expression, the lowerer moves it out, as section 10.11 does for reordered arguments:
 
-- Every operand evaluated before the `try` is stored in a local, in source order. A literal stays in place, and so does the address of a local variable, such as an `&n` argument, because loading it has no effect to order. For the address of a field or an array element, the object, the array and the index are stored.
+- Every operand evaluated before the `try` is stored in a local, in source order. A literal stays in place, and so does the address of a local variable, such as an `&n` argument, because loading it has no effect to order. The address of a field or an array element is stored in a local of type `T&`.
 - The value of the `try` is stored in a local. Each block converts its value to the type of the `try` before storing it.
 - The rest of the expression reads these locals.
 - A `try` in a part that is evaluated only sometimes (the right operand of `&&`, `||` or `??`, a branch of a ternary, `if` or `when`, a loop condition) stays inside that part.
@@ -549,8 +549,8 @@ The evaluation stack must be empty when a `try` block starts (10.1). When a `try
 | Class | Implements | Equal when | Hash code |
 |-------|------------|------------|-----------|
 | `ListComparer<T>` | `IEqualityComparer<IReadOnlyList<T>>` | same `Count`, and equal elements from first to last | the elements' hash codes in order, combined with `System.HashCode` |
-| `SetComparer<T>` | `IEqualityComparer<IReadOnlySet<T>>` | `left.SetEquals(right)` | the `Count` only |
-| `MapComparer<K, V>` | `IEqualityComparer<IReadOnlyDictionary<K, V>>` | same `Count`, and `left.TryGetValue` finds an equal value for each entry of `right` | the `Count` plus the sum of the values' hash codes |
+| `SetComparer<T>` | `IEqualityComparer<IReadOnlySet<T>>` | same `Count`, and `left.SetEquals(right)` | the `Count` only |
+| `MapComparer<K, V>` | `IEqualityComparer<IReadOnlyDictionary<K, V>>` | same `Count`, and `left.TryGetValue` finds an equal value for each entry of `right` | the `Count` only |
 
 - `ListComparer` and `MapComparer` take the comparer for their elements or values in the constructor. It is `EqualityComparer<T>.Default`, or one of the three classes when the element's static type is itself a collection or an array. So `List<List<Int>>` uses `new ListComparer<IReadOnlyList<int>>(new ListComparer<int>(EqualityComparer<int>.Default))`. An array and a mutable collection use the comparer of their read-only interface, which fits because `IEqualityComparer<in T>` is contravariant.
 - Each `Equals` returns `true` for the same reference and `false` when only one side is null, before anything else. The hash code of null is 0.
