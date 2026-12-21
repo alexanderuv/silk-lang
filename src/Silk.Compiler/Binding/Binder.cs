@@ -795,10 +795,8 @@ internal sealed partial class Binder
                     return literal.AdaptsToTargetType
                         ? UnsuffixedIntegerLiteral(syntax, negated)
                         : new BoundLiteralExpression(syntax, ConstantValue.Create(negated));
-                case SpecialType.Float:
-                    return new BoundLiteralExpression(syntax, ConstantValue.Create(-constant.SingleValue));
-                case SpecialType.Double:
-                    return new BoundLiteralExpression(syntax, ConstantValue.Create(-constant.DoubleValue));
+                case SpecialType.Float or SpecialType.Double:
+                    return new BoundLiteralExpression(syntax, constant.Negate());
             }
         }
 

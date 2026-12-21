@@ -195,6 +195,19 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
         throw new InvalidOperationException($"The {Type} constant {this} does not convert exactly to {target}.");
     }
 
+    /// <summary>
+    /// Negates this constant, of the type of a numeric literal, as the operator <c>-</c> does at
+    /// run time: the smallest value of an integer type stays as it is.
+    /// </summary>
+    public ConstantValue Negate() => Type switch
+    {
+        SpecialType.Int => Create(unchecked(-(int)Int64Value)),
+        SpecialType.Long => Create(unchecked(-Int64Value)),
+        SpecialType.Float => Create(-SingleValue),
+        SpecialType.Double => Create(-DoubleValue),
+        _ => throw WrongType(nameof(Negate)),
+    };
+
     /// <inheritdoc/>
     public bool Equals(ConstantValue? other)
         => other is not null

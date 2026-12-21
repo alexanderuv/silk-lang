@@ -75,6 +75,17 @@ public sealed class ConstantValueTests
     }
 
     [Fact]
+    public void Negate_KeepsTheTypeAndWrapsAround()
+    {
+        Assert.Equal(-5, ConstantValue.Create(5).Negate().BoxedValue);
+        Assert.Equal(int.MinValue, ConstantValue.Create(int.MinValue).Negate().BoxedValue);
+        Assert.Equal(long.MinValue, ConstantValue.Create(long.MinValue).Negate().BoxedValue);
+        Assert.Equal(1.5f, ConstantValue.Create(-1.5f).Negate().BoxedValue);
+        Assert.Equal(-1.5, ConstantValue.Create(1.5).Negate().BoxedValue);
+        Assert.Throws<InvalidOperationException>(() => ConstantValue.Create('a').Negate());
+    }
+
+    [Fact]
     public void UInt64Constant_ConvertsToFloatingPointWhenExact()
     {
         var value = ConstantValue.Create(1L << 40).ConvertTo(SpecialType.UInt64);

@@ -84,21 +84,24 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckLiteralFits(BoundExpression number, TypeSymbol target)
     {
-        // A negated literal is a literal already.
-        var signed = number;
-        while (signed is BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.Identity } plus)
-            signed = plus.Operand;
-
-        if (signed is not BoundLiteralExpression { Value: var value } || !target.IsInteger || target.CanRepresent(value.IntegerPart))
+        if (!target.IsInteger || LiteralValueOf(number) is not { } value || target.CanRepresent(value.IntegerPart))
             return true;
 
-        _diagnostics.Report(
-            signed.Type.IsInteger ? DiagnosticDescriptors.Binder.IntegerLiteralOutOfRange : DiagnosticDescriptors.Binder.FloatingPointLiteralOutOfRange,
-            number.Syntax!.Span,
-            value,
-            target.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ValueDoesNotFit, number.Syntax!.Span, value, target.Name);
         return false;
     }
+
+    /// <summary>
+    /// Gets the value of a numeric literal with any signs before it, or <see langword="null"/>
+    /// if <paramref name="number"/> is another expression.
+    /// </summary>
+    private static ConstantValue? LiteralValueOf(BoundExpression number) => number switch
+    {
+        BoundLiteralExpression literal => literal.Value,
+        BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.Identity } plus => LiteralValueOf(plus.Operand),
+        BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.Negation } minus => LiteralValueOf(minus.Operand)?.Negate(),
+        _ => null,
+    };
 
     /// <summary>
     /// Gets whether every value of type <paramref name="from"/> converts implicitly to

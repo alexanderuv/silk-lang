@@ -855,11 +855,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A floating-point literal converted explicitly to an integer type that cannot hold it (rule 3.8.3).</summary>
-        public static readonly DiagnosticDescriptor FloatingPointLiteralOutOfRange = new(
+        /// <summary>A literal converted explicitly to an integer type that cannot hold it (rule 3.8.3).</summary>
+        public static readonly DiagnosticDescriptor ValueDoesNotFit = new(
             id: "SILK2088",
-            title: "Floating-point literal out of range",
-            messageFormat: "Floating-point literal '{0}' is out of range for type '{1}'",
+            title: "Converted literal does not fit",
+            messageFormat: "The value {0} does not fit in '{1}'",
             severity: DiagnosticSeverity.Error);
     }
 

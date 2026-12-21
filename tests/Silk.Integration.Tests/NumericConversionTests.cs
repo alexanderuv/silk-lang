@@ -10,7 +10,7 @@ namespace Silk.Integration.Tests;
 /// </summary>
 public sealed class NumericConversionTests
 {
-    // Each numeric type of Silk with the .NET type and the name that ToString gives of it.
+    // Each numeric type of Silk with the .NET type that represents it.
     private static readonly (string Name, Type Type)[] NumericTypes =
     [
         ("Int8", typeof(sbyte)), ("Int16", typeof(short)), ("Int", typeof(int)), ("Long", typeof(long)),
@@ -101,6 +101,8 @@ public sealed class NumericConversionTests
     [InlineData("(-0.9).ToUInt8()", "0")]
     [InlineData("(-128.9f).ToInt8()", "-128")]
     [InlineData("(+255).ToUInt8()", "255")]
+    [InlineData("(-(+128)).ToInt8()", "-128")]
+    [InlineData("(-(+(-2147483648))).ToInt()", "-2147483648")] // Negation wraps around
     [InlineData("9223372036854774784.0.ToLong()", "9223372036854774784")]
     [InlineData("0xFF.ToUInt8()", "255")]
     public Task Literal_IsConverted(string expression, string expected)
@@ -129,15 +131,18 @@ public sealed class NumericConversionTests
         => AssertBodyRunsAsync($"let value: {type} = {value}\nPrint(value.{member}())", $"{expected}\n");
 
     [Theory]
-    [InlineData("300.ToUInt8()", "SILK2012 2:1: Integer literal '300' is out of range for type 'UInt8'")]
-    [InlineData("(-1).ToUInt32()", "SILK2012 2:2: Integer literal '-1' is out of range for type 'UInt32'")]
-    [InlineData("(+300).ToUInt8()", "SILK2012 2:2: Integer literal '300' is out of range for type 'UInt8'")]
-    [InlineData("5000000000L.ToInt()", "SILK2012 2:1: Integer literal '5000000000' is out of range for type 'Int'")]
-    [InlineData("3e10.ToInt()", "SILK2088 2:1: Floating-point literal '30000000000' is out of range for type 'Int'")]
-    [InlineData("300.0.ToUInt8()", "SILK2088 2:1: Floating-point literal '300' is out of range for type 'UInt8'")]
-    [InlineData("Print((-1.0f).ToUInt64())", "SILK2088 2:8: Floating-point literal '-1' is out of range for type 'UInt64'")]
-    [InlineData("9223372036854775808.0.ToLong()", "SILK2088 2:1: Floating-point literal '9.223372036854776E+18' is out of range for type 'Long'")]
-    [InlineData("1e300.ToUInt64()", "SILK2088 2:1: Floating-point literal '1E+300' is out of range for type 'UInt64'")]
+    [InlineData("300.ToUInt8()", "SILK2088 2:1: The value 300 does not fit in 'UInt8'")]
+    [InlineData("(-1).ToUInt32()", "SILK2088 2:2: The value -1 does not fit in 'UInt32'")]
+    [InlineData("(+300).ToUInt8()", "SILK2088 2:2: The value 300 does not fit in 'UInt8'")]
+    [InlineData("(-(+300)).ToUInt8()", "SILK2088 2:2: The value -300 does not fit in 'UInt8'")]
+    [InlineData("(+(-(+300.5))).ToUInt8()", "SILK2088 2:2: The value -300.5 does not fit in 'UInt8'")]
+    [InlineData("(-(-300L)).ToUInt8()", "SILK2088 2:2: The value 300 does not fit in 'UInt8'")]
+    [InlineData("5000000000L.ToInt()", "SILK2088 2:1: The value 5000000000 does not fit in 'Int'")]
+    [InlineData("3e10.ToInt()", "SILK2088 2:1: The value 30000000000 does not fit in 'Int'")]
+    [InlineData("300.0.ToUInt8()", "SILK2088 2:1: The value 300 does not fit in 'UInt8'")]
+    [InlineData("Print((-1.0f).ToUInt64())", "SILK2088 2:8: The value -1 does not fit in 'UInt64'")]
+    [InlineData("9223372036854775808.0.ToLong()", "SILK2088 2:1: The value 9.223372036854776E+18 does not fit in 'Long'")]
+    [InlineData("1e300.ToUInt64()", "SILK2088 2:1: The value 1E+300 does not fit in 'UInt64'")]
     public void LiteralThatDoesNotFit_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]
