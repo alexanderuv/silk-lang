@@ -40,7 +40,7 @@ public sealed class ArrayTests
         bytes[0] = 255
         Print(bytes[0] + bytes[1])
         let longs = Arrays.Longs()
-        longs[1] = 255
+        longs[1] = bytes[0].ToLong()
         Print(longs[0] + longs[1])
         let doubles = Arrays.Doubles()
         doubles[1] = 4
@@ -158,7 +158,7 @@ public sealed class ArrayTests
     [InlineData("let s: String = Arrays.Objects()[0]", "SILK2009 2:17: Cannot convert type 'Any' to 'String'")]
     [InlineData("Arrays.Bytes()[0] = 256", "SILK2012 2:21: Integer literal '256' is out of range for type 'UInt8'")]
     [InlineData("Print(Arrays.Numbers()[\"a\"])", "SILK2007 2:24: Argument for parameter 'index' of 'Array<Int>.subscript': cannot convert type 'String' to 'Int'")]
-    [InlineData("Print(Arrays.Numbers()[1L])", "SILK2026 2:24: Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; an explicit conversion is required")]
+    [InlineData("Print(Arrays.Numbers()[1L])", "SILK2026 2:24: Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it")]
     [InlineData("Print(Arrays.Numbers()[0, 1])", "SILK2006 2:27: Too many arguments for 'Array<Int>.subscript': it takes 1")]
     [InlineData("Print(Arrays.Numbers()[missing])", "SILK2001 2:24: The name 'missing' does not exist in the current context")]
     [InlineData("Print(missing[0])", "SILK2001 2:7: The name 'missing' does not exist in the current context")]

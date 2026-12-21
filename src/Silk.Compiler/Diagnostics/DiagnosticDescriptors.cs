@@ -388,7 +388,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ExplicitConversionRequired = new(
             id: "SILK2026",
             title: "Explicit conversion required",
-            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; an explicit conversion is required",
+            messageFormat: "Cannot implicitly convert type '{0}' to '{1}' because {2}; use '{3}()' to convert it",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Operands require an explicit conversion.</summary>
@@ -825,7 +825,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor MemberIsMethod = new(
             id: "SILK2084",
             title: "Method used as a value",
-            messageFormat: "'{0}.{1}' is a method and must be called",
+            messageFormat: "'{0}' is a method and must be called",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -853,6 +853,13 @@ internal static class DiagnosticDescriptors
             id: "SILK2087",
             title: "Cannot change a struct",
             messageFormat: "Cannot change '{0}' because {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A literal converted explicitly to an integer type that cannot hold it (rule 3.8.3).</summary>
+        public static readonly DiagnosticDescriptor ValueDoesNotFit = new(
+            id: "SILK2088",
+            title: "Converted literal does not fit",
+            messageFormat: "The value {0} does not fit in '{1}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Indexed access to a value that is not an array and whose type has no indexer. Argument: its type.</summary>

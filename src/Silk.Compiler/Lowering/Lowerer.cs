@@ -22,6 +22,7 @@ namespace Silk.Compiler.Lowering;
 /// <item>a string template, and a chain of <c>String + value</c>, into one flat
 /// concatenation of strings, with each value converted to text explicitly;</item>
 /// <item>a call of the intrinsic <c>Print</c> into one of <c>Console.WriteLine</c> with the text of its argument;</item>
+/// <item>a call of a numeric conversion member, such as <c>ToInt()</c>, into a conversion of its receiver;</item>
 /// <item>a call whose named arguments are out of parameter order into one that passes
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the receiver of a method that takes its address, unless it is a variable or field that
@@ -304,6 +305,19 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
+    /// Lowers a call of a member such as <c>ToInt()</c> to a conversion of the number it is called
+    /// on. A conversion to the number's own type stays one, although it does nothing: unlike a
+    /// variable that holds the number, its result is a value that nothing changes later.
+    /// </summary>
+    private BoundConversionExpression LowerNumericConversion(BoundCallExpression node)
+    {
+        if (node is not { Receiver: { } number, Arguments: [] })
+            throw new UnreachableException("A numeric conversion member is called on a number, without arguments.");
+
+        return new BoundConversionExpression(RewriteExpression(number), node.Type, node.Syntax);
+    }
+
+    /// <summary>
     /// The text of <paramref name="value"/>, as its type's
     /// <see cref="TypeSymbol.ToStringConversion"/> defines it: a <c>String</c> is
     /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, a number or
@@ -358,6 +372,8 @@ internal sealed class Lowerer : BoundTreeRewriter
                 break;
             case Intrinsic.Print:
                 return LowerPrint(node);
+            case Intrinsic.NumericConversion:
+                return LowerNumericConversion(node);
             default:
                 throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
         }

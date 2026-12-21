@@ -103,6 +103,43 @@ public sealed class SymbolTests
         Assert.Equal(CallKind.Intrinsic, function.CallKind);
     }
 
+    [Fact]
+    public void NumericConversion_IsAnIntrinsicOfEachNumericType()
+    {
+        string[] names = ["ToInt8", "ToInt16", "ToInt", "ToLong", "ToUInt8", "ToUInt16", "ToUInt32", "ToUInt64", "ToFloat", "ToDouble"];
+        foreach (var type in TypeSymbol.BuiltInTypes)
+        {
+            foreach (var name in names)
+            {
+                var conversion = NumericConversion.Find(type, name);
+                Assert.Equal(type.IsNumeric, conversion is not null);
+                if (conversion is null)
+                    continue;
+
+                Assert.Equal(CallKind.Intrinsic, conversion.CallKind);
+                Assert.Equal(Intrinsic.NumericConversion, conversion.Intrinsic);
+                Assert.Empty(conversion.Parameters);
+                Assert.Equal($"To{conversion.ReturnType.Name}", name);
+                Assert.Equal($"{type.Name}.{name}", conversion.DisplayName);
+            }
+        }
+
+        Assert.Null(NumericConversion.Find(TypeSymbol.Int, "ToChar"));
+    }
+
+    [Fact]
+    public void IntegerRange_IsThatOfTheDotNetType()
+    {
+        Assert.Equal((sbyte.MinValue, sbyte.MaxValue), TypeSymbol.Int8.IntegerRange);
+        Assert.Equal((long.MinValue, long.MaxValue), TypeSymbol.Long.IntegerRange);
+        Assert.Equal((byte.MinValue, byte.MaxValue), TypeSymbol.UInt8.IntegerRange);
+        Assert.Equal((ulong.MinValue, ulong.MaxValue), TypeSymbol.UInt64.IntegerRange);
+        Assert.Throws<InvalidOperationException>(() => TypeSymbol.Double.IntegerRange);
+        Assert.False(TypeSymbol.Double.CanRepresent(0));
+        Assert.False(TypeSymbol.Long.CanRepresent(ulong.MaxValue));
+        Assert.True(TypeSymbol.UInt64.CanRepresent(ulong.MaxValue));
+    }
+
     private static FunctionSymbol Inferred(Func<FunctionSymbol, TypeSymbol> infer, Action<FunctionSymbol> recordCycle)
     {
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("func F() = 1")));

@@ -480,12 +480,12 @@ public sealed class MemberTests
         """, "SILK2087 1:28: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first");
 
     [Theory]
-    [InlineData("Traced().Narrow = 1.5", "SILK2026 2:19: Cannot implicitly convert type 'Double' to 'UInt8' because the conversion could lose data; an explicit conversion is required")]
+    [InlineData("Traced().Narrow = 1.5", "SILK2026 2:19: Cannot implicitly convert type 'Double' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("Traced().Narrow = 256", "SILK2012 2:19: Integer literal '256' is out of range for type 'UInt8'")]
     [InlineData("Fields.Total = \"a\"", "SILK2009 2:16: Cannot convert type 'String' to 'Long'")]
-    [InlineData("Traced().Narrow += 1", "SILK2026 2:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required")]
-    [InlineData("let b: Byte = Int.MaxValue", "SILK2026 2:15: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required")]
-    [InlineData("Traced().Narrow = Constants.Int32", "SILK2026 2:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required")]
+    [InlineData("Traced().Narrow += 1", "SILK2026 2:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
+    [InlineData("let b: Byte = Int.MaxValue", "SILK2026 2:15: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
+    [InlineData("Traced().Narrow = Constants.Int32", "SILK2026 2:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("DayOfWeek.Friday + 1", "SILK2015 2:18: An operator of a .NET type is not yet supported by the compiler")]
     [InlineData("Traced().Other++", "SILK2015 2:15: An operator of a .NET type is not yet supported by the compiler")]
     [InlineData("Fields.SharedFlag++", "SILK2021 2:18: Operator '++' cannot be applied to an operand of type 'String'")]

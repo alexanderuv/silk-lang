@@ -57,7 +57,7 @@ internal sealed partial class Binder
         if (type.IsNumeric && targetType.IsNumeric)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
-                type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType));
+                type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType), NumericConversion.NameFor(targetType));
         }
         else if (_core.FindMissingSupertype(type, targetType) is { } missing)
         {
@@ -76,6 +76,32 @@ internal sealed partial class Binder
 
         return new BoundErrorExpression(expression.Syntax);
     }
+
+    /// <summary>
+    /// Checks that <paramref name="number"/>, which is converted explicitly, is not a literal
+    /// whose value without its fraction does not fit <paramref name="target"/>, an integer type,
+    /// or reports it (rule 3.8.3). Any other number converts, whatever its value.
+    /// </summary>
+    private bool CheckLiteralFits(BoundExpression number, TypeSymbol target)
+    {
+        if (!target.IsInteger || LiteralValueOf(number) is not { } value || target.CanRepresent(value.IntegerPart))
+            return true;
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ValueDoesNotFit, number.Syntax!.Span, value, target.Name);
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the value of a numeric literal with any signs before it, or <see langword="null"/>
+    /// if <paramref name="number"/> is another expression.
+    /// </summary>
+    private static ConstantValue? LiteralValueOf(BoundExpression number) => number switch
+    {
+        BoundLiteralExpression literal => literal.Value,
+        BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.Identity } plus => LiteralValueOf(plus.Operand),
+        BoundUnaryExpression { Operator.Kind: BoundUnaryOperatorKind.Negation } minus => LiteralValueOf(minus.Operand)?.Negate(),
+        _ => null,
+    };
 
     /// <summary>
     /// Gets whether every value of type <paramref name="from"/> converts implicitly to

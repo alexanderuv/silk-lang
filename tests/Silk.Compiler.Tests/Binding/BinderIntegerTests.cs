@@ -96,7 +96,7 @@ public sealed class BinderIntegerTests
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 2, 18);
         Assert.Equal(
-            "Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; an explicit conversion is required",
+            "Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it",
             d.Message);
     }
 
@@ -228,7 +228,7 @@ public sealed class BinderIntegerTests
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 5);
         Assert.Equal(
-            "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required",
+            "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it",
             d.Message);
     }
 
@@ -254,7 +254,7 @@ public sealed class BinderIntegerTests
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 21);
         Assert.Equal(
-            "Cannot implicitly convert type 'Int' to 'UInt32' because signed and unsigned integers do not mix; an explicit conversion is required",
+            "Cannot implicitly convert type 'Int' to 'UInt32' because signed and unsigned integers do not mix; use 'ToUInt32()' to convert it",
             d.Message);
     }
 

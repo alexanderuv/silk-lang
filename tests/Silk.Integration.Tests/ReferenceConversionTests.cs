@@ -238,9 +238,9 @@ public sealed class ReferenceConversionTests
         """, $"{expected}\n3\n");
 
     [Theory]
-    [InlineData("Upcasts.TakesDouble(5L)", "SILK2026 2:21: Cannot implicitly convert type 'Long' to 'Double' because the conversion could lose data; an explicit conversion is required")]
+    [InlineData("Upcasts.TakesDouble(5L)", "SILK2026 2:21: Cannot implicitly convert type 'Long' to 'Double' because the conversion could lose data; use 'ToDouble()' to convert it")]
     [InlineData("Upcasts.TakesDouble('a')", "SILK2007 2:21: Argument for parameter 'value' of 'Upcasts.TakesDouble': cannot convert type 'Char' to 'Double'")]
-    [InlineData("let b: UInt8 = 1; let i: Int = b", "SILK2026 2:32: Cannot implicitly convert type 'UInt8' to 'Int' because signed and unsigned integers do not mix; an explicit conversion is required")]
+    [InlineData("let b: UInt8 = 1; let i: Int = b", "SILK2026 2:32: Cannot implicitly convert type 'UInt8' to 'Int' because signed and unsigned integers do not mix; use 'ToInt()' to convert it")]
     public void NumericArgument_ThatCouldLoseData_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]

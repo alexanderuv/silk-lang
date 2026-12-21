@@ -83,7 +83,7 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits an increment or decrement of a local.</summary>
     protected internal abstract void VisitIncrementExpression(BoundIncrementExpression node);
 
-    /// <summary>Visits an implicit numeric conversion.</summary>
+    /// <summary>Visits a conversion, implicit or by a member such as <c>ToInt()</c>.</summary>
     protected internal abstract void VisitConversionExpression(BoundConversionExpression node);
 
     /// <summary>Visits the concatenation of strings.</summary>

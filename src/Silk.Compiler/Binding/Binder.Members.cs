@@ -50,7 +50,7 @@ internal sealed partial class Binder
                 ReportUsageNotices(member, syntax.MemberName.Span, isRead: true, isAssigned: false);
                 return ReadMember(syntax, member, receiver);
             case MethodMeaning { Method: var method }:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsMethod, syntax.MemberName.Span, method.DeclaringType.SilkName, method.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsMethod, syntax.MemberName.Span, method.DisplayName);
                 return new BoundErrorExpression(syntax);
             default:
                 throw new UnreachableException($"Unexpected meaning '{meaning}' of a member.");
@@ -119,10 +119,7 @@ internal sealed partial class Binder
 
         if (FindMember(type, syntax.Name) is (_, null))
         {
-            var method = type.Levels
-                .SelectMany(static level => level)
-                .SelectMany(static declaring => declaring.Methods)
-                .FirstOrDefault(method => IsNamed(method, syntax.Name) && method.IsStatic == isStatic);
+            var method = MethodsOf(type, syntax.Name).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
                 return new MethodMeaning(method);
         }
@@ -229,9 +226,8 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
-        List<ImmutableArray<MetadataMethod>> methods = [.. type.Levels
-            .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, callee.Name)).ToImmutableArray())];
-        var candidates = SplitCandidates(methods.Select(level => level.Where(method => method.IsStatic == isStatic)));
+        var methods = MethodsOf(type, callee.Name);
+        var candidates = SplitCandidates(methods.Select(level => level.Where(method => IsStatic(method) == isStatic)));
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context);
 
@@ -464,6 +460,11 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="method"/> is called by the name <paramref name="name"/>.
     /// </summary>
     private static bool IsNamed(MetadataMethod method, string name) => method.Name == name && !method.IsSpecialName;
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, a method of a type, is called on the type and not on a value.
+    /// </summary>
+    private static bool IsStatic(FunctionSymbol method) => method is MetadataMethod { IsStatic: true };
 
     /// <summary>
     /// Gets whether the operators and the text of a value of <paramref name="type"/> are those of

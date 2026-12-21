@@ -85,7 +85,7 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a string template.</summary>
     protected internal abstract TResult VisitStringTemplateExpression(BoundStringTemplateExpression node);
 
-    /// <summary>Visits an implicit numeric conversion.</summary>
+    /// <summary>Visits a conversion, implicit or by a member such as <c>ToInt()</c>.</summary>
     protected internal abstract TResult VisitConversionExpression(BoundConversionExpression node);
 
     /// <summary>Visits the concatenation of strings the lowerer makes.</summary>
