@@ -19,6 +19,9 @@ public struct Counter(int value)
 
     /// <summary>Adds the arguments to the value, without changing the struct.</summary>
     public readonly int Sum(int first, int second) => (_value * 100) + (first * 10) + second;
+
+    /// <summary>Changes the struct, although the method it overrides does not.</summary>
+    public override string ToString() => $"counter {++_value}";
 }
 
 /// <summary>A struct that overrides nothing it inherits.</summary>

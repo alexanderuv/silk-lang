@@ -1,3 +1,5 @@
+using Silk.Testing;
+
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
@@ -48,6 +50,37 @@ public sealed class EmitterInstanceCallTests
         var il = ILReader.MainBody("5.ToString()");
 
         Assert.Equal(["ldc.i4.5", "stloc.0", "ldloca.s 0", "call Int32::ToString", "pop"], il);
+    }
+
+    [Fact]
+    public void MethodThatMayChangeItsStruct_TakesTheAddressOfAVar_AndOfACopyOfALet()
+    {
+        var onVar = ILReader.MainBody("""
+            var s = System.Threading.SpinWait()
+            s.SpinOnce()
+            s.Count
+            """);
+        ILReader.AssertContainsRun(onVar, "stloc.0", "ldloca.s 0", "call SpinWait::SpinOnce", "ldloca.s 0", "call SpinWait::get_Count", "pop");
+
+        var onLet = ILReader.MainBody("""
+            let s = System.Threading.SpinWait()
+            s.SpinOnce()
+            s.Count
+            """);
+        ILReader.AssertContainsRun(onLet,
+            "ldloc.0", "stloc.2", "ldloca.s 2", "call SpinWait::SpinOnce",
+            "ldloc.0", "stloc.3", "ldloca.s 3", "call SpinWait::get_Count", "pop");
+    }
+
+    [Fact]
+    public void SetterOfAReadOnlyStruct_TakesTheAddressOfALet()
+    {
+        var il = ILReader.MainBody("""
+            let spot = System.SpotReference(System.Fields())
+            spot.X = 1
+            """, TestReferences.WithLibrary);
+
+        ILReader.AssertContainsRun(il, "ldloca.s 0", "ldc.i4.1", "call SpotReference::set_X");
     }
 
     [Fact]

@@ -1,0 +1,41 @@
+// .NET structs: which members change the variable that holds one, and which a copy.
+import System.Drawing
+import System.Threading
+
+func SpinTwice(spin: SpinWait): Int {
+    // A parameter cannot change, so each call runs on a new copy of it.
+    spin.SpinOnce()
+    spin.SpinOnce()
+    return spin.Count
+}
+
+func Main() {
+    // A method that does not say whether it changes the struct runs on a 'var' itself.
+    var spin = SpinWait()
+    spin.SpinOnce()
+    Print(spin.Count)
+
+    // Another variable holds a copy.
+    var other = spin
+    spin.SpinOnce()
+    Print("${spin.Count} ${other.Count}")
+
+    // On anything that cannot change, it runs on a copy that is dropped.
+    let still = SpinWait()
+    still.SpinOnce()
+    Print(still.Count)
+    Print(SpinTwice(spin))
+
+    // A property of a 'var' can be assigned.
+    var p = Point(1, 2)
+    p.X = 9
+    p.Y += p.X
+    p.Offset(1, 1)
+    Print(p.ToString())
+
+    // To change a value that cannot change, copy it into a 'var'.
+    let start = Point(3, 4)
+    var end = start
+    end.X++
+    Print("${start.ToString()} ${end.ToString()}")
+}

@@ -1,0 +1,19 @@
+// .NET structs whose members cannot be assigned: the struct may not change, is a copy, or is
+// behind a property.
+import System.Drawing
+
+func Move(p: Point) {
+    p.X = 9
+}
+
+func Main() {
+    let p = Point(1, 2)
+    p.X = 9
+    p.Y++
+
+    Point(1, 2).X = 9
+    Point.Empty.X = 9
+
+    var area = Rectangle(1, 2, 3, 4)
+    area.Location.X = 9
+}
