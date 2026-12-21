@@ -255,9 +255,10 @@ internal sealed partial class Parser
             initializer = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        // Property accessors (optional)
+        // Property accessors (optional), also when their interpolation ends just after the '{'
         PropertyAccessors? accessors = null;
-        if (Check(TokenKind.OpenBrace) && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
+        if (Check(TokenKind.OpenBrace)
+            && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword or TokenKind.InterpolationEnd)
         {
             accessors = ParsePropertyAccessors();
         }

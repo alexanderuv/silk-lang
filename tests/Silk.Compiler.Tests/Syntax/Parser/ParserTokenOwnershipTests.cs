@@ -136,11 +136,12 @@ public sealed class ParserTokenOwnershipTests
     [Theory]
     [InlineData("{ 1 }")]
     [InlineData("{ x -> x }")]
+    [InlineData("return")]
     [InlineData("{ return }")]
     [InlineData("if true { 1 } else { 2 }")]
     [InlineData("when (1) { 1 -> 2; else -> { 3 } }")]
     [InlineData("object { func f() { } }")]
-    public void Interpolation_HoldsABodyAndEndsAtItsOwnBrace(string expression)
+    public void Interpolation_HoldsItsExpressionAndEndsAtItsOwnBrace(string expression)
     {
         var source = $"func F() {{ let s = \"a${{ {expression} }}b\" }}";
 
