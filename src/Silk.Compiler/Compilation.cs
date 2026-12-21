@@ -117,8 +117,8 @@ public sealed class Compilation
         }
         catch (UnreadableReferenceException exception)
         {
-            // The members of a type are read when they are first used, in binding or emission,
-            // so corrupt ones are found only here, and reported with everything found until then.
+            // The members of a type are read when they are first used, in binding, lowering or
+            // emission, so corrupt ones are found only here, and reported with everything found until then.
             exception.ReportTo(referenceDiagnostics);
             return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics));
         }

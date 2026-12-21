@@ -35,7 +35,7 @@ public sealed class BinderCallTests
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
 
         Assert.Same(BuiltInFunctions.Print, call.Function);
-        Assert.True(call.Function.IsBuiltIn);
+        Assert.Equal(CallKind.Intrinsic, call.Function.CallKind);
         Assert.Same(TypeSymbol.Unit, call.Type);
     }
 

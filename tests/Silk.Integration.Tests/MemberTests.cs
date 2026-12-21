@@ -408,7 +408,6 @@ public sealed class MemberTests
     [InlineData("Print(Traced().Reference)", "SILK2068 2:16: 'Traced.Reference' needs 'ref' returns, which is not yet supported by the compiler")]
     [InlineData("Traced().Reference = 1", "SILK2068 2:10: 'Traced.Reference' needs 'ref' returns, which is not yet supported by the compiler")]
     [InlineData("Traced().Function()", "SILK2068 2:10: 'Traced.Function' needs delegates, which is not yet supported by the compiler")]
-    [InlineData("Traced().Native = 1", "SILK2068 2:10: 'Traced.Native' needs native-sized integers, which is not yet supported by the compiler")]
     [InlineData("Print(Fields().Items)", "SILK2068 2:16: 'Fields.Items' needs generic types, which is not yet supported by the compiler")]
     [InlineData("Print(Fields.Buffer().Values)", "SILK2069 2:23: 'Buffer.Values' cannot be used from Silk because it uses a pointer")]
     [InlineData("Library.Changed = 1", "SILK2068 2:9: 'Library.Changed' needs events, which is not yet supported by the compiler")]

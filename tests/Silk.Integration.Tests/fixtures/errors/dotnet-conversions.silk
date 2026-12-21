@@ -1,0 +1,19 @@
+// Conversions that do not exist, and what Any and the native-sized integers cannot do yet.
+func Show(value: Any) { }
+func Show(value: System.Object) { }
+
+func Main() {
+    let a: Any = 5
+    let n: Int = a
+    let c: IComparable = System.IO.Stream.Null
+    let m: System.IO.MemoryStream = System.IO.Stream.Null
+    let day: DayOfWeek = 1
+    let x = true ? 1 : "one"
+
+    a.MemberwiseClone()
+    a.ToUpper()
+
+    let native: NInt = 5
+    Print(NInt(1) + NInt(2))
+    Print(NInt(1) < NInt(2))
+}

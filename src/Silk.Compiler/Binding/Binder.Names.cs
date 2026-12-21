@@ -83,9 +83,7 @@ internal sealed partial class Binder
     {
         MetadataTypeSymbol { Namespace: "System", MetadataName: "Void", DeclaringType: null } => new NamedType(TypeSymbol.Unit, null),
         MetadataTypeSymbol definition => new NamedType(definition.SilkType, definition),
-        PrimitiveTypeSymbol { HasValue: true } primitive => new NamedType(primitive, _core.GetPrimitive(primitive)),
-        ArrayTypeSymbol => new NamedType(type, _core.References.FindType("System", "Array")),
-        _ => new NamedType(type, null),
+        _ => new NamedType(type, _core.FindDefinition(type)),
     };
 
     /// <summary>
@@ -359,7 +357,6 @@ internal sealed partial class Binder
         => obstacle == MemberObstacle.GenericTypes || obstacle == MemberObstacle.NullableValues ? "A generic type"
             : obstacle == MemberObstacle.Delegates ? "A delegate type"
             : obstacle == MemberObstacle.RefStructs ? "A 'ref struct' type"
-            : obstacle == MemberObstacle.NativeIntegers ? "A native-sized integer type"
             : "A type that uses a feature this compiler does not know";
 
     /// <summary>

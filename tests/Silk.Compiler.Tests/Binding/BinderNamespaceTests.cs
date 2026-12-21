@@ -41,7 +41,7 @@ public sealed class BinderNamespaceTests
         Assert.Same(TypeSymbol.Int, declaration.Variable.Type);
         var call = Assert.IsType<BoundCallExpression>(declaration.Initializer);
         Assert.Equal("Int", call.Function.Name);
-        Assert.False(call.Function.IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, call.Function.CallKind);
     }
 
     [Fact]

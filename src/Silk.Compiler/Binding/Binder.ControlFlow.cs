@@ -127,9 +127,9 @@ internal sealed partial class Binder
     /// conditional settles, so a branch that does not convert is reported at that branch;
     /// an expected type that failed to bind gives the error type, reporting nothing more.
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
-    /// only the exact widenings apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, but
-    /// <c>Int</c> and <c>String</c> are an error. Branches without a value give
-    /// <c>Unit</c>, and mixing them with values is an error.
+    /// only implicit conversions apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, a class and
+    /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error. Branches
+    /// without a value give <c>Unit</c>, and mixing them with values is an error.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
@@ -180,11 +180,11 @@ internal sealed partial class Binder
     /// Finds the type of one of <paramref name="values"/> that every other settles on,
     /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
     /// literal adapts to the other values when it fits, and otherwise keeps its own type,
-    /// which the other values widen to.
+    /// which the other values convert to.
     /// The branches of a conditional and the bounds of a range unify this way.
     /// </summary>
     /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
-    private static TypeSymbol? CommonType(IReadOnlyList<FlexibleValue> values)
+    private TypeSymbol? CommonType(IReadOnlyList<FlexibleValue> values)
         => values
             .OrderBy(static v => EndsInLiterals(v) ? 1 : 0)
             .Select(static v => v.Type)
@@ -216,7 +216,7 @@ internal sealed partial class Binder
     /// expression it ends in converts to <paramref name="type"/> implicitly, an unsuffixed
     /// literal when <paramref name="type"/> can represent it.
     /// </summary>
-    private static bool CanSettle(FlexibleValue value, TypeSymbol type) => value switch
+    private bool CanSettle(FlexibleValue value, TypeSymbol type) => value switch
     {
         SettledValue settled => CanConvert(settled.Expression, type),
         _ when !value.Type.HasValue => value.Type == type || value.Type == TypeSymbol.Nothing,
@@ -400,7 +400,7 @@ internal sealed partial class Binder
         {
             if (annotatedType != TypeSymbol.Error && !annotatedType.IsInteger)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, annotation.Span, annotatedType.Name);
+                ReportNotAnInteger(annotation.Span, annotatedType);
                 return (Settle(lower), Settle(upper), TypeSymbol.Error);
             }
 
@@ -445,8 +445,20 @@ internal sealed partial class Binder
         if (bound.Type.IsInteger)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, bound.Syntax.Span, bound.Type.Name);
+        ReportNotAnInteger(bound.Syntax.Span, bound.Type);
         return false;
+    }
+
+    /// <summary>
+    /// Reports a range whose bounds have <paramref name="type"/>, which no range can have, or, for
+    /// a native-sized integer, cannot have yet.
+    /// </summary>
+    private void ReportNotAnInteger(Text.TextSpan span, TypeSymbol type)
+    {
+        if (IsNativeInteger(type))
+            ReportUnsupported(span, "A range of 'NInt' or 'NUInt'");
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, span, type.Name);
     }
 
     /// <summary>

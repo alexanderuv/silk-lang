@@ -54,9 +54,9 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, target.Type);
         if (op is null)
         {
-            if (IsDotNetType(target.Type))
+            if (UnsupportedUnaryOperator(syntax.Kind, target.Type) is { } unsupported)
             {
-                ReportUnsupported(SpanOf(syntax.OperatorTokens), DotNetOperator);
+                ReportUnsupported(SpanOf(syntax.OperatorTokens), unsupported);
                 return new BoundErrorExpression(syntax);
             }
 

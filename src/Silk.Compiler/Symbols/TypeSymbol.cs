@@ -22,6 +22,11 @@ namespace Silk.Compiler.Symbols;
 internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
 {
     /// <summary>
+    /// The root type, <c>System.Object</c>: every value converts to it (rule 3.5).
+    /// </summary>
+    public static readonly PrimitiveTypeSymbol Any = new(SpecialType.Any, ToStringConversion.None, NumericKind.None, 0);
+
+    /// <summary>
     /// The 8-bit signed integer type.
     /// </summary>
     public static readonly PrimitiveTypeSymbol Int8 = new(SpecialType.Int8, ToStringConversion.InvariantCulture, NumericKind.SignedInteger, 8);
@@ -60,6 +65,18 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// The 64-bit unsigned integer type.
     /// </summary>
     public static readonly PrimitiveTypeSymbol UInt64 = new(SpecialType.UInt64, ToStringConversion.InvariantCulture, NumericKind.UnsignedInteger, 64);
+
+    /// <summary>
+    /// The signed integer type as wide as a pointer, <c>System.IntPtr</c>. It is not numeric: it
+    /// has no literals and no implicit numeric conversions (rule 3.1.6).
+    /// </summary>
+    public static readonly PrimitiveTypeSymbol NInt = new(SpecialType.NInt, ToStringConversion.NativeInteger, NumericKind.None, 0);
+
+    /// <summary>
+    /// The unsigned integer type as wide as a pointer, <c>System.UIntPtr</c>, which is not
+    /// numeric for the same reasons as <see cref="NInt"/>.
+    /// </summary>
+    public static readonly PrimitiveTypeSymbol NUInt = new(SpecialType.NUInt, ToStringConversion.NativeInteger, NumericKind.None, 0);
 
     /// <summary>
     /// The 32-bit IEEE 754 floating-point type.
@@ -109,7 +126,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// </summary>
     public static IReadOnlyList<PrimitiveTypeSymbol> BuiltInTypes { get; } =
     [
-        Int8, Int16, Int, Long, UInt8, UInt16, UInt32, UInt64, Float, Double, Char, String, Bool, Unit,
+        Any, Int8, Int16, Int, Long, UInt8, UInt16, UInt32, UInt64, NInt, NUInt, Float, Double, Char, String, Bool, Unit,
     ];
 
     /// <summary>
@@ -117,6 +134,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// </summary>
     public static PrimitiveTypeSymbol FromSpecialType(SpecialType specialType) => specialType switch
     {
+        SpecialType.Any => Any,
         SpecialType.Int8 => Int8,
         SpecialType.Int16 => Int16,
         SpecialType.Int => Int,
@@ -125,6 +143,8 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
         SpecialType.UInt16 => UInt16,
         SpecialType.UInt32 => UInt32,
         SpecialType.UInt64 => UInt64,
+        SpecialType.NInt => NInt,
+        SpecialType.NUInt => NUInt,
         SpecialType.Float => Float,
         SpecialType.Double => Double,
         SpecialType.Char => Char,

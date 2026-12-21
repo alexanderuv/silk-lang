@@ -4,9 +4,15 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// An implicit numeric conversion of <see cref="Operand"/> to <see cref="Type"/>,
-/// inserted by the binder. It never loses information: it is a widening
-/// conversion, or the promotion of an 8- or 16-bit integer operand to <c>Int</c>.
+/// A conversion of <see cref="Operand"/> to <see cref="Type"/> that never loses information:
+/// <list type="bullet">
+/// <item>a widening of a number or <c>Char</c>, or the promotion of an 8- or 16-bit integer
+/// operand to <c>Int</c>;</item>
+/// <item>a conversion to <c>Any</c>, a base class or an interface, which boxes a value type and
+/// leaves an object as it is;</item>
+/// <item>that of an <c>NInt</c> or <c>NUInt</c> to the 64-bit integer whose text it has, which
+/// only the lowerer makes.</item>
+/// </list>
 /// </summary>
 internal sealed class BoundConversionExpression(BoundExpression operand, TypeSymbol type) : BoundExpression, ILoweredNode
 {

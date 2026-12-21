@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
@@ -11,7 +12,8 @@ internal sealed class BoundProgram(
     BoundFunction? mainFunction,
     DiagnosticBag diagnostics,
     GlobalScope globalScope,
-    string @namespace)
+    string @namespace,
+    CoreTypes core)
 {
     /// <summary>
     /// Gets all bound functions.
@@ -37,4 +39,9 @@ internal sealed class BoundProgram(
     /// Gets the namespace the program is in, or an empty string for the root one.
     /// </summary>
     public string Namespace { get; } = @namespace;
+
+    /// <summary>
+    /// Gets the .NET types the compiler itself needs, from the references the program was bound against.
+    /// </summary>
+    public CoreTypes Core { get; } = core;
 }

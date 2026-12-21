@@ -31,6 +31,9 @@ internal sealed class TestAssembly(string name)
     /// <summary>The base type of the last class.</summary>
     public EntityHandle BaseType { get; init; }
 
+    /// <summary>The interface that the last class implements, if any.</summary>
+    public EntityHandle Interface { get; init; }
+
     /// <summary>The TypeDef rows of a class that is nested and of the one around it.</summary>
     public (int Nested, int Enclosing)? Nesting { get; init; }
 
@@ -98,6 +101,9 @@ internal sealed class TestAssembly(string name)
 
         if (Nesting is { } nesting)
             metadata.AddNestedType(MetadataTokens.TypeDefinitionHandle(nesting.Nested), MetadataTokens.TypeDefinitionHandle(nesting.Enclosing));
+
+        if (!Interface.IsNil)
+            metadata.AddInterfaceImplementation(MetadataTokens.TypeDefinitionHandle(Types.Length + 1), Interface);
 
         foreach (var method in Methods)
         {

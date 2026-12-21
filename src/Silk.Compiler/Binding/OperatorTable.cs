@@ -240,10 +240,13 @@ internal static class OperatorTable
         // Equality is defined between two values of the same type; `1 == "1"` is an
         // error rather than false. Referential `===`/`!==` only apply to reference
         // types, so primitives have no entries for them.
-        var boolEqual = new OperatorIL { OpCode = ILOpCode.Ceq, BranchWhenTrue = ILOpCode.Beq, BranchWhenFalse = ILOpCode.Bne_un };
-        AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, TypeSymbol.Bool, TypeSymbol.Bool, boolEqual);
-        AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, TypeSymbol.Bool, TypeSymbol.Bool,
-            boolEqual with { NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq });
+        var equal = new OperatorIL { OpCode = ILOpCode.Ceq, BranchWhenTrue = ILOpCode.Beq, BranchWhenFalse = ILOpCode.Bne_un };
+        var notEqual = equal with { NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq };
+        foreach (var type in (ReadOnlySpan<TypeSymbol>)[TypeSymbol.Bool, TypeSymbol.NInt, TypeSymbol.NUInt])
+        {
+            AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, TypeSymbol.Bool, equal);
+            AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, TypeSymbol.Bool, notEqual);
+        }
 
         // String equality is structural (String.op_Equality), not referential.
         OperatorIL StringMethod(string name) => new()
@@ -255,9 +258,9 @@ internal static class OperatorTable
         AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, stringEqual);
         AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, stringNotEqual);
 
-        // `String + value` accepts a value of any type on the right, as in Kotlin;
-        // `value + String` is not concatenation.
-        foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.HasValue))
+        // `String + value` accepts a value of any type that has a text form on the right, as in
+        // Kotlin; `value + String` is not concatenation.
+        foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.ToStringConversion != ToStringConversion.None))
             Add(BinaryOperatorKind.Add, BoundBinaryOperatorKind.StringConcatenation, TypeSymbol.String, type, TypeSymbol.String, OperatorIL.None);
 
         AddSame(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, OperatorIL.None);

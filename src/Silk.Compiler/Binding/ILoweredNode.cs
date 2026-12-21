@@ -6,10 +6,8 @@ namespace Silk.Compiler.Binding;
 /// not emitted. The kinds the lowerer rewrites do not implement it.
 /// <para>
 /// Some nodes of these kinds never survive lowering either: a <c>String + value</c>,
-/// a <c>Print</c> of a value that is neither a <c>String</c> nor an error, and a call
-/// whose arguments are out of parameter order. The lowerer rewrites them, and the
-/// emitter rejects them. A <c>Print</c> of an error survives only in a program with
-/// binding errors, which is not emitted.
+/// a call of an intrinsic, and a call whose arguments are out of parameter order. The
+/// lowerer rewrites them, and the emitter rejects them.
 /// </para>
 /// </summary>
 internal interface ILoweredNode

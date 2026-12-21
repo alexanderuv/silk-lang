@@ -54,7 +54,7 @@ internal static class SignatureCopier
             target.WriteByte(code);
             switch ((SignatureTypeCode)code)
             {
-                case <= SignatureTypeCode.String or SignatureTypeCode.Object:
+                case <= SignatureTypeCode.String or SignatureTypeCode.IntPtr or SignatureTypeCode.UIntPtr or SignatureTypeCode.Object:
                     return;
                 case (SignatureTypeCode)SignatureTypeKind.Class or (SignatureTypeCode)SignatureTypeKind.ValueType:
                     target.WriteCompressedInteger(CodedIndex.TypeDefOrRefOrSpec(translate(source.ReadTypeHandle())));

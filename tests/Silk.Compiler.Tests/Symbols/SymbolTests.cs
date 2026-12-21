@@ -86,21 +86,21 @@ public sealed class SymbolTests
     [Fact]
     public void FunctionSymbol_HasCorrectProperties()
     {
-        var function = new FunctionSymbol("Add", [new ParameterSymbol("x", TypeSymbol.Int)], TypeSymbol.Int, isBuiltIn: false);
+        var function = new FunctionSymbol("Add", [new ParameterSymbol("x", TypeSymbol.Int)], TypeSymbol.Int);
 
         Assert.Equal("Add", function.Name);
         Assert.Single(function.Parameters);
         Assert.Same(TypeSymbol.Int, function.ReturnType);
-        Assert.False(function.IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, function.CallKind);
         Assert.Null(function.Declaration);
     }
 
     [Fact]
-    public void FunctionSymbol_BuiltIn_HasIsBuiltInTrue()
+    public void FunctionSymbol_Intrinsic_HasThatCallKind()
     {
-        var function = new FunctionSymbol("Print", [], TypeSymbol.Unit, isBuiltIn: true);
+        var function = new FunctionSymbol("Print", [], TypeSymbol.Unit, intrinsic: Intrinsic.Print);
 
-        Assert.True(function.IsBuiltIn);
+        Assert.Equal(CallKind.Intrinsic, function.CallKind);
     }
 
     private static FunctionSymbol Inferred(Func<FunctionSymbol, TypeSymbol> infer, Action<FunctionSymbol> recordCycle)
@@ -151,9 +151,10 @@ public sealed class SymbolTests
         var scope = new GlobalScope();
 
         var print = Assert.IsType<FunctionSymbol>(scope.LookupValue("Print"));
-        Assert.True(print.IsBuiltIn);
+        Assert.Equal(CallKind.Intrinsic, print.CallKind);
         Assert.Single(print.Parameters);
-        Assert.Same(TypeSymbol.String, print.Parameters[0].Type);
+        Assert.Equal(Intrinsic.Print, print.Intrinsic);
+        Assert.Same(TypeSymbol.Any, print.Parameters[0].Type);
         Assert.Same(TypeSymbol.Unit, print.ReturnType);
     }
 

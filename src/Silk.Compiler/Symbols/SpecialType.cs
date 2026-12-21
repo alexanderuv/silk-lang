@@ -5,6 +5,9 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal enum SpecialType
 {
+    /// <summary>The root type <c>Any</c>, which every value converts to.</summary>
+    Any,
+
     /// <summary>The 8-bit signed integer type <c>Int8</c>.</summary>
     Int8,
 
@@ -28,6 +31,12 @@ internal enum SpecialType
 
     /// <summary>The 64-bit unsigned integer type <c>UInt64</c>.</summary>
     UInt64,
+
+    /// <summary>The signed integer type <c>NInt</c>, as wide as a pointer.</summary>
+    NInt,
+
+    /// <summary>The unsigned integer type <c>NUInt</c>, as wide as a pointer.</summary>
+    NUInt,
 
     /// <summary>The 32-bit floating-point type <c>Float</c>.</summary>
     Float,

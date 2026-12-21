@@ -7,7 +7,10 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal enum ToStringConversion
 {
-    /// <summary>The type has no value to convert (<c>Unit</c>, <c>Nothing</c>, error type).</summary>
+    /// <summary>
+    /// The type has no value to convert (<c>Unit</c>, <c>Nothing</c>, error type), or it is
+    /// <c>Any</c> or a .NET type, whose text form is not yet supported.
+    /// </summary>
     None,
 
     /// <summary>The value already is a string.</summary>
@@ -21,4 +24,10 @@ internal enum ToStringConversion
     /// does not depend on the machine's locale.
     /// </summary>
     InvariantCulture,
+
+    /// <summary>
+    /// The text of the 64-bit integer that an <c>NInt</c> or <c>NUInt</c> converts to exactly,
+    /// because <c>System.Convert</c> has no overload for them.
+    /// </summary>
+    NativeInteger,
 }

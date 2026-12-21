@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -20,7 +21,7 @@ namespace Silk.Compiler.Lowering;
 /// <item>a range test into comparisons of its operands, each evaluated once;</item>
 /// <item>a string template, and a chain of <c>String + value</c>, into one flat
 /// concatenation of strings, with each value converted to text explicitly;</item>
-/// <item>the argument of <c>Print</c> into its text;</item>
+/// <item>a call of the intrinsic <c>Print</c> into one of <c>Console.WriteLine</c> with the text of its argument;</item>
 /// <item>a call whose named arguments are out of parameter order into one that passes
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the receiver of a method that takes its address, unless it is a variable or field that
@@ -40,9 +41,12 @@ namespace Silk.Compiler.Lowering;
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
 {
-    private Lowerer()
-    {
-    }
+    private readonly CoreTypes _core;
+
+    // Console.WriteLine(String), once a call of Print needs it
+    private MetadataMethod? _writeLine;
+
+    private Lowerer(CoreTypes core) => _core = core;
 
     /// <summary>
     /// Returns the functions and Main of <paramref name="program"/>, with every body and
@@ -51,7 +55,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
     {
-        var lowerer = new Lowerer();
+        var lowerer = new Lowerer(program.Core);
         var functions = new List<BoundFunction>(program.Functions.Count);
         BoundFunction? main = null;
         foreach (var function in program.Functions)
@@ -284,8 +288,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <c>Print(value)</c> to <c>Print(text(value))</c>, so printing agrees with
-    /// every other conversion of a value to text. In a program with binding errors, an
+    /// Lowers <c>Print(value)</c> to <c>Console.WriteLine(text(value))</c>, so printing agrees
+    /// with every other conversion of a value to text. In a program with binding errors, an
     /// error is passed unconverted.
     /// </summary>
     private BoundCallExpression LowerPrint(BoundCallExpression node)
@@ -295,14 +299,16 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         var argument = RewriteExpression(value);
         var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, SyntaxOf(argument));
-        return text == value ? node : new BoundCallExpression(node.Syntax, node.Function, [text]);
+        _writeLine ??= _core.Console.GetRequiredMethod("WriteLine", isStatic: true, TypeSymbol.String);
+        return new BoundCallExpression(node.Syntax, _writeLine, [text]);
     }
 
     /// <summary>
     /// The text of <paramref name="value"/>, as its type's
     /// <see cref="TypeSymbol.ToStringConversion"/> defines it: a <c>String</c> is
-    /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, and a number
-    /// or <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
+    /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, a number or
+    /// <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>, and an
+    /// <c>NInt</c> or <c>NUInt</c> has the text of the 64-bit integer it converts to.
     /// </summary>
     /// <remarks>
     /// The conversion of a <c>Bool</c>, a number or a <c>Char</c> takes
@@ -317,6 +323,8 @@ internal sealed class Lowerer : BoundTreeRewriter
                 new BoundLiteralExpression(syntax, ConstantValue.Create("false")),
                 TypeSymbol.String),
             ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
+            ToStringConversion.NativeInteger => new BoundConvertToStringExpression(syntax,
+                new BoundConversionExpression(value, value.Type == TypeSymbol.NInt ? TypeSymbol.Long : TypeSymbol.UInt64)),
             _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),
         };
 
@@ -340,13 +348,19 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// Any other receiver is evaluated in place, unless arguments are stored, which must run
     /// after it.
     /// </para>
-    /// A call to <c>Print</c> instead has its argument converted to text (see
-    /// <see cref="LowerPrint"/>).
+    /// A call of an intrinsic is replaced instead.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
-        if (node.Function == BuiltInFunctions.Print)
-            return LowerPrint(node);
+        switch (node.Function.Intrinsic)
+        {
+            case null:
+                break;
+            case Intrinsic.Print:
+                return LowerPrint(node);
+            default:
+                throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
+        }
 
         var call = (BoundCallExpression)base.VisitCallExpression(node);
         var declarations = new List<BoundStatement>();

@@ -138,7 +138,8 @@ internal sealed partial class Binder
             mainFunction: mainFunction,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
-            @namespace: _namespace);
+            @namespace: _namespace,
+            core: _core);
     }
 
     private void BindFunctionDeclaration(FunctionDeclaration declaration)
@@ -160,7 +161,6 @@ internal sealed partial class Binder
                 name: name,
                 parameters: parameters,
                 returnType: BindReturnType(declaration.ReturnType),
-                isBuiltIn: false,
                 declaration: declaration);
 
         if (!TryDeclareFunction(functionSymbol, declaration))
@@ -805,9 +805,9 @@ internal sealed partial class Binder
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
-        if (IsDotNetType(operand.Type))
+        if (UnsupportedUnaryOperator(syntax.Kind, operand.Type) is { } unsupported)
         {
-            ReportUnsupported(syntax.OperatorTokens[0].Span, DotNetOperator);
+            ReportUnsupported(syntax.OperatorTokens[0].Span, unsupported);
             return new BoundErrorExpression(syntax);
         }
 
@@ -858,7 +858,11 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (whyNoCommonType is not null)
+        if (IsArithmeticOnNativeIntegers(kind, left.Type, right.Type))
+        {
+            ReportUnsupported(operatorSpan, NativeIntegerOperator);
+        }
+        else if (whyNoCommonType is not null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OperandsRequireExplicitConversion, operatorSpan,
                 spelling, left.Type.Name, right.Type.Name, whyNoCommonType);
@@ -1037,9 +1041,9 @@ internal sealed partial class Binder
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
         {
-            if (function == BuiltInFunctions.Print)
+            if (function.Intrinsic == Intrinsic.Print)
             {
-                // Print takes a value of any type and prints its text form.
+                // The argument is not converted to Any, so that a number is not boxed for its text.
                 argumentsOk &= CheckHasTextForm(boundArguments[i]);
             }
             else

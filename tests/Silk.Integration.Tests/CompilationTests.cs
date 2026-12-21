@@ -42,6 +42,24 @@ public sealed class CompilationTests
             """
         },
         {
+            "dotnet-conversions.silk",
+            """
+            Int32 42
+            String text
+            DayOfWeek Monday
+            Boolean True
+            true
+            3 3 0
+            3
+            Double 1.5, String one, Int32 2
+            5
+            true
+            5 5 true
+            Friday1
+
+            """
+        },
+        {
             "dotnet-members.silk",
             """
             3 2 1 100 h
@@ -121,6 +139,22 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level interface declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 3:1: A top-level class declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: A delegated property ('by') is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/dotnet-conversions.silk",
+            [
+                $"{Binder.DuplicateOverload.Id} 3:6: Function 'Show(Any)' is already declared; overloads must differ in parameter types",
+                $"{Binder.TypeMismatch.Id} 7:18: Cannot convert type 'Any' to 'Int'",
+                $"{Binder.TypeMismatch.Id} 8:26: Cannot convert type 'Stream' to 'IComparable'",
+                $"{Binder.TypeMismatch.Id} 9:37: Cannot convert type 'Stream' to 'MemoryStream'",
+                $"{Binder.TypeMismatch.Id} 10:26: Cannot convert type 'Int' to 'DayOfWeek'",
+                $"{Binder.IncompatibleBranchTypes.Id} 11:18: The branches of '? :' have incompatible types 'Int' and 'String'",
+                $"{Binder.InaccessibleMember.Id} 13:7: 'MemberwiseClone' is protected and cannot be used here",
+                $"{Binder.UnknownMember.Id} 14:7: The type 'Any' has no member named 'ToUpper'",
+                $"{Binder.TypeMismatch.Id} 16:24: Cannot convert type 'Int' to 'NInt'",
+                $"{Binder.UnsupportedConstruct.Id} 17:19: An operator on 'NInt' or 'NUInt' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 18:19: An operator on 'NInt' or 'NUInt' is not yet supported by the compiler",
             ]
         },
         // Each statement has one error, which names the reason, at the name it is about.

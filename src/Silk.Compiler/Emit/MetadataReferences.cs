@@ -47,12 +47,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     });
 
     /// <summary>
-    /// <c>Console.WriteLine(String)</c>.
-    /// </summary>
-    public CallTarget GetConsoleWriteLine()
-        => GetStaticMethod(_core.Console, "WriteLine", TypeSymbol.String);
-
-    /// <summary>
     /// <c>String.Concat(String[])</c>.
     /// </summary>
     public CallTarget GetStringConcatOfArray()
@@ -202,9 +196,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     {
         switch (type)
         {
-            case MetadataTypeSymbol when type == _core.Object:
-                encoder.Object();
-                break;
             case MetadataTypeSymbol named:
                 encoder.Type(GetTypeReference(named), named.IsValueType);
                 break;

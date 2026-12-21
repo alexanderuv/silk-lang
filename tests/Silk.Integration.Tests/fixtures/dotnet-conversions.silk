@@ -1,0 +1,42 @@
+// Values used as Any, as a base class or as an interface, and native-sized integers.
+import System.IO
+
+func Describe(value: Any): String = "${value.GetType().Name} ${value.ToString()}"
+
+func Size(stream: Stream = MemoryStream(16)): Long = stream.Length
+
+func Pick(n: Int): IComparable = when n { 0 -> 1.5; 1 -> "one"; else -> n }
+
+func Main() {
+    // Every value converts to Any; a number, struct or enum is boxed.
+    Print(Describe(42))
+    Print(Describe("text"))
+    Print(Describe(DayOfWeek.Monday))
+    var a: Any = 1
+    a = true
+    Print(Describe(a))
+    Print(Object.ReferenceEquals(a, a) && a.Equals(true))
+
+    // An object converts to its base classes and interfaces.
+    let memory = MemoryStream()
+    memory.SetLength(3L)
+    let stream: Stream = memory
+    Print("${Size(memory)} ${Size(stream)} ${Size()}")
+    let either = stream.CanRead ? memory : stream
+    Print(either.Length)
+
+    // Branches that share no type of their own convert to the one that is expected.
+    Print(Describe(Pick(0)) + ", " + Describe(Pick(1)) + ", " + Describe(Pick(2)))
+
+    // An enum converts to an integer only through a method.
+    Print(Convert.ToInt32(DayOfWeek.Friday))
+    Print(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).Length > 0)
+
+    // NInt and NUInt convert only through their own members.
+    let native = NInt(5)
+    Print("$native ${native.ToInt64()} ${IntPtr.Zero == NInt(0)}")
+
+    // The most specific overload that accepts the argument is called.
+    let sb = System.Text.StringBuilder()
+    Print(sb.Append(DayOfWeek.Friday).Append(1).ToString())
+}

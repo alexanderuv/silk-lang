@@ -13,7 +13,6 @@ internal sealed class CoreTypes
     // The full name of every type found here, in the order missing ones are reported.
     private static readonly (string Namespace, string Name)[] RequiredTypes =
     [
-        ("System", "Object"),
         .. TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).Select(GetMetadataName),
         ("System", "Console"),
         ("System", "Convert"),
@@ -38,7 +37,7 @@ internal sealed class CoreTypes
     public ReferenceSet References { get; }
 
     /// <summary>Gets <c>System.Object</c>.</summary>
-    public MetadataTypeSymbol Object => _types[("System", "Object")];
+    public MetadataTypeSymbol Object => GetPrimitive(TypeSymbol.Any);
 
     /// <summary>Gets <c>System.String</c>.</summary>
     public MetadataTypeSymbol String => GetPrimitive(TypeSymbol.String);
@@ -86,6 +85,51 @@ internal sealed class CoreTypes
     public MetadataTypeSymbol GetPrimitive(PrimitiveTypeSymbol type) => _types[GetMetadataName(type)];
 
     /// <summary>
+    /// Finds the .NET type whose members a value of <paramref name="type"/> has: the one that
+    /// represents a primitive type, or <c>System.Array</c> for an array.
+    /// </summary>
+    /// <returns>The type, or <see langword="null"/> if <paramref name="type"/> has no value.</returns>
+    public MetadataTypeSymbol? FindDefinition(TypeSymbol type) => type switch
+    {
+        MetadataTypeSymbol definition => definition,
+        PrimitiveTypeSymbol { HasValue: true } primitive => GetPrimitive(primitive),
+        ArrayTypeSymbol => References.FindType("System", "Array"),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Gets whether every value of <paramref name="type"/> is also one of
+    /// <paramref name="supertype"/>, boxed if it is not an object: <c>Any</c> (rule 3.5), or a
+    /// base class or interface (rules 3.3 and 3.1). A type is a supertype of itself.
+    /// </summary>
+    public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
+    {
+        PrimitiveTypeSymbol => type.HasValue && (type == supertype || supertype == TypeSymbol.Any),
+        MetadataTypeSymbol target => FindDefinition(type)?.Supertypes.Types.Contains(target) ?? false,
+        _ => type == supertype,
+    };
+
+    /// <summary>
+    /// Finds a type that the references do not have and that may decide whether
+    /// <paramref name="type"/>, which is not known to be a subtype of <paramref name="supertype"/>,
+    /// is one after all: a base class, which can have any supertype, or an interface, which can
+    /// only extend others.
+    /// </summary>
+    /// <returns>The missing type, or <see langword="null"/> if there is none.</returns>
+    public MemberObstacle? FindMissingSupertype(TypeSymbol type, TypeSymbol supertype)
+    {
+        if (supertype is not MetadataTypeSymbol { IsValueType: false } target || FindDefinition(type) is not { } definition)
+            return null;
+
+        var missing = target.Kind == MetadataTypeKind.Interface ? definition.Supertypes.Missing
+            : definition.Kind == MetadataTypeKind.Interface ? null
+            : definition.LookupLevels.Missing;
+
+        // A type of another module of the same assembly has no assembly to reference.
+        return missing is { Assembly: not null } ? missing : null;
+    }
+
+    /// <summary>
     /// Finds the primitive type that <paramref name="type"/> represents, such as <c>Int</c> for
     /// <c>System.Int32</c>.
     /// </summary>
@@ -99,6 +143,7 @@ internal sealed class CoreTypes
     /// </summary>
     public static (string Namespace, string Name) GetMetadataName(PrimitiveTypeSymbol type) => ("System", type.SpecialType switch
     {
+        SpecialType.Any => "Object",
         SpecialType.Int8 => "SByte",
         SpecialType.Int16 => "Int16",
         SpecialType.Int => "Int32",
@@ -107,6 +152,8 @@ internal sealed class CoreTypes
         SpecialType.UInt16 => "UInt16",
         SpecialType.UInt32 => "UInt32",
         SpecialType.UInt64 => "UInt64",
+        SpecialType.NInt => "IntPtr",
+        SpecialType.NUInt => "UIntPtr",
         SpecialType.Float => "Single",
         SpecialType.Double => "Double",
         SpecialType.Char => "Char",

@@ -37,7 +37,8 @@ internal sealed class MetadataField : MetadataValueMember
     public bool IsConstant { get; }
 
     /// <summary>
-    /// Gets the value of a constant, of the underlying type if it is one of an enum, or
+    /// Gets the value of a constant, of the underlying type if it is one of an enum and of
+    /// <c>Int</c> or <c>UInt32</c> if it is an <c>NInt</c> or <c>NUInt</c>, or
     /// <see langword="null"/> if the value is <c>null</c> or this is not a constant.
     /// </summary>
     public ConstantValue? Constant { get; }
@@ -106,6 +107,9 @@ internal sealed class MetadataField : MetadataValueMember
         var value = ConstantValue.CreateFromBoxed(boxed);
         var isOfType = type switch
         {
+            // C# has constants of these types, in as many bits as every platform has.
+            PrimitiveTypeSymbol { SpecialType: SpecialType.NInt } => value.Type == SpecialType.Int,
+            PrimitiveTypeSymbol { SpecialType: SpecialType.NUInt } => value.Type == SpecialType.UInt32,
             PrimitiveTypeSymbol primitive => primitive.SpecialType == value.Type,
             MetadataTypeSymbol { Kind: MetadataTypeKind.Enum } => value.Type != SpecialType.String,
             _ => false,

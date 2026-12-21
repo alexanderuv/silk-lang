@@ -17,6 +17,7 @@ internal sealed partial class Binder
 {
     // The subject of the error for an operator with an operand of a .NET type.
     private const string DotNetOperator = "An operator of a .NET type";
+    private const string NativeIntegerOperator = "An operator on 'NInt' or 'NUInt'";
 
     /// <summary>
     /// Binds a member used as a value: a property, field or constant. A type or a namespace is no value.
@@ -428,11 +429,8 @@ internal sealed partial class Binder
             case MemberObstacleKind.CannotBeCreated:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotCreateType, name, type.SilkName, obstacle.Text);
                 break;
-            case MemberObstacleKind.NeedsReference:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNotReferenced, name, obstacle.Text, obstacle.Assembly ?? "");
-                break;
-            case MemberObstacleKind.NeedsOtherVersion:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNotInReferencedVersion, name, obstacle.Text, obstacle.Assembly ?? "");
+            case MemberObstacleKind.NeedsReference or MemberObstacleKind.NeedsOtherVersion:
+                ReportMissingType(name, obstacle);
                 break;
             default:
                 throw new UnreachableException($"Unexpected obstacle '{obstacle.Kind}'.");
@@ -440,15 +438,52 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports that what is at <paramref name="span"/> needs a type that the references do not have.
+    /// </summary>
+    private void ReportMissingType(TextSpan span, MemberObstacle missing)
+        => _diagnostics.Report(
+            missing.Kind == MemberObstacleKind.NeedsReference
+                ? DiagnosticDescriptors.Binder.TypeNotReferenced
+                : DiagnosticDescriptors.Binder.TypeNotInReferencedVersion,
+            span,
+            missing.Text,
+            missing.Assembly ?? "");
+
+    /// <summary>
     /// Gets whether <paramref name="method"/> is called by the name <paramref name="name"/>.
     /// </summary>
     private static bool IsNamed(MetadataMethod method, string name) => method.Name == name && !method.IsSpecialName;
 
     /// <summary>
-    /// Gets whether values of <paramref name="type"/> come only from .NET: a type of a
-    /// reference assembly that is not a primitive type, or an array.
+    /// Gets whether the operators and the text of a value of <paramref name="type"/> are those of
+    /// a .NET object: the type is <c>Any</c>, one of a reference assembly that is not a primitive
+    /// type, or an array.
     /// </summary>
-    private static bool IsDotNetType(TypeSymbol type) => type is MetadataTypeSymbol or ArrayTypeSymbol;
+    private static bool IsDotNetType(TypeSymbol type) => type is MetadataTypeSymbol or ArrayTypeSymbol || type == TypeSymbol.Any;
+
+    /// <summary>
+    /// Describes a unary operator that <paramref name="type"/> may have but that is not yet
+    /// supported, or returns <see langword="null"/> if it has none.
+    /// </summary>
+    private static string? UnsupportedUnaryOperator(UnaryOperatorKind kind, TypeSymbol type)
+        => IsDotNetType(type) ? DotNetOperator
+            : IsNativeInteger(type) && kind != UnaryOperatorKind.Not ? NativeIntegerOperator
+            : null;
+
+    /// <summary>
+    /// Gets whether <paramref name="kind"/> is arithmetic or an ordering of numbers of which at
+    /// least one is a native-sized integer.
+    /// </summary>
+    private static bool IsArithmeticOnNativeIntegers(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
+        => (IsNativeInteger(left) || IsNativeInteger(right))
+            && (left.IsNumeric || IsNativeInteger(left))
+            && (right.IsNumeric || IsNativeInteger(right))
+            && kind is BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply
+                or BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo
+                or BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual
+                or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
+
+    private static bool IsNativeInteger(TypeSymbol type) => type == TypeSymbol.NInt || type == TypeSymbol.NUInt;
 
     /// <summary>
     /// Gets whether <paramref name="function"/> creates a value of a .NET type.

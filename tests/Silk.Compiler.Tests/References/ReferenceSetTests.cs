@@ -165,10 +165,9 @@ public sealed class ReferenceSetTests : IDisposable
 
         // string? ToString(object? value, IFormatProvider? provider)
         var toString = Assert.Single(convert.Methods, method =>
-            method is { Name: "ToString", ParameterTypes: [MetadataTypeSymbol { MetadataName: "Object" }, _] });
+            method.Name == "ToString" && method.ParameterTypes is [var first, _] && first == TypeSymbol.Any);
         Assert.True(toString.IsStatic);
         Assert.Same(convert, toString.DeclaringType);
-        Assert.Same(references.FindType("System", "Object"), toString.ParameterTypes[0]);
         Assert.Same(references.FindType("System", "IFormatProvider"), toString.ParameterTypes[1]);
         Assert.Equal(TypeSymbol.String, toString.ReturnType);
 
@@ -195,7 +194,7 @@ public sealed class ReferenceSetTests : IDisposable
         // Those that take an IEnumerable<string> or a span have an obstacle.
         Assert.NotEmpty(concat);
         Assert.All(concat, method => Assert.All(method.ParameterTypes, type =>
-            Assert.True(type is PrimitiveTypeSymbol or MetadataTypeSymbol { MetadataName: "Object" }, type.Name)));
+            Assert.True(type is PrimitiveTypeSymbol, type.Name)));
     }
 
     [Theory]
@@ -344,9 +343,19 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Traced", "Reference", "'ref' returns")]
     [InlineData("Traced", "Function", "delegates")]
     [InlineData("Fields", "Items", "generic types")]
-    [InlineData("IntPtr", "MaxValue", "native-sized integers")]
     public void Obstacle_IsWhyNoProgramCanUseThePropertyOrField(string typeName, string name, string obstacle)
         => Assert.Equal(obstacle, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Obstacle?.Text);
+
+    [Fact]
+    public void NativeInteger_IsATypeOfItsOwn_WhoseConstantsHave32Bits()
+    {
+        var references = LoadLibrary();
+        var native = Assert.IsType<MetadataField>(FindType(references, "System", "Upcasts").FindValueMember("Native"));
+        var unsigned = Assert.IsType<MetadataField>(FindType(references, "System", "Upcasts").FindValueMember("UnsignedNative"));
+
+        Assert.Equal((TypeSymbol.NInt, SpecialType.Int, -7), (native.Type, native.Constant?.Type, native.Constant?.BoxedValue));
+        Assert.Equal((TypeSymbol.NUInt, SpecialType.UInt32, uint.MaxValue), (unsigned.Type, unsigned.Constant?.Type, unsigned.Constant?.BoxedValue));
+    }
 
     [Fact]
     public void FieldThatHoldsTheValueOfAnEnum_IsNotAMember()
@@ -589,6 +598,19 @@ public sealed class ReferenceSetTests : IDisposable
         // The error is about the type in the cycle, not the one that leads to it.
         var exception = Assert.Throws<UnreadableReferenceException>(() => thing.LookupLevels);
         Assert.Equal((path, "the type 'Lib.Loop' derives from itself"), (exception.Path, exception.Reason));
+    }
+
+    [Theory]
+    [InlineData("Pawn", "INamed", "Object", "Pawn", "Piece")]
+    [InlineData("Queen", "INamed", "IRanked", "Object", "Piece", "Queen")]
+    [InlineData("Marker", "INamed", "IRanked", "Marker", "Object", "ValueType")]
+    [InlineData("ILeaf", "IBranch", "ILeaf", "IRoot", "Object")]
+    public void Supertypes_AreEveryTypeAboveTheType(string typeName, params string[] expected)
+    {
+        var supertypes = FindType(LoadLibrary(), "System", typeName).Supertypes;
+
+        Assert.Equal(expected, supertypes.Types.Select(static type => type.MetadataName).Order(StringComparer.Ordinal));
+        Assert.Null(supertypes.Missing);
     }
 
     [Fact]
