@@ -277,6 +277,17 @@ public sealed class ParserSoftKeywordTests
         AssertName("by", Assert.IsAssignableFrom<Expression>(delegation.DelegateTarget));
     }
 
+    [Theory]
+    [InlineData("class C :\n    extension by e { }")]
+    [InlineData("class C : A,\n    extension by e { }")]
+    public void By_AfterABaseTypeNamedExtension_StartsADelegation(string source)
+    {
+        var delegation = Assert.IsType<InterfaceDelegation>(ParseDeclaration<ClassDeclaration>(source).DelegationSpecifiers[^1]);
+
+        AssertType("extension", delegation.Type);
+        AssertName("e", Assert.IsAssignableFrom<Expression>(delegation.DelegateTarget));
+    }
+
     [Fact]
     public void By_AtTheStartOfALine_IsAName()
     {
@@ -306,6 +317,7 @@ public sealed class ParserSoftKeywordTests
     [InlineData("extension<T, U> Map<T, U> { }")]
     [InlineData("extension<T : Comparable<T>> T { }")]
     [InlineData("extension<T, U : List<T>> Map<T, U> { }")]
+    [InlineData("extension<T : A & (B) -> (C)> T { }")]
     public void Extension_BeforeTypeParameters_StartsAnExtension(string source)
     {
         ParseBlock(source, out var diagnostics);
@@ -317,12 +329,15 @@ public sealed class ParserSoftKeywordTests
     [Theory]
     [InlineData("extension<Int>(2)")]
     [InlineData("extension<Int, List<Int>>(2)")]
+    [InlineData("extension<Int, (Int) -> Int>(2)")]
     public void Extension_BeforeTypeArguments_IsAName(string source)
     {
-        var block = ParseBlock(source, out var diagnostics);
+        var block = ParseBlock(source, out _);
 
-        Assert.IsType<ExpressionStatement>(block.Statements[0]);
-        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Message == "Expected type, got '<'");
+        var expression = Assert.IsType<ExpressionStatement>(block.Statements[0]).Expression;
+        while (expression is BinaryExpression comparison)
+            expression = comparison.Left;
+        AssertName("extension", expression);
     }
 
     [Fact]
@@ -338,6 +353,8 @@ public sealed class ParserSoftKeywordTests
     [InlineData("import System.", "Expected identifier after '.'")]
     [InlineData("import", "Expected identifier")]
     [InlineData("let x =", "Unexpected '{0}'")]
+    [InlineData("let x = c ?", "Expected an expression after '?' in a ternary")]
+    [InlineData("let x = c ? 1 :", "Expected an expression after ':' in a ternary")]
     [InlineData("let x:", "Expected type, got '{0}'")]
     [InlineData("let x: A.", "Unexpected '.'")]
     [InlineData("func F():", "Expected type, got '{0}'")]

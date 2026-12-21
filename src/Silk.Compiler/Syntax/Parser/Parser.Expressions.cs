@@ -251,20 +251,20 @@ internal sealed partial class Parser
 
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
-        if (!CanStartExpression(Current.Kind))
+        if (!CanStartExpression())
             throw Error(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
         return ParseExpressionCore(minPrecedence, ctx);
     }
 
     /// <summary>
-    /// Whether a token can begin an expression: a prefix operator or any token
+    /// Whether the current token can begin an expression: a prefix operator or any token
     /// <see cref="ParsePrimaryExpression"/> accepts. Keep it in step with
     /// <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
     /// A loop keyword is included: no expression is a loop, but a loop where one is
     /// expected is reported once, at its keyword, and abandons the statement.
     /// </summary>
-    private static bool CanStartExpression(TokenKind kind) => IsIdentifier(kind) || kind is
+    private bool CanStartExpression() => IsAtIdentifier() || Current.Kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
         TokenKind.IntegerLiteral or TokenKind.LongLiteral or TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
         TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or

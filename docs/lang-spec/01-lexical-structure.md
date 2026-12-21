@@ -161,7 +161,7 @@ Twice(by: it)                           // 14
 
 A statement can start with a name, so what follows the keyword decides there:
 
-- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name.
+- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` does.
 - `infix` is a modifier when a `func` follows, on the same line or the next.
 - `by` is a name at the start of a line. A delegation keeps it on the line of the type before it.
 

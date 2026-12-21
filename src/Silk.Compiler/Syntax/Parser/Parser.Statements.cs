@@ -146,7 +146,8 @@ internal sealed partial class Parser
     /// <summary>
     /// The offset of the token after the type parameters whose <c>&lt;</c> is at
     /// <paramref name="offset"/>, or <see langword="null"/> when none are there. A name and
-    /// then <c>&gt;</c>, <c>,</c> or <c>:</c> tell them from the operand of a comparison.
+    /// then <c>&gt;</c>, <c>,</c> or <c>:</c> tell them from the operand of a comparison. The
+    /// <c>&gt;</c> of a function type's <c>-&gt;</c> closes nothing.
     /// </summary>
     private int? PeekPastTypeParameters(int offset)
     {
@@ -160,7 +161,7 @@ internal sealed partial class Parser
         {
             if (Peek(offset).Kind == TokenKind.LessThan)
                 depth++;
-            else if (Peek(offset).Kind == TokenKind.GreaterThan && --depth == 0)
+            else if (Peek(offset).Kind == TokenKind.GreaterThan && Peek(offset - 1).Kind != TokenKind.Minus && --depth == 0)
                 return offset + 1;
         }
 
