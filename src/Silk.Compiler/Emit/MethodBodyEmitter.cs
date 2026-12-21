@@ -226,9 +226,15 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         if (node.Field.IsConstant)
         {
             if (node.Field.Constant is { } constant)
+            {
                 EmitConstant(constant);
+                EmitConversionToNativeInteger(node.Type);
+            }
             else
+            {
                 _il.OpCode(ILOpCode.Ldnull);
+            }
+
             return;
         }
 
@@ -276,7 +282,10 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     protected internal override void VisitConversionExpression(BoundConversionExpression node)
     {
         Visit(node.Operand);
-        EmitNumericConversion(node.Operand.Type, node.Type);
+        if (node.Type.IsValueType)
+            EmitNumericConversion(node.Operand.Type, node.Type);
+        else if (node.Operand.Type.IsValueType)
+            EmitBox(node.Operand.Type);
     }
 
     /// <inheritdoc/>
@@ -296,7 +305,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits <c>if</c>: the condition branches to the else branch (or past the then
     /// branch) when false. As an expression, both branches leave their value on the
-    /// stack at the join point.
+    /// stack at the join point, or, when it is an interface, in a local: where objects of
+    /// different classes meet on the stack, IL sees only the base class that they share.
     /// </summary>
     protected internal override void VisitIfExpression(BoundIfExpression node)
     {
@@ -312,12 +322,24 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
+        int? slot = null;
+        if (node.Type is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface } && node.Then.Type.HasValue && node.Else.Type.HasValue)
+        {
+            slot = _locals.Count;
+            _locals.Add(node.Type);
+            _il.StoreLocal(slot.Value);
+        }
+
         // A then branch that never completes needs no jump over the else branch.
         if (node.Then.Type != TypeSymbol.Nothing)
             _il.Branch(ILOpCode.Br, end);
         _il.MarkLabel(elseLabel);
         Visit(node.Else);
+        if (slot is { } stored)
+            _il.StoreLocal(stored);
         _il.MarkLabel(end);
+        if (slot is { } loaded)
+            _il.LoadLocal(loaded);
     }
 
     /// <inheritdoc/>
@@ -402,15 +424,15 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Converts the value of numeric type <paramref name="from"/> on top of the stack to
+    /// Converts the value of type <paramref name="from"/> on top of the stack to
     /// numeric type <paramref name="to"/>. The binder only inserts exact conversions:
     /// widenings, and promotions of 8- and 16-bit integers (and <c>Char</c>) to <c>Int</c>,
     /// which need no code because those values are already int32 on the stack.
     /// </summary>
     private void EmitNumericConversion(TypeSymbol from, TypeSymbol to)
     {
-        // Char is an unsigned 16-bit code unit.
-        var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger || from == TypeSymbol.Char;
+        // Char is an unsigned 16-bit code unit. NUInt is not numeric, but its text is that of a UInt64.
+        var fromUnsigned = from.NumericKind == NumericKind.UnsignedInteger || from == TypeSymbol.Char || from == TypeSymbol.NUInt;
 
         if (to.NumericKind == NumericKind.FloatingPoint)
         {
@@ -423,6 +445,18 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         {
             _il.OpCode(fromUnsigned ? ILOpCode.Conv_u8 : ILOpCode.Conv_i8);
         }
+    }
+
+    /// <summary>
+    /// Converts the 32-bit integer on top of the stack to <paramref name="type"/> if that is
+    /// <c>NInt</c> or <c>NUInt</c>, which have no constants of their own.
+    /// </summary>
+    private void EmitConversionToNativeInteger(TypeSymbol type)
+    {
+        if (type == TypeSymbol.NInt)
+            _il.OpCode(ILOpCode.Conv_i);
+        else if (type == TypeSymbol.NUInt)
+            _il.OpCode(ILOpCode.Conv_u);
     }
 
     /// <summary>
@@ -602,19 +636,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
 
     private void EmitCall(BoundCallExpression call)
     {
-        if (call.Function == BuiltInFunctions.Print)
-        {
-            // Print(text) is Console.WriteLine(String): lowering has converted the value to text.
-            if (call.Arguments is not [var argument] || argument.Type != TypeSymbol.String)
-                throw new UnreachableException("Print of anything but one String is not expected after lowering.");
-
-            Visit(argument);
-            _il.Call(_context.References.GetConsoleWriteLine());
-            return;
-        }
-
-        if (call.Function.IsBuiltIn)
-            throw new UnreachableException($"Unknown built-in function '{call.Function.Name}'.");
+        if (call.Function.CallKind == CallKind.Intrinsic)
+            throw new UnreachableException($"A call of the intrinsic '{call.Function.Name}' is not expected after lowering.");
 
         if (!call.IsInParameterOrder)
             throw new UnreachableException($"A call to '{call.Function.Name}' with arguments out of parameter order is not expected after lowering.");
@@ -676,15 +699,22 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         {
             Visit(receiver);
             if (call.ReceiverPassing == ReceiverPassing.Boxed)
-            {
-                _il.OpCode(ILOpCode.Box);
-                _il.Token(_context.References.GetType(receiver.Type));
-            }
+                EmitBox(receiver.Type);
         }
         else
         {
             EmitAddress(receiver);
         }
+    }
+
+    /// <summary>
+    /// Replaces the value of <paramref name="type"/>, a value type, on top of the stack by an
+    /// object that holds a copy of it.
+    /// </summary>
+    private void EmitBox(TypeSymbol type)
+    {
+        _il.OpCode(ILOpCode.Box);
+        _il.Token(_context.References.GetType(type));
     }
 
     /// <summary>
@@ -812,6 +842,10 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 or SpecialType.Int16 or SpecialType.UInt16
                 or SpecialType.Int or SpecialType.UInt32:
                 _il.LoadConstantI4(0);
+                break;
+            case SpecialType.NInt or SpecialType.NUInt:
+                _il.LoadConstantI4(0);
+                EmitConversionToNativeInteger(type);
                 break;
             default:
                 throw new UnreachableException($"Type '{type.Name}' has no zero value to pass.");

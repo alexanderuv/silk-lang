@@ -1,6 +1,7 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
@@ -173,7 +174,7 @@ public sealed class LowererTests
     [InlineData("..<", BoundBinaryOperatorKind.LessThan)]
     public void ForRange_StoresTheBoundsAndRunsADoWhileIfTheRangeIsNotEmpty(string range, Enum entryTest)
     {
-        var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ Print(\"x\") }}"));
+        var bound = AssertNoDiagnostics(InMain($"for i in 1{range}3 {{ let x = i }}"));
         var loop = Assert.IsType<BoundForRangeStatement>(MainOf(bound).Body.Statements[0]);
 
         var block = Assert.IsType<BoundBlockStatement>(MainOf(Lowerer.Lower(bound)).Body.Statements[0]);
@@ -331,6 +332,27 @@ public sealed class LowererTests
         Assert.Same(conditional.Condition.Syntax, conditional.Then.Syntax);
         Assert.Same(conditional.Condition.Syntax, conditional.Else!.Syntax);
         Assert.NotSame(concatenation.Syntax, converted.Syntax);
+    }
+
+    [Fact]
+    public void Print_BecomesACallOfConsoleWriteLine()
+    {
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain("Print(\"x\")")[0]).Expression);
+
+        var method = Assert.IsType<MetadataMethod>(call.Function);
+        Assert.Equal("Console.WriteLine", method.DisplayName);
+        Assert.Equal<TypeSymbol>([TypeSymbol.String], method.ParameterTypes);
+    }
+
+    [Theory]
+    [InlineData("NInt(1)", "Long")]
+    [InlineData("NUInt.Zero", "UInt64")]
+    public void TextOfANativeInteger_IsThatOfThe64BitInteger(string value, string expected)
+    {
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain($"Print({value})")[0]).Expression);
+
+        var text = Assert.IsType<BoundConvertToStringExpression>(Assert.Single(call.Arguments));
+        Assert.Equal(expected, Assert.IsType<BoundConversionExpression>(text.Operand).Type.Name);
     }
 
     [Fact]

@@ -35,8 +35,9 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
         PrimitiveTypeCode.Single => new(TypeSymbol.Float),
         PrimitiveTypeCode.Double => new(TypeSymbol.Double),
         PrimitiveTypeCode.String => new(TypeSymbol.String),
-        PrimitiveTypeCode.Object when _references.FindType("System", "Object") is { } type => new(type),
-        PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => SignatureType.Without(MemberObstacle.NativeIntegers),
+        PrimitiveTypeCode.Object => new(TypeSymbol.Any),
+        PrimitiveTypeCode.IntPtr => new(TypeSymbol.NInt),
+        PrimitiveTypeCode.UIntPtr => new(TypeSymbol.NUInt),
         PrimitiveTypeCode.TypedReference => SignatureType.Without(MemberObstacle.RefStructs),
         _ => SignatureType.Without(MemberObstacle.UnknownFeature),
     };

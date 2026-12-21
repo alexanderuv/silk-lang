@@ -3,7 +3,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The language's implicit conversions between built-in types. Under
+/// The language's implicit conversions between built-in types, apart from those to <c>Any</c>,
+/// which the binder adds to those to base classes and interfaces. Under
 /// <em>explicit over implicit</em>, a value converts implicitly only when the
 /// conversion is exact.
 /// </summary>

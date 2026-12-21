@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
 using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
 using Silk.Compiler.Text;
 using Silk.Testing;
 
@@ -255,6 +256,27 @@ public sealed class CompilationReferencesTests : IDisposable
             CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
     }
 
+    [Theory]
+    [InlineData("let x: IDisposable = Thing.M()", "SILK2070 35: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("let x: Any = Thing.M()")]
+    [InlineData("let x: Int = Thing.M()", "SILK2009 27: Cannot convert type 'Thing' to 'Int'")]
+    public void Conversion_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+            Methods = [("M", [0x00, 0x00, 0x12, 0x08])], // static Thing M()
+        }.Build());
+
+        var diagnostics = new Compilation(SourceText.From($"func Main() {{ {statement} }}"), "program", CompilationOptions.Default with { ReferencePaths = [path] })
+            .Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(expected, diagnostics.Select(diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Span.Start}: {diagnostic.Message}"));
+    }
+
     [Fact]
     public void MethodWithATypeItsAssemblyDoesNotHave_IsAnErrorAboutTheReferencedVersion()
     {
@@ -341,8 +363,20 @@ public sealed class CompilationReferencesTests : IDisposable
     [Fact]
     public void ErrorFoundWhileEmitting_KeepsTheWarningsFoundBefore()
     {
-        var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll");
-        File.WriteAllBytes(path, new TestAssembly("System.Console") { Types = [("System", "Console")] }.Build());
+        // Only emission looks for Convert.ToString, which this System.Runtime.dll does not have.
+        var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Runtime.dll");
+        var types = TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).Select(CoreTypes.GetMetadataName);
+        File.WriteAllBytes(path, new TestAssembly("System.Runtime")
+        {
+            Types =
+            [
+                .. types,
+                ("System", "Convert"),
+                ("System", "IFormatProvider"),
+                ("System.Globalization", "CultureInfo"),
+                ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
+            ],
+        }.Build());
 
         var errors = CompileWithErrors("func Main() { Print(1); return; Print(2) }", Isolated);
 

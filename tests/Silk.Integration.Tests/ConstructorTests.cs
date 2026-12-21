@@ -199,7 +199,6 @@ public sealed class ConstructorTests
     [InlineData("System.Lazy", "SILK2015 2:11: A generic type is not yet supported by the compiler")]
     [InlineData("System.Action", "SILK2015 2:11: A delegate type is not yet supported by the compiler")]
     [InlineData("System.Window", "SILK2015 2:11: A 'ref struct' type is not yet supported by the compiler")]
-    [InlineData("System.IntPtr", "SILK2015 2:11: A native-sized integer type is not yet supported by the compiler")]
     public void TypeThatCannotBeNamed_IsAnError(string type, string expected)
         => AssertDiagnostics(WithLibrary, $"func Main() {{ }}\nfunc F(x: {type}) {{ }}", expected);
 

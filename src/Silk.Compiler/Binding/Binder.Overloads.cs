@@ -189,12 +189,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
-    /// <paramref name="function"/> it fills, or taking its own type when it fills none, as
-    /// with the built-in <c>Print</c>, which takes a value of any type.
+    /// <paramref name="function"/> it fills, or taking its own type when it fills none, or when
+    /// the function is an intrinsic, which keeps the type of its argument.
     /// </summary>
     private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
     {
-        if (function == BuiltInFunctions.Print)
+        if (function.CallKind == CallKind.Intrinsic)
             return [.. arguments.Select(_ => ExpressionUse.Value)];
 
         var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
@@ -284,7 +284,7 @@ internal sealed partial class Binder
     /// Gets whether an argument, by index, is a conditional without a type of its own (see
     /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </param>
-    private static OverloadResolution ResolveOverload(
+    private OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         ImmutableArray<MetadataMethod> unusable,
         SeparatedList<Argument> arguments,
@@ -386,7 +386,7 @@ internal sealed partial class Binder
 
         var indices = Enumerable.Range(0, arguments.Count);
         return indices.Any(IsReportedOnItsOwn)
-            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || Accepts(fit, i, arguments[i], argumentConvertsTo)));
+            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || Accepts(fit, i, argumentConvertsTo)));
     }
 
     /// <summary>
@@ -453,7 +453,7 @@ internal sealed partial class Binder
     {
         for (var i = 0; i < arguments.Count; i++)
         {
-            if (!Accepts(fit, i, arguments[i], argumentConvertsTo))
+            if (!Accepts(fit, i, argumentConvertsTo))
                 return false;
         }
 
@@ -462,39 +462,39 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the parameter <paramref name="argument"/> fills accepts it: the
-    /// argument converts implicitly to its type, or, for the built-in <c>Print</c>, which
-    /// takes a value of any type, the argument is not of type <c>Unit</c>. A <c>Nothing</c>
-    /// argument fits every parameter, as it does in <see cref="CanConvert"/>, and is
-    /// reported once the call is bound.
+    /// argument converts implicitly to its type.
     /// </summary>
-    private static bool Accepts(Fit fit, int argument, BoundExpression expression, Func<int, TypeSymbol, bool> argumentConvertsTo)
-        => fit.Function == BuiltInFunctions.Print
-            ? expression.Type != TypeSymbol.Unit
-            : argumentConvertsTo(argument, fit.ParameterTypeFor(argument));
+    private static bool Accepts(Fit fit, int argument, Func<int, TypeSymbol, bool> argumentConvertsTo)
+        => argumentConvertsTo(argument, fit.ParameterTypeFor(argument));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
     /// for these arguments, parameter by parameter. No argument may fit its parameter in
     /// <paramref name="second"/> better than in <paramref name="first"/>, and at least one
     /// must fit better in <paramref name="first"/>. An argument fits better where it
-    /// matches the parameter's type exactly and not the other's: an exact match beats a
-    /// widening. A conditional argument without a type of its own, whose branches do not
-    /// unify on their own, matches no type exactly; it fits better the parameter whose type
-    /// converts implicitly to the other's, the narrower of the two.
+    /// matches the parameter's type exactly and not the other's: an exact match beats any
+    /// conversion. An argument that matches neither fits better the parameter whose type is a
+    /// subtype of the other's. A conditional argument without a type of its own, whose branches
+    /// do not unify on their own, matches no type exactly; it fits better the parameter whose
+    /// type converts implicitly to the other's, the narrower of the two. An erroneous argument
+    /// fits all parameters alike.
     /// </summary>
     /// <param name="first">The candidate that may be more specific.</param>
     /// <param name="second">The candidate it is compared with.</param>
     /// <param name="arguments">The arguments bound with their own types.</param>
     /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, is a conditional without a type of its own.</param>
-    private static bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
+    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
     {
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
             var (firstType, secondType) = (first.ParameterTypeFor(i), second.ParameterTypeFor(i));
-            var (firstFitsBetter, secondFitsBetter) = hasNoTypeOfItsOwn(i)
-                ? (Conversions.IsImplicit(firstType, secondType), Conversions.IsImplicit(secondType, firstType))
-                : (firstType == arguments[i].Type, secondType == arguments[i].Type);
+            var type = arguments[i].Type;
+            var (firstFitsBetter, secondFitsBetter) =
+                hasNoTypeOfItsOwn(i) ? (IsImplicitConversion(firstType, secondType), IsImplicitConversion(secondType, firstType))
+                : firstType == type || secondType == type ? (firstType == type, secondType == type)
+                : type == TypeSymbol.Error ? (false, false)
+                : (_core.IsSubtype(firstType, secondType), _core.IsSubtype(secondType, firstType));
             if (secondFitsBetter && !firstFitsBetter)
                 return false;
 
@@ -528,7 +528,7 @@ internal sealed partial class Binder
     private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, TextSpan name)
         => [.. candidates.Select(candidate => new DiagnosticNote(
             candidate.Declaration?.Name.Span ?? name,
-            $"Candidate: {(candidate.IsBuiltIn ? "built-in " : "")}{SignatureWithNames(candidate)}"))];
+            $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate)}"))];
 
     private static TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
 
@@ -540,14 +540,10 @@ internal sealed partial class Binder
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
     /// <summary>
-    /// Renders <c>F(a: Int, vararg b: String)</c>. The built-in <c>Print</c> renders its
-    /// parameter as <c>Any</c>, the values it takes.
+    /// Renders <c>F(a: Int, vararg b: String)</c>.
     /// </summary>
     private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.DisplayName}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{ParameterTypeName(function, p)}"))})";
-
-    private static string ParameterTypeName(FunctionSymbol function, ParameterSymbol parameter)
-        => function == BuiltInFunctions.Print ? "Any" : parameter.Type.Name;
+        => $"{function.DisplayName}({string.Join(", ", function.Parameters.Select(static p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{p.Type.Name}"))})";
 
     /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)

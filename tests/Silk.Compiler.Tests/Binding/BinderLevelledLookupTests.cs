@@ -25,7 +25,7 @@ public sealed class BinderLevelledLookupTests
             func Main() { }
             """);
 
-        Assert.Contains(program.Functions, f => f.Symbol.Name == "Print" && !f.Symbol.IsBuiltIn);
+        Assert.Contains(program.Functions, f => f.Symbol.Name == "Print" && f.Symbol.CallKind == CallKind.ThisAssembly);
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class BinderLevelledLookupTests
             """);
 
         var function = CalledInMain(program, 0);
-        Assert.False(function.IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, function.CallKind);
         Assert.Equal(TypeSymbol.Int, function.Parameters[0].Type);
     }
 
@@ -80,7 +80,7 @@ public sealed class BinderLevelledLookupTests
             }
             """);
 
-        Assert.False(CalledInMain(program, 0).IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, CalledInMain(program, 0).CallKind);
         Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
     }
 
@@ -171,7 +171,7 @@ public sealed class BinderLevelledLookupTests
         var block = Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundIfExpression>(label.Defaults[2]).Then);
         var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(block.Statements));
         var second = Assert.IsType<BoundCallExpression>(statement.Expression);
-        Assert.False(first.Function.IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, first.Function.CallKind);
         Assert.Same(BuiltInFunctions.Print, second.Function);
     }
 
@@ -223,7 +223,7 @@ public sealed class BinderLevelledLookupTests
             """);
 
         Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
-        Assert.False(CalledInMain(program, 2).IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, CalledInMain(program, 2).CallKind);
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public sealed class BinderLevelledLookupTests
             .Select(statement => Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statement).Expression).Function)
             .ToList();
         Assert.Same(BuiltInFunctions.Print, calls[0]);
-        Assert.False(calls[1].IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, calls[1].CallKind);
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class BinderLevelledLookupTests
             """);
 
         var first = CalledInMain(program, 0);
-        Assert.False(first.IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, first.CallKind);
         Assert.Single(first.Parameters);
         Assert.Same(BuiltInFunctions.Print, CalledInMain(program, 1));
     }

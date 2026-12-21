@@ -21,6 +21,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private readonly Dictionary<string, MetadataValueMember?> _valueMembers = [];
     private ImmutableArray<MetadataMethod> _methods;
     private LookupLevels? _lookupLevels;
+    private Supertypes? _supertypes;
 
     private MetadataTypeSymbol(
         ReferenceSet references,
@@ -136,6 +137,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public LookupLevels LookupLevels => _lookupLevels ??= Kind == MetadataTypeKind.Interface ? FindLevelsOfInterface() : FindLevelsOfClass();
 
     /// <summary>
+    /// Gets the types that a value of this one converts to.
+    /// </summary>
+    /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
+    public Supertypes Supertypes => _supertypes ??= FindSupertypes();
+
+    /// <summary>
     /// Creates the symbol of a type. <see cref="ReferenceSet.GetSymbol"/> calls this once per type.
     /// </summary>
     public static MetadataTypeSymbol Create(ReferenceSet references, ReferenceAssembly assembly, TypeDefinitionHandle handle)
@@ -165,7 +172,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 Obstacle = unknownFeature ?? (@namespace, name) switch
                 {
                     ("System", "Nullable`1") => MemberObstacle.NullableValues,
-                    ("System", "IntPtr" or "UIntPtr") => MemberObstacle.NativeIntegers,
                     _ when MetadataAttributes.HasByRefLike(reader, attributes) => MemberObstacle.RefStructs,
                     _ when baseType is ("System", "MulticastDelegate") => MemberObstacle.Delegates,
                     _ => arity > 0 ? MemberObstacle.GenericTypes : null,
@@ -362,20 +368,38 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private LookupLevels FindLevelsOfInterface()
     {
         List<MetadataTypeSymbol> interfaces = [this];
-        MemberObstacle? missing = null;
-        for (var i = 0; i < interfaces.Count; i++)
-        {
-            foreach (var (extended, notReferenced) in interfaces[i].Assembly.Read(interfaces[i].ResolveInterfaces))
-            {
-                missing ??= notReferenced;
-                if (extended is not null && !interfaces.Contains(extended))
-                    interfaces.Add(extended);
-            }
-        }
+        var missing = AddInterfaces(interfaces);
 
         // The references always have Object, which the compiler itself needs.
         var anyLevel = _references.FindType("System", "Object") is { } @object ? ImmutableArray.Create(@object) : [];
         return new LookupLevels([[this], [.. interfaces.Skip(1)], anyLevel], missing);
+    }
+
+    private Supertypes FindSupertypes()
+    {
+        List<MetadataTypeSymbol> types = [.. LookupLevels.Types.SelectMany(static level => level)];
+        var missing = AddInterfaces(types);
+        return new Supertypes(types.ToHashSet(), LookupLevels.Missing ?? missing);
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="types"/> every interface that one of them implements or extends.
+    /// </summary>
+    /// <returns>The first interface that the references do not have, or <see langword="null"/> if they have them all.</returns>
+    private static MemberObstacle? AddInterfaces(List<MetadataTypeSymbol> types)
+    {
+        MemberObstacle? missing = null;
+        for (var i = 0; i < types.Count; i++)
+        {
+            foreach (var (@interface, notReferenced) in types[i].Assembly.Read(types[i].ResolveInterfaces))
+            {
+                missing ??= notReferenced;
+                if (@interface is not null && !types.Contains(@interface))
+                    types.Add(@interface);
+            }
+        }
+
+        return missing;
     }
 
     private (MetadataTypeSymbol? Type, MemberObstacle? Missing) ResolveBaseType(MetadataReader reader)

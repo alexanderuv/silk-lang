@@ -93,17 +93,6 @@ public sealed class StaticCallTests
         """, "IRoot\nIRoot\n");
 
     [Fact]
-    public void MembersOfObject_AreFoundThroughEveryType()
-    {
-        // A String does not convert to Object yet (#205), but each call finds the method.
-        foreach (var type in (ReadOnlySpan<string>)["Circle", "GenericDerived", "ILeaf"])
-        {
-            var (diagnostics, _) = CompileWithErrors($"func Main() {{ {type}.ReferenceEquals(1) }}", WithLibrary);
-            Assert.Equal("No argument for parameter 'objB' of 'Object.ReferenceEquals'", Assert.Single(diagnostics).Message);
-        }
-    }
-
-    [Fact]
     public Task UnusableOverloads_AreNotCandidates() => AssertBodyRunsAsync("Print(Library.Mixed(\"x\"))", "string x\n");
 
     [Theory]
@@ -118,7 +107,6 @@ public sealed class StaticCallTests
     [InlineData("Library.TakesNullable(1)", "Library.TakesNullable", "Nullable<T>")]
     [InlineData("Library.HasDefault(1)", "Library.HasDefault", "default values for omitted arguments")]
     [InlineData("Library.TakesRef(1)", "Library.TakesRef", "arguments passed by reference")]
-    [InlineData("Library.TakesNativeInteger(1)", "Library.TakesNativeInteger", "native-sized integers")]
     [InlineData("Library.Changed()", "Library.Changed", "events")]
     [InlineData("Library.Changed += Main", "Library.Changed", "events", "SILK2001 2:20: The name 'Main' does not exist in the current context")]
     [InlineData("Holder.Describe()", "Holder.Describe", "generic types")]
@@ -153,8 +141,8 @@ public sealed class StaticCallTests
 
     [Fact]
     public void WholeArray_IsNotTheArgumentOfParams() => AssertError(
-        "String.Concat(Environment.GetCommandLineArgs())",
-        "SILK2068 2:8: 'String.Concat' needs separate arguments for 'params', which is not yet supported by the compiler");
+        "Library.Mixed(Environment.GetCommandLineArgs())",
+        "SILK2068 2:9: 'Library.Mixed' needs separate arguments for 'params', which is not yet supported by the compiler");
 
     [Theory]
     [InlineData("Shape.Name()", "SILK2067 2:7: 'Shape.Name' is not static; use it through a value of type 'Shape'")]

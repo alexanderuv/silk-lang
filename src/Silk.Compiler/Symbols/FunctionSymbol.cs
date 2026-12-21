@@ -11,7 +11,7 @@ internal class FunctionSymbol(
     string name,
     IReadOnlyList<ParameterSymbol> parameters,
     TypeSymbol returnType,
-    bool isBuiltIn = false,
+    Intrinsic? intrinsic = null,
     FunctionDeclaration? declaration = null) : ValueSymbol
 {
     /// <inheritdoc/>
@@ -68,7 +68,7 @@ internal class FunctionSymbol(
         FunctionDeclaration declaration,
         Func<FunctionSymbol, TypeSymbol> inferReturnType,
         Action<FunctionSymbol> recordCycle)
-        => new(name, parameters, TypeSymbol.Error, isBuiltIn: false, declaration)
+        => new(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
         {
             IsReturnTypeInferred = true,
             _returnType = null,
@@ -98,12 +98,18 @@ internal class FunctionSymbol(
     private sealed record ReturnTypeInference(Func<FunctionSymbol, TypeSymbol> Infer, Action<FunctionSymbol> RecordCycle);
 
     /// <summary>
-    /// Gets whether this is a built-in function.
+    /// Gets how the function is called.
     /// </summary>
-    public bool IsBuiltIn { get; } = isBuiltIn;
+    public virtual CallKind CallKind => Intrinsic is null ? CallKind.ThisAssembly : CallKind.Intrinsic;
 
     /// <summary>
-    /// Gets the syntax node for this function's declaration, if not built-in.
+    /// Gets which intrinsic this is, or <see langword="null"/> if it is a method. Everything that
+    /// treats an intrinsic differently from a method goes by this.
+    /// </summary>
+    public Intrinsic? Intrinsic { get; } = intrinsic;
+
+    /// <summary>
+    /// Gets the syntax node for this function's declaration, if the program declares it.
     /// </summary>
     public FunctionDeclaration? Declaration { get; } = declaration;
 }

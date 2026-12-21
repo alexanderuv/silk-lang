@@ -52,6 +52,7 @@ public sealed class TypeModelTests
     }
 
     [Theory]
+    [InlineData("Any", "Object", SignatureTypeCode.Object)]
     [InlineData("Int8", "SByte", SignatureTypeCode.SByte)]
     [InlineData("Int16", "Int16", SignatureTypeCode.Int16)]
     [InlineData("Int", "Int32", SignatureTypeCode.Int32)]
@@ -60,6 +61,8 @@ public sealed class TypeModelTests
     [InlineData("UInt16", "UInt16", SignatureTypeCode.UInt16)]
     [InlineData("UInt32", "UInt32", SignatureTypeCode.UInt32)]
     [InlineData("UInt64", "UInt64", SignatureTypeCode.UInt64)]
+    [InlineData("NInt", "IntPtr", SignatureTypeCode.IntPtr)]
+    [InlineData("NUInt", "UIntPtr", SignatureTypeCode.UIntPtr)]
     [InlineData("Float", "Single", SignatureTypeCode.Single)]
     [InlineData("Double", "Double", SignatureTypeCode.Double)]
     [InlineData("Char", "Char", SignatureTypeCode.Char)]

@@ -38,6 +38,7 @@ internal static class TypeMapper
 
     private static PrimitiveTypeCode GetPrimitiveTypeCode(SpecialType specialType) => specialType switch
     {
+        SpecialType.Any => PrimitiveTypeCode.Object,
         SpecialType.Int8 => PrimitiveTypeCode.SByte,
         SpecialType.Int16 => PrimitiveTypeCode.Int16,
         SpecialType.Int => PrimitiveTypeCode.Int32,
@@ -46,6 +47,8 @@ internal static class TypeMapper
         SpecialType.UInt16 => PrimitiveTypeCode.UInt16,
         SpecialType.UInt32 => PrimitiveTypeCode.UInt32,
         SpecialType.UInt64 => PrimitiveTypeCode.UInt64,
+        SpecialType.NInt => PrimitiveTypeCode.IntPtr,
+        SpecialType.NUInt => PrimitiveTypeCode.UIntPtr,
         SpecialType.Float => PrimitiveTypeCode.Single,
         SpecialType.Double => PrimitiveTypeCode.Double,
         SpecialType.Char => PrimitiveTypeCode.Char,

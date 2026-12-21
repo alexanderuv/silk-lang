@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -51,13 +52,18 @@ internal sealed partial class Binder
                 return literal.AdaptTo(targetType);
         }
 
-        if (Conversions.IsImplicit(type, targetType))
+        if (IsImplicitConversion(type, targetType))
             return new BoundConversionExpression(expression, targetType);
 
         if (type.IsNumeric && targetType.IsNumeric)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
                 type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType));
+        }
+        else if (targetType is MetadataTypeSymbol { IsValueType: false } && _core.FindDefinition(type)?.Supertypes.Missing is { Assembly: not null } missing)
+        {
+            // Whether the type converts depends on a supertype that the references do not have.
+            ReportMissingType(expression.Syntax!.Span, missing);
         }
         else if (reportTypeMismatch is not null)
         {
@@ -72,11 +78,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether every value of type <paramref name="from"/> converts implicitly to
+    /// <paramref name="to"/>: by a conversion between built-in types, or because
+    /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
+    /// </summary>
+    private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
+        => Conversions.IsImplicit(from, to) || _core.IsSubtype(from, to);
+
+    /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to
     /// <paramref name="targetType"/>, by the rules of <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>,
     /// without reporting anything.
     /// </summary>
-    private static bool CanConvert(BoundExpression expression, TypeSymbol targetType)
+    private bool CanConvert(BoundExpression expression, TypeSymbol targetType)
     {
         var type = expression.Type;
         if (type == targetType || type == TypeSymbol.Nothing || type == TypeSymbol.Error || targetType == TypeSymbol.Error)
@@ -93,7 +107,7 @@ internal sealed partial class Binder
                 break;
         }
 
-        return type.HasValue && Conversions.IsImplicit(type, targetType);
+        return type.HasValue && IsImplicitConversion(type, targetType);
     }
 
     /// <summary>

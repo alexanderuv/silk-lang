@@ -6,15 +6,13 @@ namespace Silk.Compiler.Symbols;
 internal static class BuiltInFunctions
 {
     /// <summary>
-    /// The Print function: writes the text form of a value of any type to the
-    /// console. Its declared String parameter documents what is printed; the binder
-    /// accepts any value, and the lowerer converts it to text.
+    /// The Print function: writes the text form of a value of any type to the console.
     /// </summary>
     public static readonly FunctionSymbol Print = new(
         name: "Print",
-        parameters: [new ParameterSymbol("value", TypeSymbol.String, ordinal: 0)],
+        parameters: [new ParameterSymbol("value", TypeSymbol.Any, ordinal: 0)],
         returnType: TypeSymbol.Unit,
-        isBuiltIn: true);
+        intrinsic: Intrinsic.Print);
 
     private static readonly IReadOnlyList<FunctionSymbol> All = [Print];
 

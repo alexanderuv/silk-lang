@@ -41,6 +41,9 @@ internal sealed class MetadataMethod : FunctionSymbol
         Obstacle = obstacle;
     }
 
+    /// <inheritdoc/>
+    public override CallKind CallKind => CallKind.OtherAssembly;
+
     /// <summary>Gets the type that declares the method.</summary>
     public MetadataTypeSymbol DeclaringType { get; }
 

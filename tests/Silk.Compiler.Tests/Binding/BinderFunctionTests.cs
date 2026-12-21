@@ -58,7 +58,7 @@ public sealed class BinderFunctionTests
         var call = Assert.IsType<BoundCallExpression>(stmt.Expression);
 
         Assert.Equal("Greet", call.Function.Name);
-        Assert.False(call.Function.IsBuiltIn);
+        Assert.Equal(CallKind.ThisAssembly, call.Function.CallKind);
     }
 
     [Fact]
