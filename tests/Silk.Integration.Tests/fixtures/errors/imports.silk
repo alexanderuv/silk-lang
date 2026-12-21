@@ -1,0 +1,15 @@
+import System.Txt.Json
+import System.Math.Max
+import System.Text as T
+import System.Version import System.Text
+import System.Text.StringBuilder as
+
+func Main() {
+    // The name of an import that failed causes no other error.
+    T.StringBuilder()
+    Text.StringBuilder()
+}
+
+import System.IO.Path
+namespace Late
+import System.IO.Enumeration.FileSystemName as Path

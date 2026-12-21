@@ -1189,6 +1189,8 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     {
         Append("import ");
         node.Name.Accept(this);
+        if (node.Alias is { } alias)
+            Append($" as {alias.Value}");
 
         return null;
     }

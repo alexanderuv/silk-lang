@@ -13,7 +13,7 @@ public sealed class EmitterTests
     [Fact]
     public void Emit_ProgramWithoutMain_EmitsAnAssemblyWithoutEntryPoint()
     {
-        var program = new LoweredProgram(functions: [], mainFunction: null);
+        var program = new LoweredProgram(functions: [], mainFunction: null, @namespace: "");
 
         var image = new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit();
 
@@ -37,6 +37,16 @@ public sealed class EmitterTests
         var module = reader.GetTypeDefinition(reader.TypeDefinitions.First());
         Assert.Empty(module.GetMethods());
         Assert.True(module.BaseType.IsNil);
+    }
+
+    [Fact]
+    public void Program_IsInTheNamespaceOfTheFile()
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes("namespace Com.Example\nfunc Main() { }")));
+        var reader = pe.GetMetadataReader();
+
+        var program = reader.GetTypeDefinition(reader.TypeDefinitions.Last());
+        Assert.Equal(("Com.Example", "Program"), (reader.GetString(program.Namespace), reader.GetString(program.Name)));
     }
 
     [Fact]
@@ -69,7 +79,7 @@ public sealed class EmitterTests
     private static void AssertEmittingUnloweredThrows(string source, string message)
     {
         var bound = BinderTestHelper.AssertNoDiagnostics(source);
-        var program = new LoweredProgram(bound.Functions, bound.MainFunction);
+        var program = new LoweredProgram(bound.Functions, bound.MainFunction, bound.Namespace);
         var exception = Assert.Throws<UnreachableException>(
             () => new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit());
         Assert.Equal(message, exception.Message);

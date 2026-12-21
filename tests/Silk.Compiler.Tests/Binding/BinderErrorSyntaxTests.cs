@@ -265,7 +265,7 @@ public sealed class BinderErrorSyntaxTests
         var spliced = new FunctionDeclaration(
             function.Modifiers, function.FuncKeyword, function.Name, function.TypeParameters, function.OpenParen,
             function.Parameters, function.CloseParen, function.Colon, function.ReturnType, function.Constraints, body);
-        return new CompilationUnit(unit.NamespaceDirective, unit.Imports, [spliced], unit.EndOfFile);
+        return new CompilationUnit(unit.NamespaceDirective, unit.Imports, unit.Semicolons, [spliced], unit.EndOfFile);
     }
 
     private static Statement Splice(Statement statement) => statement switch
