@@ -50,7 +50,7 @@ import System.Text as T                           // error: a namespace cannot h
 > 4. types of imported namespaces
 > 5. types of `System` (Rule 4.3.2)
 >
-> The namespaces that enclose the file's namespace are not searched. Two imports that give one name to two different types are an error at the second one, and so is an import whose name is also declared in the program. When two imported namespaces have a type of the same name, only a use of the name is an error. Importing the same type or namespace twice is allowed.
+> The namespaces that enclose the file's namespace are not searched. Two imports that give one name to two different types are an error at the second one, and so is an import whose name is also that of a type declared in the program. When two imported namespaces have a type of the same name, only a use of the name is an error. Importing the same type or namespace twice is allowed.
 
 > **Rule 4.3.4:** A type can always be written with its full name, such as `System.Text.StringBuilder`. A partial name such as `Text.StringBuilder` is not resolved through an import.
 

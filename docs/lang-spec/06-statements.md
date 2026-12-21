@@ -110,7 +110,7 @@ let (_, y) = point    // Ignore x
 
 ```silk
 x = 42
-object.Property = value
+person.Name = value
 array[index] = element
 ```
 

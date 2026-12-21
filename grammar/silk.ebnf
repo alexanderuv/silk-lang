@@ -685,7 +685,7 @@ prefixUnaryOperator
     = "+" | "-" | "!" | "++" | "--"
     ;
 
-(* Precedence 15-16: Postfix unary *)
+(* Precedence 16: Postfix unary *)
 postfixUnaryExpression
     = primaryExpression { postfixUnarySuffix }
     ;
@@ -799,7 +799,7 @@ ifExpression
     ;
 
 whenExpression
-    = "when" [ expression ] "{" { whenEntry } "}"
+    = "when" [ expression ] "{" [ whenEntry { statementTerminator whenEntry } [ statementTerminator ] ] "}"
     ;
 
 whenEntry
@@ -1047,8 +1047,7 @@ Soft Keywords (contextual):
 
    | Precedence | Operators                          | Associativity |
    |------------|------------------------------------|---------------|
-   | 16         | () [] ?[] . ?. !!                  | Left          |
-   | 15         | ++ -- (postfix)                    | Left          |
+   | 16         | () [] ?[] . ?. !! ++ -- (postfix)  | Left          |
    | 14         | ! - + (unary) ++ -- (prefix)       | Right         |
    | 13         | as as?                             | Left          |
    | 12         | * / %                              | Left          |

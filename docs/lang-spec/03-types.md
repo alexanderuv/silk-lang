@@ -285,7 +285,7 @@ To floating point:
   Int32, UInt32              →         Double
 ```
 
-These are the only implicit numeric conversions (along with their transitive combinations). Everything else needs an explicit conversion (rule 3.8.3) and is a compile-time error when written implicitly:
+These are the only implicit numeric conversions (along with their transitive combinations, except that `Char` converts only to `Int32` and `Int64`). Everything else needs an explicit conversion (rule 3.8.3) and is a compile-time error when written implicitly:
 
 - any narrowing, such as `Int64 → Int32` or `Double → Float`;
 - `Int64`/`UInt64` → `Float`/`Double`, and `Int32`/`UInt32` → `Float`, which can round;
@@ -332,7 +332,7 @@ let lossy: Float = i       // Error: Int → Float can round
 > - **Between integer types**, a value that does not fit keeps its low bits, as in C# and as integer arithmetic does (rule 5.5.1): `n.ToInt()` is `705032704` when `n` is `5000000000L`.
 > - **From `Float` or `Double` to an integer type**, the fraction is dropped, so `(-2.9).ToInt()` is `-2`. A value that does not fit becomes the smallest or largest value of the target type, and `NaN` becomes `0`.
 > - **To `Float` or `Double`**, the result is the nearest value of that type, and a `Double` too large for `Float` becomes an infinity.
-> - **A numeric literal**, with or without a sign, that does not fit the integer type is a compile-time error: `300.ToUInt8()`.
+> - **A numeric literal**, with or without a sign, whose value without its fraction does not fit the integer type is a compile-time error: `300.ToUInt8()`.
 >
 > To get an exception instead, use `System.Convert`, such as `Convert.ToInt32(n)`, which also rounds instead of dropping the fraction. The compiler supplies these members: they are not part of the .NET type, so C# does not see them and they cannot be used through `Any`.
 

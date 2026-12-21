@@ -466,7 +466,7 @@ prefixUnaryExpression = { prefixUnaryOperator } postfixUnaryExpression ;
 prefixUnaryOperator = "+" | "-" | "!" | "++" | "--" ;
 ```
 
-### Postfix Unary Level (Precedence 15-16)
+### Postfix Unary Level (Precedence 16)
 
 ```ebnf
 postfixUnaryExpression = primaryExpression { postfixUnarySuffix } ;
@@ -543,7 +543,7 @@ ifExpression = "if" expression block [ "else" ( ifExpression | block ) ] ;
 ### When Expression
 
 ```ebnf
-whenExpression = "when" [ expression ] "{" { whenEntry } "}" ;
+whenExpression = "when" [ expression ] "{" [ whenEntry { statementTerminator whenEntry } [ statementTerminator ] ] "}" ;
 
 whenEntry = whenCondition { "," whenCondition } "->" controlBody
           | "else" "->" controlBody ;
@@ -612,8 +612,7 @@ stackallocExpression = "stackalloc" "[" expression "]" type
 
 | Precedence | Operators | Associativity |
 |------------|-----------|---------------|
-| 16 | `()` `[]` `?[]` `.` `?.` `!!` | Left |
-| 15 | `++` `--` (postfix) | Left |
+| 16 | `()` `[]` `?[]` `.` `?.` `!!` `++` `--` (postfix) | Left |
 | 14 | `!` `-` `+` (unary) `++` `--` (prefix) | Right |
 | 13 | `as` `as?` | Left |
 | 12 | `*` `/` `%` | Left |
