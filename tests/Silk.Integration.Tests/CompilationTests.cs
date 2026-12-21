@@ -149,7 +149,7 @@ public sealed class CompilationTests
             ]
         },
         // A bare 'return' ends at the end of its interpolation, but produces no value to insert.
-        { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:16: An expression of type 'Nothing' does not produce a value"] },
+        { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:17: An expression of type 'Nothing' does not produce a value"] },
         // Tokens that start no member are reported once, over the whole run. The class
         // itself is bound too, and classes are not yet supported.
         {
