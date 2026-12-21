@@ -1,3 +1,4 @@
+using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
@@ -83,6 +84,8 @@ public sealed class BinderParameterModifierTests
     [InlineData("func Sum(vararg n: Int): Int = n", "Sum(1)")]
     [InlineData("func Sum(vararg n: Int): Int = n", "Sum(1, 2, 3)")]
     [InlineData("func Sum(vararg n: Int): Int = n", "Sum(n: 1)")]
+    [InlineData("func Sum(vararg n: Int): Int = n", "Sum(n: 1, 2, 3)")]
+    [InlineData("func Sum(vararg n: Int): Int = n", "Sum(1, 2, n: 3)")]
     [InlineData("func Sum(vararg n: Int): Int = n", "Sum(Sum(1, 2), Sum(), 3)")]
     [InlineData("func Sum(vararg n: Int): Int = n", "Sum(true ? 1 : 2, 3)")]
     [InlineData("func Sum(first: String, vararg n: Int): Int = n", "Sum(\"a\")")]
@@ -151,14 +154,68 @@ public sealed class BinderParameterModifierTests
     }
 
     [Theory]
-    [InlineData("vararg a: Int", VarargMessage)]
-    [InlineData("a: ref Int", RefMessage)]
-    public void OverloadsWithTheSameModifierAndTypes_AreDuplicates(string parameter, string message)
+    // An argument without '&' fits only parameters that are not 'ref', at any level.
+    [InlineData("func F(x: Long): Long = x\nfunc F(x: ref Int): String = \"\"", "let r: Long = F(1)")]
+    [InlineData("func F(x: ref Int): String = \"\"\nfunc F(x: Int): Int = x", "let r: Int = F(1)")]
+    public void ByValueOverload_IsPreferredToARefOne(string functions, string statement)
+    {
+        AssertReportsOnlyModifiers($$"""
+            {{functions}}
+            func Main() { {{statement}} }
+            """, RefMessage);
+    }
+
+    [Fact]
+    public void BuiltInFunction_IsPreferredToARefOverloadOfItsName()
+    {
+        var (program, diagnostics, _) = Analyze("""
+            func Print(value: ref String): Int = 1
+            func Main() { Print("a") }
+            """);
+
+        Assert.Equal([RefMessage], diagnostics.Select(d => d.Message));
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
+        Assert.Same(BuiltInFunctions.Print, Assert.IsType<BoundCallExpression>(statement.Expression).Function);
+    }
+
+    [Theory]
+    [InlineData("func F(x: ref Int): Int = x\nfunc F(text: String): String = text", new[] { RefMessage })]
+    [InlineData("func F(x: ref Int, y: ref Long): Int = x\nfunc F(x: ref Long, y: ref Int, z: Int = 1): Int = y",
+        new[] { RefMessage, RefMessage, RefMessage, RefMessage })]
+    public void RefOverload_IsChosenWhenNoOtherFits(string functions, string[] messages)
+    {
+        var arguments = messages.Length == 1 ? "1" : "1, 1";
+        AssertReportsOnlyModifiers($$"""
+            {{functions}}
+            func Main() { let r: Int = F({{arguments}}) }
+            """, messages);
+    }
+
+    [Theory]
+    [InlineData("c: ref Int", RefMessage)]
+    [InlineData("vararg c: Int", VarargMessage)]
+    public void AmbiguityTheModifiersDoNotAffect_IsStillReported(string parameter, string message)
+    {
+        AssertReportsOnlyModifiers($$"""
+            func F(a: Int, b: Long, {{parameter}}) { }
+            func F(a: Long, b: Int, {{parameter}}) { }
+            func Main() { F(1, 1, 1) }
+            """, message, message, "The call to 'F' is ambiguous between 2 overloads");
+    }
+
+    [Theory]
+    [InlineData("vararg a: Int", "vararg Int", VarargMessage)]
+    [InlineData("a: ref Int", "ref Int", RefMessage)]
+    [InlineData("vararg a: ref Int", "vararg ref Int", null)]
+    public void OverloadsWithTheSameModifierAndTypes_AreDuplicatesNamedWithIt(string parameter, string type, string? message)
     {
         var (_, diagnostics, _) = Analyze($"func F({parameter}) {{ }}\nfunc F({parameter}) {{ }}\nfunc Main() {{ }}");
 
-        Assert.Equal([message, message], diagnostics.Where(d => d.Descriptor.Id == "SILK2015").Select(d => d.Message));
-        Assert.Single(diagnostics, d => d.Descriptor == DiagnosticDescriptors.Binder.DuplicateOverload);
-        Assert.Equal(3, diagnostics.Count);
+        var modifiers = diagnostics.Where(d => d.Descriptor == DiagnosticDescriptors.Binder.UnsupportedConstruct).Select(d => d.Message);
+        Assert.Equal(message is null ? [VarargMessage, RefMessage, VarargMessage, RefMessage] : [message, message], modifiers);
+        var duplicate = Assert.Single(diagnostics, d => d.Descriptor != DiagnosticDescriptors.Binder.UnsupportedConstruct);
+        Assert.Same(DiagnosticDescriptors.Binder.DuplicateOverload, duplicate.Descriptor);
+        Assert.Contains($"F({type})", duplicate.Message);
+        Assert.Equal($"Previous declaration of 'F({parameter})'", Assert.Single(duplicate.Notes).Message);
     }
 }

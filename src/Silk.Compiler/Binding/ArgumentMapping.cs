@@ -10,8 +10,8 @@ namespace Silk.Compiler.Binding;
 /// its name, a named argument may be followed by a positional one only when it is in
 /// its own position, each parameter receives at most one argument, and a parameter
 /// with a default may receive none. A <c>vararg</c> parameter instead receives any number
-/// of arguments: every positional argument from its position on, so the parameters after
-/// it are filled by name.
+/// of arguments, named or not. Every position from its own on is its position, so the
+/// parameters after it are filled by name.
 /// </summary>
 /// <remarks>
 /// The mapping depends only on the parameters and the argument names, not on types, so
@@ -82,17 +82,16 @@ internal sealed class ArgumentMapping
             parameterForArgument[i] = -1;
             var name = argumentNames[i];
 
+            // The parameter at this position, which may be past the last one.
+            var position = vararg >= 0 && i > vararg ? vararg : i;
+
             if (name is null)
             {
                 if (afterMisplacedNamed)
                 {
                     errors.Add(new(ArgumentMappingErrorKind.PositionalAfterMisplacedNamed, i, -1));
                 }
-                else if (vararg >= 0 && i >= vararg)
-                {
-                    FillVararg(i);
-                }
-                else if (i >= parameters.Count)
+                else if (position >= parameters.Count)
                 {
                     // One report covers every extra argument.
                     if (!reportedTooMany)
@@ -101,7 +100,7 @@ internal sealed class ArgumentMapping
                 }
                 else
                 {
-                    Fill(i, i);
+                    Fill(i, position);
                 }
 
                 continue;
@@ -114,7 +113,7 @@ internal sealed class ArgumentMapping
                 continue;
             }
 
-            afterMisplacedNamed |= parameter != i;
+            afterMisplacedNamed |= parameter != position;
             Fill(i, parameter);
         }
 
@@ -131,22 +130,17 @@ internal sealed class ArgumentMapping
 
         void Fill(int argument, int parameter)
         {
-            if (argumentForParameter[parameter] >= 0)
+            var isFilled = argumentForParameter[parameter] >= 0;
+            if (isFilled && !parameters[parameter].IsVararg)
             {
                 errors.Add(new(ArgumentMappingErrorKind.ParameterAlreadyGiven, argument, parameter));
                 return;
             }
 
-            argumentForParameter[parameter] = argument;
+            if (!isFilled)
+                argumentForParameter[parameter] = argument;
+
             parameterForArgument[argument] = parameter;
-        }
-
-        void FillVararg(int argument)
-        {
-            if (argumentForParameter[vararg] < 0)
-                argumentForParameter[vararg] = argument;
-
-            parameterForArgument[argument] = vararg;
         }
     }
 
@@ -184,7 +178,7 @@ internal enum ArgumentMappingErrorKind
     /// <summary>A named argument names no parameter.</summary>
     UnknownName,
 
-    /// <summary>An argument fills a parameter an earlier argument already filled.</summary>
+    /// <summary>An argument fills a parameter, not a <c>vararg</c> one, that an earlier argument already filled.</summary>
     ParameterAlreadyGiven,
 
     /// <summary>A positional argument follows a named argument that is not in its own position.</summary>

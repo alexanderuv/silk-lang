@@ -725,6 +725,32 @@ public sealed class LowererTests
         Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value.BoxedValue);
     }
 
+    [Fact]
+    public void ReorderedCall_KeepsEveryArgumentOfAVarargParameter_InOrder()
+    {
+        // vararg is not yet supported, so the program has that one error.
+        var (program, _) = Bind("""
+            func Sum(vararg n: Int, last: Int): Int = n
+            func X(): Int = 1
+            func Main() {
+                Sum(X(), 2, X(), 4, last: 5)
+            }
+            """);
+        Assert.Same(DiagnosticDescriptors.Binder.UnsupportedConstruct, Assert.Single(program.Diagnostics).Descriptor);
+
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[0]);
+        var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
+
+        var spill = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.Equal([0, 0, 0, 0, 1], call.ParameterForArgument);
+        Assert.Same(spill.Variable, VariableOf(call.Arguments[0]));
+        Assert.Equal(2, Assert.IsType<BoundLiteralExpression>(call.Arguments[1]).Value.BoxedValue);
+        Assert.Equal("X", CalleeOf(call.Arguments[2]));
+        Assert.Equal(4, Assert.IsType<BoundLiteralExpression>(call.Arguments[3]).Value.BoxedValue);
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(call.Arguments[4]).Value.BoxedValue);
+    }
+
     /// <summary>
     /// Lowers a function whose only statement is <paramref name="call"/>, a call to
     /// <c>Three</c> with reordered arguments, and returns the block it becomes.

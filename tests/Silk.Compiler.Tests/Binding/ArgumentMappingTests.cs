@@ -192,6 +192,24 @@ public sealed class ArgumentMappingTests
     }
 
     [Fact]
+    public void VarargParameter_MayBeFilledByNameAndByPositionInAnyOrder()
+    {
+        var mapping = MapToVarargInTheMiddle(null, "rest", null, "rest", "c");
+
+        Assert.True(mapping.Succeeded);
+        Assert.Equal<int>([0, 1, 1, 1, 2], mapping.ParameterForArgument);
+        Assert.Equal<int>([0, 1, 4], mapping.ArgumentForParameter);
+    }
+
+    [Fact]
+    public void ParameterAfterAVararg_IsNeverInItsOwnPosition()
+    {
+        var error = SingleError(MapToVarargInTheMiddle(null, null, "c", null), ArgumentMappingErrorKind.PositionalAfterMisplacedNamed);
+
+        Assert.Equal(3, error.ArgumentIndex);
+    }
+
+    [Fact]
     public void ParameterAfterAVararg_IsNotFilledByPosition()
     {
         var error = SingleError(MapToVarargInTheMiddle(null, null, null), ArgumentMappingErrorKind.MissingArgument);
