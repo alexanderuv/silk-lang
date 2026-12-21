@@ -23,4 +23,4 @@ An implementer hands back once its pull request's review approves. Merge it as t
 
 Once it merges, check its sub-issue closed, remove the lane's worktree, and fill the lane again.
 
-**Done when:** every sub-issue is closed. Close the epic, unless the skill that called you closes it itself, and report each sub-issue with the pull request that closed it.
+**Done when:** every sub-issue is closed. Close the epic, unless the repo's rules ask for more before that, and report each sub-issue with the pull request that closed it.
