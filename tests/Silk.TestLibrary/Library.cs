@@ -1,3 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
+// Collecting coverage rewrites an assembly, and with it the default values that programs under test read.
+[assembly: ExcludeFromCodeCoverage]
+
 namespace System;
 
 /// <summary>

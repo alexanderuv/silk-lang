@@ -1208,10 +1208,9 @@ internal sealed partial class Binder
 
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
     {
-        var parameterType = parameter.Type;
-        return BindConversion(argument, parameterType, () =>
+        return BindConversion(argument, ArgumentType(function, parameter), () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                parameter.Name, function.DisplayName, argument.Type.Name, parameterType.Name));
+                parameter.Name, function.DisplayName, argument.Type.Name, parameter.Type.Name));
     }
 
     /// <summary>

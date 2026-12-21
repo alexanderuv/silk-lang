@@ -5,35 +5,50 @@ namespace Silk.Compiler.Symbols;
 /// It cannot yet be written in Silk.
 /// </summary>
 /// <param name="elementType">The type of the elements, without <c>?</c>.</param>
-/// <param name="elementMayBeNull">Whether .NET says that an element may be null, as for a C# <c>string?[]</c>.</param>
-internal sealed class ArrayTypeSymbol(TypeSymbol elementType, bool elementMayBeNull = false) : TypeSymbol
+/// <param name="elementNullability">What .NET says about null for the elements.</param>
+internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability elementNullability = ElementNullability.NotNull) : TypeSymbol
 {
     /// <summary>
-    /// Gets the type of the elements, or of those that are not null if <see cref="ElementMayBeNull"/>.
+    /// Gets the type of the elements, without <c>?</c> or <c>!</c>.
     /// </summary>
     public TypeSymbol ElementType { get; } = elementType;
 
     /// <summary>
-    /// Gets whether .NET says that an element may be null.
+    /// Gets what .NET says about null for the elements.
     /// </summary>
-    public bool ElementMayBeNull { get; } = elementMayBeNull;
+    public ElementNullability ElementNullability { get; } = elementNullability;
+
+    /// <summary>
+    /// Gets the type that an argument for a .NET parameter of this type converts to: one that takes
+    /// an array without nulls too where this one allows null (rule 10.1.4).
+    /// </summary>
+    public ArrayTypeSymbol ForArgument => new(
+        ElementType is ArrayTypeSymbol element ? element.ForArgument : ElementType,
+        ElementNullability == ElementNullability.Nullable ? ElementNullability.Unannotated : ElementNullability);
 
     /// <inheritdoc/>
-    public override string Name => $"Array<{ElementType.Name}{(ElementMayBeNull ? "?" : "")}>";
+    public override string Name => $"Array<{ElementType.Name}{ElementNullability switch
+    {
+        ElementNullability.Nullable => "?",
+        ElementNullability.Unannotated => "!",
+        _ => "",
+    }}>";
 
     /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other)
-        => other is ArrayTypeSymbol array && ElementType == array.ElementType && ElementMayBeNull == array.ElementMayBeNull;
+        => other is ArrayTypeSymbol array && ElementType == array.ElementType && ElementNullability == array.ElementNullability;
 
     /// <summary>
-    /// Gets whether this is the type of <paramref name="other"/> apart from places in which this
-    /// one allows null and <paramref name="other"/> does not.
+    /// Gets whether <paramref name="other"/> converts to this type: they are the same apart from
+    /// what an unannotated one of them does not say about null (rule 7.16.1).
     /// </summary>
     public bool Accepts(ArrayTypeSymbol other)
-        => (ElementMayBeNull || !other.ElementMayBeNull)
+        => (ElementNullability == other.ElementNullability
+                || ElementNullability == ElementNullability.Unannotated
+                || other.ElementNullability == ElementNullability.Unannotated)
             && (ElementType == other.ElementType
                 || ElementType is ArrayTypeSymbol element && other.ElementType is ArrayTypeSymbol otherElement && element.Accepts(otherElement));
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(nameof(ArrayTypeSymbol), ElementType, ElementMayBeNull);
+    public override int GetHashCode() => HashCode.Combine(nameof(ArrayTypeSymbol), ElementType, ElementNullability);
 }

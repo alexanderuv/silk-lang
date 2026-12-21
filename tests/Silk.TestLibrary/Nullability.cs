@@ -65,11 +65,29 @@ public class Person
     /// <summary>A field that holds an array that may hold nulls.</summary>
     public string?[] Aliases = ["Lovelace", null];
 
+    /// <summary>A property that holds an array without nulls.</summary>
+    public string[] Names { get; set; } = ["Ada"];
+
+    /// <summary>A field that holds an array without nulls.</summary>
+    public string[] Titles = ["Dr"];
+
     /// <summary>Returns an array of arrays, of which only the innermost elements may be null.</summary>
     public string?[][] Rows() => [["a", null]];
 
     /// <summary>Returns an array of arrays that may be null, whose elements are not.</summary>
     public string[]?[] Pages() => [["a"], null];
+
+    /// <summary>Counts the arrays of an array of arrays that may hold nulls.</summary>
+    public static int CountRows(string?[][] rows) => rows.Length;
+
+    /// <summary>Creates a person.</summary>
+    public Person() { }
+
+    /// <summary>Creates a person whose nicknames are in an array that may hold nulls.</summary>
+    public Person(string?[] nicknames) => Nicknames = nicknames;
+
+    /// <summary>An indexer that takes an array that may hold nulls.</summary>
+    public int this[string?[] names] => names.Length;
 
     /// <summary>Counts the elements of an array that may hold nulls.</summary>
     public static int Count(string?[] values) => values.Length;
@@ -135,6 +153,22 @@ public class Legacy
 
     /// <summary>Returns an array that holds a null.</summary>
     public static string[] Items() => ["a", null];
+
+    /// <summary>A property that holds an array.</summary>
+    public string[] Names { get; set; }
+
+    /// <summary>A field that holds an array.</summary>
+    public string[] Titles;
+
+    /// <summary>An indexer that gives an array.</summary>
+    public string[] this[string key]
+    {
+        get => Names;
+        set => Names = value;
+    }
+
+    /// <summary>Returns an array of arrays.</summary>
+    public static string[][] Rows() => [["a"], null];
 
     /// <summary>Counts the elements of an array.</summary>
     public static int Count(string[] values) => values.Length;

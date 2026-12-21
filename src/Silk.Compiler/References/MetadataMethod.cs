@@ -175,7 +175,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
             if (rows[i] is not { } row)
             {
-                parameters.Add(new ParameterSymbol("", Annotate(type.Type, attributes: null, isParameter: true), i, isRef: type.IsByReference));
+                parameters.Add(new ParameterSymbol("", Annotate(type.Type, attributes: null), i, isRef: type.IsByReference));
                 continue;
             }
 
@@ -190,7 +190,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
             parameters.Add(new ParameterSymbol(
                 reader.GetString(row.Name),
-                varargType ?? Annotate(type.Type, attributes, isParameter: true),
+                varargType ?? Annotate(type.Type, attributes),
                 i,
                 hasDefault: varargType is null && row.Attributes.HasFlag(ParameterAttributes.Optional),
                 isVararg: varargType is not null,
@@ -205,12 +205,12 @@ internal sealed class MetadataMethod : MetadataFunction
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
-            isConstructor ? declaringType.SilkType : Annotate(signature.ReturnType.Type, returnAttributes, isParameter: false),
+            isConstructor ? declaringType.SilkType : Annotate(signature.ReturnType.Type, returnAttributes),
             signature.ReturnType.IsExternalInit,
             obstacle);
 
-        TypeSymbol Annotate(TypeSymbol type, CustomAttributeHandleCollection? attributes, bool isParameter)
-            => NullableAnnotations.AnnotateElements(reader, type, attributes, () => NullableAnnotations.FindContext(reader, definition), isParameter);
+        TypeSymbol Annotate(TypeSymbol type, CustomAttributeHandleCollection? attributes)
+            => NullableAnnotations.AnnotateElements(reader, type, attributes, () => NullableAnnotations.FindContext(reader, definition));
     }
 
     /// <inheritdoc/>

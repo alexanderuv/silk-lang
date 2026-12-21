@@ -45,19 +45,15 @@ internal static class NullableAnnotations
         => (OfOutermost(MetadataAttributes.ReadNullable(reader, field.GetCustomAttributes())) ?? FindContext(reader, field.GetDeclaringType())) == Nullable;
 
     /// <summary>
-    /// Adds to <paramref name="type"/>, if it is an array, whether its elements may be null, and
-    /// if they are arrays, whether theirs may be.
+    /// Adds to <paramref name="type"/>, if it is an array, what it says about null for its
+    /// elements, and if they are arrays, for theirs.
     /// </summary>
     /// <param name="reader">The metadata that has the type.</param>
     /// <param name="type">The type of a field or property, or of what a method returns or takes.</param>
     /// <param name="attributes">The attributes of the field, property, return value or parameter, if any.</param>
     /// <param name="context">Finds the annotation of a type that has none of its own.</param>
-    /// <param name="isParameter">
-    /// Whether the type is that of a parameter. One that says nothing about null takes an array
-    /// that holds nulls, but one that is returned is not said to hold them.
-    /// </param>
     public static TypeSymbol AnnotateElements(
-        MetadataReader reader, TypeSymbol type, CustomAttributeHandleCollection? attributes, Func<byte?> context, bool isParameter = false)
+        MetadataReader reader, TypeSymbol type, CustomAttributeHandleCollection? attributes, Func<byte?> context)
     {
         if (type is not ArrayTypeSymbol array)
             return type;
@@ -79,7 +75,12 @@ internal static class NullableAnnotations
             };
             return new ArrayTypeSymbol(
                 array.ElementType is ArrayTypeSymbol element ? Annotate(element, depth + 1) : array.ElementType,
-                isParameter ? annotation != NotNull : annotation == Nullable);
+                annotation switch
+                {
+                    NotNull => ElementNullability.NotNull,
+                    Nullable => ElementNullability.Nullable,
+                    _ => ElementNullability.Unannotated,
+                });
         }
     }
 

@@ -103,7 +103,7 @@ internal sealed partial class Binder
             BoundFieldExpression { Field: { MayBeNull: true } field } => (field.DeclaringType.SilkName, field.Name),
             BoundCallExpression { Property: { MayBeNull: true } property } => (property.DeclaringType.SilkName, property.MemberName),
             BoundCallExpression { Function: MetadataMethod { MayReturnNull: true } method } => (method.DeclaringType.SilkName, method.Name),
-            BoundElementExpression { Array.Type: ArrayTypeSymbol { ElementMayBeNull: true } array } => (array.Name, MetadataIndexer.SilkName),
+            BoundElementExpression { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } => (array.Name, MetadataIndexer.SilkName),
             _ => null,
         };
         if (nullable is not var (type, name))

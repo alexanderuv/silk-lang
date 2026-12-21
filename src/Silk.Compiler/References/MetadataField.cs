@@ -97,9 +97,9 @@ internal sealed class MetadataField : MetadataValueMember
         ConstantValue? constant = null;
         if (definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null)
         {
-            constant = MetadataConstant.Read(reader, definition.GetDefaultValue(), type.Type);
-            if (constant is null && type.Type.IsValueType)
-                throw new BadImageFormatException("A constant of a value type has a value.");
+            constant = MetadataConstant.Read(reader, definition.GetDefaultValue());
+            if (constant is null ? type.Type.IsValueType : !CanBeConstantOf(constant, type.Type))
+                throw new BadImageFormatException("A constant has a value of its own type.");
         }
 
         return new MetadataField(
@@ -114,4 +114,17 @@ internal sealed class MetadataField : MetadataValueMember
             constant,
             obstacle);
     }
+
+    /// <summary>
+    /// Gets whether metadata has <paramref name="value"/> for a constant of type <paramref name="type"/>.
+    /// </summary>
+    private static bool CanBeConstantOf(ConstantValue value, TypeSymbol type) => type switch
+    {
+        // C# has constants of these types, in as many bits as every platform has.
+        PrimitiveTypeSymbol { SpecialType: SpecialType.NInt } => value.Type == SpecialType.Int,
+        PrimitiveTypeSymbol { SpecialType: SpecialType.NUInt } => value.Type == SpecialType.UInt32,
+        PrimitiveTypeSymbol primitive => primitive.SpecialType == value.Type,
+        MetadataTypeSymbol { Kind: MetadataTypeKind.Enum } => value.Type != SpecialType.String,
+        _ => false,
+    };
 }

@@ -180,16 +180,33 @@ internal sealed partial class Binder
     /// Finds the type of one of <paramref name="values"/> that every other settles on,
     /// preferring a value that does not end in unsuffixed literals (rule 5.9.2), so a
     /// literal adapts to the other values when it fits, and otherwise keeps its own type,
-    /// which the other values convert to.
+    /// which the other values convert to. Arrays of a platform type convert to those of <c>T</c> and
+    /// of <c>T?</c> and back, so of these the type that allows null is preferred, and then the
+    /// platform type (rule 7.16).
     /// The branches of a conditional and the bounds of a range unify this way.
     /// </summary>
     /// <returns>The common type, or <see langword="null"/> when there is none.</returns>
     private TypeSymbol? CommonType(IReadOnlyList<FlexibleValue> values)
         => values
             .OrderBy(static v => EndsInLiterals(v) ? 1 : 0)
+            .ThenBy(static v => v.Type is ArrayTypeSymbol array ? PreferenceOf(array) : 0)
             .Select(static v => v.Type)
             .Distinct()
             .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
+
+    /// <summary>
+    /// Gets the place of <paramref name="array"/> among the types that branches may have in common, the first being 0.
+    /// </summary>
+    private static int PreferenceOf(ArrayTypeSymbol array)
+    {
+        var own = array.ElementNullability switch
+        {
+            ElementNullability.Nullable => 0,
+            ElementNullability.Unannotated => 1,
+            _ => 2,
+        };
+        return array.ElementType is ArrayTypeSymbol element ? Math.Min(own, PreferenceOf(element)) : own;
+    }
 
     /// <summary>
     /// Gets whether every value <paramref name="value"/> can produce is an unsuffixed

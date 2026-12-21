@@ -124,7 +124,7 @@ internal sealed partial class Binder
                 {
                     case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
                         return CheckCanAssign(bracket, index, property, indexed, isRead) ? indexer : null;
-                    case ElementTarget { Array.Type: ArrayTypeSymbol { ElementMayBeNull: true } array } when isRead:
+                    case ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } when isRead:
                         _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
                         return null;
                     case var element:

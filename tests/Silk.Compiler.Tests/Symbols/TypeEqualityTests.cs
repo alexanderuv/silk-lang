@@ -136,20 +136,47 @@ public sealed class TypeEqualityTests
     }
 
     [Fact]
-    public void ArrayType_WhoseElementsMayBeNull_IsAnotherTypeThatAcceptsTheFirst()
+    public void ArrayTypes_CompareByWhatTheySayAboutNull()
     {
         var words = new ArrayTypeSymbol(TypeSymbol.String);
-        var maybeWords = new ArrayTypeSymbol(TypeSymbol.String, elementMayBeNull: true);
-        Assert.Equal("Array<String?>", maybeWords.Name);
-        Assert.False(words == maybeWords);
-        Assert.True(maybeWords == new ArrayTypeSymbol(TypeSymbol.String, elementMayBeNull: true));
+        var nullable = new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Nullable);
+        var unannotated = new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Unannotated);
 
-        Assert.True(maybeWords.Accepts(words));
-        Assert.True(maybeWords.Accepts(maybeWords));
-        Assert.False(words.Accepts(maybeWords));
-        Assert.False(new ArrayTypeSymbol(TypeSymbol.Any, elementMayBeNull: true).Accepts(words));
-        Assert.True(new ArrayTypeSymbol(maybeWords).Accepts(new ArrayTypeSymbol(words)));
-        Assert.False(new ArrayTypeSymbol(words, elementMayBeNull: true).Accepts(new ArrayTypeSymbol(maybeWords)));
+        Assert.Equal(["Array<String>", "Array<String?>", "Array<String!>"], [words.Name, nullable.Name, unannotated.Name]);
+        Assert.True(nullable == new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Nullable));
+        Assert.False(words == nullable);
+        Assert.False(words == unannotated);
+        Assert.False(nullable == unannotated);
+    }
+
+    [Fact]
+    public void ArrayType_AcceptsOneThatDiffersOnlyFromAnUnannotatedOne()
+    {
+        var words = new ArrayTypeSymbol(TypeSymbol.String);
+        var nullable = new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Nullable);
+        var unannotated = new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Unannotated);
+
+        Assert.True(words.Accepts(words));
+        Assert.False(words.Accepts(nullable));
+        Assert.False(nullable.Accepts(words));
+        Assert.All([words, nullable], type => Assert.True(type.Accepts(unannotated) && unannotated.Accepts(type)));
+        Assert.False(new ArrayTypeSymbol(TypeSymbol.Any, ElementNullability.Unannotated).Accepts(words));
+
+        Assert.True(new ArrayTypeSymbol(unannotated).Accepts(new ArrayTypeSymbol(nullable)));
+        Assert.False(new ArrayTypeSymbol(words).Accepts(new ArrayTypeSymbol(nullable)));
+        Assert.False(new ArrayTypeSymbol(words).Accepts(new ArrayTypeSymbol(words, ElementNullability.Nullable)));
+    }
+
+    [Fact]
+    public void ArrayType_ForAnArgument_TakesArraysWithoutNullsAtEveryLevel()
+    {
+        var words = new ArrayTypeSymbol(TypeSymbol.String);
+        var nullable = new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Nullable);
+
+        Assert.True(words.ForArgument == words);
+        Assert.False(words.ForArgument.Accepts(nullable));
+        Assert.True(nullable.ForArgument.Accepts(words));
+        Assert.True(new ArrayTypeSymbol(nullable, ElementNullability.Nullable).ForArgument.Accepts(new ArrayTypeSymbol(words)));
     }
 
     [Fact]

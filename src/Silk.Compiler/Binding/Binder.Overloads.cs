@@ -187,6 +187,14 @@ internal sealed partial class Binder
     };
 
     /// <summary>
+    /// Gets the type that an argument for <paramref name="parameter"/> of <paramref name="function"/>
+    /// converts to: that of the parameter, but a .NET one of an array that may hold nulls also takes
+    /// one that does not (rule 10.1.4).
+    /// </summary>
+    private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
+        => function is MetadataFunction && parameter.Type is ArrayTypeSymbol array ? array.ForArgument : parameter.Type;
+
+    /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
     /// <paramref name="function"/> it fills, or taking its own type when it fills none, or when
     /// the function is an intrinsic, which keeps the type of its argument.
@@ -198,7 +206,7 @@ internal sealed partial class Binder
 
         var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
-            ? ExpressionUse.Expecting(function.Parameters[parameterForArgument[i]].Type)
+            ? ExpressionUse.Expecting(ArgumentType(function, function.Parameters[parameterForArgument[i]]))
             : ExpressionUse.Value)];
     }
 
@@ -466,7 +474,7 @@ internal sealed partial class Binder
     /// argument converts implicitly to its type.
     /// </summary>
     private static bool Accepts(Fit fit, int argument, Func<int, TypeSymbol, bool> argumentConvertsTo)
-        => argumentConvertsTo(argument, fit.ParameterTypeFor(argument));
+        => argumentConvertsTo(argument, ArgumentType(fit.Function, fit.ParameterFor(argument)));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
@@ -619,7 +627,10 @@ internal sealed partial class Binder
     private readonly record struct Fit(FunctionSymbol Function, ArgumentMapping Mapping)
     {
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
-        public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
+        public TypeSymbol ParameterTypeFor(int argument) => ParameterFor(argument).Type;
+
+        /// <summary>Gets the parameter argument <paramref name="argument"/> fills.</summary>
+        public ParameterSymbol ParameterFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]];
 
         /// <summary>
         /// Gets whether some parameter receives no argument, and so takes its default. A

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -58,7 +59,7 @@ internal sealed partial class Binder
             return information;
 
         if (value.ConstructorArguments is { IsEmpty: false } arguments && type is MetadataTypeSymbol created)
-            return CreateFromConstants(syntax, created, [.. arguments]);
+            return CreateFromConstants(syntax, created, arguments);
 
         return value.Constant is { } constant ? BindConstant(syntax, constant, type) : new BoundTypedConstantExpression(syntax, null, type);
     }
@@ -73,7 +74,7 @@ internal sealed partial class Binder
         switch (type)
         {
             case MetadataTypeSymbol { Namespace: "System", MetadataName: "Decimal" } number:
-                return (value.Widen(SpecialType.Long) ?? value.Widen(SpecialType.UInt64)) is { } integer ? CreateFromConstants(syntax, number, integer) : null;
+                return (value.Widen(SpecialType.Long) ?? value.Widen(SpecialType.UInt64)) is { } integer ? CreateFromConstants(syntax, number, [integer]) : null;
             // C# writes only a value of the enum itself, in its underlying type.
             case MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }:
                 return value.Type == SpecialType.String ? null : TypedConstant(value.Type);
@@ -96,7 +97,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Creates a value of the struct <paramref name="type"/> with its constructor for <paramref name="arguments"/>.
     /// </summary>
-    private static BoundCallExpression CreateFromConstants(Expression syntax, MetadataTypeSymbol type, params ConstantValue[] arguments)
+    private static BoundCallExpression CreateFromConstants(Expression syntax, MetadataTypeSymbol type, ImmutableArray<ConstantValue> arguments)
     {
         TypeSymbol[] types = [.. arguments.Select(static argument => TypeSymbol.FromSpecialType(argument.Type))];
         return new BoundCallExpression(
