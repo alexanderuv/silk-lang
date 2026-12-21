@@ -538,7 +538,7 @@ class Cat : Animal {
 
 > **Rule 4.9:** `override` is required on a member that overrides a member of the base class, or that implements or overrides a member of an interface, whether that type comes from Silk or .NET. It is an error on a member that does neither. An inherited member that implements an interface member needs no new declaration.
 
-> **Rule 4.9.1:** An override has the same name and the same parameter types as the member it overrides, including nullability. Its return type, or the type of a property, is the same or a reference type that is a subtype of it; `T` is a subtype of `T?` when `T` is a reference type.
+> **Rule 4.9.1:** An override has the same name and the same parameter types as the member it overrides, including nullability. A parameter of the override is `vararg` exactly when the overridden one is, except as [rule 10.4.1](10-interoperability.md#rules-for-net-members) says. Its return type, or the type of a property, is the same or a reference type that is a subtype of it; `T` is a subtype of `T?` when `T` is a reference type.
 >
 > - `Nothing` counts only as itself here (Rule 3.4.2).
 > - When the overridden or the overriding property has a setter, the types are the same.
@@ -819,7 +819,7 @@ func Bad(width: Int = height, height: Int) { }   // error: 'height' is declared 
 
 > **Rule 4.16.1:** A default value must convert implicitly to the parameter's type.
 >
-> **Rule 4.16.2:** A call may omit the argument of any parameter that has a default; every parameter without a default still needs an argument.
+> **Rule 4.16.2:** A call may omit the argument of any parameter that has a default; every parameter without a default still needs an argument, except a `vararg` one (Rule 4.18.2).
 >
 > **Rule 4.16.3:** Each call that omits an argument evaluates that parameter's default anew, after the passed arguments, in parameter order.
 >
@@ -861,7 +861,7 @@ func Pair(first: String, second: String): String = "$first $second"
 Pair(second: Tag("b"), first: Tag("a"))   // prints "eval b", then "eval a"; returns "a b"
 ```
 
-> **Rule 4.17:** A named argument names a parameter of the called function; naming a parameter that does not exist is an error. Positional arguments fill parameters from the left, and named arguments may follow in any order. A positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Arguments are evaluated once each, in the order they are written, whatever the order of the parameters they fill; the defaults of omitted parameters are evaluated after them (Rule 4.16.3).
+> **Rule 4.17:** A named argument names a parameter of the called function; naming a parameter that does not exist is an error. Positional arguments fill parameters from the left, and named arguments may follow in any order. A positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one; a `vararg` parameter receives any number (Rule 4.18.2). Arguments are evaluated once each, in the order they are written, whatever the order of the parameters they fill; the defaults of omitted parameters are evaluated after them (Rule 4.16.3).
 
 ### Overloads
 
@@ -883,18 +883,20 @@ func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(
 >
 > - Overloads that differ only in the nullability of a reference type, such as `F(s: String)` and `F(s: String?)`, have the same .NET signature and are an error. `F(n: Int)` and `F(n: Int?)` are different overloads.
 > - Type parameters of functions are compared by position, so `F<T>(x: T)` and `F<U>(x: U)` have the same parameter types. Different bounds, or a different number of type parameters, do not make an overload.
+> - A `vararg` parameter of type `T` counts as an `Array<T>`, which is what it is in .NET. So `F(vararg x: Int)` and `F(x: Array<Int>)` have the same parameter types, and `F(x: Int)` is a different overload.
 
 #### Overload Resolution
 
-A call to an overloaded name chooses one overload in four steps:
+A call to an overloaded name chooses one overload in five steps:
 
-1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, it leaves out only parameters that have a default, and every named argument names one of the overload's parameters.
-2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly ([3.3](03-types.md#33-type-compatibility)): its own type, a numeric type it widens to (Rule 3.8), or a supertype such as a base class, an interface or `Any`. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), a conditional (`if`, `when`, a ternary or `try`) fits when each of its branches does, its literals then taking the parameter type (Rule 5.9.2), and an expression of type `Unit` fits no parameter (Rule 4.16). A conditional with a branch that does not convert to the parameter type does not fit that overload, even when its branches have no common type of their own. An argument marked with `&` fits only a `ref` or `out` parameter (Rule 4.19.3).
+1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, unless one is `vararg`; it leaves out only `vararg` parameters and those that have a default; and every named argument names one of the overload's parameters.
+2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly ([3.3](03-types.md#33-type-compatibility)): its own type, a numeric type it widens to (Rule 3.8), or a supertype such as a base class, an interface or `Any`. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), a conditional (`if`, `when`, a ternary or `try`) fits when each of its branches does, its literals then taking the parameter type (Rule 5.9.2), and an expression of type `Unit` fits no parameter (Rule 4.16). A conditional with a branch that does not convert to the parameter type does not fit that overload, even when its branches have no common type of their own. An argument marked with `&` fits only a `ref` or `out` parameter (Rule 4.19.3). Each argument for a `vararg` parameter is compared with the type `T` it is declared with, here and in step 3. A spread `*array` fits only a `vararg` parameter that Rule 4.18.3 allows it for, and its element type counts as the type of the argument.
 3. **Most specific.** An argument matches a parameter exactly when its own type is the parameter's type. The own type of an unsuffixed integer literal is `Int` or `Long` (Rule 5.1), so a literal that adapts to another type does not match it exactly. One overload is more specific than another when, parameter by parameter, an argument that fits the other's parameter better also fits its own as well, and at least one argument fits its own better. An argument fits a parameter better when it matches that parameter's type exactly and not the other's: an exact match beats any conversion. The call chooses the overload that is more specific than every other one left. When an argument matches neither parameter exactly:
    - It fits better the parameter whose type converts implicitly to the other's and not the reverse: a `MemoryStream` prefers `Stream` to `Any`, a `UInt8` prefers `UInt32` to `UInt64`, an `Int16` prefers `Float` to `Double`, and `null` prefers `String?` to `Any?`.
    - When neither type converts to the other, an argument of an integer type fits an integer parameter better than a `Float` or `Double` one, so an `Int` prefers `Long` to `Double`.
    - A conditional whose branches have no common type of their own (`if c { a } else { b }` with `a: Int16` and `b: UInt16`) matches no parameter exactly, so with `Show(Float)` and `Show(Double)` it chooses `Show(Float)`.
-4. **Fewest defaults.** When several overloads are left that none is more specific than, those that fill no parameter from a default win. The call chooses the only one of them, or, when several fill no parameter from a default or all of them fill one, it is ambiguous.
+4. **No `vararg`.** When several overloads are left that none is more specific than, those without a `vararg` parameter win, if there are any.
+5. **Fewest defaults.** When several are still left, those that fill no parameter from a default win. The call chooses the only one of them, or, when several fill no parameter from a default or all of them fill one, it is ambiguous.
 
 ```silk
 func Describe(value: Int): String = "Int $value"
@@ -921,13 +923,19 @@ func Store(value: Long): String = "Long"
 func Store(value: Double): String = "Double"
 
 Store(n)         // Store(value: Long): an Int prefers an integer type
+
+func Log(message: String, value: Any?): String = "one"
+func Log(message: String, vararg values: Any?): String = "many"
+
+Log("x", 1)      // "one": both fit equally well, and this one has no vararg
+Log("x", 1, 2)   // "many"
 ```
 
-> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, and last in favor of the overloads that fill no parameter from a default.
+> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default.
 >
 > Specificity is compared parameter by parameter: an exact match beats a conversion, then the parameter type that converts implicitly to the other and not the reverse wins, and then an integer type beats a floating-point type for an argument of an integer type. So `null` prefers `String?` to `Any?`.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and the tie is not broken by defaults, the call is ambiguous, an error that lists the tied overloads: those that fill no parameter from a default when there are any, otherwise every overload no other is more specific than.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and steps 4 and 5 do not break the tie, the call is ambiguous, an error that lists the overloads still tied after them.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 
@@ -935,7 +943,7 @@ Store(n)         // Store(value: Long): an Int prefers an integer type
 
 A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. Constructors take part under the name of their type, at the level where the type is found (Rule 6.26.2). Inside a type, its members form a level inside the top-level functions (Rule 4.17.7). A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name sits at a level of its own, inside all of these. It is a candidate there only when its value can be called and the call fits it, as a value of a function type can; otherwise it hides no function of the name.
 
-A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity and then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity, then `vararg`, then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
 
 ```silk
 func Print(value: Int) {
@@ -981,7 +989,7 @@ Derived().M("hi")    // "Derived": its own M fits, so Base is not searched
 
 > **Rule 4.17.8:** A generic overload takes part in a call with its inferred type arguments (Rule 8.3.1). It does not fit when they cannot be inferred or break a bound. A call that writes type arguments considers only overloads with that many type parameters.
 >
-> When overloads are left after step 3 of [overload resolution](#overload-resolution) (Rule 4.17.2) whose parameter types are then the same, one that is not generic wins. Otherwise, the one whose declared parameter types are more specific wins: `List<T>` is more specific than `T`. Only then does step 4 compare defaults.
+> When overloads are left after step 4 of [overload resolution](#overload-resolution) (Rule 4.17.2) whose parameter types are then the same, one that is not generic wins. Otherwise, the one whose declared parameter types are more specific wins: `List<T>` is more specific than `T`. A `vararg` parameter is compared by the type it is declared with, as in step 3. Only then does step 5 compare defaults.
 
 ```silk
 func Show<T>(value: T): String = "any T"
@@ -992,28 +1000,69 @@ let xs: List<String> = ["a"]
 Show(1)        // "an Int": the overload that is not generic wins
 Show(xs)       // "a list": List<T> is more specific than T
 Show("a")      // "any T"
+
+func Put<T>(value: T): String = "one"
+func Put(vararg values: Int): String = "many"
+
+Put(1)         // "one": the overload without a vararg wins before generics are compared
 ```
 
 ### Vararg Parameters
 
+A `vararg` parameter takes any number of arguments, or none. Its declared type is the type of each argument, and the body sees a read-only list of them:
+
 ```silk
-func Sum(vararg numbers: Int): Int {
+func Sum(vararg numbers: Int): Int {   // in the body, numbers is a List<Int>
     var total = 0
     for n in numbers { total += n }
     return total
 }
 
 Sum(1, 2, 3)           // 6
-Sum(1, 2, 3, 4, 5)     // 15
+Sum()                  // 0: numbers is empty
 
-let array = [1, 2, 3]
-Sum(*array)            // Spread operator
-Sum(0, *array, 4)      // Mixed
+let array = Array<Int>(3, 2)
+Sum(*array)            // 6: '*' passes the elements of an array, without copying it
+Sum(numbers: *array)   // 6
+Sum(array)             // ERROR: an Array<Int> is not an Int
+Sum(0, *array)         // ERROR: a spread is the only argument for its parameter
+Sum(1, 2, numbers: 3)  // ERROR: numbers is filled both by position and by name
+
+let xs = [1, 2, 3]
+Sum(*xs)               // ERROR: a List<Int> is not an array
+Sum(*xs.ToArray())     // 6: ToArray copies the list
+
+func SumAndLog(vararg numbers: Int): Int {
+    Print("adding")
+    return Sum(*numbers.ToArray())   // numbers is a List<Int> here, so passing it on takes a copy
+}
 ```
 
-> **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name, and in a primary constructor after any other modifiers and before `let` or `var`. In a function's parameters, `ref` goes after the colon, before the type.
+Parameters declared after it are passed by name, because every positional argument from its position on belongs to it:
 
-> **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must be named.
+```silk
+func Join(vararg parts: String, separator: String = " "): String { ... }
+
+Join("a", "b", separator: "-")   // "a-b"
+Join("a", "b", "-")              // "a b -": "-" is a third part
+Join("a", separator: "-", "b")   // ERROR: a positional argument cannot follow separator
+```
+
+> **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name, and in a primary constructor after any other modifiers and before `let` or `var`. In a function's parameters, `ref` goes after the colon, before the type. A `vararg` parameter cannot be `ref` and cannot have a default value: without arguments it is empty. A parameter of a subscript, or of an `operator` or `infix` function, cannot be `vararg`.
+
+> **Rule 4.18.1:** Inside the function, a parameter `vararg name: T` has type `List<T>`, and so has the property that `vararg let name: T` or `vararg var name: T` declares in a primary constructor. It is read-only, like every collection that does not ask to be mutable (Rule 3.13). In a struct's generated `Copy` (Rule 4.4.8), the parameter for that property is an ordinary one of type `List<T>`. In the type of a function reference, the parameter is an ordinary one of type `Array<T>`, which is its .NET type.
+
+> **Rule 4.18.2:** Each argument for a `vararg` parameter of type `T` must convert implicitly to `T`. The parameter is filled either by position, with any number of arguments, or by name, with exactly one. Filling it both by position and by name in one call is an error. A spread fills it alone (Rule 4.18.3). The list holds the arguments in the order they are written.
+
+> **Rule 4.18.3:** `*` before an argument spreads an array: the function receives that array as its list, and nothing is copied. A spread is the only argument for its parameter, and is an error for a parameter that is not `vararg`.
+>
+> - What follows the `*` must have type `Array<S>`, where `S` is `T` or a reference type that is a subtype of `T`, so that no element has to be converted. An `Array<String>` fits a `vararg Any?`. An `Array<Int>` does not, because its elements would have to be boxed. A nullable array is an error. A platform array is checked for null ([rule 7.17](07-null-safety.md#75-platform-types)), and an element type `S!` counts as `S`.
+> - The one other type that `*` accepts is a span, for a .NET method that takes one (rule 10.4.1).
+> - A list is converted first, so the call shows the copy: `Sum(*xs.ToArray())`. This includes a `vararg` parameter that is passed on to another function, because it is a `List<T>` in the body. To add arguments to an array, build the whole array first.
+> - The function shares the array with the caller, as it does a list passed to a parameter of type `List<T>`. It cannot change the array through its parameter, but it sees changes made elsewhere (Rule 3.13.2).
+> - Without `*`, an array is always a single argument. For `vararg items: Any?`, `F(array)` passes one item and `F(*array)` passes each element. The call therefore shows which one is meant, whatever the parameter's type.
+
+> **Rule 4.19:** Every positional argument from the position of a `vararg` parameter on fills that parameter. A parameter declared after it can be filled only by name, or, when it is the last parameter and has a function type, by a trailing lambda ([rule 5.17](05-expressions.md#trailing-lambda-syntax)). It is never in its own position (Rule 4.17), so no positional argument may follow its argument.
 
 ### The ref Parameter Modifier
 

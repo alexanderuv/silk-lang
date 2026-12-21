@@ -650,7 +650,7 @@ These are Silk names for .NET types, not new collection classes ([10.3](10-inter
 
 > **Rule 3.13.5:** An `Array<T>` is a `List<T>`, because .NET arrays implement `IReadOnlyList<T>`. It is not a `MutableList<T>`, because its length is fixed.
 
-> **Rule 3.13.6:** Operations that a collection's .NET type lacks, such as `Contains` on a `List` (used by `in`), `Map` and `Filter`, are extension functions in the standard library.
+> **Rule 3.13.6:** Operations that a collection's .NET type lacks, such as `Contains` on a `List` (used by `in`), `ToArray`, `Map` and `Filter`, are extension functions in the standard library.
 
 > **Rule 3.13.7:** `Array<T>(length, value)` creates an array in which every element is `value`, which is evaluated once. `T` can be inferred from `value`. A negative length throws `System.OverflowException`. An array cannot be created without a value for its elements.
 
