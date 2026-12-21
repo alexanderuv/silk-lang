@@ -133,6 +133,24 @@ public sealed class ParserTokenOwnershipTests
         Assert.Equal(OffsetsOf(source, ','), loop.Destructuring.Commas.Select(token => token.Span.Start));
     }
 
+    [Theory]
+    [InlineData("{ 1 }")]
+    [InlineData("{ x -> x }")]
+    [InlineData("{ return }")]
+    [InlineData("if true { 1 } else { 2 }")]
+    [InlineData("when (1) { 1 -> 2; else -> { 3 } }")]
+    [InlineData("object { func f() { } }")]
+    public void Interpolation_HoldsABodyAndEndsAtItsOwnBrace(string expression)
+    {
+        var source = $"func F() {{ let s = \"a${{ {expression} }}b\" }}";
+
+        var parts = Single<InterpolatedStringExpression>(source).Parts;
+
+        Assert.Equal(3, parts.Length);
+        var interpolation = Assert.IsType<InterpolatedStringInterpolation>(parts[1]);
+        Assert.Equal(source.IndexOf("}b", StringComparison.Ordinal), interpolation.InterpolationEnd!.Value.Span.Start);
+    }
+
     private static void AssertArrow(string source, ImmutableArray<Token> arrow)
     {
         Assert.Equal([TokenKind.Minus, TokenKind.GreaterThan], arrow.Select(token => token.Kind));

@@ -81,6 +81,9 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidEscapeSequence.Id} 2:15: Invalid escape sequence '\\'",
             ]
         },
+        // A block open in the interpolation of a string cut off at its line break ends there
+        // too: nothing about its missing '}', and nothing on the lines after.
+        { "errors/block-cut-off-in-interpolation.silk", [$"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal"] },
         // A value whose type can never be called is reported as such, not as unsupported.
         { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
@@ -131,6 +134,14 @@ public sealed class CompilationTests
             [
                 $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level class declaration is not yet supported by the compiler",
                 $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
+            ]
+        },
+        // The block cut off in 'Main' does not swallow the function after it, which is still bound.
+        {
+            "errors/type-error-after-cut-off-block.silk",
+            [
+                $"{Lexer.UnterminatedString.Id} 2:28: Unterminated string literal",
+                $"{Binder.TypeMismatch.Id} 7:18: Cannot convert type 'String' to 'Int'",
             ]
         },
         { "errors/undefined-function.silk", [$"{Binder.UndefinedFunction.Id} 2:5: The function 'Unknown' does not exist"] },
