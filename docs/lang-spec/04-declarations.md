@@ -562,7 +562,7 @@ Sum(*array)            // Spread operator
 Sum(0, *array, 4)      // Mixed
 ```
 
-> **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name; `ref` and `mutating` go after the colon, before its type.
+> **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name, and in a primary constructor after any other modifiers and before `let` or `var`. In a function's parameters, `ref` and `mutating` go after the colon, before the type.
 
 > **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must be named.
 

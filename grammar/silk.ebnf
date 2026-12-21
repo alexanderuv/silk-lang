@@ -68,7 +68,6 @@ modifier
     | classModifier
     | memberModifier
     | functionModifier
-    | parameterModifier
     ;
 
 visibilityModifier
@@ -91,6 +90,7 @@ functionModifier
     = "operator" | "infix" | "mutating"
     ;
 
+(* Only on a parameter, before its name; not a general modifier. *)
 parameterModifier
     = "vararg"
     ;
@@ -124,7 +124,7 @@ structParameters
     ;
 
 structParameter
-    = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
+    = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
     ;
 
 interfaceTypes
@@ -166,7 +166,7 @@ classParameters
     ;
 
 classParameter
-    = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
+    = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ]
     ;
 
 delegationSpecifiers

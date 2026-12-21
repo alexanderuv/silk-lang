@@ -239,15 +239,16 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(TextSpan.FromBounds(source.IndexOf("var", StringComparison.Ordinal), source.Length - 2), error.Span);
     }
 
-    [Fact]
-    public void RefBeforeALocal_StartsNoDeclaration()
+    [Theory]
+    [InlineData("ref")]
+    [InlineData("vararg")]
+    public void ParameterModifierBeforeALocal_StartsNoDeclaration(string modifier)
     {
-        // 'ref' modifies only a parameter, so 'ref let' is not a local declaration.
-        const string source = "func Main() {\n    ref let x = 1\n}\n";
+        var source = $"func Main() {{\n    {modifier} let x = 1\n}}\n";
 
-        var unit = ParseWithOneError(source, "SILK1002", "Unexpected 'ref'", "ref");
+        var unit = ParseWithOneError(source, "SILK1002", $"Unexpected '{modifier}'", modifier);
 
-        AssertAbandoned(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements), source, "ref let x = 1");
+        AssertAbandoned(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements), source, $"{modifier} let x = 1");
     }
 
     [Fact]
@@ -355,16 +356,29 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("123 ref func f() {}\n", "SILK1002", "Unexpected '123'")]
-    [InlineData("class C { 123 ref func f() {} }", "SILK1014", "Expected member declaration")]
-    public void RunBeforeARefDeclaration_StopsAtTheModifier(string source, string id, string message)
+    [InlineData("123 public func f() {}\n", "SILK1002", "Unexpected '123'")]
+    [InlineData("class C { 123 public func f() {} }", "SILK1014", "Expected member declaration")]
+    public void RunBeforeADeclarationWithAModifier_StopsAtTheModifier(string source, string id, string message)
     {
         var unit = ParseWithOneError(source, id, message, "123");
 
         var declarations = unit.Declarations[0] is ClassDeclaration type ? type.Members : unit.Declarations;
         Assert.Equal(2, declarations.Length);
         var function = Assert.IsType<FunctionDeclaration>(declarations[1]);
-        Assert.Equal(TokenKind.RefKeyword, Assert.Single(function.Modifiers).Token.Kind);
+        Assert.Equal(TokenKind.PublicKeyword, Assert.Single(function.Modifiers).Token.Kind);
+    }
+
+    [Theory]
+    [InlineData("ref func f() {}\n", "SILK1002", "Unexpected 'ref'", "ref")]
+    [InlineData("vararg func f() {}\n", "SILK1002", "Unexpected 'vararg'", "vararg")]
+    [InlineData("class C { vararg func f() {} }", "SILK1014", "Expected member declaration", "vararg")]
+    public void ParameterModifier_StartsNoDeclaration(string source, string id, string message, string at)
+    {
+        var unit = ParseWithOneError(source, id, message, at);
+
+        var declarations = unit.Declarations[0] is ClassDeclaration type ? type.Members : unit.Declarations;
+        Assert.Equal(2, declarations.Length);
+        Assert.Empty(Assert.IsType<FunctionDeclaration>(declarations[1]).Modifiers);
     }
 
     [Fact]

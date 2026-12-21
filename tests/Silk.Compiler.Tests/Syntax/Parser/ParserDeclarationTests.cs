@@ -649,6 +649,21 @@ public sealed class ParserDeclarationTests
     }
 
     [Fact]
+    public void Parse_PrimaryConstructor_VarargComesAfterTheModifiers()
+    {
+        const string source = "class C(private vararg let items: Int, vararg b: Int)";
+
+        var parameters = ParseClass(source).PrimaryConstructor!.Parameters;
+
+        Assert.Equal(ModifierKind.Private, Assert.Single(parameters[0].Modifiers).Kind);
+        Assert.Equal(ModifierKind.Vararg, parameters[0].VarargModifier?.Kind);
+        Assert.True(parameters[0].IsLet);
+        Assert.Empty(parameters[1].Modifiers);
+        Assert.Equal(ModifierKind.Vararg, parameters[1].VarargModifier?.Kind);
+        Assert.Equal("vararg b: Int", source.Substring(parameters[1].Span.Start, parameters[1].Span.Length));
+    }
+
+    [Fact]
     public void Parse_Class_PrimaryConstructor()
     {
         var cls = ParseClass("class Person(let name: String, var age: Int)");

@@ -175,7 +175,7 @@ internal sealed partial class Parser
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine()
-                && (Current.Span.Start != _lastErrorStart || CanStartExpression(Current.Kind) || IsAtLocalDeclarationStart())),
+                && (Current.Span.Start != _lastErrorStart || CanStartExpression(Current.Kind) || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
         RecoveryScope.TopLevel => IsAtDeclarationStart(),
         _ => IsAtDeclarationStart() || Check(TokenKind.ImportKeyword),

@@ -1311,6 +1311,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitPrimaryConstructorParameter(PrimaryConstructorParameter node)
     {
         PrintModifiers(node.Modifiers);
+        PrintModifier(node.VarargModifier);
         if (node.LetOrVar.HasValue)
         {
             Append(node.IsLet ? "let " : "var ");

@@ -149,8 +149,6 @@ internal sealed partial class Parser
         TokenKind.LocalKeyword => ModifierKind.Local,
         TokenKind.OperatorKeyword => ModifierKind.Operator,
         TokenKind.InfixKeyword => ModifierKind.Infix,
-        TokenKind.RefKeyword => ModifierKind.Ref,
-        TokenKind.VarargKeyword => ModifierKind.Vararg,
         _ => null
     };
 
@@ -243,7 +241,7 @@ internal sealed partial class Parser
     /// </summary>
     private Parameter ParseParameter()
     {
-        var varargModifier = Check(TokenKind.VarargKeyword) ? new Modifier(Advance(), ModifierKind.Vararg) : null;
+        var varargModifier = ParseVarargModifier();
 
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
@@ -269,6 +267,9 @@ internal sealed partial class Parser
 
         return new Parameter(varargModifier, name, colon, typeModifier, type, equalsToken, defaultValue);
     }
+
+    private Modifier? ParseVarargModifier()
+        => Check(TokenKind.VarargKeyword) ? new Modifier(Advance(), ModifierKind.Vararg) : null;
 
     private ImmutableArray<TypeConstraintClause> ParseTypeConstraints()
     {

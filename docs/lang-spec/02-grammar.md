@@ -62,8 +62,7 @@ modifier = visibilityModifier
          | inheritanceModifier
          | classModifier
          | memberModifier
-         | functionModifier
-         | parameterModifier ;
+         | functionModifier ;
 
 visibilityModifier = "public" | "private" | "protected" | "internal" ;
 inheritanceModifier = "open" | "final" | "abstract" | "override" ;
@@ -89,7 +88,7 @@ primaryConstructor = "(" [ structParameters ] ")" ;
 
 structParameters = structParameter { "," structParameter } ;
 
-structParameter = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
+structParameter = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
 
 interfaceTypes = qualifiedType { "," qualifiedType } ;
 
@@ -118,7 +117,7 @@ primaryConstructor = "(" [ classParameters ] ")" ;
 
 classParameters = classParameter { "," classParameter } ;
 
-classParameter = [ modifiers ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
+classParameter = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
 
 delegationSpecifiers = delegationSpecifier { "," delegationSpecifier } ;
 
