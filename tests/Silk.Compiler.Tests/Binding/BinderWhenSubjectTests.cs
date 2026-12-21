@@ -201,6 +201,8 @@ public sealed class BinderWhenSubjectTests
     [Theory]
     [InlineData("is Int", 4, 9)]
     [InlineData("!is Int", 4, 9)]
+    [InlineData("is Int?", 4, 9)]
+    [InlineData("!is Int?", 4, 9)]
     public void TypeConditions_AreNotYetSupported(string condition, int line, int column)
     {
         var d = AssertSingleError($$"""

@@ -16,8 +16,8 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Declares <paramref name="function"/> in the top-level scope, beside earlier overloads
-    /// of its name when their parameter types differ. Reports and returns false when the
-    /// name is taken by an overload with the same parameter types. A built-in function's
+    /// of its name when their parameter types or modifiers differ. Reports and returns false
+    /// when the name is taken by an overload with the same ones. A built-in function's
     /// name is free, since the built-in sits at an outer lookup level, and so is a type's,
     /// since types live in their own namespace.
     /// </summary>
@@ -30,7 +30,7 @@ internal sealed partial class Binder
         foreach (var symbol in existing)
         {
             var overload = (FunctionSymbol)symbol;
-            if (!HaveSameParameterTypes(overload, function))
+            if (!HaveSameSignature(overload, function))
                 continue;
 
             _diagnostics.Report(
@@ -47,18 +47,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether two functions have the same CLR signature as far as overloading goes:
-    /// the same parameter types in the same order. A parameter whose type failed to bind
-    /// has already been reported, so it never makes a duplicate.
+    /// the same parameter types and modifiers in the same order. A parameter whose type
+    /// failed to bind has already been reported, so it never makes a duplicate.
     /// </summary>
-    private static bool HaveSameParameterTypes(FunctionSymbol first, FunctionSymbol second)
+    private static bool HaveSameSignature(FunctionSymbol first, FunctionSymbol second)
     {
         if (first.Parameters.Count != second.Parameters.Count)
             return false;
 
         for (var i = 0; i < first.Parameters.Count; i++)
         {
-            var type = first.Parameters[i].Type;
-            if (type == TypeSymbol.Error || type != second.Parameters[i].Type)
+            var (parameter, other) = (first.Parameters[i], second.Parameters[i]);
+            if (parameter.Type == TypeSymbol.Error || parameter.Type != other.Type)
+                return false;
+
+            if (parameter.IsVararg != other.IsVararg || parameter.IsRef != other.IsRef)
                 return false;
         }
 
@@ -242,7 +245,10 @@ internal sealed partial class Binder
     /// Chooses the overload a call refers to. Levels are tried innermost first, and the
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
-    /// argument converts to implicitly. Among that level's applicable candidates, the call
+    /// argument converts to implicitly. A candidate that takes an argument for a <c>ref</c>
+    /// parameter, which only an argument marked with <c>&amp;</c> fits (rule 4.19.3), is
+    /// considered only when no level has another applicable one, so that the unsupported
+    /// parameter causes no further error. Among that level's applicable candidates, the call
     /// refers to the one more specific than every other (see <see cref="IsMoreSpecific"/>).
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and the call refers to the only one left, or is ambiguous between those
@@ -252,8 +258,8 @@ internal sealed partial class Binder
     /// When no level has an applicable candidate, a name with a single candidate selects
     /// it, and so does a call that fits exactly one candidate by arity and names, so the
     /// call reports its argument problems against that function. A tie that an erroneous
-    /// argument or parameter type may cause is not broken by defaults; it fails as
-    /// following from that error.
+    /// argument or parameter type, or an unsupported parameter modifier, may cause is not
+    /// broken by defaults; it fails as following from that error.
     /// </remarks>
     /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
     /// <param name="arguments">The call's arguments.</param>
@@ -271,19 +277,21 @@ internal sealed partial class Binder
         Func<int, bool> hasNoTypeOfItsOwn)
     {
         var names = ArgumentNames(arguments);
-        List<Fit> fitting = [];
-        foreach (var level in levels)
+        List<List<Fit>> fittingByLevel = [.. levels.Select(level => level
+            .Select(candidate => new Fit(candidate, ArgumentMapping.Map(candidate.Parameters, names)))
+            .Where(static fit => fit.Mapping.Succeeded)
+            .ToList())];
+
+        // The applicable candidates of the innermost level that has any, among those that
+        // take, or do not take, an argument for a ref parameter.
+        List<Fit>? InnermostApplicable(bool fillsARef) => fittingByLevel
+            .Select(fits => fits
+                .Where(fit => fit.FillsARefParameter == fillsARef && ArgumentTypesFit(fit, boundArguments, argumentConvertsTo))
+                .ToList())
+            .FirstOrDefault(static applicable => applicable.Count > 0);
+
+        if ((InnermostApplicable(fillsARef: false) ?? InnermostApplicable(fillsARef: true)) is { } applicable)
         {
-            var levelFitting = level
-                .Select(candidate => new Fit(candidate, ArgumentMapping.Map(candidate.Parameters, names)))
-                .Where(static fit => fit.Mapping.Succeeded)
-                .ToList();
-            fitting.AddRange(levelFitting);
-
-            var applicable = levelFitting.Where(fit => ArgumentTypesFit(fit, boundArguments, argumentConvertsTo)).ToList();
-            if (applicable.Count == 0)
-                continue;
-
             // The candidates no other is more specific than: the one the call refers to, or
             // those it is ambiguous between.
             var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
@@ -307,6 +315,7 @@ internal sealed partial class Binder
         if (levels is [[var only]])
             return new(only, [only]);
 
+        List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
         return fitting.Count == 1
             ? new(fitting[0].Function, [fitting[0].Function])
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, argumentConvertsTo, hasNoTypeOfItsOwn));
@@ -338,11 +347,29 @@ internal sealed partial class Binder
     /// type failed to bind, and the tied candidates' parameter types there may differ.
     /// Fixing that error could then make the argument match one of them exactly. A
     /// conditional without a type of its own is not an error: it fits each tied candidate.
+    /// A tie between candidates whose <c>vararg</c> or <c>ref</c> parameters differ also
+    /// counts as following from an error: those modifiers are reported as not yet
+    /// supported, and could decide the call.
     /// </summary>
     private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
-        => Enumerable.Range(0, arguments.Count).Any(i =>
+        => tied.Skip(1).Any(fit => !HaveSameModifiedParameters(tied[0].Function, fit.Function))
+        || Enumerable.Range(0, arguments.Count).Any(i =>
             ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
             && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
+
+    /// <summary>
+    /// Gets whether two functions have the same <c>vararg</c> and <c>ref</c> parameters:
+    /// the same modifiers and types at the same positions.
+    /// </summary>
+    private static bool HaveSameModifiedParameters(FunctionSymbol first, FunctionSymbol second)
+    {
+        static IEnumerable<(int, bool, bool, TypeSymbol)> Modified(FunctionSymbol function)
+            => function.Parameters
+                .Where(static parameter => parameter.IsVararg || parameter.IsRef)
+                .Select(static parameter => (parameter.Ordinal, parameter.IsVararg, parameter.IsRef, parameter.Type));
+
+        return Modified(first).SequenceEqual(Modified(second));
+    }
 
     /// <summary>
     /// Gets whether the parameters argument <paramref name="argument"/> fills in two
@@ -468,18 +495,22 @@ internal sealed partial class Binder
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
     /// <summary>
-    /// Renders <c>F(a: Int, b: String)</c>. The built-in <c>Print</c> renders its parameter
-    /// as <c>Any</c>, the values it takes.
+    /// Renders <c>F(a: Int, vararg b: String)</c>. The built-in <c>Print</c> renders its
+    /// parameter as <c>Any</c>, the values it takes.
     /// </summary>
     private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{p.Name}: {ParameterTypeName(function, p)}"))})";
+        => $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{ParameterTypeName(function, p)}"))})";
 
     private static string ParameterTypeName(FunctionSymbol function, ParameterSymbol parameter)
         => function == BuiltInFunctions.Print ? "Any" : parameter.Type.Name;
 
-    /// <summary>Renders <c>F(Int, String)</c>.</summary>
+    /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(static p => p.Type.Name))})";
+        => $"{function.Name}({string.Join(", ", function.Parameters.Select(static p => $"{VarargPrefix(p)}{RefPrefix(p)}{p.Type.Name}"))})";
+
+    private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
+
+    private static string RefPrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : "";
 
     /// <summary>
     /// The outcome of choosing among the overloads of a name.
@@ -493,10 +524,10 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
-    /// ambiguity left by an erroneous argument or parameter type (decided before the tie is
-    /// broken by defaults, so such a tie is never broken), or no overload fitting only
-    /// because of arguments without a value or conditional arguments without a type of
-    /// their own. The failure is then not reported.
+    /// ambiguity left by an erroneous argument or parameter type, or by an unsupported
+    /// parameter modifier (decided before the tie is broken by defaults, so such a tie is
+    /// never broken), or no overload fitting only because of arguments without a value or
+    /// conditional arguments without a type of their own. The failure is then not reported.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
@@ -518,7 +549,27 @@ internal sealed partial class Binder
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
         public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
 
-        /// <summary>Gets whether some parameter receives no argument, and so takes its default.</summary>
-        public bool FillsFromADefault => Mapping.ArgumentForParameter.Contains(-1);
+        /// <summary>
+        /// Gets whether some parameter receives no argument, and so takes its default. A
+        /// <c>vararg</c> parameter without arguments is empty instead.
+        /// </summary>
+        public bool FillsFromADefault
+        {
+            get
+            {
+                var parameters = Function.Parameters;
+                return Mapping.ArgumentForParameter.Index().Any(filled => filled.Item < 0 && !parameters[filled.Index].IsVararg);
+            }
+        }
+
+        /// <summary>Gets whether some argument fills a <c>ref</c> parameter.</summary>
+        public bool FillsARefParameter
+        {
+            get
+            {
+                var parameters = Function.Parameters;
+                return Mapping.ParameterForArgument.Any(parameter => parameters[parameter].IsRef);
+            }
+        }
     }
 }

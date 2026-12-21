@@ -41,6 +41,7 @@ public sealed class CompilationTests
 
             """
         },
+        { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
@@ -87,6 +88,18 @@ public sealed class CompilationTests
         // A value whose type can never be called is reported as such, not as unsupported.
         { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
+        // A malformed name in backticks is one error: its declaration and uses still match,
+        // and an undefined name is quoted without its backticks.
+        {
+            "errors/escaped-identifiers.silk",
+            [
+                $"{Lexer.UnterminatedEscapedIdentifier.Id} 2:9: Escaped identifier is missing its closing '`'",
+                $"{Lexer.InvalidEscapedIdentifier.Id} 4:9: Escaped identifier must contain a name",
+                $"{Lexer.InvalidEscapedIdentifier.Id} 5:11: Escaped identifier must contain a name",
+                $"{Binder.DuplicateSymbol.Id} 7:9: A symbol named 'count' is already defined in this scope",
+                $"{Binder.UndefinedIdentifier.Id} 8:11: The name 'object' does not exist in the current context",
+            ]
+        },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },
         // A '${' left open ends with its string at the line break: nothing about the
         // missing '}', and nothing on the lines after. A string cut off inside it ends too.
@@ -118,6 +131,14 @@ public sealed class CompilationTests
             ]
         },
         { "errors/mutating-function.silk", [$"{Binder.MutatingOutsideStruct.Id} 1:1: 'mutating' applies only to struct members"] },
+        // Each modifier is reported once, and the calls to its function report nothing more.
+        {
+            "errors/parameter-modifiers.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:14: A 'ref' parameter is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:10: A 'vararg' parameter is not yet supported by the compiler",
+            ]
+        },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         // A syntax error does not hide a type error: both are reported, in source order.
         {

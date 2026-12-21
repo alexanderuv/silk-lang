@@ -1,0 +1,9 @@
+func Main() {
+    let `class = 1
+    Print(`class`)
+    let `my var` = 2
+    Print(`my var`)
+    let count = 3
+    let `count` = 4
+    Print(`object`)
+}

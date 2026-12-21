@@ -222,6 +222,15 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    // The nullable '?' touches its type (rule 5.9.7), and no ternary can start after
+    // a type condition, so the '?' is where the arrow belongs.
+    [InlineData("func F(x: Int) { when (x) { is Int ? -> 1 } }")]
+    [InlineData("func F(x: Int) { when (x) { !is Int ? -> 1 } }")]
+    [InlineData("func F(x: Int) { when (x) { is Int/*c*/? -> 1 } }")]
+    public void SeparatedQuestion_AfterAWhenConditionType_IsNotPartOfTheType(string source)
+        => ParseWithOneError(source, "SILK1005", "Expected '->'", "?");
+
+    [Theory]
     // propertyAccessors = getter [ setter ] | setter [ getter ]: modifiers with no
     // accessor after them, or a second accessor of a kind, are where the '}' belongs.
     [InlineData("class C { var x: Int { get { return 1 } public } }", "public")]

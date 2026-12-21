@@ -161,4 +161,59 @@ public sealed class ArgumentMappingTests
 
         Assert.True(mapping.Succeeded);
     }
+
+    // ---- vararg ----
+
+    private static ArgumentMapping MapToVarargInTheMiddle(params string?[] argumentNames) => ArgumentMapping.Map(
+    [
+        new("a", TypeSymbol.Int, ordinal: 0),
+        new("rest", TypeSymbol.Int, ordinal: 1, isVararg: true),
+        new("c", TypeSymbol.Int, ordinal: 2),
+    ], argumentNames);
+
+    [Fact]
+    public void VarargParameter_TakesEveryPositionalArgumentFromItsPositionOn()
+    {
+        var mapping = MapToVarargInTheMiddle(null, null, null, null, "c");
+
+        Assert.True(mapping.Succeeded);
+        Assert.Equal<int>([0, 1, 1, 1, 2], mapping.ParameterForArgument);
+        Assert.Equal<int>([0, 1, 4], mapping.ArgumentForParameter);
+    }
+
+    [Fact]
+    public void VarargParameter_MayReceiveNoArgument()
+    {
+        var mapping = MapToVarargInTheMiddle(null, "c");
+
+        Assert.True(mapping.Succeeded);
+        Assert.Equal<int>([0, 2], mapping.ParameterForArgument);
+        Assert.Equal<int>([0, -1, 1], mapping.ArgumentForParameter);
+    }
+
+    [Fact]
+    public void VarargParameter_MayBeFilledByNameAndByPositionInAnyOrder()
+    {
+        var mapping = MapToVarargInTheMiddle(null, "rest", null, "rest", "c");
+
+        Assert.True(mapping.Succeeded);
+        Assert.Equal<int>([0, 1, 1, 1, 2], mapping.ParameterForArgument);
+        Assert.Equal<int>([0, 1, 4], mapping.ArgumentForParameter);
+    }
+
+    [Fact]
+    public void ParameterAfterAVararg_IsNeverInItsOwnPosition()
+    {
+        var error = SingleError(MapToVarargInTheMiddle(null, null, "c", null), ArgumentMappingErrorKind.PositionalAfterMisplacedNamed);
+
+        Assert.Equal(3, error.ArgumentIndex);
+    }
+
+    [Fact]
+    public void ParameterAfterAVararg_IsNotFilledByPosition()
+    {
+        var error = SingleError(MapToVarargInTheMiddle(null, null, null), ArgumentMappingErrorKind.MissingArgument);
+
+        Assert.Equal(2, error.ParameterIndex);
+    }
 }

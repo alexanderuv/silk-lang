@@ -374,14 +374,13 @@ internal sealed class Lowerer : BoundTreeRewriter
         var syntax = node.Syntax;
         var parameters = node.Function.Parameters;
         var declarations = new List<BoundStatement>();
-        // Indexed by parameter; a parameter no argument fills stays null and takes its default.
-        var passedByParameter = new BoundExpression?[parameters.Count];
+        var passed = new List<(int Parameter, BoundExpression Argument)>(arguments.Count);
         for (var i = 0; i < arguments.Count; i++)
         {
             var index = parameterForArgument[i];
             if (inPlace[i])
             {
-                passedByParameter[index] = arguments[i];
+                passed.Add((index, arguments[i]));
                 continue;
             }
 
@@ -389,21 +388,16 @@ internal sealed class Lowerer : BoundTreeRewriter
             // The local has the parameter's type, which an argument of type Nothing lacks.
             var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
             declarations.Add(new BoundVariableDeclaration(syntax, variable, arguments[i]));
-            passedByParameter[index] = new BoundVariableExpression(syntax, variable);
+            passed.Add((index, new BoundVariableExpression(syntax, variable)));
         }
 
-        var passed = new List<BoundExpression>(arguments.Count);
-        var passedParameters = new List<int>(arguments.Count);
-        for (var p = 0; p < passedByParameter.Length; p++)
-        {
-            if (passedByParameter[p] is { } argument)
-            {
-                passed.Add(argument);
-                passedParameters.Add(p);
-            }
-        }
-
-        var call = new BoundCallExpression(syntax, node.Function, passed, passedParameters);
+        // The sort is stable, so the arguments of a vararg parameter keep their order.
+        (int Parameter, BoundExpression Argument)[] ordered = [.. passed.OrderBy(static argument => argument.Parameter)];
+        var call = new BoundCallExpression(
+            syntax,
+            node.Function,
+            [.. ordered.Select(static argument => argument.Argument)],
+            [.. ordered.Select(static argument => argument.Parameter)]);
         return declarations.Count == 0 ? call : new BoundBlockExpression(syntax, declarations, call);
     }
 
