@@ -793,6 +793,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Can Silk-defined subscripts return references (11.7)? Also the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
+| Does a struct's generated equality compare a collection field by contents, as `==` does, or by reference, as `Equals` does (11.1, 11.12)? By contents, the generated `GetHashCode` must hash the contents too. | V5 |
 | What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V14 |
 
 ---
