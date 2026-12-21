@@ -612,7 +612,7 @@ let box = Box(Counter(0))
 box.Item.Count = 5   // tmp = box.Item; tmp.Count = 5; box.Item = tmp
 ```
 
-C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, the assigned value and any arguments are evaluated before the copy is read (rule 4.4.2.1), which is also Swift's order.
+C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, the assigned value and any arguments are evaluated before the copy is read (rule 4.4.2.1), which is also Swift's order. A built-in compound assignment reads the copy first, as in C#, because `+=` on a local already reads its left side first.
 
 **IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a getter there is no address, so the copy goes into a temporary local, is changed through `ldloca`, and is passed to the setter.
 
