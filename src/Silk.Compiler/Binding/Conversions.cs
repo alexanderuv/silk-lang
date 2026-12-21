@@ -1,3 +1,4 @@
+using System.Reflection.Metadata;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
@@ -43,6 +44,23 @@ internal static class Conversions
 
         return false;
     }
+
+    /// <summary>
+    /// Gets the instruction that converts a number on the stack to integer type
+    /// <paramref name="type"/>. It keeps the low bits of an integer.
+    /// </summary>
+    public static ILOpCode InstructionFor(TypeSymbol type) => (type.BitWidth, type.NumericKind) switch
+    {
+        (8, NumericKind.SignedInteger) => ILOpCode.Conv_i1,
+        (8, NumericKind.UnsignedInteger) => ILOpCode.Conv_u1,
+        (16, NumericKind.SignedInteger) => ILOpCode.Conv_i2,
+        (16, NumericKind.UnsignedInteger) => ILOpCode.Conv_u2,
+        (32, NumericKind.SignedInteger) => ILOpCode.Conv_i4,
+        (32, NumericKind.UnsignedInteger) => ILOpCode.Conv_u4,
+        (64, NumericKind.SignedInteger) => ILOpCode.Conv_i8,
+        (64, NumericKind.UnsignedInteger) => ILOpCode.Conv_u8,
+        _ => throw new ArgumentException($"'{type.Name}' is not an integer type.", nameof(type)),
+    };
 
     /// <summary>
     /// Gets whether integer <paramref name="value"/> is represented exactly by

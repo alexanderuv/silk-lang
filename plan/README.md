@@ -68,6 +68,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `import System.Text` makes the types of a namespace available, and `import System.Text.StringBuilder as SB` one type, under another name if it has an alias. A simple type name is looked up in levels: the file's own namespace, imported types, the built-in types, imported namespaces, and `System`.
   - `namespace Com.Example` puts the emitted `Program` in that namespace.
   - Every value converts to `Any`, which is `System.Object`, and an object to its base classes and interfaces: `let s: Stream = MemoryStream()`, `let c: IComparable = 5`. A number, struct or enum is boxed. Branches unify through these conversions, and of two overloads that fit an argument, the one whose parameter type is a subtype of the other's is chosen.
+  - `ToInt()`, `ToUInt8()`, `ToDouble()` and the other conversion members convert any number to another numeric type. Integers keep their low bits, floating-point numbers stop at the limits of an integer type, and a literal that does not fit one is an error.
   - `NInt` and `NUInt` are `System.IntPtr` and `System.UIntPtr`. They convert only through .NET's own members and have no operators but `==` and `!=` yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
@@ -81,7 +82,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Lexer      (src/Silk.Compiler/Lexer)       tokens, string interpolation, soft terminators
   → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
-  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), calls of the intrinsic Print, out-of-order named arguments, receivers that need a temporary and function ends into the lowered node set
+  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), calls of the intrinsics (Print and the numeric conversion members), out-of-order named arguments, receivers that need a temporary and function ends into the lowered node set
   → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
   → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → in-memory PE image
   → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)

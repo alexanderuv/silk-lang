@@ -208,7 +208,7 @@ public sealed class BinderIfExpressionTests
                 let x: Int = if c { 1 } else { 2L }
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 3, 36);
-        Assert.Equal("Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; an explicit conversion is required", d.Message);
+        Assert.Equal("Cannot implicitly convert type 'Long' to 'Int' because the conversion could lose data; use 'ToInt()' to convert it", d.Message);
     }
 
     [Fact]

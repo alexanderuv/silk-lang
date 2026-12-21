@@ -39,6 +39,7 @@ public sealed class BinderConstantValueTests
     [InlineData("let a = 1\nlet x = a")]
     [InlineData("let x = if true { 1 } else { 2 }")]
     [InlineData("let x = !true")]
+    [InlineData("let x = 200.ToUInt8()")]
     public void OtherExpressions_HaveNoConstantValue(string body)
     {
         Assert.Null(BindLastInitializer(body).ConstantValue);

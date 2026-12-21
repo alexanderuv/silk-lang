@@ -795,10 +795,8 @@ internal sealed partial class Binder
                     return literal.AdaptsToTargetType
                         ? UnsuffixedIntegerLiteral(syntax, negated)
                         : new BoundLiteralExpression(syntax, ConstantValue.Create(negated));
-                case SpecialType.Float:
-                    return new BoundLiteralExpression(syntax, ConstantValue.Create(-constant.SingleValue));
-                case SpecialType.Double:
-                    return new BoundLiteralExpression(syntax, ConstantValue.Create(-constant.DoubleValue));
+                case SpecialType.Float or SpecialType.Double:
+                    return new BoundLiteralExpression(syntax, constant.Negate());
             }
         }
 
@@ -1054,7 +1052,7 @@ internal sealed partial class Binder
             }
         }
 
-        if (!argumentsOk)
+        if (!argumentsOk || function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, function.ReturnType))
             return new BoundErrorExpression(syntax);
 
         ReportUsageNotices(function, name);

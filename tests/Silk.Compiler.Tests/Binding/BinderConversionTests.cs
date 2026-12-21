@@ -162,7 +162,7 @@ public sealed class BinderConversionTests
 
         var d = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.ExplicitConversionRequired.Id, d.Descriptor.Id);
-        Assert.Equal($"Cannot implicitly convert type '{from}' to '{to}' because {reason}; an explicit conversion is required", d.Message);
+        Assert.Equal($"Cannot implicitly convert type '{from}' to '{to}' because {reason}; use 'To{to}()' to convert it", d.Message);
     }
 
     [Theory]

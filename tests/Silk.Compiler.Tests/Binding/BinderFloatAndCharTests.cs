@@ -69,7 +69,7 @@ public sealed class BinderFloatAndCharTests
             }
             """, DiagnosticDescriptors.Binder.ExplicitConversionRequired, 2, 20);
         Assert.Equal(
-            "Cannot implicitly convert type 'Double' to 'Float' because the conversion could lose data; an explicit conversion is required",
+            "Cannot implicitly convert type 'Double' to 'Float' because the conversion could lose data; use 'ToFloat()' to convert it",
             d.Message);
     }
 

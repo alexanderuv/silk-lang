@@ -88,6 +88,7 @@ public sealed class CompilationTests
         { "line-continuation.silk", "42\n7\nstatement\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
+        { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
@@ -168,7 +169,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotAssignToMember.Id} 9:11: Cannot assign to 'String.Length' because it has no setter",
                 $"{Binder.CannotAssignToMember.Id} 10:9: Cannot assign to 'Int.MaxValue' because it is a constant",
                 $"{Binder.CannotAssignToMember.Id} 11:12: Cannot assign to 'String.Empty' because it is a read-only field",
-                $"{Binder.ExplicitConversionRequired.Id} 14:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required",
+                $"{Binder.ExplicitConversionRequired.Id} 14:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it",
                 $"{Binder.CannotChangeMember.Id} 18:7: Cannot change 'X' because 'v' is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.InvalidAssignmentTarget.Id} 21:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
             ]

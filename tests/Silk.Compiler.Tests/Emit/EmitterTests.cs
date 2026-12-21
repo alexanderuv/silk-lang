@@ -59,6 +59,7 @@ public sealed class EmitterTests
     public void Emitter_RejectsACallOfAnIntrinsic()
     {
         AssertEmittingUnloweredThrows("func Main() { Print(1) }", "A call of the intrinsic 'Print' is not expected after lowering.");
+        AssertEmittingUnloweredThrows("func Main() { 1.ToLong() }", "A call of the intrinsic 'ToLong' is not expected after lowering.");
     }
 
     [Fact]

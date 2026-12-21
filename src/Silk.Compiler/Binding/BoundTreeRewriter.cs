@@ -215,7 +215,7 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     protected internal override BoundNode VisitConversionExpression(BoundConversionExpression node)
     {
         var operand = RewriteExpression(node.Operand);
-        return operand == node.Operand ? node : new BoundConversionExpression(operand, node.Type);
+        return operand == node.Operand ? node : new BoundConversionExpression(operand, node.Type, node.Syntax);
     }
 
     /// <inheritdoc/>

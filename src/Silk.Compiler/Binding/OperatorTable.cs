@@ -314,16 +314,5 @@ internal static class OperatorTable
     /// integer back to that type, or <see langword="null"/> for wider types.
     /// </summary>
     private static ILOpCode? WrapToType(TypeSymbol type)
-    {
-        if (!type.IsNarrowInteger)
-            return null;
-
-        return (type.BitWidth, type.NumericKind == NumericKind.SignedInteger) switch
-        {
-            (8, true) => ILOpCode.Conv_i1,
-            (8, false) => ILOpCode.Conv_u1,
-            (16, true) => ILOpCode.Conv_i2,
-            _ => ILOpCode.Conv_u2,
-        };
-    }
+        => type.IsNarrowInteger ? Conversions.InstructionFor(type) : null;
 }

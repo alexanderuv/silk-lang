@@ -127,6 +127,7 @@ public sealed class BinderReferenceConversionTests
     [InlineData("Object()", CallKind.OtherAssembly)]
     [InlineData("Guid()", CallKind.OtherAssembly)]
     [InlineData("Print(1)", CallKind.Intrinsic)]
+    [InlineData("1.ToLong()", CallKind.Intrinsic)]
     public void Call_HasTheKindOfItsFunction(string call, Enum expected)
     {
         var program = AssertNoDiagnostics($"func F() {{ }}\nfunc Main() {{ {call} }}");
