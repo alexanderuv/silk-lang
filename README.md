@@ -15,7 +15,7 @@ func Main() {
 }
 ```
 
-> **Status:** early development. The lexer and parser cover most of the language. The back end compiles only a minimal subset: top-level functions, `String`/`Int`/`Bool` literals, `let`/`var` locals, and `Print`. See the [roadmap](plan/README.md).
+> **Status:** early development. Silk is built one language feature at a time, so the compiler does not support everything shown here or in the specification yet. See the [roadmap](plan/README.md) for what works today.
 
 ## Documentation
 
