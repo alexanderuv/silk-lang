@@ -38,7 +38,7 @@ public sealed class TypeNamesTests
     [Fact]
     public void ElementsOfArrays_CountAsTypesOfTheMessage()
     {
-        var items = new ArrayTypeSymbol(Find("Lib", "Item"), elementMayBeNull: true);
+        var items = new ArrayTypeSymbol(Find("Lib", "Item"), ElementNullability.Nullable);
 
         Assert.Equal(("Array<Lib.Item?>", "Other.Item"), TypeNames.Of(items, Find("Other", "Item")));
         Assert.Equal(("Array<Item?>", "Item"), TypeNames.Of(items, Find("Lib", "Item")));
