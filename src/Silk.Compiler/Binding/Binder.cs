@@ -1094,7 +1094,7 @@ internal sealed partial class Binder
         }
 
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, candidates, context);
-        if (candidates.UnresolvedType is { } types && RefersToAType(resolution))
+        if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
             _ = GetOnlyType(types, name);
             return new BoundErrorExpression(syntax);
@@ -1162,11 +1162,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a call, which the functions and the constructors of its name were candidates
     /// for, is not one of a function: it refers to a constructor, or no candidate accepts it.
+    /// When the import of <paramref name="type"/> failed, its constructors are not known, so a
+    /// call that no function accepts is one of the type whatever the reason.
     /// </summary>
-    private static bool RefersToAType(OverloadResolution resolution)
+    private static bool RefersToAType(OverloadResolution resolution, TypeLookup type)
         => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function
             ? !resolution.IsApplicable || IsConstructor(function)
-            : !resolution.FollowsFromErrors;
+            : type.IsErroneous || !resolution.FollowsFromErrors;
 
     /// <summary>
     /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,

@@ -154,7 +154,7 @@ internal sealed partial class Parser
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
-            if (awaited.Count == 0 && _position > start && IsAtRecoveryPoint(scope))
+            if (awaited.Count == 0 && _position > start && IsAtRecoveryPoint(start, scope))
                 return;
             if (!awaited.Contains(TokenKind.InterpolationEnd)
                 && (kind == TokenKind.InterpolationEnd
@@ -171,29 +171,33 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether skipping stops at the current token. A statement ends at a <c>;</c>, which its
+    /// Whether skipping the construct that started at token <paramref name="start"/> stops at
+    /// the current token. A statement ends at a <c>;</c>, which its
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept.
     /// </summary>
-    private bool IsAtRecoveryPoint(RecoveryScope scope) => scope switch
+    private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
-        _ => IsAtTopLevelDeclarationStart() || IsAtDirectiveStart(),
+        _ => IsAtTopLevelDeclarationStart() || IsAtDirectiveStart(start),
     };
 
     /// <summary>
     /// Whether the current token starts a namespace directive or import: its keyword at the
-    /// start of a line or after a <c>;</c>. Elsewhere it is more likely a name that needs
-    /// backticks, or a member's name.
+    /// start of a line, after a <c>;</c>, or after nothing but modifiers in the construct that
+    /// started at token <paramref name="start"/>. Elsewhere it is more likely a name that
+    /// needs backticks, or a member's name.
     /// </summary>
-    private bool IsAtDirectiveStart()
+    private bool IsAtDirectiveStart(int start)
         => Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword
-            && (IsAtStartOfLine() || Peek(-1).Kind == TokenKind.Semicolon);
+            && (IsAtStartOfLine()
+                || Peek(-1).Kind == TokenKind.Semicolon
+                || _tokens[start.._position].TrueForAll(static token => IsModifier(token.Kind)));
 
     /// <summary>
     /// Whether the current token, at the start of a line, continues the statement before it

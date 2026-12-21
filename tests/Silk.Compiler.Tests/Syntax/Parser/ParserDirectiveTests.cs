@@ -163,6 +163,7 @@ public sealed class ParserDirectiveTests
 
     [Theory]
     [InlineData("func F(import: Int) { }\nimport A", "SILK1007 import: Expected parameter name", ImportFirst)]
+    [InlineData("class C(public import: Int) { }", "SILK1007 import: Expected parameter name")]
     [InlineData("let namespace = 3", "SILK1007 namespace: Expected property name")]
     [InlineData("namespace My.namespace.X", "SILK1011 namespace: Expected identifier after '.'")]
     [InlineData("import System.import.Foo\nimport A", "SILK1011 import: Expected identifier after '.'")]
@@ -173,8 +174,13 @@ public sealed class ParserDirectiveTests
     [Theory]
     [InlineData("public import A\nimport B")]
     [InlineData("public\nimport A\nimport B")]
+    [InlineData("public override import A; import B")]
     public void ModifierBeforeAnImport_IsNoDeclaration(string source)
-        => Assert.Equal("B", Parse(source, "SILK1013 import: Expected declaration after modifiers").Imports[^1].Name.FullName);
+        => Assert.Equal(["A", "B"], Parse(source, "SILK1013 import: Expected declaration after modifiers").Imports.Select(import => import.Name.FullName));
+
+    [Fact]
+    public void ModifierBeforeANamespace_KeepsTheNamespace()
+        => Assert.Equal("N", Parse("public namespace N", "SILK1013 namespace: Expected declaration after modifiers").NamespaceDirective?.Name.FullName);
 
     [Fact]
     public void NamespaceWithoutAName_IsOneError()

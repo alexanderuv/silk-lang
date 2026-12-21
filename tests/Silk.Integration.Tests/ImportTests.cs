@@ -170,6 +170,15 @@ public sealed class ImportTests
         "import System.Txt.StringBuilder; func StringBuilder(n: Int): Int = n", call,
         "SILK2079 1:15: Cannot import 'System.Txt.StringBuilder': 'System.Txt' does not exist");
 
+    [Theory]
+    [InlineData("F(\"a\")")]
+    [InlineData("F(1, 2)")]
+    [InlineData("F(if true { \"a\" } else { \"b\" })")]
+    [InlineData("F(if true { \"a\" } else { 1 })")]
+    public void OverloadsWithTheNameOfAFailedImport_AreNotBlamedForTheCallsTheyDoNotFit(string call) => AssertErrors(
+        "import No.F; func F(n: Int): Int = n\nfunc F(b: Bool): Bool = b", call,
+        "SILK2079 1:8: Cannot import 'No.F': 'No' does not exist");
+
     [Fact]
     public void CallWithTheNameOfAFailedImport_StillReportsTheErrorsInItsArguments() => AssertErrors(
         "import System.Txt.StringBuilder; func StringBuilder(n: Int): Int = n", "StringBuilder(if true { nope } else { \"b\" })",
