@@ -87,7 +87,7 @@ var c2 = Counter(0)
 c2.Increment()  // OK: 'var' binding allows mutating calls
 ```
 
-> **Rule 4.4:** A `mutating` method can be called, and a `var` field assigned, only on a struct that may change: one held in a `var` local, a `ref` parameter, a writable array or `Span<T>` element, a writable field of a class object, or a `var` field of another struct that may change. A `let` binding to that array or class object does not prevent it (Rule 6.4). Inside a `mutating` member or an initializer, `self` may change.
+> **Rule 4.4:** A `mutating` method can be called, and a `var` field or a property with a setter assigned, only on a struct that may change: one held in a `var` local, a `ref` parameter, a writable array or `Span<T>` element, a writable field of a class object, or a `var` field of another struct that may change. A `let` binding to that array or class object does not prevent it (Rule 6.4). Inside a `mutating` member or an initializer, `self` may change.
 
 > **Rule 4.4.1:** `mutating` applies only to struct members, including those in an [extension block](#471-extension-blocks) of a struct; on any other function, including an extension function, it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
 
@@ -96,7 +96,19 @@ func Total(items: IReadOnlyList<Int>): Int   // cannot call Add: the type has no
 func Fill(items: List<Int>, value: Int)      // may change the list
 ```
 
-> **Rule 4.4.2:** A struct read from a property or a subscript is a copy, unless it returns a reference as `Span<T>` does, so changing it in place, as in `box.Item.Count = 5`, would lose the change. Whether Silk writes the copy back through the setter or rejects the change is not decided yet. Without a setter it is always an error. A `let` binding to the object makes no difference.
+> **Rule 4.4.2:** A struct read from a property or a subscript is a copy, unless it returns a reference as `Span<T>` does. Assigning a field or property of that copy, or calling a `mutating` method on it, also stores the copy back through the setter, so the change is kept:
+
+```silk
+class Box(var Item: Counter)
+
+let box = Box(Counter(0))
+box.Item.Count = 5      // box.Item is now Counter(5)
+box.Item.Increment()    // box.Item is now Counter(6)
+```
+
+The object and any subscript arguments are evaluated once, and the setter runs once. When several properties on the path return structs, each copy is stored back into the one before it. If any of them has no setter, or belongs to a struct that may not change (Rule 4.4), the change is an error. So is a change to the result of a function call.
+
+> **Rule 4.4.3:** Silk cannot tell whether a .NET struct method changes the struct when the method is not marked `readonly`. It can always be called. On a struct that may change, it runs on the struct itself. Anywhere else, such as on a `let` local, a property or a call result, it runs on a temporary copy, as in C#, so any change it makes is lost. To keep the change, copy the struct into a `var`, call the method, and assign the `var` back.
 
 > **Rule 4.5:** Structs with only `let` fields are implicitly `readonly` (no defensive copies needed).
 
