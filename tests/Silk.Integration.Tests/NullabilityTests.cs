@@ -189,6 +189,19 @@ public sealed class NullabilityTests
         "SILK2009 5:22: Cannot convert type 'Array<String?>' to 'Array<String>'",
         "SILK2009 6:18: Cannot convert type 'Array<String?>' to 'Array<String>'");
 
+    [Fact]
+    public void BranchOfAnArgument_ThatDoesNotFit_IsReportedWithTheTypeOfTheParameter() => AssertErrors("""
+        let words = "a b".Split(' ')
+        Person.Count(true ? words : 5)
+        Person(if true { 5 } else { words })
+        Person(when { true -> words; else -> 5 })
+        Person.CountRows(true ? Person().Rows() : Person().Pages())
+        """,
+        "SILK2009 3:29: Cannot convert type 'Int' to 'Array<String?>'",
+        "SILK2009 4:18: Cannot convert type 'Int' to 'Array<String?>'",
+        "SILK2009 5:38: Cannot convert type 'Int' to 'Array<String?>'",
+        "SILK2009 6:43: Cannot convert type 'Array<Array<String>?>' to 'Array<Array<String?>>'");
+
     // Rule 7.16.1.
     [Fact]
     public Task ArrayThatSaysNothingAboutNull_ConvertsBothWays() => AssertBodyRunsAsync("""

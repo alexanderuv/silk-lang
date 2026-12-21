@@ -176,6 +176,8 @@ public sealed class TypeEqualityTests
         Assert.True(words.ForArgument == words);
         Assert.False(words.ForArgument.Accepts(nullable));
         Assert.True(nullable.ForArgument.Accepts(words));
+        Assert.True(nullable.ForArgument.Accepts(nullable));
+        Assert.Equal(nullable.Name, nullable.ForArgument.Name);
         Assert.True(new ArrayTypeSymbol(nullable, ElementNullability.Nullable).ForArgument.Accepts(new ArrayTypeSymbol(words)));
     }
 

@@ -24,12 +24,12 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
     /// </summary>
     public ArrayTypeSymbol ForArgument => new(
         ElementType is ArrayTypeSymbol element ? element.ForArgument : ElementType,
-        ElementNullability == ElementNullability.Nullable ? ElementNullability.Unannotated : ElementNullability);
+        ElementNullability == ElementNullability.Nullable ? ElementNullability.NullableForArgument : ElementNullability);
 
     /// <inheritdoc/>
     public override string Name => $"Array<{ElementType.Name}{ElementNullability switch
     {
-        ElementNullability.Nullable => "?",
+        ElementNullability.Nullable or ElementNullability.NullableForArgument => "?",
         ElementNullability.Unannotated => "!",
         _ => "",
     }}>";
@@ -40,11 +40,12 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
 
     /// <summary>
     /// Gets whether <paramref name="other"/> converts to this type: they are the same apart from
-    /// what an unannotated one of them does not say about null (rule 7.16.1).
+    /// what an unannotated one of them does not say about null (rule 7.16.1), or this is the
+    /// type for an argument (rule 10.1.4).
     /// </summary>
     public bool Accepts(ArrayTypeSymbol other)
         => (ElementNullability == other.ElementNullability
-                || ElementNullability == ElementNullability.Unannotated
+                || ElementNullability is ElementNullability.Unannotated or ElementNullability.NullableForArgument
                 || other.ElementNullability == ElementNullability.Unannotated)
             && (ElementType == other.ElementType
                 || ElementType is ArrayTypeSymbol element && other.ElementType is ArrayTypeSymbol otherElement && element.Accepts(otherElement));
