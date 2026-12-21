@@ -50,7 +50,17 @@ internal abstract class MetadataFunction(
     /// Gets the name with that of the declaring type, such as <c>Math.Max</c>, or just the name of
     /// the type for a constructor, which is called by it.
     /// </summary>
-    public sealed override string DisplayName => NameWith(DeclaringType.SilkName);
+    /// <remarks>
+    /// A member with the parameters of an override that a program cannot use (see
+    /// <see cref="WithParametersOf"/>) is named after that override, whose names a call uses.
+    /// </remarks>
+    public sealed override string DisplayName => NameWith((NamedBy?.DeclaringType ?? DeclaringType).SilkName);
+
+    /// <summary>
+    /// Gets the override whose parameter names and defaults this member has, or
+    /// <see langword="null"/> if they are its own.
+    /// </summary>
+    protected MetadataFunction? NamedBy { get; init; }
 
     /// <summary>
     /// Gets the name of the member with <paramref name="typeName"/> for the declaring type.
@@ -77,9 +87,11 @@ internal abstract class MetadataFunction(
     /// Gets the parameters of this member with the names and defaults of those of <paramref name="declaration"/>.
     /// </summary>
     protected ImmutableArray<ParameterSymbol> ParametersNamedBy(MetadataFunction declaration)
-        => [.. Parameters.Select((parameter, i) => declaration.Parameters[i] is var named
-            ? new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.IsRef, parameter.IsIn)
-            : parameter)];
+        => [.. Parameters.Select((parameter, i) =>
+        {
+            var named = declaration.Parameters[i];
+            return new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.IsRef, parameter.IsIn);
+        })];
 
     /// <summary>
     /// Reads what a call passes for <paramref name="parameter"/>, one that has a default, when it

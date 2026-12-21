@@ -30,7 +30,9 @@ internal sealed record LookupLevels(
 
     /// <summary>
     /// Finds the members of one name by level, innermost first. A member that one of a more derived
-    /// type hides, which has the same parameters, is left out. A member with overrides counts at the
+    /// type hides, which has the same parameters, counts at its own level, so a call takes it only if
+    /// the one that hides it does not fit, as in C#. It is left out when no program can use the one
+    /// that hides it, when only one of them is static, or when both are of interfaces at one level. A member with overrides counts at the
     /// level that first declared it, and is there once: as the most derived declaration that a
     /// program can use, or as the most derived one if it can use none. Its parameter names and
     /// defaults are always those of the most derived one (rule 4.17.6).
@@ -54,11 +56,17 @@ internal sealed record LookupLevels(
 
             foreach (var entry in declared)
             {
-                var overridden = entry.Member.IsOverride ? found.FindIndex(other => HaveSameSignature(other, entry)) : -1;
+                // The innermost one, since a member that another hides stays before it.
+                var overridden = entry.Member.IsOverride ? found.FindLastIndex(other => HaveSameSignature(other, entry)) : -1;
                 if (overridden < 0)
                 {
                     // Also an override, if what it overrides is not public or not in the references.
-                    found.RemoveAll(other => other.Level > entry.Level && HaveSameSignature(other, entry));
+                    // A member that this one hides stays at its own level, which a call reaches only if
+                    // this one does not fit it. It is left out when a program cannot use this one, or
+                    // when only one of them is static, since a call that leaves this one out for that
+                    // could then run the hidden member where C# runs this one.
+                    found.RemoveAll(other => other.Level > entry.Level && HaveSameSignature(other, entry)
+                        && (entry.Member.Obstacle is not null || IsStatic(entry.Member) != IsStatic(other.Member)));
                     found.Add(entry);
                 }
                 else
@@ -91,6 +99,8 @@ internal sealed record LookupLevels(
     /// <param name="Parameters">The parameters of <paramref name="Member"/>, as <see cref="MetadataFunction.IdentifyParameters"/> gives them.</param>
     private readonly record struct Entry<TMember>(int Level, TMember Member, TMember Declaration, ImmutableArray<string> Parameters)
         where TMember : MetadataFunction;
+
+    private static bool IsStatic(MetadataFunction member) => member is MetadataMethod { IsStatic: true };
 
     private static bool IsInMoreDerivedType(MetadataFunction member, MetadataFunction other)
         => member.DeclaringType != other.DeclaringType && member.DeclaringType.Supertypes.Types.Contains(other.DeclaringType);

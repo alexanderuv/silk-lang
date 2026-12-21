@@ -60,6 +60,25 @@ public sealed class MetadataReferencesTests
     }
 
     [Fact]
+    public void MethodReference_IsOneForAMethodWithTheParametersOfAnOverride()
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var performer = core.References.FindType("System", "Performer");
+        var generic = core.References.FindType("System", "GenericPerformer`1");
+        Assert.NotNull(performer);
+        Assert.NotNull(generic);
+        var method = Assert.Single(performer.Methods, method => method.Name == "Count");
+        var named = method.WithParametersOf(Assert.Single(generic.Methods, method => method.Name == "Count"));
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, core);
+
+        var target = references.GetMethodReference(method);
+
+        Assert.Equal(target, references.GetMethodReference((MetadataMethod)named));
+        Assert.Equal(1, metadata.GetRowCount(TableIndex.MemberRef));
+    }
+
+    [Fact]
     public void MethodReference_KeepsTheReferenceOfAParameter_WithItsModifier()
     {
         var core = TestReferences.LoadCore(TestReferences.WithLibrary);

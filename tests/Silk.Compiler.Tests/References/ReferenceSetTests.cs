@@ -242,9 +242,10 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Announcer", "Say", "Announcer(Any) | Speaker(String) Speaker(String, Int) | -")]
     [InlineData("Announcer", "Tell", "Announcer(Any) | Announcer(String) | -")] // An override
     [InlineData("Host", "Rename", "- | - | Host(Int, Int) | -")] // Overridden twice
-    [InlineData("Announcer", "Hide", "Announcer(String) | - | -")]
-    [InlineData("Announcer", "HideByStatic", "Announcer(String) | - | -")]
-    [InlineData("Host", "Restart", "Host(Any) | Host(String) | - | -")] // An override of a method that hides another
+    [InlineData("Announcer", "Hide", "Announcer(String) | Speaker(String) | -")] // Hidden, so a call takes it only where the other does not fit
+    [InlineData("Tile", "Move", "Tile(Int16, Int) | Figure(Int16, Int) | -")]
+    [InlineData("Announcer", "HideByStatic", "Announcer(String) | - | -")] // Hidden by a static one
+    [InlineData("Host", "Restart", "Host(Any) | Host(String) | Speaker(String) | -")] // An override of a method that hides another
     [InlineData("Announcer", "Self", "Announcer(Any) | Announcer(String) | -")] // An override that returns a more derived type
     [InlineData("TextReading", "Read", "TextReading(Any) | TextReading(String) | -")] // An override of a generic type's method
     [InlineData("Actor", "Act", "- | - | - | Performer(Any) Performer(String) | -")] // The override cannot be used
@@ -253,7 +254,7 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Announcer", "ByReference", "Announcer(Int) | Speaker(Int) | -")] // Only one is a 'ref' parameter
     [InlineData("Announcer", "ByReadOnlyReference", "Announcer(Int) | Speaker(Int) | -")]
     [InlineData("Announcer", "Generic", "Announcer(Int) | Speaker(Int) | -")]
-    [InlineData("IFileSource", "Open", "IFileSource(String) | - | -")]
+    [InlineData("IFileSource", "Open", "IFileSource(String) | ISource(String) | -")]
     [InlineData("IAnySource", "Open", "- | IFileSource(String) | -")] // Another path leads to the hidden one
     [InlineData("IAnySource", "Close", "IAnySource(Any) | ISource(String) | -")]
     [InlineData("IAnySource", "Connect", "- | INetSource(String) IPhone(String) | -")]

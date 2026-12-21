@@ -145,10 +145,12 @@ public sealed class DotNetOverloadTests
         Print(a.Count(y: 3))
         Print(a[1])
         Print(a[1, 2])
-        """, "GenericPerformer 5\nGenericPerformer 3\nGenericPerformer 1 6\nGenericPerformer 1 2\n");
+        Print(a.Shift())
+        """, "GenericPerformer 5\nGenericPerformer 3\nGenericPerformer 1 6\nGenericPerformer 1 2\nGenericPerformer 5\n");
 
     [Theory]
-    [InlineData("Actor().Count(x: 3)", "SILK2047 2:15: 'Performer.Count' has no parameter named 'x'")]
+    [InlineData("Actor().Count(x: 3)", "SILK2047 2:15: 'GenericPerformer.Count' has no parameter named 'x'")]
+    [InlineData("Actor().Lean()", "SILK2050 2:14: No argument for parameter 'y' of 'GenericPerformer.Lean'")]
     [InlineData("Actor().Grow(1)", "SILK2069 2:9: 'GenericPerformer.Grow' cannot be used from Silk because it uses an array with more than one dimension")]
     public void OverrideThatCannotBeUsed_IsWhatAnErrorIsAbout(string call, string expected) => AssertErrors(call, expected);
 
@@ -159,7 +161,9 @@ public sealed class DotNetOverloadTests
         Print(a.Pace)
         a.Pace = "fast"
         Print(a.Kind.ToString())
-        """, "GenericPerformer\nGenericPerformer pace\nPerformer pace = fast\nSystem.Collections.Generic.List`1[System.Int32]\n");
+        a.Tempo = "slow"
+        Print(a.Tempo)
+        """, "GenericPerformer\nGenericPerformer pace\nPerformer pace = fast\nSystem.Collections.Generic.List`1[System.Int32]\nGenericPerformer tempo = slow\nActor tempo\n");
 
     [Fact]
     public Task IndexerOfAGenericClass_ThatIsOverriddenInPart_IsUsedThroughTheOverride() => AssertBodyRunsAsync("""
@@ -210,7 +214,7 @@ public sealed class DotNetOverloadTests
         """, "Speaker 1\nSpeaker 2\nSpeaker 3\n");
 
     [Fact]
-    public Task HiddenMember_IsNotACandidate() => AssertBodyRunsAsync("""
+    public Task HiddenMember_IsNotACandidateWhereTheOneThatHidesItFits() => AssertBodyRunsAsync("""
         let a = Announcer()
         Print(a.Hide("s"))
         Print(Announcer.HideByStatic("s"))
@@ -226,6 +230,16 @@ public sealed class DotNetOverloadTests
     [InlineData("Announcer().Unusable(1)", "SILK2068 2:13: 'Announcer.Unusable' needs 'ref' returns, which is not yet supported by the compiler")]
     [InlineData("TextReading().Read(1, 2)", "SILK2055 2:15: No overload of 'TextReading.Read' accepts these arguments")]
     public void CallThatOnlyAHiddenMemberFits_IsAnError(string call, string expected) => AssertErrors(call, expected);
+
+    [Fact]
+    public Task HiddenMember_IsACandidateWhereTheOneThatHidesItDoesNotFit() => AssertBodyRunsAsync("""
+        let s = Tile()
+        let dx: Int16 = 3
+        Print(s.Move(dx))
+        Print(s.Move(dx, 1))
+        Print(s[dx])
+        Print(s[dx, 1])
+        """, "Figure.Move 3 59\nTile.Move 3 1\nFigure 3 59\nTile 3 1\n");
 
     [Fact]
     public Task NamedArguments_AndDefaults_AreThoseOfTheMostDerivedDeclaration() => AssertBodyRunsAsync("""

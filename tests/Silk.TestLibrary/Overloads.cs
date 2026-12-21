@@ -373,6 +373,19 @@ public class Performer
     /// <summary>Is overridden in a generic class with another name and default.</summary>
     public virtual string Count(int x = 1) => $"Performer {x}";
 
+    /// <summary>Is overridden in a generic class with a default.</summary>
+    public virtual string Shift(int x) => $"Performer {x}";
+
+    /// <summary>Is overridden in a generic class without a default.</summary>
+    public virtual string Lean(int x = 1) => $"Performer {x}";
+
+    /// <summary>A property that a generic class overrides, and the class that derives from it in part.</summary>
+    public virtual string Tempo
+    {
+        get => "Performer tempo";
+        set => Console.WriteLine($"Performer tempo = {value}");
+    }
+
     /// <summary>Is overridden in a generic class, and no program can use either.</summary>
     public virtual string Grow(int[,] cells) => "Performer";
 
@@ -419,6 +432,19 @@ public class GenericPerformer<T> : Performer
     public override string Grow(int[,] cells) => "GenericPerformer";
 
     /// <inheritdoc/>
+    public override string Shift(int y = 5) => $"GenericPerformer {y}";
+
+    /// <inheritdoc/>
+    public override string Lean(int y) => $"GenericPerformer {y}";
+
+    /// <inheritdoc/>
+    public override string Tempo
+    {
+        get => "GenericPerformer tempo";
+        set => Console.WriteLine($"GenericPerformer tempo = {value}");
+    }
+
+    /// <inheritdoc/>
     public override string Mood => "GenericPerformer";
 
     /// <inheritdoc/>
@@ -450,6 +476,9 @@ public sealed class Actor : MiddlePerformer<object>
 
     /// <inheritdoc/>
     public override Collections.Generic.List<int> Kind => [1];
+
+    /// <inheritdoc/>
+    public override string Tempo => "Actor tempo";
 
     /// <summary>Overrides the method of <see cref="Performer"/>, not the one of the generic class.</summary>
     public override string Tag(object value) => $"Actor any {value}";
@@ -594,4 +623,24 @@ public sealed class TextStage : MidStage<string>
 
     /// <summary>Is chosen over the override.</summary>
     public string Play(object value) => $"TextStage any {value}";
+}
+
+/// <summary>A class whose method and indexer a derived class hides with others that have no default.</summary>
+public class Figure
+{
+    /// <summary>Is hidden by one that needs both arguments.</summary>
+    public string Move(short dx, int dy = 59) => $"Figure.Move {dx} {dy}";
+
+    /// <summary>Is hidden by one that needs both arguments.</summary>
+    public string this[short x, int y = 59] => $"Figure {x} {y}";
+}
+
+/// <summary>Hides the method and indexer of its base class.</summary>
+public sealed class Tile : Figure
+{
+    /// <summary>Hides the one of the base class.</summary>
+    public new string Move(short dx, int dy) => $"Tile.Move {dx} {dy}";
+
+    /// <summary>Hides the one of the base class.</summary>
+    public new string this[short x, int y] => $"Tile {x} {y}";
 }

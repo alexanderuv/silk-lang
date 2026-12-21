@@ -23,9 +23,6 @@ internal sealed class MetadataMethod : MetadataFunction
 
     private bool? _mayReturnNull;
 
-    // The override whose parameter names and defaults these are, or null if they are this method's own.
-    private readonly MetadataMethod? _declaration;
-
     // What IdentifyParameters returns when the declaring type has no type arguments.
     private ImmutableArray<string> _parameterIdentities;
 
@@ -67,7 +64,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsReadOnly = method.IsReadOnly;
         IsInitOnly = method.IsInitOnly;
         ParameterTypes = method.ParameterTypes;
-        _declaration = declaration;
+        NamedBy = declaration;
     }
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
@@ -269,7 +266,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public override MetadataFunction WithParametersOf(MetadataFunction declaration) => new MetadataMethod(this, (MetadataMethod)declaration);
 
     /// <inheritdoc/>
-    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => _declaration?.ReadDefault(parameter) ?? DeclaringType.Assembly.Read(reader =>
+    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => NamedBy?.ReadDefault(parameter) ?? DeclaringType.Assembly.Read(reader =>
     {
         var row = reader.GetMethodDefinition(Handle).GetParameters()
             .Select(reader.GetParameter)
