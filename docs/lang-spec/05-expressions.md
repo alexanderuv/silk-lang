@@ -298,7 +298,7 @@ a ?? b ?? c       // a ?? (b ?? c)
 | `a is T` | Type check | True if a is of type T |
 | `a !is T` | Negated type check | True if a is not of type T |
 
-User-defined infix functions can also be used at this precedence level.
+`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`.
 
 ```silk
 5 in 1...10     // true

@@ -258,7 +258,7 @@ C# writes the default into each of its calls, so a C# caller sees a changed lite
 
 ### Constructors
 
-> **Rule 10.5.3:** A type whose primary constructor has a default for every parameter also has a public constructor without parameters in .NET, which applies the defaults. `default(S)` in C# still gives a struct with every value zero.
+> **Rule 10.5.3:** A type whose primary constructor has a default for every parameter also has a public constructor without parameters in .NET, which applies the defaults, unless the type declares such a constructor itself. `default(S)` in C# still gives a struct with every value zero.
 
 ### Properties
 

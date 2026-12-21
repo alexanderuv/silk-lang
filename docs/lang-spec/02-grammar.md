@@ -405,17 +405,23 @@ equalityOperator = "==" | "!=" | "===" | "!==" ;
 ### Comparison Level (Precedence 6)
 
 ```ebnf
-comparison = infixOperation { comparisonOperator infixOperation } ;
+comparison = typeCheck { comparisonOperator typeCheck } ;
 
 comparisonOperator = "<" | ">" | "<=" | ">=" ;
 ```
 
-### Infix Operations (Precedence 7-8)
+### Type Check Level (Precedence 7)
+
+```ebnf
+typeCheck = infixOperation { ( "is" | "!is" ) type } ;
+```
+
+### Infix Operations (Precedence 8)
 
 ```ebnf
 infixOperation = nullCoalescingExpression { infixOperator nullCoalescingExpression } ;
 
-infixOperator = "in" | "!in" | "is" | "!is"
+infixOperator = "in" | "!in"
               | IDENTIFIER ;    (* user-defined infix functions *)
 ```
 

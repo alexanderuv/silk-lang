@@ -617,20 +617,25 @@ equalityOperator
 
 (* Precedence 6: Comparison *)
 comparison
-    = infixOperation { comparisonOperator infixOperation }
+    = typeCheck { comparisonOperator typeCheck }
     ;
 
 comparisonOperator
     = "<" | ">" | "<=" | ">="
     ;
 
-(* Precedence 7-8: Infix operations (is, in) *)
+(* Precedence 7: Type check *)
+typeCheck
+    = infixOperation { ( "is" | "!is" ) type }
+    ;
+
+(* Precedence 8: Containment and user-defined infix functions *)
 infixOperation
     = nullCoalescingExpression { infixOperator nullCoalescingExpression }
     ;
 
 infixOperator
-    = "in" | "!in" | "is" | "!is"
+    = "in" | "!in"
     | IDENTIFIER   (* user-defined infix functions *)
     ;
 

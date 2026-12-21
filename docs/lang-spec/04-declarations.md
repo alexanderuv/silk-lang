@@ -265,7 +265,7 @@ These rules apply to classes as well.
 
 > **Rule 4.4.12:** .NET can create a struct, or the elements of an array, with every backing field zero and no constructor run. A property of a non-nullable reference type is then null. The generated members accept such a value; using it anywhere else throws `NullReferenceException`.
 
-> **Rule 4.5:** A struct without a `mutating` member is implicitly `readonly` (no defensive copies needed). The setter generated for a `var` property counts as a `mutating` member (Rule 4.22.2), so all stored properties of such a struct are `let`.
+> **Rule 4.5:** A struct without a `mutating` member is implicitly `readonly` (no defensive copies needed). The setter generated for a `var` property counts as a `mutating` member (Rule 4.22.2), so the stored properties of such a struct are `let`, or `var` with a custom setter that does not change the struct.
 
 ### local struct (Stack-Only)
 
@@ -310,7 +310,7 @@ The rules for the names of members (Rule 4.4.7), for constructor parameters with
 
 > **Rule 4.5.2:** A `private` top-level declaration is visible in its file. A `private` member is visible in the whole body of the type that declares it, nested types included, for every object of that type. The enclosing type does not see the `private` members of a nested one.
 
-> **Rule 4.5.3:** A declaration cannot show a type that is less visible than the declaration itself, as the type of a parameter, a property, a return value, a type argument or a bound, as the base class of a class, or as an interface that an interface extends. This holds whether the type is written or inferred. A member's own visibility is limited by that of the types around it, so a `public` member of an `internal` class may show an `internal` type.
+> **Rule 4.5.3:** A declaration cannot show a type that is less visible than the declaration itself, as the type of a parameter, a property, a return value, a type argument or a bound, as the base class of a class, or as an interface that an interface extends. This holds whether the type is written or inferred. A member's own visibility is limited by that of the types around it, so a `public` member of an `internal` class may show an `internal` type. Neither of `internal` and `protected` covers the other: in a `public` class, a `protected` member cannot show an `internal` type, and an `internal` member cannot show a `protected` nested type.
 
 ```silk
 class Row(let Text: String)               // internal
@@ -336,7 +336,7 @@ func Last(): Row = Row("z")               // OK: both are internal
 
 ### Using Protected and Hidden Members
 
-> **Rule 4.5.6:** A `protected` member can be used in the class that declares it, in its subclasses in any assembly, and in types nested in these. In a subclass `D` the receiver is `self`, `super`, or a value of type `D` or a subtype of it, not of the base type. A `protected` constructor can be called only to construct the base part of a subclass. A .NET `protected internal` member of another assembly is treated as `protected`, and a `private protected` one is not accessible.
+> **Rule 4.5.6:** A `protected` member can be used in the class that declares it, in its subclasses in any assembly, and in types nested in these. In a subclass `D` the receiver is `self`, `super`, or a value of type `D` or a subtype of it, not of the base type. Outside the class that declares it, a `protected` constructor can be called only to construct the base part of a subclass. A .NET `protected internal` member of another assembly is treated as `protected`, and a `private protected` one is not accessible.
 
 > **Rule 4.5.7:** A declaration that is not visible at a call is not a candidate for it. When no visible candidate has the name but a hidden one does, the error says that it is not accessible.
 
@@ -437,7 +437,7 @@ class Page(let Title: String) {
 }
 ```
 
-> **Rule 4.6.4:** An initializer block cannot `return`. A constructor may `return` without a value, where every property is assigned.
+> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of `self.init(...)`, of `super.init(...)` or of a base constructor in a class header. A constructor may `return` without a value, where every property is assigned.
 
 > **Rule 4.6.5:** The primary constructor is `public`. To hide construction, declare `private init(...)` in the body of a class without a primary constructor.
 
@@ -458,6 +458,8 @@ let inner = Outer.Inner(2)
 ```
 
 > **Rule 4.6.6:** A type declared in a class body is a member of that class: `Outer.Inner` outside it, `Inner` inside it. Its objects are independent of any `Outer` object, so its code reaches the instance members of `Outer` only through an object it is given. There are no inner classes. A struct body cannot declare types.
+>
+> In the body of a class, a simple type name means a nested type of that class, its own or inherited, before those of the classes around it, from the inside out, and only then the levels of Rule 4.3.3 apply. The header of the class is outside its body, so a nested type is written `Outer.Inner` there.
 
 ### Inheritance Modifiers
 
@@ -492,7 +494,7 @@ class Dog(name: String) : Animal(name) {
 
 ### Calling the Base Constructor
 
-> **Rule 4.7.2:** A class with a primary constructor, or without any constructor, calls the constructor of its base class in its header: `class Dog(name: String) : Animal(name)`. The parentheses are required. The arguments may use the parameters of the primary constructor and top-level declarations, but not `self` or a member.
+> **Rule 4.7.2:** A class with a primary constructor, or without any constructor, calls the constructor of its base class in its header: `class Dog(name: String) : Animal(name)`. The parentheses are required. The arguments may use the parameters of the primary constructor and top-level declarations, but not `self` or an instance member.
 >
 > In a class that has only `init(...)` constructors, the base class is listed without parentheses, and each constructor that does not start with `self.init(...)` starts with `super.init(...)`. That call may be left out when the base class has an accessible constructor that needs no arguments.
 >
@@ -519,7 +521,7 @@ class Cat : Animal {
 >
 > Initializers and blocks can read inherited properties. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. An inherited `let` property cannot be assigned.
 
-> **Rule 4.7.4:** During construction, a call of an open or abstract member runs the override of the class being created. That class's own properties outside its primary constructor are not assigned yet and read as zero or `null`. Such a call on `self` in a property initializer, an `init` block or an `init(...)` constructor of a class that can be extended is a warning, unless the member can no longer be overridden.
+> **Rule 4.7.4:** During construction, a call of an open or abstract member runs the override of the class being created. That class's own properties outside its primary constructor are not assigned yet and read as zero or `null`. Reading or assigning such a property counts as a call, except for the first assignment of Rule 4.22.4. Such a call on `self` in a property initializer, an `init` block or an `init(...)` constructor of a class that can be extended is a warning, unless the member can no longer be overridden.
 
 ### Overriding Members
 
@@ -668,6 +670,8 @@ Logger.Log("Application started")
 ```
 
 > **Rule 4.12:** Object declarations create a single instance, initialized lazily on first access.
+
+> **Rule 4.12.1:** After `:`, an object declaration and an object literal list what a class may list (Rule 4.7.1): at most one base class and any number of interfaces. They have no constructor of their own, so the base class is always called with parentheses, and its arguments cannot use `self` or a member of the object. An abstract member that is inherited must be implemented. Nothing can extend an object.
 
 ## 4.6 Sealed Classes
 
@@ -821,7 +825,7 @@ func Bad(width: Int = height, height: Int) { }   // error: 'height' is declared 
 >
 > **Rule 4.16.4:** A default value may refer only to the parameters declared before its own, and sees their values for the same call.
 >
-> In a method, a default value may also read `self` and its members, but never change them, even when the method is `mutating`. In a class, changing `self` means assigning one of its properties; calling a method is allowed. In a constructor, a default value cannot use `self`.
+> In a method, a default value may also read `self` and its members, but never change them, even when the method is `mutating`. In a class, changing `self` means assigning one of its properties; calling a method is allowed. In a constructor, a default value cannot use `self`. No default value can use `super`.
 
 ### Named Arguments
 
@@ -1040,7 +1044,7 @@ if Int.TryParse("5", &n) {
 > - an array element
 > - a `ref` parameter of the current function
 >
-> A field or element of a struct must be one that may change (Rule 4.4). A property, a subscript other than an array element, a loop variable, a parameter that is not `ref`, a call result and a literal are errors. The variable's type must be exactly the parameter's type: no conversion applies.
+> A field or element of a struct must be one that may change (Rule 4.4). A property, `field` in an accessor, a subscript other than an array element, a loop variable, a parameter that is not `ref`, a call result and a literal are errors. The variable's type must be exactly the parameter's type: no conversion applies.
 
 > **Rule 4.19.2:** For a `ref` parameter, a local must be a `var` and must be assigned before the call (Rule 6.7.1). For an `out` parameter, a local may be a `var`, assigned or not, whose old value is overwritten, or a `let` that has not been assigned, for which the call is its one assignment. A `let` that may already be assigned is an error. After the call, the local counts as assigned, whatever the call returns.
 
@@ -1230,7 +1234,7 @@ var IsAdult: Bool
 
 > **Rule 4.22.1:** Computed properties must be declared with `var`, not `let`, since their value is not constant.
 
-> **Rule 4.22.2:** A property setter that changes the struct it belongs to must be marked `mutating`, like a subscript setter (Rule 4.27). The setter generated for a `var` property without a custom `set` counts as `mutating`.
+> **Rule 4.22.2:** A property setter that changes the struct it belongs to must be marked `mutating`, like a subscript setter (Rule 4.27). The setter generated for a `var` property without a custom `set` counts as `mutating`. A getter cannot be `mutating` (Rule 4.22.6), so a getter that changes the struct is an error.
 
 ```silk
 struct Temperature(var Celsius: Double) {
@@ -1252,13 +1256,13 @@ struct Temperature(var Celsius: Double) {
 | `var D: Int` with `get() = A` and `set(v) { A = v }` | no | custom |
 | `let E: Int = 1` with `get() = field + 1` | yes | none |
 
-> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. Every assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer.
+> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. So does an assignment in construction code to a property with a generated setter that is not yet assigned on every path, also when the property is `open`. Every other assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer.
 
 ### Writing Accessors
 
 > **Rule 4.22.5:** A setter with a body names its parameter, which has the property's type; writing the type is optional, and another type is an error. A setter returns `Unit`. `get` or `set` without parentheses and body is the generated accessor.
 
-> **Rule 4.22.6:** A setter may have a visibility modifier, which must be less visible than the property's; the getter always has the property's own. In a struct, `mutating` may stand on a setter (Rule 4.22.2). An accessor takes no other modifier.
+> **Rule 4.22.6:** A setter may have a visibility modifier, which must be less visible than the property's: any other one on a `public` property, and only `private` on an `internal` or a `protected` one. The getter always has the property's own. In a struct, `mutating` may stand on a setter (Rule 4.22.2). An accessor takes no other modifier.
 
 ```silk
 class Account {
@@ -1287,7 +1291,7 @@ func Main() {
 }
 ```
 
-> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before any other code of the file, `Main` included. An initializer cannot name its own property or a property with a backing field declared later in the file. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function.
+> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before `Main` and before any function or property at the top level of the file is used. An initializer cannot name its own property or a property with a backing field declared later in the file; a function that it calls reads such a later property as zero or `null`. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function.
 
 ### Delegated Properties
 

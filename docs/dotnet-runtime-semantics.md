@@ -516,12 +516,14 @@ The compiler reads types only from the target framework's reference assemblies a
 | Member | Flags |
 |--------|-------|
 | Not `open`, `abstract` or `override` | none (not virtual) |
-| `open` | `newslot virtual`; also `strict` when `internal`, so that another assembly cannot override it by accident |
+| `open` | `newslot virtual` |
 | `abstract`, and an interface member without a body | `newslot abstract virtual` |
 | Interface member with a body | `newslot virtual`; not virtual when `private` |
 | `override` of a base-class member | `virtual`, and `final` when marked so |
 | `override` that only implements interface members | `newslot virtual final`; without `final` in a class that can be extended, unless marked `final` |
 | `override` in an interface | `private virtual final` with a `MethodImpl` for the overridden member; `abstract` instead of `final` without a body |
+
+A virtual method that is `internal` and not `final` is also `strict`, as in C#, so that another assembly cannot override it by accident.
 
 **Listing an interface again.** A class that declares a member that implements an interface member lists that interface in its own `InterfaceImpl` rows, even when a base class already does. Otherwise the CLR keeps the base class's implementation or the default, and the new member is never called through the interface.
 
