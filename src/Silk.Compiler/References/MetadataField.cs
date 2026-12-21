@@ -19,6 +19,7 @@ internal sealed class MetadataField : MetadataValueMember
         TypeSymbol type,
         FieldAttributes attributes,
         bool isVolatile,
+        bool mayBeNull,
         ConstantValue? constant,
         MemberObstacle? obstacle)
         : base(declaringType, name, type, attributes.HasFlag(FieldAttributes.Static), obstacle)
@@ -27,6 +28,7 @@ internal sealed class MetadataField : MetadataValueMember
         IsConstant = attributes.HasFlag(FieldAttributes.Literal);
         IsReadOnly = attributes.HasFlag(FieldAttributes.InitOnly);
         IsVolatile = isVolatile;
+        MayBeNull = mayBeNull;
         Constant = constant;
     }
 
@@ -48,6 +50,9 @@ internal sealed class MetadataField : MetadataValueMember
 
     /// <summary>Gets whether every read and write of the field must be a <c>volatile</c> one.</summary>
     public bool IsVolatile { get; }
+
+    /// <inheritdoc/>
+    public override bool MayBeNull { get; }
 
     /// <inheritdoc/>
     public override string KindName => IsConstant ? "constant" : "field";
@@ -91,7 +96,15 @@ internal sealed class MetadataField : MetadataValueMember
         var obstacle = obstacles.Aggregate(MemberObstacle.Worst);
         var constant = definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null ? ReadConstant(reader, definition, type.Type) : null;
         return new MetadataField(
-            declaringType, handle, reader.GetString(definition.Name), type.Type, definition.Attributes, type.IsVolatile, constant, obstacle);
+            declaringType,
+            handle,
+            reader.GetString(definition.Name),
+            type.Type,
+            definition.Attributes,
+            type.IsVolatile,
+            !type.Type.IsValueType && NullableAnnotations.MayBeNull(reader, definition),
+            constant,
+            obstacle);
     }
 
     /// <summary>

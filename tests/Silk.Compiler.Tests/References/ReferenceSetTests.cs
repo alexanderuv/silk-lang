@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Diagnostics;
@@ -355,6 +356,69 @@ public sealed class ReferenceSetTests : IDisposable
 
         Assert.Equal((TypeSymbol.NInt, SpecialType.Int, -7), (native.Type, native.Constant?.Type, native.Constant?.BoxedValue));
         Assert.Equal((TypeSymbol.NUInt, SpecialType.UInt32, uint.MaxValue), (unsigned.Type, unsigned.Constant?.Type, unsigned.Constant?.BoxedValue));
+    }
+
+    [Theory]
+    [InlineData("Console", "ReadLine", true)]
+    [InlineData("String", "Trim", false)]
+    [InlineData("Person", "Find", true)]
+    [InlineData("Person", "Self", false)] // [NotNull]
+    [InlineData("Person", "Friend", true)] // [MaybeNull]
+    [InlineData("Person", "Lines", true)]
+    [InlineData("Person", "Parts", false)] // Only its elements may be null
+    [InlineData("Person", "get_Age", false)]
+    [InlineData("Person", "ToString", false)] // Always String (section 3.1)
+    [InlineData("Object", "ToString", false)]
+    [InlineData("Object", "GetHashCode", false)]
+    [InlineData("Legacy", "Something", false)]
+    [InlineData("Legacy", "Marked", true)]
+    public void Method_SaysWhetherItMayReturnNull(string typeName, string name, bool mayReturnNull)
+    {
+        var type = FindType(LoadLibrary(), "System", typeName);
+
+        Assert.Equal(mayReturnNull, type.Methods.First(method => method.Name == name).MayReturnNull);
+    }
+
+    [Theory]
+    [InlineData("Person", "Alias", true)]
+    [InlineData("Person", "Title", false)]
+    [InlineData("Person", "Species", true)]
+    [InlineData("Person", "Nickname", true)]
+    [InlineData("Person", "Name", false)] // [AllowNull]
+    [InlineData("Person", "Email", true)] // [MaybeNull]
+    [InlineData("Person", "Phone", false)] // [NotNull]
+    [InlineData("Legacy", "Field", false)]
+    [InlineData("Legacy", "Next", false)]
+    [InlineData("Traced", "WriteOnly", false)]
+    [InlineData("Exception", "InnerException", true)]
+    [InlineData("Exception", "Message", false)]
+    public void PropertyOrField_SaysWhetherItMayBeNull(string typeName, string name, bool mayBeNull)
+        => Assert.Equal(mayBeNull, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.MayBeNull);
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("M=2", true)]
+    [InlineData("Inner=2", true)]
+    [InlineData("Outer=2", true)]
+    [InlineData("<module>=2", true)]
+    [InlineData("<module>=1", false)]
+    [InlineData("<module>=2 Outer=1", false)]
+    [InlineData("Outer=2 Inner=0", false)]
+    [InlineData("Outer=1 Inner=2 M=1", false)]
+    [InlineData("Outer=1 Inner=1 M=2", true)]
+    public void NullableContext_IsThatOfTheInnermostDeclarationThatHasOne(string contexts, bool mayReturnNull)
+    {
+        var references = Load(Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Outer"), ("Lib", "Inner")],
+            Nesting = (3, 2),
+            Methods = [("M", [0x00, 0x00, 0x0E])], // static string M()
+            NullableContexts = [.. contexts.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static context =>
+                context.Split('=') is [var owner, var value] ? (owner, byte.Parse(value, CultureInfo.InvariantCulture)) : default)],
+        }));
+
+        var inner = FindType(references, "Lib", "Outer").FindNestedType("Inner");
+        Assert.Equal(mayReturnNull, Assert.Single(inner!.Methods).MayReturnNull);
     }
 
     [Fact]

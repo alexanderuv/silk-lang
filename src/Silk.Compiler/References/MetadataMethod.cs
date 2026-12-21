@@ -17,6 +17,8 @@ internal sealed class MetadataMethod : FunctionSymbol
 {
     private const string ConstructorName = ".ctor";
 
+    private bool? _mayReturnNull;
+
     private MetadataMethod(
         MetadataTypeSymbol declaringType,
         MethodDefinitionHandle handle,
@@ -70,6 +72,15 @@ internal sealed class MetadataMethod : FunctionSymbol
 
     /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor (rule 5.5.8).</summary>
     public string MemberName => IsConstructor ? "init" : Name;
+
+    /// <summary>
+    /// Gets whether the method returns a reference and says that it may be null. The
+    /// <c>ToString()</c> of every type returns a <c>String</c>, whatever it says (section 3.1).
+    /// </summary>
+    public bool MayReturnNull => _mayReturnNull ??= ReturnType is { HasValue: true, IsValueType: false }
+        && !IsConstructor
+        && !(this is { Name: "ToString", IsStatic: false, Parameters: [] } && ReturnType == TypeSymbol.String)
+        && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayReturnNull(reader, Handle));
 
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices

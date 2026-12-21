@@ -78,6 +78,7 @@ public sealed class CompilationTests
 
             """
         },
+        { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-structs.silk", "1\n2 1\n0\n2\n{X=10,Y=12}\n{X=3,Y=4} {X=4,Y=4}\n" },
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
@@ -172,6 +173,21 @@ public sealed class CompilationTests
                 $"{Binder.ExplicitConversionRequired.Id} 14:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it",
                 $"{Binder.CannotChangeMember.Id} 18:7: Cannot change 'X' because 'v' is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.InvalidAssignmentTarget.Id} 21:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+            ]
+        },
+        // Each use is one error, at the name of the member, and nothing about what follows from it.
+        {
+            "errors/dotnet-nullability.silk",
+            [
+                $"{Binder.MemberMayBeNull.Id} 2:31: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 5:24: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 6:19: 'Console.ReadLine' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 7:23: 'Environment.GetEnvironmentVariable' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 10:28: 'Exception.InnerException' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 11:11: 'Exception.InnerException' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 12:11: 'Exception.Source' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 13:14: 'Exception.HelpLink' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 16:20: The 'null' literal is not yet supported by the compiler",
             ]
         },
         {
