@@ -1,6 +1,6 @@
 # Silk Roadmap
 
-Silk is built in **verticals**. A vertical is one language capability taken through every compiler phase: lexer → parser → binder → emitter → a program that runs. It is done when an end-to-end test compiles and **executes** a Silk program that uses the feature and checks its output.
+Silk is built in **verticals**. A vertical is one language capability taken through every compiler phase: lexer → parser → binder → emitter → a program that runs. When it is done is in [workflow.md](../docs/agents/workflow.md#verticals).
 
 Each vertical is a GitHub issue labelled [`vertical`](https://github.com/alexanderuv/silk-lang/issues?q=label%3Avertical). The issue holds the scope, a done-when program, known parser/grammar gaps, and links to the old milestone design notes. Dependencies are tracked as GitHub "blocked by" links. Track progress there; this file only indexes the verticals.
 

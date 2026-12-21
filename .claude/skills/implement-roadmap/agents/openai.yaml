@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement Roadmap"
+  short_description: "Implement the roadmap's verticals one by one"
+policy:
+  allow_implicit_invocation: false

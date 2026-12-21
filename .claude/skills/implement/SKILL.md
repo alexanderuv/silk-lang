@@ -13,7 +13,7 @@ Commit your work, and open a pull request.
 
 ## Review
 
-Start a fresh reviewer agent on the pull request. Fix every finding that blocks approval, and apply the nits you judge worth it. Send each round back to the same reviewer, with what you fixed and what you declined and why, until it approves.
+Start a fresh reviewer agent on the pull request. Fix every finding, nits included. When you think one is wrong, say why; if the reviewer insists, fix it or hand it back as a decision. Send each round back to the same reviewer, with what you fixed and what you dispute, until it approves with no observations left.
 
 ## Hand back
 

@@ -1,7 +1,6 @@
 ---
 name: implement-epic
-description: Implement an epic's sub-issues in parallel lanes, one fresh /implement subagent per issue.
-disable-model-invocation: true
+description: "Implement an epic's sub-issues in parallel lanes, one fresh /implement subagent per issue, and merge them. Use when the user asks to build an epic, or when another skill says to."
 ---
 
 # Implement epic
@@ -24,4 +23,4 @@ An implementer hands back once its pull request's review approves. Merge it as t
 
 Once it merges, check its sub-issue closed, remove the lane's worktree, and fill the lane again.
 
-**Done when:** every sub-issue is closed. Close the epic, and report each sub-issue with the pull request that closed it.
+**Done when:** every sub-issue is closed. Close the epic, unless the repo's rules ask for more before that, and report each sub-issue with the pull request that closed it.
