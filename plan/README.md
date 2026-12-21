@@ -61,7 +61,6 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - The ternary `c ? a : b` is the inline conditional; `if` always takes braces. Only the selected branch is evaluated, and its type unifies the branches like an `if` expression's.
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
 - **Diagnostics:** report real `line:col` positions. Anything outside V1–V3 is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Tests:** 2495, all passing.
 - **Next:** V4 (consuming .NET). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
@@ -79,7 +78,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 
 | Aspect | Choice |
 |--------|--------|
-| Host language | C# 12 on .NET 10 |
+| Host language | C# 14 on .NET 10 |
 | IL emission | `System.Reflection.Metadata` (no external dependencies) |
 | Tests | xUnit: per-phase unit tests plus end-to-end tests that execute the output |
 | Language target | .NET 10 minimum for applications; .NET Standard 2.1 for libraries |
