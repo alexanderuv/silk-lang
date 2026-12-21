@@ -61,6 +61,7 @@ func Example() {
 | `String` | `System.String` | `string` |
 | `Unit` | `System.Void` | `void` |
 | `Any` | `System.Object` | `object` |
+| `AnyObject` | `System.Object` | `object` |
 | `Nothing` | (no instances) | - |
 
 ### Type Aliases
@@ -406,6 +407,10 @@ func Use<T : IDisposable>(resource: T, action: (T) -> Unit) {
     }
 }
 ```
+
+> **Rule 10.11.1:** The `AnyObject` constraint is .NET's `class` constraint, in both directions: a C# `where T : class` is read as `T : AnyObject`, and `where T : class?` as `T : AnyObject?`.
+
+> **Rule 10.11.2:** Used as a type, `AnyObject` compiles to `object`. A C# `object` is therefore read as `Any`, and C# code can pass a boxed value where Silk declares `AnyObject`. Two overloads that differ only in `Any` and `AnyObject` have the same .NET signature, which is an error.
 
 ### Variance
 

@@ -7,13 +7,14 @@ This chapter defines Silk's type system, including value types (structs), refere
 Silk has a unified type hierarchy with `Any` as the root:
 
 ```
-        Any
-       / | \
-      /  |  \
-   Int String Class...
-      \  |  /
-       \ | /
-       Nothing
+                Any
+               /   \
+    value types     AnyObject
+  (Int, structs)       |
+              \     reference types
+               \   (String, classes)
+                \   /
+               Nothing
 ```
 
 ### Any
@@ -64,6 +65,23 @@ Process(42)            // Int is boxed when passed
 ```
 
 > **Rule 3.1:** When a value type is used where `Any` is expected, the value is implicitly boxed. This has performance implications for hot paths.
+
+### AnyObject
+
+`AnyObject` is the root of the reference types, as in Swift. Classes, interfaces, `String`, arrays, collections and function types are subtypes of `AnyObject`. Numbers, `Bool`, `Char`, structs and other value types are not.
+
+```silk
+let a: AnyObject = "hello"    // OK
+let b: AnyObject = [1, 2, 3]  // OK: a list is an object, whatever its elements are
+let c: AnyObject = 42         // error: Int is a value type
+let d: Any = 42               // OK: boxed
+```
+
+> **Rule 3.14:** `AnyObject` is a subtype of `Any` and has the same members. A value is never boxed to become an `AnyObject`. A type parameter is a subtype of `AnyObject` only when its constraints say so ([8.4](08-generics.md#reference-type-constraint)).
+
+> **Rule 3.14.1:** From `Any`, use `is`, `as` or `as?`. The test succeeds when the object is not a boxed value type.
+
+> **Rule 3.14.2:** An interface type is a subtype of `AnyObject`, as it is a reference type in .NET, even though a value of that type may be a boxed struct. Such a value converts to `AnyObject` without a test and without a second box.
 
 ### Any?
 

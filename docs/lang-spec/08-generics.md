@@ -141,6 +141,21 @@ func RequireNonNull<T : Any>(value: T?): T {
 
 > **Rule 8.4:** `<T : Any>` constrains `T` to non-nullable types.
 
+### Reference Type Constraint
+
+```silk
+class Cache<T : AnyObject> {
+    private var last: T? = null
+
+    func IsLast(value: T): Bool = value === last
+}
+
+let texts = Cache<String>()   // OK
+let counts = Cache<Int>()     // error: Int is a value type
+```
+
+> **Rule 8.4.1:** `<T : AnyObject>` constrains `T` to non-nullable reference types, and `<T : AnyObject?>` also allows nullable ones. They are C#'s `where T : class` and `where T : class?`. Inside the declaration, `===` works on values of type `T`.
+
 ## 8.5 Variance
 
 Variance determines how subtyping of generic types relates to subtyping of their type arguments.
@@ -274,6 +289,7 @@ func Fill(list: MutableList<in String>, value: String) {
 |--------|---------|
 | `<T>` | Unbounded (upper bound is `Any?`) |
 | `<T : Any>` | Non-nullable |
+| `<T : AnyObject>` | Non-nullable reference type |
 | `<T : Type>` | Upper bound |
 | `<T> where T : A, T : B` | Multiple bounds |
 | `<out T>` | Covariant |

@@ -415,5 +415,6 @@ let result = nullableValue?.Let { Transform(it) }
 |------|-------------|
 | `Any?` | Root of all types |
 | `Any` | Root of non-nullable types |
+| `AnyObject` | Root of non-nullable reference types |
 | `Nothing?` | Type of `null` literal, subtype of all nullable types |
 | `Nothing` | Bottom type, subtype of all types |
