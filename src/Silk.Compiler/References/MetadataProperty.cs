@@ -34,6 +34,12 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// <summary>Gets the accessor that assigns the property, or <see langword="null"/> if it has none.</summary>
     public MetadataAccessor? Setter { get; }
 
+    /// <summary>
+    /// Gets whether a type of another assembly that derives from <see cref="MetadataValueMember.DeclaringType"/>
+    /// can use the property.
+    /// </summary>
+    public bool IsVisibleToDerivedTypes => Getter is { IsVisibleToDerivedTypes: true } || Setter is { IsVisibleToDerivedTypes: true };
+
     /// <inheritdoc/>
     public override string KindName => "property";
 
@@ -70,7 +76,7 @@ internal sealed class MetadataProperty : MetadataValueMember
 
         // An override that leaves an accessor out does not take it away.
         var isOverride = (attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual;
-        if (isOverride && (getter is null || setter is null) && declaringType.FindInheritedProperty(name) is { } overridden)
+        if (isOverride && (getter is null || setter is null) && declaringType.FindOverriddenProperty(name) is { } overridden)
         {
             getter ??= overridden.Getter;
             setter ??= overridden.Setter;
@@ -102,4 +108,10 @@ internal sealed class MetadataProperty : MetadataValueMember
 /// </summary>
 /// <param name="Visibility">The visibility as Silk writes it.</param>
 /// <param name="Method">The method that a use of the property calls, or <see langword="null"/> if it is not public.</param>
-internal sealed record MetadataAccessor(string Visibility, MetadataMethod? Method);
+internal sealed record MetadataAccessor(string Visibility, MetadataMethod? Method)
+{
+    /// <summary>
+    /// Gets whether a type of another assembly that derives from the declaring one can call the accessor.
+    /// </summary>
+    public bool IsVisibleToDerivedTypes => Visibility is "public" or "protected";
+}

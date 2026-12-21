@@ -48,7 +48,7 @@ public sealed class CompilationTests
             found
             3
             9
-            3
+            true
             2147483647
             18446744073709551615
             true

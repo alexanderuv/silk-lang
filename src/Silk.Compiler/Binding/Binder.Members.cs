@@ -82,7 +82,7 @@ internal sealed partial class Binder
     private static BoundExpression ReadMember(SyntaxNode syntax, MetadataValueMember member, BoundExpression? receiver) => member switch
     {
         MetadataField field => new BoundFieldExpression(syntax, field, receiver),
-        MetadataProperty { Getter.Method: { } getter } => new BoundCallExpression(syntax, getter, [], receiver: receiver),
+        MetadataProperty { Getter.Method: { } getter } property => new BoundCallExpression(syntax, getter, [], receiver: receiver) { Property = property },
         _ => throw new UnreachableException($"'{member.Name}' cannot be read."),
     };
 

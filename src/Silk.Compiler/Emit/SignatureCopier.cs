@@ -9,7 +9,8 @@ namespace Silk.Compiler.Emit;
 /// (ECMA-335 II.23.2). Only the handles of the types in it change.
 /// </summary>
 /// <remarks>
-/// Only the types that a program can use occur in the signatures of the members it uses: primitive types, types with a handle, arrays with one dimension and custom modifiers.
+/// Only the types that a program can use occur in the signatures of the members it uses:
+/// primitive types, types with a handle, arrays with one dimension and custom modifiers.
 /// </remarks>
 internal static class SignatureCopier
 {

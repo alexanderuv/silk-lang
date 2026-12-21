@@ -13,11 +13,12 @@ internal static class Places
     /// <summary>
     /// Returns <paramref name="receiver"/> with whatever it evaluates stored in a local, whose
     /// declaration is added to <paramref name="declarations"/>: the object it is, or the one whose
-    /// field it is. A struct in a place stays there. The result has no effects, so it can be
+    /// field it is. A struct in a place stays there, and one that is in none, such as the result
+    /// of a call, is a copy that the local holds. The result has no effects, so it can be
     /// evaluated any number of times (with <see cref="Copy"/>) after the declaration.
     /// </summary>
     /// <param name="syntax">The syntax that the local is needed for.</param>
-    /// <param name="receiver">An object, or a struct in a place.</param>
+    /// <param name="receiver">An object or a struct.</param>
     /// <param name="declarations">The declarations that run before the result is used.</param>
     public static BoundExpression StoreObject(SyntaxNode syntax, BoundExpression receiver, List<BoundStatement> declarations)
     {

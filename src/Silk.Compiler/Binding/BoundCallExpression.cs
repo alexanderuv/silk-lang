@@ -50,6 +50,13 @@ internal sealed class BoundCallExpression(
     public BoundExpression? Receiver { get; } = receiver;
 
     /// <summary>
+    /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
+    /// getter. Assigning a member of the struct it returns depends on whether the property can be
+    /// assigned (rule 4.4.2).
+    /// </summary>
+    public MetadataProperty? Property { get; init; }
+
+    /// <summary>
     /// Gets how <see cref="Receiver"/> is passed.
     /// </summary>
     public ReceiverPassing ReceiverPassing { get; } = PassingOf(receiver, function);

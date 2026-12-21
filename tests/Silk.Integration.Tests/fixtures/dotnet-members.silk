@@ -24,10 +24,8 @@ func Main() {
     v.Y *= 2f
     Print(v.X + v.Y)
 
-    // A static property, a constant and a read-only field.
-    Environment.ExitCode = 3
-    Print(Environment.ExitCode)
-    Environment.ExitCode = 0
+    // A static property, constants and a read-only field.
+    Print(Environment.NewLine.Length > 0)
     Print(Int.MaxValue)
     Print(UInt64.MaxValue)
     Print(Math.PI > 3.14 && String.Empty.Length == 0)

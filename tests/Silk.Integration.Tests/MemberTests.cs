@@ -30,13 +30,12 @@ public sealed class MemberTests
         Print(sb.Capacity)
         sb.Length = 1
         Print(sb.ToString())
-        Environment.ExitCode = 3
-        Print(Environment.ExitCode)
-        Environment.ExitCode = 0
+        Traced.Shared = 3
+        Print(Traced.Shared)
         Print(Environment.GetCommandLineArgs().Length > 0)
         Print(System.DateTime(2024, 1, 15).Year)
         Print(5.ToString().Length)
-        """, "3\n100\na\n3\ntrue\n2024\n1\n");
+        """, "3\n100\na\nset 3\nget 3\n3\ntrue\n2024\n1\n");
 
     [Fact]
     public Task ValueOfAProperty_ConvertsToItsType() => AssertBodyRunsAsync("""
@@ -339,6 +338,16 @@ public sealed class MemberTests
         """, "set 8\nget 8\nset 18\nget 18\n18\n7\n");
 
     [Fact]
+    public Task Override_InheritsAnAccessor_PastAPropertyThatItCannotSee() => AssertBodyRunsAsync("""
+        let traced = HalfHiding()
+        traced.Value = 4
+        Print(traced.Value)
+        Print(traced.Narrow)
+        traced.Value++
+        Print(traced.Narrow)
+        """, "get 0\n0\n4\nget 0\n1\n");
+
+    [Fact]
     public Task MemberOfNull_Throws() => AssertNullReferenceAsync("Print(Box.Missing().Size)", "");
 
     [Fact]
@@ -404,6 +413,10 @@ public sealed class MemberTests
     [InlineData("Print(Fields.Buffer().Values)", "SILK2069 2:23: 'Buffer.Values' cannot be used from Silk because it uses a pointer")]
     [InlineData("Library.Changed = 1", "SILK2068 2:9: 'Library.Changed' needs events, which is not yet supported by the compiler")]
     [InlineData("Print(System.Collections.Generic.Comparer.Default)", "SILK2068 2:43: 'Comparer.Default' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("Traced()[0] = 1", "SILK2005 2:1: An index access is not yet supported by the compiler")]
+    [InlineData("Traced()[0] += 1", "SILK2005 2:1: An index access is not yet supported by the compiler")]
+    [InlineData("Traced()[0]++", "SILK2005 2:1: An index access is not yet supported by the compiler")]
+    [InlineData("--Environment.GetCommandLineArgs()[0]", "SILK2005 2:3: An index access is not yet supported by the compiler")]
     [InlineData("Print(\"abc\"?.Length)", "SILK2005 2:7: A member access is not yet supported by the compiler")]
     [InlineData("Traced()?.Value = 1", "SILK2005 2:1: A member access is not yet supported by the compiler")]
     [InlineData("Print(String.self)", "SILK2015 2:7: 'Type.self' is not yet supported by the compiler")]
@@ -451,6 +464,14 @@ public sealed class MemberTests
     [InlineData("Traced().Place.X = 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     [InlineData("Traced().Place.Y += 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     [InlineData("var l = Line(); l.To.X = 1", "SILK2015 2:17: Changing a struct through a .NET property is not yet supported by the compiler")]
+    // The copy could never be stored back.
+    [InlineData("Traced().FixedPlace.X = 1", "SILK2082 2:21: Cannot change 'X' because 'FixedPlace' has no setter")]
+    [InlineData("Traced().FixedLine.From.X = 1", "SILK2082 2:25: Cannot change 'X' because 'FixedLine' has no setter")]
+    [InlineData("Traced().FixedLine.To.X++", "SILK2082 2:23: Cannot change 'X' because 'FixedLine' has no setter")]
+    [InlineData("Traced().InitPlace.X = 1", "SILK2082 2:20: Cannot change 'X' because 'InitPlace' can only be set while the object is created")]
+    [InlineData("Traced().HiddenPlace.X += 1", "SILK2082 2:22: Cannot change 'X' because the setter of 'HiddenPlace' is private")]
+    [InlineData("let l = Line(); l.To.X = 1", "SILK2082 2:22: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("Line().To.X = 1", "SILK2082 2:11: Cannot change 'X' because it belongs to a copy returned by a call")]
     public void StructThatMayNotChange_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]
@@ -511,6 +532,29 @@ public sealed class MemberTests
             Print("not reached")
         }
         """, "5.5\n");
+
+    /// <summary>
+    /// The object or address that is assigned is on the stack when the value leaves.
+    /// </summary>
+    [Fact]
+    public Task AssignedValueThatJumps_LeavesTheMemberAsItWas() => AssertRunsAsync("""
+        func F(fields: Fields, jump: Bool): Int {
+            fields.Spot.X = if jump { return 1 } else { 3 }
+            fields.Next = if jump { return 2 } else { fields }
+            return fields.Spot.X
+        }
+        func Main() {
+            let fields = Fields()
+            Print(F(fields, true))
+            Print(fields.Spot.X)
+            Print(F(fields, false))
+            for i in 1...4 {
+                fields.Spot.X += if i == 2 { continue } else if i == 4 { break } else { i }
+                Print(fields.Spot.X)
+            }
+            Print(fields.Spot.X)
+        }
+        """, "1\n0\n3\n4\n7\n7\n", WithLibrary);
 
     [Fact]
     public async Task ExitCode_IsThatOfTheProcess()

@@ -67,6 +67,18 @@ public class Traced
     /// <summary>A struct.</summary>
     public Spot Place { get; set; }
 
+    /// <summary>A struct that has no setter.</summary>
+    public Spot FixedPlace => new(1);
+
+    /// <summary>A struct that is set only while the object is created.</summary>
+    public Spot InitPlace { get; init; }
+
+    /// <summary>A struct whose setter is not public.</summary>
+    public Spot HiddenPlace { get; private set; }
+
+    /// <summary>A struct that holds other structs, and has no setter.</summary>
+    public Line FixedLine => default;
+
     /// <summary>A property with a parameter.</summary>
     public int this[int index] => index;
 
@@ -121,6 +133,25 @@ public class HalfTraced : Traced
 
     /// <summary>A method that hides an inherited property.</summary>
     public new int Narrow() => 7;
+}
+
+/// <summary>A class with a private property that hides the inherited one only inside the class.</summary>
+public class Hiding : Traced
+{
+    private new int Value => -1;
+
+    /// <summary>Uses the private property.</summary>
+    public int ReadHiddenValue() => Value;
+}
+
+/// <summary>A class that overrides one accessor of the property that its base class hides.</summary>
+public class HalfHiding : Hiding
+{
+    /// <inheritdoc/>
+    public override int Value
+    {
+        set => ((Traced)this).Narrow = (byte)value;
+    }
 }
 
 /// <summary>A struct with fields and properties, which differ in whether they change it.</summary>

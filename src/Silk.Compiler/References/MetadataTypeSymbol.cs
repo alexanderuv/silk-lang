@@ -202,7 +202,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Finds the member <paramref name="name"/> that this type declares and that
     /// <see cref="Methods"/> does not have: one that is not a method, or else a method that is
-    /// not public. It is looked for only to say why the name cannot be used.
+    /// not public. It says what the name is, and why it cannot be used if it cannot;
+    /// <see cref="FindValueMember"/> reads a public property, field or constant.
     /// </summary>
     public MetadataMember? FindOtherMember(string name) => Assembly.Read(reader =>
     {
@@ -243,8 +244,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     });
 
     /// <summary>
-    /// Finds the property, field or constant <paramref name="name"/> that this type declares,
-    /// which <see cref="FindOtherMember"/> has found to be public.
+    /// Finds the property, field or constant <paramref name="name"/> that this type declares.
+    /// Whether it is public is <see cref="FindOtherMember"/>'s to say.
     /// </summary>
     public MetadataValueMember? FindValueMember(string name)
     {
@@ -264,14 +265,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the innermost property <paramref name="name"/> of the types this one derives from.
+    /// Finds the property <paramref name="name"/> that one of this type's overrides: the innermost
+    /// of the types it derives from that this type can see.
     /// </summary>
-    public MetadataProperty? FindInheritedProperty(string name)
+    public MetadataProperty? FindOverriddenProperty(string name)
         => LookupLevels.Types.Skip(1)
             .SelectMany(static level => level)
             .Select(type => type.FindValueMember(name))
             .OfType<MetadataProperty>()
-            .FirstOrDefault();
+            .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the

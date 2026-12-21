@@ -116,6 +116,9 @@ internal sealed partial class Binder
                 }
 
                 break;
+            case IndexExpression or SelfExpression:
+                BindUnsupportedExpression(target);
+                return null;
         }
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
@@ -171,15 +174,16 @@ internal sealed partial class Binder
         var setter = (member as MetadataProperty)?.Setter?.Method;
         if (receiver is { Type.IsValueType: true } && setter is not { IsReadOnly: true })
         {
-            if (IsReadThroughProperty(receiver))
-            {
-                ReportUnsupported(syntax.Span, "Changing a struct through a .NET property");
-                return false;
-            }
-
             if (FindReasonNotToChange(receiver) is { } whyFixed)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.Name, whyFixed);
+                return false;
+            }
+
+            // The changed copy would have to be stored back (rule 4.4.2).
+            if (IsReadThroughProperty(receiver))
+            {
+                ReportUnsupported(syntax.Span, "Changing a struct through a .NET property");
                 return false;
             }
         }
@@ -192,15 +196,22 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets why no program can assign <paramref name="member"/>, or <see langword="null"/> if one can.
     /// </summary>
-    private static string? FindReasonNotToAssign(MetadataValueMember member) => member switch
+    /// <param name="member">The member.</param>
+    /// <param name="isNamed">Whether the reason names the member, because the error is about another one.</param>
+    private static string? FindReasonNotToAssign(MetadataValueMember member, bool isNamed = false)
     {
-        MetadataProperty { Setter: null } => "it has no setter",
-        MetadataProperty { Setter: { Method: null, Visibility: var visibility } } => $"its setter is {visibility}",
-        MetadataProperty { Setter.Method.IsInitOnly: true } => "it can only be set while the object is created",
-        MetadataField { IsConstant: true } => "it is a constant",
-        MetadataField { IsReadOnly: true } => "it is a read-only field",
-        _ => null,
-    };
+        var subject = isNamed ? $"'{member.Name}'" : "it";
+        return member switch
+        {
+            MetadataProperty { Setter: null } => $"{subject} has no setter",
+            MetadataProperty { Setter: { Method: null, Visibility: var visibility } }
+                => isNamed ? $"the setter of {subject} is {visibility}" : $"its setter is {visibility}",
+            MetadataProperty { Setter.Method.IsInitOnly: true } => $"{subject} can only be set while the object is created",
+            MetadataField { IsConstant: true } => $"{subject} is a constant",
+            MetadataField { IsReadOnly: true } => $"{subject} is a read-only field",
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, a struct, is one that a .NET property returned, or
@@ -208,14 +219,15 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsReadThroughProperty(BoundExpression value) => value switch
     {
-        BoundCallExpression { Function: MetadataMethod { IsSpecialName: true, IsConstructor: false } } => true,
-        BoundFieldExpression { Field.IsReadOnly: false, Receiver: { Type.IsValueType: true } receiver } => IsReadThroughProperty(receiver),
+        BoundCallExpression { Property: not null } => true,
+        BoundFieldExpression { Receiver: { Type.IsValueType: true } receiver } => IsReadThroughProperty(receiver),
         _ => false,
     };
 
     /// <summary>
     /// Gets why the members of <paramref name="value"/>, a struct, cannot be assigned, or
-    /// <see langword="null"/> if it is in a place where it may change (rule 4.4).
+    /// <see langword="null"/> if it is in a place where it may change (rule 4.4), or is a copy
+    /// that could be stored back through a property (rule 4.4.2).
     /// </summary>
     private static string? FindReasonNotToChange(BoundExpression value) => value switch
     {
@@ -223,12 +235,19 @@ internal sealed partial class Binder
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes",
         BoundVariableExpression => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",
-        BoundFieldExpression { Field: { IsReadOnly: true, Name: var name } } => $"'{name}' is a read-only field",
-        BoundFieldExpression { Receiver: { Type.IsValueType: true } receiver } => FindReasonNotToChange(receiver),
-        BoundFieldExpression => null,
+        BoundFieldExpression { Field: var field, Receiver: var receiver } => FindReasonNotToAssign(field, isNamed: true) ?? FindReasonNotToChangeOwner(receiver),
+        BoundCallExpression { Property: { } property, Receiver: var receiver }
+            => FindReasonNotToAssign(property, isNamed: true) ?? (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver)),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a copy",
     };
+
+    /// <summary>
+    /// Gets why the members of <paramref name="receiver"/> cannot be assigned if it is a struct.
+    /// Those of an object or a type always can as far as it is concerned.
+    /// </summary>
+    private static string? FindReasonNotToChangeOwner(BoundExpression? receiver)
+        => receiver is { Type.IsValueType: true } ? FindReasonNotToChange(receiver) : null;
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
