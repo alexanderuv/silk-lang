@@ -24,7 +24,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// <summary>
     /// The root type, <c>System.Object</c>: every value converts to it (rule 3.5).
     /// </summary>
-    public static readonly PrimitiveTypeSymbol Any = new(SpecialType.Any, ToStringConversion.None, NumericKind.None, 0);
+    public static readonly PrimitiveTypeSymbol Any = new(SpecialType.Any, ToStringConversion.OwnMethod, NumericKind.None, 0);
 
     /// <summary>
     /// The 8-bit signed integer type.
@@ -158,7 +158,7 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// <summary>
     /// Gets how a value of this type converts to a <c>String</c>.
     /// </summary>
-    public virtual ToStringConversion ToStringConversion => ToStringConversion.None;
+    public virtual ToStringConversion ToStringConversion => HasValue ? ToStringConversion.OwnMethod : ToStringConversion.None;
 
     /// <summary>
     /// Gets whether this is a signed integer, unsigned integer or floating-point type.

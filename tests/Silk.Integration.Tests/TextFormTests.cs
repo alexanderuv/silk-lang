@@ -1,0 +1,210 @@
+using System.Globalization;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// The text form of .NET values (section 3.8): <c>Print(x)</c>, <c>"$x"</c> and <c>"" + x</c> agree on
+/// it, and it does not depend on the current culture or on the type the value is held as.
+/// </summary>
+public sealed class TextFormTests
+{
+    [Theory]
+    [InlineData("DayOfWeek", "DayOfWeek.Monday", "Monday")]
+    [InlineData("DateTime", "DateTime(2024, 1, 15)", "01/15/2024 00:00:00")]
+    [InlineData("Decimal", "Decimal(5)", "5")]
+    [InlineData("Decimal", "Decimal(2.5)", "2.5")]
+    [InlineData("TimeSpan", "TimeSpan(1, 2, 3)", "01:02:03")]
+    [InlineData("Guid", "Guid.Empty", "00000000-0000-0000-0000-000000000000")]
+    [InlineData("System.Drawing.Point", "System.Drawing.Point(1, 2)", "{X=1,Y=2}")]
+    [InlineData("System.Text.StringBuilder", "System.Text.StringBuilder(\"built\")", "built")]
+    [InlineData("Version", "Version(1, 2)", "1.2")]
+    [InlineData("Random", "Random(1)", "System.Random")]
+    [InlineData("Formatted", "Formatted()", "format none, culture ''")]
+    [InlineData("Label", "Label()", "label")]
+    [InlineData("Label", "FormattedLabel.Create()", "formatted label")]
+    [InlineData("Convertible", "Convertible()", "own text")]
+    [InlineData("FormattedTally", "FormattedTally()", "formatted 1")]
+    [InlineData("Tally", "Tally()", "1")]
+    [InlineData("Silent", "Silent()", "")]
+    [InlineData("SilentFormat", "SilentFormat()", "")]
+    [InlineData("SilentValue", "SilentValue()", "")]
+    [InlineData("Any", "1.5", "1.5")]
+    [InlineData("Any", "1.5f", "1.5")]
+    [InlineData("Any", "-7L", "-7")]
+    [InlineData("Any", "'c'", "c")]
+    [InlineData("Any", "\"text\"", "text")]
+    [InlineData("Any", "true", "true")]
+    [InlineData("Any", "false", "false")]
+    [InlineData("IComparable", "true", "true")]
+    [InlineData("ValueType", "true", "true")]
+    [InlineData("IFormattable", "1.5", "1.5")]
+    [InlineData("Any", "NInt(5)", "5")]
+    [InlineData("Any", "DateTime(2024, 1, 15)", "01/15/2024 00:00:00")]
+    [InlineData("Enum", "DayOfWeek.Friday", "Friday")]
+    [InlineData("Any", "Convertible()", "own text")]
+    [InlineData("Any", "Silent()", "")]
+    [InlineData("IFormattable", "SilentFormat()", "")]
+    public async Task Value_HasOneText_InAnyCulture(string type, string value, string expected)
+    {
+        var result = await RunAsync($$"""
+            func Show(x: {{type}}) {
+                Print(x)
+                Print("$x")
+                Print("" + x)
+                Print("<$x>")
+                Print("<" + x + ">")
+                var s = "<"
+                s += x
+                Print(s)
+            }
+            func Main() {
+                Show({{value}})
+            }
+            """, CultureInfo.GetCultureInfo("de-DE"), options: WithLibrary);
+
+        Assert.Null(result.Exception);
+        Assert.Equal($"{expected}\n{expected}\n{expected}\n<{expected}>\n<{expected}>\n<{expected}\n", result.Output);
+    }
+
+    [Theory]
+    [InlineData("String", "Text")]
+    [InlineData("Any", "Object")]
+    [InlineData("Any", "Text")]
+    [InlineData("System.Text.StringBuilder", "Builder")]
+    [InlineData("Piece", "Piece")]
+    [InlineData("Formatted", "Formatted")]
+    [InlineData("IComparable", "Comparable")]
+    public Task NullReference_IsNull(string type, string member) => AssertRunsAsync($$"""
+        func Show(x: {{type}}) {
+            Print(x)
+            Print("$x")
+            Print("" + x)
+            Print("<$x>")
+            var s = "<"
+            s += x
+            Print(s + x)
+        }
+        func Main() {
+            Show(Nulls.{{member}}())
+            Print(Nulls.{{member}}())
+        }
+        """, "null\nnull\nnull\n<null>\n<nullnull\nnull\n", WithLibrary);
+
+    [Fact]
+    public Task Array_HasTheNameOfItsType() => AssertRunsAsync("""
+        func Main() {
+            let numbers = Arrays.Numbers()
+            Print(numbers)
+            Print("$numbers" + numbers)
+            Print(Nulls.Array())
+            let held: Any = numbers
+            Print(held)
+        }
+        """, "System.Int32[]\nSystem.Int32[]System.Int32[]\nnull\nSystem.Int32[]\n", WithLibrary);
+
+    [Theory]
+    [InlineData("Silent()")]
+    [InlineData("SilentFormat()")]
+    [InlineData("SilentValue()")]
+    public Task NoText_IsTheEmptyString(string value) => AssertRunsAsync($$"""
+        func Main() {
+            let template = "${{{value}}}"
+            let sum = "" + {{value}}
+            Print(template.Length + sum.Length)
+            Print(template)
+        }
+        """, "0\n\n", WithLibrary);
+
+    [Fact]
+    public async Task ToString_FollowsTheCurrentCulture_UnlikeTheTextForm()
+    {
+        var result = await RunAsync("""
+            func Main() {
+                Print(3.5.ToString())
+                Print(System.Text.StringBuilder().Append(3.5))
+                Print(DateTime(2024, 1, 15).ToString())
+                Print(true.ToString())
+                Print(3.5)
+                Print(Decimal(3.5))
+            }
+            """, CultureInfo.GetCultureInfo("de-DE"));
+
+        Assert.Equal("3,5\n3,5\n15.01.2024 00:00:00\nTrue\n3.5\n3.5\n", result.Output);
+    }
+
+    [Fact]
+    public Task Value_IsEvaluatedOnce_InSourceOrder() => AssertRunsAsync("""
+        func Next(name: String): Any {
+            Print(name)
+            return name.Length
+        }
+        func Day(name: String): DateTime {
+            Print(name)
+            return DateTime(2024, 1, name.Length)
+        }
+        func Main() {
+            Print("${Next("a")} ${Day("bb")} ${Next("ccc")}" + Next("dddd"))
+        }
+        """, "a\nbb\nccc\ndddd\n1 01/02/2024 00:00:00 34\n");
+
+    [Fact]
+    public Task Struct_DoesNotChange() => AssertRunsAsync("""
+        func Main() {
+            var tally = Tally()
+            Print("$tally$tally" + tally)
+            var formatted = FormattedTally()
+            Print("$formatted$formatted")
+            let held: Any = tally
+            Print(held)
+            Print("${tally.Count} ${formatted.Count}")
+        }
+        """, "111\nformatted 1formatted 1\n1\n0 0\n", WithLibrary);
+
+    [Fact]
+    public Task Members_AreTurnedIntoText() => AssertRunsAsync("""
+        func Main() {
+            let sb = System.Text.StringBuilder("abc")
+            Print("${sb[1]} ${sb.Length} ${Arrays.Days()[1]} ${Arrays.Flags()[0]} ${Decimal.MaxValue}")
+            Print(Fields.Origin)
+            Print(TimeSpan.Zero)
+        }
+        """, "b 3 Friday true 79228162514264337593543950335\nSystem.Spot\n00:00:00\n", WithLibrary);
+
+    [Fact]
+    public Task Print_OfAConditional_PrintsTheBranchThatRuns_WhateverTheOtherIs() => AssertRunsAsync("""
+        func Show(x: Any) { Print(x) }
+        func Test(c: Bool, n: Int) {
+            Print(c ? 1 : "a")
+            Print(if c { true } else { 2.5 })
+            Print(when n { 1 -> 'c'; 2 -> { let day = DayOfWeek.Friday; day }; else -> Decimal(3) })
+            Print(c ? 'A' : 1)
+            Print(value: c ? n == 1 ? 1.5f : "b" : Guid.Empty)
+            Print(if c { Nulls.Text() } else { Nulls.Object() })
+            Show(c ? 'A' : 1)
+        }
+        func Early(c: Bool) {
+            Print(c ? 5 : return)
+        }
+        func Main() {
+            Test(true, 1)
+            Test(false, 2)
+            Test(true, 3)
+            Early(true)
+            Early(false)
+        }
+        """, "1\ntrue\nc\nA\n1.5\nnull\nA\n" +
+             "a\n2.5\nFriday\n1\n00000000-0000-0000-0000-000000000000\nnull\n1\n" +
+             "1\ntrue\n3\nA\nb\nnull\nA\n5\n", WithLibrary);
+
+    [Theory]
+    [InlineData("Print(\"${true ? 1 : \"a\"}\")", "SILK2034 2:15: The branches of '? :' have incompatible types 'Int' and 'String'")]
+    [InlineData("Print(\"\" + (true ? 1 : \"a\"))", "SILK2034 2:18: The branches of '? :' have incompatible types 'Int' and 'String'")]
+    [InlineData("Print(true ? 1 : Print(2))", "SILK2016 2:18: An expression of type 'Unit' does not produce a value")]
+    [InlineData("Print(true ? return : return)", "SILK2016 2:7: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("Print(if true { 1 })", "SILK2033 2:7: 'if' must have an 'else' branch when its value is used")]
+    [InlineData("Print(DateTime(2024, 1, 15) + \"\")", "SILK2015 2:29: An operator of a .NET type is not yet supported by the compiler")]
+    public void ConditionalOrOperator_WithoutAText_IsAnError(string statement, string expected)
+        => AssertDiagnostics($"func Main() {{\n{statement}\n}}", expected);
+}

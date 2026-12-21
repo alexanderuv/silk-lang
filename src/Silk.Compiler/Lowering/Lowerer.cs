@@ -43,11 +43,16 @@ namespace Silk.Compiler.Lowering;
 internal sealed class Lowerer : BoundTreeRewriter
 {
     private readonly CoreTypes _core;
+    private readonly TextConversion _text;
 
     // Console.WriteLine(String), once a call of Print needs it
     private MetadataMethod? _writeLine;
 
-    private Lowerer(CoreTypes core) => _core = core;
+    private Lowerer(CoreTypes core)
+    {
+        _core = core;
+        _text = new TextConversion(core);
+    }
 
     /// <summary>
     /// Returns the functions and Main of <paramref name="program"/>, with every body and
@@ -229,7 +234,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// Joins the text of <paramref name="parts"/>, which are already lowered, left to
     /// right. Each empty block is first replaced by its value; then nested
     /// concatenations are spliced in and empty string literals are dropped; then each
-    /// part left that is not a <c>String</c> is converted to text. What remains is one
+    /// part left is converted to text (see <see cref="TextConversion"/>). What remains is one
     /// <see cref="BoundConcatenationExpression"/>, or, with one part, that part's text,
     /// or, with none, the empty string.
     /// </summary>
@@ -237,13 +242,13 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// A result that the lowerer builds in place of the whole expression takes its
     /// <paramref name="syntax"/>, so a diagnostic about it points at the expression's
     /// start: the concatenation, the empty string, and a lone part's conversion or
-    /// literal. A lone <c>String</c> part that is not a literal, such as <c>t</c> in
-    /// <c>"" + t</c>, is the value of an empty block that takes the syntax, which emits
-    /// nothing of its own. Since an empty block part is replaced by its value, such a
-    /// block from a nested concatenation, as <c>"" + t</c> is in <c>"a" + ("" + t)</c>,
-    /// never stays an operand and is never nested in another.
+    /// literal. A lone part that already is its text and is not a literal, such as the
+    /// conditional in <c>"" + (c ? "a" : "b")</c>, is the value of an empty block that takes
+    /// the syntax, which emits nothing of its own. Since an empty block part is replaced by
+    /// its value, such a block from a nested concatenation never stays an operand and is
+    /// never nested in another.
     /// </remarks>
-    private static BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
+    private BoundExpression Concatenate(SyntaxNode syntax, IReadOnlyList<BoundExpression> parts)
     {
         var operands = ImmutableArray.CreateBuilder<BoundExpression>(parts.Count);
         foreach (var part in parts)
@@ -271,18 +276,14 @@ internal sealed class Lowerer : BoundTreeRewriter
             case 0:
                 return new BoundLiteralExpression(syntax, ConstantValue.Create(""));
             case 1:
-                return operands[0] switch
-                {
-                    BoundLiteralExpression { Value.Type: SpecialType.String } literal => new BoundLiteralExpression(syntax, literal.Value),
-                    { Type: var type } part when type != TypeSymbol.String => ToText(part, syntax),
-                    var part => new BoundBlockExpression(syntax, [], part),
-                };
+                if (operands[0] is BoundLiteralExpression { Value.Type: SpecialType.String } only)
+                    return new BoundLiteralExpression(syntax, only.Value);
+
+                var text = _text.ToText(operands[0], syntax);
+                return text == operands[0] ? new BoundBlockExpression(syntax, [], text) : text;
             default:
                 for (var i = 0; i < operands.Count; i++)
-                {
-                    if (operands[i].Type != TypeSymbol.String)
-                        operands[i] = ToText(operands[i], SyntaxOf(operands[i]));
-                }
+                    operands[i] = _text.ToText(operands[i], SyntaxOf(operands[i]));
 
                 return new BoundConcatenationExpression(syntax, operands.DrainToImmutable());
         }
@@ -299,9 +300,8 @@ internal sealed class Lowerer : BoundTreeRewriter
             throw new UnreachableException("Print takes one argument.");
 
         var argument = RewriteExpression(value);
-        var text = argument.Type == TypeSymbol.Error ? argument : ToText(argument, SyntaxOf(argument));
         _writeLine ??= _core.Console.GetRequiredMethod("WriteLine", isStatic: true, TypeSymbol.String);
-        return new BoundCallExpression(node.Syntax, _writeLine, [text]);
+        return new BoundCallExpression(node.Syntax, _writeLine, [_text.ToText(argument, SyntaxOf(argument))]);
     }
 
     /// <summary>
@@ -316,31 +316,6 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         return new BoundConversionExpression(RewriteExpression(number), node.Type, node.Syntax);
     }
-
-    /// <summary>
-    /// The text of <paramref name="value"/>, as its type's
-    /// <see cref="TypeSymbol.ToStringConversion"/> defines it: a <c>String</c> is
-    /// itself, a <c>Bool</c> is <c>if value { "true" } else { "false" }</c>, a number or
-    /// <c>Char</c> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>, and an
-    /// <c>NInt</c> or <c>NUInt</c> has the text of the 64-bit integer it converts to.
-    /// </summary>
-    /// <remarks>
-    /// The conversion of a <c>Bool</c>, a number or a <c>Char</c> takes
-    /// <paramref name="syntax"/>; a <c>String</c> is returned unchanged, with its own syntax.
-    /// </remarks>
-    private static BoundExpression ToText(BoundExpression value, SyntaxNode syntax)
-        => value.Type.ToStringConversion switch
-        {
-            ToStringConversion.Identity => value,
-            ToStringConversion.BoolKeyword => new BoundIfExpression(syntax, value,
-                new BoundLiteralExpression(syntax, ConstantValue.Create("true")),
-                new BoundLiteralExpression(syntax, ConstantValue.Create("false")),
-                TypeSymbol.String),
-            ToStringConversion.InvariantCulture => new BoundConvertToStringExpression(syntax, value),
-            ToStringConversion.NativeInteger => new BoundConvertToStringExpression(syntax,
-                new BoundConversionExpression(value, value.Type == TypeSymbol.NInt ? TypeSymbol.Long : TypeSymbol.UInt64)),
-            _ => throw new UnreachableException($"Type '{value.Type.Name}' has no conversion to String."),
-        };
 
     /// <summary>
     /// The syntax of <paramref name="value"/>, which every value converted to text has.

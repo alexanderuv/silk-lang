@@ -322,15 +322,32 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) => EmitConcatenation(node.Operands);
 
-    /// <summary>
-    /// Converts the number or <c>Char</c> operand to a <c>String</c> with
-    /// <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>.
-    /// </summary>
-    protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    /// <inheritdoc/>
+    protected internal override void VisitTypeTestExpression(BoundTypeTestExpression node)
+    {
+        EmitTestedReference(node);
+        _il.OpCode(ILOpCode.Ldnull);
+        _il.OpCode(ILOpCode.Cgt_un);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitCastExpression(BoundCastExpression node)
     {
         Visit(node.Operand);
-        _il.Call(_context.References.GetInvariantCulture());
-        _il.Call(_context.References.GetConvertToString(node.Operand.Type));
+        _il.OpCode(node.Type.IsValueType ? ILOpCode.Unbox_any : ILOpCode.Castclass);
+        _il.Token(_context.References.GetType(node.Type));
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node)
+    {
+        var end = _il.DefineLabel();
+        Visit(node.Left);
+        _il.OpCode(ILOpCode.Dup);
+        _il.Branch(ILOpCode.Brtrue, end);
+        _il.OpCode(ILOpCode.Pop);
+        Visit(node.Right);
+        _il.MarkLabel(end);
     }
 
     /// <summary>
@@ -577,8 +594,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits <paramref name="condition"/> and a branch to <paramref name="target"/> taken
     /// when the condition is <paramref name="jumpIfTrue"/>. Comparisons of integers branch
-    /// on the comparison itself, <c>!</c>, <c>&amp;&amp;</c> and <c>||</c> branch on their
-    /// operands, and a constant either always or never branches, so no <c>Bool</c> is
+    /// on the comparison itself, type tests on the reference, <c>!</c>, <c>&amp;&amp;</c> and
+    /// <c>||</c> branch on their operands, and a constant either always or never branches, so no <c>Bool</c> is
     /// pushed for them. Any other condition is pushed and tested.
     /// </summary>
     private void EmitBranch(BoundExpression condition, bool jumpIfTrue, LabelHandle target)
@@ -619,6 +636,11 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                     return;
                 }
 
+            case BoundTypeTestExpression test:
+                EmitTestedReference(test);
+                _il.Branch(jumpIfTrue ? ILOpCode.Brtrue : ILOpCode.Brfalse, target);
+                return;
+
             case BoundBinaryExpression binary when ComparisonBranch(binary, jumpIfTrue) is { } branch:
                 Visit(binary.Left);
                 Visit(binary.Right);
@@ -630,6 +652,19 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 _il.Branch(jumpIfTrue ? ILOpCode.Brtrue : ILOpCode.Brfalse, target);
                 return;
         }
+    }
+
+    /// <summary>
+    /// Pushes a reference that is null exactly when <paramref name="test"/> is false.
+    /// </summary>
+    private void EmitTestedReference(BoundTypeTestExpression test)
+    {
+        Visit(test.Operand);
+        if (test.TestedType == TypeSymbol.Any)
+            return;
+
+        _il.OpCode(ILOpCode.Isinst);
+        _il.Token(_context.References.GetType(test.TestedType));
     }
 
     /// <summary>

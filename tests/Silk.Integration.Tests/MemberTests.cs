@@ -126,7 +126,7 @@ public sealed class MemberTests
         true
         ñ
         a "text"
-        []
+        [null]
         2147483647
         -9223372036854775808
         18446744073709551615

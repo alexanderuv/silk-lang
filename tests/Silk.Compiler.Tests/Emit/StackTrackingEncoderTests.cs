@@ -104,6 +104,20 @@ public sealed class StackTrackingEncoderTests
         Assert.Equal(2, il.MaxDepth);
     }
 
+    [Theory]
+    [InlineData(ILOpCode.Isinst)]
+    [InlineData(ILOpCode.Castclass)]
+    [InlineData(ILOpCode.Unbox_any)]
+    public void CastsAndTypeTests_ReplaceTheReference(ILOpCode opCode)
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.OpCode(ILOpCode.Ldnull);
+        il.OpCode(opCode);
+
+        Assert.Equal(1, il.Depth);
+        Assert.Equal(1, il.MaxDepth);
+    }
+
     [Fact]
     public void Box_LeavesOneValue_AndInitobjTakesTheAddress()
     {

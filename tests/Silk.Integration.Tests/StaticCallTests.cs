@@ -205,14 +205,6 @@ public sealed class StaticCallTests
         """, "SILK2015 3:10: An operator of a .NET type is not yet supported by the compiler");
 
     [Theory]
-    [InlineData("Print(Guid.NewGuid())", 7)]
-    [InlineData("Print(\"${Guid.NewGuid()}\")", 10)]
-    [InlineData("Print(\"id \" + Guid.NewGuid())", 15)]
-    [InlineData("Print(Environment.GetCommandLineArgs())", 7)]
-    public void TextOfADotNetValue_IsNotYetSupported(string statement, int column)
-        => AssertError(statement, $"SILK2015 2:{column}: Converting a .NET value to text is not yet supported by the compiler");
-
-    [Theory]
     [InlineData("Print(Int.self)", 7, "self")]
     [InlineData("Math.self()", 1, "self")]
     [InlineData("Guid.init()", 1, "init")]

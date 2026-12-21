@@ -53,6 +53,23 @@ public sealed class BinderTernaryTests
             """);
     }
 
+    [Theory]
+    [InlineData("c ? 1 : \"a\"")]
+    [InlineData("if c { 1 } else { \"a\" }")]
+    [InlineData("when { c -> 1; else -> \"a\" }")]
+    public void ArgumentOfPrint_IsAnAny_SoItsBranchesNeedNoCommonType(string argument)
+        => Assert.Equal(TypeSymbol.Any, ArgumentOfPrint(argument).Type);
+
+    [Fact]
+    public void ArgumentOfPrint_KeepsItsType_WhenItIsNoConditional()
+        => Assert.Equal(TypeSymbol.Int, ArgumentOfPrint("1 + 2").Type);
+
+    private static BoundExpression ArgumentOfPrint(string argument)
+    {
+        var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody($"let c = true\nPrint({argument})")[^1]);
+        return Assert.Single(Assert.IsType<BoundCallExpression>(statement.Expression).Arguments);
+    }
+
     [Fact]
     public void NestedTernary_UnifiesEveryBranch()
     {

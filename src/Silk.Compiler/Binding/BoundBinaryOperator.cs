@@ -48,7 +48,7 @@ internal enum BoundBinaryOperatorKind
 }
 
 /// <summary>
-/// A binary operator resolved for specific operand types: one entry of the
+/// A binary operator resolved for specific operand types by the
 /// <see cref="OperatorTable"/>.
 /// </summary>
 internal sealed class BoundBinaryOperator(

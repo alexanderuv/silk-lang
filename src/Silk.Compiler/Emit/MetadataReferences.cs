@@ -53,12 +53,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => GetStaticMethod(_core.String, "Concat", new ArrayTypeSymbol(TypeSymbol.String));
 
     /// <summary>
-    /// <c>CultureInfo.InvariantCulture</c>'s getter.
-    /// </summary>
-    public CallTarget GetInvariantCulture()
-        => GetStaticMethod(_core.CultureInfo, "get_InvariantCulture");
-
-    /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.
     /// </summary>
     public EntityHandle GetCompilerGeneratedConstructor()
@@ -69,12 +63,6 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public CallTarget GetStringConcat(int count)
         => GetStaticMethod(_core.String, "Concat", [.. Enumerable.Repeat(TypeSymbol.String, count)]);
-
-    /// <summary>
-    /// <c>Convert.ToString(value, IFormatProvider)</c> for a value of <paramref name="type"/>.
-    /// </summary>
-    public CallTarget GetConvertToString(TypeSymbol type)
-        => GetStaticMethod(_core.Convert, "ToString", type, _core.FormatProvider);
 
     /// <summary>
     /// The static method an operator calls.
