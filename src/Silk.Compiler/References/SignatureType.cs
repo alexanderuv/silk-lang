@@ -1,0 +1,36 @@
+using Silk.Compiler.Symbols;
+
+namespace Silk.Compiler.References;
+
+/// <summary>
+/// A type in the signature of a .NET member, with what keeps a program from using a member that has it.
+/// </summary>
+/// <param name="Type">
+/// The Silk type. For a type with an obstacle, it is what the type accepts from an argument, as
+/// far as Silk can tell: the referred type for a by-reference type, <c>T</c> for
+/// <c>Nullable&lt;T&gt;</c>, <see cref="TypeSymbol.Error"/>, which accepts anything, for a type
+/// parameter, and <see cref="Unrepresentable"/> for anything else.
+/// </param>
+/// <param name="Obstacle">Why no program can use the type, or <see langword="null"/> if it can.</param>
+/// <param name="ElementType">The element type of an array or a <c>ReadOnlySpan</c>, otherwise <see langword="null"/>.</param>
+/// <param name="IsByReference">
+/// Whether this is a reference to a variable of the type. It is an obstacle, but a different
+/// one for a parameter and for a return type.
+/// </param>
+internal readonly record struct SignatureType(
+    TypeSymbol Type,
+    MemberObstacle? Obstacle = null,
+    TypeSymbol? ElementType = null,
+    bool IsByReference = false)
+{
+    /// <summary>
+    /// Gets the type that stands for every type that no value in a Silk program can have. No
+    /// type converts to it.
+    /// </summary>
+    public static NamedTypeSymbol Unrepresentable { get; } = new("", "?");
+
+    /// <summary>
+    /// Creates a type that no value can have, because of <paramref name="obstacle"/>.
+    /// </summary>
+    public static SignatureType Without(MemberObstacle obstacle) => new(Unrepresentable, obstacle);
+}

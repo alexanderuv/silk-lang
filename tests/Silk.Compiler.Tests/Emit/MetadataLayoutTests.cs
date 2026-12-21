@@ -6,6 +6,7 @@ using System.Reflection.PortableExecutable;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Emit;
 using Silk.Compiler.Symbols;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -145,9 +146,9 @@ public sealed class MetadataLayoutTests
     public void Write_RejectsABuilderThatAlreadyHasDefinitions()
     {
         var metadata = new MetadataBuilder();
-        MetadataLayout.Create([_first]).Write(metadata, static _ => -1);
+        MetadataLayout.Create([_first]).Write(metadata, new MetadataReferences(metadata, TestReferences.Core), static _ => -1);
 
-        Assert.Throws<InvalidOperationException>(() => MetadataLayout.Create([_second]).Write(metadata, static _ => -1));
+        Assert.Throws<InvalidOperationException>(() => MetadataLayout.Create([_second]).Write(metadata, new MetadataReferences(metadata, TestReferences.Core), static _ => -1));
     }
 
     /// <summary>
@@ -157,7 +158,7 @@ public sealed class MetadataLayoutTests
     {
         var metadata = new MetadataBuilder();
         metadata.AddModule(0, metadata.GetOrAddString("test.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
-        layout.Write(metadata, static _ => -1);
+        layout.Write(metadata, new MetadataReferences(metadata, TestReferences.Core), static _ => -1);
 
         var image = new BlobBuilder();
         new ManagedPEBuilder(new PEHeaderBuilder(imageCharacteristics: Characteristics.Dll), new MetadataRootBuilder(metadata), new BlobBuilder())

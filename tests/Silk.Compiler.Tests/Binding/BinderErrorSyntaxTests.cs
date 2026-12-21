@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -238,7 +239,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("var x = ERR\nx = 2\nPrint(x)")]
     public void ErrorExpression_AsOperandArgumentOrInitializer_AddsNoDiagnostic(string body)
     {
-        var program = new Binder().Bind(WithErrorExpressions($$"""
+        var program = new Binder(TestReferences.Core).Bind(WithErrorExpressions($$"""
             func Main() {
             {{body}}
             }

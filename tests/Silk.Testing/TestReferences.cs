@@ -9,6 +9,24 @@ namespace Silk.Testing;
 /// </summary>
 internal static class TestReferences
 {
+    // The types of a reference set are read when they are first used, which is not safe from two
+    // threads at once, and loading a set for every test would be slow.
+    private static readonly ThreadLocal<CoreTypes> CoreOfThread = new(static () => LoadCore(CompilationOptions.Default));
+
+    /// <summary>
+    /// Gets the .NET types of the default compilation options, to bind with. A test must not
+    /// use them from another thread, or after an <see langword="await"/>.
+    /// </summary>
+    public static CoreTypes Core => CoreOfThread.Value ?? throw new InvalidOperationException("The factory returns a value.");
+
+    /// <summary>
+    /// Gets the default options with a reference to <c>Silk.TestLibrary</c>, a C# library.
+    /// </summary>
+    public static CompilationOptions WithLibrary { get; } = CompilationOptions.Default with
+    {
+        ReferencePaths = [typeof(Library).Assembly.Location],
+    };
+
     /// <summary>
     /// Reads the assemblies a compilation with <paramref name="options"/> references, asserting
     /// there are no errors, and finds the types the compiler needs in them.

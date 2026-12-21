@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -167,23 +168,20 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Fact]
-    public void Methods_LeaveOutOverloadsWithTypesSilkCannotRepresent()
+    public void Methods_WithoutAnObstacle_HaveOnlyTypesSilkCanRepresent()
     {
-        var concat = FindType(Load(), "System", "String").Methods.Where(method => method.Name == "Concat").ToList();
+        var concat = FindType(Load(), "System", "String").Methods.Where(method => method is { Name: "Concat", Obstacle: null }).ToList();
 
-        // Those that take an IEnumerable<string> or a span are left out.
+        // Those that take an IEnumerable<string> or a span have an obstacle.
         Assert.NotEmpty(concat);
         Assert.All(concat, method => Assert.All(method.ParameterTypes, type =>
-            Assert.True(type is PrimitiveTypeSymbol or ArrayTypeSymbol or MetadataTypeSymbol { MetadataName: "Object" }, type.Name)));
+            Assert.True(type is PrimitiveTypeSymbol or MetadataTypeSymbol { MetadataName: "Object" }, type.Name)));
     }
 
     [Theory]
-    [InlineData("System", "Environment", "GetFolderPath", "Exit")] // A nested type of the same assembly
-    [InlineData("System.Net", "WebHeaderCollection", "get_Keys", "get_AllKeys")] // A nested type of another assembly
-    [InlineData("System", "Object", "MemberwiseClone", "ToString")] // Protected
-    [InlineData("System.Runtime.CompilerServices", "RuntimeHelpers", "IsReferenceOrContainsReferences", "GetHashCode")] // Generic
-    [InlineData("System", "Int32", "TryParse", "Parse")] // An out parameter
-    public void Methods_LeaveOutThoseSilkCannotUse(string @namespace, string typeName, string leftOut, string kept)
+    [InlineData("System", "Object", "MemberwiseClone", "ToString")]
+    [InlineData("System.Text", "Encoding", ".ctor", "GetEncoding")]
+    public void Methods_LeaveOutThoseThatAreNotPublic(string @namespace, string typeName, string leftOut, string kept)
     {
         var methods = FindType(Load(), @namespace, typeName).Methods;
 
@@ -191,11 +189,40 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Contains(methods, method => method.Name == kept);
     }
 
+    [Theory]
+    [InlineData("System.Runtime.CompilerServices", "RuntimeHelpers", "IsReferenceOrContainsReferences", "generic methods")]
+    [InlineData("System", "Int32", "TryParse", "arguments passed by reference")]
+    [InlineData("System", "Tuple", "Create", "generic methods")]
+    [InlineData("System", "Environment", "GetFolderPath", null)] // A nested type of the same assembly
+    [InlineData("System.Net", "WebHeaderCollection", "get_Keys", null)] // A nested type of another assembly
+    [InlineData("System", "Environment", "Exit", null)]
+    public void Obstacle_IsWhyNoProgramCanUseTheMethod(string @namespace, string typeName, string method, string? obstacle)
+    {
+        var methods = FindType(Load(), @namespace, typeName).Methods.Where(candidate => candidate.Name == method).ToList();
+
+        Assert.NotEmpty(methods);
+        Assert.Equal(obstacle, methods.MinBy(candidate => candidate.Obstacle?.Rank ?? -1)!.Obstacle?.Text);
+    }
+
     [Fact]
-    public void Methods_LeaveOutThoseWithARequiredModifierOrVarargs()
+    public void NestedType_IsNamedByTheTypeAroundIt()
+    {
+        var references = Load();
+        var environment = FindType(references, "System", "Environment");
+        var getFolderPath = environment.Methods.First(method => method.Name == "GetFolderPath");
+
+        var folder = Assert.IsType<MetadataTypeSymbol>(getFolderPath.ParameterTypes[0]);
+        Assert.Equal(("System", "SpecialFolder"), (folder.Namespace, folder.MetadataName));
+        Assert.Same(environment, folder.DeclaringType);
+        Assert.True(folder.IsValueType);
+        Assert.Same(folder, environment.FindNestedType("SpecialFolder"));
+    }
+
+    [Fact]
+    public void Obstacle_OfASignatureWithARequiredModifierOrVarargs()
     {
         // void M(int), where 0x08 is int; a modifier is followed by its type, here the TypeDef in row 2.
-        var path = Write("Lib.dll", new TestAssembly("Lib")
+        var methods = MethodsOfThing(new TestAssembly("Lib")
         {
             Types = [("Lib", "Thing")],
             Methods =
@@ -207,11 +234,176 @@ public sealed class ReferenceSetTests : IDisposable
             ],
         });
 
-        var methods = FindType(Load(path), "Lib", "Thing").Methods;
-
-        Assert.Equal(["Plain", "OptionalModifier"], methods.Select(method => method.Name));
+        Assert.Equal(
+            [null, null, "it uses a modifier or feature that this compiler does not know", "it uses '__arglist'"],
+            methods.Select(method => method.Obstacle?.Text));
         Assert.All(methods, method => Assert.Equal(TypeSymbol.Int, Assert.Single(method.ParameterTypes)));
     }
+
+    [Theory]
+    [InlineData("InAttribute", "System.Runtime.InteropServices", true)]
+    [InlineData("IsVolatile", "System.Runtime.CompilerServices", true)]
+    [InlineData("IsExternalInit", "System.Runtime.CompilerServices", true)]
+    [InlineData("IsConst", "System.Runtime.CompilerServices", false)]
+    public void RequiredModifier_IsKnownOnlyIfItsMeaningIs(string modifier, string @namespace, bool isKnown)
+    {
+        // void M(int modreq(modifier)), the modifier being the TypeRef in row 1
+        var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("System.Runtime", @namespace, modifier)],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x1f, 0x05, 0x08])],
+        }));
+
+        Assert.Equal(isKnown, method.Obstacle is null);
+    }
+
+    [Theory]
+    [InlineData("Future", false, true)]
+    [InlineData("Future", true, false)]
+    [InlineData("RefStructs", false, false)]
+    [InlineData("RequiredMembers", false, false)]
+    public void RequiredCompilerFeature_IsAnObstacleUnlessItIsKnownOrOptional(string feature, bool isOptional, bool isObstacle)
+    {
+        foreach (var owner in (ReadOnlySpan<string>)["M", "Thing", TestAssembly.ParameterOwner, TestAssembly.ModuleOwner, TestAssembly.AssemblyOwner])
+        {
+            var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+            {
+                Types = [("Lib", "Thing")],
+                Methods = [("M", [0x00, 0x01, 0x01, 0x08])], // void M(int)
+                RequiredFeature = (owner, feature, isOptional),
+            }));
+
+            Assert.Equal(isObstacle ? "it uses a modifier or feature that this compiler does not know" : null, method.Obstacle?.Text);
+        }
+    }
+
+    [Theory]
+    [InlineData(0x00)] // By itself
+    [InlineData(0x1d)] // As the element of an array
+    public void TypeThatIsNotReferenced_IsAnObstacleNamingItsAssembly(byte array)
+    {
+        // void M(T) or M(T[]), T being the TypeRef in row 1; 0x12 is a class.
+        var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            Methods = [("M", array == 0 ? [0x00, 0x01, 0x01, 0x12, 0x05] : [0x00, 0x01, 0x01, array, 0x12, 0x05])],
+        }));
+
+        Assert.Equal(MemberObstacle.MissingReference("Other.Space.Missing", "Other"), method.Obstacle);
+    }
+
+    [Fact]
+    public void RequiredCompilerFeature_OfAType_AppliesToTheTypesNestedInIt()
+    {
+        var path = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Outer"), ("", "Inner")],
+            Nesting = (3, 2),
+            Methods = [("M", [0x00, 0x00, 0x01])],
+            RequiredFeature = ("Outer", "Future", false),
+        });
+
+        var inner = FindType(Load(path), "Lib", "Outer").FindNestedType("Inner");
+
+        Assert.NotNull(inner);
+        Assert.Equal(MemberObstacle.UnknownFeature, Assert.Single(inner.Methods).Obstacle);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x00, 0x00, 0x1d, 0x01 })] // void[] M()
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x01 })] // void M(void)
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x1d, 0x10, 0x08 })] // void M(ref int[]), an array of references
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x45, 0x08 })] // void M(pinned int)
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x12, 0x05 })] // void M(T), T being a reference nested in itself
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x12, 0x08 })] // void M(T), T being a definition nested in itself
+    public void SignatureNoValidAssemblyHas_MakesTheReferenceUnreadable(byte[] signature)
+    {
+        var assembly = new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Loop"), ("Lib", "Thing")],
+            Nesting = (2, 2),
+            TypeReferences = [("", "", "Loop")],
+            Methods = [("M", [.. signature])],
+        };
+
+        var exception = Assert.Throws<UnreadableReferenceException>(() => MethodsOfThing(assembly));
+        Assert.EndsWith("Lib.dll", exception.Path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ModifierThatIsAConstructedType_IsNotKnown()
+    {
+        // void M(int modopt(S)), S being the TypeSpec in row 1, which the test assembly need not have
+        var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x20, 0x06, 0x08])],
+        }));
+
+        Assert.Equal(MemberObstacle.UnknownFeature, method.Obstacle);
+    }
+
+    [Fact]
+    public void TypeThatDerivesFromItself_MakesTheReferenceUnreadable()
+    {
+        var path = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Loop")],
+            BaseType = MetadataTokens.TypeDefinitionHandle(2),
+        });
+        var derived = Write("Derived.dll", new TestAssembly("Derived")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("Lib", "Lib", "Loop")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+        });
+        var thing = FindType(Load(path, derived), "Lib", "Thing");
+
+        // The error is about the type in the cycle, not the one that leads to it.
+        var exception = Assert.Throws<UnreadableReferenceException>(() => thing.LookupLevels);
+        Assert.Equal((path, "the type 'Lib.Loop' derives from itself"), (exception.Path, exception.Reason));
+    }
+
+    [Fact]
+    public void LookupLevels_AreTheTypeAndThoseItGetsMembersFrom()
+    {
+        var references = Load(typeof(Library).Assembly.Location);
+
+        Assert.Equal([["Circle"], ["Shape"], ["Object"]], Names("Circle"));
+        Assert.Equal([["GenericDerived"], ["GenericBase`1"], ["Object"]], Names("GenericDerived"));
+        Assert.Equal([["ILeaf"], ["IBranch", "IRoot"], ["Object"]], Names("ILeaf"));
+
+        IEnumerable<IEnumerable<string>> Names(string type)
+            => FindType(references, "System", type).LookupLevels.Types.Select(static level => level.Select(static found => found.MetadataName));
+    }
+
+    [Theory]
+    [InlineData("System.Runtime", "System", "AddedLater", "System.Runtime")]
+    [InlineData("System.Core", "System", "AddedLater", "System.Core")]
+    [InlineData("Forwarding", "Old", "Moved", "Gone")] // Forwarded to an assembly that is not referenced
+    public void MissingType_IsDescribedByTheAssemblyThatShouldHaveIt(string assembly, string @namespace, string type, string expectedAssembly)
+    {
+        var forwarding = Write("Forwarding.dll", new TestAssembly("Forwarding") { Forwarders = [("Old", "Moved", "Gone")] });
+        var library = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [(assembly, @namespace, type)],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x12, 0x05])],
+        });
+
+        var obstacle = Assert.Single(FindType(Load(forwarding, library), "Lib", "Thing").Methods).Obstacle;
+
+        Assert.Equal(
+            expectedAssembly == "Gone"
+                ? MemberObstacle.MissingReference($"{@namespace}.{type}", expectedAssembly)
+                : MemberObstacle.MissingFromReference($"{@namespace}.{type}", expectedAssembly),
+            obstacle);
+    }
+
+    private IEnumerable<MetadataMethod> MethodsOfThing(TestAssembly assembly)
+        => FindType(Load(Write("Lib.dll", assembly)), "Lib", "Thing").Methods;
 
     [Fact]
     public void AssemblyNames_AreComparedIgnoringCase()

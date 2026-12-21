@@ -214,6 +214,81 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void CorruptMember_FoundWhileBinding_IsReportedWithTheSyntaxErrors()
+    {
+        // The only method of Thing has a signature that ends too early.
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("System", "Thing")], Methods = [("M", [0x00, 0x01])] }.Build());
+
+        Assert.Equal(
+            [
+                $"SILK2063 0: Cannot read the reference assembly '{path}': it is not a valid .NET assembly",
+                "SILK1007 33: Expected parameter name",
+            ],
+            CompileWithErrors("func Main() { Thing.M() }\nfunc F(} ", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
+    public void CorruptMember_FoundWhileBinding_KeepsTheErrorsFoundBefore()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("System", "Thing")], Methods = [("M", [0x00, 0x01])] }.Build());
+
+        var errors = CompileWithErrors("func Main() { Print(nope); Thing.M(); Print(nope) }", CompilationOptions.Default with { ReferencePaths = [path] });
+
+        Assert.Equal(["SILK2063", "SILK2001"], errors.Select(error => error[..8]));
+    }
+
+    [Fact]
+    public void MemberNotFound_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2070 20: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced"],
+            CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
+    public void MethodWithATypeItsAssemblyDoesNotHave_IsAnErrorAboutTheReferencedVersion()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("System.Runtime", "System", "AddedLater")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x12, 0x05])],
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2071 20: The type 'System.AddedLater' is not in the referenced version of the assembly 'System.Runtime'"],
+            CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
+    public void MethodWithATypeThatIsNotReferenced_IsAnErrorNamingItsAssembly()
+    {
+        // void M(T), T being the TypeRef in row 1; 0x12 is a class.
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x12, 0x05])],
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2070 20: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced"],
+            CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
     public void MissingMethodTheCompilerNeeds_IsAnErrorNamingTheFile()
     {
         var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll");

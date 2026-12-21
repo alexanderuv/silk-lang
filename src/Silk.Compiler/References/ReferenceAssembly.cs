@@ -33,6 +33,8 @@ internal sealed class ReferenceAssembly
         _image = image;
         _reader = image.GetMetadataReader();
         Identity = AssemblyIdentity.Read(_reader);
+        RequiresUnknownFeature = MetadataAttributes.RequiresUnknownFeature(_reader, _reader.GetAssemblyDefinition().GetCustomAttributes())
+            || MetadataAttributes.RequiresUnknownFeature(_reader, _reader.GetCustomAttributes(EntityHandle.ModuleDefinition));
         IndexNamespace(_reader.GetNamespaceDefinitionRoot(), "");
     }
 
@@ -50,6 +52,12 @@ internal sealed class ReferenceAssembly
     /// Gets the simple name of the assembly, such as <c>System.Runtime</c>.
     /// </summary>
     public string Name => Identity.Name;
+
+    /// <summary>
+    /// Gets whether the assembly says that using anything in it requires a compiler feature
+    /// that this compiler does not know.
+    /// </summary>
+    public bool RequiresUnknownFeature { get; }
 
     /// <summary>
     /// Reads the assembly at <paramref name="path"/> and indexes its types.

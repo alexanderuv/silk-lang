@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection.Metadata;
 using Silk.Compiler.Diagnostics;
 
@@ -15,6 +16,9 @@ namespace Silk.Compiler.References;
 /// </remarks>
 internal sealed class ReferenceSet
 {
+    // The most type parameters a type of .NET itself has, Func with 16 parameters and a result.
+    private const int MaxArity = 17;
+
     // In lookup order: the target's assemblies by file name, then the extra ones as given.
     private readonly ImmutableArray<ReferenceAssembly> _assemblies;
     private readonly Dictionary<string, ReferenceAssembly> _assembliesByName;
@@ -91,25 +95,146 @@ internal sealed class ReferenceSet
     /// The type, or <see langword="null"/> if the assembly is not referenced or does not have it.
     /// </returns>
     public MetadataTypeSymbol? FindType(string assemblyName, string @namespace, string name)
+        => FindType(assemblyName, @namespace, name, out _);
+
+    /// <summary>
+    /// Finds a type as <see cref="FindType(string, string, string)"/> does.
+    /// </summary>
+    /// <param name="assemblyName">The assembly metadata refers to.</param>
+    /// <param name="namespace">The namespace of the type.</param>
+    /// <param name="name">The name of the type.</param>
+    /// <param name="lastAssembly">The assembly the search ended in, the last one a forwarder names.</param>
+    private MetadataTypeSymbol? FindType(string assemblyName, string @namespace, string name, out string lastAssembly)
     {
+        lastAssembly = assemblyName;
+
         // A chain of forwarders visits each assembly at most once, unless it is a cycle.
-        var next = assemblyName;
-        for (var visited = 0; next is not null && visited < _assemblies.Length; visited++)
+        for (var visited = 0; visited < _assemblies.Length; visited++)
         {
-            if (!_assembliesByName.TryGetValue(next, out var assembly))
+            if (!_assembliesByName.TryGetValue(lastAssembly, out var assembly))
                 return null;
 
             if (assembly.TryGetType(@namespace, name, out var handle))
                 return GetSymbol(assembly, handle);
 
-            next = assembly.GetForwardingTarget(@namespace, name);
+            if (assembly.GetForwardingTarget(@namespace, name) is not { } next)
+                return null;
+
+            lastAssembly = next;
         }
 
         return null;
     }
 
     /// <summary>
-    /// Gets the one symbol of a type that is not nested, by its definition in <paramref name="assembly"/>.
+    /// Finds the type that <paramref name="type"/>, a handle in the metadata of
+    /// <paramref name="assembly"/>, refers to.
+    /// </summary>
+    /// <param name="assembly">The assembly whose metadata holds the handle.</param>
+    /// <param name="reader">The metadata of <paramref name="assembly"/>.</param>
+    /// <param name="type">The handle. For a constructed type, the result is its generic definition.</param>
+    /// <returns>The type, or <see langword="null"/> if the references do not have it.</returns>
+    public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type)
+    {
+        type = DefinitionOf(reader, type);
+        if (type.Kind == HandleKind.TypeDefinition)
+            return GetSymbol(assembly, (TypeDefinitionHandle)type);
+
+        var (outermost, nestedNames) = Unnest(reader, (TypeReferenceHandle)type);
+        if (outermost.ResolutionScope.Kind != HandleKind.AssemblyReference)
+            return null;
+
+        var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
+        var symbol = FindType(reader.GetString(scope.Name), reader.GetString(outermost.Namespace), reader.GetString(outermost.Name));
+        foreach (var name in nestedNames)
+            symbol = symbol?.FindNestedType(name);
+        return symbol;
+    }
+
+    /// <summary>
+    /// Describes a type for which <see cref="ResolveType"/> finds nothing: its assembly is not
+    /// referenced, or the referenced version of the assembly does not have it.
+    /// </summary>
+    public MemberObstacle DescribeMissing(MetadataReader reader, EntityHandle type)
+    {
+        var (outermost, nestedNames) = Unnest(reader, (TypeReferenceHandle)DefinitionOf(reader, type));
+
+        // A type of another module of the same assembly has no assembly of its own.
+        if (outermost.ResolutionScope.Kind != HandleKind.AssemblyReference)
+            return MemberObstacle.UnknownFeature;
+
+        var (@namespace, name) = (reader.GetString(outermost.Namespace), reader.GetString(outermost.Name));
+        var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
+        _ = FindType(reader.GetString(scope.Name), @namespace, name, out var assembly);
+
+        var fullName = string.Join('.', ((IEnumerable<string>)[@namespace, name, .. nestedNames])
+            .Where(static part => part.Length > 0)
+            .Select(MetadataTypeSymbol.WithoutArity));
+        return _assembliesByName.ContainsKey(assembly)
+            ? MemberObstacle.MissingFromReference(fullName, assembly)
+            : MemberObstacle.MissingReference(fullName, assembly);
+    }
+
+    /// <summary>
+    /// Gets the definition of, or reference to, the generic type that <paramref name="type"/>
+    /// constructs, or <paramref name="type"/> itself if it is not constructed.
+    /// </summary>
+    private static EntityHandle DefinitionOf(MetadataReader reader, EntityHandle type)
+    {
+        if (type.Kind == HandleKind.TypeSpecification)
+        {
+            // GENERICINST, CLASS or VALUETYPE, and the generic type (ECMA-335 II.23.2.12)
+            var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
+            if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
+                throw new BadImageFormatException("A base type is constructed from a generic type.");
+
+            _ = signature.ReadByte();
+            type = signature.ReadTypeHandle();
+        }
+
+        return type.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference && !type.IsNil
+            ? type
+            : throw new BadImageFormatException("A type is a definition or a reference.");
+    }
+
+    /// <summary>
+    /// Gets the reference to the outermost type around <paramref name="type"/>, and the names of
+    /// the types in it that lead to <paramref name="type"/>, from the outside in. A reference to a
+    /// nested type is in the scope of one to the type around it.
+    /// </summary>
+    private static (TypeReference Outermost, Stack<string> NestedNames) Unnest(MetadataReader reader, TypeReferenceHandle type)
+    {
+        var reference = reader.GetTypeReference(type);
+        var nestedNames = new Stack<string>();
+        while (reference.ResolutionScope.Kind == HandleKind.TypeReference)
+        {
+            nestedNames.Push(reader.GetString(reference.Name));
+            if (nestedNames.Count > reader.TypeReferences.Count)
+                throw new BadImageFormatException("A type is nested in itself.");
+            reference = reader.GetTypeReference((TypeReferenceHandle)reference.ResolutionScope);
+        }
+
+        return (reference, nestedNames);
+    }
+
+    /// <summary>
+    /// Finds a public generic type <paramref name="name"/>, written without its arity, declared
+    /// in <paramref name="namespace"/>, whatever number of type parameters it has.
+    /// </summary>
+    /// <returns>The type with the fewest type parameters, or <see langword="null"/> if there is none.</returns>
+    public MetadataTypeSymbol? FindGenericType(string @namespace, string name)
+    {
+        for (var arity = 1; arity <= MaxArity; arity++)
+        {
+            if (FindType(@namespace, string.Create(CultureInfo.InvariantCulture, $"{name}`{arity}")) is { } type)
+                return type;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gets the one symbol of a type, by its definition in <paramref name="assembly"/>.
     /// </summary>
     public MetadataTypeSymbol GetSymbol(ReferenceAssembly assembly, TypeDefinitionHandle handle)
     {

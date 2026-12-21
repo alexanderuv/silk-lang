@@ -2,6 +2,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -13,7 +14,7 @@ public sealed class BinderCallTests
         var lexer = new Silk.Compiler.Lexer.Lexer(sourceText);
         var parser = new Parser(lexer);
         var compilationUnit = parser.Parse();
-        var binder = new Binder();
+        var binder = new Binder(TestReferences.Core);
         return binder.Bind(compilationUnit);
     }
 

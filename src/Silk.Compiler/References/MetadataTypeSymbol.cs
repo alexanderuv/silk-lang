@@ -14,22 +14,23 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private readonly ReferenceSet _references;
     private readonly TypeDefinitionHandle _handle;
     private ImmutableArray<MetadataMethod> _methods;
+    private LookupLevels? _lookupLevels;
 
     private MetadataTypeSymbol(
         ReferenceSet references,
         ReferenceAssembly assembly,
         TypeDefinitionHandle handle,
+        MetadataTypeSymbol? declaringType,
         string @namespace,
         string metadataName,
-        int arity,
-        bool isValueType)
-        : base(@namespace, metadataName.Split('`')[0], arity)
+        int arity)
+        : base(@namespace, WithoutArity(metadataName), arity)
     {
         _references = references;
         _handle = handle;
         Assembly = assembly;
+        DeclaringType = declaringType;
         MetadataName = metadataName;
-        IsValueType = isValueType;
     }
 
     /// <summary>
@@ -38,14 +39,42 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public ReferenceAssembly Assembly { get; }
 
     /// <summary>
+    /// Gets the type this one is nested in, or <see langword="null"/>. A nested type has the
+    /// namespace of the type around it.
+    /// </summary>
+    public MetadataTypeSymbol? DeclaringType { get; }
+
+    /// <summary>
     /// Gets the type's name in metadata, which for a generic type ends with its arity, such as <c>List`1</c>.
     /// </summary>
     public string MetadataName { get; }
 
     /// <summary>
+    /// Gets the name the type has in Silk, such as <c>Int</c> for <c>System.Int32</c>.
+    /// </summary>
+    public string SilkName => CoreTypes.FindPrimitive(this)?.Name ?? Name;
+
+    /// <summary>
     /// Gets whether the type is a struct or an enum.
     /// </summary>
-    public bool IsValueType { get; }
+    public bool IsValueType { get; private init; }
+
+    /// <summary>
+    /// Gets whether the type is an interface.
+    /// </summary>
+    public bool IsInterface { get; private init; }
+
+    /// <summary>
+    /// Gets why no value of the type can be used, or <see langword="null"/> if it can.
+    /// </summary>
+    public MemberObstacle? Obstacle { get; private init; }
+
+    /// <summary>
+    /// Gets the obstacle of every member of the type, <see cref="MemberObstacle.UnknownFeature"/>
+    /// when the type, a type around it, or its assembly requires a compiler feature that this
+    /// compiler does not know, and otherwise <see langword="null"/>.
+    /// </summary>
+    public MemberObstacle? UnknownFeatureObstacle { get; private init; }
 
     /// <summary>
     /// Gets whether the type's members have been read from its assembly.
@@ -53,8 +82,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool HasReadMembers => !_methods.IsDefault;
 
     /// <summary>
-    /// Gets the type's public methods and constructors, in metadata order. Those whose
-    /// signature uses a type that Silk cannot represent yet are left out (see <see cref="SignatureTypeProvider"/>).
+    /// Gets the type's public methods and constructors, in metadata order, including those that
+    /// a program cannot use (see <see cref="MetadataMethod.Obstacle"/>).
     /// </summary>
     public ImmutableArray<MetadataMethod> Methods
     {
@@ -67,36 +96,146 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Creates the symbol of a type that is not nested. <see cref="ReferenceSet.GetSymbol"/>
-    /// calls this once per type.
+    /// Gets the types whose members this type has.
+    /// </summary>
+    /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
+    public LookupLevels LookupLevels => _lookupLevels ??= IsInterface ? FindLevelsOfInterface() : FindLevelsOfClass();
+
+    /// <summary>
+    /// Creates the symbol of a type. <see cref="ReferenceSet.GetSymbol"/> calls this once per type.
     /// </summary>
     public static MetadataTypeSymbol Create(ReferenceSet references, ReferenceAssembly assembly, TypeDefinitionHandle handle)
         => assembly.Read(reader =>
         {
+            CheckNesting(reader, handle);
             var definition = reader.GetTypeDefinition(handle);
-            var @namespace = reader.GetString(definition.Namespace);
+            var declaringType = definition.IsNested ? references.GetSymbol(assembly, definition.GetDeclaringType()) : null;
+            var @namespace = declaringType?.Namespace ?? reader.GetString(definition.Namespace);
             var name = reader.GetString(definition.Name);
-            return new MetadataTypeSymbol(
-                references,
-                assembly,
-                handle,
-                @namespace,
-                name,
-                definition.GetGenericParameters().Count,
-                IsValueTypeDefinition(reader, definition, @namespace, name));
+            var arity = definition.GetGenericParameters().Count;
+            var baseType = GetBaseTypeName(reader, definition);
+
+            var attributes = definition.GetCustomAttributes();
+            var unknownFeature = declaringType?.UnknownFeatureObstacle is not null
+                || assembly.RequiresUnknownFeature
+                || MetadataAttributes.RequiresUnknownFeature(reader, attributes)
+                    ? MemberObstacle.UnknownFeature
+                    : null;
+
+            return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity)
+            {
+                // Only structs and enums derive from these, apart from System.Enum itself.
+                IsValueType = baseType is ("System", "ValueType" or "Enum") && (@namespace, name) != ("System", "Enum"),
+                IsInterface = definition.Attributes.HasFlag(TypeAttributes.Interface),
+                UnknownFeatureObstacle = unknownFeature,
+                Obstacle = unknownFeature ?? (@namespace, name) switch
+                {
+                    ("System", "Nullable`1") => MemberObstacle.NullableValues,
+                    _ when MetadataAttributes.HasByRefLike(reader, attributes) => MemberObstacle.RefStructs,
+                    _ when baseType is ("System", "MulticastDelegate") => MemberObstacle.Delegates,
+                    _ => arity > 0 ? MemberObstacle.GenericTypes : null,
+                },
+            };
         });
 
     /// <summary>
+    /// Gets the name of a type without the arity that <paramref name="metadataName"/>, for a
+    /// generic type, ends with.
+    /// </summary>
+    public static string WithoutArity(string metadataName) => metadataName.Split('`')[0];
+
+    /// <summary>
+    /// Finds the type <paramref name="name"/> declared inside this one, public or not. A
+    /// generic type's name ends with its arity.
+    /// </summary>
+    public MetadataTypeSymbol? FindNestedType(string name) => Assembly.Read(reader =>
+    {
+        foreach (var handle in reader.GetTypeDefinition(_handle).GetNestedTypes())
+        {
+            if (reader.StringComparer.Equals(reader.GetTypeDefinition(handle).Name, name))
+                return _references.GetSymbol(Assembly, handle);
+        }
+
+        return null;
+    });
+
+    /// <summary>
+    /// Finds the member <paramref name="name"/> that this type declares and that
+    /// <see cref="Methods"/> does not have: one that is not a method, or else a method that is
+    /// not public. It is looked for only to say why the name cannot be used.
+    /// </summary>
+    public MetadataMember? FindOtherMember(string name) => Assembly.Read(reader =>
+    {
+        var definition = reader.GetTypeDefinition(_handle);
+        foreach (var handle in definition.GetEvents())
+        {
+            var @event = reader.GetEventDefinition(handle);
+            if (reader.StringComparer.Equals(@event.Name, name))
+                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(@event.GetAccessors().Adder)));
+        }
+
+        foreach (var handle in definition.GetProperties())
+        {
+            var property = reader.GetPropertyDefinition(handle);
+            if (!reader.StringComparer.Equals(property.Name, name))
+                continue;
+
+            // A property is as visible as its more visible accessor.
+            var accessors = property.GetAccessors();
+            var access = (MethodAttributes)Math.Max((int)AccessOf(accessors.Getter), (int)AccessOf(accessors.Setter));
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(access));
+        }
+
+        foreach (var handle in definition.GetFields())
+        {
+            var field = reader.GetFieldDefinition(handle);
+            if (reader.StringComparer.Equals(field.Name, name))
+                return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(field.Attributes));
+        }
+
+        // Types that differ only in their type parameters have the same name in Silk. The one
+        // without any comes first, as for types that are not nested, and then a public one.
+        var nestedType = definition.GetNestedTypes()
+            .Select(reader.GetTypeDefinition)
+            .Where(nested => WithoutArity(reader.GetString(nested.Name)) == name)
+            .Select(nested => new MetadataMember(
+                name,
+                reader.StringComparer.Equals(nested.Name, name) ? MetadataMemberKind.NestedType : MetadataMemberKind.GenericNestedType,
+                MetadataMember.VisibilityOf(nested.Attributes)))
+            .MaxBy(static member => (member.Kind == MetadataMemberKind.NestedType, member.IsPublic));
+        if (nestedType is not null)
+            return nestedType;
+
+        // Of several overloads, the most visible one is the closest to being usable.
+        var methods = definition.GetMethods()
+            .Select(reader.GetMethodDefinition)
+            .Where(method => !IsPublic(method) && !method.Attributes.HasFlag(MethodAttributes.SpecialName) && reader.StringComparer.Equals(method.Name, name))
+            .Select(static method => method.Attributes & MethodAttributes.MemberAccessMask)
+            .ToList();
+        return methods.Count == 0 ? null : new MetadataMember(name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(methods.Max()));
+
+        // The values of these attributes increase with what they give access to.
+        MethodAttributes AccessOf(MethodDefinitionHandle accessor)
+            => accessor.IsNil ? MethodAttributes.Private : reader.GetMethodDefinition(accessor).Attributes & MethodAttributes.MemberAccessMask;
+    });
+
+    /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the
-    /// compiler itself needs, so every version of the target has it.
+    /// compiler itself needs, so every version of the target has it. It may have a
+    /// <c>params</c> parameter, whose array the compiler passes.
     /// </summary>
     /// <exception cref="UnreadableReferenceException">The type has no such method.</exception>
     public MetadataMethod GetRequiredMethod(string name, bool isStatic, params ReadOnlySpan<TypeSymbol> parameterTypes)
     {
         foreach (var method in Methods)
         {
-            if (method.Name == name && method.IsStatic == isStatic && method.ParameterTypes.AsSpan().SequenceEqual(parameterTypes))
+            if (method.Name == name
+                && method.IsStatic == isStatic
+                && (method.Obstacle is null || method.Obstacle == MemberObstacle.SeparateParamsArguments)
+                && method.ParameterTypes.AsSpan().SequenceEqual(parameterTypes))
+            {
                 return method;
+            }
         }
 
         throw new UnreadableReferenceException(
@@ -104,39 +243,84 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             $"'{Namespace}.{MetadataName}' has no method '{name}({string.Join(", ", parameterTypes.ToArray().Select(static type => type.Name))})'");
     }
 
+    private LookupLevels FindLevelsOfClass()
+    {
+        var levels = ImmutableArray.CreateBuilder<ImmutableArray<MetadataTypeSymbol>>();
+        var visited = new HashSet<MetadataTypeSymbol>();
+        for (var type = this; ;)
+        {
+            if (!visited.Add(type))
+                throw new UnreadableReferenceException(type.Assembly.Path, $"the type '{type.Namespace}.{type.MetadataName}' derives from itself");
+
+            levels.Add([type]);
+            var (baseType, missing) = type.Assembly.Read(type.ResolveBaseType);
+            if (baseType is null)
+                return new LookupLevels(levels.DrainToImmutable(), missing);
+
+            type = baseType;
+        }
+    }
+
+    private LookupLevels FindLevelsOfInterface()
+    {
+        List<MetadataTypeSymbol> interfaces = [this];
+        MemberObstacle? missing = null;
+        for (var i = 0; i < interfaces.Count; i++)
+        {
+            foreach (var (extended, notReferenced) in interfaces[i].Assembly.Read(interfaces[i].ResolveInterfaces))
+            {
+                missing ??= notReferenced;
+                if (extended is not null && !interfaces.Contains(extended))
+                    interfaces.Add(extended);
+            }
+        }
+
+        // The references always have Object, which the compiler itself needs.
+        var anyLevel = _references.FindType("System", "Object") is { } @object ? ImmutableArray.Create(@object) : [];
+        return new LookupLevels([[this], [.. interfaces.Skip(1)], anyLevel], missing);
+    }
+
+    private (MetadataTypeSymbol? Type, MemberObstacle? Missing) ResolveBaseType(MetadataReader reader)
+        => reader.GetTypeDefinition(_handle).BaseType is { IsNil: false } type ? Resolve(reader, type) : (null, null);
+
+    private List<(MetadataTypeSymbol? Type, MemberObstacle? Missing)> ResolveInterfaces(MetadataReader reader)
+        => [.. reader.GetTypeDefinition(_handle).GetInterfaceImplementations()
+            .Select(handle => Resolve(reader, reader.GetInterfaceImplementation(handle).Interface))];
+
+    /// <summary>
+    /// Finds the type <paramref name="type"/> refers to, or says why the references do not have it.
+    /// </summary>
+    private (MetadataTypeSymbol? Type, MemberObstacle? Missing) Resolve(MetadataReader reader, EntityHandle type)
+        => _references.ResolveType(Assembly, reader, type) is { } found ? (found, null) : (null, _references.DescribeMissing(reader, type));
+
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader)
     {
         var provider = new SignatureTypeProvider(_references, Assembly);
         var methods = ImmutableArray.CreateBuilder<MetadataMethod>();
         foreach (var handle in reader.GetTypeDefinition(_handle).GetMethods())
         {
-            var definition = reader.GetMethodDefinition(handle);
-            if ((definition.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public)
-                continue;
-
-            var signature = definition.DecodeSignature(provider, genericContext: null);
-            if (signature.Header is { IsGeneric: false, CallingConvention: SignatureCallingConvention.Default }
-                && signature.ReturnType is { } returnType
-                && !signature.ParameterTypes.Contains(null))
-            {
-                methods.Add(new MetadataMethod(
-                    this,
-                    reader.GetString(definition.Name),
-                    isStatic: !signature.Header.IsInstance,
-                    [.. signature.ParameterTypes.OfType<TypeSymbol>()],
-                    returnType));
-            }
+            if (IsPublic(reader.GetMethodDefinition(handle)))
+                methods.Add(MetadataMethod.Read(reader, handle, this, provider));
         }
 
         return methods.DrainToImmutable();
     }
 
     /// <summary>
-    /// Whether a type derives directly from <c>System.ValueType</c> or <c>System.Enum</c>,
-    /// which only structs and enums do, apart from <c>System.Enum</c> itself.
+    /// Checks that no type is nested in itself, which would have no outermost type.
     /// </summary>
-    private static bool IsValueTypeDefinition(MetadataReader reader, TypeDefinition definition, string @namespace, string name)
-        => GetBaseTypeName(reader, definition) is ("System", "ValueType" or "Enum") && (@namespace, name) != ("System", "Enum");
+    private static void CheckNesting(MetadataReader reader, TypeDefinitionHandle type)
+    {
+        for (var depth = 0; !type.IsNil; depth++)
+        {
+            if (depth > reader.TypeDefinitions.Count)
+                throw new BadImageFormatException("A type is nested in itself.");
+            type = reader.GetTypeDefinition(type).GetDeclaringType();
+        }
+    }
+
+    private static bool IsPublic(MethodDefinition method)
+        => (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
 
     /// <summary>
     /// The name of the type that <paramref name="definition"/> derives from, or empty strings

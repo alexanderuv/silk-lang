@@ -98,9 +98,10 @@ internal sealed class MetadataLayout
     /// <paramref name="metadata"/>, each at its handle.
     /// </summary>
     /// <param name="metadata">The builder, which must have no TypeDef, Field, MethodDef or Param rows yet.</param>
+    /// <param name="references">The module's references, to which the types in signatures are added.</param>
     /// <param name="bodyOffset">The offset of a method's body in the IL stream, or -1 for a method without one.</param>
     /// <exception cref="InvalidOperationException"><paramref name="metadata"/> already has definition rows.</exception>
-    public void Write(MetadataBuilder metadata, Func<EmittedMethod, int> bodyOffset)
+    public void Write(MetadataBuilder metadata, MetadataReferences references, Func<EmittedMethod, int> bodyOffset)
     {
         if (metadata.GetRowCount(TableIndex.TypeDef) != 0
             || metadata.GetRowCount(TableIndex.Field) != 0
@@ -133,17 +134,17 @@ internal sealed class MetadataLayout
             Debug.Assert(handle == GetHandle(type), "Types are added in layout order.");
 
             foreach (var field in type.Fields)
-                WriteField(metadata, field);
+                WriteField(metadata, references, field);
         }
 
         foreach (var method in _types.SelectMany(static type => type.Methods))
-            WriteMethod(metadata, method, bodyOffset(method));
+            WriteMethod(metadata, references, method, bodyOffset(method));
     }
 
-    private void WriteField(MetadataBuilder metadata, EmittedField field)
+    private void WriteField(MetadataBuilder metadata, MetadataReferences references, EmittedField field)
     {
         var signature = new BlobBuilder();
-        TypeMapper.Encode(new BlobEncoder(signature).Field().Type(), field.Type);
+        references.Encode(new BlobEncoder(signature).Field().Type(), field.Type);
 
         var handle = metadata.AddFieldDefinition(
             field.Attributes,
@@ -156,7 +157,7 @@ internal sealed class MetadataLayout
     /// Adds the Param rows of <paramref name="method"/>, so parameter names and constant
     /// defaults are visible to other .NET languages, and then its MethodDef row.
     /// </summary>
-    private void WriteMethod(MetadataBuilder metadata, EmittedMethod method, int bodyOffset)
+    private void WriteMethod(MetadataBuilder metadata, MetadataReferences references, EmittedMethod method, int bodyOffset)
     {
         var parameters = method.Parameters;
         var firstParameter = GetFirstParameter(method);
@@ -178,11 +179,11 @@ internal sealed class MetadataLayout
         new BlobEncoder(signature)
             .MethodSignature(isInstanceMethod: !method.Attributes.HasFlag(MethodAttributes.Static))
             .Parameters(parameters.Length,
-                returnType => TypeMapper.EncodeReturn(returnType, method.ReturnType),
+                returnType => references.EncodeReturn(returnType, method.ReturnType),
                 parameterTypes =>
                 {
                     foreach (var parameter in parameters)
-                        TypeMapper.Encode(parameterTypes.AddParameter().Type(), parameter.Type);
+                        references.Encode(parameterTypes.AddParameter().Type(), parameter.Type);
                 });
 
         var handle = metadata.AddMethodDefinition(

@@ -1,0 +1,19 @@
+func Main() {
+    // Each is one error.
+    let type = Math
+    Print(Math)
+    Math.Maximum(1, 2)
+    Math.Sqrt(x: 4.0)
+    Math.Sqrt()
+    Math.Sqrt(4.0, 9.0)
+    let nothing = Console.WriteLine("text")
+    let sum = TimeSpan.FromHours(1) + TimeSpan.FromHours(2)
+    Print(Math.self)
+
+    // Methods and events that need more than the compiler has.
+    Tuple.Create(1)
+    Console.CancelKeyPress += 1
+    String.Concat("a", "b", "c", "d", "e")
+    Int.TryParse("1", 2)
+    Buffer.MemoryCopy(1, 2, 3, 4)
+}

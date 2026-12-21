@@ -28,8 +28,35 @@ internal sealed class TestAssembly(string name)
     /// <summary>The classes the assembly declares, whose TypeDef rows start at 2.</summary>
     public ImmutableArray<(string Namespace, string Name)> Types { get; init; } = [];
 
+    /// <summary>The base type of the last class.</summary>
+    public EntityHandle BaseType { get; init; }
+
+    /// <summary>The TypeDef rows of a class that is nested and of the one around it.</summary>
+    public (int Nested, int Enclosing)? Nesting { get; init; }
+
     /// <summary>The public static methods of the last class, each with its signature as in metadata.</summary>
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
+
+    /// <summary>
+    /// The types of other assemblies the assembly refers to, whose TypeRef rows start at 1. One
+    /// without an assembly is nested in itself, which no valid assembly has.
+    /// </summary>
+    public ImmutableArray<(string Assembly, string Namespace, string Name)> TypeReferences { get; init; } = [];
+
+    /// <summary>
+    /// A compiler feature required by the method or type named first, or else by
+    /// <see cref="AssemblyOwner"/>, <see cref="ModuleOwner"/> or <see cref="ParameterOwner"/>.
+    /// </summary>
+    public (string Owner, string Feature, bool IsOptional)? RequiredFeature { get; init; }
+
+    /// <summary>The assembly, as the owner of a <see cref="RequiredFeature"/>.</summary>
+    public const string AssemblyOwner = "<assembly>";
+
+    /// <summary>The module, as the owner of a <see cref="RequiredFeature"/>.</summary>
+    public const string ModuleOwner = "<module>";
+
+    /// <summary>The first parameter of the last method, as the owner of a <see cref="RequiredFeature"/>.</summary>
+    public const string ParameterOwner = "<parameter>";
 
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
@@ -52,15 +79,35 @@ internal sealed class TestAssembly(string name)
         metadata.AddModule(0, metadata.GetOrAddString($"{name}.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
 
         AddType(default, "", "<Module>");
-        foreach (var type in Types)
-            AddType(TypeAttributes.Public, type.Namespace, type.Name);
+        var owners = new Dictionary<string, EntityHandle>
+        {
+            [AssemblyOwner] = EntityHandle.AssemblyDefinition,
+            [ModuleOwner] = EntityHandle.ModuleDefinition,
+            [ParameterOwner] = MetadataTokens.ParameterHandle(1),
+        };
+        foreach (var (index, type) in Types.Index())
+        {
+            var attributes = index + 2 == Nesting?.Nested ? TypeAttributes.NestedPublic : TypeAttributes.Public;
+            owners[type.Name] = AddType(attributes, type.Namespace, type.Name, index == Types.Length - 1 ? BaseType : default);
+        }
+
+        if (Nesting is { } nesting)
+            metadata.AddNestedType(MetadataTokens.TypeDefinitionHandle(nesting.Nested), MetadataTokens.TypeDefinitionHandle(nesting.Enclosing));
 
         foreach (var method in Methods)
         {
-            metadata.AddMethodDefinition(
+            owners[method.Name] = metadata.AddMethodDefinition(
                 MethodAttributes.Public | MethodAttributes.Static, MethodImplAttributes.IL,
                 metadata.GetOrAddString(method.Name), metadata.GetOrAddBlob(method.Signature), bodyOffset: -1, MetadataTokens.ParameterHandle(1));
         }
+
+        foreach (var reference in TypeReferences)
+            AddTypeReference(reference.Assembly, reference.Namespace, reference.Name);
+
+        if (RequiredFeature?.Owner == ParameterOwner)
+            metadata.AddParameter(ParameterAttributes.None, metadata.GetOrAddString("value"), sequenceNumber: 1);
+        if (RequiredFeature is { } required)
+            AddRequiredFeature(owners[required.Owner], required.Feature, required.IsOptional);
 
         foreach (var forwarder in Forwarders)
         {
@@ -82,11 +129,43 @@ internal sealed class TestAssembly(string name)
         new ManagedPEBuilder(PEHeaderBuilder.CreateLibraryHeader(), new MetadataRootBuilder(metadata), ilStream: new BlobBuilder()).Serialize(image);
         return image.ToArray();
 
-        void AddType(TypeAttributes attributes, string @namespace, string typeName) => metadata.AddTypeDefinition(
+        TypeReferenceHandle AddTypeReference(string assembly, string @namespace, string typeName) => metadata.AddTypeReference(
+            assembly.Length == 0
+                ? MetadataTokens.TypeReferenceHandle(metadata.GetRowCount(TableIndex.TypeRef) + 1)
+                : metadata.AddAssemblyReference(
+                    metadata.GetOrAddString(assembly), Version, culture: default, publicKeyOrToken: default, flags: default, hashValue: default),
+            metadata.GetOrAddString(@namespace),
+            metadata.GetOrAddString(typeName));
+
+        // [CompilerFeatureRequired(feature, IsOptional = isOptional)]
+        void AddRequiredFeature(EntityHandle owner, string feature, bool isOptional)
+        {
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature).MethodSignature(isInstanceMethod: true)
+                .Parameters(1, static returnType => returnType.Void(), static parameters => parameters.AddParameter().Type().String());
+            var attribute = AddTypeReference("System.Runtime", "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute");
+            var constructor = metadata.AddMemberReference(attribute, metadata.GetOrAddString(".ctor"), metadata.GetOrAddBlob(signature));
+
+            var value = new BlobBuilder();
+            new BlobEncoder(value).CustomAttributeSignature(
+                fixedArguments => fixedArguments.AddArgument().Scalar().Constant(feature),
+                namedArguments =>
+                {
+                    var encoder = namedArguments.Count(isOptional ? 1 : 0);
+                    if (isOptional)
+                    {
+                        encoder.AddArgument(isField: false, static type => type.ScalarType().Boolean(),
+                            static name => name.Name("IsOptional"), static literal => literal.Scalar().Constant(true));
+                    }
+                });
+            metadata.AddCustomAttribute(owner, constructor, metadata.GetOrAddBlob(value));
+        }
+
+        TypeDefinitionHandle AddType(TypeAttributes attributes, string @namespace, string typeName, EntityHandle baseType = default) => metadata.AddTypeDefinition(
             attributes,
             metadata.GetOrAddString(@namespace),
             metadata.GetOrAddString(typeName),
-            baseType: default,
+            baseType,
             MetadataTokens.FieldDefinitionHandle(1),
             MetadataTokens.MethodDefinitionHandle(1));
     }

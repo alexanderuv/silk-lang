@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 
@@ -20,6 +21,10 @@ internal sealed class CoreTypes
         ("System.Globalization", "CultureInfo"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
     ];
+
+    // The primitive type each of those that represent one stands for.
+    private static readonly FrozenDictionary<(string Namespace, string Name), PrimitiveTypeSymbol> Primitives =
+        TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).ToFrozenDictionary(GetMetadataName);
 
     private readonly Dictionary<(string Namespace, string Name), MetadataTypeSymbol> _types;
 
@@ -79,6 +84,14 @@ internal sealed class CoreTypes
     /// value, such as <c>System.Int32</c> for <c>Int</c>.
     /// </summary>
     public MetadataTypeSymbol GetPrimitive(PrimitiveTypeSymbol type) => _types[GetMetadataName(type)];
+
+    /// <summary>
+    /// Finds the primitive type that <paramref name="type"/> represents, such as <c>Int</c> for
+    /// <c>System.Int32</c>.
+    /// </summary>
+    /// <returns>The primitive type, or <see langword="null"/> if the type represents none.</returns>
+    public static PrimitiveTypeSymbol? FindPrimitive(MetadataTypeSymbol type)
+        => type.DeclaringType is null ? Primitives.GetValueOrDefault((type.Namespace, type.MetadataName)) : null;
 
     /// <summary>
     /// Gets the namespace and name of the .NET type that represents <paramref name="type"/>, a

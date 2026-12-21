@@ -94,15 +94,15 @@ public sealed class BinderNamespaceTests
     }
 
     [Fact]
-    public void Identifier_NamingOnlyAType_IsUndefinedAsAValue()
+    public void Identifier_NamingOnlyAType_IsATypeUsedAsAValue()
     {
         var diagnostic = AssertSingleError("""
             func Main() {
                 let x = Int
             }
-            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 13);
+            """, DiagnosticDescriptors.Binder.TypeUsedAsValue, 2, 13);
 
-        Assert.Contains("'Int'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal("'Int' is a type and cannot be used as a value", diagnostic.Message);
     }
 
     [Fact]

@@ -188,7 +188,7 @@ if Int.TryParse(text, &n) {    // n is an 'out' argument
 
 > **Rule 10.4.2:** `ref` and `out` parameters of a .NET method take an argument marked with `&` ([rule 4.19.1](04-declarations.md#the-ref-parameter-modifier)). `in` and `ref readonly` parameters take an ordinary argument: a variable of exactly the parameter's type is passed by reference, and any other value through a temporary.
 
-> **Rule 10.4.3:** A .NET member is not a candidate when its signature uses something Silk has no form for: a pointer, a function pointer, `__arglist`, or a required modifier or compiler feature that Silk does not know. When no other member fits, the error names the reason. A type with `required` members can be created only through a constructor marked `[SetsRequiredMembers]`.
+> **Rule 10.4.3:** A .NET member is not a candidate when its signature uses something Silk has no form for: a pointer, a function pointer, `__arglist`, an array with more than one dimension, or a required modifier or compiler feature that Silk does not know. Neither is a `static abstract` or `static virtual` member named through its interface, because .NET can call it only through a type parameter. When no other member fits, the error names the reason. A type with `required` members can be created only through a constructor marked `[SetsRequiredMembers]`.
 
 > **Rule 10.4.4:** An omitted optional argument of a .NET method takes the default value in its metadata, or the zero value of its type when there is none. The value becomes part of the calling code. A parameter marked `[CallerMemberName]`, `[CallerLineNumber]`, `[CallerFilePath]` or `[CallerArgumentExpression]` receives what C# would pass.
 

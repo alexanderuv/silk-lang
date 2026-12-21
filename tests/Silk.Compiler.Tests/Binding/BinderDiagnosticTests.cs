@@ -458,13 +458,13 @@ public sealed class BinderDiagnosticTests
     // ---- Bug 5: unsupported callees ----
 
     [Fact]
-    public void MemberAccessCallee_ReportsUnsupported()
+    public void MemberCallee_OfAnUnknownName_ReportsTheNameOnly()
     {
         AssertSingleError("""
             func Main() {
                 Nope.Call()
             }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 5);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 5);
     }
 
     [Fact]

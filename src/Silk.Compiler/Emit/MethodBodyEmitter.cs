@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -94,7 +95,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             var signature = new BlobBuilder();
             var encoder = new BlobEncoder(signature).LocalVariableSignature(_locals.Count);
             foreach (var type in _locals)
-                TypeMapper.Encode(encoder.AddVariable().Type(), type);
+                _context.References.Encode(encoder.AddVariable().Type(), type);
 
             localsSignature = _context.Metadata.AddStandaloneSignature(_context.Metadata.GetOrAddBlob(signature));
         }
@@ -589,8 +590,11 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
-        if (!_context.Functions.TryGetValue(call.Function, out var method))
-            throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
+        var method = call.Function is MetadataMethod metadataMethod
+            ? _context.References.GetMethodReference(metadataMethod)
+            : _context.Functions.TryGetValue(call.Function, out var target)
+                ? target
+                : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
         foreach (var argument in call.Arguments)
             Visit(argument);
