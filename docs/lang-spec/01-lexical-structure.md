@@ -130,7 +130,7 @@ try        var        vararg     when       where      while
 - `namespace` specifies the namespace for declarations
 - Type aliases use `import X.Y.Z as Alias` syntax
 - Classes and members are final by default; use `open` to allow overriding
-- `mutating` marks struct methods that modify the struct
+- `mutating` marks struct methods and setters that modify the struct
 - `self` refers to the current instance (not `this`)
 
 ### Soft Keywords

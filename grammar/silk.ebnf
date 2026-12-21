@@ -279,9 +279,9 @@ extensionMember
    Function Declaration
    ============================================================================
 
-   `mutating` marks struct methods that modify the struct. They can only be called
-   on a struct that may change (spec rule 4.4). `mutating` is an error on any other
-   function. Both are semantic checks.
+   `mutating` marks struct methods and setters that modify the struct. They can only
+   be used on a struct that may change (spec rule 4.4). `mutating` is an error on
+   anything that is not a struct member. Both are semantic checks.
    ============================================================================ *)
 
 functionDeclaration

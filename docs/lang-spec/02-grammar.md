@@ -202,7 +202,7 @@ extension<T> List<T> {
 
 ### Function Declaration
 
-The `mutating` modifier marks struct methods that modify the struct. They can only be called on a struct that may change ([rule 4.4](04-declarations.md)).
+The `mutating` modifier marks struct methods and setters that modify the struct. They can only be used on a struct that may change ([rule 4.4](04-declarations.md)).
 
 ```ebnf
 functionDeclaration = modifiers "func"

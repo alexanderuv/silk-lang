@@ -580,7 +580,7 @@ Enforcing `mutating` on classes was rejected because .NET metadata does not say 
 
 **Status: Specified** (spec 4.2, rules 4.4 and 4.4.1). Struct members only.
 
-Inside a struct, a `mutating` member (a method or a setter) or an initializer may assign to fields and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
+Inside a struct, a `mutating` member (a method or a setter, including the generated setter of a `var` property) or an initializer may assign to fields and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
 
 **`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method, getter and setter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
 
@@ -612,7 +612,7 @@ let box = Box(Counter(0))
 box.Item.Count = 5   // tmp = box.Item; tmp.Count = 5; box.Item = tmp
 ```
 
-C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, a plain assignment or a method call evaluates the assigned value and the arguments before it reads the copy (rule 4.4.2.1), which is also Swift's order.
+C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, the assigned value and any arguments are evaluated before the copy is read (rule 4.4.2.1), which is also Swift's order.
 
 **IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a getter there is no address, so the copy goes into a temporary local, is changed through `ldloca`, and is passed to the setter.
 
@@ -733,7 +733,7 @@ class Circle(let Radius: Double) : Shape() {
 
 - **.NET classes are unrestricted.** Metadata does not say which methods mutate the object. `[Pure]` exists but is applied sparsely.
 - **.NET structs carry the information in part.** `[IsReadOnly]` on the type or member reliably marks non-mutating members (section 5), so they need no copy. A method or getter without it may or may not mutate, because older libraries do not always mark theirs.
-- **An unmarked method or getter can always be called.** On a struct that may change and was not read from a property or subscript (rule 4.4.3), it runs on the struct itself. Anywhere else it runs on a copy, exactly as in C#, and nothing is written back.
+- **An unmarked method or getter can always be called.** On a struct that may change and is not a copy, or part of a copy, that would need to be stored back (rule 4.4.3), it runs on the struct itself. Anywhere else it runs on a copy, exactly as in C#, and nothing is written back.
 - **An unmarked property or indexer setter counts as changing the struct**, so rules 4.4 and 4.4.2 apply to it. A marked one does not: `ArraySegment<T>` is a `readonly struct`, so its elements can be set through a `let` binding.
 
 Rejecting unmarked methods on read-only locations was considered. It would prevent a lost change, but most methods on .NET's own non-readonly structs are unmarked, so it would also reject harmless calls such as `SqlDateTime.ToString()` that work in C#. Writing back after every unmarked call would run setters for calls that only read.

@@ -116,7 +116,7 @@ box.Item.Increment()    // box.Item is now Counter(6)
 
 > The rule applies at each step. In `a.P.Q.Count = 5`, where `P` and `Q` are structs, the copy of `Q` is stored into the copy of `P`, which is stored into `a`. A class object ends the chain, because it is changed in place. Otherwise the change is an error, for example when the property has no setter, or only a C# `init` accessor. A struct returned by a function call may not change, unless the call returns a reference.
 
-> **Rule 4.4.2.1:** The object and any subscript arguments are evaluated once, then the assigned value or the method's arguments, and only then is the copy read, changed and stored back. A compound assignment reads the copy before it evaluates the right side, because `x op= e` means `x = x op e`. Each setter runs once.
+> **Rule 4.4.2.1:** The object and any subscript arguments are evaluated once, then the right side of the assignment or the method's arguments, and only then is the copy read, changed and stored back. The order is the same for a compound assignment such as `box.Item.Count += f()`. Each setter runs once.
 
 > **Rule 4.4.3:** Silk cannot tell whether a .NET struct method or getter changes the struct when neither it nor the struct is marked `readonly`. It can always be called. It runs on the struct itself when the struct may change (Rule 4.4) and is not a copy, or part of a copy, that would need to be stored back. Anywhere else, such as on a `let` local, a property or a call result, it runs on a temporary copy, as in C#. That copy is not stored back, so any change is lost. To keep the change, copy the struct into a `var`, call the method, and assign the `var` back.
 
@@ -796,7 +796,7 @@ var IsAdult: Bool
 
 > **Rule 4.22.1:** Computed properties must be declared with `var`, not `let`, since their value is not constant.
 
-> **Rule 4.22.2:** A property setter that changes the struct it belongs to must be marked `mutating`, like a subscript setter (Rule 4.27).
+> **Rule 4.22.2:** A property setter that changes the struct it belongs to must be marked `mutating`, like a subscript setter (Rule 4.27). The setter generated for a `var` property without a custom `set` counts as `mutating`.
 
 ### Delegated Properties
 
