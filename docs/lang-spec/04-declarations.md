@@ -97,11 +97,11 @@ c2.Increment()  // OK: 'var' binding allows mutating calls
 >
 > Inside a `mutating` member or an initializer, `self` may change too. Only on such a struct can code call a `mutating` method, assign a `var` field, or use a property or subscript setter. A setter that does not change the struct is the exception and can be used on any struct: a Silk setter that is not `mutating`, or a .NET setter where the setter or its struct is marked `readonly`. A `let` binding to an array or class object does not stop the structs inside it from changing (Rule 6.4).
 
-> **Rule 4.4.1:** `mutating` applies only to struct members, including those in an [extension block](#471-extension-blocks) of a struct; on any other function, including an extension function, it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
+> **Rule 4.4.1:** `mutating` applies only to struct members, including those in an [extension block](#471-extension-blocks) of a struct; on any other function, including an extension function, it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a [read-only type](03-types.md#310-collection-types):
 
 ```silk
-func Total(items: IReadOnlyList<Int>): Int   // cannot call Add: the type has no such method
-func Fill(items: List<Int>, value: Int)      // may change the list
+func Total(items: List<Int>): Int                  // cannot call Add: the type has no such method
+func Fill(items: MutableList<Int>, value: Int)     // may change the list
 ```
 
 > **Rule 4.4.2:** A struct read from a property or a subscript is a copy, unless the property or subscript returns a reference as `Span<T>` does. The copy may change when that property or subscript could itself be assigned there: its setter can be called, and Rule 4.4 allows using it. After the change, the copy is stored back through that setter:
@@ -299,7 +299,7 @@ class C : A, B {
 
 ```silk
 object Logger {
-    private var logs: List<String> = []
+    private let logs: MutableList<String> = []
 
     func Log(message: String) {
         logs.Add(message)

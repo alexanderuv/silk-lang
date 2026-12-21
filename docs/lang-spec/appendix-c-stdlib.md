@@ -127,7 +127,7 @@ func Error(message: String): Nothing
 #### Examples
 
 ```silk
-let result = map[key] ?: Error("Key not found: $key")
+let name = ReadLine() ?: Error("Expected a name")
 ```
 
 ### TODO

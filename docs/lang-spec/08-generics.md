@@ -191,7 +191,7 @@ UseAnimal(dogProducer)  // OK: Producer<Dog> is Producer<Animal>
 
 > **Rule 8.6:** `out T` means T can only appear in return types (covariant positions).
 
-> **Rule 8.7:** For covariant `G<out T>`, `G<A>` is a subtype of `G<B>` when `A` is a subtype of `B`.
+> **Rule 8.7:** For covariant `G<out T>`, `G<A>` is a subtype of `G<B>` when `A` is a subtype of `B` and both are reference types. .NET does not convert between type arguments that would need boxing, so a `Producer<Int>` is not a `Producer<Any>` ([rule 3.13.4](03-types.md#310-collection-types)).
 
 ### Contravariance (in)
 
@@ -225,7 +225,7 @@ FeedDog(anyConsumer)  // OK: Consumer<Any> is Consumer<Dog>
 
 > **Rule 8.8:** `in T` means T can only appear in parameter types (contravariant positions).
 
-> **Rule 8.9:** For contravariant `G<in T>`, `G<A>` is a subtype of `G<B>` when `B` is a subtype of `A`.
+> **Rule 8.9:** For contravariant `G<in T>`, `G<A>` is a subtype of `G<B>` when `B` is a subtype of `A` and both are reference types.
 
 ### Variance Position Rules
 
@@ -243,28 +243,28 @@ When declaration-site variance isn't specified, use-site variance provides flexi
 ### Out-Projection
 
 ```silk
-func Copy(from: List<out Any>, to: List<in Any>) {
+func Copy(from: MutableList<out Any>, to: MutableList<in Any>) {
     for item in from {
         to.Add(item)
     }
 }
 ```
 
-`List<out Any>` means:
+`MutableList<out Any>` means:
 - Can read as `Any`
 - Cannot write (except `Nothing`)
 
 ### In-Projection
 
 ```silk
-func Fill(list: List<in String>, value: String) {
+func Fill(list: MutableList<in String>, value: String) {
     for i in list.Indices {
         list[i] = value
     }
 }
 ```
 
-`List<in String>` means:
+`MutableList<in String>` means:
 - Can write `String` values
 - Reading returns `Any?`
 

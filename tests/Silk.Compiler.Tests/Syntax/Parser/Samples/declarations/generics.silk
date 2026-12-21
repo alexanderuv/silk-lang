@@ -13,7 +13,7 @@ func Pair<A, B>(first: A, second: B): Tuple<A, B> {
 }
 
 // Type constraints
-func Sort<T>(items: List<T>) where T: Comparable {
+func Sort<T>(items: MutableList<T>) where T: Comparable {
     // ...
 }
 

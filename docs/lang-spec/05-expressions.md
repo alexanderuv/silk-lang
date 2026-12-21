@@ -281,9 +281,11 @@ a == b     // true (same contents)
 a === b    // false (different instances)
 ```
 
-> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)). Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
+> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)). Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`. Collections follow rule 5.5.5.1.
 
 > **Rule 5.5.5:** `String` equality compares contents, not references.
+
+> **Rule 5.5.5.1:** `==` on two collections ([3.10](03-types.md#310-collection-types)) or arrays compares contents: lists and arrays are equal when they have equal elements in the same order, sets when they have the same elements, and maps when they have the same keys with equal values. The type of one operand must be the same as the other's or a subtype of it, so a `MutableList<Int>` or an `Array<Int>` can be compared with a `List<Int>`. List elements and map values are compared by `==` on the wider operand's element or value type, so a `List<List<Int>>` compares contents at both levels. Set elements and map keys are matched by the left collection's own lookup, which normally uses `Equals`. A `null` collection equals only `null`. Where the static type is `Any` or a type parameter, `==` calls `Equals`, and .NET's collections inherit an `Equals` that compares references. So two lists held as `Any` are equal only if they are the same object, and the same goes for a list inside a `List<Any>`. `===` tests whether two collections are the same object.
 
 > **Rule 5.5.6:** `===` and `!==` apply only to reference types other than `String`; using them on primitive values is a compile-time error.
 
@@ -511,7 +513,7 @@ list.Fold(0) { acc, x -> acc + x }
 
 ```silk
 let person = Person("Alice", 30)
-let list = List<String>()
+let list = MutableList<String>()
 ```
 
 > **Rule 5.19:** Object creation uses constructor call syntax (no `new` keyword).
