@@ -32,8 +32,6 @@ internal sealed partial class Binder
     // its own type). An argument binds the same wherever it is bound from, so nested calls
     // do not repeat their trials for every trial of the calls around them.
     private readonly Dictionary<(Argument Argument, TypeSymbol? ExpectedType), ArgumentTrial> _argumentTrials = [];
-    // The locals that a call that failed to bind might have assigned through '&'.
-    private readonly HashSet<VariableSymbol> _assumedAssigned = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes
@@ -145,10 +143,7 @@ internal sealed partial class Binder
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,
-            core: _core)
-        {
-            AssumedAssigned = _assumedAssigned,
-        };
+            core: _core);
     }
 
     private void BindFunctionDeclaration(FunctionDeclaration declaration)
@@ -697,7 +692,7 @@ internal sealed partial class Binder
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
-        CallExpression call => BindUsedCall(call, context, use),
+        CallExpression call => CheckNotNull(BindCallExpression(call, context), use),
         MemberAccessExpression member => CheckNotNull(BindMemberAccessExpression(member, context), use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
@@ -979,17 +974,6 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
                 return new BoundErrorExpression(syntax);
         }
-    }
-
-    /// <summary>
-    /// Binds a call whose value is used as <paramref name="use"/> says.
-    /// </summary>
-    private BoundExpression BindUsedCall(CallExpression syntax, BindingContext context, ExpressionUse use)
-    {
-        var call = CheckNotNull(BindCallExpression(syntax, context), use);
-        if (call is BoundErrorExpression)
-            AssumeVariablesAssigned(syntax, context);
-        return call;
     }
 
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
@@ -1290,7 +1274,6 @@ internal sealed partial class Binder
         if (parameter.TakesVariable && argument.Type != TypeSymbol.Error)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, parameter.Name, function.DisplayName);
-            AssumeAssigned((argument as BoundVariableExpression)?.Variable);
             return new BoundErrorExpression(argument.Syntax);
         }
 

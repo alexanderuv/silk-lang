@@ -35,7 +35,8 @@ namespace Silk.Compiler.Lowering;
 /// <para>
 /// A program that bound with errors is lowered too, so that flow analysis runs on it.
 /// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
-/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. The
+/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. That error has
+/// no syntax, since it takes the place of no code that the program has. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
 /// error expression; the lowerer passes an error argument of <c>Print</c> on
 /// unconverted.
@@ -75,7 +76,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 main = lowered;
         }
 
-        return new LoweredProgram(functions, main, program.Namespace) { AssumedAssigned = program.AssumedAssigned };
+        return new LoweredProgram(functions, main, program.Namespace);
     }
 
     /// <summary>
@@ -506,7 +507,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     private static BoundExpression Increment(SyntaxNode syntax, VariableSymbol variable)
     {
         if (variable.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax);
+            return new BoundErrorExpression(syntax: null);
 
         var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
             ?? throw new UnreachableException($"No increment for '{variable.Type.Name}'.");
@@ -531,7 +532,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax);
+            return new BoundErrorExpression(syntax: null);
 
         return OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
             ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");

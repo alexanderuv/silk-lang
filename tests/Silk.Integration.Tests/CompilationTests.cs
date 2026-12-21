@@ -430,8 +430,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberNeedsUnsupportedFeature.Id} 14:11: 'Tuple.Create' needs generic methods, which is not yet supported by the compiler",
                 $"{Binder.MemberNeedsUnsupportedFeature.Id} 15:13: 'Console.CancelKeyPress' needs events, which is not yet supported by the compiler",
                 $"{Binder.MemberNeedsUnsupportedFeature.Id} 16:12: 'String.Concat' needs separate arguments for 'params', which is not yet supported by the compiler",
-                $"{Binder.ArgumentNeedsReference.Id} 17:23: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument",
-                $"{Binder.UnusableMember.Id} 18:12: 'Buffer.MemoryCopy' cannot be used from Silk because it uses a pointer",
+                $"{Binder.UnusableMember.Id} 17:12: 'Buffer.MemoryCopy' cannot be used from Silk because it uses a pointer",
             ]
         },
     };

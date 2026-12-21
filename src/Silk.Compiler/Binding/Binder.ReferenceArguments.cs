@@ -16,7 +16,8 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Binds what follows <c>&amp;</c>. Whether it is a variable that the parameter accepts is
-    /// checked once the overload is chosen, by <see cref="BindReferenceArgument"/>.
+    /// checked once the overload is chosen, by <see cref="BindReferenceArgument"/>. Only a property
+    /// or indexer that cannot be read, which gives no value to choose with, is reported here.
     /// </summary>
     private BoundExpression BindReferenceOperand(Expression operand, BindingContext context)
     {
@@ -171,27 +172,4 @@ internal sealed partial class Binder
             || variable == TypeSymbol.Error
             || parameter == TypeSymbol.Error
             || variable is ArrayTypeSymbol array && parameter is ArrayTypeSymbol other && array.Accepts(other) && other.Accepts(array);
-
-    /// <summary>
-    /// Records that <paramref name="syntax"/>, a call that failed to bind, might have assigned the
-    /// locals marked with <c>&amp;</c>, so that their later uses are not reported as unassigned.
-    /// </summary>
-    private void AssumeVariablesAssigned(CallExpression syntax, BindingContext context)
-    {
-        foreach (var argument in syntax.Arguments)
-        {
-            if (argument is { Ampersand: not null, Expression: IdentifierExpression identifier })
-                AssumeAssigned(context.Scope.LookupValue(identifier.Name));
-        }
-    }
-
-    /// <summary>
-    /// Records that <paramref name="symbol"/>, if it is a local, may be assigned where flow
-    /// analysis does not see it. What a trial finds may not be so in the end.
-    /// </summary>
-    private void AssumeAssigned(ValueSymbol? symbol)
-    {
-        if (_trialDepth == 0 && symbol is VariableSymbol variable)
-            _assumedAssigned.Add(variable);
-    }
 }

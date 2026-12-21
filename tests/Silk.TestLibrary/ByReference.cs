@@ -67,7 +67,7 @@ public class ByReference
     /// <summary>Changes a number that is marshalled both ways.</summary>
     public static void Marshalled([In, Out] ref int value) => value++;
 
-    /// <summary>Assigns a number that the caller cannot leave out.</summary>
+    /// <summary>Changes a number that the caller cannot leave out.</summary>
     public static void Optional([Optional] ref int value) => value++;
 
     /// <summary>Assigns a number.</summary>
@@ -125,14 +125,14 @@ public class ByReference
     /// <summary>One takes a variable of another type.</summary>
     public static string Choose(ref long value) => $"ref long {value++}";
 
-    /// <summary>Has no overload that a <c>ref</c> argument is ambiguous for.</summary>
+    /// <summary>Is as close as the other for a text, so that a call with one is ambiguous.</summary>
     public static string Tied(out int value, IComparable other)
     {
         value = 1;
         return $"comparable {other}";
     }
 
-    /// <summary>Is as close as the other for a text.</summary>
+    /// <summary>The other one.</summary>
     public static string Tied(out int value, IConvertible other)
     {
         value = 2;

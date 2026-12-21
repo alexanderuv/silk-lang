@@ -10,10 +10,9 @@ func Main() {
     let sum = TimeSpan.FromHours(1) + TimeSpan.FromHours(2)
     Print(Math.self)
 
-    // Methods and events that need more than the call or the compiler has.
+    // Methods and events that need more than the compiler has.
     Tuple.Create(1)
     Console.CancelKeyPress += 1
     String.Concat("a", "b", "c", "d", "e")
-    Int.TryParse("1", 2)
     Buffer.MemoryCopy(1, 2, 3, 4)
 }

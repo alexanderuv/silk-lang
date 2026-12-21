@@ -250,7 +250,7 @@ public sealed class ReferenceArgumentTests
     // What is no variable.
     [InlineData("ByReference.Marshalled(&ByReference().Property)", "SILK2093 2:25: '&' needs a variable, and a property is not one")]
     [InlineData("ByReference.Marshalled(&ByReference().WriteOnly)", "SILK2093 2:25: '&' needs a variable, and a property is not one")]
-    [InlineData("var t = \"\"; ByReference.Forget(&ByReference().Nickname)", "SILK2093 2:33: '&' needs a variable, and a property is not one")]
+    [InlineData("ByReference.Forget(&ByReference().Nickname)", "SILK2093 2:21: '&' needs a variable, and a property is not one")]
     [InlineData("ByReference.Marshalled(&ByReference()[0])", "SILK2093 2:25: '&' needs a variable, and a subscript is not one")]
     [InlineData("ByReference.Marshalled(&ByReference()[\"a\"])", "SILK2093 2:25: '&' needs a variable, and a subscript is not one")]
     [InlineData("ByReference.Marshalled(&Int.Parse(\"1\"))", "SILK2093 2:25: '&' needs a variable, and the result of a call is not one")]
@@ -307,11 +307,24 @@ public sealed class ReferenceArgumentTests
     public void LetThatMayBeAssigned_IsAnErrorForAnOutParameter(string statements, string expected)
         => AssertErrors(statements, $"{expected}: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned");
 
+    [Fact]
+    public Task RefArgument_IsReadWhenTheCallRuns() => AssertBodyRunsAsync("""
+        var a: Int
+        Print(ByReference.Add(amount: Math.DivRem(7, 2, result: &a), value: &a))
+        var b: Int
+        Print(ByReference.Add(&b, Math.DivRem(7, 2, result: &b)))
+        var c: Int
+        Print(ByReference().Pair(variable: &c, value: Math.DivRem(7, 2, result: &c)))
+        var d: Int
+        Print(ByReference.Mixed(text: &ByReference().Text, middle: ByReference.Get(&d) ? "a" : "b", number: &d))
+        """, "4\n4\n3 1\n7 a text\n");
+
     [Theory]
     [InlineData("var n: Int; ByReference.Marshalled(&n)", "SILK2030 2:37")]
     [InlineData("var n: Int; ByReference.Get(&n, n)", "SILK2030 2:33")]
     [InlineData("var n: Int; ByReference.Get(result: n, value: &n)", "SILK2030 2:37")]
     [InlineData("var n: Int; ByReference().Pair(n, &n)", "SILK2030 2:32")]
+    [InlineData("var n: Int; ByReference.Get(&n, ByReference.Add(&n, 1))", "SILK2030 2:50")]
     [InlineData("var n: Int; if Environment.HasShutdownStarted && ByReference.Get(&n) { }; Print(n)", "SILK2030 2:81")]
     public void UnassignedLocal_IsReadBeforeTheCall(string statements, string expected)
         => AssertErrors(statements, $"{expected}: Variable 'n' must be assigned before it is used");
@@ -320,6 +333,18 @@ public sealed class ReferenceArgumentTests
     [InlineData("if ByReference.Nope(&n) { Print(n) }", "SILK2065 3:16: The type 'ByReference' has no member named 'Nope'")]
     [InlineData("if !ByReference.Get(&n, \"a\") { return }; Print(n)", "SILK2007 3:25: Argument for parameter 'result' of 'ByReference.Get': cannot convert type 'String' to 'Int'")]
     [InlineData("Nope.Get(&n); Print(n)", "SILK2001 3:1: The name 'Nope' does not exist in the current context")]
-    public void CallThatFailsToBind_DoesNotReportTheVariableAsUnassigned(string statements, string expected)
+    // The call binds, and what is around it does not.
+    [InlineData("if ByReference.Get(&n) && nope { Print(n) }", "SILK2001 3:27: The name 'nope' does not exist in the current context")]
+    [InlineData("Nope(ByReference.Get(&n)); Print(n)", "SILK2002 3:1: The function 'Nope' does not exist")]
+    [InlineData("Print(ByReference.Get(&n).Nope); Print(n)", "SILK2065 3:27: The type 'Bool' has no member named 'Nope'")]
+    [InlineData("let b = Math.DivRem(7, 2, result: &n) + true; Print(n)", "SILK2020 3:39: Operator '+' cannot be applied to operands of type 'Int' and 'Bool'")]
+    [InlineData("if Math.DivRem(7, 2, result: &n) { Print(n) }", "SILK2029 3:4: A condition must be of type 'Bool', not 'Int'")]
+    [InlineData("let s: String = ByReference.Get(&n); Print(n)", "SILK2009 3:17: Cannot convert type 'Bool' to 'String'")]
+    [InlineData("Print(Arrays.Numbers()[ByReference.Get(&n)]); Print(n)", "SILK2007 3:24: Argument for parameter 'index' of 'Array<Int>.subscript': cannot convert type 'Bool' to 'Int'")]
+    [InlineData("Print(Math.Max(Math.DivRem(7, 2, &n), \"a\")); Print(n)", "SILK2055 3:12: No overload of 'Math.Max' accepts these arguments")]
+    [InlineData("ByReference.Marshalled(&ByReference.Nope(&n)); Print(n)", "SILK2065 3:37: The type 'ByReference' has no member named 'Nope'")]
+    // Only later uses may be of an assigned variable.
+    [InlineData("Print(n); Nope(&n)", "SILK2030 3:7: Variable 'n' must be assigned before it is used", "SILK2002 3:11: The function 'Nope' does not exist")]
+    public void CallThatFailsToBind_MayHaveAssignedTheVariable(string statements, params string[] expected)
         => AssertErrors($"var n: Int\n{statements}", expected);
 }
