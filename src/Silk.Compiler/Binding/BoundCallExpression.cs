@@ -72,7 +72,8 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets the bound arguments, in source order, which is the order they are evaluated
-    /// in. They fill the parameters <see cref="ParameterForArgument"/> maps them to, or
+    /// in. One for a <c>ref</c> or <c>out</c> parameter is a variable, whose address is
+    /// passed (rule 4.19.1). They fill the parameters <see cref="ParameterForArgument"/> maps them to, or
     /// the leading parameters when it is <see langword="null"/>; each remaining
     /// parameter takes its default.
     /// </summary>
@@ -84,6 +85,11 @@ internal sealed class BoundCallExpression(
     /// </summary>
     public IReadOnlyList<int>? ParameterForArgument { get; } =
         FillsLeadingParameters(parameterForArgument) ? null : parameterForArgument;
+
+    /// <summary>
+    /// Gets the parameter that the argument at <paramref name="index"/> fills.
+    /// </summary>
+    public ParameterSymbol ParameterOf(int index) => Function.Parameters[ParameterForArgument?[index] ?? index];
 
     /// <summary>
     /// Gets whether each argument fills a later parameter than the argument before it,

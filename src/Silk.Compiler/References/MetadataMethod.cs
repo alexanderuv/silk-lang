@@ -107,6 +107,14 @@ internal sealed class MetadataMethod : MetadataFunction
         && !HasSignatureOfAMemberOfAny
         && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayReturnNull(reader, Handle));
 
+    /// <summary>
+    /// Gets whether the method says that it may store null in the variable passed for
+    /// <paramref name="parameter"/>, a <c>ref</c> or <c>out</c> one (rules 10.1.1 and 10.1.3).
+    /// </summary>
+    public bool MayAssignNull(ParameterSymbol parameter)
+        => !parameter.Type.IsValueType
+            && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayAssignNull(reader, Handle, parameter.Ordinal));
+
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
     {
@@ -198,9 +206,8 @@ internal sealed class MetadataMethod : MetadataFunction
             obstacle = MemberObstacle.Worst(obstacle, type.Obstacle);
             if (rows[i] is not { } row)
             {
-                if (type.IsByReference)
-                    obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);
-                parameters.Add(new ParameterSymbol("", Annotate(type.Type, attributes: null), i, isRef: type.IsByReference));
+                parameters.Add(new ParameterSymbol(
+                    "", Annotate(type.Type, attributes: null), i, referenceKind: type.IsByReference ? ReferenceKind.Ref : ReferenceKind.None));
                 continue;
             }
 
@@ -208,24 +215,26 @@ internal sealed class MetadataMethod : MetadataFunction
             if (MetadataAttributes.RequiresUnknownFeature(reader, attributes))
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.UnknownFeature);
 
-            // An `in` or `ref readonly` parameter takes an ordinary argument (rule 10.4.2).
-            var isIn = type.IsByReference && MetadataAttributes.HasReadOnlyReference(reader, attributes);
-            if (type.IsByReference && !isIn)
-                obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);
+            // C# writes `[In, Out]` on a `ref` parameter that is marshalled both ways.
+            var referenceKind = !type.IsByReference ? ReferenceKind.None
+                : MetadataAttributes.HasReadOnlyReference(reader, attributes) ? ReferenceKind.In
+                : (row.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) == ParameterAttributes.Out ? ReferenceKind.Out
+                : ReferenceKind.Ref;
 
             // Only an array or a ReadOnlySpan makes a vararg parameter, and an indexer has none (rule 10.4.1).
             var varargType = i == types.Length - 1 && !isAccessor && MetadataAttributes.HasParams(reader, attributes) ? type.ElementType : null;
             if (varargType is not null)
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.SeparateParamsArguments);
 
+            // As in C#, a variable cannot be left out, even where the parameter is marked as optional.
+            var takesVariable = referenceKind is ReferenceKind.Ref or ReferenceKind.Out;
             parameters.Add(new ParameterSymbol(
                 reader.GetString(row.Name),
                 varargType ?? Annotate(type.Type, attributes),
                 i,
-                hasDefault: varargType is null && row.Attributes.HasFlag(ParameterAttributes.Optional),
+                hasDefault: varargType is null && !takesVariable && row.Attributes.HasFlag(ParameterAttributes.Optional),
                 isVararg: varargType is not null,
-                isRef: type.IsByReference && !isIn,
-                isIn: isIn));
+                referenceKind));
         }
 
         return new MetadataMethod(

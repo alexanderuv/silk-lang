@@ -75,7 +75,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 main = lowered;
         }
 
-        return new LoweredProgram(functions, main, program.Namespace);
+        return new LoweredProgram(functions, main, program.Namespace) { AssumedAssigned = program.AssumedAssigned };
     }
 
     /// <summary>
@@ -331,7 +331,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// parameter is passed only if every argument before it in source order has run by
     /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
-    /// A constant has no effect to order, so it always stays in place.
+    /// A constant has no effect to order, so it always stays in place, and so does a local
+    /// passed for a <c>ref</c> or <c>out</c> parameter, of which only the address is taken. The
+    /// address of any other variable passed for one is stored in a local that refers to it.
     /// <para>
     /// A receiver whose address the method takes is stored in a local when it is not in a place
     /// that the method may run on (see <see cref="BoundCallExpression.NeedsReceiverCopy"/>).
@@ -396,13 +398,14 @@ internal sealed class Lowerer : BoundTreeRewriter
         var arguments = node.Arguments;
 
         // The arguments that stay in place run after every stored one, so they are the
-        // longest run at the end of the source, ignoring constants, whose parameters are
-        // in order.
+        // longest run at the end of the source, ignoring those without an effect to order,
+        // whose parameters are in order.
         var inPlace = new bool[arguments.Count];
         var firstInPlaceParameter = int.MaxValue;
         for (var i = arguments.Count - 1; i >= 0; i--)
         {
-            if (arguments[i] is BoundLiteralExpression or BoundTypedConstantExpression)
+            if (arguments[i] is BoundLiteralExpression or BoundTypedConstantExpression
+                || arguments[i] is BoundVariableExpression && node.ParameterOf(i).TakesVariable)
             {
                 inPlace[i] = true;
             }
@@ -448,8 +451,9 @@ internal sealed class Lowerer : BoundTreeRewriter
                 continue;
             }
 
-            // The local has the parameter's type, which an argument of type Nothing lacks.
-            var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
+            // The local has the parameter's type, which an argument of type Nothing lacks. A call
+            // may assign the variable that a reference refers to.
+            var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type, isMutable: parameter.TakesVariable, isReference: parameter.TakesVariable);
             declarations.Add(new BoundVariableDeclaration(syntax, variable, arguments[i]));
             passed.Add((index, new BoundVariableExpression(syntax, variable)));
         }

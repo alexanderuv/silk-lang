@@ -7,7 +7,8 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The parameter modifiers <c>ref</c> and <c>vararg</c>, which are not yet supported: each
-/// is reported once, at the modifier, and causes no other error.
+/// is reported once, at the modifier, and causes no other error. A <c>ref</c> parameter
+/// already takes an argument marked with <c>&amp;</c>, and no other (rule 4.19.3).
 /// </summary>
 public sealed class BinderParameterModifierTests
 {
@@ -58,11 +59,11 @@ public sealed class BinderParameterModifierTests
     // ---- The function around it ----
 
     [Theory]
-    [InlineData("func F(vararg a: Int): Int = a + 1", VarargMessage)]
-    [InlineData("func F(a: ref Int): Int = a + 1", RefMessage)]
-    public void Parameter_IsDeclaredWithItsWrittenType(string function, string message)
+    [InlineData("func F(vararg a: Int): Int = a + 1", "1", VarargMessage)]
+    [InlineData("func F(a: ref Int): Int = a + 1", "&n", RefMessage)]
+    public void Parameter_IsDeclaredWithItsWrittenType(string function, string argument, string message)
     {
-        var (program, diagnostics, _) = Analyze($"{function}\nfunc Main() {{ Print(F(1)) }}");
+        var (program, diagnostics, _) = Analyze($"{function}\nfunc Main() {{ var n = 1; Print(F({argument})) }}");
 
         Assert.Equal([message], diagnostics.Select(d => d.Message));
         var symbol = Assert.Single(program.Functions, f => f.Symbol.Name == "F").Symbol;
@@ -178,25 +179,33 @@ public sealed class BinderParameterModifierTests
         Assert.Same(BuiltInFunctions.Print, Assert.IsType<BoundCallExpression>(statement.Expression).Function);
     }
 
-    [Fact]
-    public void RefOverload_IsChosenWhenNoOtherFits()
+    [Theory]
+    [InlineData("func F(x: ref Int): Int = x\nfunc F(x: Int): String = \"\"")]
+    [InlineData("func F(x: String): String = x\nfunc F(x: ref Int): Int = x")]
+    [InlineData("func F(x: ref Long): String = \"\"\nfunc F(x: ref Int): Int = x")]
+    public void MarkedArgument_ChoosesTheRefOverloadOfItsType(string functions)
     {
-        AssertReportsOnlyModifiers("""
-            func F(x: ref Int): Int = x
-            func F(text: String): String = text
-            func Main() { let r: Int = F(1) }
-            """, RefMessage);
+        var (_, diagnostics, _) = Analyze($$"""
+            {{functions}}
+            func Main() {
+                var n = 1
+                let r: Int = F(&n)
+            }
+            """);
+
+        Assert.All(diagnostics, d => Assert.Equal(RefMessage, d.Message));
     }
 
-    [Fact]
-    public void TieBetweenDifferentRefParameters_IsNotReported()
-    {
-        AssertReportsOnlyModifiers("""
-            func F(x: ref Int, y: ref Long) { }
-            func F(x: ref Long, y: ref Int) { }
-            func Main() { F(1, 1) }
-            """, RefMessage, RefMessage, RefMessage, RefMessage);
-    }
+    [Theory]
+    [InlineData("func F(a: ref Int) { }", "F(1)", RefMessage, "Parameter 'a' of 'F' is passed by reference; write '&' before the argument")]
+    [InlineData("func F(a: ref Int) { F(&a) }", "F(&n)", RefMessage)]
+    [InlineData("func F(a: ref Int) { }\nfunc F(a: String) { }", "F(1)", RefMessage, "No overload of 'F' accepts these arguments")]
+    [InlineData("func F(a: Int) { }", "F(&n)", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
+    [InlineData("func F(vararg a: Int) { }", "F(1, &n)", VarargMessage, "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
+    [InlineData("func F(a: Nope) { }", "F(&n)", "The type 'Nope' could not be found", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
+    [InlineData("func F(a: Nope) { }", "F(&nope)", "The type 'Nope' could not be found", "The name 'nope' does not exist in the current context")]
+    public void Marker_IsNeededForARefParameterOnly(string functions, string call, params string[] expected)
+        => AssertReportsOnlyModifiers($"{functions}\nfunc Main() {{ var n = 1; {call} }}", expected);
 
     [Fact]
     public void VarargParameterWithoutArguments_IsNotFilledFromADefault()
@@ -209,14 +218,14 @@ public sealed class BinderParameterModifierTests
     }
 
     [Theory]
-    [InlineData("c: ref Int", RefMessage)]
-    [InlineData("vararg c: Int", VarargMessage)]
-    public void AmbiguityTheModifiersDoNotAffect_IsStillReported(string parameter, string message)
+    [InlineData("c: ref Int", "&n", RefMessage)]
+    [InlineData("vararg c: Int", "1", VarargMessage)]
+    public void AmbiguityTheModifiersDoNotAffect_IsStillReported(string parameter, string argument, string message)
     {
         AssertReportsOnlyModifiers($$"""
             func F(a: Int, b: Long, {{parameter}}) { }
             func F(a: Long, b: Int, {{parameter}}) { }
-            func Main() { F(1, 1, 1) }
+            func Main() { var n = 1; F(1, 1, {{argument}}) }
             """, message, message, "The call to 'F' is ambiguous between 2 overloads");
     }
 

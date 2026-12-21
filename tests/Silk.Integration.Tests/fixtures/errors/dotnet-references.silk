@@ -1,0 +1,32 @@
+// Arguments that cannot be passed by reference.
+import System.Threading
+
+func Twice(n: Int): Int = n * 2
+
+func Main() {
+    var n = 1
+    Int.TryParse("5", n)
+    Print(&n)
+    Twice(&n)
+
+    // Only a variable can be passed.
+    Int.TryParse("5", &"text".Length)
+    Int.TryParse("5", &5)
+
+    // No conversion applies.
+    var long: Long = 1
+    Int.TryParse("5", &long)
+
+    // A variable that may not change, or not again.
+    let fixed = 1
+    Interlocked.Increment(&fixed)
+    Int.TryParse("5", &fixed)
+
+    // A 'ref' parameter reads the variable.
+    var unassigned: Int
+    Interlocked.Increment(&unassigned)
+
+    // Nullable values are not supported yet.
+    var link = Uri("https://example.com")
+    Uri.TryCreate("a", UriKind.Absolute, &link)
+}

@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Lowering;
 
@@ -30,4 +32,7 @@ internal sealed class LoweredProgram(IReadOnlyList<BoundFunction> functions, Bou
     /// Gets the namespace the program is emitted in, or an empty string for the root one.
     /// </summary>
     public string Namespace { get; } = @namespace;
+
+    /// <inheritdoc cref="BoundProgram.AssumedAssigned"/>
+    public IReadOnlySet<VariableSymbol> AssumedAssigned { get; init; } = ImmutableHashSet<VariableSymbol>.Empty;
 }

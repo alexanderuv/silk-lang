@@ -64,7 +64,7 @@ internal sealed partial class Binder
             if (parameter.Type == TypeSymbol.Error || parameter.Type != other.Type)
                 return false;
 
-            if (parameter.IsVararg != other.IsVararg || parameter.IsRef != other.IsRef)
+            if (parameter.IsVararg != other.IsVararg || parameter.ReferenceKind != other.ReferenceKind)
                 return false;
         }
 
@@ -113,9 +113,9 @@ internal sealed partial class Binder
         BindingContext context)
     {
         var (levels, unusable) = candidates;
-        if (!arguments.Any(static argument => IsConditional(argument.Expression)))
+        if (!arguments.Any(IsConditional))
         {
-            List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
+            List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument, ExpressionUse.Value, context))];
             return (boundFirst, ResolveOverload(levels, unusable, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
@@ -130,7 +130,7 @@ internal sealed partial class Binder
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
-            BindArgument(argument.Expression, uses?[i] ?? ExpressionUse.Value, context))];
+            BindArgument(argument, uses?[i] ?? ExpressionUse.Value, context))];
         return (bound, resolution);
     }
 
@@ -145,19 +145,18 @@ internal sealed partial class Binder
         ImmutableArray<MetadataFunction> unusable,
         BindingContext context)
     {
-        List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
+        List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument, null, context))];
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
-            var expression = arguments[argument].Expression;
-            if (!IsConditional(expression))
+            if (!IsConditional(arguments[argument]))
                 return CanConvert(boundWithOwnTypes[argument], type);
 
             // Bound against a type, a conditional takes it, and converts each branch to it;
             // the candidate fits only when every branch converts. A conditional that fails
             // to bind for another reason fits every candidate, as an erroneous argument does.
-            var trial = BindInTrial(expression, type, context).Value;
+            var trial = BindInTrial(arguments[argument], type, context).Value;
             return trial.Type == TypeSymbol.Error || CanSettle(trial, type);
         }
 
@@ -211,23 +210,32 @@ internal sealed partial class Binder
     /// result's type matters, the argument's own trial binding is reused, so calls nested
     /// in arguments are not bound again for every trial of the calls around them.
     /// </summary>
-    private BoundExpression BindArgument(Expression argument, ExpressionUse use, BindingContext context)
+    private BoundExpression BindArgument(Argument argument, ExpressionUse use, BindingContext context)
         => _trialDepth == 0
-            ? BindExpression(argument, context, use)
+            ? Settle(BindFlexibleArgument(argument, use, context))
             : BindInTrial(argument, IsConditional(argument) ? use.ExpectedType : null, context).Bound;
 
     /// <summary>
-    /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
+    /// Binds the value of an argument, without settling its type, or the variable after its <c>&amp;</c>.
     /// </summary>
-    private static bool IsConditional(Expression argument)
-        => WithoutParentheses(argument) is IfExpression or WhenExpression or TernaryExpression;
+    private FlexibleValue BindFlexibleArgument(Argument argument, ExpressionUse use, BindingContext context)
+        => argument.Ampersand is null
+            ? BindFlexible(argument.Expression, context, use)
+            : new SettledValue(BindReferenceOperand(argument.Expression, context));
+
+    /// <summary>
+    /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
+    /// One marked with <c>&amp;</c> is an error whatever its type is.
+    /// </summary>
+    private static bool IsConditional(Argument argument)
+        => argument.Ampersand is null && WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression;
 
     /// <summary>
     /// Binds an argument in a trial, against <paramref name="expectedType"/>, or with its
     /// own type when <see langword="null"/>, once per argument and type: an argument binds
     /// the same wherever it is bound from.
     /// </summary>
-    private ArgumentTrial BindInTrial(Expression argument, TypeSymbol? expectedType, BindingContext context)
+    private ArgumentTrial BindInTrial(Argument argument, TypeSymbol? expectedType, BindingContext context)
     {
         if (_argumentTrials.TryGetValue((argument, expectedType), out var trial))
             return trial;
@@ -237,7 +245,7 @@ internal sealed partial class Binder
         // ReportHeldInferenceDiagnostics).
         var diagnostics = _diagnostics;
         (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-        var value = BindFlexible(argument, context, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType));
+        var value = BindFlexibleArgument(argument, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType), context);
         trial = new ArgumentTrial(value, Settle(value));
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
@@ -260,11 +268,9 @@ internal sealed partial class Binder
     /// Chooses the overload a call refers to. Levels are tried innermost first, and the
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
-    /// argument converts to implicitly. A candidate that takes an argument for a <c>ref</c>
-    /// parameter, which only an argument marked with <c>&amp;</c> fits (rule 4.19.3), is
-    /// considered only when no level has another applicable one, so that the unsupported
-    /// parameter causes no further error. Among that level's applicable candidates, the call
-    /// refers to the one more specific than every other (see <see cref="IsMoreSpecific"/>).
+    /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
+    /// (rule 4.19.3). Among that level's applicable candidates, the call refers to the one
+    /// more specific than every other (see <see cref="IsMoreSpecific"/>).
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and the call refers to the only one left, or is ambiguous between those
     /// left, whatever outer levels hold.
@@ -295,6 +301,21 @@ internal sealed partial class Binder
         Func<int, TypeSymbol, bool> argumentConvertsTo,
         Func<int, bool> hasNoTypeOfItsOwn)
     {
+        // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument
+        // only the others. An erroneous one fits all alike.
+        bool Accepts(Fit fit, int argument)
+        {
+            var parameter = fit.ParameterFor(argument);
+            var type = boundArguments[argument].Type;
+            var isMarked = arguments[argument].Ampersand is not null;
+            if (isMarked != parameter.TakesVariable)
+                return type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
+
+            return isMarked ? IsExactType(type, parameter.Type) : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
+        }
+
+        bool AcceptsAll(Fit fit) => Enumerable.Range(0, arguments.Count).All(argument => Accepts(fit, argument));
+
         var names = ArgumentNames(arguments);
         List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names))];
 
@@ -303,18 +324,14 @@ internal sealed partial class Binder
         // one as the names and defaults of the other place them.
         MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
             ? hiders.FirstOrDefault(hider => ArgumentMapping.Map(hider.Parameters, names) is { Succeeded: true } mapping
-                && ArgumentTypesFit(fit with { Mapping = mapping }, boundArguments, argumentConvertsTo))
+                && AcceptsAll(fit with { Mapping = mapping }))
             : null;
 
-        // The applicable candidates of the innermost level that has any, among those that
-        // take, or do not take, an argument for a ref parameter.
-        List<Fit>? InnermostApplicable(bool fillsARef) => fittingByLevel
-            .Select(fits => fits
-                .Where(fit => fit.FillsARefParameter == fillsARef && ArgumentTypesFit(fit, boundArguments, argumentConvertsTo) && FittingHider(fit) is null)
-                .ToList())
+        // The applicable candidates of the innermost level that has any.
+        var innermostApplicable = fittingByLevel
+            .Select(fits => fits.Where(fit => AcceptsAll(fit) && FittingHider(fit) is null).ToList())
             .FirstOrDefault(static applicable => applicable.Count > 0);
-
-        if ((InnermostApplicable(fillsARef: false) ?? InnermostApplicable(fillsARef: true)) is { } applicable)
+        if (innermostApplicable is { } applicable)
         {
             // The candidates no other is more specific than: the one the call refers to, or
             // those it is ambiguous between.
@@ -341,14 +358,14 @@ internal sealed partial class Binder
         // Where only hidden members accept the arguments, the call is of a member that hides one,
         // and which is not a candidate: one that no program can use, or one of the other kind.
         var hider = fitting
-            .Where(fit => ArgumentTypesFit(fit, boundArguments, argumentConvertsTo))
+            .Where(AcceptsAll)
             .Select(FittingHider)
             .FirstOrDefault(static hider => hider is not null);
         if (hider is not null)
             return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
-            .Where(fit => ArgumentTypesFit(fit, boundArguments, (i, type) => argumentConvertsTo(i, type) || IsArrayForParams(fit, i, boundArguments[i])))
+            .Where(fit => Enumerable.Range(0, arguments.Count).All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
             return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)));
@@ -358,7 +375,7 @@ internal sealed partial class Binder
 
         return fitting.Count == 1
             ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
-            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, argumentConvertsTo, hasNoTypeOfItsOwn));
+            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, Accepts, hasNoTypeOfItsOwn));
     }
 
     /// <summary>
@@ -401,14 +418,14 @@ internal sealed partial class Binder
     private static bool AreArgumentsReportedOnTheirOwnAllThatFail(
         List<Fit> fitting,
         IReadOnlyList<BoundExpression> arguments,
-        Func<int, TypeSymbol, bool> argumentConvertsTo,
+        Func<Fit, int, bool> accepts,
         Func<int, bool> hasNoTypeOfItsOwn)
     {
         bool IsReportedOnItsOwn(int i) => arguments[i].Type == TypeSymbol.Unit || hasNoTypeOfItsOwn(i);
 
         var indices = Enumerable.Range(0, arguments.Count);
         return indices.Any(IsReportedOnItsOwn)
-            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || Accepts(fit, i, argumentConvertsTo)));
+            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || accepts(fit, i)));
     }
 
     /// <summary>
@@ -417,28 +434,28 @@ internal sealed partial class Binder
     /// type failed to bind, and the tied candidates' parameter types there may differ.
     /// Fixing that error could then make the argument match one of them exactly. A
     /// conditional without a type of its own is not an error: it fits each tied candidate.
-    /// A tie between candidates whose <c>vararg</c> or <c>ref</c> parameters differ also
-    /// counts as following from an error: those modifiers are reported as not yet
-    /// supported, and could decide the call.
+    /// A tie between candidates whose <c>vararg</c> parameters differ also counts as
+    /// following from an error: that modifier is reported as not yet supported, and could
+    /// decide the call.
     /// </summary>
     private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
-        => tied.Skip(1).Any(fit => !HaveSameModifiedParameters(tied[0].Function, fit.Function))
+        => tied.Skip(1).Any(fit => !HaveSameVarargParameters(tied[0].Function, fit.Function))
         || Enumerable.Range(0, arguments.Count).Any(i =>
             ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
             && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
 
     /// <summary>
-    /// Gets whether two functions have the same <c>vararg</c> and <c>ref</c> parameters:
-    /// the same modifiers and types at the same positions.
+    /// Gets whether two functions have the same <c>vararg</c> parameters: the same types at the
+    /// same positions.
     /// </summary>
-    private static bool HaveSameModifiedParameters(FunctionSymbol first, FunctionSymbol second)
+    private static bool HaveSameVarargParameters(FunctionSymbol first, FunctionSymbol second)
     {
-        static IEnumerable<(int, bool, bool, TypeSymbol)> Modified(FunctionSymbol function)
+        static IEnumerable<(int, TypeSymbol)> Varargs(FunctionSymbol function)
             => function.Parameters
-                .Where(static parameter => parameter.IsVararg || parameter.IsRef)
-                .Select(static parameter => (parameter.Ordinal, parameter.IsVararg, parameter.IsRef, parameter.Type));
+                .Where(static parameter => parameter.IsVararg)
+                .Select(static parameter => (parameter.Ordinal, parameter.Type));
 
-        return Modified(first).SequenceEqual(Modified(second));
+        return Varargs(first).SequenceEqual(Varargs(second));
     }
 
     /// <summary>
@@ -467,27 +484,6 @@ internal sealed partial class Binder
             ? simple.Name.Value as string
             : null;
     }
-
-    /// <summary>
-    /// Gets whether each argument converts implicitly to the type of the parameter it fills.
-    /// </summary>
-    private static bool ArgumentTypesFit(Fit fit, IReadOnlyList<BoundExpression> arguments, Func<int, TypeSymbol, bool> argumentConvertsTo)
-    {
-        for (var i = 0; i < arguments.Count; i++)
-        {
-            if (!Accepts(fit, i, argumentConvertsTo))
-                return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Gets whether the parameter <paramref name="argument"/> fills accepts it: the
-    /// argument converts implicitly to its type.
-    /// </summary>
-    private static bool Accepts(Fit fit, int argument, Func<int, TypeSymbol, bool> argumentConvertsTo)
-        => argumentConvertsTo(argument, ArgumentType(fit.Function, fit.ParameterFor(argument)));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
@@ -622,7 +618,14 @@ internal sealed partial class Binder
 
     private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
 
-    private static string ReferencePrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : parameter.IsIn ? "in " : "";
+    private static string ReferencePrefix(ParameterSymbol parameter) => parameter.ReferenceKind switch
+    {
+        ReferenceKind.None => "",
+        ReferenceKind.Ref => "ref ",
+        ReferenceKind.Out => "out ",
+        ReferenceKind.In => "in ",
+        _ => throw new UnreachableException($"Unexpected kind of reference '{parameter.ReferenceKind}'."),
+    };
 
     /// <summary>
     /// The functions a name refers to at one lookup level.
@@ -709,16 +712,6 @@ internal sealed partial class Binder
             {
                 var parameters = Function.Parameters;
                 return Mapping.ArgumentForParameter.Index().Any(filled => filled.Item < 0 && !parameters[filled.Index].IsVararg);
-            }
-        }
-
-        /// <summary>Gets whether some argument fills a <c>ref</c> parameter.</summary>
-        public bool FillsARefParameter
-        {
-            get
-            {
-                var parameters = Function.Parameters;
-                return Mapping.ParameterForArgument.Any(parameter => parameters[parameter].IsRef);
             }
         }
     }

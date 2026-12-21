@@ -290,6 +290,8 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append(node.Name.Value.Value?.ToString() ?? "");
             Append(": ");
         }
+        if (node.Ampersand.HasValue)
+            Append("&");
         node.Expression.Accept(this);
 
         return null;

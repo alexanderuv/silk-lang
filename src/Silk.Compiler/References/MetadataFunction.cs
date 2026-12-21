@@ -107,7 +107,7 @@ internal abstract class MetadataFunction(
         => [.. Parameters.Select((parameter, i) =>
         {
             var named = declaration.Parameters[i];
-            return new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.IsRef, parameter.IsIn);
+            return new ParameterSymbol(named.Name, parameter.Type, parameter.Ordinal, named.HasDefault && !parameter.IsVararg, parameter.IsVararg, parameter.ReferenceKind);
         })];
 
     /// <summary>

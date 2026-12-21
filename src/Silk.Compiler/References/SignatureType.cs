@@ -14,8 +14,7 @@ namespace Silk.Compiler.References;
 /// <param name="Obstacle">Why no program can use the type, or <see langword="null"/> if it can.</param>
 /// <param name="ElementType">The element type of an array or a <c>ReadOnlySpan</c>, otherwise <see langword="null"/>.</param>
 /// <param name="IsByReference">
-/// Whether this is a reference to a variable of the type. It is an obstacle, but a different
-/// one for a parameter and for a return type.
+/// Whether this is a reference to a variable of the type, which a parameter may be, but not yet a return type.
 /// </param>
 /// <param name="IsExternalInit">Whether it has the modifier that marks the return type of a C# <c>init</c> setter.</param>
 /// <param name="IsVolatile">Whether it has the modifier that marks the type of a <c>volatile</c> field.</param>

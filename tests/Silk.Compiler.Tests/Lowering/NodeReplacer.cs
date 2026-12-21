@@ -36,7 +36,10 @@ internal sealed class NodeReplacer : BoundTreeRewriter
         var replaced = new LoweredProgram(
             [.. lowered.Functions.Select(function => functions[function])],
             lowered.MainFunction is { } main ? functions[main] : null,
-            lowered.Namespace);
+            lowered.Namespace)
+        {
+            AssumedAssigned = lowered.AssumedAssigned,
+        };
         LoweredTree.AssertLowered(replaced);
         return replaced;
     }

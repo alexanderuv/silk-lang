@@ -12,8 +12,8 @@ namespace Silk.Compiler.Analysis;
 /// Follows every path through a lowered function body to find out which code is
 /// reachable and which locals are assigned at each point. It reports:
 /// <list type="bullet">
-/// <item>reading a local that is not assigned on every path to the read (rules 6.3, 6.7);</item>
-/// <item>assigning a <c>let</c> that may already have been assigned (rule 6.2);</item>
+/// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path (rules 6.3, 6.7);</item>
+/// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned (rule 6.2);</item>
 /// <item>unreachable statements, as a warning (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
@@ -58,9 +58,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The loops whose bodies enclose the code being walked, innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
-    private FlowAnalysis(DiagnosticBag diagnostics)
+    // The locals that code that failed to bind might have assigned, which are not reported as unassigned.
+    private readonly IReadOnlySet<VariableSymbol> _assumedAssigned;
+
+    private FlowAnalysis(DiagnosticBag diagnostics, IReadOnlySet<VariableSymbol> assumedAssigned)
     {
         _diagnostics = diagnostics;
+        _assumedAssigned = assumedAssigned;
     }
 
     /// <summary>
@@ -76,13 +80,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             foreach (var value in function.Defaults)
             {
                 if (value is not null)
-                    new FlowAnalysis(diagnostics).Visit(value);
+                    new FlowAnalysis(diagnostics, program.AssumedAssigned).Visit(value);
             }
 
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (Analyze(function.Body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (Analyze(function.Body, diagnostics, program.AssumedAssigned) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
@@ -100,9 +104,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// returns a value with. The <c>return</c> that the lowerer ends a <c>Unit</c>
     /// function with makes the end of its body unreachable.
     /// </summary>
-    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
+    private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics, IReadOnlySet<VariableSymbol> assumedAssigned)
     {
-        var analysis = new FlowAnalysis(diagnostics);
+        var analysis = new FlowAnalysis(diagnostics, assumedAssigned);
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
     }
@@ -336,8 +340,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
         VisitOptional(node.Receiver);
-        foreach (var argument in node.Arguments)
-            Visit(argument);
+
+        // A call overwrites each variable passed to an `out` parameter without reading it, and only
+        // once it runs, after every argument (rule 4.19.2). A field or an element is no local, but
+        // what holds it is read.
+        List<BoundVariableExpression>? assigned = null;
+        for (var i = 0; i < node.Arguments.Count; i++)
+        {
+            if (node.ParameterOf(i).IsOut && node.Arguments[i] is BoundVariableExpression variable)
+                (assigned ??= []).Add(variable);
+            else
+                Visit(node.Arguments[i]);
+        }
+
+        foreach (var variable in assigned ?? [])
+            Assign(variable.Variable, variable.Syntax.Span);
     }
 
     /// <inheritdoc/>
@@ -454,7 +471,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         // Only the locals the code walked declares are tracked; a variable declared
         // elsewhere, such as an abandoned top-level declaration, is not.
-        if (!_state.IsReachable || !_locals.Contains(variable) || _state.Assigned.Contains(variable))
+        if (!_state.IsReachable || !_locals.Contains(variable) || _state.Assigned.Contains(variable) || _assumedAssigned.Contains(variable))
             return;
 
         Report(DiagnosticDescriptors.Binder.UnassignedVariable, span, variable.Name);

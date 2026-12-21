@@ -51,6 +51,10 @@ public sealed class UsageAttributeTests
         "SILK2076 4:14: 'OldBox' is obsolete: Use Dated.");
 
     [Fact]
+    public Task FieldPassedByReference_IsReportedOnce() => AssertWarnsAndRunsAsync(
+        "Print(ByReference.Add(&ByReference().Old, 1))", "1\n", "SILK2076 2:38: 'Old' is obsolete: Use Field.");
+
+    [Fact]
     public Task PropertyOrField_IsReportedOncePerUse_WithItsAccessors() => AssertWarnsAndRunsAsync("""
         let traced = Traced()
         traced.Old = Constants.Old

@@ -26,8 +26,9 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     // enclosing expressions left below it
     private readonly StackTrackingEncoder _il;
 
-    // The types of the locals by slot, and the slot of each variable
-    private readonly List<TypeSymbol> _locals = [];
+    // The types of the locals by slot, with whether each holds a reference to a variable of the
+    // type instead of a value, and the slot of each variable
+    private readonly List<(TypeSymbol Type, bool IsReference)> _locals = [];
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
     // The slot that the zero value of each .NET struct is made in
@@ -97,8 +98,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         {
             var signature = new BlobBuilder();
             var encoder = new BlobEncoder(signature).LocalVariableSignature(_locals.Count);
-            foreach (var type in _locals)
-                _context.References.Encode(encoder.AddVariable().Type(), type);
+            foreach (var (type, isReference) in _locals)
+                _context.References.Encode(encoder.AddVariable().Type(isReference), type);
 
             localsSignature = _context.Metadata.AddStandaloneSignature(_context.Metadata.GetOrAddBlob(signature));
         }
@@ -113,7 +114,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     private void DeclareLocal(VariableSymbol variable)
     {
         _localSlots.Add(variable, _locals.Count);
-        _locals.Add(variable.Type);
+        _locals.Add((variable.Type, variable.IsReference));
     }
 
     /// <summary>
@@ -146,7 +147,10 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         DeclareLocal(node.Variable);
         if (node.Initializer is not null)
         {
-            Visit(node.Initializer);
+            if (node.Variable.IsReference)
+                EmitAddress(node.Initializer);
+            else
+                Visit(node.Initializer);
             _il.StoreLocal(SlotOf(node.Variable));
         }
     }
@@ -232,7 +236,13 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitVariableExpression(BoundVariableExpression node) => _il.LoadLocal(SlotOf(node.Variable));
+    protected internal override void VisitVariableExpression(BoundVariableExpression node)
+    {
+        if (node.Variable.IsReference)
+            throw new UnreachableException("A local that holds a reference is used only where an address is passed.");
+
+        _il.LoadLocal(SlotOf(node.Variable));
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node)
@@ -376,7 +386,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         if (node.Type is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface } && node.Then.Type.HasValue && node.Else.Type.HasValue)
         {
             slot = _locals.Count;
-            _locals.Add(node.Type);
+            _locals.Add((node.Type, IsReference: false));
             _il.StoreLocal(slot.Value);
         }
 
@@ -782,7 +792,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         EmitReceiver(call);
         for (var i = 0; i < call.Arguments.Count; i++)
         {
-            if (call.Function.Parameters[i].IsIn)
+            if (call.ParameterOf(i).ReferenceKind != ReferenceKind.None)
                 EmitAddress(call.Arguments[i]);
             else
                 Visit(call.Arguments[i]);
@@ -864,12 +874,17 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 _il.LoadArgumentAddress(parameter.Parameter.Ordinal);
                 break;
             case BoundVariableExpression variable:
-                _il.LoadLocalAddress(SlotOf(variable.Variable));
+                if (variable.Variable.IsReference)
+                    _il.LoadLocal(SlotOf(variable.Variable));
+                else
+                    _il.LoadLocalAddress(SlotOf(variable.Variable));
                 break;
-            case BoundFieldExpression { IsPlace: true } field:
-                if (field.Receiver is not null)
-                    EmitObjectOrAddress(field.Receiver);
-                EmitFieldAccess(field.Field, field.Field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);
+            // The address of a `volatile` field is taken only for a `ref` or `out` parameter.
+            case BoundFieldExpression { Field: { IsConstant: false, IsReadOnly: false } field, Receiver: var receiver }:
+                if (receiver is not null)
+                    EmitObjectOrAddress(receiver);
+                _il.OpCode(field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);
+                _il.Token(_context.References.GetFieldReference(field));
                 break;
             case BoundElementExpression element:
                 Visit(element.Array);
@@ -888,7 +903,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits <paramref name="code"/>, which reads or writes <paramref name="field"/> or loads its address.
+    /// Emits <paramref name="code"/>, which reads or writes <paramref name="field"/>.
     /// </summary>
     private void EmitFieldAccess(MetadataField field, ILOpCode code)
     {
@@ -974,7 +989,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             if (!_zeroValueSlots.TryGetValue(type, out var slot))
             {
                 slot = _locals.Count;
-                _locals.Add(type);
+                _locals.Add((type, IsReference: false));
                 _zeroValueSlots.Add(type, slot);
             }
 

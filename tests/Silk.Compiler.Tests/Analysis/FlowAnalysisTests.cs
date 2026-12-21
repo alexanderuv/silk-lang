@@ -36,6 +36,33 @@ public sealed class FlowAnalysisTests
         Assert.Equal([(4, 66), (5, 11)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
     }
 
+    // ---- Variables passed by reference ----
+
+    [Theory]
+    [InlineData("var n: Int", "if Int.TryParse(\"1\", &n) && n > 0 { Print(n) }")]
+    [InlineData("let n: Int", "Int.TryParse(\"1\", &n); Print(n)")]
+    [InlineData("var n: Int", "Int.TryParse(\"1\", &n); n = 2; Int.TryParse(\"1\", &n)")]
+    [InlineData("let n: Int", "if Environment.HasShutdownStarted { n = 1 } else { Int.TryParse(\"1\", &n) }; Print(n)")]
+    [InlineData("var n: Int", "Math.DivRem(result: &n, a: 7, b: 2); Print(n)")]
+    [InlineData("var n = 1", "System.Threading.Interlocked.Increment(&n)")]
+    public void OutArgument_AssignsTheLocalAfterTheCall(string declaration, string uses)
+        => AssertNoDiagnostics($"func Main() {{\n{declaration}\n{uses}\n}}");
+
+    [Theory]
+    [InlineData("var n: Int", "Math.DivRem(n, 2, &n)", 13)]
+    [InlineData("var n: Int", "Math.DivRem(result: &n, a: n, b: 2)", 28)]
+    [InlineData("var n: Int", "System.Threading.Interlocked.Increment(&n)", 41)]
+    [InlineData("var v: System.Numerics.Vector2", "Float.TryParse(\"1\", &v.X)", 22)] // The struct is not assigned by its field
+    public void UnassignedLocal_IsReadBeforeTheCall(string declaration, string call, int column)
+        => AssertSingleError($"func Main() {{\n{declaration}\n{call}\n}}", DiagnosticDescriptors.Binder.UnassignedVariable, 3, column);
+
+    [Theory]
+    [InlineData("let n = 1", "Int.TryParse(\"1\", &n)", 20)]
+    [InlineData("let n: Int", "do { Int.TryParse(\"1\", &n) } while Environment.HasShutdownStarted", 25)]
+    [InlineData("let n: Int", "Int.TryParse(\"1\", &n); n = 1", 24)]
+    public void LetThatMayBeAssigned_IsAssignedAgain(string declaration, string statements, int column)
+        => AssertSingleError($"func Main() {{\n{declaration}\n{statements}\n}}", DiagnosticDescriptors.Binder.LetAlreadyAssigned, 3, column);
+
     // ---- Members ----
 
     [Theory]
