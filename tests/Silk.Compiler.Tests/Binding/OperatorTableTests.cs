@@ -4,6 +4,7 @@ using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -13,9 +14,10 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 /// <remarks>
 /// An IL shape is written in emit order: <c>push</c> and the constant (if any),
-/// <c>call</c> and the method, the instruction, <c>wrap</c> and the conversion back to
-/// a narrow type, <c>not</c> when the Bool result is negated, and <c>branch</c> with the
-/// branch taken when the result is true / false (<c>none</c> for a missing one).
+/// <c>call</c> and the method, <c>compare</c> and the type whose default comparer is
+/// called, the instruction, <c>wrap</c> and the conversion back to a narrow type,
+/// <c>not</c> when the Bool result is negated, and <c>branch</c> with the branch taken
+/// when the result is true / false (<c>none</c> for a missing one).
 /// An empty shape (nothing to emit, or the emitter handles the operator structurally)
 /// is <c>""</c>, and an undefined operator is <c>-</c>.
 /// </remarks>
@@ -258,6 +260,63 @@ public sealed class OperatorTableTests
         Assert.Equal(why, application.WhyNoCommonType);
     }
 
+    [Theory]
+    [InlineData("Any", "Any", BinaryOperatorKind.Equals, "Any", "compare Any")]
+    [InlineData("Any", "UInt8", BinaryOperatorKind.NotEquals, "Any", "compare Any not")]
+    [InlineData("String", "Any", BinaryOperatorKind.Equals, "Any", "compare Any")]
+    [InlineData("Guid", "Guid", BinaryOperatorKind.Equals, "Guid", "compare Guid")]
+    [InlineData("Int", "IComparable", BinaryOperatorKind.Equals, "IComparable", "compare IComparable")]
+    [InlineData("DayOfWeek", "DayOfWeek", BinaryOperatorKind.Equals, "DayOfWeek", "ceq branch beq/bne.un")]
+    [InlineData("DayOfWeek", "DayOfWeek", BinaryOperatorKind.NotEquals, "DayOfWeek", "ceq not branch bne.un/beq")]
+    [InlineData("DayOfWeek", "Enum", BinaryOperatorKind.Equals, "Enum", "compare Enum")]
+    public void ApplyEquality_ConvertsBothOperandsToTheWiderType(string left, string right, Enum kind, string operandType, string shape)
+    {
+        var binary = ApplyEquality((BinaryOperatorKind)kind, left, right);
+
+        Assert.NotNull(binary);
+        Assert.Equal((operandType, operandType, "Bool"), (binary.Left.Type.Name, binary.Right.Type.Name, binary.Type.Name));
+        Assert.Equal(shape, Describe(binary.Operator.IL));
+    }
+
+    [Theory]
+    [InlineData("Version", "Version", BinaryOperatorKind.ReferenceEquals, "ceq branch beq/bne.un")]
+    [InlineData("Version", "ICloneable", BinaryOperatorKind.ReferenceNotEquals, "ceq not branch bne.un/beq")]
+    [InlineData("Random", "ICloneable", BinaryOperatorKind.ReferenceEquals, "ceq branch beq/bne.un")] // A class derived from Random may implement it
+    [InlineData("ICloneable", "IComparable", BinaryOperatorKind.ReferenceEquals, "ceq branch beq/bne.un")]
+    [InlineData("ValueType", "IComparable", BinaryOperatorKind.ReferenceEquals, "ceq branch beq/bne.un")]
+    public void ApplyEquality_ComparesReferencesAsTheyAre(string left, string right, Enum kind, string shape)
+    {
+        var binary = ApplyEquality((BinaryOperatorKind)kind, left, right);
+
+        Assert.NotNull(binary);
+        Assert.Equal((left, right, "Bool"), (binary.Left.Type.Name, binary.Right.Type.Name, binary.Type.Name));
+        Assert.Equal(shape, Describe(binary.Operator.IL));
+    }
+
+    [Theory]
+    [InlineData("Guid", "Int", BinaryOperatorKind.Equals)]
+    [InlineData("ICloneable", "IComparable", BinaryOperatorKind.Equals)]
+    [InlineData("Any", "Any", BinaryOperatorKind.LessThan)]
+    [InlineData("Any", "Any", BinaryOperatorKind.ReferenceEquals)]
+    [InlineData("String", "ICloneable", BinaryOperatorKind.ReferenceEquals)]
+    [InlineData("Guid", "IComparable", BinaryOperatorKind.ReferenceEquals)]
+    [InlineData("Version", "Random", BinaryOperatorKind.ReferenceEquals)]
+    [InlineData("Version", "IFormatProvider", BinaryOperatorKind.ReferenceEquals)] // Version is sealed
+    public void ApplyEquality_OfOtherOperands_IsNotDefined(string left, string right, Enum kind)
+        => Assert.Null(ApplyEquality((BinaryOperatorKind)kind, left, right));
+
+    /// <summary>Applies an operator to operands of two types, each a built-in one or one of the namespace <c>System</c>.</summary>
+    private static BoundBinaryExpression? ApplyEquality(BinaryOperatorKind kind, string left, string right)
+    {
+        var core = TestReferences.Core;
+        return OperatorTable.ApplyEquality(Syntax, kind, Variable(Find(left)), Variable(Find(right)), core);
+
+        TypeSymbol Find(string name)
+            => (TypeSymbol?)TypeSymbol.BuiltInTypes.SingleOrDefault(type => type.Name == name)
+                ?? core.References.FindType("System", name)
+                ?? throw new ArgumentException($"There is no type '{name}'.", nameof(name));
+    }
+
     [Fact]
     public void ApplyUnary_PromotesANarrowOperand()
     {
@@ -320,6 +379,8 @@ public sealed class OperatorTableTests
             parts.Add($"push {constant.Type} {constant}");
         if (il.Method is { } method)
             parts.Add($"call {method.DeclaringType.Name}.{method.Name}({method.Left.Name}, {method.Right.Name}): {method.Result.Name}");
+        if (il.ComparedType is { } compared)
+            parts.Add($"compare {compared.Name}");
         if (il.OpCode is { } opCode)
             parts.Add(Name(opCode));
         if (il.ResultConversion is { } conversion)

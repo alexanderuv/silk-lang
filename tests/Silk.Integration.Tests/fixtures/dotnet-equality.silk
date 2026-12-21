@@ -1,0 +1,41 @@
+// Comparing .NET values: == and != call Equals, and === and !== compare references.
+import System.Globalization
+
+func Describe(value: Any): String = when value {
+    1 -> "one"
+    "a" -> "a letter"
+    Guid.Empty -> "nothing"
+    else -> "something"
+}
+
+func Main() {
+    // Structs, enums and objects that define Equals are equal when their values are.
+    Print(Guid.Empty == Guid())
+    Print(TimeSpan.FromHours(1) != TimeSpan.FromHours(2))
+    Print(DayOfWeek.Monday == DayOfWeek.Friday)
+    let version = Version(1, 2)
+    let other = Version(1, 2)
+    Print(version == other)
+
+    // They are still two objects.
+    Print(version === other)
+    Print(version !== other)
+
+    // One operand's type may be a subtype of the other's.
+    let boxed: Any = 5
+    let number: IComparable = 5
+    Print(boxed == 5)
+    Print(boxed == number)
+    Print(boxed == 5L)
+
+    // 'when' compares with ==.
+    let kind = when DateTime(2024, 1, 15).DayOfWeek {
+        DayOfWeek.Saturday, DayOfWeek.Sunday -> "weekend"
+        else -> "weekday"
+    }
+    Print(kind)
+    Print(Describe(1) + ", " + Describe("a") + ", " + Describe(Guid()) + ", " + Describe(1.5))
+
+    // An enum of flags
+    Print(NumberStyles.Integer.HasFlag(NumberStyles.AllowLeadingSign))
+}

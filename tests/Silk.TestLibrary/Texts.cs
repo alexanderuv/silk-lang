@@ -24,6 +24,9 @@ public static class Nulls
 
     /// <summary>Returns no array.</summary>
     public static int[] Array() => null;
+
+    /// <summary>Returns an array that does not say whether its elements may be null.</summary>
+    public static string[] Texts() => ["a", "b"];
 }
 
 /// <summary>A class whose <c>ToString()</c> returns null.</summary>

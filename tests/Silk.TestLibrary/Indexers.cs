@@ -82,6 +82,12 @@ public static class Arrays
     /// <summary>Returns arrays of arrays.</summary>
     public static string[][] Nested() => [["a", "b"], ["c"]];
 
+    /// <summary>Returns an array of arrays of objects.</summary>
+    public static object[][] NestedObjects() => [["a"]];
+
+    /// <summary>Returns an array of arrays of numbers.</summary>
+    public static int[][] NestedNumbers() => [[1]];
+
     /// <summary>Joins the elements, which shows that a program passed the array itself.</summary>
     public static string Join(int[] values) => string.Join(' ', values);
 
