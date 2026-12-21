@@ -1,0 +1,21 @@
+// A namespace, and imports of a namespace, of a type with an alias, and of a nested type.
+namespace Com.Example; import System.Text
+import System.Globalization.CultureInfo as Culture
+import System.Environment.SpecialFolder
+
+// The function takes the calls it fits, and the constructor the others.
+func StringBuilder(n: Int): Int = n
+
+func Tags(first: String, count: Int): StringBuilder = StringBuilder(first).Append(count)
+
+func Describe(folder: SpecialFolder, `object`: String): String = `object`
+
+func Main() {
+    Print(StringBuilder(5))
+    Print(Tags("a", 1).Append('!').ToString())
+    Console.WriteLine("${Culture("fr-FR").ToString()} ${"a".PadLeft(`totalWidth`: 3)}")
+
+    // Types of System need no import, and full names always work.
+    let day: System.DateTime = DateTime(2024, 1, 15)
+    Print(day.ToString("yyyy"))
+}

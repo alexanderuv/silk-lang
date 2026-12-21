@@ -520,16 +520,16 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
-    public void FailedDeclaration_KeepsAMisplacedImport()
+    public void FailedDeclaration_StopsAtAnImport()
     {
-        // An import after the declarations have started is no recovery point, so it stays
-        // in the abandoned declaration rather than becoming a run with no diagnostic.
+        // The import is misplaced too, but only one error is reported where both are.
         const string source = "func f(\nimport X\nfunc g() {}\n";
 
         var unit = ParseWithOneError(source, "SILK1007", "Expected parameter name", "import");
 
+        Assert.Equal("X", Assert.Single(unit.Imports).Name.FullName);
         Assert.Equal(2, unit.Declarations.Length);
-        Assert.Equal(new TextSpan(0, "func f(\nimport X".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
+        Assert.Equal(new TextSpan(0, "func f(".Length), Assert.IsType<ErrorNode>(unit.Declarations[0]).Span);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
     }
 

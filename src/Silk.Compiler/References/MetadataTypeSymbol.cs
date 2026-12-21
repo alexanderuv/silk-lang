@@ -199,6 +199,21 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     });
 
     /// <summary>
+    /// Finds the public generic type <paramref name="name"/>, written without its arity,
+    /// declared inside this one, with the fewest type parameters if there are several.
+    /// </summary>
+    public MetadataTypeSymbol? FindGenericNestedType(string name) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetNestedTypes()
+        .Where(handle =>
+        {
+            var nested = reader.GetTypeDefinition(handle);
+            return (nested.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPublic
+                && !reader.StringComparer.Equals(nested.Name, name)
+                && WithoutArity(reader.GetString(nested.Name)) == name;
+        })
+        .Select(handle => _references.GetSymbol(Assembly, handle))
+        .MinBy(static type => type.Arity));
+
+    /// <summary>
     /// Finds the member <paramref name="name"/> that this type declares and that
     /// <see cref="Methods"/> does not have: one that is not a method, or else a method that is
     /// not public. It is looked for only to say why the name cannot be used.

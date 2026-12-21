@@ -28,11 +28,8 @@ internal sealed partial class Parser
         /// <summary>A member in a type body: up to the next member, or the body's <c>}</c>.</summary>
         TypeMember,
 
-        /// <summary>A declaration at the top level: up to the next declaration.</summary>
+        /// <summary>A declaration, namespace directive or import: up to the next one of them.</summary>
         TopLevel,
-
-        /// <summary>A namespace directive or import: up to the next import or declaration.</summary>
-        Header,
     }
 
     /// <summary>
@@ -186,8 +183,7 @@ internal sealed partial class Parser
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
-        RecoveryScope.TopLevel => IsAtTopLevelDeclarationStart(),
-        _ => IsAtTopLevelDeclarationStart() || Check(TokenKind.ImportKeyword),
+        _ => IsAtTopLevelDeclarationStart() || Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword,
     };
 
     /// <summary>

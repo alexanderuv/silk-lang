@@ -1,0 +1,386 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Imports of types and namespaces, the namespace of the file, and the levels in which a
+/// simple type name is looked up (rules 4.2.1, 4.3 to 4.3.4 and 6.26.2).
+/// </summary>
+public sealed class ImportTests
+{
+    private static Task AssertRunsWithLibraryAsync(string source, string expectedOutput)
+        => AssertRunsAsync(source, expectedOutput, WithLibrary);
+
+    /// <summary>
+    /// Asserts that <paramref name="imports"/>, written on the first line, and a <c>Main</c> of
+    /// <paramref name="statement"/> on the third have exactly the errors <paramref name="expected"/>.
+    /// </summary>
+    private static void AssertErrors(string imports, string statement, params string[] expected)
+        => AssertDiagnostics(WithLibrary, $"{imports}\nfunc Main() {{\n{statement}\n}}", expected);
+
+    [Fact]
+    public Task ImportedType_IsNamedInTypesAndExpressions() => AssertRunsAsync("""
+        import System.Text.StringBuilder
+        func Join(target: StringBuilder, text: String = "!"): StringBuilder = target.Append(text)
+        func Main() {
+            let sb: StringBuilder = StringBuilder("a")
+            Print(Join(sb).ToString())
+        }
+        """, "a!\n");
+
+    [Fact]
+    public void ImportedType_BringsNoOtherTypeOfItsNamespace() => AssertErrors(
+        "import System.Text.StringBuilder", "Rune('a')",
+        "SILK2002 3:1: The function 'Rune' does not exist");
+
+    [Fact]
+    public Task ImportedNestedType_IsNamedByItsSimpleName() => AssertRunsWithLibraryAsync("""
+        import System.Environment.SpecialFolder
+        import Lib.Item.Part as Piece
+        func Same(folder: SpecialFolder): SpecialFolder = folder
+        func Main() { Print(Piece().Describe()) }
+        """, "Lib.Item.Part\n");
+
+    [Theory]
+    [InlineData("import System.Collections.Generic.List", "let x: List<Int>", 8)]
+    [InlineData("import System.Collections.Generic.List", "List()", 1)]
+    [InlineData("import System.Collections.Generic.List as L", "let x: L", 8)]
+    [InlineData("import System.Collections.Generic", "let x: List", 8)]
+    [InlineData("import Lib.Pair.Side", "let x: Side", 8)]
+    [InlineData("import Lib.Pair", "let x: Pair.Side", 8)]
+    [InlineData("import Lib.Pair.Side", "Side()", 1)]
+    public void ImportedGenericType_IsAnErrorOnlyWhereItIsUsed(string import, string statement, int column)
+    {
+        AssertErrors(import, statement, $"SILK2015 3:{column}: A generic type is not yet supported by the compiler");
+        _ = CompileToBytes($"{import}\nfunc Main() {{ }}", options: WithLibrary);
+    }
+
+    [Fact]
+    public Task TypeThatIsAlsoGeneric_IsFoundWithoutTypeArguments() => AssertRunsWithLibraryAsync("""
+        import Lib.Pair
+        import Other
+        import System.Collections.Generic
+        func Main() {
+            Print(Pair().Describe())
+            // Neither Version<T> of Other nor Comparer<T> is meant, but Version of System.
+            Print(Version(1, 2).ToString())
+        }
+        """, "Pair\n1.2\n");
+
+    [Fact]
+    public Task Alias_NamesTheTypeInsteadOfItsOwnName() => AssertRunsAsync("""
+        import System.Text.StringBuilder as SB
+        import System.Int32 as Number
+        import System.Collections.Generic.List as `object`
+        func Main() {
+            let sb: SB = SB("a")
+            let n: Number = 1
+            Print(sb.Append(n).ToString())
+            Print(Number.Parse("2"))
+        }
+        """, "a1\n2\n");
+
+    [Fact]
+    public void Alias_LeavesTheTypesOwnNameUndefined() => AssertErrors(
+        "import System.Text.StringBuilder as SB", "StringBuilder()\nlet x: StringBuilder\nSB().Nope()",
+        "SILK2002 3:1: The function 'StringBuilder' does not exist",
+        "SILK2014 4:8: The type 'StringBuilder' could not be found",
+        "SILK2065 5:6: The type 'StringBuilder' has no member named 'Nope'");
+
+    [Fact]
+    public Task ImportedNamespace_BringsTheTypesDeclaredDirectlyInIt() => AssertRunsAsync("""
+        import System.Text
+        func Main() {
+            Print(StringBuilder("a").ToString())
+            Print(Rune.IsDigit(Rune('1')))
+        }
+        """, "a\ntrue\n");
+
+    [Fact]
+    public void ImportedNamespace_BringsNoTypesOfNamespacesInIt() => AssertErrors(
+        "import System.Text", "JsonSerializer.Nope()\nJson.JsonSerializer.Nope()\nlet x: Json.JsonSerializer",
+        "SILK2001 3:1: The name 'JsonSerializer' does not exist in the current context",
+        "SILK2001 4:1: The name 'Json' does not exist in the current context",
+        "SILK2014 5:8: The type 'Json.JsonSerializer' could not be found");
+
+    [Fact]
+    public void PartialName_IsNotResolvedThroughAnImport() => AssertErrors(
+        "import System", "Text.StringBuilder()\nlet x: Text.StringBuilder",
+        "SILK2001 3:1: The name 'Text' does not exist in the current context",
+        "SILK2014 4:8: The type 'Text.StringBuilder' could not be found");
+
+    [Theory]
+    [InlineData("import No.Such.Thing", "1:8", "No.Such.Thing", "No")]
+    [InlineData("import System.Txt.Json", "1:15", "System.Txt.Json", "System.Txt")]
+    [InlineData("import System.Text.StringBuider as SB", "1:20", "System.Text.StringBuider", "System.Text.StringBuider")]
+    [InlineData("import StringBuilder", "1:8", "StringBuilder", "StringBuilder")]
+    [InlineData("import Int", "1:8", "Int", "Int")]
+    [InlineData("import System.Text.StringBuilder.Nope", "1:34", "System.Text.StringBuilder.Nope", "System.Text.StringBuilder.Nope")]
+    [InlineData("import System.Math.Nope.More", "1:20", "System.Math.Nope.More", "System.Math.Nope")]
+    [InlineData("import System.Math.Max.More", "1:24", "System.Math.Max.More", "System.Math.Max.More")]
+    [InlineData("import system.text", "1:8", "system.text", "system")]
+    public void UnknownImport_IsAnErrorAtTheFirstPartThatDoesNotExist(string import, string position, string name, string part)
+        => AssertErrors(import, "", $"SILK2079 {position}: Cannot import '{name}': '{part}' does not exist");
+
+    [Theory]
+    [InlineData("import System.Math.Max", "1:20", "System.Math.Max", "Math")]
+    [InlineData("import System.Math.PI", "1:20", "System.Math.PI", "Math")]
+    [InlineData("import System.Int32.Parse as P", "1:21", "System.Int32.Parse", "Int")]
+    [InlineData("import System.Shape.Secret", "1:21", "System.Shape.Secret", "Shape")]
+    public void ImportOfAMember_IsAnError(string import, string position, string name, string type)
+        => AssertErrors(import, "", $"SILK2080 {position}: Cannot import '{name}': it is a member of the type '{type}', and only types and namespaces can be imported");
+
+    [Theory]
+    [InlineData("import Lib.Secret", "1:12", "Secret", "internal")]
+    [InlineData("import Lib.Concealed.Secret", "1:22", "Secret", "internal")]
+    [InlineData("import Lib.Secret.Nope", "1:12", "Secret", "internal")]
+    [InlineData("import Lib.Pair.Hidden", "1:17", "Hidden", "protected")]
+    public void ImportOfATypeThatIsNotPublic_IsAnError(string import, string position, string name, string visibility)
+        => AssertErrors(import, "", $"SILK2066 {position}: '{name}' is {visibility} and cannot be used here");
+
+    [Fact]
+    public void AliasOfANamespace_IsAnError() => AssertErrors(
+        "import System.Text as T", "T.StringBuilder()",
+        "SILK2081 1:23: The namespace 'System.Text' cannot have an alias; 'as' is only for types");
+
+    [Fact]
+    public void NameOfAFailedImport_CausesNoOtherError() => AssertDiagnostics("""
+        import No.Such.Thing
+        func Make(): Thing = Thing(1)
+        func Take(thing: Thing.Part) { }
+        func Main() {
+            let thing = Make()
+            thing.Call()
+            Thing.Call().Other()
+            Take(Thing)
+        }
+        """, "SILK2079 1:8: Cannot import 'No.Such.Thing': 'No' does not exist");
+
+    [Theory]
+    [InlineData("import Lib.Item; import Other.Item", "1:31", "Item", "Lib.Item")]
+    [InlineData("import Lib.Item as X; import Lib.Pair as X", "1:42", "X", "Lib.Item")]
+    [InlineData("import System.Version; import Lib.Version", "1:35", "Version", "System.Version")]
+    [InlineData("import Lib.Item.Part; import Lib.Item as Part", "1:42", "Part", "Lib.Item.Part")]
+    [InlineData("import System.Collections.Comparer; import System.Collections.Generic.Comparer", "1:71", "Comparer", "System.Collections.Comparer")]
+    public void ImportsThatGiveOneNameToTwoTypes_AreAnErrorAtTheSecond(string imports, string position, string name, string type)
+        => AssertErrors(imports, "",
+            $"SILK2082 {position}: The name '{name}' is already imported for '{type}'; use 'as' to give one of them another name");
+
+    [Fact]
+    public Task ImportingTheSameTypeOrNamespaceTwice_IsAllowed() => AssertRunsWithLibraryAsync("""
+        import Lib.Item
+        import Lib
+        import Lib.Item
+        import Lib.Item as Thing
+        import Lib
+        import Other.Item as OtherItem
+        func Main() {
+            Print(Item(1).Describe())
+            Print(Thing(2).Describe())
+            Print(OtherItem("a").Describe())
+        }
+        """, "Lib.Item 1\nLib.Item 2\nOther.Item a\n");
+
+    [Fact]
+    public Task TypesOfSystem_ComeAfterThoseOfAnImportedNamespace() => AssertRunsWithLibraryAsync("""
+        import Lib
+        func Name(version: Version) = version.Describe()
+        func Main() {
+            Print(Name(Version()))
+            Print(Version.Kind())
+            Print(System.Version(1, 2).ToString())
+        }
+        """, "Lib.Version\nLib\n1.2\n");
+
+    [Fact]
+    public Task ImportedType_ComesBeforeABuiltInOne_ButNotForLiterals() => AssertRunsWithLibraryAsync("""
+        import Lib.Int
+        func Text(value: Int) = value.Text()
+        func Double(value: Int32): System.Int32 = value * 2
+        func Main() {
+            Print(Text(Int("a")))
+            let literal = 3
+            Print(Double(literal))
+        }
+        """, "a\n6\n");
+
+    [Fact]
+    public Task ImportedNamespace_ComesAfterTheBuiltInTypes() => AssertRunsWithLibraryAsync("""
+        import Lib
+        import System
+        func Main() {
+            let n: Int = 3
+            let same: Int32 = n
+            let full: System.Int32 = same
+            let text: System.String = "a"
+            let short: String = text
+            Print("$full $short")
+        }
+        """, "3 a\n");
+
+    [Fact]
+    public Task ImportedTypeNamedLikeABuiltInFunction_ComesBeforeIt_ForTheCallsItFits() => AssertRunsWithLibraryAsync("""
+        import Lib.Print
+        func Main() {
+            Print("text")
+            Console.WriteLine(Print(2).Value())
+        }
+        """, "text\n2\n");
+
+    [Fact]
+    public Task BuiltInFunction_ComesBeforeATypeOfAnImportedNamespace() => AssertRunsWithLibraryAsync("""
+        import Lib
+        func Main() { Print(2) }
+        """, "2\n");
+
+    [Theory]
+    [InlineData("Item(1)", "3:1")]
+    [InlineData("Item(1.5, 2)", "3:1")]
+    [InlineData("let x: Item", "3:8")]
+    [InlineData("let x: Item.Part", "3:8")]
+    [InlineData("Item.ReferenceEquals(1, 2)", "3:1")]
+    [InlineData("Item.Nope()", "3:1")]
+    public void NameThatTwoImportedNamespacesHave_IsAnErrorWhereItIsUsed(string statement, string position) => AssertErrors(
+        "import Lib; import Other", statement,
+        $"SILK2083 {position}: The type name 'Item' is ambiguous between 'Lib.Item' and 'Other.Item'; write the full name");
+
+    [Fact]
+    public void AmbiguousNameAsAValue_IsStillAType() => AssertErrors(
+        "import Lib; import Other", "let x = Item", "SILK2064 3:9: 'Item' is a type and cannot be used as a value");
+
+    [Fact]
+    public Task AmbiguousName_IsAvoidedByAFullNameOrAnImport() => AssertRunsWithLibraryAsync("""
+        import Lib
+        import Other
+        func First(item: Lib.Item) = item.Describe()
+        func Main() {
+            Print(First(Lib.Item(1)))
+            Print(Other.Item("a").Describe())
+        }
+        """, "Lib.Item 1\nOther.Item a\n");
+
+    [Fact]
+    public Task AmbiguousName_IsDecidedByATypeImport() => AssertRunsWithLibraryAsync("""
+        import Lib
+        import Other
+        import Other.Item
+        func Main() { Print(Item("a").Describe()) }
+        """, "Other.Item a\n");
+
+    [Fact]
+    public Task FunctionNamedLikeATypeOfAnImport_TakesTheCallsItFits() => AssertRunsAsync("""
+        import System.Text
+        func StringBuilder(n: Int): Int = n
+        func Main() {
+            Print(StringBuilder(5))
+            Print(StringBuilder().Append("a").ToString())
+        }
+        """, "5\na\n");
+
+    [Fact]
+    public Task FunctionNamedLikeAnAmbiguousType_TakesTheCallsItFits() => AssertRunsWithLibraryAsync("""
+        import Lib
+        import Other
+        func Item(value: Bool) = "function"
+        func Main() {
+            Print(Item(true))
+            Print(Item(if true { true } else { false }))
+        }
+        """, "function\nfunction\n");
+
+    [Theory]
+    [InlineData("Item(1)")]
+    [InlineData("Item(1.5)")]
+    [InlineData("Item(if true { 1 } else { 2 })")]
+    public void CallThatNoFunctionNamedLikeAnAmbiguousTypeFits_IsAnError(string call) => AssertErrors(
+        "import Lib; import Other; func Item(value: Bool) = 1", call,
+        "SILK2083 3:1: The type name 'Item' is ambiguous between 'Lib.Item' and 'Other.Item'; write the full name");
+
+    [Fact]
+    public Task Variable_ComesBeforeAnImportedType_IfItHasTheMember() => AssertRunsAsync("""
+        import System.Text.Rune
+        func Main() {
+            let Rune = "abc"
+            Print(Rune.ToUpper())
+            Print(Rune.IsDigit(Rune('1')))
+        }
+        """, "ABC\ntrue\n");
+
+    [Fact]
+    public async Task Program_IsEmittedInTheNamespaceOfTheFile_AsWritten()
+    {
+        List<string> names = [];
+        var result = await RunAsync("""
+            namespace Com.example.`object`
+            func Greet(name: String = "you") = "hi $name"
+            func Main(): Int {
+                Print(Greet())
+                return 3
+            }
+            """, inspectAssembly: image =>
+        {
+            using var pe = new PEReader([.. image]);
+            var reader = pe.GetMetadataReader();
+            names.AddRange(reader.TypeDefinitions.Select(reader.GetTypeDefinition)
+                .Select(type => $"{reader.GetString(type.Namespace)}.{reader.GetString(type.Name)}"));
+        });
+
+        Assert.Equal([".<Module>", "Com.example.object.Program"], names);
+        Assert.Equal("hi you\n", result.Output);
+        Assert.Equal(3, result.ExitCode);
+    }
+
+    [Fact]
+    public Task TypeInTheNamespaceOfTheFile_NeedsNoImport_AndComesFirst() => AssertRunsWithLibraryAsync("""
+        namespace Com.Example
+        import System.Text.StringBuilder as Greeting
+        func Main() {
+            let greeting: Greeting = Greeting()
+            Print(greeting.Text())
+            Print(Com.Example.Greeting().Text())
+        }
+        """, "hello\nhello\n");
+
+    [Fact]
+    public Task TypeInTheNamespaceOfTheFile_ComesBeforeABuiltInOne() => AssertRunsWithLibraryAsync("""
+        namespace Lib
+        func Main() {
+            Print(Int("a").Text())
+            Print(Version().Describe())
+        }
+        """, "a\nLib.Version\n");
+
+    [Fact]
+    public void NamespacesAroundThatOfTheFile_AreNotSearched() => AssertDiagnostics(WithLibrary, """
+        namespace Com.Example.Inner
+        func Main() { Greeting() }
+        """, "SILK2002 2:15: The function 'Greeting' does not exist");
+
+    [Fact]
+    public Task NamespaceOfTheFile_CanBeImported() => AssertRunsAsync("""
+        namespace App.Tools
+        import App.Tools
+        import App
+        func Main() { Print(1) }
+        """, "1\n");
+
+    [Fact]
+    public Task EscapedNames_NameParametersMembersAndImports() => AssertRunsWithLibraryAsync("""
+        import `System`.`Text`.StringBuilder as `class`
+        import Lib.Keywords
+        func _pad(`_text`: String) = _text.PadLeft(`totalWidth`: 3)
+        func Main() {
+            Print("a".PadLeft(`totalWidth`: 3) + "a".PadLeft(totalWidth: 3) + `_pad`("b"))
+            Print(`class`("c").`ToString`())
+            Print(Keywords.Show(`object`: 1))
+            Print(Keywords.when() + Keywords.`when`())
+        }
+        """, "  a  a  b\nc\n1\n4\n");
+
+    [Fact]
+    public void KeywordAsAnArgumentName_NeedsBackticks() => AssertErrors(
+        "import Lib.Keywords", "Print(Keywords.Show(object: 1))", "SILK1003 3:29: Expected type, got '1'");
+}

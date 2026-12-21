@@ -208,6 +208,20 @@ internal static class DiagnosticDescriptors
             title: "Expected ternary branch",
             messageFormat: "Expected an expression after {0} in a ternary",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>An import after a declaration (rule 4.3.5).</summary>
+        public static readonly DiagnosticDescriptor ImportAfterDeclaration = new(
+            id: "SILK1018",
+            title: "Misplaced import",
+            messageFormat: "An import must come before every other declaration",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A namespace directive after an import or declaration (rule 4.1).</summary>
+        public static readonly DiagnosticDescriptor NamespaceNotFirst = new(
+            id: "SILK1019",
+            title: "Misplaced namespace",
+            messageFormat: "'namespace' must come before every import and declaration",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
@@ -764,6 +778,41 @@ internal static class DiagnosticDescriptors
             title: "Experimental type or member",
             messageFormat: "'{0}' is experimental ({1}) and may change or be removed",
             severity: DiagnosticSeverity.Warning);
+
+        /// <summary>An import of a name that is neither a type nor a namespace. The second argument is its beginning, up to the first part that does not exist.</summary>
+        public static readonly DiagnosticDescriptor ImportNotFound = new(
+            id: "SILK2079",
+            title: "Unknown import",
+            messageFormat: "Cannot import '{0}': '{1}' does not exist",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An import of a member of a type.</summary>
+        public static readonly DiagnosticDescriptor ImportOfMember = new(
+            id: "SILK2080",
+            title: "Import of a member",
+            messageFormat: "Cannot import '{0}': it is a member of the type '{1}', and only types and namespaces can be imported",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An import that gives a namespace another name (rule 4.3.1).</summary>
+        public static readonly DiagnosticDescriptor NamespaceAlias = new(
+            id: "SILK2081",
+            title: "Alias of a namespace",
+            messageFormat: "The namespace '{0}' cannot have an alias; 'as' is only for types",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An import that gives a type the name an earlier import gave another type (rule 4.3.3).</summary>
+        public static readonly DiagnosticDescriptor ImportedNameTaken = new(
+            id: "SILK2082",
+            title: "Conflicting imports",
+            messageFormat: "The name '{0}' is already imported for '{1}'; use 'as' to give one of them another name",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A use of a type name that several imported namespaces have (rule 4.3.3).</summary>
+        public static readonly DiagnosticDescriptor AmbiguousTypeName = new(
+            id: "SILK2083",
+            title: "Ambiguous type name",
+            messageFormat: "The type name '{0}' is ambiguous between '{1}' and '{2}'; write the full name",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

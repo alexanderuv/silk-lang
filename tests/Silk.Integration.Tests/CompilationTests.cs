@@ -45,6 +45,7 @@ public sealed class CompilationTests
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
+        { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
         // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
         { "line-continuation.silk", "42\n7\nstatement\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
@@ -127,6 +128,21 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidEscapedIdentifier.Id} 5:11: Escaped identifier must contain a name",
                 $"{Binder.DuplicateSymbol.Id} 7:9: A symbol named 'count' is already defined in this scope",
                 $"{Binder.UndefinedIdentifier.Id} 8:11: The name 'object' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/imports.silk",
+            [
+                $"{Binder.ImportNotFound.Id} 1:15: Cannot import 'System.Txt.Json': 'System.Txt' does not exist",
+                $"{Binder.ImportOfMember.Id} 2:20: Cannot import 'System.Math.Max': it is a member of the type 'Math', and only types and namespaces can be imported",
+                $"{Binder.NamespaceAlias.Id} 3:23: The namespace 'System.Text' cannot have an alias; 'as' is only for types",
+                $"{Parser.MissingSeparator.Id} 4:23: Consecutive directives on a line must be separated by ';' or a newline",
+                $"{Parser.ExpectedName.Id} 7:1: Expected alias name",
+                $"{Binder.UndefinedIdentifier.Id} 10:5: The name 'Text' does not exist in the current context",
+                $"{Parser.ImportAfterDeclaration.Id} 13:1: An import must come before every other declaration",
+                $"{Parser.NamespaceNotFirst.Id} 14:1: 'namespace' must come before every import and declaration",
+                $"{Parser.ImportAfterDeclaration.Id} 15:1: An import must come before every other declaration",
+                $"{Binder.ImportedNameTaken.Id} 15:48: The name 'Path' is already imported for 'System.IO.Path'; use 'as' to give one of them another name",
             ]
         },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },

@@ -81,6 +81,8 @@ internal sealed partial class Binder
     /// </exception>
     public BoundProgram Bind(CompilationUnit unit)
     {
+        BindDirectives(unit);
+
         // Pass 1: Collect function declarations. A construct the parser abandoned was
         // already reported; it is declared after them (see DeclareAbandoned).
         foreach (var declaration in unit.Declarations)
@@ -135,7 +137,8 @@ internal sealed partial class Binder
             functions: boundFunctions,
             mainFunction: mainFunction,
             diagnostics: _programDiagnostics,
-            globalScope: _globalScope);
+            globalScope: _globalScope,
+            @namespace: _namespace);
     }
 
     private void BindFunctionDeclaration(FunctionDeclaration declaration)
@@ -1029,13 +1032,21 @@ internal sealed partial class Binder
             return BindCallOfValue(syntax, context);
 
         var name = identifier.Name;
-        var levels = LookupFunctionLevels(context.Scope, name);
-        var value = context.Scope.LookupValue(name) as ValueSymbol;
-        if (FindType(name) is { } type && (!levels.IsEmpty || value is null || CanCreate(type, syntax.Arguments.Count)))
-            return BindConstructorCall(syntax, identifier.Span, type, levels, context);
+        var functions = LookupFunctionLevels(name);
+        var lookup = LookUpType(name);
+        if (functions.Count > 0)
+        {
+            var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName) : SplitCandidates(functions.Select(static level => level.Functions));
+            return BindCallOfCandidates(syntax, identifier.Span, candidates, receiver: null, context);
+        }
 
-        if (!levels.IsEmpty)
-            return BindCallOfCandidates(syntax, identifier.Span, levels, [], receiver: null, context);
+        var value = context.Scope.LookupValue(name);
+        if (lookup is { } types && (value is null || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
+        {
+            return GetOnlyType(types, identifier.Span) is { } type
+                ? BindConstructorCall(syntax, identifier.Span, type, context)
+                : new BoundErrorExpression(syntax);
+        }
 
         // Nothing that can be called has the name. A variable or parameter of it cannot be
         // called; one whose type failed to bind has already been reported.
@@ -1051,7 +1062,7 @@ internal sealed partial class Binder
                 break;
             default:
                 _diagnostics.Report(
-                    _core.References.HasNamespace(name) ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.UndefinedFunction,
+                    HasNamespace(name) ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.UndefinedFunction,
                     identifier.Span,
                     name);
                 break;
@@ -1061,20 +1072,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a call to the function it refers to among <paramref name="levels"/>, or reports
+    /// Binds a call to the function it refers to among <paramref name="candidates"/>, or reports
     /// why it refers to none.
     /// </summary>
     /// <param name="syntax">The call.</param>
     /// <param name="name">Where the call names the function.</param>
-    /// <param name="levels">The lookup levels of the candidates, innermost first, of which there is at least one.</param>
-    /// <param name="unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
+    /// <param name="candidates">The candidates, of which at least one can be called.</param>
     /// <param name="receiver">The value the function is called on, or <see langword="null"/> if there is none.</param>
     /// <param name="context">The context at the call.</param>
     private BoundExpression BindCallOfCandidates(
         CallExpression syntax,
         TextSpan name,
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        Candidates candidates,
         BoundExpression? receiver,
         BindingContext context)
     {
@@ -1084,7 +1093,13 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, levels, unusable, context);
+        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, candidates.Levels, candidates.Unusable, context);
+        if (candidates.AmbiguousType is { } types && RefersToAType(resolution))
+        {
+            _ = GetOnlyType(types, name);
+            return new BoundErrorExpression(syntax);
+        }
+
         if (resolution.Function is not { } function)
         {
             // An argument without a value fits no overload, and says why better than the
@@ -1101,7 +1116,7 @@ internal sealed partial class Binder
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (!resolution.FollowsFromErrors)
-                ReportOverloadResolutionFailure(name, [.. levels.SelectMany(static level => level)], resolution.Best);
+                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 
             return new BoundErrorExpression(syntax);
         }
@@ -1143,6 +1158,13 @@ internal sealed partial class Binder
         ReportUsageNotices(function, name);
         return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument, receiver);
     }
+
+    /// <summary>
+    /// Gets whether a call, which the functions and the constructors of its name were candidates
+    /// for, is not one of a function: it refers to a constructor, or no candidate accepts it.
+    /// </summary>
+    private static bool RefersToAType(OverloadResolution resolution)
+        => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? IsConstructor(function) : !resolution.FollowsFromErrors;
 
     /// <summary>
     /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,

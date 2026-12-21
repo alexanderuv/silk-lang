@@ -16,29 +16,22 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds the type that the simple name <paramref name="name"/> refers to (rule 4.3.3): a
-    /// built-in type or one of its aliases, or else a public type of the namespace
-    /// <c>System</c>, whatever number of type parameters it has.
-    /// </summary>
-    private NamedType? FindType(string name)
-    {
-        // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
-        var builtIn = name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name);
-        return builtIn is null ? FindType("System", name) : NamedTypeOf(builtIn);
-    }
-
-    /// <summary>
     /// Finds the public type <paramref name="name"/> of <paramref name="namespace"/>, whatever
     /// number of type parameters it has.
     /// </summary>
     private NamedType? FindType(string @namespace, string name)
-        => (_core.References.FindType(@namespace, name) ?? _core.References.FindGenericType(@namespace, name)) is { } type ? NamedTypeOf(type) : null;
+        => FindType(@namespace, name, isGeneric: false) ?? FindType(@namespace, name, isGeneric: true);
+
+    private NamedType? FindType(string @namespace, string name, bool isGeneric)
+        => (isGeneric ? _core.References.FindGenericType(@namespace, name) : _core.References.FindType(@namespace, name)) is { } type
+            ? NamedTypeOf(type)
+            : null;
 
     /// <summary>
-    /// Finds the type, or else the namespace, that the simple name <paramref name="name"/> refers to.
+    /// Finds a type, or else the namespace, that the simple name <paramref name="name"/> refers to.
     /// </summary>
     private Meaning? FindTypeOrNamespace(string name)
-        => FindType(name) ?? (_core.References.HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
+        => LookUpType(name)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
 
     /// <summary>
     /// Finds the public type <paramref name="name"/> nested in <paramref name="outer"/> or in a
@@ -135,27 +128,32 @@ internal sealed partial class Binder
             ParameterSymbol parameter => parameter.Type,
             _ => null,
         };
-        var type = FindType(name);
-        var isNamespace = _core.References.HasNamespace(name);
+        var lookup = LookUpType(name);
+        var isNamespace = HasNamespace(name);
 
         if (valueType is not null
-            && (valueType == TypeSymbol.Error || type is null && !isNamespace || HasPublicMember(NamedTypeOf(valueType), memberName)))
+            && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasPublicMember(NamedTypeOf(valueType), memberName)))
         {
             return AsMeaning(BindIdentifierExpression(syntax, context));
         }
 
-        if (type is not null && (IsTypeKeyword(memberName) || HasPublicMember(type, memberName)))
-            return UseType(type, syntax.Span);
+        if (lookup is { } types
+            && (types.IsErroneous || IsTypeKeyword(memberName) || types.Types.Any(type => HasPublicMember(type, memberName))))
+        {
+            return UseOnlyType(types);
+        }
 
         if (isNamespace && NamespaceHas(name, memberName))
             return new NamespaceMeaning(name);
 
-        if (valueType is null && type is not null)
-            return UseType(type, syntax.Span);
+        if (valueType is null && lookup is { } withoutMember)
+            return UseOnlyType(withoutMember);
 
         return valueType is null && isNamespace
             ? new NamespaceMeaning(name)
             : AsMeaning(BindIdentifierExpression(syntax, context));
+
+        NamedType? UseOnlyType(TypeLookup found) => GetOnlyType(found, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
     }
 
     /// <summary>
@@ -199,7 +197,7 @@ internal sealed partial class Binder
     private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName)
     {
         var fullName = $"{@namespace.Name}.{syntax.Name}";
-        var isNamespace = _core.References.HasNamespace(fullName);
+        var isNamespace = HasNamespace(fullName);
         if (FindType(@namespace.Name, syntax.Name) is { } type
             && (memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
@@ -217,7 +215,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="namespace"/> has a type or namespace named <paramref name="name"/>.
     /// </summary>
     private bool NamespaceHas(string @namespace, string name)
-        => FindType(@namespace, name) is not null || _core.References.HasNamespace($"{@namespace}.{name}");
+        => FindType(@namespace, name) is not null || HasNamespace($"{@namespace}.{name}");
 
     private static Meaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
 
@@ -225,10 +223,16 @@ internal sealed partial class Binder
     /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed.
     /// </summary>
     private void ReportNotAValue(Meaning meaning, Expression syntax)
-        => _diagnostics.Report(
+    {
+        // The name of an import that failed has been reported there.
+        if (meaning is NamedType type && type.Type == TypeSymbol.Error)
+            return;
+
+        _diagnostics.Report(
             meaning is NamedType ? DiagnosticDescriptors.Binder.TypeUsedAsValue : DiagnosticDescriptors.Binder.NamespaceUsedAsValue,
             syntax.Span,
             WrittenName(syntax));
+    }
 
     /// <summary>
     /// Gets the name of a type or namespace as <paramref name="syntax"/> writes it.
@@ -255,16 +259,17 @@ internal sealed partial class Binder
 
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
-        // A function returning Nothing needs IL that can never fall through a call.
-        if (parts is [var only] && only == TypeSymbol.Nothing.Name)
-        {
-            ReportUnsupported(syntax.Span, "The 'Nothing' type in a type annotation");
-            return TypeSymbol.Error;
-        }
-
-        var (types, isComplete) = FindTypeByName(parts);
+        var lookup = LookUpType(parts[0]);
+        var (types, isComplete) = FindTypeByName(parts, lookup);
         if (!isComplete)
         {
+            // The first name may still mean several types, or one whose import failed.
+            if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
+            {
+                _ = GetOnlyType(first, names[0].Span);
+                return TypeSymbol.Error;
+            }
+
             // The name after those of the types that were found may be there, but not be one a program can use.
             var next = parts.Length - 1;
             var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
@@ -278,6 +283,14 @@ internal sealed partial class Binder
         }
 
         var type = types[^1];
+
+        // A function returning Nothing needs IL that can never fall through a call.
+        if (type.Type == TypeSymbol.Nothing)
+        {
+            ReportUnsupported(syntax.Span, "The 'Nothing' type in a type annotation");
+            return TypeSymbol.Error;
+        }
+
         if (type.Definition?.Obstacle is { } obstacle)
         {
             ReportUnsupported(syntax.Span, DescribeType(obstacle));
@@ -293,16 +306,20 @@ internal sealed partial class Binder
     /// Finds the type that <paramref name="names"/> lead to, separated by dots: a type found by
     /// its simple name or by its full one, and then types nested in it (rules 4.3.3 and 4.3.4).
     /// </summary>
+    /// <param name="names">The names, outermost first.</param>
+    /// <param name="simple">What the first name refers to as a simple name, where an ambiguous one leads to no type.</param>
     /// <returns>
     /// The types that the last names name, outermost first, and whether the last of them is the
     /// one looked for. If it is not, they are those that all names but the last lead to, if any.
     /// </returns>
-    private (ImmutableArray<NamedType> Types, bool IsComplete) FindTypeByName(string[] names)
+    private (ImmutableArray<NamedType> Types, bool IsComplete) FindTypeByName(string[] names, TypeLookup? simple)
     {
         ImmutableArray<NamedType> closest = [];
         for (var first = 0; first < names.Length; first++)
         {
-            var outermost = first == 0 ? FindType(names[0]) : FindType(string.Join('.', names[..first]), names[first]);
+            var outermost = first > 0 ? FindType(string.Join('.', names[..first]), names[first])
+                : simple is { IsAmbiguous: false } only ? only.Types[0]
+                : null;
             var types = outermost is null ? [] : ImmutableArray.Create(outermost);
             while (!types.IsEmpty && first + types.Length < names.Length && FindNestedType(types[^1], names[first + types.Length]) is { } nested)
                 types = types.Add(nested);
@@ -414,6 +431,9 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the name the type has in Silk, whatever name the program used.</summary>
         public string Name => Type.Name;
+
+        /// <summary>Gets the name with the namespace and the types around it.</summary>
+        public string FullName => Definition?.FullName ?? Name;
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];

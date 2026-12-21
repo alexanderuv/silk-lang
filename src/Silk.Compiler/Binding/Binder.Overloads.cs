@@ -72,27 +72,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the lookup levels of the functions <paramref name="name"/> refers to from
-    /// <paramref name="scope"/>, innermost first: the functions of each scope, moving
-    /// outward, that declares any under it, such as the program's top-level functions and
-    /// then the built-ins.
+    /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
+    /// first: the program's top-level functions, if any, and then the built-ins.
     /// </summary>
     /// <remarks>
     /// A local variable or parameter of the name is not a candidate, since no value can be
     /// called yet, so it hides no function: a level hides an outer one only through a
     /// candidate the call fits (see <see cref="ResolveOverload"/>).
     /// </remarks>
-    private static ImmutableArray<ImmutableArray<FunctionSymbol>> LookupFunctionLevels(Scope scope, string name)
+    private List<FunctionLevel> LookupFunctionLevels(string name)
     {
-        var levels = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
-        for (Scope? level = scope; level is not null; level = level.Parent)
-        {
-            var functions = level.LookupLocalValueCandidates(name).OfType<FunctionSymbol>().ToImmutableArray();
-            if (!functions.IsEmpty)
-                levels.Add(functions);
-        }
+        FunctionLevel[] levels = [new(LookupLevel.Program, FunctionsOf(_topLevelScope)), new(LookupLevel.BuiltIn, FunctionsOf(_globalScope))];
+        return [.. levels.Where(static level => level.Functions.Any())];
 
-        return levels.ToImmutable();
+        IEnumerable<FunctionSymbol> FunctionsOf(Scope scope) => scope.LookupLocalValueCandidates(name).OfType<FunctionSymbol>();
     }
 
     /// <summary>
@@ -560,6 +553,25 @@ internal sealed partial class Binder
     private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
 
     private static string RefPrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : "";
+
+    /// <summary>
+    /// The functions a name refers to at one lookup level.
+    /// </summary>
+    private readonly record struct FunctionLevel(LookupLevel Level, IEnumerable<FunctionSymbol> Functions);
+
+    /// <summary>
+    /// The functions, methods or constructors a call may refer to.
+    /// </summary>
+    /// <param name="Levels">Those that can be called, by lookup level, innermost first, without empty levels.</param>
+    /// <param name="Unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
+    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable)
+    {
+        /// <summary>
+        /// Gets the types the name is ambiguous between, whose constructors are candidates only
+        /// to tell whether the call refers to a function, or <see langword="null"/> if it is not.
+        /// </summary>
+        public TypeLookup? AmbiguousType { get; init; }
+    }
 
     /// <summary>
     /// The outcome of choosing among the overloads of a name.

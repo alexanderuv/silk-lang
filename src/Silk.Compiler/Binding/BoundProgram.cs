@@ -10,7 +10,8 @@ internal sealed class BoundProgram(
     IReadOnlyList<BoundFunction> functions,
     BoundFunction? mainFunction,
     DiagnosticBag diagnostics,
-    GlobalScope globalScope)
+    GlobalScope globalScope,
+    string @namespace)
 {
     /// <summary>
     /// Gets all bound functions.
@@ -31,4 +32,9 @@ internal sealed class BoundProgram(
     /// Gets the global scope.
     /// </summary>
     public GlobalScope GlobalScope { get; } = globalScope;
+
+    /// <summary>
+    /// Gets the namespace the program is in, or an empty string for the root one.
+    /// </summary>
+    public string Namespace { get; } = @namespace;
 }

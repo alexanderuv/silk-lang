@@ -76,10 +76,12 @@ internal sealed partial class Binder
     /// full one where the simple name means a variable, another type or nothing.
     /// </summary>
     private string NameBeforeDot(NamedType type, BindingContext context)
-        => type.Definition is { } definition
-            && (context.Scope.LookupValue(type.Name) is VariableSymbol or ParameterSymbol || FindType(type.Name)?.Type != type.Type)
-                ? definition.FullName
-                : type.Name;
+    {
+        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol)
+            && LookUpType(type.Name) is { Types: [var only] }
+            && only.Type == type.Type;
+        return isFoundByItsName ? type.Name : type.FullName;
+    }
 
     /// <summary>
     /// Reports <c>Type.self</c>, the type's <c>System.Type</c> object, and <c>Type.init</c>, its
@@ -109,7 +111,7 @@ internal sealed partial class Binder
                 switch (ResolveInNamespace(@namespace, callee, memberName: null))
                 {
                     case NamedType type:
-                        return BindConstructorCall(syntax, callee.MemberName.Span, type, [], context);
+                        return BindConstructorCall(syntax, callee.MemberName.Span, type, context);
                     case { } meaning:
                         ReportNotAValue(meaning, callee);
                         break;
@@ -118,7 +120,7 @@ internal sealed partial class Binder
                 break;
             case NamedType type:
                 return FindNestedType(type, callee.Name) is { } nested
-                    ? BindConstructorCall(syntax, callee.MemberName.Span, nested, [], context)
+                    ? BindConstructorCall(syntax, callee.MemberName.Span, nested, context)
                     : BindMethodCall(syntax, callee, type, receiver: null, context);
             // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
             case ValueMeaning when callee.IsSafeNavigation:
@@ -150,12 +152,12 @@ internal sealed partial class Binder
 
         List<ImmutableArray<MetadataMethod>> methods = [.. type.Levels
             .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, callee.Name)).ToImmutableArray())];
-        var (levels, unusable) = SplitCandidates(methods.Select(level => level.Where(method => method.IsStatic == isStatic)));
-        if (!levels.IsEmpty)
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, levels, unusable, receiver, context);
+        var candidates = SplitCandidates(methods.Select(level => level.Where(method => method.IsStatic == isStatic)));
+        if (!candidates.Levels.IsEmpty)
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context);
 
-        if (!unusable.IsEmpty)
-            ReportUnusableCandidates(syntax, callee.MemberName.Span, unusable);
+        if (!candidates.Unusable.IsEmpty)
+            ReportUnusableCandidates(syntax, callee.MemberName.Span, candidates.Unusable);
         else if (methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
         else if (HasOtherUsableMember(type, callee))
@@ -165,38 +167,44 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a call of a constructor of <paramref name="type"/>, or of one of
-    /// <paramref name="functions"/>, which have the same name and come before the constructors
-    /// (rule 6.26.2).
+    /// Binds a call of a constructor of <paramref name="type"/>, which the call names at
+    /// <paramref name="name"/>.
     /// </summary>
-    /// <param name="syntax">The call.</param>
-    /// <param name="name">Where the call names the type.</param>
-    /// <param name="type">The type.</param>
-    /// <param name="functions">The lookup levels of the functions of the name, innermost first.</param>
-    /// <param name="context">The context at the call.</param>
-    private BoundExpression BindConstructorCall(
-        CallExpression syntax, TextSpan name, NamedType type, ImmutableArray<ImmutableArray<FunctionSymbol>> functions, BindingContext context)
+    private BoundExpression BindConstructorCall(CallExpression syntax, TextSpan name, NamedType type, BindingContext context)
     {
-        if (functions.IsEmpty && type.Definition?.Obstacle is { } obstacle)
+        if (type.Definition?.Obstacle is { } obstacle)
         {
             ReportUnsupported(name, DescribeType(obstacle));
             return new BoundErrorExpression(syntax);
         }
 
-        if (functions.IsEmpty && FindReasonNotToCreate(type, syntax.Arguments.Count) is { } reason)
+        if (FindReasonNotToCreate(type, syntax.Arguments.Count) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotCreateType, name, type.Name, reason);
             return new BoundErrorExpression(syntax);
         }
 
-        var (constructors, unusable) = SplitCandidates([ConstructorsOf(type)]);
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels = [.. functions, .. constructors];
-        if (!levels.IsEmpty)
-            return BindCallOfCandidates(syntax, name, levels, unusable, receiver: null, context);
+        var constructors = SplitCandidates([ConstructorsOf(type)]);
+        if (!constructors.Levels.IsEmpty)
+            return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
-        ReportUnusableCandidates(syntax, name, unusable);
+        ReportUnusableCandidates(syntax, name, constructors.Unusable);
         return new BoundErrorExpression(syntax);
     }
+
+    /// <summary>
+    /// Gets the candidates of a call of a name that both <paramref name="functions"/> and
+    /// <paramref name="types"/> have: the functions, and the constructors at the level where the
+    /// type is found (rule 6.26.2).
+    /// </summary>
+    private static Candidates CandidatesOf(IEnumerable<FunctionLevel> functions, TypeLookup types)
+        => SplitCandidates(functions
+            .Append(new FunctionLevel(types.Level, types.Types.SelectMany(ConstructorsOf)))
+            .OrderBy(static level => level.Level)
+            .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
+        {
+            AmbiguousType = types.IsAmbiguous ? types : null,
+        };
 
     /// <summary>
     /// Gets the public constructors of <paramref name="type"/>, those that no program can use
@@ -260,8 +268,7 @@ internal sealed partial class Binder
     /// Splits the functions of each lookup level into those that can be called, without the
     /// levels that have none, and the .NET methods that no program can use.
     /// </summary>
-    private static (ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable) SplitCandidates(
-        IEnumerable<IEnumerable<FunctionSymbol>> levels)
+    private static Candidates SplitCandidates(IEnumerable<IEnumerable<FunctionSymbol>> levels)
     {
         var unusable = ImmutableArray.CreateBuilder<MetadataMethod>();
         var usable = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
@@ -280,7 +287,7 @@ internal sealed partial class Binder
                 usable.Add(candidates.DrainToImmutable());
         }
 
-        return (usable.DrainToImmutable(), unusable.DrainToImmutable());
+        return new Candidates(usable.DrainToImmutable(), unusable.DrainToImmutable());
     }
 
     /// <summary>
@@ -365,4 +372,9 @@ internal sealed partial class Binder
     /// reference assembly that is not a primitive type, or an array.
     /// </summary>
     private static bool IsDotNetType(TypeSymbol type) => type is MetadataTypeSymbol or ArrayTypeSymbol;
+
+    /// <summary>
+    /// Gets whether <paramref name="function"/> creates a value of a .NET type.
+    /// </summary>
+    private static bool IsConstructor(FunctionSymbol function) => function is ZeroValueConstructor or MetadataMethod { IsConstructor: true };
 }

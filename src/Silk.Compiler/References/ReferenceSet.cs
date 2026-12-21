@@ -115,6 +115,12 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
+    /// Gets whether any assembly of the set declares a type <paramref name="name"/>, written
+    /// without its arity, in <paramref name="namespace"/> that is not public.
+    /// </summary>
+    public bool HasInternalType(string @namespace, string name) => _assemblies.Any(assembly => assembly.HasInternalType(@namespace, name));
+
+    /// <summary>
     /// Finds the public type <paramref name="name"/> that metadata refers to in the assembly
     /// <paramref name="assemblyName"/>. When that assembly forwards the type, the result is the
     /// type it is forwarded to.
