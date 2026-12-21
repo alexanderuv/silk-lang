@@ -57,6 +57,39 @@ public sealed class DotNetOverloadTests
         """, "200\n-5\n3\n99\n400\nSystem.IO.MemoryStream\n");
 
     [Fact]
+    public Task Conditional_ChoosesTheOverloadThatEveryBranchFits() => AssertBodyRunsAsync("""
+        for c in 0...1 {
+            let first = c == 0
+            Print(Upcasts.Choose(first ? 1 : 2L))
+            Print(Upcasts.Choose(first ? 1 : "text"))
+            Print(Announcer().Say(first ? 1 : "text"))
+            Print(ByReadOnlyReference.Object(first ? 1 : "text"))
+            Print(ByReadOnlyReference.Number(first ? 1 : 2L))
+            let signed: Int16 = 16777
+            let unsigned: UInt16 = 2
+            let widest = Math.Max(first ? signed : unsigned, 1)
+            Print(widest.GetType().Name + " $widest")
+            Print(first ? 1 : "text")
+        }
+        """, """
+        long 1
+        object Int32
+        Announcer 1
+        in 1
+        in 1
+        Single 16777
+        1
+        long 2
+        object String
+        Announcer text
+        in text
+        in 2
+        Single 2
+        text
+
+        """);
+
+    [Fact]
     public Task MethodOfADerivedType_IsChosenBeforeABetterMatchInItsBase() => AssertBodyRunsAsync("""
         let a = Announcer()
         Print(a.Say("s"))
