@@ -22,14 +22,14 @@ Each vertical is a GitHub issue labelled [`vertical`](https://github.com/alexand
 | V12 | Sealed types, enums, and objects | [#13](https://github.com/alexanderuv/silk-lang/issues/13) | V10 |
 | V13 | Extensions | [#14](https://github.com/alexanderuv/silk-lang/issues/14) | V10 |
 | V14 | Standard library | [#15](https://github.com/alexanderuv/silk-lang/issues/15) | V11, V13 |
-| V15 | Operators, subscripts, and destructuring | [#16](https://github.com/alexanderuv/silk-lang/issues/16) | V6 |
+| V15 | Operators, subscripts, and destructuring | [#16](https://github.com/alexanderuv/silk-lang/issues/16) | V8, V10 |
 | V16 | Delegation | [#17](https://github.com/alexanderuv/silk-lang/issues/17) | V11 |
 | V17 | Exposing Silk to .NET: public API, attributes, async | [#18](https://github.com/alexanderuv/silk-lang/issues/18) | V7, V11 |
 | V18 | Low-level value semantics: ref, local struct, stackalloc | [#19](https://github.com/alexanderuv/silk-lang/issues/19) | V5 |
 | V19 | Multi-file projects and build integration | [#20](https://github.com/alexanderuv/silk-lang/issues/20) | V4 |
 | V20 | Editor support (LSP) | [#21](https://github.com/alexanderuv/silk-lang/issues/21) | V19 |
 
-V15, V18 and V19 depend on less than their position suggests; pull them forward whenever they become useful.
+V18 and V19 depend on less than their position suggests; pull them forward whenever they become useful.
 
 ### Grammar decisions
 
