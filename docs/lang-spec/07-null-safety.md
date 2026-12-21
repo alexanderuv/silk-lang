@@ -402,13 +402,14 @@ let result = nullableValue?.Let { Transform(it) }
 ## 7.9 Type Hierarchy with Nullability
 
 ```
-        Any?
-       /    \
-     Any   Nothing?
-      |       |
-  classes   null
-      \      /
-       Nothing
+            Any?
+           /    \
+        Any      Nothing?
+       /   \         |
+  value   AnyObject  |
+  types      |      null
+       \     |      /
+          Nothing
 ```
 
 | Type | Description |

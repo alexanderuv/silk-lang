@@ -68,7 +68,7 @@ Process(42)            // Int is boxed when passed
 
 ### AnyObject
 
-`AnyObject` is the root of the reference types, as in Swift. Classes, interfaces, `String`, arrays, collections and function types are subtypes of `AnyObject`. Numbers, `Bool`, `Char`, structs and other value types are not.
+`AnyObject` is the root of the reference types. The name comes from Swift, but Silk's covers every .NET reference type, not only classes. Classes, interfaces, `String`, arrays, collections and function types are subtypes of `AnyObject`. Numbers, `Bool`, `Char`, structs and other value types are not.
 
 ```silk
 let a: AnyObject = "hello"    // OK
@@ -77,11 +77,15 @@ let c: AnyObject = 42         // error: Int is a value type
 let d: Any = 42               // OK: boxed
 ```
 
-> **Rule 3.14:** `AnyObject` is a subtype of `Any` and has the same members. A value is never boxed to become an `AnyObject`. A type parameter is a subtype of `AnyObject` only when its constraints say so ([8.4](08-generics.md#reference-type-constraint)).
+> **Rule 3.14:** `AnyObject` is a subtype of `Any` and has the same members. A value type is never a subtype of `AnyObject`, even when it implements an interface; this is an exception to rule 3.3. A value is never boxed to become an `AnyObject`.
 
-> **Rule 3.14.1:** From `Any`, use `is`, `as` or `as?`. The test succeeds when the object is not a boxed value type.
+> **Rule 3.14.1:** An interface type is a subtype of `AnyObject`, as it is a reference type in .NET, even though a value of that type may be a boxed struct. The same holds for `System.ValueType` and `System.Enum`.
 
-> **Rule 3.14.2:** An interface type is a subtype of `AnyObject`, as it is a reference type in .NET, even though a value of that type may be a boxed struct. Such a value converts to `AnyObject` without a test and without a second box.
+> **Rule 3.14.2:** A type parameter is a subtype of `AnyObject` when one of its bounds is `AnyObject`, a class other than `System.ValueType` and `System.Enum`, or another type parameter with such a class as a bound. An interface bound does not count, because a struct can implement the interface. A bound of `AnyObject?` makes the type parameter a subtype of `AnyObject?`.
+
+> **Rule 3.14.3:** `value is AnyObject`, `as` and `as?` look at the object, not at the static type: they succeed when it is not a boxed value type. So for a struct held as an interface, `is AnyObject` is `false`, although rule 3.14.1 lets the value convert.
+
+> **Rule 3.14.4:** As a type argument, `AnyObject` is .NET's `object`. A test against a type parameter or a constructed type, such as `value is List<AnyObject>`, therefore cannot tell it from `Any`.
 
 ### Any?
 
