@@ -1,3 +1,4 @@
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -14,6 +15,9 @@ namespace Silk.Compiler.Binding;
 /// when argument <c>i</c> fills parameter <c>i</c> for every <c>i</c>. A map that does
 /// is stored as <see langword="null"/>.
 /// </param>
+/// <param name="receiver">
+/// The value an instance method is called on, or <see langword="null"/> for any other function.
+/// </param>
 /// <remarks>
 /// A parameter that no argument fills takes its default. A <c>vararg</c> parameter, which
 /// is reported as not yet supported, may be filled by several arguments or by none, so such
@@ -23,7 +27,8 @@ internal sealed class BoundCallExpression(
     SyntaxNode syntax,
     FunctionSymbol function,
     IReadOnlyList<BoundExpression> arguments,
-    IReadOnlyList<int>? parameterForArgument = null) : BoundExpression, ILoweredNode
+    IReadOnlyList<int>? parameterForArgument = null,
+    BoundExpression? receiver = null) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
@@ -37,6 +42,29 @@ internal sealed class BoundCallExpression(
     /// Gets the function being called.
     /// </summary>
     public FunctionSymbol Function { get; } = function;
+
+    /// <summary>
+    /// Gets the value the method is called on, which is evaluated before the arguments, or
+    /// <see langword="null"/> if it is not an instance method.
+    /// </summary>
+    public BoundExpression? Receiver { get; } = receiver;
+
+    /// <summary>
+    /// Gets how <see cref="Receiver"/> is passed.
+    /// </summary>
+    public ReceiverPassing ReceiverPassing { get; } = PassingOf(receiver, function);
+
+    /// <summary>
+    /// Gets whether <see cref="Receiver"/> must be stored in a local before the call: the method
+    /// takes its address, but it is not a variable, or it is one that cannot change and the
+    /// method may change it (rule 4.4.3). The lowerer rewrites every call that does.
+    /// </summary>
+    public bool NeedsReceiverCopy => ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress && Receiver switch
+    {
+        BoundVariableExpression { Variable.IsMutable: true } => false,
+        BoundVariableExpression or BoundParameterExpression => MayChangeReceiver,
+        _ => true,
+    };
 
     /// <summary>
     /// Gets the bound arguments, in source order, which is the order they are evaluated
@@ -69,6 +97,27 @@ internal sealed class BoundCallExpression(
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Function.ReturnType;
+
+    /// <summary>
+    /// Gets whether the method may change the value it is called on: it belongs to a struct, and
+    /// neither it nor the struct says that it does not. A method that the struct inherits is
+    /// assumed not to, and the primitive types, whose methods are not all marked, never change.
+    /// </summary>
+    private bool MayChangeReceiver
+        => ReceiverPassing == ReceiverPassing.Address && Receiver?.Type is not PrimitiveTypeSymbol && Function is MetadataMethod { IsReadOnly: false };
+
+    private static ReceiverPassing PassingOf(BoundExpression? receiver, FunctionSymbol function)
+    {
+        if (receiver is null)
+            return ReceiverPassing.None;
+
+        if (!receiver.Type.IsValueType || function is not MetadataMethod method)
+            return ReceiverPassing.Reference;
+
+        return method.DeclaringType.IsValueType ? ReceiverPassing.Address
+            : method.IsVirtual ? ReceiverPassing.ConstrainedAddress
+            : ReceiverPassing.Boxed;
+    }
 
     private static bool FillsLeadingParameters(IReadOnlyList<int>? parameterForArgument)
     {

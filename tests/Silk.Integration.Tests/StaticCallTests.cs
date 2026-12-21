@@ -163,7 +163,7 @@ public sealed class StaticCallTests
     [InlineData("Print(Shape.Sides)", "SILK2066 2:13: 'Sides' is protected and cannot be used here")]
     [InlineData("Shape.Hidden()", "SILK2066 2:7: 'Hidden' is protected and cannot be used here")]
     [InlineData("Shape.HiddenPart()", "SILK2066 2:7: 'HiddenPart' is protected and cannot be used here")]
-    [InlineData("Print(Shape.Twice)", "SILK2005 2:7: A member access is not yet supported by the compiler")]
+    [InlineData("Print(Shape.Twice)", "SILK2064 2:7: 'Shape.Twice' is a type and cannot be used as a value")]
     [InlineData("Shape.Several()", "SILK2068 2:7: 'Shape.Several' needs generic types, which is not yet supported by the compiler")]
     [InlineData("Shape.Overloaded()", "SILK2066 2:7: 'Overloaded' is protected and cannot be used here")]
     [InlineData("Shape.Part()", "SILK2068 2:7: 'Shape.Part' needs generic types, which is not yet supported by the compiler")]

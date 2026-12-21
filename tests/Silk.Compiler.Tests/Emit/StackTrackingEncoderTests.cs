@@ -35,6 +35,35 @@ public sealed class StackTrackingEncoderTests
         Assert.Equal(2, il.MaxDepth);
     }
 
+    [Fact]
+    public void CallVirtual_AndNewObject_HaveTheStackEffectOfTheirMethods()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadLocalAddress(0);
+        il.LoadArgumentAddress(0);
+        il.CallVirtual(new CallTarget(default(MethodDefinitionHandle), ParameterCount: 2, ReturnsValue: true), constrainedType: default(TypeReferenceHandle));
+        Assert.Equal(1, il.Depth);
+
+        il.NewObject(new CallTarget(default(MethodDefinitionHandle), ParameterCount: 1, ReturnsValue: true));
+        Assert.Equal(1, il.Depth);
+
+        il.CallVirtual(new CallTarget(default(MethodDefinitionHandle), ParameterCount: 1, ReturnsValue: false));
+        Assert.Equal(0, il.Depth);
+        Assert.Equal(2, il.MaxDepth);
+    }
+
+    [Fact]
+    public void Box_LeavesOneValue_AndInitobjTakesTheAddress()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadConstantI4(1);
+        il.OpCode(ILOpCode.Box);
+        Assert.Equal(1, il.Depth);
+
+        il.OpCode(ILOpCode.Initobj);
+        Assert.Equal(0, il.Depth);
+    }
+
     [Theory]
     [InlineData(ILOpCode.Beq)]
     [InlineData(ILOpCode.Bne_un)]

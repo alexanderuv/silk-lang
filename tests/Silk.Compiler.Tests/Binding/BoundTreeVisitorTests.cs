@@ -44,6 +44,8 @@ public sealed class BoundTreeVisitorTests
             Print(label + "!")
             Print(y)
             Print(Pair(b: 1, a: x))
+            Print("a".PadLeft(3))
+            Print(5.CompareTo(x))
         }
         """;
 

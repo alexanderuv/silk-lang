@@ -1,0 +1,19 @@
+// Calls of .NET members that cannot be made.
+func Main() {
+    // An unknown member says nothing about the rest of the chain.
+    let sb = System.Text.StringBuilder()
+    sb.length().Other().More(1)
+    "abc".AsSpan()
+
+    // Types that cannot be created.
+    System.IO.Stream()
+    Int()
+
+    // Names that do not lead to a member.
+    System.Guid().NewGuid()
+    System.Nope.Call()
+    let partial: Text.StringBuilder = sb
+
+    // A member that must not be used.
+    HashCode().GetHashCode()
+}

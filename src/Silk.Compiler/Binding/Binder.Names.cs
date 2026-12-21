@@ -1,0 +1,421 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// What names refer to: a type in a type position, by its simple or full name, and a value, a
+/// type or a namespace before a dot.
+/// </summary>
+internal sealed partial class Binder
+{
+    /// <summary>
+    /// Finds the type that the simple name <paramref name="name"/> refers to (rule 4.3.3): a
+    /// built-in type or one of its aliases, or else a public type of the namespace
+    /// <c>System</c>, whatever number of type parameters it has.
+    /// </summary>
+    private NamedType? FindType(string name)
+    {
+        // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
+        var builtIn = name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name);
+        return builtIn is null ? FindType("System", name) : NamedTypeOf(builtIn);
+    }
+
+    /// <summary>
+    /// Finds the public type <paramref name="name"/> of <paramref name="namespace"/>, whatever
+    /// number of type parameters it has.
+    /// </summary>
+    private NamedType? FindType(string @namespace, string name)
+        => (_core.References.FindType(@namespace, name) ?? _core.References.FindGenericType(@namespace, name)) is { } type ? NamedTypeOf(type) : null;
+
+    /// <summary>
+    /// Finds the type, or else the namespace, that the simple name <paramref name="name"/> refers to.
+    /// </summary>
+    private Meaning? FindTypeOrNamespace(string name)
+        => FindType(name) ?? (_core.References.HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
+
+    /// <summary>
+    /// Finds the public type <paramref name="name"/> nested in <paramref name="outer"/> or in a
+    /// type it derives from, unless <paramref name="outer"/> has another member of that name,
+    /// which comes first.
+    /// </summary>
+    private NamedType? FindNestedType(NamedType outer, string name)
+        => FindMember(outer, name) is var (declaring, member)
+            && member is { Kind: MetadataMemberKind.NestedType, IsPublic: true }
+            && declaring.FindNestedType(name) is { } type
+                ? NamedTypeOf(type)
+                : null;
+
+    /// <summary>
+    /// Finds the innermost public member <paramref name="name"/> of <paramref name="type"/> and
+    /// the type that declares it, or, if there is none, the innermost one that is not public,
+    /// which hides nothing. The member is <see langword="null"/> if it is a public method.
+    /// </summary>
+    private static (MetadataTypeSymbol Declaring, MetadataMember? Member)? FindMember(NamedType type, string name)
+    {
+        (MetadataTypeSymbol Declaring, MetadataMember? Member)? inaccessible = null;
+        foreach (var declaring in type.Levels.SelectMany(static level => level))
+        {
+            if (declaring.Methods.Any(method => IsNamed(method, name)))
+                return (declaring, null);
+
+            if (declaring.FindOtherMember(name) is not { } member)
+                continue;
+
+            if (member.IsPublic)
+                return (declaring, member);
+            inaccessible ??= (declaring, member);
+        }
+
+        return inaccessible;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
+    /// </summary>
+    private static bool HasPublicMember(NamedType type, string name)
+        => FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
+
+    /// <summary>
+    /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
+    /// is that one, and <c>System.Void</c> is <c>Unit</c>.
+    /// </summary>
+    private NamedType NamedTypeOf(TypeSymbol type) => type switch
+    {
+        MetadataTypeSymbol { Namespace: "System", MetadataName: "Void", DeclaringType: null } => new NamedType(TypeSymbol.Unit, null),
+        MetadataTypeSymbol definition => new NamedType(definition.SilkType, definition),
+        PrimitiveTypeSymbol { HasValue: true } primitive => new NamedType(primitive, _core.GetPrimitive(primitive)),
+        ArrayTypeSymbol => new NamedType(type, _core.References.FindType("System", "Array")),
+        _ => new NamedType(type, null),
+    };
+
+    /// <summary>
+    /// Finds what is before the dot of <paramref name="syntax"/>. A name that is not a value is
+    /// a type or a namespace (rule 6.26.3), but <c>?.</c> needs a value (rule 5.5.8).
+    /// </summary>
+    /// <returns>What it refers to, or <see langword="null"/> after reporting that it refers to nothing.</returns>
+    private Meaning? ResolveTarget(MemberAccessExpression syntax, BindingContext context)
+    {
+        switch (syntax.Target)
+        {
+            case IdentifierExpression identifier when !syntax.IsSafeNavigation:
+                return ResolveIdentifier(identifier, syntax.Name, context);
+
+            case MemberAccessExpression member when !syntax.IsSafeNavigation:
+                var meaning = ResolveMember(member, syntax.Name, context);
+                if (meaning is not UnsupportedMember)
+                    return meaning;
+
+                BindUnsupportedExpression(member);
+                return null;
+
+            default:
+                return AsMeaning(BindExpression(syntax.Target, context));
+        }
+    }
+
+    /// <summary>
+    /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
+    /// refers to: a variable or parameter, a type, or a namespace, in that order (rule 6.26.3).
+    /// The first that has the member, and it is public, is chosen, or, if none has it, the first
+    /// there is, so that an error is about that one.
+    /// </summary>
+    private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
+    {
+        var name = syntax.Name;
+        var valueType = context.Scope.LookupValue(name) switch
+        {
+            VariableSymbol variable => variable.Type,
+            ParameterSymbol parameter => parameter.Type,
+            _ => null,
+        };
+        var type = FindType(name);
+        var isNamespace = _core.References.HasNamespace(name);
+
+        if (valueType is not null
+            && (valueType == TypeSymbol.Error || type is null && !isNamespace || HasPublicMember(NamedTypeOf(valueType), memberName)))
+        {
+            return AsMeaning(BindIdentifierExpression(syntax, context));
+        }
+
+        if (type is not null && (IsTypeKeyword(memberName) || HasPublicMember(type, memberName)))
+            return UseType(type, syntax.Span);
+
+        if (isNamespace && NamespaceHas(name, memberName))
+            return new NamespaceMeaning(name);
+
+        if (valueType is null && type is not null)
+            return UseType(type, syntax.Span);
+
+        return valueType is null && isNamespace
+            ? new NamespaceMeaning(name)
+            : AsMeaning(BindIdentifierExpression(syntax, context));
+    }
+
+    /// <summary>
+    /// Finds what <paramref name="syntax"/> refers to: a type or namespace, by its full name, or
+    /// a member of a value or type.
+    /// </summary>
+    /// <param name="syntax">The name after the dot and what is before it.</param>
+    /// <param name="memberName">
+    /// The name after the next dot, which decides between a type and a namespace of the same
+    /// name, or <see langword="null"/> if there is none.
+    /// </param>
+    /// <param name="context">The context of the expression.</param>
+    /// <returns>What it refers to, or <see langword="null"/> after reporting why it refers to nothing.</returns>
+    private Meaning? ResolveMember(MemberAccessExpression syntax, string? memberName, BindingContext context)
+    {
+        switch (ResolveTarget(syntax, context))
+        {
+            case null:
+                return null;
+            case NamespaceMeaning @namespace:
+                return ResolveInNamespace(@namespace, syntax, memberName);
+            case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
+                return memberName is null ? nested : UseType(nested, syntax.MemberName.Span);
+            case NamedType type:
+                return ReportUnusableMember(syntax, type, isStatic: true, context) ? null : new UnsupportedMember();
+            // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
+            case ValueMeaning when syntax.IsSafeNavigation:
+                return new UnsupportedMember();
+            case ValueMeaning { Value: var value }:
+                return !CheckHasValue(value) || ReportUnusableMember(syntax, NamedTypeOf(value.Type), isStatic: false, context) ? null : new UnsupportedMember();
+            default:
+                throw new UnreachableException("The target of a member that is not supported is reported.");
+        }
+    }
+
+    /// <summary>
+    /// Finds the type or namespace that <paramref name="syntax"/> names in
+    /// <paramref name="namespace"/>, or reports that there is none. The parameters are those of
+    /// <see cref="ResolveMember"/>.
+    /// </summary>
+    private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName)
+    {
+        var fullName = $"{@namespace.Name}.{syntax.Name}";
+        var isNamespace = _core.References.HasNamespace(fullName);
+        if (FindType(@namespace.Name, syntax.Name) is { } type
+            && (memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
+        {
+            return memberName is null ? type : UseType(type, syntax.MemberName.Span);
+        }
+
+        if (isNamespace)
+            return new NamespaceMeaning(fullName);
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name);
+        return null;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="namespace"/> has a type or namespace named <paramref name="name"/>.
+    /// </summary>
+    private bool NamespaceHas(string @namespace, string name)
+        => FindType(@namespace, name) is not null || _core.References.HasNamespace($"{@namespace}.{name}");
+
+    private static Meaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
+
+    /// <summary>
+    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed.
+    /// </summary>
+    private void ReportNotAValue(Meaning meaning, Expression syntax)
+        => _diagnostics.Report(
+            meaning is NamedType ? DiagnosticDescriptors.Binder.TypeUsedAsValue : DiagnosticDescriptors.Binder.NamespaceUsedAsValue,
+            syntax.Span,
+            WrittenName(syntax));
+
+    /// <summary>
+    /// Gets the name of a type or namespace as <paramref name="syntax"/> writes it.
+    /// </summary>
+    private static string WrittenName(Expression syntax) => syntax switch
+    {
+        IdentifierExpression identifier => identifier.Name,
+        MemberAccessExpression member => $"{WrittenName(member.Target)}.{member.Name}",
+        _ => throw new UnreachableException("Only names separated by dots name a type or namespace."),
+    };
+
+    /// <summary>
+    /// Binds a type written as a name, or as several separated by dots.
+    /// </summary>
+    /// <param name="syntax">The type.</param>
+    /// <param name="names">The names, outermost first.</param>
+    private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names)
+    {
+        if (names.Any(static name => name.TypeArguments is not null))
+        {
+            ReportUnsupported(syntax.Span, "A generic type");
+            return TypeSymbol.Error;
+        }
+
+        string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
+
+        // A function returning Nothing needs IL that can never fall through a call.
+        if (parts is [var only] && only == TypeSymbol.Nothing.Name)
+        {
+            ReportUnsupported(syntax.Span, "The 'Nothing' type in a type annotation");
+            return TypeSymbol.Error;
+        }
+
+        var (types, isComplete) = FindTypeByName(parts);
+        if (!isComplete)
+        {
+            // The name after those of the types that were found may be there, but not be one a program can use.
+            var next = parts.Length - 1;
+            var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
+            if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false })
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
+            else if (member is { Kind: MetadataMemberKind.GenericNestedType })
+                ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
+            return TypeSymbol.Error;
+        }
+
+        var type = types[^1];
+        if (type.Definition?.Obstacle is { } obstacle)
+        {
+            ReportUnsupported(syntax.Span, DescribeType(obstacle));
+            return TypeSymbol.Error;
+        }
+
+        foreach (var (i, named) in types.Index())
+            ReportUsageNotices(named.Definition?.UsageNotices ?? [], names[parts.Length - types.Length + i].Span, named.Name);
+        return type.Type;
+    }
+
+    /// <summary>
+    /// Finds the type that <paramref name="names"/> lead to, separated by dots: a type found by
+    /// its simple name or by its full one, and then types nested in it (rules 4.3.3 and 4.3.4).
+    /// </summary>
+    /// <returns>
+    /// The types that the last names name, outermost first, and whether the last of them is the
+    /// one looked for. If it is not, they are those that all names but the last lead to, if any.
+    /// </returns>
+    private (ImmutableArray<NamedType> Types, bool IsComplete) FindTypeByName(string[] names)
+    {
+        ImmutableArray<NamedType> closest = [];
+        for (var first = 0; first < names.Length; first++)
+        {
+            var outermost = first == 0 ? FindType(names[0]) : FindType(string.Join('.', names[..first]), names[first]);
+            var types = outermost is null ? [] : ImmutableArray.Create(outermost);
+            while (!types.IsEmpty && first + types.Length < names.Length && FindNestedType(types[^1], names[first + types.Length]) is { } nested)
+                types = types.Add(nested);
+
+            if (first + types.Length == names.Length)
+                return (types, true);
+            if (closest.IsEmpty && first + types.Length == names.Length - 1)
+                closest = types;
+        }
+
+        return (closest, false);
+    }
+
+    /// <summary>
+    /// Gets the names that <paramref name="syntax"/> consists of, outermost first, or
+    /// <see langword="null"/> if it is not only names separated by dots.
+    /// </summary>
+    private static List<SimpleTypeSyntax>? NamesOf(TypeSyntax syntax)
+    {
+        List<SimpleTypeSyntax> names = [];
+        while (syntax is QualifiedTypeSyntax qualified)
+        {
+            names.Add(qualified.Right);
+            syntax = qualified.Left;
+        }
+
+        if (syntax is not SimpleTypeSyntax first)
+            return null;
+
+        names.Add(first);
+        names.Reverse();
+        return names;
+    }
+
+    /// <summary>
+    /// Describes a type that no value can have because of <paramref name="obstacle"/>, as the
+    /// subject of an error.
+    /// </summary>
+    private static string DescribeType(MemberObstacle obstacle)
+        => obstacle == MemberObstacle.GenericTypes || obstacle == MemberObstacle.NullableValues ? "A generic type"
+            : obstacle == MemberObstacle.Delegates ? "A delegate type"
+            : obstacle == MemberObstacle.RefStructs ? "A 'ref struct' type"
+            : obstacle == MemberObstacle.NativeIntegers ? "A native-sized integer type"
+            : "A type that uses a feature this compiler does not know";
+
+    /// <summary>
+    /// Reports what <paramref name="type"/>, named at <paramref name="name"/>, tells a program
+    /// that uses it, and returns it.
+    /// </summary>
+    private NamedType UseType(NamedType type, TextSpan name)
+    {
+        ReportUsageNotices(type.Definition?.UsageNotices ?? [], name, type.Name);
+        return type;
+    }
+
+    /// <summary>
+    /// Reports <paramref name="notices"/> of the type or member <paramref name="name"/>, used at
+    /// <paramref name="span"/> (rule 10.4.5).
+    /// </summary>
+    private void ReportUsageNotices(IEnumerable<UsageNotice> notices, TextSpan span, string name)
+    {
+        foreach (var notice in notices)
+        {
+            switch (notice.Kind)
+            {
+                case UsageNoticeKind.Obsolete or UsageNoticeKind.ObsoleteAsError:
+                    _diagnostics.Report(
+                        notice.Kind == UsageNoticeKind.Obsolete ? DiagnosticDescriptors.Binder.Obsolete : DiagnosticDescriptors.Binder.ObsoleteAsError,
+                        span,
+                        name,
+                        string.IsNullOrEmpty(notice.Text) ? "" : $": {notice.Text}");
+                    break;
+                case UsageNoticeKind.Experimental:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.Experimental, span, name, notice.Text ?? "");
+                    break;
+                default:
+                    throw new UnreachableException($"Unexpected notice '{notice.Kind}'.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// What an expression before a dot, or the callee of a call, refers to.
+    /// </summary>
+    private abstract record Meaning;
+
+    /// <summary>A value.</summary>
+    /// <param name="Value">The bound expression, which is not erroneous.</param>
+    private sealed record ValueMeaning(BoundExpression Value) : Meaning;
+
+    /// <summary>A namespace.</summary>
+    /// <param name="Name">Its full name.</param>
+    private sealed record NamespaceMeaning(string Name) : Meaning;
+
+    /// <summary>
+    /// A member of a type or value that is there, but whose use is not yet supported.
+    /// </summary>
+    private sealed record UnsupportedMember : Meaning;
+
+    /// <summary>
+    /// A type.
+    /// </summary>
+    /// <param name="Type">The type in Silk.</param>
+    /// <param name="Definition">
+    /// The .NET type that has its members, or <see langword="null"/> for a type without any,
+    /// such as <c>Unit</c>.
+    /// </param>
+    private sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition) : Meaning
+    {
+        /// <summary>Gets the name the type has in Silk, whatever name the program used.</summary>
+        public string Name => Type.Name;
+
+        /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
+        public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
+    }
+}

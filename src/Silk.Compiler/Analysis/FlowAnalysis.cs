@@ -306,6 +306,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
+        if (node.Receiver is not null)
+            Visit(node.Receiver);
         foreach (var argument in node.Arguments)
             Visit(argument);
     }

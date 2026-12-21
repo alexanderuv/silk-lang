@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -27,14 +28,19 @@ internal sealed class ReferenceAssembly
     private readonly Dictionary<(string Namespace, string Name), TypeDefinitionHandle> _types = [];
     private readonly Dictionary<(string Namespace, string Name), string> _forwarders = [];
 
+    // The namespaces that have one of _types in them or in a namespace inside them.
+    private readonly HashSet<string> _namespaces = [];
+
     private ReferenceAssembly(string path, PEReader image)
     {
         Path = path;
         _image = image;
         _reader = image.GetMetadataReader();
         Identity = AssemblyIdentity.Read(_reader);
-        RequiresUnknownFeature = MetadataAttributes.RequiresUnknownFeature(_reader, _reader.GetAssemblyDefinition().GetCustomAttributes())
-            || MetadataAttributes.RequiresUnknownFeature(_reader, _reader.GetCustomAttributes(EntityHandle.ModuleDefinition));
+        var (assemblyAttributes, moduleAttributes) = (_reader.GetAssemblyDefinition().GetCustomAttributes(), _reader.GetCustomAttributes(EntityHandle.ModuleDefinition));
+        RequiresUnknownFeature = MetadataAttributes.RequiresUnknownFeature(_reader, assemblyAttributes)
+            || MetadataAttributes.RequiresUnknownFeature(_reader, moduleAttributes);
+        UsageNotices = [.. MetadataAttributes.ReadUsageNotices(_reader, assemblyAttributes), .. MetadataAttributes.ReadUsageNotices(_reader, moduleAttributes)];
         IndexNamespace(_reader.GetNamespaceDefinitionRoot(), "");
     }
 
@@ -58,6 +64,11 @@ internal sealed class ReferenceAssembly
     /// that this compiler does not know.
     /// </summary>
     public bool RequiresUnknownFeature { get; }
+
+    /// <summary>
+    /// Gets what a program that uses anything in the assembly is told.
+    /// </summary>
+    public ImmutableArray<UsageNotice> UsageNotices { get; }
 
     /// <summary>
     /// Reads the assembly at <paramref name="path"/> and indexes its types.
@@ -100,6 +111,12 @@ internal sealed class ReferenceAssembly
         => _types.TryGetValue((@namespace, name), out type);
 
     /// <summary>
+    /// Gets whether this assembly declares a public type in <paramref name="namespace"/>, or in
+    /// a namespace inside it.
+    /// </summary>
+    public bool HasNamespace(string @namespace) => _namespaces.Contains(@namespace);
+
+    /// <summary>
     /// Gets the name of the assembly that this one forwards the type to, or
     /// <see langword="null"/> if it does not forward it.
     /// </summary>
@@ -133,13 +150,21 @@ internal sealed class ReferenceAssembly
     /// </summary>
     private static bool IsMalformedMetadata(Exception exception) => exception is BadImageFormatException or OverflowException;
 
-    private void IndexNamespace(NamespaceDefinition definition, string name)
+    /// <summary>
+    /// Indexes the types of a namespace and of those inside it.
+    /// </summary>
+    /// <returns>Whether any of the types is public.</returns>
+    private bool IndexNamespace(NamespaceDefinition definition, string name)
     {
+        var hasPublicType = false;
         foreach (var handle in definition.TypeDefinitions)
         {
             var type = _reader.GetTypeDefinition(handle);
             if ((type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public)
+            {
                 _types.TryAdd((name, _reader.GetString(type.Name)), handle);
+                hasPublicType = true;
+            }
         }
 
         // An exported type is forwarded, declared in another module, or nested in one of those.
@@ -154,6 +179,10 @@ internal sealed class ReferenceAssembly
         }
 
         foreach (var handle in definition.NamespaceDefinitions)
-            IndexNamespace(_reader.GetNamespaceDefinition(handle), _reader.GetString(handle));
+            hasPublicType |= IndexNamespace(_reader.GetNamespaceDefinition(handle), _reader.GetString(handle));
+
+        if (hasPublicType)
+            _namespaces.Add(name);
+        return hasPublicType;
     }
 }

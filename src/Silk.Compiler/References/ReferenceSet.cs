@@ -24,6 +24,12 @@ internal sealed class ReferenceSet
     private readonly Dictionary<string, ReferenceAssembly> _assembliesByName;
     private readonly Dictionary<(ReferenceAssembly Assembly, TypeDefinitionHandle Handle), MetadataTypeSymbol> _symbols = [];
 
+    // What was looked for by name, whether or not it was found. Most names of a program are
+    // looked for as a type or namespace too, and only every assembly together can say no.
+    private readonly Dictionary<(string Namespace, string Name), MetadataTypeSymbol?> _foundTypes = [];
+    private readonly Dictionary<(string Namespace, string Name), MetadataTypeSymbol?> _foundGenericTypes = [];
+    private readonly Dictionary<string, bool> _foundNamespaces = [];
+
     private ReferenceSet(ImmutableArray<ReferenceAssembly> assemblies)
     {
         _assemblies = assemblies;
@@ -77,13 +83,35 @@ internal sealed class ReferenceSet
     /// <returns>The type, or <see langword="null"/> if no assembly declares it.</returns>
     public MetadataTypeSymbol? FindType(string @namespace, string name)
     {
+        if (_foundTypes.TryGetValue((@namespace, name), out var type))
+            return type;
+
         foreach (var assembly in _assemblies)
         {
             if (assembly.TryGetType(@namespace, name, out var handle))
-                return GetSymbol(assembly, handle);
+            {
+                type = GetSymbol(assembly, handle);
+                break;
+            }
         }
 
-        return null;
+        _foundTypes.Add((@namespace, name), type);
+        return type;
+    }
+
+    /// <summary>
+    /// Gets whether any assembly of the set declares a public type in <paramref name="namespace"/>,
+    /// or in a namespace inside it.
+    /// </summary>
+    public bool HasNamespace(string @namespace)
+    {
+        if (!_foundNamespaces.TryGetValue(@namespace, out var exists))
+        {
+            exists = _assemblies.Any(assembly => assembly.HasNamespace(@namespace));
+            _foundNamespaces.Add(@namespace, exists);
+        }
+
+        return exists;
     }
 
     /// <summary>
@@ -224,13 +252,14 @@ internal sealed class ReferenceSet
     /// <returns>The type with the fewest type parameters, or <see langword="null"/> if there is none.</returns>
     public MetadataTypeSymbol? FindGenericType(string @namespace, string name)
     {
-        for (var arity = 1; arity <= MaxArity; arity++)
-        {
-            if (FindType(@namespace, string.Create(CultureInfo.InvariantCulture, $"{name}`{arity}")) is { } type)
-                return type;
-        }
+        if (_foundGenericTypes.TryGetValue((@namespace, name), out var type))
+            return type;
 
-        return null;
+        for (var arity = 1; type is null && arity <= MaxArity; arity++)
+            type = FindType(@namespace, string.Create(CultureInfo.InvariantCulture, $"{name}`{arity}"));
+
+        _foundGenericTypes.Add((@namespace, name), type);
+        return type;
     }
 
     /// <summary>

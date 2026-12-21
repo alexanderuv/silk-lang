@@ -82,10 +82,10 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Dup:
                 Adjust(pop: 1, push: 2);
                 break;
-            case ILOpCode.Pop:
+            case ILOpCode.Pop or ILOpCode.Initobj:
                 Adjust(pop: 1, push: 0);
                 break;
-            case ILOpCode.Neg or ILOpCode.Newarr
+            case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box
                 or ILOpCode.Conv_i1 or ILOpCode.Conv_u1 or ILOpCode.Conv_i2 or ILOpCode.Conv_u2
                 or ILOpCode.Conv_i8 or ILOpCode.Conv_u8 or ILOpCode.Conv_r4 or ILOpCode.Conv_r8 or ILOpCode.Conv_r_un:
                 Adjust(pop: 1, push: 1);
@@ -192,12 +192,58 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     }
 
     /// <summary>
+    /// Pushes the address of the local in <paramref name="slot"/>.
+    /// </summary>
+    public void LoadLocalAddress(int slot)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadLocalAddress(slot);
+    }
+
+    /// <summary>
+    /// Pushes the address of the argument at <paramref name="index"/>.
+    /// </summary>
+    public void LoadArgumentAddress(int index)
+    {
+        Adjust(pop: 0, push: 1);
+        _encoder.LoadArgumentAddress(index);
+    }
+
+    /// <summary>
     /// Writes a <c>call</c>, which pops the arguments and pushes the result, if any.
     /// </summary>
     public void Call(CallTarget target)
     {
         Adjust(pop: target.ParameterCount, push: target.ReturnsValue ? 1 : 0);
         _encoder.Call(target.Method);
+    }
+
+    /// <summary>
+    /// Writes a <c>callvirt</c>, which has the stack effect of <see cref="Call"/>. The receiver
+    /// is an object, or, with <paramref name="constrainedType"/>, the address of a value of that type.
+    /// </summary>
+    public void CallVirtual(CallTarget target, EntityHandle constrainedType = default)
+    {
+        if (!constrainedType.IsNil)
+        {
+            _encoder.OpCode(ILOpCode.Constrained);
+            _encoder.Token(constrainedType);
+        }
+
+        Adjust(pop: target.ParameterCount, push: target.ReturnsValue ? 1 : 0);
+        _encoder.OpCode(ILOpCode.Callvirt);
+        _encoder.Token(target.Method);
+    }
+
+    /// <summary>
+    /// Writes a <c>newobj</c>, which pops the arguments of the constructor
+    /// <paramref name="target"/> and pushes the new object or struct.
+    /// </summary>
+    public void NewObject(CallTarget target)
+    {
+        Adjust(pop: target.ParameterCount, push: target.ReturnsValue ? 1 : 0);
+        _encoder.OpCode(ILOpCode.Newobj);
+        _encoder.Token(target.Method);
     }
 
     /// <summary>

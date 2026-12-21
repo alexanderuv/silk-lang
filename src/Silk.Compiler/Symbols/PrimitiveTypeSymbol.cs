@@ -54,6 +54,9 @@ internal sealed class PrimitiveTypeSymbol : TypeSymbol
     public override bool HasValue => SpecialType is not (SpecialType.Unit or SpecialType.Nothing);
 
     /// <inheritdoc/>
+    public override bool IsValueType => HasValue && SpecialType != SpecialType.String;
+
+    /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other) => ReferenceEquals(this, other);
 
     /// <inheritdoc/>

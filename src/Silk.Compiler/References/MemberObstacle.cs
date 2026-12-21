@@ -11,7 +11,8 @@ namespace Silk.Compiler.References;
 /// highest rank, and of several members, an error is about the one with the lowest.
 /// </param>
 /// <param name="Text">
-/// The missing feature, the reason the member cannot be used, or the full name of the missing type.
+/// The missing feature, the reason the member cannot be used or the type cannot be created, or
+/// the full name of the missing type.
 /// </param>
 /// <param name="Assembly">The assembly of the missing type, or <see langword="null"/>.</param>
 internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string Text, string? Assembly = null)
@@ -49,23 +50,26 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <summary>A <c>ref struct</c>, such as a span.</summary>
     public static MemberObstacle RefStructs { get; } = Needs(10, "'ref struct' types");
 
+    /// <summary>A constructor that leaves <c>required</c> members to its caller.</summary>
+    public static MemberObstacle RequiredMembers { get; } = new(MemberObstacleKind.CannotBeCreated, 11, "it has 'required' members");
+
     /// <summary>An array with several dimensions.</summary>
-    public static MemberObstacle MultidimensionalArray { get; } = CannotBeUsed(11, "it uses an array with more than one dimension");
+    public static MemberObstacle MultidimensionalArray { get; } = CannotBeUsed(12, "it uses an array with more than one dimension");
 
     /// <summary>A <c>static abstract</c> or <c>static virtual</c> member of an interface.</summary>
-    public static MemberObstacle StaticVirtual { get; } = CannotBeUsed(12, "it can only be called through a type parameter");
+    public static MemberObstacle StaticVirtual { get; } = CannotBeUsed(13, "it can only be called through a type parameter");
 
     /// <summary>A pointer.</summary>
-    public static MemberObstacle Pointer { get; } = CannotBeUsed(13, "it uses a pointer");
+    public static MemberObstacle Pointer { get; } = CannotBeUsed(14, "it uses a pointer");
 
     /// <summary>A function pointer.</summary>
-    public static MemberObstacle FunctionPointer { get; } = CannotBeUsed(14, "it uses a function pointer");
+    public static MemberObstacle FunctionPointer { get; } = CannotBeUsed(15, "it uses a function pointer");
 
     /// <summary>Arguments of any number and type, without a parameter.</summary>
-    public static MemberObstacle ArgList { get; } = CannotBeUsed(15, "it uses '__arglist'");
+    public static MemberObstacle ArgList { get; } = CannotBeUsed(16, "it uses '__arglist'");
 
     /// <summary>A required modifier or compiler feature that this compiler does not know.</summary>
-    public static MemberObstacle UnknownFeature { get; } = CannotBeUsed(16, "it uses a modifier or feature that this compiler does not know");
+    public static MemberObstacle UnknownFeature { get; } = CannotBeUsed(17, "it uses a modifier or feature that this compiler does not know");
 
     /// <summary>
     /// A type of an assembly that is not referenced.
@@ -73,7 +77,7 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <param name="type">The full name of the type.</param>
     /// <param name="assembly">The name of the assembly metadata expects it in.</param>
     public static MemberObstacle MissingReference(string type, string assembly)
-        => new(MemberObstacleKind.NeedsReference, 17, type, assembly);
+        => new(MemberObstacleKind.NeedsReference, 18, type, assembly);
 
     /// <summary>
     /// A type that the referenced version of its assembly does not have.
@@ -81,7 +85,7 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <param name="type">The full name of the type.</param>
     /// <param name="assembly">The name of the assembly.</param>
     public static MemberObstacle MissingFromReference(string type, string assembly)
-        => new(MemberObstacleKind.NeedsOtherVersion, 17, type, assembly);
+        => new(MemberObstacleKind.NeedsOtherVersion, 18, type, assembly);
 
     /// <summary>
     /// Gets the obstacle of a member that has both <paramref name="first"/> and <paramref name="second"/>.
@@ -104,6 +108,9 @@ internal enum MemberObstacleKind
 
     /// <summary>Silk has no form for something in the member's signature.</summary>
     CannotBeUsed,
+
+    /// <summary>The member is a constructor, and the type cannot be created with it.</summary>
+    CannotBeCreated,
 
     /// <summary>The member needs a type of an assembly that is not referenced.</summary>
     NeedsReference,

@@ -103,6 +103,10 @@ public readonly ref struct Window(int size)
     public int Size { get; } = size;
 }
 
+/// <summary>A <c>ref struct</c> that its author marked as obsolete.</summary>
+[Obsolete("Use Window.", error: true)]
+public ref struct OldWindow;
+
 /// <summary>A generic type.</summary>
 /// <typeparam name="T">The type of the value it could hold.</typeparam>
 public static class Holder<T>
