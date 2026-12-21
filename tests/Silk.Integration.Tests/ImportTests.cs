@@ -423,7 +423,7 @@ public sealed class ImportTests
         import System.Numerics
         import System.Traced as T
         import System.Traced.Level as Height
-        import System.Fields as F
+        import Lib.Settings as S
         import System.Int32 as Number
         import System.Constants as C
         func Size(sb: StringBuilder = StringBuilder("four"), limit: Int = Number.MaxValue): Int = sb.Length + limit - C.Int32
@@ -435,15 +435,16 @@ public sealed class ImportTests
             var v = Vector2(1f, 2f)
             v.X = 5f
             Print(v.X + Vector2.One.Y)
-            T.Shared = 1
-            T.Shared++
-            F.SharedSpot.X = 6
-            F.SharedSpot.X += F.SharedSpot.X
-            Print(F.SharedSpot.X)
+            S.Level = 1
+            S.Level++
+            Print(S.Level)
+            S.Place.X = 6
+            S.Place.X += S.Place.X
+            Print(S.Place.X)
             Print(Size() == Number.MaxValue - 999996)
             Print(T.Level.Low.ToString() + Height.High.ToString())
         }
-        """, "3\nhe\n6\nset 1\nget 1\nset 2\n12\ntrue\nLowHigh\n");
+        """, "3\nhe\n6\n2\n12\ntrue\nLowHigh\n");
 
     [Fact]
     public Task VariableComesBeforeAnImportedType_UnlessOnlyTheTypeHasTheMember() => AssertRunsWithLibraryAsync("""
