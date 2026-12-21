@@ -157,6 +157,12 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public virtual bool HasValue => true;
 
     /// <summary>
+    /// Gets whether a variable of this type holds the value itself, as a .NET struct or enum
+    /// does, and not a reference to an object.
+    /// </summary>
+    public virtual bool IsValueType => false;
+
+    /// <summary>
     /// Gets whether this is a numeric type.
     /// </summary>
     public bool IsNumeric => NumericKind is not NumericKind.None;

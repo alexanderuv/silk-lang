@@ -88,6 +88,7 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     /// <inheritdoc/>
     protected internal override object? VisitCallExpression(BoundCallExpression node)
     {
+        VisitOptional(node.Receiver);
         VisitList(node.Arguments);
         return null;
     }

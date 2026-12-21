@@ -9,8 +9,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Types named in expressions, and their members: calls of the static methods of .NET types,
-/// and why any other member cannot be used.
+/// Members of .NET types and values: calls of their methods and constructors, and why any other
+/// member cannot be used.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -18,55 +18,56 @@ internal sealed partial class Binder
     private const string DotNetOperator = "An operator of a .NET type";
 
     /// <summary>
-    /// Finds the type <paramref name="name"/> refers to in an expression: a built-in type or
-    /// one of its aliases, or else a public type of the namespace <c>System</c>, whatever
-    /// number of type parameters it has.
-    /// </summary>
-    private NamedType? FindType(string name)
-    {
-        // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
-        if ((name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
-            return new NamedType(builtIn.Name, builtIn is PrimitiveTypeSymbol { HasValue: true } primitive ? _core.GetPrimitive(primitive) : null);
-
-        var type = _core.References.FindType("System", name) ?? _core.References.FindGenericType("System", name);
-        return type is null ? null : new NamedType(type.SilkName, type);
-    }
-
-    /// <summary>
-    /// Finds the type that <paramref name="syntax"/> names before the dot. A variable or
-    /// parameter of that name comes first (rule 6.26.3). Until members of values are supported,
-    /// the type is not tried when the value has no such member. <c>?.</c> needs a value (rule
-    /// 5.5.8).
-    /// </summary>
-    /// <returns>The type, or <see langword="null"/> if what is before the dot is not the name of one.</returns>
-    private NamedType? FindTypeBeforeDot(MemberAccessExpression syntax, BindingContext context)
-        => !syntax.IsSafeNavigation
-            && syntax.Target is IdentifierExpression identifier
-            && context.Scope.LookupValue(identifier.Name) is not (VariableSymbol or ParameterSymbol)
-                ? FindType(identifier.Name)
-                : null;
-
-    /// <summary>
-    /// Binds a member used as a value, which is not yet supported.
+    /// Binds a member used as a value, which is not yet supported. A type or a namespace is no value.
     /// </summary>
     private BoundExpression BindMemberAccessExpression(MemberAccessExpression syntax, BindingContext context)
-        => ReportUnusableMember(syntax, context) ? new BoundErrorExpression(syntax) : BindUnsupportedExpression(syntax);
+    {
+        var meaning = ResolveMember(syntax, memberName: null, context);
+        if (meaning is UnsupportedMember)
+            return BindUnsupportedExpression(syntax);
+
+        if (meaning is not null)
+            ReportNotAValue(meaning, syntax);
+        return new BoundErrorExpression(syntax);
+    }
 
     /// <summary>
-    /// Reports what is wrong with a member that is not called, whatever it is used for: an
-    /// error in what is before the dot, or a member of a type that is not there or that no
-    /// program can use.
+    /// Reports what is wrong with a member that is not called, whatever it is used for: one of
+    /// <paramref name="type"/> that is not there, that no program can use, or that is static
+    /// where one of a value is needed, or the other way around.
     /// </summary>
+    /// <param name="syntax">The member and what is before its dot.</param>
+    /// <param name="type">The type that is before the dot, or that the value there has.</param>
+    /// <param name="isStatic">Whether the type is before the dot, and not a value.</param>
     /// <returns>Whether it is wrong, and so has been reported.</returns>
-    private bool ReportUnusableMember(MemberAccessExpression syntax, BindingContext context)
+    private bool ReportUnusableMember(MemberAccessExpression syntax, NamedType type, bool isStatic)
     {
-        if (FindTypeBeforeDot(syntax, context) is not { } type)
-            return BindExpression(syntax.Target, context).Type == TypeSymbol.Error;
+        if (isStatic && ReportTypeKeyword(syntax))
+            return true;
 
-        return ReportTypeKeyword(syntax)
-            || !type.Levels.Any(level => level.Any(declaring => declaring.Methods.Any(method => IsNamed(method, syntax.Name))))
-            && !HasOtherUsableMember(type, syntax);
+        List<MetadataMethod> methods = [.. type.Levels
+            .SelectMany(static level => level)
+            .SelectMany(static declaring => declaring.Methods)
+            .Where(method => IsNamed(method, syntax.Name))];
+        if (methods.Count == 0)
+            return !HasOtherUsableMember(type, syntax);
+
+        if (methods.Exists(method => method.IsStatic == isStatic))
+            return false;
+
+        ReportWrongKind(syntax, type, isStatic);
+        return true;
     }
+
+    /// <summary>
+    /// Reports that a method is static but used through a value, or the other way around (rule 5.5.11).
+    /// </summary>
+    private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic)
+        => _diagnostics.Report(
+            isStatic ? DiagnosticDescriptors.Binder.MemberIsNotStatic : DiagnosticDescriptors.Binder.MemberIsStatic,
+            syntax.MemberName.Span,
+            type.Name,
+            syntax.Name);
 
     /// <summary>
     /// Reports <c>Type.self</c>, the type's <c>System.Type</c> object, and <c>Type.init</c>, its
@@ -75,58 +76,209 @@ internal sealed partial class Binder
     /// <returns>Whether <paramref name="syntax"/>, a member of a type, is one of them.</returns>
     private bool ReportTypeKeyword(MemberAccessExpression syntax)
     {
-        if (syntax.Name is not ("self" or "init"))
+        if (!IsTypeKeyword(syntax.Name))
             return false;
 
         ReportUnsupported(syntax.Span, $"'Type.{syntax.Name}'");
         return true;
     }
 
+    private static bool IsTypeKeyword(string name) => name is "self" or "init";
+
     /// <summary>
-    /// Binds a call of the member <paramref name="callee"/> names of <paramref name="type"/>. The
-    /// candidates are the static methods of the name, in the lookup levels of the type (rules
-    /// 4.17.6 and 5.5.11).
+    /// Binds a call whose callee is the member <paramref name="callee"/> of a value, type or
+    /// namespace: a method, or the constructors of the type of that name.
     /// </summary>
-    private BoundExpression BindStaticCall(CallExpression syntax, MemberAccessExpression callee, NamedType type, BindingContext context)
+    private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
-        if (syntax.TrailingLambda is not null)
+        switch (ResolveTarget(callee, context))
         {
-            ReportUnsupported(syntax.TrailingLambda.Span, "A trailing lambda");
-            return new BoundErrorExpression(syntax);
-        }
+            case NamespaceMeaning @namespace:
+                switch (ResolveInNamespace(@namespace, callee, memberName: null))
+                {
+                    case NamedType type:
+                        return BindConstructorCall(syntax, callee.MemberName.Span, type, [], context);
+                    case { } meaning:
+                        ReportNotAValue(meaning, callee);
+                        break;
+                }
 
-        if (ReportTypeKeyword(callee))
-            return new BoundErrorExpression(syntax);
-
-        var name = callee.MemberName.Span;
-        List<ImmutableArray<MetadataMethod>> methods = [.. type.Levels
-            .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, callee.Name)).ToImmutableArray())];
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels = [.. methods
-            .Select(static level => level.Where(static method => method is { IsStatic: true, Obstacle: null }).ToImmutableArray<FunctionSymbol>())
-            .Where(static level => !level.IsEmpty)];
-        ImmutableArray<MetadataMethod> unusable = [.. methods
-            .SelectMany(static level => level)
-            .Where(static method => method is { IsStatic: true, Obstacle: not null })];
-        if (!levels.IsEmpty)
-            return BindCallOfCandidates(syntax, name, levels, unusable, context);
-
-        // Without a candidate, the arguments say nothing more than the missing feature does.
-        if (!unusable.IsEmpty)
-        {
-            var fitting = FittingByArityAndNames(unusable, ArgumentNames(syntax.Arguments));
-            var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => (MetadataMethod)fit.Function) : unusable);
-            ReportObstacle(name, blocked.DeclaringType, blocked.Name, blocked.Obstacle!);
-        }
-        else if (methods.Exists(static level => !level.IsEmpty))
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, name, type.Name, callee.Name);
-        }
-        else if (HasOtherUsableMember(type, callee))
-        {
-            ReportUnsupported(callee.Span, "Calling a member");
+                break;
+            case NamedType type:
+                return FindNestedType(type, callee.Name) is { } nested
+                    ? BindConstructorCall(syntax, callee.MemberName.Span, nested, [], context)
+                    : BindMethodCall(syntax, callee, type, receiver: null, context);
+            // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
+            case ValueMeaning when callee.IsSafeNavigation:
+                ReportUnsupported(callee.Span, "Calling a member");
+                break;
+            case ValueMeaning { Value: var receiver } when CheckHasValue(receiver):
+                return BindMethodCall(syntax, callee, NamedTypeOf(receiver.Type), receiver, context);
         }
 
         return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Binds a call of the method that <paramref name="callee"/> names, of
+    /// <paramref name="receiver"/> or of the type itself. The candidates are the methods of the
+    /// name in the lookup levels of the type, without those of the wrong kind (rules 4.17.6 and 5.5.11).
+    /// </summary>
+    /// <param name="syntax">The call.</param>
+    /// <param name="callee">The method and what is before its dot.</param>
+    /// <param name="type">The type of the receiver, or the type that is before the dot.</param>
+    /// <param name="receiver">The value the method is called on, or <see langword="null"/> for a static method.</param>
+    /// <param name="context">The context at the call.</param>
+    private BoundExpression BindMethodCall(
+        CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
+    {
+        var isStatic = receiver is null;
+        if (isStatic && ReportTypeKeyword(callee))
+            return new BoundErrorExpression(syntax);
+
+        List<ImmutableArray<MetadataMethod>> methods = [.. type.Levels
+            .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, callee.Name)).ToImmutableArray())];
+        var (levels, unusable) = SplitCandidates(methods.Select(level => level.Where(method => method.IsStatic == isStatic)));
+        if (!levels.IsEmpty)
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, levels, unusable, receiver, context);
+
+        if (!unusable.IsEmpty)
+            ReportUnusableCandidates(syntax, callee.MemberName.Span, unusable);
+        else if (methods.Exists(static level => !level.IsEmpty))
+            ReportWrongKind(callee, type, isStatic);
+        else if (HasOtherUsableMember(type, callee))
+            ReportUnsupported(callee.Span, "Calling a member");
+
+        return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Binds a call of a constructor of <paramref name="type"/>, or of one of
+    /// <paramref name="functions"/>, which have the same name and come before the constructors
+    /// (rule 6.26.2).
+    /// </summary>
+    /// <param name="syntax">The call.</param>
+    /// <param name="name">Where the call names the type.</param>
+    /// <param name="type">The type.</param>
+    /// <param name="functions">The lookup levels of the functions of the name, innermost first.</param>
+    /// <param name="context">The context at the call.</param>
+    private BoundExpression BindConstructorCall(
+        CallExpression syntax, TextSpan name, NamedType type, ImmutableArray<ImmutableArray<FunctionSymbol>> functions, BindingContext context)
+    {
+        if (functions.IsEmpty && type.Definition?.Obstacle is { } obstacle)
+        {
+            ReportUnsupported(name, DescribeType(obstacle));
+            return new BoundErrorExpression(syntax);
+        }
+
+        if (functions.IsEmpty && FindReasonNotToCreate(type, syntax.Arguments.Count) is { } reason)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotCreateType, name, type.Name, reason);
+            return new BoundErrorExpression(syntax);
+        }
+
+        var (constructors, unusable) = SplitCandidates([ConstructorsOf(type)]);
+        ImmutableArray<ImmutableArray<FunctionSymbol>> levels = [.. functions, .. constructors];
+        if (!levels.IsEmpty)
+            return BindCallOfCandidates(syntax, name, levels, unusable, receiver: null, context);
+
+        ReportUnusableCandidates(syntax, name, unusable);
+        return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Gets the public constructors of <paramref name="type"/>, those that no program can use
+    /// included, or none if the type cannot be created. A struct that declares none without
+    /// parameters has one that gives its zero value (rule 10.12.1).
+    /// </summary>
+    private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
+    {
+        if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
+            return [];
+
+        var declared = definition.Methods.Where(static method => method.IsConstructor);
+        return HasZeroValueConstructor(type) && !definition.HasRequiredMembers ? [.. declared, new ZeroValueConstructor(definition)] : declared;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a struct, but not a primitive type, that declares
+    /// no constructor without parameters.
+    /// </summary>
+    private static bool HasZeroValueConstructor(NamedType type)
+        => type is { Type: MetadataTypeSymbol, Definition: { Kind: MetadataTypeKind.Struct } definition }
+            && !definition.Methods.Any(static method => method is { IsConstructor: true, Parameters: [] });
+
+    /// <summary>
+    /// Gets whether a call with <paramref name="argumentCount"/> arguments may create <paramref name="type"/>.
+    /// </summary>
+    private static bool CanCreate(NamedType type, int argumentCount)
+        => type.Definition is { Obstacle: null } && FindReasonNotToCreate(type, argumentCount) is null;
+
+    /// <summary>
+    /// Gets why <paramref name="type"/> cannot be created with <paramref name="argumentCount"/>
+    /// arguments, whatever they are, or <see langword="null"/> if it may be.
+    /// </summary>
+    private static string? FindReasonNotToCreate(NamedType type, int argumentCount)
+    {
+        const string NoConstructor = "it has no public constructor";
+        if (type.Definition is not { } definition)
+            return NoConstructor;
+
+        switch (definition.Kind)
+        {
+            case MetadataTypeKind.Interface:
+                return "it is an interface";
+            case MetadataTypeKind.StaticClass:
+                return "it is a static class";
+            case MetadataTypeKind.AbstractClass:
+                return "it is an abstract class";
+            case MetadataTypeKind.Enum:
+                return "it is an enum";
+        }
+
+        // The zero value of a struct with required members does not have them set.
+        if (definition.HasRequiredMembers && argumentCount == 0 && HasZeroValueConstructor(type))
+            return MemberObstacle.RequiredMembers.Text;
+
+        return ConstructorsOf(type).Any() ? null : NoConstructor;
+    }
+
+    /// <summary>
+    /// Splits the functions of each lookup level into those that can be called, without the
+    /// levels that have none, and the .NET methods that no program can use.
+    /// </summary>
+    private static (ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable) SplitCandidates(
+        IEnumerable<IEnumerable<FunctionSymbol>> levels)
+    {
+        var unusable = ImmutableArray.CreateBuilder<MetadataMethod>();
+        var usable = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
+        foreach (var level in levels)
+        {
+            var candidates = ImmutableArray.CreateBuilder<FunctionSymbol>();
+            foreach (var function in level)
+            {
+                if (function is MetadataMethod { Obstacle: not null } method)
+                    unusable.Add(method);
+                else
+                    candidates.Add(function);
+            }
+
+            if (candidates.Count > 0)
+                usable.Add(candidates.DrainToImmutable());
+        }
+
+        return (usable.DrainToImmutable(), unusable.DrainToImmutable());
+    }
+
+    /// <summary>
+    /// Reports a call for which there are only methods that no program can use. Its arguments
+    /// say nothing more than the missing feature does, so they are not bound.
+    /// </summary>
+    private void ReportUnusableCandidates(CallExpression syntax, TextSpan name, ImmutableArray<MetadataMethod> unusable)
+    {
+        var fitting = FittingByArityAndNames(unusable, ArgumentNames(syntax.Arguments));
+        var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => (MetadataMethod)fit.Function) : unusable);
+        ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, blocked.Obstacle!);
     }
 
     /// <summary>
@@ -178,6 +330,9 @@ internal sealed partial class Binder
             case MemberObstacleKind.CannotBeUsed:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UnusableMember, name, type.SilkName, member, obstacle.Text);
                 break;
+            case MemberObstacleKind.CannotBeCreated:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotCreateType, name, type.SilkName, obstacle.Text);
+                break;
             case MemberObstacleKind.NeedsReference:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNotReferenced, name, obstacle.Text, obstacle.Assembly ?? "");
                 break;
@@ -199,15 +354,4 @@ internal sealed partial class Binder
     /// reference assembly that is not a primitive type, or an array.
     /// </summary>
     private static bool IsDotNetType(TypeSymbol type) => type is MetadataTypeSymbol or ArrayTypeSymbol;
-
-    /// <summary>
-    /// A type named in an expression.
-    /// </summary>
-    /// <param name="Name">The name the type has in Silk, whatever alias the program used.</param>
-    /// <param name="Definition">The .NET type, or <see langword="null"/> for <c>Unit</c> and <c>Nothing</c>, which stand for none.</param>
-    private sealed record NamedType(string Name, MetadataTypeSymbol? Definition)
-    {
-        /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
-        public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
-    }
 }

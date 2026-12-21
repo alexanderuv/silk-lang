@@ -1,8 +1,10 @@
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
 using Xunit;
 
@@ -26,6 +28,16 @@ public sealed class ParserTypeTests
         Assert.Single(unit.Declarations);
         return Assert.IsType<FunctionDeclaration>(unit.Declarations[0]);
     }
+
+    private static Expression ParseExpression(string source)
+    {
+        var expression = ParserTestHelper.ParseExpression(source, out var diagnostics);
+        Assert.Empty(diagnostics);
+        return expression;
+    }
+
+    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode node)
+        => node.Children.SelectMany(static child => Descendants(child).Prepend(child));
 
     #region T118: Function Type Parameter Tests
 
@@ -210,6 +222,41 @@ public sealed class ParserTypeTests
         var leftType = Assert.IsType<SimpleTypeSyntax>(qualifiedType.Left);
         Assert.Equal("Collections", leftType.Name.Value);
         Assert.Equal("List", qualifiedType.Right.Name.Value);
+    }
+
+    [Theory]
+    [InlineData("x is System.Text.Rune")]
+    [InlineData("x !is System.Text.Rune")]
+    [InlineData("x as System.Text.Rune")]
+    [InlineData("x as? System.Text.Rune")]
+    [InlineData("when (x) { is System.Text.Rune -> 1 }")]
+    [InlineData("try { } catch e: System.Text.Rune { }")]
+    [InlineData("object : A, System.Text.Rune { }")]
+    [InlineData("stackalloc System.Text.Rune[3]")]
+    [InlineData("{ x: System.Text.Rune -> x }")]
+    public void Parse_QualifiedType_WhereverATypeIsWritten(string expression)
+    {
+        var type = Assert.Single(Descendants(ParseExpression(expression)).OfType<QualifiedTypeSyntax>(), static type => type.Right.Name.Value is "Rune");
+
+        Assert.Equal("Text", Assert.IsType<QualifiedTypeSyntax>(type.Left).Right.Name.Value);
+        Assert.Equal("System.Text.Rune", expression.Substring(type.Span.Start, type.Span.Length));
+    }
+
+    [Fact]
+    public void Parse_QualifiedType_CanBeNullableAfterAs()
+    {
+        var expression = Assert.IsType<AsExpression>(ParseExpression("x as System.Guid?"));
+
+        Assert.IsType<QualifiedTypeSyntax>(Assert.IsType<NullableTypeSyntax>(expression.Type).ElementType);
+    }
+
+    [Fact]
+    public void Parse_KeyPath_TakesTheNamesAfterItsTypeAsComponents()
+    {
+        var keyPath = Assert.IsType<KeyPathExpression>(ParseExpression("\\Person.address.city"));
+
+        Assert.IsType<SimpleTypeSyntax>(keyPath.Type);
+        Assert.Equal(2, keyPath.Components.Length);
     }
 
     #endregion

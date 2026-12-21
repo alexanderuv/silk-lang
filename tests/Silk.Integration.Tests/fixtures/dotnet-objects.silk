@@ -1,0 +1,28 @@
+// .NET objects: their constructors and instance methods, with full type names.
+func Join(builder: System.Text.StringBuilder, value: Bool): System.Text.StringBuilder = builder.Append(value)
+
+func Main() {
+    // Each call returns the builder, so the calls chain.
+    let sb = System.Text.StringBuilder().Append("a")
+    Console.WriteLine(Join(sb.Append(1), true).Append("!").ToString().Replace("True", "true"))
+
+    // Methods are called on literals and call results.
+    let value = 42
+    Console.WriteLine(value.ToString().PadLeft(4, '0'))
+    Console.WriteLine(String('a', 3))
+    Console.WriteLine(System.DateTime(2024, 1, 15).ToString("yyyy"))
+
+    // The receiver comes first, then the arguments as they are written.
+    var n = 1
+    Console.WriteLine("${n.CompareTo(n++) + 1} ${"abc".IndexOf(startIndex: --n, value: "b")}")
+    var m = 1
+    Console.WriteLine("${m.CompareTo(m++)} ${m.CompareTo(1)}")
+
+    // A struct without a constructor that takes nothing is its zero value.
+    let id: System.Guid = System.Guid()
+    Console.WriteLine(id.ToString())
+    Console.WriteLine(id.Equals(System.Guid()).ToString())
+
+    // An interpolated string is a String.
+    Console.WriteLine("HELLO, ${"World"}".ToLowerInvariant())
+}

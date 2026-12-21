@@ -237,24 +237,8 @@ internal sealed partial class Binder
             case null:
                 return TypeSymbol.Error;
 
-            case Syntax.Nodes.Types.SimpleTypeSyntax { TypeArguments: null } simple:
-                var name = simple.Name.Value as string ?? "";
-                if (_topLevelScope.LookupType(name) is { } type)
-                    return type;
-
-                // A function returning Nothing needs IL that can never fall through a call.
-                if (name == TypeSymbol.Nothing.Name)
-                {
-                    ReportUnsupported(simple.Span, "The 'Nothing' type in a type annotation");
-                    return TypeSymbol.Error;
-                }
-
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, simple.Span, name);
-                return TypeSymbol.Error;
-
-            case Syntax.Nodes.Types.SimpleTypeSyntax:
-                ReportUnsupported(typeSyntax.Span, "A generic type");
-                return TypeSymbol.Error;
+            case not null when NamesOf(typeSyntax) is { } names:
+                return BindTypeName(typeSyntax, names);
 
             default:
                 ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
@@ -923,9 +907,15 @@ internal sealed partial class Binder
     {
         if (target is not IdentifierExpression identifier)
         {
-            // A member that is not there, or that no program can use, says more.
-            if (target is MemberAccessExpression member && ReportUnusableMember(member, context))
-                return null;
+            // What is wrong with a member, or that the name is not one of a value, says more.
+            if (target is MemberAccessExpression member)
+            {
+                var meaning = ResolveMember(member, memberName: null, context);
+                if (meaning is not (null or UnsupportedMember))
+                    ReportNotAValue(meaning, target);
+                if (meaning is not UnsupportedMember)
+                    return null;
+            }
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
             return null;
@@ -946,8 +936,8 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, target.Span, parameter.Name);
                 return null;
-            case null when FindType(identifier.Name) is not null:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeUsedAsValue, target.Span, identifier.Name);
+            case null when FindTypeOrNamespace(identifier.Name) is { } meaning:
+                ReportNotAValue(meaning, target);
                 return null;
             case null:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, target.Span, identifier.Name);
@@ -1021,8 +1011,8 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
-            case null when FindType(name) is not null:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeUsedAsValue, syntax.Span, name);
+            case null when FindTypeOrNamespace(name) is { } meaning:
+                ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
@@ -1032,43 +1022,42 @@ internal sealed partial class Binder
 
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
-        if (syntax.Callee is MemberAccessExpression member && FindTypeBeforeDot(member, context) is { } type)
-            return BindStaticCall(syntax, member, type, context);
+        if (syntax.Callee is MemberAccessExpression member)
+            return BindCallOfMember(syntax, member, context);
 
         if (syntax.Callee is not IdentifierExpression identifier)
             return BindCallOfValue(syntax, context);
 
-        if (syntax.TrailingLambda is not null)
+        var name = identifier.Name;
+        var levels = LookupFunctionLevels(context.Scope, name);
+        var value = context.Scope.LookupValue(name) as ValueSymbol;
+        if (FindType(name) is { } type && (!levels.IsEmpty || value is null || CanCreate(type, syntax.Arguments.Count)))
+            return BindConstructorCall(syntax, identifier.Span, type, levels, context);
+
+        if (!levels.IsEmpty)
+            return BindCallOfCandidates(syntax, identifier.Span, levels, [], receiver: null, context);
+
+        // Nothing that can be called has the name. A variable or parameter of it cannot be
+        // called; one whose type failed to bind has already been reported.
+        switch (value)
         {
-            ReportUnsupported(syntax.TrailingLambda.Span, "A trailing lambda");
-            return new BoundErrorExpression(syntax);
+            case VariableSymbol variable when variable.Type != TypeSymbol.Error:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, name, "variable", variable.Type.Name);
+                break;
+            case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, name, "parameter", parameter.Type.Name);
+                break;
+            case VariableSymbol or ParameterSymbol:
+                break;
+            default:
+                _diagnostics.Report(
+                    _core.References.HasNamespace(name) ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.UndefinedFunction,
+                    identifier.Span,
+                    name);
+                break;
         }
 
-        var functionName = identifier.Name;
-        var levels = LookupFunctionLevels(context.Scope, functionName);
-        if (levels.IsEmpty)
-        {
-            // No function has the name. A variable or parameter of it cannot be called;
-            // one whose type failed to bind has already been reported.
-            switch (context.Scope.LookupValue(functionName))
-            {
-                case VariableSymbol variable when variable.Type != TypeSymbol.Error:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "variable", variable.Type.Name);
-                    break;
-                case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, functionName, "parameter", parameter.Type.Name);
-                    break;
-                case VariableSymbol or ParameterSymbol:
-                    break;
-                default:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, functionName);
-                    break;
-            }
-
-            return new BoundErrorExpression(syntax);
-        }
-
-        return BindCallOfCandidates(syntax, identifier.Span, levels, [], context);
+        return new BoundErrorExpression(syntax);
     }
 
     /// <summary>
@@ -1079,14 +1068,22 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="levels">The lookup levels of the candidates, innermost first, of which there is at least one.</param>
     /// <param name="unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
+    /// <param name="receiver">The value the function is called on, or <see langword="null"/> if there is none.</param>
     /// <param name="context">The context at the call.</param>
     private BoundExpression BindCallOfCandidates(
         CallExpression syntax,
         TextSpan name,
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
         ImmutableArray<MetadataMethod> unusable,
+        BoundExpression? receiver,
         BindingContext context)
     {
+        if (syntax.TrailingLambda is not null)
+        {
+            ReportUnsupported(syntax.TrailingLambda.Span, "A trailing lambda");
+            return new BoundErrorExpression(syntax);
+        }
+
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, levels, unusable, context);
         if (resolution.Function is not { } function)
         {
@@ -1102,7 +1099,7 @@ internal sealed partial class Binder
             }
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
-                ReportObstacle(name, blocked.DeclaringType, blocked.Name, obstacle);
+                ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. levels.SelectMany(static level => level)], resolution.Best);
 
@@ -1120,7 +1117,7 @@ internal sealed partial class Binder
 
         if (function is MetadataMethod method && boundArguments.Count < function.Parameters.Count)
         {
-            ReportObstacle(name, method.DeclaringType, method.Name, MemberObstacle.OmittedArguments);
+            ReportObstacle(name, method.DeclaringType, method.MemberName, MemberObstacle.OmittedArguments);
             return new BoundErrorExpression(syntax);
         }
 
@@ -1143,33 +1140,47 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return new BoundErrorExpression(syntax);
 
-        return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument);
+        ReportUsageNotices(function, name);
+        return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument, receiver);
     }
 
     /// <summary>
-    /// Binds a call whose callee is neither a name nor a member of a type, none of which can
-    /// be called yet. A callee that could later have a function type whatever it binds to, a
-    /// member, a lambda or a function named in parentheses, is not yet supported. Any other
-    /// callee, including a call's result, is bound, so errors inside it are reported, and a
-    /// value of a type that cannot be called is reported as such.
+    /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,
+    /// tells a program that uses it. A constructor is called by the name of its type, which
+    /// therefore is used too.
+    /// </summary>
+    private void ReportUsageNotices(FunctionSymbol function, TextSpan name)
+    {
+        switch (function)
+        {
+            case MetadataMethod { IsConstructor: true } constructor:
+                ReportUsageNotices(constructor.DeclaringType.UsageNotices.Union(constructor.UsageNotices), name, constructor.DisplayName);
+                break;
+            case MetadataMethod method:
+                ReportUsageNotices(method.UsageNotices, name, method.Name);
+                break;
+            case ZeroValueConstructor { ReturnType: MetadataTypeSymbol type }:
+                ReportUsageNotices(type.UsageNotices, name, type.SilkName);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Binds a call whose callee is neither a name nor a member, none of which can be called
+    /// yet. A callee that could later have a function type whatever it binds to, a lambda or a
+    /// function named in parentheses, is not yet supported. Any other callee, including a
+    /// call's result, is bound, so errors inside it are reported, and a value of a type that
+    /// cannot be called is reported as such.
     /// </summary>
     private BoundExpression BindCallOfValue(CallExpression syntax, BindingContext context)
     {
         var callee = syntax.Callee;
-        var inner = callee;
-        while (inner is ParenthesizedExpression parenthesized)
-            inner = parenthesized.Expression;
-
-        var couldBeAFunction = inner switch
+        var couldBeAFunction = WithoutParentheses(callee) switch
         {
-            MemberAccessExpression or LambdaExpression => true,
+            LambdaExpression => true,
             IdentifierExpression name => context.Scope.LookupValue(name.Name) is FunctionSymbol,
             _ => false,
         };
-
-        // A name that does not exist before a member is the only error in the call.
-        if (inner is MemberAccessExpression member && ReportUnusableMember(member, context))
-            return new BoundErrorExpression(syntax);
 
         if (!couldBeAFunction)
         {
@@ -1187,7 +1198,6 @@ internal sealed partial class Binder
         ReportUnsupported(callee.Span, callee switch
         {
             CallExpression => "Calling the result of a call",
-            MemberAccessExpression => "Calling a member",
             _ => $"Calling {callee.DescriptionWithArticle}",
         });
         return new BoundErrorExpression(syntax);

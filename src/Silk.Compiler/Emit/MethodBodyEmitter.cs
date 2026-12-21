@@ -30,6 +30,9 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     private readonly List<TypeSymbol> _locals = [];
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
+    // The slot that the zero value of each .NET struct is made in
+    private readonly Dictionary<TypeSymbol, int> _zeroValueSlots = [];
+
     // Where break and continue go for each loop, and the stack depth at the loop, which
     // a jump from inside an expression must restore
     private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
@@ -590,16 +593,70 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
+        if (call.Function is ZeroValueConstructor)
+        {
+            EmitZeroValue(call.Type);
+            return;
+        }
+
         var method = call.Function is MetadataMethod metadataMethod
             ? _context.References.GetMethodReference(metadataMethod)
             : _context.Functions.TryGetValue(call.Function, out var target)
                 ? target
                 : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
+        EmitReceiver(call);
         foreach (var argument in call.Arguments)
             Visit(argument);
 
-        _il.Call(method);
+        switch (call.ReceiverPassing)
+        {
+            case ReceiverPassing.None when call.Function is MetadataMethod { IsConstructor: true }:
+                _il.NewObject(method);
+                break;
+            case ReceiverPassing.None or ReceiverPassing.Address:
+                _il.Call(method);
+                break;
+            case ReceiverPassing.ConstrainedAddress:
+                _il.CallVirtual(method, constrainedType: _context.References.GetType(call.Receiver!.Type));
+                break;
+            // Also for a method that is not virtual, so that a call on null throws at the call.
+            case ReceiverPassing.Reference or ReceiverPassing.Boxed:
+                _il.CallVirtual(method);
+                break;
+            default:
+                throw new UnreachableException($"Unexpected receiver passing '{call.ReceiverPassing}'.");
+        }
+    }
+
+    /// <summary>
+    /// Pushes the receiver of <paramref name="call"/>, if it has one, in the form its method takes it.
+    /// </summary>
+    private void EmitReceiver(BoundCallExpression call)
+    {
+        if (call.Receiver is not { } receiver)
+            return;
+
+        if (call.NeedsReceiverCopy)
+            throw new UnreachableException($"A receiver of '{call.Function.Name}' that is not stored in a local is not expected after lowering.");
+
+        if (call.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed)
+        {
+            Visit(receiver);
+            if (call.ReceiverPassing == ReceiverPassing.Boxed)
+            {
+                _il.OpCode(ILOpCode.Box);
+                _il.Token(_context.References.GetType(receiver.Type));
+            }
+        }
+        else if (receiver is BoundParameterExpression parameter)
+        {
+            _il.LoadArgumentAddress(parameter.Parameter.Ordinal);
+        }
+        else
+        {
+            _il.LoadLocalAddress(SlotOf(((BoundVariableExpression)receiver).Variable));
+        }
     }
 
     /// <summary>
@@ -642,11 +699,31 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private void EmitZeroValue(TypeSymbol type)
     {
+        if (type is MetadataTypeSymbol { IsValueType: true })
+        {
+            // The slot is written and read at once, so every zero value of the type can use the same one.
+            if (!_zeroValueSlots.TryGetValue(type, out var slot))
+            {
+                slot = _locals.Count;
+                _locals.Add(type);
+                _zeroValueSlots.Add(type, slot);
+            }
+
+            _il.LoadLocalAddress(slot);
+            _il.OpCode(ILOpCode.Initobj);
+            _il.Token(_context.References.GetType(type));
+            _il.LoadLocal(slot);
+            return;
+        }
+
+        if (!type.IsValueType && type.HasValue)
+        {
+            _il.OpCode(ILOpCode.Ldnull);
+            return;
+        }
+
         switch ((type as PrimitiveTypeSymbol)?.SpecialType)
         {
-            case SpecialType.String:
-                _il.OpCode(ILOpCode.Ldnull);
-                break;
             case SpecialType.Long or SpecialType.UInt64:
                 _il.LoadConstantI8(0);
                 break;

@@ -706,6 +706,64 @@ internal static class DiagnosticDescriptors
             title: "Type not in the referenced version of its assembly",
             messageFormat: "The type '{0}' is not in the referenced version of the assembly '{1}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A static member used through a value. Arguments: the type and the member.</summary>
+        public static readonly DiagnosticDescriptor MemberIsStatic = new(
+            id: "SILK2072",
+            title: "Member is static",
+            messageFormat: "'{0}.{1}' is static; use it through the type '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type that a namespace does not have. Arguments: the namespace and the type.</summary>
+        public static readonly DiagnosticDescriptor UndefinedTypeInNamespace = new(
+            id: "SILK2073",
+            title: "Undefined type in a namespace",
+            messageFormat: "The namespace '{0}' has no type named '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>The name of a namespace where a value is needed. Argument: the name.</summary>
+        public static readonly DiagnosticDescriptor NamespaceUsedAsValue = new(
+            id: "SILK2074",
+            title: "Namespace used as a value",
+            messageFormat: "'{0}' is a namespace and cannot be used as a value",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A constructor call of a type that has no usable constructor. Arguments: the type and the reason.</summary>
+        public static readonly DiagnosticDescriptor CannotCreateType = new(
+            id: "SILK2075",
+            title: "Type cannot be created",
+            messageFormat: "Cannot create '{0}' because {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use of a type or member marked <c>[Obsolete]</c> (rule 10.4.5). Arguments: its name,
+        /// and the attribute's message after a colon, or an empty string.
+        /// </summary>
+        public static readonly DiagnosticDescriptor Obsolete = new(
+            id: "SILK2076",
+            title: "Obsolete type or member",
+            messageFormat: "'{0}' is obsolete{1}",
+            severity: DiagnosticSeverity.Warning);
+
+        /// <summary>
+        /// A use of a type or member whose <c>[Obsolete]</c> asks for an error. The arguments are
+        /// those of <see cref="Obsolete"/>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ObsoleteAsError = new(
+            id: "SILK2077",
+            title: "Obsolete type or member that cannot be used",
+            messageFormat: "'{0}' is obsolete{1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use of a type or member marked <c>[Experimental]</c> (rule 10.4.5). Arguments: its
+        /// name and the attribute's id.
+        /// </summary>
+        public static readonly DiagnosticDescriptor Experimental = new(
+            id: "SILK2078",
+            title: "Experimental type or member",
+            messageFormat: "'{0}' is experimental ({1}) and may change or be removed",
+            severity: DiagnosticSeverity.Warning);
     }
 
     /// <summary>

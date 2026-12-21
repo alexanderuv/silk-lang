@@ -58,6 +58,9 @@ internal sealed class TestAssembly(string name)
     /// <summary>The first parameter of the last method, as the owner of a <see cref="RequiredFeature"/>.</summary>
     public const string ParameterOwner = "<parameter>";
 
+    /// <summary>The diagnostic id of the <c>[Experimental]</c> on the assembly, if it has one.</summary>
+    public string? ExperimentalId { get; init; }
+
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
 
@@ -107,7 +110,9 @@ internal sealed class TestAssembly(string name)
         if (RequiredFeature?.Owner == ParameterOwner)
             metadata.AddParameter(ParameterAttributes.None, metadata.GetOrAddString("value"), sequenceNumber: 1);
         if (RequiredFeature is { } required)
-            AddRequiredFeature(owners[required.Owner], required.Feature, required.IsOptional);
+            AddAttribute(owners[required.Owner], "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute", required.Feature, required.IsOptional);
+        if (ExperimentalId is not null)
+            AddAttribute(EntityHandle.AssemblyDefinition, "System.Diagnostics.CodeAnalysis", "ExperimentalAttribute", ExperimentalId);
 
         foreach (var forwarder in Forwarders)
         {
@@ -137,18 +142,18 @@ internal sealed class TestAssembly(string name)
             metadata.GetOrAddString(@namespace),
             metadata.GetOrAddString(typeName));
 
-        // [CompilerFeatureRequired(feature, IsOptional = isOptional)]
-        void AddRequiredFeature(EntityHandle owner, string feature, bool isOptional)
+        // [name(text)], or [name(text, IsOptional = true)]
+        void AddAttribute(EntityHandle owner, string @namespace, string attributeName, string text, bool isOptional = false)
         {
             var signature = new BlobBuilder();
             new BlobEncoder(signature).MethodSignature(isInstanceMethod: true)
                 .Parameters(1, static returnType => returnType.Void(), static parameters => parameters.AddParameter().Type().String());
-            var attribute = AddTypeReference("System.Runtime", "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute");
+            var attribute = AddTypeReference("System.Runtime", @namespace, attributeName);
             var constructor = metadata.AddMemberReference(attribute, metadata.GetOrAddString(".ctor"), metadata.GetOrAddBlob(signature));
 
             var value = new BlobBuilder();
             new BlobEncoder(value).CustomAttributeSignature(
-                fixedArguments => fixedArguments.AddArgument().Scalar().Constant(feature),
+                fixedArguments => fixedArguments.AddArgument().Scalar().Constant(text),
                 namedArguments =>
                 {
                     var encoder = namedArguments.Count(isOptional ? 1 : 0);

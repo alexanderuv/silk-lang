@@ -35,6 +35,9 @@ internal sealed class NullableTypeSymbol : TypeSymbol
         => UnderlyingType is FunctionTypeSymbol ? $"({UnderlyingType.Name})?" : $"{UnderlyingType.Name}?";
 
     /// <inheritdoc/>
+    public override bool IsValueType => UnderlyingType.IsValueType;
+
+    /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other)
         => other is NullableTypeSymbol nullable && UnderlyingType == nullable.UnderlyingType;
 

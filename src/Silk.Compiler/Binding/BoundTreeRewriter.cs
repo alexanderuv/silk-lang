@@ -160,10 +160,11 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     /// <inheritdoc/>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
+        var receiver = RewriteOptional(node.Receiver);
         var arguments = RewriteList(node.Arguments);
-        return arguments == node.Arguments
+        return receiver == node.Receiver && arguments == node.Arguments
             ? node
-            : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument);
+            : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument, receiver);
     }
 
     /// <inheritdoc/>

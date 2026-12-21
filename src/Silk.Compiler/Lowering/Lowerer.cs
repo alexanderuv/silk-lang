@@ -23,6 +23,8 @@ namespace Silk.Compiler.Lowering;
 /// <item>the argument of <c>Print</c> into its text;</item>
 /// <item>a call whose named arguments are out of parameter order into one that passes
 /// them in parameter order, after storing in locals those that must run first;</item>
+/// <item>the receiver of a method that takes its address, unless it is a variable that the
+/// method may run on, into a local;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -332,6 +334,12 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
     /// A literal has no effect to order, so it always stays in place.
+    /// <para>
+    /// A receiver whose address the method takes is stored in a local when it is not a variable
+    /// that the method may run on (see <see cref="BoundCallExpression.NeedsReceiverCopy"/>).
+    /// Any other receiver is evaluated in place, unless arguments are stored, which must run
+    /// after it.
+    /// </para>
     /// A call to <c>Print</c> instead has its argument converted to text (see
     /// <see cref="LowerPrint"/>).
     /// </summary>
@@ -340,13 +348,40 @@ internal sealed class Lowerer : BoundTreeRewriter
         if (node.Function == BuiltInFunctions.Print)
             return LowerPrint(node);
 
-        var arguments = RewriteList(node.Arguments);
-        if (node.IsInParameterOrder || node.ParameterForArgument is not { } parameterForArgument)
-        {
-            return arguments == node.Arguments
-                ? node
-                : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument);
-        }
+        var call = (BoundCallExpression)base.VisitCallExpression(node);
+        var declarations = new List<BoundStatement>();
+        if (call.NeedsReceiverCopy)
+            call = StoreReceiver(call, declarations);
+        if (!call.IsInParameterOrder && call.ParameterForArgument is { } parameterForArgument)
+            call = PassInParameterOrder(call, parameterForArgument, declarations);
+
+        return declarations.Count == 0 ? call : new BoundBlockExpression(node.Syntax, declarations, call);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="call"/> with its receiver read from a local, whose declaration is
+    /// added to <paramref name="declarations"/>.
+    /// </summary>
+    private static BoundCallExpression StoreReceiver(BoundCallExpression call, List<BoundStatement> declarations)
+    {
+        if (call.Receiver is not { } receiver)
+            throw new UnreachableException("Only a call of an instance method has a receiver to store.");
+
+        // The call may change the local, which nothing else reads.
+        var variable = new VariableSymbol("<receiver>", receiver.Type, isMutable: true);
+        declarations.Add(new BoundVariableDeclaration(call.Syntax, variable, receiver));
+        return new BoundCallExpression(call.Syntax, call.Function, call.Arguments, call.ParameterForArgument, new BoundVariableExpression(call.Syntax, variable));
+    }
+
+    /// <summary>
+    /// Returns <paramref name="node"/>, whose arguments are out of parameter order, with its
+    /// arguments in it, and adds the declarations of the locals that hold those that must run
+    /// first to <paramref name="declarations"/>.
+    /// </summary>
+    private static BoundCallExpression PassInParameterOrder(
+        BoundCallExpression node, IReadOnlyList<int> parameterForArgument, List<BoundStatement> declarations)
+    {
+        var arguments = node.Arguments;
 
         // The arguments that stay in place run after every stored one, so they are the
         // longest run at the end of the source, ignoring literals, whose parameters are
@@ -371,9 +406,17 @@ internal sealed class Lowerer : BoundTreeRewriter
             }
         }
 
+        // A receiver passed by value is evaluated before the stored arguments, so it is stored
+        // too. One passed by address already is a variable, which is read when the call runs.
+        if (node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
+            && node.Receiver is not BoundLiteralExpression
+            && inPlace.Contains(false))
+        {
+            node = StoreReceiver(node, declarations);
+        }
+
         var syntax = node.Syntax;
         var parameters = node.Function.Parameters;
-        var declarations = new List<BoundStatement>();
         var passed = new List<(int Parameter, BoundExpression Argument)>(arguments.Count);
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -393,12 +436,12 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         // The sort is stable, so the arguments of a vararg parameter keep their order.
         (int Parameter, BoundExpression Argument)[] ordered = [.. passed.OrderBy(static argument => argument.Parameter)];
-        var call = new BoundCallExpression(
+        return new BoundCallExpression(
             syntax,
             node.Function,
             [.. ordered.Select(static argument => argument.Argument)],
-            [.. ordered.Select(static argument => argument.Parameter)]);
-        return declarations.Count == 0 ? call : new BoundBlockExpression(syntax, declarations, call);
+            [.. ordered.Select(static argument => argument.Parameter)],
+            node.Receiver);
     }
 
     /// <summary>

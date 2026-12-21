@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection.Metadata;
 
 namespace Silk.Compiler.References;
@@ -8,6 +9,9 @@ namespace Silk.Compiler.References;
 internal static class MetadataAttributes
 {
     private const string CompilerServices = "System.Runtime.CompilerServices";
+
+    // The feature that the constructors of a type with required members require.
+    private const string RequiredMembers = "RequiredMembers";
 
     // The arguments of an attribute that sets one property to a Boolean (ECMA-335 II.23.3).
     private const byte PropertyArgument = 0x54;
@@ -40,10 +44,97 @@ internal static class MetadataAttributes
         => Has(reader, attributes, CompilerServices, "IsByRefLikeAttribute");
 
     /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks a struct, or a member of one, that does
+    /// not change the struct.
+    /// </summary>
+    public static bool HasReadOnly(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, CompilerServices, "IsReadOnlyAttribute");
+
+    /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks a type that declares <c>required</c> members.
+    /// </summary>
+    public static bool HasRequiredMembers(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, CompilerServices, "RequiredMemberAttribute");
+
+    /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks a constructor that leaves <c>required</c>
+    /// members to its caller, as every constructor of a type that has any does unless it is
+    /// marked <c>[SetsRequiredMembers]</c>.
+    /// </summary>
+    public static bool LeavesRequiredMembers(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => RequiresFeature(reader, attributes, static feature => feature == RequiredMembers);
+
+    /// <summary>
     /// Gets whether <paramref name="attributes"/> requires a compiler feature that this
     /// compiler does not know, through a <c>[CompilerFeatureRequired]</c> that is not optional.
     /// </summary>
     public static bool RequiresUnknownFeature(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => RequiresFeature(reader, attributes, static feature => feature is not ("RefStructs" or RequiredMembers));
+
+    /// <summary>
+    /// Reads what <paramref name="attributes"/> tell a program that uses what they mark.
+    /// </summary>
+    public static ImmutableArray<UsageNotice> ReadUsageNotices(MetadataReader reader, CustomAttributeHandleCollection attributes)
+    {
+        ImmutableArray<UsageNotice> notices = [];
+        foreach (var handle in attributes)
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (IsOfType(reader, attribute, "System", "ObsoleteAttribute"))
+                notices = notices.Add(ReadObsolete(reader, attribute));
+            else if (IsOfType(reader, attribute, "System.Diagnostics.CodeAnalysis", "ExperimentalAttribute"))
+                notices = notices.Add(ReadExperimental(reader, attribute));
+        }
+
+        return notices;
+    }
+
+    /// <summary>
+    /// Reads an <c>[Obsolete]</c>, whose constructors take nothing, a message, or a message and
+    /// whether using what it marks is an error.
+    /// </summary>
+    private static UsageNotice ReadObsolete(MetadataReader reader, CustomAttribute attribute)
+    {
+        var parameterCount = CountParameters(reader, attribute);
+        var value = ReadArguments(reader, attribute);
+        var message = parameterCount > 0 ? value.ReadSerializedString() : null;
+        var isError = parameterCount > 1 && value.ReadBoolean();
+        return new UsageNotice(isError ? UsageNoticeKind.ObsoleteAsError : UsageNoticeKind.Obsolete, message);
+    }
+
+    /// <summary>
+    /// Reads an <c>[Experimental]</c>, whose constructor takes the diagnostic id.
+    /// </summary>
+    private static UsageNotice ReadExperimental(MetadataReader reader, CustomAttribute attribute)
+        => new(UsageNoticeKind.Experimental, ReadArguments(reader, attribute).ReadSerializedString());
+
+    /// <summary>
+    /// Gets a reader at the first argument of <paramref name="attribute"/>.
+    /// </summary>
+    private static BlobReader ReadArguments(MetadataReader reader, CustomAttribute attribute)
+    {
+        var value = reader.GetBlobReader(attribute.Value);
+        _ = value.ReadUInt16(); // The prolog
+        return value;
+    }
+
+    /// <summary>
+    /// Gets how many parameters the constructor of <paramref name="attribute"/> has.
+    /// </summary>
+    private static int CountParameters(MetadataReader reader, CustomAttribute attribute)
+    {
+        var signature = reader.GetBlobReader(attribute.Constructor.Kind == HandleKind.MethodDefinition
+            ? reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).Signature
+            : reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Signature);
+        _ = signature.ReadSignatureHeader();
+        return signature.ReadCompressedInteger();
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="attributes"/> has a <c>[CompilerFeatureRequired]</c>, not an
+    /// optional one, for a feature that <paramref name="isFeature"/> accepts.
+    /// </summary>
+    private static bool RequiresFeature(MetadataReader reader, CustomAttributeHandleCollection attributes, Func<string?, bool> isFeature)
     {
         foreach (var handle in attributes)
         {
@@ -51,10 +142,8 @@ internal static class MetadataAttributes
             if (!IsOfType(reader, attribute, CompilerServices, "CompilerFeatureRequiredAttribute"))
                 continue;
 
-            var value = reader.GetBlobReader(attribute.Value);
-            _ = value.ReadUInt16(); // The prolog
-            var feature = value.ReadSerializedString();
-            if (feature is not ("RefStructs" or "RequiredMembers") && !IsOptional(ref value))
+            var value = ReadArguments(reader, attribute);
+            if (isFeature(value.ReadSerializedString()) && !IsOptional(ref value))
                 return true;
         }
 

@@ -9,6 +9,47 @@ namespace Silk.Compiler.Tests.Analysis;
 /// </summary>
 public sealed class FlowAnalysisTests
 {
+    // ---- Receivers ----
+
+    [Fact]
+    public void ReceiverOfACall_MustBeAssigned()
+        => AssertSingleError("""
+            func Main() {
+                let text: String
+                text.Trim()
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, 5);
+
+    [Fact]
+    public void ReceiverOfACall_RunsBeforeTheArguments()
+    {
+        AssertNoDiagnostics("""
+            func Main() {
+                let n: Int
+                (if (true) { n = 1
+                    "a" } else { n = 2
+                    "b" }).PadLeft(n)
+            }
+            """);
+
+        AssertSingleError("""
+            func Main() {
+                let n: Int
+                n.CompareTo(if (true) { n = 1
+                    1 } else { 2 })
+            }
+            """, DiagnosticDescriptors.Binder.UnassignedVariable, 3, 5);
+    }
+
+    [Fact]
+    public void ArgumentThatJumps_MakesTheCallUnreachable()
+        => AssertNoDiagnostics("""
+            func F(): Int {
+                "a".PadLeft(return 1)
+            }
+            func Main() { }
+            """);
+
     // ---- Missing return ----
 
     [Fact]

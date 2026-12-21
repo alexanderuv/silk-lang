@@ -41,6 +41,7 @@ public sealed class CompilationTests
 
             """
         },
+        { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
@@ -99,6 +100,20 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level interface declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 3:1: A top-level class declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: A delegated property ('by') is not yet supported by the compiler",
+            ]
+        },
+        // Each statement has one error, which names the reason, at the name it is about.
+        {
+            "errors/dotnet-objects.silk",
+            [
+                $"{Binder.UnknownMember.Id} 5:8: The type 'StringBuilder' has no member named 'length'",
+                $"{Binder.UnknownMember.Id} 6:11: The type 'String' has no member named 'AsSpan'",
+                $"{Binder.CannotCreateType.Id} 9:15: Cannot create 'Stream' because it is an abstract class",
+                $"{Binder.CannotCreateType.Id} 10:5: Cannot create 'Int' because it has no public constructor",
+                $"{Binder.MemberIsStatic.Id} 13:19: 'Guid.NewGuid' is static; use it through the type 'Guid'",
+                $"{Binder.UndefinedTypeInNamespace.Id} 14:12: The namespace 'System' has no type named 'Nope'",
+                $"{Binder.UndefinedType.Id} 15:18: The type 'Text.StringBuilder' could not be found",
+                $"{Binder.ObsoleteAsError.Id} 18:16: 'GetHashCode' is obsolete: HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },

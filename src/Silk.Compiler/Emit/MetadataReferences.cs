@@ -35,6 +35,17 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     public TypeReferenceHandle GetString() => GetTypeReference(_core.String);
 
     /// <summary>
+    /// The .NET type of the values of <paramref name="type"/>, a primitive type or a .NET one,
+    /// as the operand of an instruction.
+    /// </summary>
+    public TypeReferenceHandle GetType(TypeSymbol type) => GetTypeReference(type switch
+    {
+        MetadataTypeSymbol metadataType => metadataType,
+        PrimitiveTypeSymbol primitive => _core.GetPrimitive(primitive),
+        _ => throw new ArgumentException($"Type '{type.Name}' is not one .NET type.", nameof(type)),
+    });
+
+    /// <summary>
     /// <c>Console.WriteLine(String)</c>.
     /// </summary>
     public CallTarget GetConsoleWriteLine()
@@ -144,7 +155,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
                 _metadata.GetOrAddBlob(signature));
             target = new CallTarget(
                 handle,
-                method.ParameterTypes.Length + (method.IsStatic ? 0 : 1),
+                method.ParameterTypes.Length + (method.IsStatic || method.IsConstructor ? 0 : 1),
                 TypeMapper.ReturnsValue(method.ReturnType));
             _methods.Add(method, target);
         }

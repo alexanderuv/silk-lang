@@ -29,7 +29,8 @@ internal static class LoweredTree
     /// </summary>
     /// <remarks>
     /// Some nodes of lowered types also count: a call whose arguments are out of parameter
-    /// order, which the lowerer rewrites into one that passes them in parameter order;
+    /// order, which the lowerer rewrites into one that passes them in parameter order; a call
+    /// whose receiver it stores in a local;
     /// a <c>String + value</c>, which it rewrites into a concatenation; and a
     /// <c>Print</c> of a value that is neither a <c>String</c> nor an error, whose
     /// argument it converts to text.
@@ -46,7 +47,7 @@ internal static class LoweredTree
 
     private static bool IsHighLevel(BoundNode node)
         => !LoweredNodeTypes.Contains(node.GetType())
-            || node is BoundCallExpression { IsInParameterOrder: false }
+            || node is BoundCallExpression { IsInParameterOrder: false } or BoundCallExpression { NeedsReceiverCopy: true }
             || node is BoundBinaryExpression { Operator.Kind: BoundBinaryOperatorKind.StringConcatenation }
             || (node is BoundCallExpression { Arguments: [var argument] } call
                 && call.Function == BuiltInFunctions.Print && argument.Type != TypeSymbol.String && argument.Type != TypeSymbol.Error);

@@ -204,6 +204,104 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Equal(obstacle, methods.MinBy(candidate => candidate.Obstacle?.Rank ?? -1)!.Obstacle?.Text);
     }
 
+    [Theory]
+    [InlineData("System.Text", "StringBuilder", "Class")]
+    [InlineData("System", "Action", "Class")]
+    [InlineData("System", "Enum", "AbstractClass")]
+    [InlineData("System", "Math", "StaticClass")]
+    [InlineData("System", "IDisposable", "Interface")]
+    [InlineData("System", "Guid", "Struct")]
+    [InlineData("System", "DayOfWeek", "Enum")]
+    public void Kind_IsWhatTheTypeIsDeclaredAs(string @namespace, string name, string kind)
+        => Assert.Equal(kind, FindType(Load(), @namespace, name).Kind.ToString());
+
+    [Fact]
+    public void Constructors_AreMethodsThatReturnTheTypeTheyCreate()
+    {
+        var references = Load();
+        var builder = FindType(references, "System.Text", "StringBuilder");
+
+        var constructor = Assert.Single(builder.Methods, static method => method is { IsConstructor: true, Parameters: [{ Name: "value" }, { Name: "capacity" }] });
+        Assert.False(constructor.IsStatic);
+        Assert.Same(builder, constructor.ReturnType);
+        Assert.Equal("StringBuilder", constructor.DisplayName);
+
+        // The constructors of a built-in type create that type, and a static constructor is not one.
+        var text = FindType(references, "System", "String");
+        Assert.All(text.Methods.Where(static method => method.IsConstructor), static method => Assert.Same(TypeSymbol.String, method.ReturnType));
+        Assert.DoesNotContain(FindType(references, "System", "Math").Methods, static method => method.IsConstructor);
+    }
+
+    [Theory]
+    [InlineData("System", "HashCode", "ToHashCode", false, false)]
+    [InlineData("System", "Guid", "ToByteArray", false, true)] // The type is readonly
+    [InlineData("System", "Object", "ToString", true, false)]
+    [InlineData("System", "Object", "GetType", false, false)]
+    public void Methods_SayWhetherTheyAreVirtualAndReadOnly(string @namespace, string type, string name, bool isVirtual, bool isReadOnly)
+    {
+        var method = FindType(Load(), @namespace, type).Methods.First(method => method.Name == name);
+
+        Assert.Equal((isVirtual, isReadOnly), (method.IsVirtual, method.IsReadOnly));
+    }
+
+    [Fact]
+    public void RequiredMembers_AreAnObstacleOnlyForConstructorsThatLeaveThemOut()
+    {
+        var references = Load([.. TestReferences.WithLibrary.ReferencePaths]);
+        var box = FindType(references, "System", "RequiringBox");
+
+        Assert.True(box.HasRequiredMembers);
+        Assert.False(FindType(references, "System", "Box").HasRequiredMembers);
+        Assert.Equal(
+            [MemberObstacle.RequiredMembers, null],
+            box.Methods.Where(static method => method.IsConstructor).OrderBy(static method => method.Parameters.Count).Select(static method => method.Obstacle));
+        Assert.Null(Assert.Single(box.Methods, static method => method.Name == "Describe").Obstacle);
+    }
+
+    [Theory]
+    [InlineData("Silent", "Obsolete", null)]
+    [InlineData("Old", "Obsolete", "Use Silent.")]
+    [InlineData("Removed", "ObsoleteAsError", "Gone.")]
+    [InlineData("New", "Experimental", "LIB0002")]
+    public void UsageNotices_AreReadFromTheAttributesOfAMethod(string method, string kind, string? text)
+    {
+        var dated = FindType(Load([.. TestReferences.WithLibrary.ReferencePaths]), "System", "Dated");
+
+        var notice = Assert.Single(Assert.Single(dated.Methods, candidate => candidate.Name == method).UsageNotices);
+        Assert.Equal((kind, text), (notice.Kind.ToString(), notice.Text));
+        Assert.Empty(dated.UsageNotices);
+    }
+
+    [Fact]
+    public void UsageNotices_OfAType_IncludeThoseOfItsAssembly()
+    {
+        var references = Load(Write("Lib.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing"), ("Lib", "Inner")], Nesting = (3, 2), ExperimentalId = "LIB1" }));
+
+        var thing = FindType(references, "Lib", "Thing");
+        Assert.Equal<UsageNotice>([new UsageNotice(UsageNoticeKind.Experimental, "LIB1")], thing.UsageNotices);
+        Assert.Empty(Assert.IsType<MetadataTypeSymbol>(thing.FindNestedType("Inner")).UsageNotices);
+    }
+
+    [Fact]
+    public void UsageNotices_LeaveOutTheMarkForOlderCompilersOnARefStruct()
+    {
+        var span = FindType(Load(), "System", "Span`1");
+
+        Assert.Equal(MemberObstacle.RefStructs, span.Obstacle);
+        Assert.Empty(span.UsageNotices);
+    }
+
+    [Theory]
+    [InlineData("System", true)]
+    [InlineData("System.Text", true)]
+    [InlineData("Microsoft", true)] // Only the namespaces inside it have types
+    [InlineData("system", false)]
+    [InlineData("System.Nope", false)]
+    [InlineData("Sys", false)]
+    [InlineData("System.Text.StringBuilder", false)]
+    public void HasNamespace_KnowsTheNamespacesOfPublicTypes_AndThoseAroundThem(string @namespace, bool exists)
+        => Assert.Equal(exists, Load().HasNamespace(@namespace));
+
     [Fact]
     public void NestedType_IsNamedByTheTypeAroundIt()
     {

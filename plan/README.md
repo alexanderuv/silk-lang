@@ -62,6 +62,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
 - **V4 (consuming .NET)** is under way:
   - Static methods of the types in the namespace `System`, and those of the types that the built-in ones stand for, are called through the type: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later slice is an error that names the feature.
+  - .NET objects are created with their constructors and their instance methods called on any value, including those of the built-in types: `System.Text.StringBuilder().Append("a").ToString()`, `5.ToString()`. A struct without a parameterless constructor has its zero value: `Guid()`.
+  - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the other slices of V4. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
@@ -73,7 +75,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Lexer      (src/Silk.Compiler/Lexer)       tokens, string interpolation, soft terminators
   → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
-  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), Print's argument, out-of-order named arguments and function ends into the lowered node set
+  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), Print's argument, out-of-order named arguments, receivers that need a temporary and function ends into the lowered node set
   → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
   → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → in-memory PE image
   → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)

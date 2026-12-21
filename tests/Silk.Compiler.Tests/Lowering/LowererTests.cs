@@ -650,6 +650,50 @@ public sealed class LowererTests
         Assert.IsType<BoundIfExpression>(Assert.IsType<BoundCallExpression>(block.Value).Arguments[0]);
     }
 
+    // ---- receivers ----
+
+    [Fact]
+    public void ReceiverTakenByAddress_IsStoredInALocal_WhenItIsNotAVariable()
+    {
+        var block = LowerReorderedCall("5.CompareTo(X())");
+
+        var stored = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(stored.Initializer).Value.BoxedValue);
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.False(call.NeedsReceiverCopy);
+        Assert.Same(stored.Variable, VariableOf(call.Receiver));
+        Assert.Equal("X", CalleeOf(call.Arguments[0]));
+    }
+
+    [Theory]
+    [InlineData("var n = 1", "n.CompareTo(2)")]
+    [InlineData("let n = 1", "n.CompareTo(2)")]
+    [InlineData("let n = \"a\"", "n.PadLeft(2)")]
+    public void ReceiverThatIsAVariable_StaysInPlace(string declaration, string call)
+    {
+        var lowered = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain($"{declaration}\n{call}")[1]).Expression);
+
+        Assert.Equal("n", VariableOf(lowered.Receiver).Name);
+    }
+
+    [Fact]
+    public void ReceiverPassedByValue_IsStoredOnlyBeforeArgumentsThatAre()
+    {
+        var block = LowerReorderedCall("\"abc\".Trim().Substring(length: X(), startIndex: Y())");
+
+        Assert.Equal(["<receiver>", "<length>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.True(call.IsInParameterOrder);
+        Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(call.Receiver));
+
+        var inPlace = Assert.IsType<BoundCallExpression>(LowerCallStatement(Calls + """
+            func Main() {
+                "abc".Trim().Substring(length: 1, startIndex: X())
+            }
+            """));
+        Assert.Equal("Trim", CalleeOf(inPlace.Receiver));
+    }
+
     // ---- named arguments that skip defaulted parameters ----
 
     private const string Defaulted = """
@@ -914,7 +958,7 @@ public sealed class LowererTests
     private static IReadOnlyList<BoundStatement> LoweredMainOf(BoundProgram bound)
         => MainOf(Lowerer.Lower(bound)).Body.Statements;
 
-    private static VariableSymbol VariableOf(BoundExpression expression)
+    private static VariableSymbol VariableOf(BoundExpression? expression)
         => Assert.IsType<BoundVariableExpression>(expression).Variable;
 
     private static void AssertIncrement(BoundStatement statement)

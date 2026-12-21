@@ -1,0 +1,81 @@
+using System.Globalization;
+using Silk.Compiler;
+using Silk.Compiler.Text;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Uses of .NET types and members marked <c>[Obsolete]</c> or <c>[Experimental]</c> (rule 10.4.5).
+/// </summary>
+public sealed class UsageAttributeTests
+{
+    /// <summary>
+    /// Asserts that a <c>Main</c> of <paramref name="body"/>, which starts on line 2, compiles
+    /// with exactly the warnings <paramref name="expected"/> and prints <paramref name="output"/>.
+    /// </summary>
+    private static async Task AssertWarnsAndRunsAsync(string body, string output, params string[] expected)
+    {
+        var source = $"func Main() {{\n{body}\n}}";
+        var text = SourceText.From(source);
+        var diagnostics = new Compilation(text, "program", WithLibrary).Compile(new InMemoryAssemblyOutput());
+        Assert.False(diagnostics.HasErrors);
+        Assert.Equal(expected, diagnostics.Select(diagnostic =>
+        {
+            var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+            return string.Create(CultureInfo.InvariantCulture, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
+        }));
+        await AssertRunsAsync(source, output, WithLibrary);
+    }
+
+    [Fact]
+    public Task ObsoleteMember_IsAWarningWithItsMessage() => AssertWarnsAndRunsAsync("""
+        Print(String.Copy("a"))
+        Print(Dated.Silent() + Dated.Old())
+        Dated(1)
+        """, "a\n3\n",
+        "SILK2076 2:14: 'Copy' is obsolete: This API should not be used to create mutable strings. See https://go.microsoft.com/fwlink/?linkid=2084035 for alternatives.",
+        "SILK2076 3:13: 'Silent' is obsolete",
+        "SILK2076 3:30: 'Old' is obsolete: Use Silent.",
+        "SILK2076 4:1: 'Dated' is obsolete: Use the other one.");
+
+    [Fact]
+    public Task ObsoleteType_IsAWarningWhereverItIsNamed() => AssertWarnsAndRunsAsync("""
+        let box: System.OldBox = OldBox()
+        Print(box.Number())
+        Print(System.OldBox.Create().Number())
+        """, "5\n5\n",
+        "SILK2076 2:17: 'OldBox' is obsolete: Use Dated.",
+        "SILK2076 2:26: 'OldBox' is obsolete: Use Dated.",
+        "SILK2076 4:14: 'OldBox' is obsolete: Use Dated.");
+
+    [Fact]
+    public Task Experimental_IsAWarningWithItsId() => AssertWarnsAndRunsAsync("""
+        Print(Dated.New() + Trial.Number())
+        """, "10\n",
+        "SILK2078 2:13: 'New' is experimental (LIB0002) and may change or be removed",
+        "SILK2078 2:21: 'Trial' is experimental (LIB0003) and may change or be removed");
+
+    [Fact]
+    public Task Attribute_DoesNotAffectWhichOverloadIsChosen() => AssertWarnsAndRunsAsync("""
+        Print(Dated.Pick(1))
+        Print(Dated.Pick(1L))
+        """, "int 1\nlong 1\n",
+        "SILK2076 2:13: 'Pick' is obsolete: Use the one for Long.");
+
+    [Fact]
+    public Task Warning_IsReportedOnce_WhenTheCallIsAnArgumentOfAnOverloadedOne() => AssertWarnsAndRunsAsync("""
+        Print(Math.Max(if (true) { Dated.Old() } else { OldBox().Number() }, 1))
+        """, "2\n",
+        "SILK2076 2:34: 'Old' is obsolete: Use Silent.",
+        "SILK2076 2:49: 'OldBox' is obsolete: Use Dated.");
+
+    [Fact]
+    public void ObsoleteAsAnError_FailsWithItsMessage()
+    {
+        AssertDiagnostics(WithLibrary, "func Main() {\nPrint(Dated.Removed() + 1)\n}", "SILK2077 2:13: 'Removed' is obsolete: Gone.");
+        AssertDiagnostics("func Main() {\nHashCode().GetHashCode()\n}",
+            "SILK2077 2:12: 'GetHashCode' is obsolete: HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.");
+    }
+}

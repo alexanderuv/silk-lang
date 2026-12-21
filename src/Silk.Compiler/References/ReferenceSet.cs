@@ -87,6 +87,12 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
+    /// Gets whether any assembly of the set declares a public type in <paramref name="namespace"/>,
+    /// or in a namespace inside it.
+    /// </summary>
+    public bool HasNamespace(string @namespace) => _assemblies.Any(assembly => assembly.HasNamespace(@namespace));
+
+    /// <summary>
     /// Finds the public type <paramref name="name"/> that metadata refers to in the assembly
     /// <paramref name="assemblyName"/>. When that assembly forwards the type, the result is the
     /// type it is forwarded to.

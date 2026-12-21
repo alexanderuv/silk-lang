@@ -15,11 +15,14 @@ namespace Silk.Compiler.References;
 /// </remarks>
 internal sealed class MetadataMethod : FunctionSymbol
 {
+    private const string ConstructorName = ".ctor";
+
     private MetadataMethod(
         MetadataTypeSymbol declaringType,
         MethodDefinitionHandle handle,
         string name,
         MethodAttributes attributes,
+        bool isReadOnly,
         ImmutableArray<ParameterSymbol> parameters,
         ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
@@ -29,7 +32,9 @@ internal sealed class MetadataMethod : FunctionSymbol
         DeclaringType = declaringType;
         Handle = handle;
         IsStatic = attributes.HasFlag(MethodAttributes.Static);
+        IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
+        IsReadOnly = isReadOnly;
         ParameterTypes = parameterTypes;
         Obstacle = obstacle;
     }
@@ -42,6 +47,35 @@ internal sealed class MetadataMethod : FunctionSymbol
 
     /// <summary>Gets whether the method is called without an instance.</summary>
     public bool IsStatic { get; }
+
+    /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
+    public bool IsVirtual { get; }
+
+    /// <summary>
+    /// Gets whether the method, or the struct it belongs to, is marked as one that does not
+    /// change the struct.
+    /// </summary>
+    public bool IsReadOnly { get; }
+
+    /// <summary>
+    /// Gets whether this is a constructor. Its <see cref="FunctionSymbol.ReturnType"/> is the
+    /// type it creates.
+    /// </summary>
+    public bool IsConstructor => Name == ConstructorName;
+
+    /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor (rule 5.5.8).</summary>
+    public string MemberName => IsConstructor ? "init" : Name;
+
+    /// <summary>Gets what a program that uses the method is told.</summary>
+    public ImmutableArray<UsageNotice> UsageNotices
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = DeclaringType.Assembly.Read(reader => MetadataAttributes.ReadUsageNotices(reader, reader.GetMethodDefinition(Handle).GetCustomAttributes()));
+            return field;
+        }
+    }
 
     /// <summary>
     /// Gets whether the method implements a constructor, an operator, or an accessor of a
@@ -60,8 +94,11 @@ internal sealed class MetadataMethod : FunctionSymbol
     /// </summary>
     public MemberObstacle? Obstacle { get; }
 
-    /// <summary>Gets the name with that of the declaring type, such as <c>Math.Max</c>.</summary>
-    public override string DisplayName => $"{DeclaringType.SilkName}.{Name}";
+    /// <summary>
+    /// Gets the name with that of the declaring type, such as <c>Math.Max</c>, or the name of
+    /// the type for a constructor, which is called by it.
+    /// </summary>
+    public override string DisplayName => IsConstructor ? DeclaringType.SilkName : $"{DeclaringType.SilkName}.{Name}";
 
     /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.
@@ -82,6 +119,11 @@ internal sealed class MetadataMethod : FunctionSymbol
             obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.GenericTypes);
         if (signature.ReturnType.IsByReference)
             obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.RefReturns);
+
+        var name = reader.GetString(definition.Name);
+        var isConstructor = name == ConstructorName;
+        if (isConstructor && MetadataAttributes.LeavesRequiredMembers(reader, definition.GetCustomAttributes()))
+            obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.RequiredMembers);
 
         // A parameter without a name or attributes may have no row of its own.
         var rows = new Parameter?[types.Length];
@@ -131,11 +173,12 @@ internal sealed class MetadataMethod : FunctionSymbol
         return new MetadataMethod(
             declaringType,
             handle,
-            reader.GetString(definition.Name),
+            name,
             definition.Attributes,
+            declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
-            signature.ReturnType.Type,
+            isConstructor ? declaringType.SilkType : signature.ReturnType.Type,
             obstacle);
     }
 

@@ -87,7 +87,7 @@ public sealed class BinderDiagnosticTests
         var d = AssertSingleError("""
             func Main() {
                 let s = "a"
-                s.Trim()
+                s.Length()
             }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
         Assert.Equal("Calling a member is not yet supported by the compiler", d.Message);

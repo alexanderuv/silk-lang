@@ -50,19 +50,33 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public string MetadataName { get; }
 
     /// <summary>
+    /// Gets the type that values of this one have in Silk, such as <c>Int</c> for
+    /// <c>System.Int32</c>: the primitive type it represents, or else the type itself.
+    /// </summary>
+    public TypeSymbol SilkType => (TypeSymbol?)CoreTypes.FindPrimitive(this) ?? this;
+
+    /// <summary>
     /// Gets the name the type has in Silk, such as <c>Int</c> for <c>System.Int32</c>.
     /// </summary>
-    public string SilkName => CoreTypes.FindPrimitive(this)?.Name ?? Name;
+    public string SilkName => SilkType.Name;
+
+    /// <inheritdoc/>
+    public override bool IsValueType => Kind is MetadataTypeKind.Struct or MetadataTypeKind.Enum;
 
     /// <summary>
-    /// Gets whether the type is a struct or an enum.
+    /// Gets what the type is declared as.
     /// </summary>
-    public bool IsValueType { get; private init; }
+    public MetadataTypeKind Kind { get; private init; }
 
     /// <summary>
-    /// Gets whether the type is an interface.
+    /// Gets whether this is a struct none of whose members changes it, a <c>readonly</c> one in C#.
     /// </summary>
-    public bool IsInterface { get; private init; }
+    public bool IsReadOnly { get; private init; }
+
+    /// <summary>
+    /// Gets whether the type itself declares members that are <c>required</c> in C#.
+    /// </summary>
+    public bool HasRequiredMembers { get; private init; }
 
     /// <summary>
     /// Gets why no value of the type can be used, or <see langword="null"/> if it can.
@@ -96,10 +110,24 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets what a program that names the type is told. An <c>[Experimental]</c> assembly or
+    /// module marks the types in it that are not nested.
+    /// </summary>
+    public ImmutableArray<UsageNotice> UsageNotices
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(ReadUsageNotices);
+            return field;
+        }
+    }
+
+    /// <summary>
     /// Gets the types whose members this type has.
     /// </summary>
     /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
-    public LookupLevels LookupLevels => _lookupLevels ??= IsInterface ? FindLevelsOfInterface() : FindLevelsOfClass();
+    public LookupLevels LookupLevels => _lookupLevels ??= Kind == MetadataTypeKind.Interface ? FindLevelsOfInterface() : FindLevelsOfClass();
 
     /// <summary>
     /// Creates the symbol of a type. <see cref="ReferenceSet.GetSymbol"/> calls this once per type.
@@ -124,13 +152,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
             return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity)
             {
-                // Only structs and enums derive from these, apart from System.Enum itself.
-                IsValueType = baseType is ("System", "ValueType" or "Enum") && (@namespace, name) != ("System", "Enum"),
-                IsInterface = definition.Attributes.HasFlag(TypeAttributes.Interface),
+                Kind = GetKind(definition.Attributes, baseType, (@namespace, name)),
+                IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
+                HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,
                 Obstacle = unknownFeature ?? (@namespace, name) switch
                 {
                     ("System", "Nullable`1") => MemberObstacle.NullableValues,
+                    ("System", "IntPtr" or "UIntPtr") => MemberObstacle.NativeIntegers,
                     _ when MetadataAttributes.HasByRefLike(reader, attributes) => MemberObstacle.RefStructs,
                     _ when baseType is ("System", "MulticastDelegate") => MemberObstacle.Delegates,
                     _ => arity > 0 ? MemberObstacle.GenericTypes : null,
@@ -241,6 +270,33 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         throw new UnreadableReferenceException(
             Assembly.Path,
             $"'{Namespace}.{MetadataName}' has no method '{name}({string.Join(", ", parameterTypes.ToArray().Select(static type => type.Name))})'");
+    }
+
+    private static MetadataTypeKind GetKind(TypeAttributes attributes, (string Namespace, string Name) baseType, (string Namespace, string Name) type)
+    {
+        if (attributes.HasFlag(TypeAttributes.Interface))
+            return MetadataTypeKind.Interface;
+
+        // Only structs and enums derive from these, apart from System.Enum itself.
+        if (type != ("System", "Enum") && baseType is ("System", "Enum" or "ValueType"))
+            return baseType.Name == "Enum" ? MetadataTypeKind.Enum : MetadataTypeKind.Struct;
+
+        if (!attributes.HasFlag(TypeAttributes.Abstract))
+            return MetadataTypeKind.Class;
+
+        // C# has no static classes in metadata: it marks them so that nothing derives from them.
+        return attributes.HasFlag(TypeAttributes.Sealed) ? MetadataTypeKind.StaticClass : MetadataTypeKind.AbstractClass;
+    }
+
+    private ImmutableArray<UsageNotice> ReadUsageNotices(MetadataReader reader)
+    {
+        var notices = MetadataAttributes.ReadUsageNotices(reader, reader.GetTypeDefinition(_handle).GetCustomAttributes());
+
+        // A ref struct is also marked obsolete, for compilers that do not know ref structs.
+        if (Obstacle == MemberObstacle.RefStructs)
+            notices = notices.RemoveAll(static notice => notice.Kind == UsageNoticeKind.ObsoleteAsError);
+
+        return DeclaringType is null ? notices.AddRange(Assembly.UsageNotices) : notices;
     }
 
     private LookupLevels FindLevelsOfClass()

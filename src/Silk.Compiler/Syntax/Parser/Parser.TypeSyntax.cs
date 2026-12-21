@@ -144,17 +144,22 @@ internal sealed partial class Parser
         return type;
     }
 
+    /// <summary>
+    /// Parses a type that is only a name, or several separated by dots (<c>System.Text.Rune</c>).
+    /// </summary>
     private TypeSyntax ParseTypeSyntax()
     {
-        // Simple type parsing for now
-        if (IsAtIdentifier())
-        {
-            var name = Advance();
-            return new SimpleTypeSyntax(name, null);
-        }
+        TypeSyntax type = ParseSimpleTypeName();
+        while (IsAtDotAndIdentifier())
+            type = new QualifiedTypeSyntax(type, Advance(), ParseSimpleTypeName());
 
-        throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+        return type;
     }
+
+    private SimpleTypeSyntax ParseSimpleTypeName()
+        => IsAtIdentifier()
+            ? new SimpleTypeSyntax(Advance(), null)
+            : throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
 
     private SeparatedList<TypeSyntax> ParseSeparatedTypeList()
     {

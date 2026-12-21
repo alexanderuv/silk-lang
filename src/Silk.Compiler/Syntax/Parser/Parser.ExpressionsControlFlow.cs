@@ -301,7 +301,8 @@ internal sealed partial class Parser
         TypeSyntax? type = null;
         if (IsAtIdentifier())
         {
-            type = ParseTypeSyntax();
+            // Every name after a dot is a component.
+            type = ParseSimpleTypeName();
         }
 
         // Parse components (.member, .member, ...)

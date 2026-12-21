@@ -49,6 +49,9 @@ internal sealed class ConstructedTypeSymbol : TypeSymbol
     public override string Name => $"{Definition.Name}<{string.Join(", ", TypeArguments)}>";
 
     /// <inheritdoc/>
+    public override bool IsValueType => Definition.IsValueType;
+
+    /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other)
         => other is ConstructedTypeSymbol constructed
             && Definition == constructed.Definition
