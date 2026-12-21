@@ -10,9 +10,10 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 /// <remarks>
 /// A named type is equal only to itself: two declarations with the same name are
-/// different types, so each declaration must have exactly one symbol.
+/// different types, so each declaration must have exactly one symbol. A type from metadata is a
+/// <see cref="References.MetadataTypeSymbol"/>.
 /// </remarks>
-internal sealed class NamedTypeSymbol : TypeSymbol
+internal class NamedTypeSymbol : TypeSymbol
 {
     /// <summary>
     /// Creates the symbol of the type <paramref name="name"/> declared in
@@ -32,7 +33,7 @@ internal sealed class NamedTypeSymbol : TypeSymbol
     public string Namespace { get; }
 
     /// <inheritdoc/>
-    public override string Name { get; }
+    public sealed override string Name { get; }
 
     /// <summary>
     /// Gets the number of type parameters (0 for a non-generic type).
@@ -40,8 +41,8 @@ internal sealed class NamedTypeSymbol : TypeSymbol
     public int Arity { get; }
 
     /// <inheritdoc/>
-    public override bool Equals(TypeSymbol? other) => ReferenceEquals(this, other);
+    public sealed override bool Equals(TypeSymbol? other) => ReferenceEquals(this, other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => RuntimeHelpers.GetHashCode(this);
+    public sealed override int GetHashCode() => RuntimeHelpers.GetHashCode(this);
 }

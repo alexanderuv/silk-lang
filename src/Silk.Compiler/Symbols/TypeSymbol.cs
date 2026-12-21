@@ -9,14 +9,14 @@ namespace Silk.Compiler.Symbols;
 /// <para>
 /// A type is one of a fixed set of kinds: a <see cref="PrimitiveTypeSymbol"/>, a
 /// <see cref="NamedTypeSymbol"/>, a <see cref="ConstructedTypeSymbol"/>, a
-/// <see cref="NullableTypeSymbol"/>, a <see cref="FunctionTypeSymbol"/> or the
-/// <see cref="ErrorTypeSymbol"/>. The model describes types only in Silk's own terms;
-/// the emitter maps it to metadata.
+/// <see cref="NullableTypeSymbol"/>, a <see cref="FunctionTypeSymbol"/>, an
+/// <see cref="ArrayTypeSymbol"/> or the <see cref="ErrorTypeSymbol"/>. The model describes
+/// types only in Silk's own terms; the emitter maps it to metadata.
 /// </para>
 /// <para>
 /// Types have one equality rule, used by <c>==</c>, <see cref="Equals(TypeSymbol?)"/>
-/// and hashing alike: constructed, nullable and function types are equal when their
-/// parts are, and every other type is equal only to itself.
+/// and hashing alike: constructed, nullable, function and array types are equal
+/// when their parts are, and every other type is equal only to itself.
 /// </para>
 /// </remarks>
 internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>

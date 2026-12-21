@@ -6,13 +6,13 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// Maps the type model onto metadata: it encodes Silk types in signatures and names
-/// the .NET types that represent them.
+/// Encodes the types that Silk code can name in the signatures of the emitted module.
 /// </summary>
 /// <remarks>
 /// Primitive types are encoded by their primitive type code. Every other kind of type
 /// will be encoded by a type handle; until the language binds them, encoding one
-/// throws <see cref="NotSupportedException"/>. Types without a value (<c>Unit</c>,
+/// throws <see cref="NotSupportedException"/>. The signatures of .NET methods, which use
+/// other types, are encoded by <see cref="MetadataReferences"/>. Types without a value (<c>Unit</c>,
 /// <c>Nothing</c>) and the error type have no signature encoding:
 /// <see cref="Encode"/> throws <see cref="ArgumentException"/> for them, and
 /// <see cref="EncodeReturn"/> encodes a <c>Unit</c> return as <c>void</c>.
@@ -49,37 +49,6 @@ internal static class TypeMapper
     /// <c>void</c> (for <c>Unit</c>).
     /// </summary>
     public static bool ReturnsValue(TypeSymbol type) => type != TypeSymbol.Unit;
-
-    /// <summary>
-    /// Gets the namespace and metadata name of the <c>System</c> type that represents
-    /// the primitive <paramref name="type"/>, e.g. <c>System</c> and <c>String</c> for <c>String</c>.
-    /// </summary>
-    public static (string Namespace, string Name) GetMetadataName(TypeSymbol type)
-    {
-        if (!type.HasValue)
-            throw new ArgumentException($"Type '{type.Name}' is not represented by a .NET type.", nameof(type));
-
-        if (type is not PrimitiveTypeSymbol primitive)
-            throw new NotSupportedException($"Naming type '{type.Name}' is not yet supported.");
-
-        return ("System", primitive.SpecialType switch
-        {
-            SpecialType.Int8 => "SByte",
-            SpecialType.Int16 => "Int16",
-            SpecialType.Int => "Int32",
-            SpecialType.Long => "Int64",
-            SpecialType.UInt8 => "Byte",
-            SpecialType.UInt16 => "UInt16",
-            SpecialType.UInt32 => "UInt32",
-            SpecialType.UInt64 => "UInt64",
-            SpecialType.Float => "Single",
-            SpecialType.Double => "Double",
-            SpecialType.Char => "Char",
-            SpecialType.String => "String",
-            SpecialType.Bool => "Boolean",
-            var specialType => throw new UnreachableException($"'{specialType}' has a value but no .NET type."),
-        });
-    }
 
     private static PrimitiveTypeCode GetPrimitiveTypeCode(SpecialType specialType) => specialType switch
     {

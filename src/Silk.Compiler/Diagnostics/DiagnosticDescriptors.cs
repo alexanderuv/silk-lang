@@ -617,6 +617,26 @@ internal static class DiagnosticDescriptors
             title: "'mutating' outside a struct",
             messageFormat: "'mutating' applies only to struct members",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// The target's reference pack is not installed. Arguments: the .NET version and the
+        /// folders searched for it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ReferenceAssembliesNotFound = new(
+            id: "SILK2062",
+            title: "Reference assemblies not found",
+            messageFormat: "The reference assemblies for .NET {0} were not found; install the .NET {0} SDK. Searched: {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A reference assembly that is missing, unreadable or corrupt. Arguments: its path and
+        /// what is wrong with it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnreadableReference = new(
+            id: "SILK2063",
+            title: "Unreadable reference assembly",
+            messageFormat: "Cannot read the reference assembly '{0}': {1}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

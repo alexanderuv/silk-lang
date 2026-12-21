@@ -1,6 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Emit;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Tests.Symbols;
@@ -21,6 +22,7 @@ public sealed class TypeModelTests
         new ConstructedTypeSymbol(new NamedTypeSymbol("System.Collections.Generic", "List", arity: 1), [TypeSymbol.Int]),
         new NullableTypeSymbol(TypeSymbol.Int),
         new FunctionTypeSymbol([TypeSymbol.Int], TypeSymbol.Unit),
+        new ArrayTypeSymbol(TypeSymbol.Int),
     ];
 
     private static readonly TypeSymbol[] TypesWithoutAValue = [TypeSymbol.Unit, TypeSymbol.Nothing, TypeSymbol.Error];
@@ -70,22 +72,15 @@ public sealed class TypeModelTests
 
         TypeMapper.Encode(new BlobEncoder(builder).FieldSignature(), type);
 
-        Assert.Equal(("System", metadataName), TypeMapper.GetMetadataName(type));
+        Assert.Equal(("System", metadataName), CoreTypes.GetMetadataName(type));
         Assert.Equal((byte)code, builder.ToArray()[^1]);
-    }
-
-    [Fact]
-    public void TypesOtherThanPrimitives_CannotBeNamedYet()
-    {
-        foreach (var type in NonPrimitiveTypes)
-            Assert.Throws<NotSupportedException>(() => TypeMapper.GetMetadataName(type));
     }
 
     [Fact]
     public void TypesWithoutAValue_HaveNoMetadataName()
     {
-        foreach (var type in TypesWithoutAValue)
-            Assert.Throws<ArgumentException>(() => TypeMapper.GetMetadataName(type));
+        foreach (var type in TypesWithoutAValue.OfType<PrimitiveTypeSymbol>())
+            Assert.Throws<ArgumentException>(() => CoreTypes.GetMetadataName(type));
     }
 
     [Fact]
