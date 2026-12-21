@@ -603,6 +603,24 @@ public sealed class ParserExpressionTests
         Assert.False(member.IsSafeNavigation);
     }
 
+    public static TheoryData<string> Keywords =>
+    [
+        .. Enum.GetValues<TokenKind>()
+            .Where(kind => kind.ToString().EndsWith("Keyword", StringComparison.Ordinal))
+            .Select(kind => TokenSpelling.Of(kind).Trim('\'')),
+    ];
+
+    [Theory]
+    [MemberData(nameof(Keywords))]
+    public void Parse_KeywordAfterDot_IsAMemberName(string keyword)
+    {
+        Assert.Equal(keyword, Assert.IsType<MemberAccessExpression>(Parse($"a.{keyword}")).Name);
+        Assert.Equal(keyword, Assert.IsType<MemberAccessExpression>(Parse($"a?.{keyword}")).Name);
+
+        var component = Assert.Single(Assert.IsType<KeyPathExpression>(Parse($"\\T.{keyword}")).Components);
+        Assert.Equal(keyword, component.Member.Value);
+    }
+
     [Fact]
     public void Parse_ChainedMemberAccess()
     {

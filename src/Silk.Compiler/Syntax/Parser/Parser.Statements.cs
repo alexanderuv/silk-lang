@@ -53,7 +53,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatement()
     {
-        if (IsAtLocalDeclarationStart())
+        if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
         if (IsLoopKeyword(Current.Kind))
@@ -96,29 +96,23 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a declaration in a block: a declaration keyword,
-    /// after any modifiers but <c>ref</c>, which does not start a local declaration.
+    /// Whether the current token starts a declaration, at the top level or in a block: a
+    /// declaration keyword, after any modifiers.
     /// </summary>
-    private bool IsAtLocalDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers(passRef: false));
-
-    /// <summary>
-    /// Whether the current token starts a top-level declaration: a declaration keyword, after any modifiers.
-    /// </summary>
-    private bool IsAtDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers(passRef: true));
+    private bool IsAtDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers());
 
     /// <summary>
     /// Whether the current token starts a type member: a member keyword, after any modifiers.
     /// </summary>
-    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers(passRef: true));
+    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers());
 
     /// <summary>
-    /// The kind of the first token from the current one that is not a modifier, passing
-    /// over <c>ref</c> only when <paramref name="passRef"/> is set.
+    /// The kind of the first token from the current one that is not a modifier.
     /// </summary>
-    private TokenKind PeekPastModifiers(bool passRef)
+    private TokenKind PeekPastModifiers()
     {
         var offset = 0;
-        while (Peek(offset).Kind is var kind && IsModifier(kind) && (passRef || kind != TokenKind.RefKeyword))
+        while (IsModifier(Peek(offset).Kind))
             offset++;
         return Peek(offset).Kind;
     }

@@ -86,6 +86,38 @@ public sealed class ParserDeclarationTests
     }
 
     [Fact]
+    public void Parse_VarargParameter_HoldsTheModifierBeforeItsName()
+    {
+        var param = Assert.Single(ParseFunction("func Sum(vararg numbers: Int) { }").Parameters);
+
+        Assert.Equal(ModifierKind.Vararg, param.VarargModifier?.Kind);
+        Assert.Null(param.TypeModifier);
+        Assert.Equal("numbers", param.Name.Value);
+        Assert.Equal(new TextSpan("func Sum(".Length, "vararg numbers: Int".Length), param.Span);
+    }
+
+    [Theory]
+    [InlineData("ref", ModifierKind.Ref)]
+    [InlineData("mutating", ModifierKind.Mutating)]
+    public void Parse_TypeModifier_IsHeldAfterTheColon(string keyword, object kind)
+    {
+        var param = Assert.Single(ParseFunction($"func F(a: {keyword} Int) {{ }}").Parameters);
+
+        Assert.Null(param.VarargModifier);
+        Assert.Equal((ModifierKind)kind, param.TypeModifier?.Kind);
+        Assert.Equal(new TextSpan("func F(".Length, $"a: {keyword} Int".Length), param.Span);
+    }
+
+    [Fact]
+    public void Parse_VarargParameter_MayHaveATypeModifier()
+    {
+        var param = Assert.Single(ParseFunction("func F(vararg a: ref Int) { }").Parameters);
+
+        Assert.Equal(ModifierKind.Vararg, param.VarargModifier?.Kind);
+        Assert.Equal(ModifierKind.Ref, param.TypeModifier?.Kind);
+    }
+
+    [Fact]
     public void Parse_SimpleFunction_MultipleParameters()
     {
         var func = ParseFunction("func Add(a: Int, b: Int): Int = a + b");
@@ -614,6 +646,21 @@ public sealed class ParserDeclarationTests
         Assert.NotNull(param.DefaultValue);
         var literal = Assert.IsType<LiteralExpression>(param.DefaultValue);
         Assert.Equal(10, literal.Value);
+    }
+
+    [Fact]
+    public void Parse_PrimaryConstructor_VarargComesAfterTheModifiers()
+    {
+        const string source = "class C(private vararg let items: Int, vararg b: Int)";
+
+        var parameters = ParseClass(source).PrimaryConstructor!.Parameters;
+
+        Assert.Equal(ModifierKind.Private, Assert.Single(parameters[0].Modifiers).Kind);
+        Assert.Equal(ModifierKind.Vararg, parameters[0].VarargModifier?.Kind);
+        Assert.True(parameters[0].IsLet);
+        Assert.Empty(parameters[1].Modifiers);
+        Assert.Equal(ModifierKind.Vararg, parameters[1].VarargModifier?.Kind);
+        Assert.Equal("vararg b: Int", source.Substring(parameters[1].Span.Start, parameters[1].Span.Length));
     }
 
     [Fact]

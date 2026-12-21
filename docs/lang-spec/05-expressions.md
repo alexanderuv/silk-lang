@@ -140,6 +140,8 @@ person?.Name          // Safe access (returns null if person is null)
 \Person.Name          // KeyPath to property
 ```
 
+> **Rule 5.5.8:** Any keyword is a valid member name after `.` or `?.`, including in a key path, and needs no backticks: `token.class`. `Type.init` refers to a constructor and `Type.self` to the type itself.
+
 ### Function Call (Precedence 16)
 
 ```silk

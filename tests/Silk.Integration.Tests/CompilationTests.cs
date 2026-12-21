@@ -137,6 +137,7 @@ public sealed class CompilationTests
         { "errors/undefined-variable.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
         // A local is not in scope before its declaration.
         { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
+        { "errors/vararg-after-colon.silk", [$"{Parser.ExpectedType.Id} 1:19: Expected type, got 'vararg'"] },
     };
 
     [Theory]

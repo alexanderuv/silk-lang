@@ -149,8 +149,6 @@ internal sealed partial class Parser
         TokenKind.LocalKeyword => ModifierKind.Local,
         TokenKind.OperatorKeyword => ModifierKind.Operator,
         TokenKind.InfixKeyword => ModifierKind.Infix,
-        TokenKind.RefKeyword => ModifierKind.Ref,
-        TokenKind.VarargKeyword => ModifierKind.Vararg,
         _ => null
     };
 
@@ -238,37 +236,23 @@ internal sealed partial class Parser
         return ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
     }
 
+    /// <summary>
+    /// Parses: [ "vararg" ] name ":" [ "ref" | "mutating" ] type [ "=" expression ]
+    /// </summary>
     private Parameter ParseParameter()
     {
-        ImmutableArray<Modifier> paramModifiers = [];
-
-        // Check for parameter modifiers (ref, vararg)
-        if (IsAtParameterModifier())
-        {
-            var modBuilder = ImmutableArray.CreateBuilder<Modifier>();
-            while (IsAtParameterModifier())
-            {
-                if (TryParseModifier(out var mod))
-                    modBuilder.Add(mod);
-            }
-            paramModifiers = modBuilder.ToImmutable();
-        }
+        var varargModifier = ParseVarargModifier();
 
         var name = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
         var colon = ExpectAfter(TokenKind.Colon, "parameter name");
 
-        // Check for ref/vararg after colon (e.g., a: ref T)
-        if (IsAtParameterModifier())
+        var typeModifier = Current.Kind switch
         {
-            var modBuilder = paramModifiers.ToBuilder();
-            while (IsAtParameterModifier())
-            {
-                if (TryParseModifier(out var mod))
-                    modBuilder.Add(mod);
-            }
-            paramModifiers = modBuilder.ToImmutable();
-        }
+            TokenKind.RefKeyword => new Modifier(Advance(), ModifierKind.Ref),
+            TokenKind.MutatingKeyword => new Modifier(Advance(), ModifierKind.Mutating),
+            _ => null,
+        };
 
         var type = ParseFullTypeSyntax();
 
@@ -281,11 +265,11 @@ internal sealed partial class Parser
             defaultValue = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new Parameter(paramModifiers, name, colon, type, equalsToken, defaultValue);
+        return new Parameter(varargModifier, name, colon, typeModifier, type, equalsToken, defaultValue);
     }
 
-    private bool IsAtParameterModifier() =>
-        Current.Kind is TokenKind.RefKeyword or TokenKind.VarargKeyword or TokenKind.MutatingKeyword;
+    private Modifier? ParseVarargModifier()
+        => Check(TokenKind.VarargKeyword) ? new Modifier(Advance(), ModifierKind.Vararg) : null;
 
     private ImmutableArray<TypeConstraintClause> ParseTypeConstraints()
     {

@@ -30,6 +30,7 @@ internal sealed class PrimaryConstructor(
 /// </summary>
 internal sealed class PrimaryConstructorParameter(
     ImmutableArray<Modifier> modifiers,
+    Modifier? varargModifier,
     Token? letOrVar,
     Token name,
     Token colon,
@@ -38,6 +39,9 @@ internal sealed class PrimaryConstructorParameter(
     Expression? defaultValue) : SyntaxNode
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+
+    /// <summary>Gets the <c>vararg</c> after the other modifiers, or null.</summary>
+    public Modifier? VarargModifier { get; } = varargModifier;
     public Token? LetOrVar { get; } = letOrVar;
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;
@@ -53,7 +57,9 @@ internal sealed class PrimaryConstructorParameter(
     {
         get
         {
-            var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : LetOrVar?.Span.Start ?? Name.Span.Start;
+            var start = Modifiers.Length > 0
+                ? Modifiers[0].Span.Start
+                : VarargModifier?.Span.Start ?? LetOrVar?.Span.Start ?? Name.Span.Start;
             var end = DefaultValue?.Span.End ?? Type.Span.End;
             return TextSpan.FromBounds(start, end);
         }

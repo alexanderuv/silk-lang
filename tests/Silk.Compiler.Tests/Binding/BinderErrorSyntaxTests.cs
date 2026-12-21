@@ -77,6 +77,11 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("var x = )\nx = 1\nPrint(x + 1)")]
     // A local function the parser abandoned declares its name too.
     [InlineData("func g( { }\ng(1)")]
+    // So does one after a modifier that belongs only on a parameter.
+    [InlineData("ref var x: Int = 1\nx = 2\nPrint(x + 1)")]
+    [InlineData("vararg let x = 1\nPrint(x)")]
+    [InlineData("private ref let x = 1\nPrint(x)")]
+    [InlineData("ref func g() { }\ng()")]
     public void UseOfAbandonedLocal_AddsNoDiagnostic(string body)
     {
         AssertOnlySyntaxErrors($$"""

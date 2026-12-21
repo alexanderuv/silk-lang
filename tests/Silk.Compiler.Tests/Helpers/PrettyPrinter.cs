@@ -1196,9 +1196,10 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
 
     public override object? VisitParameter(Parameter node)
     {
-        PrintModifiers(node.Modifiers);
+        PrintModifier(node.VarargModifier);
         Append(node.Name.Value?.ToString() ?? "");
         Append(": ");
+        PrintModifier(node.TypeModifier);
         node.Type.Accept(this);
         if (node.DefaultValue is not null)
         {
@@ -1310,6 +1311,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitPrimaryConstructorParameter(PrimaryConstructorParameter node)
     {
         PrintModifiers(node.Modifiers);
+        PrintModifier(node.VarargModifier);
         if (node.LetOrVar.HasValue)
         {
             Append(node.IsLet ? "let " : "var ");
@@ -1367,10 +1369,16 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     private void PrintModifiers(IEnumerable<Modifier> modifiers)
     {
         foreach (var mod in modifiers)
-        {
-            mod.Accept(this);
-            Append(" ");
-        }
+            PrintModifier(mod);
+    }
+
+    private void PrintModifier(Modifier? modifier)
+    {
+        if (modifier is null)
+            return;
+
+        modifier.Accept(this);
+        Append(" ");
     }
 
     private void PrintSeparatedList<T>(SeparatedList<T> list, string separator) where T : SyntaxNode

@@ -279,7 +279,7 @@ internal sealed partial class Parser
         PropertyAccessor? getter = null;
         PropertyAccessor? setter = null;
 
-        while (PeekPastModifiers(passRef: true) is var kind
+        while (PeekPastModifiers() is var kind
             && (kind == TokenKind.GetKeyword && getter is null || kind == TokenKind.SetKeyword && setter is null))
         {
             var accessor = ParsePropertyAccessor();
@@ -322,9 +322,13 @@ internal sealed partial class Parser
         return ParseSeparatedList(ParsePrimaryConstructorParameter, TokenKind.Comma, TokenKind.CloseParen);
     }
 
+    /// <summary>
+    /// Parses: modifiers [ "vararg" ] [ "let" | "var" ] name ":" type [ "=" expression ]
+    /// </summary>
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
         var paramModifiers = ParseModifiers();
+        var varargModifier = ParseVarargModifier();
 
         // Check for let/var (property declaration)
         Token? letOrVar = null;
@@ -344,7 +348,7 @@ internal sealed partial class Parser
             defaultValue = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new PrimaryConstructorParameter(paramModifiers, letOrVar, name, colonToken, type, equalsToken, defaultValue);
+        return new PrimaryConstructorParameter(paramModifiers, varargModifier, letOrVar, name, colonToken, type, equalsToken, defaultValue);
     }
 
     private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers()
