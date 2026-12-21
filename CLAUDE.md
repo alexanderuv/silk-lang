@@ -61,6 +61,10 @@ See `plan/README.md`. Work is organized as vertical slices (lexer → parser →
 
 ## Agent skills
 
+### Workflow
+
+How work goes from a decision to a finished vertical, and where a vertical's acceptance criteria are. Read it before you plan, split or finish a vertical. See `docs/agents/workflow.md`.
+
 ### Pull requests and merging
 
 Merge only when review has no observations left and CI is green; big features ship as stacks managed with `gh stack`. See `docs/agents/pull-requests.md`.
