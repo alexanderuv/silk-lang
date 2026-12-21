@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
@@ -111,6 +112,29 @@ internal sealed partial class Parser
             return Advance();
 
         throw Error(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
+    }
+
+    /// <summary>
+    /// Whether the body a <c>{</c> opened ends at the current token: at a <c>}</c>, at the
+    /// end of the interpolation the body is in, or at the end of the file.
+    /// </summary>
+    private bool IsAtBodyEnd => IsAtEnd || Current.Kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd;
+
+    /// <summary>
+    /// Expects the <c>}</c> that closes a body. An interpolation ends before a <c>}</c>
+    /// opened inside it only where the lexer cut off its string, which it reported there, so
+    /// the missing <c>}</c> abandons the construct with no error of its own. Elsewhere it is
+    /// reported, as missing after <paramref name="construct"/> when that is given.
+    /// </summary>
+    private Token ExpectCloseBrace(string? construct = null)
+    {
+        if (Check(TokenKind.InterpolationEnd))
+        {
+            Debug.Assert(Current.Span.Length == 0, "A written '}' closed an interpolation with a body open in it.");
+            _lastErrorStart = Current.Span.Start;
+        }
+
+        return construct is null ? Expect(TokenKind.CloseBrace) : ExpectAfter(TokenKind.CloseBrace, construct);
     }
 
     /// <summary>

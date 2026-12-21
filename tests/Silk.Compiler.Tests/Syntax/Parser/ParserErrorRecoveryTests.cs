@@ -297,6 +297,155 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(TextSpan.FromBounds(0, source.LastIndexOf(')') + 1), error.Span);
     }
 
+    /// <summary>
+    /// Asserts that a string cut off at the end of its line, where it is reported, is the
+    /// only error in <paramref name="source"/>.
+    /// </summary>
+    private static CompilationUnit ParseWithOneCutOffString(string source, string line)
+        => ParseWithOneError(source, "SILK0002", "Unterminated string literal", "",
+            source.IndexOf(line, StringComparison.Ordinal) + line.Length);
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{ 1")]
+    [InlineData("{ 1;")]
+    [InlineData("{ return")]
+    [InlineData("{ x -> x")]
+    [InlineData("{ { 1")]
+    [InlineData("if true { 1")]
+    [InlineData("if true { if true { 1")]
+    [InlineData("when (1) {")]
+    [InlineData("when (1) { 1 -> 2")]
+    [InlineData("when (1) { 1 -> { 2")]
+    [InlineData("object {")]
+    [InlineData("object { func f() { 1")]
+    [InlineData("object { var x: Int {")]
+    [InlineData("object { var x: Int { get")]
+    [InlineData("object { class D {")]
+    [InlineData("object { struct D {")]
+    [InlineData("object { interface I {")]
+    [InlineData("object { class D { func f() { 1")]
+    [InlineData("object { enum E {")]
+    [InlineData("object { enum E { A,")]
+    public void BodyCutOffInsideAnInterpolation_EndsWithItsString(string interpolation)
+    {
+        var statement = $"let s = \"${{ {interpolation}";
+        var source = $"func Main() {{\n    {statement}\n    G()\n}}\nfunc F() {{ }}\n";
+
+        var unit = ParseWithOneCutOffString(source, statement);
+
+        Assert.Equal(2, unit.Declarations.Length);
+        var block = BodyOf(unit.Declarations[0]);
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, statement);
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
+    [Fact]
+    public void BodyCutOffInsideAnInterpolation_InAnArgument_LeavesTheBraceToTheBlock()
+    {
+        // The '(' is still open after the string, so the statement runs on as it does for
+        // any missing ')', but it reports nothing more and ends with its block.
+        const string source = "func Main() {\n    G(\"${ { 1\n    G()\n}\nfunc F() { }\n";
+
+        var unit = ParseWithOneCutOffString(source, "G(\"${ { 1");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        AssertAbandoned(Assert.Single(BodyOf(unit.Declarations[0]).Statements), source, "G(\"${ { 1\n    G()");
+    }
+
+    [Theory]
+    [InlineData("let s = \"${ { 1")]
+    [InlineData("func f() = \"${ when (1) { 1 -> 2")]
+    public void BodyCutOffInsideAnInterpolation_InAMember_LeavesTheNextMember(string member)
+    {
+        var source = $"class C {{\n    {member}\n    func g() {{ }}\n}}\nfunc F() {{ }}\n";
+
+        var unit = ParseWithOneCutOffString(source, member);
+
+        Assert.Equal(2, unit.Declarations.Length);
+        var members = Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Members;
+        Assert.Equal(2, members.Length);
+        Assert.IsType<ErrorNode>(members[0]);
+        Assert.IsType<FunctionDeclaration>(members[1]);
+    }
+
+    [Fact]
+    public void NestedStringsCutOffWithABodyOpen_AreEachReportedAndNothingElse()
+    {
+        const string source = "func Main() {\n    let s = \"${ { \"${ { 1\n    G()\n}\nfunc F() { }\n";
+        var text = SourceText.From(source);
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(2, parser.Diagnostics.Count());
+        Assert.All(parser.Diagnostics, d => Assert.Equal("Unterminated string literal", d.Message));
+        Assert.Equal(2, BodyOf(unit.Declarations[0]).Statements.Length);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+    }
+
+    [Theory]
+    [InlineData("x, y", ",")]
+    [InlineData("x: Int", ":")]
+    public void LambdaCutOffInsideAnInterpolation_TakesNoArrowFromALaterLine(string body, string at)
+    {
+        var source = $"func Main() {{\n    let s = \"${{ {{ {body}\n    let f = {{ z -> z }}\n}}\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Collection(
+            parser.Diagnostics,
+            d => Assert.Equal("Unterminated string literal", d.Message),
+            d =>
+            {
+                Assert.Equal(DiagnosticDescriptors.Parser.MissingSeparator, d.Descriptor);
+                Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), d.Span.Start);
+            });
+        Assert.Equal(2, BodyOf(Assert.Single(unit.Declarations)).Statements.Length);
+    }
+
+    [Theory]
+    [InlineData("let s = \"${ { 1 2 } }\"", "2", "SILK1006")]
+    [InlineData("let s = \"${ 1 2 }\"", "2", "SILK1001")]
+    [InlineData("G(\"${ ) }\")", ") }", "SILK1002")]
+    [InlineData("let s = \"${ ] ( { ) } }\"", "]", "SILK1002")]
+    public void ErrorInsideAClosedInterpolation_LeavesTheRestOfTheString(string line, string at, string id)
+    {
+        // Only the interpolation the error is in ends there, never the block around the string.
+        var source = $"func Main() {{\n    {line}\n    G()\n}}\n";
+        var text = SourceText.From(source);
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        var unit = parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal(id, only.Descriptor.Id);
+        Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), only.Span.Start);
+        Assert.Equal(2, BodyOf(Assert.Single(unit.Declarations)).Statements.Length);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+    }
+
+    [Theory]
+    [InlineData("class C {\n    let s = \"${ 1 func }\"\n    func g() { }\n}\n")]
+    [InlineData("class C {\n    let s = \"${ ] ( { ) } }\"\n    func g() { }\n}\n")]
+    public void FailedMember_SkipsTheStringItsErrorIsIn(string source)
+    {
+        var text = SourceText.From(source);
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        var unit = parser.Parse();
+
+        Assert.Single(parser.Diagnostics);
+        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        Assert.Equal(2, members.Length);
+        Assert.IsType<ErrorNode>(members[0]);
+        Assert.IsType<FunctionDeclaration>(members[1]);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+    }
+
     [Fact]
     public void FailedDeclaration_SkipsItsBody_AndTheNextDeclarationParses()
     {

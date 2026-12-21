@@ -15,20 +15,20 @@ internal sealed partial class Parser
     {
         var openBrace = Expect(TokenKind.OpenBrace);
         var (statements, semicolons) = ParseStatementList();
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloseBrace();
         return new Block(openBrace, statements, semicolons, closeBrace);
     }
 
     /// <summary>
-    /// Parses the statements after a <c>{</c>, up to its <c>}</c>, which is left unconsumed,
-    /// with the <c>;</c> written after them.
+    /// Parses the statements after a <c>{</c>, up to its end (<see cref="IsAtBodyEnd"/>),
+    /// which is left unconsumed, with the <c>;</c> written after them.
     /// </summary>
     private (ImmutableArray<Statement> Statements, ImmutableArray<Token> Semicolons) ParseStatementList()
     {
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!IsAtBodyEnd)
         {
             var positionBefore = _position;
             statements.Add(ParseStatementOrRecover());
@@ -36,7 +36,7 @@ internal sealed partial class Parser
             // Statement terminator: explicit ';', a newline before the next token,
             // or end of block. What follows a statement on its line without ';' is
             // skipped as an error.
-            if (!Check(TokenKind.Semicolon) && !Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+            if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
                 statements.Add(SkipStatementRun(DiagnosticDescriptors.Parser.MissingSeparator, "statements"));
 
             if (Check(TokenKind.Semicolon))

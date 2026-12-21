@@ -41,7 +41,8 @@ internal sealed partial class Parser
     private sealed class AbandonedSyntaxException(string message) : Exception(message);
 
     /// <summary>
-    /// The start of the last error the parser reported, so that a construct abandoned
+    /// The start of the last error the parser reported, or left to the lexer's own error
+    /// there (<see cref="ExpectCloseBrace"/>), so that a construct abandoned
     /// where an inner one already failed (an unclosed block at the end of the file
     /// inside another) reports nothing more there. The statement recovery point also reads
     /// it, to keep the token a statement's error was reported at in that statement.
@@ -131,11 +132,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips from the current token to the end of the construct that started at token
     /// <paramref name="start"/>. Brackets, strings and interpolations opened while skipping
-    /// are skipped whole, and so are those a statement opened before its error; a closer
-    /// that nothing open awaits is skipped as a stray. Outside them, skipping stops at the
-    /// <paramref name="scope"/>'s recovery point, never at the construct's first token,
-    /// and stops before a <c>}</c> that closes the enclosing block or type body. A
-    /// declaration that opened its body stops just after the <c>}</c> that closes it.
+    /// are skipped whole, and so are the strings and interpolations the construct opened
+    /// before its error, and the brackets a statement did; a closer that nothing open awaits
+    /// is skipped as a stray. Outside them, skipping stops at the <paramref name="scope"/>'s
+    /// recovery point, never at the construct's first token, and stops before a <c>}</c>
+    /// that closes the enclosing block or type body, or the end of the interpolation the
+    /// construct is in. A declaration that opened its body stops just after the <c>}</c>
+    /// that closes it.
     /// </summary>
     private void SkipAbandoned(int start, RecoveryScope scope)
     {
@@ -143,7 +146,9 @@ internal sealed partial class Parser
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
-            if (scope == RecoveryScope.Statement || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace)
+            if (scope == RecoveryScope.Statement || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
+                    or TokenKind.StringStart or TokenKind.StringEnd
+                    or TokenKind.InterpolationStart or TokenKind.InterpolationEnd)
                 Track(awaited, consumed);
         }
 
@@ -154,7 +159,10 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             if (awaited.Count == 0 && _position > start && IsAtRecoveryPoint(scope))
                 return;
-            if (kind == TokenKind.CloseBrace && (scope is RecoveryScope.Statement or RecoveryScope.TypeMember) && !awaited.Contains(TokenKind.CloseBrace))
+            if (!awaited.Contains(TokenKind.InterpolationEnd)
+                && (kind == TokenKind.InterpolationEnd
+                    || (kind == TokenKind.CloseBrace && (scope is RecoveryScope.Statement or RecoveryScope.TypeMember)
+                        && !awaited.Contains(TokenKind.CloseBrace))))
                 return;
 
             Track(awaited, kind);
@@ -183,7 +191,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Pushes the closer an opening token awaits, or pops back to the opener a closing
-    /// token closes. A closer nothing open awaits leaves the stack as it is.
+    /// token closes. A closer nothing open awaits leaves the stack as it is, and so does one
+    /// inside an interpolation for an opener outside it.
     /// </summary>
     private static void Track(Stack<TokenKind> awaited, TokenKind kind)
     {
@@ -191,7 +200,7 @@ internal sealed partial class Parser
         {
             awaited.Push(closer);
         }
-        else if (awaited.Contains(kind))
+        else if (awaited.TakeWhile(closer => closer != TokenKind.InterpolationEnd || kind == closer).Contains(kind))
         {
             while (awaited.Pop() != kind)
             {
