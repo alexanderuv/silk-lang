@@ -948,12 +948,14 @@ public sealed class BinderOverloadTests
         Assert.Equal(["Int", "String"], CallInMain(program).Function.Parameters.Select(p => p.Type.Name));
     }
 
-    [Fact]
-    public void Call_WithANothingArgument_IsAmbiguous()
+    [Theory]
+    [InlineData("Int", "String")]
+    [InlineData("Long", "Double")] // Only an integer argument prefers the integer type.
+    public void Call_WithANothingArgument_IsAmbiguous(string one, string other)
     {
-        var (program, _) = Bind("""
-            func Show(value: Int) { }
-            func Show(value: String) { }
+        var (program, _) = Bind($$"""
+            func Show(value: {{one}}) { }
+            func Show(value: {{other}}) { }
             func Main() {
                 Show(return)
             }

@@ -1,0 +1,103 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+namespace Silk.Compiler.References;
+
+/// <summary>
+/// Turns the types in the signatures of <paramref name="assembly"/> into texts that are equal
+/// where the types are the same, also those that no program can use. This decides which member
+/// overrides or hides another. The context is the type arguments of the type that declares the
+/// member, or is empty where they are not known.
+/// </summary>
+internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAssembly assembly)
+    : ISignatureTypeProvider<string, ImmutableArray<string>>
+{
+    private readonly ReferenceSet _references = references;
+    private readonly ReferenceAssembly _assembly = assembly;
+
+    /// <summary>
+    /// Reads the type arguments of <paramref name="type"/>, which are in terms of the type that
+    /// <paramref name="typeArguments"/> are the arguments of.
+    /// </summary>
+    /// <returns>The arguments, or none if the type is not a constructed one.</returns>
+    public ImmutableArray<string> ReadTypeArguments(MetadataReader reader, EntityHandle type, ImmutableArray<string> typeArguments)
+    {
+        if (type.Kind != HandleKind.TypeSpecification)
+            return [];
+
+        // GENERICINST, CLASS or VALUETYPE, the generic type, and the arguments (ECMA-335 II.23.2.12)
+        var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
+        if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
+            throw new BadImageFormatException("A base type is constructed from a generic type.");
+        _ = signature.ReadByte();
+        _ = signature.ReadTypeHandle();
+
+        var decoder = new SignatureDecoder<string, ImmutableArray<string>>(this, reader, typeArguments);
+        var arguments = ImmutableArray.CreateBuilder<string>();
+        for (var count = signature.ReadCompressedInteger(); count > 0; count--)
+            arguments.Add(decoder.DecodeType(ref signature));
+        return arguments.DrainToImmutable();
+    }
+
+    /// <inheritdoc/>
+    public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+
+    /// <inheritdoc/>
+    public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
+        => IdentityOf(_references.GetSymbol(_assembly, handle));
+
+    /// <inheritdoc/>
+    public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+    {
+        if (_references.ResolveType(_assembly, reader, handle) is { } type)
+            return IdentityOf(type);
+
+        var missing = _references.DescribeMissing(reader, handle);
+        return $"[{missing.Assembly}]{missing.Text}";
+    }
+
+    /// <inheritdoc/>
+    public string GetSZArrayType(string elementType) => $"{elementType}[]";
+
+    /// <inheritdoc/>
+    public string GetArrayType(string elementType, ArrayShape shape) => string.Create(CultureInfo.InvariantCulture, $"{elementType}[{shape.Rank}]");
+
+    /// <inheritdoc/>
+    public string GetByReferenceType(string elementType) => $"{elementType}&";
+
+    /// <inheritdoc/>
+    public string GetPointerType(string elementType) => $"{elementType}*";
+
+    /// <inheritdoc/>
+    public string GetFunctionPointerType(MethodSignature<string> signature)
+        => $"{signature.Header} {signature.ReturnType}({string.Join(',', signature.ParameterTypes)})";
+
+    /// <inheritdoc/>
+    public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => $"{genericType}<{string.Join(',', typeArguments)}>";
+
+    /// <inheritdoc/>
+    public string GetGenericMethodParameter(ImmutableArray<string> genericContext, int index) => string.Create(CultureInfo.InvariantCulture, $"!!{index}");
+
+    /// <inheritdoc/>
+    public string GetGenericTypeParameter(ImmutableArray<string> genericContext, int index)
+        => index < genericContext.Length ? genericContext[index] : string.Create(CultureInfo.InvariantCulture, $"!{index}");
+
+    /// <inheritdoc/>
+    /// <remarks>C# compares signatures without their modifiers.</remarks>
+    public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+
+    /// <inheritdoc/>
+    /// <remarks>Only a custom modifier can be a constructed type here, and it does not count.</remarks>
+    public string GetTypeFromSpecification(MetadataReader reader, ImmutableArray<string> genericContext, TypeSpecificationHandle handle, byte rawTypeKind)
+        => "";
+
+    /// <inheritdoc/>
+    public string GetPinnedType(string elementType) => throw new BadImageFormatException("Only a local is pinned.");
+
+    private static string IdentityOf(MetadataTypeSymbol type)
+        => type.DeclaringType is { } outer
+            ? $"{IdentityOf(outer)}+{type.MetadataName}"
+            : $"[{type.Assembly.Name}]{type.Namespace}.{type.MetadataName}";
+}

@@ -10,73 +10,71 @@ namespace Silk.Compiler.References;
 /// derives from. An interface has one for itself, one for all the interfaces it extends, and one
 /// for <c>Object</c>. A constructed type is there as its generic definition.
 /// </param>
+/// <param name="TypeArguments">
+/// The type arguments of each constructed base class, as <see cref="TypeIdentityProvider"/> gives them.
+/// </param>
 /// <param name="Missing">
 /// The first of these types that the references do not have, whose members are therefore not
 /// known, or <see langword="null"/> if they have them all.
 /// </param>
-internal sealed record LookupLevels(ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Types, MemberObstacle? Missing)
+internal sealed record LookupLevels(
+    ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Types,
+    ImmutableDictionary<MetadataTypeSymbol, ImmutableArray<string>> TypeArguments,
+    MemberObstacle? Missing)
 {
     /// <summary>
-    /// Finds the members of one name by level, innermost first. An override counts at the level
-    /// that first declared the member, in place of every declaration it overrides. A member that
-    /// one of a more derived type hides, which has the same parameters, is left out.
+    /// Gets the type arguments of <paramref name="type"/>, one of <see cref="Types"/>, or none if
+    /// it is not a constructed base class.
+    /// </summary>
+    public ImmutableArray<string> TypeArgumentsOf(MetadataTypeSymbol type) => TypeArguments.GetValueOrDefault(type, []);
+
+    /// <summary>
+    /// Finds the members of one name by level, innermost first. A member that one of a more derived
+    /// type hides, which has the same parameters, is left out. A member with overrides counts at the
+    /// level that first declared it, and is there once: as the most derived declaration that a
+    /// program can use, or as the most derived one if it can use none.
     /// </summary>
     /// <param name="declaredBy">Gets the public members of the name that a type declares.</param>
     public ImmutableArray<ImmutableArray<TMember>> FindMembers<TMember>(Func<MetadataTypeSymbol, IEnumerable<TMember>> declaredBy)
         where TMember : MetadataFunction
     {
-        List<TMember>[] levels = [.. Types.Select(static _ => new List<TMember>())];
-
-        // The members of the levels so far, and the overrides among them whose first declaration
-        // is still to come, each with its own level.
-        List<TMember> inner = [];
-        List<(TMember Member, int Level)> overrides = [];
-
-        for (var level = 0; level < levels.Length; level++)
+        // From the outermost level in, so that what a member overrides or hides is already there.
+        List<(int Level, TMember Member, ImmutableArray<string> Parameters)> found = [];
+        for (var level = Types.Length - 1; level >= 0; level--)
         {
-            var declared = Types[level].SelectMany(declaredBy).ToList();
+            var declared = Types[level]
+                .SelectMany(declaredBy)
+                .Select(member => (Level: level, Member: member, Parameters: member.IdentifyParameters(TypeArgumentsOf(member.DeclaringType))))
+                .ToList();
 
             // Only the interfaces that another extends share a level, and they may extend each other.
             if (Types[level].Length > 1)
-                declared = [.. declared.Where(member => !declared.Exists(other => IsInMoreDerivedType(other, member) && other.HasSameSignature(member)))];
+                declared = [.. declared.Where(entry => !declared.Exists(other => IsInMoreDerivedType(other.Member, entry.Member) && HaveSameSignature(other, entry)))];
 
-            PlaceOverrides(level, declared, static (member, other) => member.HasSameSignature(other));
-            PlaceOverrides(level, declared, static (member, other) => member.MayOverrideGeneric(other));
-
-            declared.RemoveAll(member => inner.Exists(member.HasSameSignature));
-            inner.AddRange(declared);
-            foreach (var member in declared)
+            foreach (var entry in declared)
             {
-                if (member.IsOverride)
-                    overrides.Add((member, level));
-                else
-                    levels[level].Add(member);
+                var overridden = entry.Member.IsOverride ? found.FindIndex(other => HaveSameSignature(other, entry)) : -1;
+                if (overridden < 0)
+                {
+                    // Also an override, if what it overrides is not public or not in the references.
+                    found.RemoveAll(other => other.Level > entry.Level && HaveSameSignature(other, entry));
+                    found.Add(entry);
+                }
+                else if (entry.Member.Obstacle is null || found[overridden].Member.Obstacle is not null)
+                {
+                    // A call of either runs the override, so one that a program cannot use, such as one
+                    // in a generic class, leaves the other as it is.
+                    found[overridden] = entry with { Level = found[overridden].Level };
+                }
             }
         }
 
-        // What these override is not public, or in a type that the references do not have.
-        foreach (var (member, level) in overrides)
-            levels[level].Add(member);
+        var levels = found.ToLookup(static entry => entry.Level, static entry => entry.Member);
+        return [.. Enumerable.Range(0, Types.Length).Select(level => levels[level].ToImmutableArray())];
 
-        return [.. levels.Select(static level => level.ToImmutableArray())];
-
-        // Takes the members that an inner override replaces out of those that a level declares, and
-        // puts the override there if the member is the first declaration.
-        void PlaceOverrides(int level, List<TMember> declared, Func<TMember, TMember, bool> isOverrideOf)
-        {
-            overrides.RemoveAll(entry =>
-            {
-                var index = declared.FindIndex(member => member.IsVirtual && isOverrideOf(entry.Member, member));
-                if (index < 0)
-                    return false;
-
-                var isFirst = !declared[index].IsOverride;
-                declared.RemoveAt(index);
-                if (isFirst)
-                    levels[level].Add(entry.Member);
-                return isFirst;
-            });
-        }
+        static bool HaveSameSignature(
+            (int Level, TMember Member, ImmutableArray<string> Parameters) first, (int Level, TMember Member, ImmutableArray<string> Parameters) second)
+            => first.Member.Arity == second.Member.Arity && first.Parameters.SequenceEqual(second.Parameters);
     }
 
     private static bool IsInMoreDerivedType(MetadataFunction member, MetadataFunction other)

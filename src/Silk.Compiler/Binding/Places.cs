@@ -5,8 +5,9 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Rebuilds the places that hold structs (see <see cref="BoundExpression.IsPlace"/>), so that
-/// one can be used more than once, or later than where it is written.
+/// Rebuilds the places that hold structs, and those that a call passes the address of (see
+/// <see cref="BoundExpression.IsPlace"/>), so that one can be used more than once, or later than
+/// where it is written.
 /// </summary>
 internal static class Places
 {
@@ -58,6 +59,14 @@ internal static class Places
         => CheckPlace(syntax, StoreObject(syntax, receiver, declarations), declarations);
 
     /// <summary>
+    /// Gets whether a call can pass the address of <paramref name="argument"/>. An array of
+    /// objects may be one of a more derived type, and .NET gives no address of its elements that
+    /// a method could write to.
+    /// </summary>
+    public static bool HasAddress(BoundExpression argument)
+        => argument.IsPlace && argument is not BoundElementExpression { Type.IsValueType: false };
+
+    /// <summary>
     /// Stores <paramref name="variable"/>, a place whose address a call passes, as
     /// <see cref="StoreReceiver"/> does for a call whose other arguments run after the
     /// declarations. The result is the same place, not a copy of its value.
@@ -106,8 +115,8 @@ internal static class Places
     }
 
     /// <summary>
-    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/> or
-    /// <see cref="StoreArgument"/>, so that a tree that uses it twice shares no node.
+    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/>,
+    /// <see cref="StoreReference"/> or <see cref="StoreArgument"/>, so that a tree that uses it twice shares no node.
     /// </summary>
     public static BoundExpression Copy(BoundExpression place) => place switch
     {

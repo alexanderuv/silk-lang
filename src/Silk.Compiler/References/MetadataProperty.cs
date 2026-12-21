@@ -92,7 +92,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         if (isOverride && (getter is null || setter is null))
         {
             var overridden = isIndexer
-                ? declaringType.FindOverriddenIndexer(signature.ParameterTypes)
+                ? FindOverriddenIndexer()
                 : declaringType.FindOverriddenProperty(name);
             getter ??= overridden?.Getter;
             setter ??= overridden?.Setter;
@@ -119,6 +119,12 @@ internal sealed class MetadataProperty : MetadataValueMember
             getter,
             setter,
             obstacles.Aggregate(MemberObstacle.Worst));
+
+        // The accessor that the override does have says what its parameters are.
+        MetadataProperty? FindOverriddenIndexer()
+            => (getter ?? setter)?.Method is { } accessor
+                ? declaringType.FindOverriddenIndexer(accessor.IdentifyParameters([])[..signature.ParameterTypes.Length])
+                : null;
 
         MetadataAccessor? ReadAccessor(MethodDefinitionHandle accessor)
             => accessor.IsNil ? null : new MetadataAccessor(

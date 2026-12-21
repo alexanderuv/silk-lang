@@ -22,6 +22,9 @@ internal sealed class MetadataMethod : MetadataFunction
 
     private bool? _mayReturnNull;
 
+    // What IdentifyParameters returns when the declaring type has no type arguments.
+    private ImmutableArray<string> _parameterIdentities;
+
     private MetadataMethod(
         MetadataTypeSymbol declaringType,
         MethodDefinitionHandle handle,
@@ -31,11 +34,11 @@ internal sealed class MetadataMethod : MetadataFunction
         bool isOverride,
         bool isReadOnly,
         ImmutableArray<ParameterSymbol> parameters,
-        ImmutableArray<SignatureType> signatureTypes,
+        ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
         bool isInitOnly,
         MemberObstacle? obstacle)
-        : base(name, parameters, signatureTypes, returnType, declaringType, obstacle)
+        : base(name, parameters, returnType, declaringType, obstacle)
     {
         Handle = handle;
         Arity = arity;
@@ -45,7 +48,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
         IsReadOnly = isReadOnly;
         IsInitOnly = isInitOnly;
-        ParameterTypes = [.. signatureTypes.Select(static type => type.Type)];
+        ParameterTypes = parameterTypes;
     }
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
@@ -57,8 +60,8 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override int Arity { get; }
 
-    /// <inheritdoc/>
-    public override bool IsVirtual { get; }
+    /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
+    public bool IsVirtual { get; }
 
     /// <inheritdoc/>
     public override bool IsOverride { get; }
@@ -218,13 +221,29 @@ internal sealed class MetadataMethod : MetadataFunction
             OverridesAnother(reader, definition),
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
-            types,
+            [.. types.Select(static type => type.Type)],
             isConstructor ? declaringType.SilkType : Annotate(signature.ReturnType.Type, returnAttributes),
             signature.ReturnType.IsExternalInit,
             obstacle);
 
         TypeSymbol Annotate(TypeSymbol type, CustomAttributeHandleCollection? attributes)
             => NullableAnnotations.AnnotateElements(reader, type, attributes, () => NullableAnnotations.FindContext(reader, definition));
+    }
+
+    /// <inheritdoc/>
+    public override ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments)
+    {
+        if (!typeArguments.IsEmpty)
+            return Identify();
+        if (_parameterIdentities.IsDefault)
+            _parameterIdentities = Identify();
+        return _parameterIdentities;
+
+        ImmutableArray<string> Identify() => DeclaringType.Assembly.Read(reader =>
+        {
+            var types = reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.IdentityProvider, typeArguments).ParameterTypes;
+            return ImmutableArray.CreateRange(types.Select((type, i) => Parameters[i].IsIn ? $"in {type}" : type));
+        });
     }
 
     /// <inheritdoc/>

@@ -467,7 +467,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             }
 
             var parameter = parameters[index];
-            if (parameter.IsIn && HasAddress(arguments[i]))
+            if (parameter.IsIn && Places.HasAddress(arguments[i]))
             {
                 passed.Add((index, Places.StoreReference(syntax, arguments[i], declarations)));
                 continue;
@@ -503,7 +503,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             .. call.Arguments.Select((argument, i) =>
             {
                 var parameter = parameters[call.ParameterForArgument?[i] ?? i];
-                if (!parameter.IsIn || HasAddress(argument))
+                if (!parameter.IsIn || Places.HasAddress(argument))
                     return argument;
 
                 // The local has the parameter's type, which an argument of type Nothing lacks.
@@ -514,14 +514,6 @@ internal sealed class Lowerer : BoundTreeRewriter
         ];
         return new BoundCallExpression(syntax, call.Function, arguments, call.ParameterForArgument, call.Receiver) { Property = call.Property };
     }
-
-    /// <summary>
-    /// Gets whether a call can pass the address of <paramref name="argument"/>. An array of
-    /// objects may be one of a more derived type, and .NET gives no address of its elements that
-    /// a method could write to.
-    /// </summary>
-    private static bool HasAddress(BoundExpression argument)
-        => argument.IsPlace && argument is not BoundElementExpression { Type.IsValueType: false };
 
     /// <summary>
     /// Compares two locals, each read by a node of its own, so the lowered tree shares no node.

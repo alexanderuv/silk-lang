@@ -277,7 +277,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
     /// member or element belongs to, and then its arguments, are evaluated by declarations that are
-    /// added to <paramref name="statements"/>.
+    /// added to <paramref name="statements"/>. A variable that an <c>in</c> parameter refers to stays
+    /// the same variable.
     /// </summary>
     private static AssignmentTarget EvaluateOnce(SyntaxNode syntax, AssignmentTarget target, List<BoundStatement> statements)
     {
@@ -296,7 +297,9 @@ internal sealed partial class Binder
                 return indexer with
                 {
                     Receiver = Places.StoreReceiver(syntax, indexer.Receiver, statements),
-                    Arguments = [.. indexer.Arguments.Select((argument, i) => Places.StoreArgument(syntax, argument, parameters[i].Type, statements))],
+                    Arguments = [.. indexer.Arguments.Select((argument, i) => parameters[i].IsIn && Places.HasAddress(argument)
+                        ? Places.StoreReference(syntax, argument, statements)
+                        : Places.StoreArgument(syntax, argument, parameters[i].Type, statements))],
                 };
             default:
                 return target;

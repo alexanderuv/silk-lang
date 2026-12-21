@@ -1212,8 +1212,10 @@ internal sealed partial class Binder
     {
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
-            var (from, to) = TypeNames.Of(argument.Type, parameter.Type);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, parameter.Name, function.DisplayName, from, to);
+            var typeNames = new TypeNames(
+                function is MetadataFunction dotNet ? [argument.Type, parameter.Type, dotNet.DeclaringType.SilkType] : [argument.Type, parameter.Type]);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
+                parameter.Name, NameOf(function, typeNames), typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
         });
     }
 

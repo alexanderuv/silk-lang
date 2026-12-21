@@ -247,6 +247,12 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Host", "Restart", "Host(Any) | Host(String) | - | -")] // An override of a method that hides another
     [InlineData("Announcer", "Self", "Announcer(Any) | Announcer(String) | -")] // An override that returns a more derived type
     [InlineData("TextReading", "Read", "TextReading(Any) | TextReading(String) | -")] // An override of a generic type's method
+    [InlineData("Actor", "Act", "- | - | - | Performer(Any) Performer(String) | -")] // The override cannot be used
+    [InlineData("Actor", "Tag", "- | - | GenericPerformer(?) | Actor(Any) Performer(String) | -")]
+    [InlineData("Actor", "Say", "- | Actor(Any) | Actor(Int) | - | -")] // Overrides for two type arguments
+    [InlineData("Announcer", "ByReference", "Announcer(Int) | Speaker(Int) | -")] // Only one is a 'ref' parameter
+    [InlineData("Announcer", "ByReadOnlyReference", "Announcer(Int) | Speaker(Int) | -")]
+    [InlineData("Announcer", "Generic", "Announcer(Int) | Speaker(Int) | -")]
     [InlineData("IFileSource", "Open", "IFileSource(String) | - | -")]
     [InlineData("IAnySource", "Open", "- | IFileSource(String) | -")] // Another path leads to the hidden one
     [InlineData("IAnySource", "Close", "IAnySource(Any) | ISource(String) | -")]
@@ -265,6 +271,35 @@ public sealed class ReferenceSetTests : IDisposable
 
         static string Describe(MetadataMethod method)
             => $"{method.DeclaringType.Name}({string.Join(", ", method.ParameterTypes.Select(static type => type.Name))})";
+    }
+
+    [Theory]
+    [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int32&, Int32, in Int32&")]
+    [InlineData("System", "Announcer", "ByReference", "Int32&")]
+    [InlineData("System", "Announcer", "Blocked", "[System.Runtime]System.Nullable`1<Int32>")]
+    [InlineData("System", "GenericPerformer`1", "Say", "!0")]
+    [InlineData("System", "Environment", "GetFolderPath", "[System.Runtime]System.Environment+SpecialFolder")]
+    [InlineData("System", "Buffer", "MemoryCopy", "Void*, Void*, Int64, Int64")]
+    [InlineData("System", "Array", "Fill", "!!0[], !!0")]
+    public void Parameters_AreIdentifiedByTheTypesInTheSignature(string @namespace, string typeName, string name, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var method = FindType(core.References, @namespace, typeName).Methods.First(method => method.Name == name);
+
+        Assert.Equal(expected, string.Join(", ", method.IdentifyParameters([])));
+    }
+
+    [Fact]
+    public void Parameters_AreIdentifiedWithTheTypeArgumentsOfABaseClass()
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var generic = FindType(core.References, "System", "GenericPerformer`1");
+
+        var arguments = FindType(core.References, "System", "Actor").LookupLevels.TypeArgumentsOf(generic);
+
+        Assert.Equal<string>(["Int32"], arguments);
+        Assert.Equal<string>(["Int32"], generic.Methods.Single(static method => method.Name == "Say").IdentifyParameters(arguments));
     }
 
     [Fact]

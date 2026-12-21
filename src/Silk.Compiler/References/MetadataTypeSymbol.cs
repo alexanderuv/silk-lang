@@ -151,6 +151,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public LookupLevels LookupLevels => _lookupLevels ??= Kind == MetadataTypeKind.Interface ? FindLevelsOfInterface() : FindLevelsOfClass();
 
     /// <summary>
+    /// Gets what tells the types in the signatures of this type's members apart.
+    /// </summary>
+    public TypeIdentityProvider IdentityProvider => field ??= new TypeIdentityProvider(_references, Assembly);
+
+    /// <summary>
     /// Gets the types that a value of this one converts to.
     /// </summary>
     /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
@@ -311,14 +316,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
-    /// Finds the indexer whose signature has the types <paramref name="parameterTypes"/> that one
-    /// of this type's overrides, as <see cref="FindOverriddenProperty"/> does for a property without any.
+    /// Finds the indexer that one of this type's overrides, as <see cref="FindOverriddenProperty"/>
+    /// does for a property without parameters. <paramref name="parameters"/> are those of the
+    /// override, as <see cref="MetadataFunction.IdentifyParameters"/> gives them.
     /// </summary>
-    public MetadataProperty? FindOverriddenIndexer(ImmutableArray<SignatureType> parameterTypes)
+    public MetadataProperty? FindOverriddenIndexer(ImmutableArray<string> parameters)
         => LookupLevels.Types.Skip(1)
             .SelectMany(static level => level)
             .SelectMany(static type => type.Indexers)
-            .FirstOrDefault(indexer => indexer.SignatureTypes.SequenceEqual(parameterTypes, static (type, other) => type.IsSameAs(other)))
+            .FirstOrDefault(indexer => indexer.IdentifyParameters(LookupLevels.TypeArgumentsOf(indexer.DeclaringType)).SequenceEqual(parameters))
             ?.Property;
 
     /// <summary>
@@ -376,6 +382,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         var levels = ImmutableArray.CreateBuilder<ImmutableArray<MetadataTypeSymbol>>();
         var visited = new HashSet<MetadataTypeSymbol>();
+        var typeArguments = ImmutableDictionary.CreateBuilder<MetadataTypeSymbol, ImmutableArray<string>>();
+        ImmutableArray<string> arguments = [];
         for (var type = this; ;)
         {
             if (!visited.Add(type))
@@ -384,8 +392,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             levels.Add([type]);
             var (baseType, missing) = type.Assembly.Read(type.ResolveBaseType);
             if (baseType is null)
-                return new LookupLevels(levels.DrainToImmutable(), missing);
+                return new LookupLevels(levels.DrainToImmutable(), typeArguments.ToImmutable(), missing);
 
+            arguments = type.Assembly.Read(reader => type.IdentityProvider.ReadTypeArguments(reader, reader.GetTypeDefinition(type._handle).BaseType, arguments));
+            if (!arguments.IsEmpty)
+                typeArguments[baseType] = arguments;
             type = baseType;
         }
     }
@@ -397,7 +408,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         // The references always have Object, which the compiler itself needs.
         var anyLevel = _references.FindType("System", "Object") is { } @object ? ImmutableArray.Create(@object) : [];
-        return new LookupLevels([[this], [.. interfaces.Skip(1)], anyLevel], missing);
+        // An interface may extend several constructed from one, and overrides none of their members.
+        return new LookupLevels(
+            [[this], [.. interfaces.Skip(1)], anyLevel], ImmutableDictionary<MetadataTypeSymbol, ImmutableArray<string>>.Empty, missing);
     }
 
     private Supertypes FindSupertypes()

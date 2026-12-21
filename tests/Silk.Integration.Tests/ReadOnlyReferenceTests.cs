@@ -121,6 +121,24 @@ public sealed class ReadOnlyReferenceTests
 
         """);
 
+    [Theory]
+    [InlineData("ByReadOnlyReference.Mixed(third: ByReadOnlyReference.Missing().Field, second: 1, first: Next())", typeof(NullReferenceException))]
+    [InlineData("ByReadOnlyReference.Mixed(third: Arrays.Numbers()[3], second: 1, first: Next())", typeof(IndexOutOfRangeException))]
+    [InlineData("ByReadOnlyReference.Mixed(Arrays.Numbers()[3], 1, Next())", typeof(IndexOutOfRangeException))]
+    public async Task VariableThatIsNotThere_FailsBeforeTheArgumentsAfterIt(string call, Type exception)
+    {
+        var result = await RunAsync($$"""
+            func Next(): Int {
+                Print("next")
+                return 1
+            }
+            func Main() { Print({{call}}) }
+            """, options: WithLibrary);
+
+        Assert.IsType(exception, result.Exception);
+        Assert.Empty(result.Output);
+    }
+
     [Fact]
     public Task OmittedArguments_TakeTheirDefaults() => AssertBodyRunsAsync("""
         Print(ByReadOnlyReference.Optional())
@@ -138,6 +156,16 @@ public sealed class ReadOnlyReferenceTests
         o[Spot(1)] += 5
         Print(o.Field)
         """, "11\n20\n26\n");
+
+    [Fact]
+    public Task CompoundAssignment_PassesTheVariableToBothAccessors() => AssertBodyRunsAsync("""
+        let s = Shifter()
+        s[s.Field] += 1
+        s.Field = 4
+        s[s.Field]++
+        s[5] += 2
+        s[s.Field + 0] += 3
+        """, "get 3\nset 10 = 2\nget 4\nset 10 = 2\nget 5\nset 5 = 3\nget 10\nset 10 = 4\n");
 
     [Fact]
     public Task ElementOfAnArrayOfAMoreDerivedType_CanBePassed() => AssertBodyRunsAsync("""

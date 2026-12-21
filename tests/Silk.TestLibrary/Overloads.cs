@@ -38,6 +38,15 @@ public class Speaker
     /// <summary>Is a method here and a property in a derived class.</summary>
     public string Volume(int value) => $"Speaker {value}";
 
+    /// <summary>Has an overload in a derived class with a <c>ref</c> parameter.</summary>
+    public string ByReference(int value) => $"Speaker {value}";
+
+    /// <summary>Has an overload in a derived class with a <c>ref</c> parameter in place of the <c>in</c> one.</summary>
+    public string ByReadOnlyReference(in int value) => $"Speaker {value}";
+
+    /// <summary>Has an overload in a derived class with a type parameter.</summary>
+    public string Generic(int value) => $"Speaker {value}";
+
     /// <summary>An indexer that a derived class overrides.</summary>
     public virtual string this[string key] => $"Speaker {key}";
 
@@ -89,6 +98,15 @@ public class Announcer : Speaker
 
     /// <summary>Cannot be called, so it hides no method.</summary>
     public new int Volume => 11;
+
+    /// <summary>Does not hide the one with a value.</summary>
+    public string ByReference(ref int value) => $"Announcer {value}";
+
+    /// <summary>Does not hide the one with a read-only reference.</summary>
+    public string ByReadOnlyReference(ref int value) => $"Announcer {value}";
+
+    /// <summary>Does not hide the one without type parameters.</summary>
+    public string Generic<T>(int value) => $"Announcer {value}";
 
     /// <inheritdoc/>
     public override string this[string key] => $"Announcer {key}";
@@ -214,6 +232,9 @@ public class ByReadOnlyReference
     {
     }
 
+    /// <summary>Returns no object, without saying so.</summary>
+    public static ByReadOnlyReference Missing() => null!;
+
     /// <summary>Takes a reference in a constructor.</summary>
     public ByReadOnlyReference(in int value) => Field = value;
 
@@ -327,3 +348,123 @@ public class LegacyFiller : Filler
     public string this[object names] => "any";
 }
 #nullable restore
+
+/// <summary>A class whose members are overridden in ways that no program can use yet.</summary>
+public class Performer
+{
+    /// <summary>Is overridden in a generic class.</summary>
+    public virtual string Act(string text) => $"Performer {text}";
+
+    /// <summary>Takes any object.</summary>
+    public string Act(object value) => $"Performer any {value}";
+
+    /// <summary>Is overridden by a method that returns a generic type.</summary>
+    public virtual object Make(string text) => $"Performer {text}";
+
+    /// <summary>Takes any object.</summary>
+    public string Make(object value) => $"Performer any {value}";
+
+    /// <summary>Is overridden past a generic class that has an overload for its type argument.</summary>
+    public virtual string Tag(object value) => $"Performer any {value}";
+
+    /// <summary>Takes a text.</summary>
+    public string Tag(string text) => $"Performer {text}";
+
+    /// <summary>An indexer that is overridden in a generic class.</summary>
+    public virtual string this[string key] => $"Performer {key}";
+
+    /// <summary>An indexer that takes any object.</summary>
+    public string this[object key] => $"Performer any {key}";
+}
+
+/// <summary>A generic class, none of whose own declarations a program can use yet.</summary>
+/// <typeparam name="T">The type of some arguments.</typeparam>
+public class GenericPerformer<T> : Performer
+{
+    /// <inheritdoc/>
+    public override string Act(string text) => $"GenericPerformer {text}";
+
+    /// <summary>Has the parameters of no other for the type arguments used here.</summary>
+    public virtual string Tag(T value) => $"GenericPerformer {value}";
+
+    /// <summary>Is overridden for one type argument.</summary>
+    public virtual string Say(T value) => $"GenericPerformer {value}";
+
+    /// <inheritdoc/>
+    public override string this[string key] => $"GenericPerformer {key}";
+
+    /// <inheritdoc/>
+    public override string ToString() => "GenericPerformer";
+}
+
+/// <summary>A generic class between two others that gives its base class another type argument.</summary>
+/// <typeparam name="T">The type of some arguments.</typeparam>
+public class MiddlePerformer<T> : GenericPerformer<int>
+{
+    /// <summary>Is overridden for one type argument, as the one of the base class is.</summary>
+    public virtual string Say(T value) => $"MiddlePerformer {value}";
+}
+
+/// <summary>A class that derives from constructed classes.</summary>
+public sealed class Actor : MiddlePerformer<object>
+{
+    /// <inheritdoc/>
+    public override Collections.Generic.List<int> Make(string text) => [text.Length];
+
+    /// <summary>Overrides the method of <see cref="Performer"/>, not the one of the generic class.</summary>
+    public override string Tag(object value) => $"Actor any {value}";
+
+    /// <summary>Overrides the method of <see cref="GenericPerformer{T}"/>.</summary>
+    public override string Say(int value) => $"Actor {value}";
+
+    /// <summary>Overrides the method of <see cref="MiddlePerformer{T}"/>, and so comes first.</summary>
+    public override string Say(object value) => $"Actor any {value}";
+}
+
+/// <summary>A class with an indexer that is overridden in part.</summary>
+public class Slots
+{
+    /// <summary>An indexer of which only one accessor is overridden.</summary>
+    public virtual string this[string name, int from = 1]
+    {
+        get => $"Slots {name} {from}";
+        set => Console.WriteLine($"Slots {name} {from} = {value}");
+    }
+}
+
+/// <summary>A class that overrides only the setter of an indexer.</summary>
+public sealed class SetSlots : Slots
+{
+    /// <inheritdoc/>
+    public override string this[string key, int start = 2]
+    {
+        set => Console.WriteLine($"SetSlots {key} {start} = {value}");
+    }
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string this[object key]
+    {
+        get => $"SetSlots any {key}";
+        set => Console.WriteLine($"SetSlots any {key} = {value}");
+    }
+}
+
+/// <summary>An indexer whose getter changes the variable that its argument may be in.</summary>
+public sealed class Shifter
+{
+    /// <summary>The variable.</summary>
+    public int Field = 3;
+
+    /// <summary>An indexer that takes a reference.</summary>
+    public int this[in int index]
+    {
+        get
+        {
+            Console.WriteLine($"get {index}");
+            Field = 10;
+            return 1;
+        }
+
+        set => Console.WriteLine($"set {index} = {value}");
+    }
+}

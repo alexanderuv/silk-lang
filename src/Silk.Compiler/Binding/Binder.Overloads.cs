@@ -581,10 +581,14 @@ internal sealed partial class Binder
     /// Renders <c>F(a: Int, vararg b: String)</c>, with the types named by <paramref name="typeNames"/>.
     /// </summary>
     private static string SignatureWithNames(FunctionSymbol function, TypeNames typeNames)
-    {
-        var name = function is MetadataFunction dotNet ? dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)) : function.DisplayName;
-        return $"{name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
-    }
+        => $"{NameOf(function, typeNames)}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+
+    /// <summary>
+    /// Gets the name of <paramref name="function"/> with that of the type that declares it, as
+    /// <paramref name="typeNames"/> gives it.
+    /// </summary>
+    private static string NameOf(FunctionSymbol function, TypeNames typeNames)
+        => function is MetadataFunction dotNet ? dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)) : function.DisplayName;
 
     /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)

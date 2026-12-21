@@ -96,6 +96,45 @@ public sealed class DotNetOverloadTests
         """, "Host any s\nHost s\nSpeaker s\nAnnouncer s\nAnnouncer s\nany s\n");
 
     [Fact]
+    public Task OverrideThatCannotBeUsed_LeavesTheMemberItOverrides() => AssertBodyRunsAsync("""
+        let a = Actor()
+        Print(a.Act("s"))
+        Print(a["s"])
+        Print(a.ToString())
+        let made = a.Make("abc")
+        Print(made.GetType().Name)
+        """, "GenericPerformer s\nGenericPerformer s\nGenericPerformer\nList`1\n");
+
+    [Fact]
+    public Task OverrideInAClassWithAGenericBase_IsOfTheMemberWithItsParameters() => AssertBodyRunsAsync("""
+        let a = Actor()
+        Print(a.Tag("s"))
+        Print(a.Tag(1))
+        Print(a.Say(1))
+        """, "Performer s\nActor any 1\nActor any 1\n");
+
+    [Fact]
+    public Task IndexerWithOneAccessorOverridden_CountsWhereItIsFirstDeclared() => AssertBodyRunsAsync("""
+        let s = SetSlots()
+        Print(s["a"])
+        s["a"] = "x"
+        Print(s["a", 5])
+        s["a", 5] = "y"
+        """, "SetSlots any a\nSetSlots any a = x\nSlots a 5\nSetSlots a 5 = y\n");
+
+    [Fact]
+    public void IndexerWithOneAccessorOverridden_HasTheParameterNamesOfTheOverride()
+        => AssertErrors("SetSlots()[1, 2]", "SILK2007 2:12: Argument for parameter 'key' of 'SetSlots.subscript': cannot convert type 'Int' to 'String'");
+
+    [Fact]
+    public Task MemberWithOtherParameters_HidesNothing() => AssertBodyRunsAsync("""
+        let a = Announcer()
+        Print(a.ByReference(1))
+        Print(a.ByReadOnlyReference(2))
+        Print(a.Generic(3))
+        """, "Speaker 1\nSpeaker 2\nSpeaker 3\n");
+
+    [Fact]
     public Task HiddenMember_IsNotACandidate() => AssertBodyRunsAsync("""
         let a = Announcer()
         Print(a.Hide("s"))
@@ -224,6 +263,7 @@ public sealed class DotNetOverloadTests
 
     [Theory]
     [InlineData("SameNames.TakeOne(Other.Item(\"a\"))", "SILK2007 2:19: Argument for parameter 'item' of 'SameNames.TakeOne': cannot convert type 'Other.Item' to 'Lib.Item'")]
+    [InlineData("Lib.Item(1).Swap(1)", "SILK2007 2:18: Argument for parameter 'other' of 'Lib.Item.Swap': cannot convert type 'Int' to 'Other.Item'")]
     [InlineData("let n: Int = Lib.Int(\"a\")", "SILK2009 2:14: Cannot convert type 'Lib.Int' to 'System.Int32'")]
     [InlineData("let n: Lib.Int = 1", "SILK2009 2:18: Cannot convert type 'System.Int32' to 'Lib.Int'")]
     [InlineData("let n = true ? 1 : Lib.Int(\"a\")", "SILK2034 2:14: The branches of '? :' have incompatible types 'System.Int32' and 'Lib.Int'")]

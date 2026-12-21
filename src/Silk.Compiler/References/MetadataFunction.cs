@@ -9,14 +9,12 @@ namespace Silk.Compiler.References;
 /// </summary>
 /// <param name="name">The name of the member in metadata.</param>
 /// <param name="parameters">The parameters.</param>
-/// <param name="signatureTypes">The types of the parameters in the signature.</param>
 /// <param name="returnType">The type of the value it gives.</param>
 /// <param name="declaringType">The type that declares it.</param>
 /// <param name="obstacle">Why a program cannot use it, or <see langword="null"/> if it can.</param>
 internal abstract class MetadataFunction(
     string name,
     ImmutableArray<ParameterSymbol> parameters,
-    ImmutableArray<SignatureType> signatureTypes,
     TypeSymbol returnType,
     MetadataTypeSymbol declaringType,
     MemberObstacle? obstacle) : FunctionSymbol(name, parameters, returnType)
@@ -28,20 +26,9 @@ internal abstract class MetadataFunction(
     public MetadataTypeSymbol DeclaringType { get; } = declaringType;
 
     /// <summary>
-    /// Gets the types of the parameters in the signature, in order, without what annotations say
-    /// about null, which an override may say differently.
-    /// </summary>
-    public ImmutableArray<SignatureType> SignatureTypes { get; } = signatureTypes;
-
-    /// <summary>
     /// Gets the number of type parameters the member itself has.
     /// </summary>
     public abstract int Arity { get; }
-
-    /// <summary>
-    /// Gets whether a derived type can override the member, or could if it were not final.
-    /// </summary>
-    public abstract bool IsVirtual { get; }
 
     /// <summary>
     /// Gets whether the member overrides one of a base type.
@@ -71,33 +58,14 @@ internal abstract class MetadataFunction(
     public virtual string NameWith(string typeName) => $"{typeName}.{MemberName}";
 
     /// <summary>
-    /// Gets whether <paramref name="other"/>, a member of the same name, has the same parameters
-    /// apart from their names, so that the one of the more derived type overrides or hides the other.
+    /// Gets what tells the parameters from those of an overload, one text for each: its type (see
+    /// <see cref="TypeIdentityProvider"/>), and whether it is an <c>in</c> parameter. What
+    /// annotations say about null is not part of it, because an override may say something else.
     /// </summary>
-    public bool HasSameSignature(MetadataFunction other) => HaveSameParameters(other, static (type, otherType) => type.IsSameAs(otherType));
-
-    /// <summary>
-    /// Gets whether this member, an override, may be one of <paramref name="other"/>, a member of
-    /// a generic base type: their parameters are the same except where those of
-    /// <paramref name="other"/> depend on the type parameters.
-    /// </summary>
-    public bool MayOverrideGeneric(MetadataFunction other)
-        => other.DeclaringType.Arity > 0
-            && HaveSameParameters(other, static (type, otherType) => otherType.Obstacle == MemberObstacle.GenericTypes || type.IsSameAs(otherType));
-
-    private bool HaveSameParameters(MetadataFunction other, Func<SignatureType, SignatureType, bool> areSame)
-    {
-        if (Arity != other.Arity || SignatureTypes.Length != other.SignatureTypes.Length)
-            return false;
-
-        for (var i = 0; i < SignatureTypes.Length; i++)
-        {
-            if (Parameters[i].IsIn != other.Parameters[i].IsIn || !areSame(SignatureTypes[i], other.SignatureTypes[i]))
-                return false;
-        }
-
-        return true;
-    }
+    /// <param name="typeArguments">
+    /// The type arguments of <see cref="DeclaringType"/>, or none where they are not known.
+    /// </param>
+    public abstract ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments);
 
     /// <summary>
     /// Reads what a call passes for <paramref name="parameter"/>, one that has a default, when it
