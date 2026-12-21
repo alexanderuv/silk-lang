@@ -169,7 +169,7 @@ function { lambda }               // Trailing lambda
 function(arg) { lambda }          // Argument + trailing lambda
 ```
 
-> **Rule 5.5.12:** In an expression, `<` starts type arguments when it touches the name before it, a complete list of types up to the matching `>` follows, and that `>` is touched by `(` or `.` or followed by a trailing lambda. Any other `<` is a comparison. In the condition of `if`, `while`, `for` or `when`, `{` starts the body and not a trailing lambda. In a type, `<` always starts type arguments, however it is spaced.
+> **Rule 5.5.12:** In an expression, `<` starts type arguments when it touches the name before it, a complete list of types up to the matching `>` follows, and that `>` is touched by `(` or `.` or followed by a trailing lambda. Any other `<` is a comparison. In the condition of `if`, `while`, `for` or `when`, a `{` outside parentheses and brackets starts the body and not a trailing lambda. In a type, `<` always starts type arguments, however it is spaced.
 
 ```silk
 Max<Int>(a, b)                    // Type arguments
@@ -600,7 +600,7 @@ let result = try {
 }
 ```
 
-> **Rule 5.20:** `try` is an expression. Its value is the value of the `try` block, or of the `catch` block that handled an exception. Its type follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2), with the `try` block and each `catch` block as the branches. Wherever a rule speaks of a conditional, as rule 4.17.2 does, a `try` counts as one. A `finally` block gives no value: the value of its last expression is discarded.
+> **Rule 5.20:** `try` is an expression. Its value is the value of the `try` block, or of the `catch` block that handled an exception. Its type follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2), with the `try` block and each `catch` block as the branches. Wherever a rule speaks of a conditional, as rule 4.17.3 does, a `try` counts as one. A `finally` block gives no value: the value of its last expression is discarded.
 
 > **Rule 5.20.1:** What follows the last block of a `try`, `if` or `when` expression on the same line applies to the whole expression, and so does a next line that continues it (rule 6.27): `try { a } catch { b }.Length` is the length of whichever value it gives, and `if c { 1 } else { 2 } + 5` adds 5 to either value.
 

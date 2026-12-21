@@ -294,7 +294,7 @@ for i: Long in 1...3 { }      // explicit element type
 
 > **Rule 6.16.3:** Both bounds are evaluated exactly once, lower first, before the first iteration. The loop visits the values in increasing order and never overflows: `for i in (Int.MaxValue - 2)...Int.MaxValue` runs three times. A range whose start is past its end (`5...1`, `3..<3`) is empty.
 
-> **Rule 6.16.4:** Until the standard library provides a `Range` type, ranges are not values: they may appear only as the iterable of `for` and in `in`/`!in` conditions of `when`. Iterating anything other than a range (rule 6.15) and destructuring a loop element (`for (a, b) in`) are not yet supported.
+> **Rule 6.16.4:** Until the standard library provides a `Range` type, ranges are not values: they may appear only as the iterable of `for` and in `in`/`!in` conditions of `when`.
 
 ### Break Statement
 
@@ -341,7 +341,7 @@ outer@ for i in 1...10 {
 
 > **Rule 6.20.3:** `break` and `continue` have type `Nothing`, so they may be a branch of an `if` or `when` expression: `let half = if i % 2 == 0 { i / 2 } else { continue }`. Code after them is unreachable, and a `while true` loop that contains a `break` for it can complete.
 
-> **Rule 6.20.4:** `return@label` is parsed, but is not yet supported: it only has a meaning inside lambdas.
+> **Rule 6.20.4:** `return@label` has a meaning only inside a lambda. Anywhere else it is an error.
 
 ## 6.5 Exception Handling
 
@@ -539,7 +539,7 @@ let sum = 1 +
     3
 ```
 
-> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them.
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. An `else` followed by `->` starts an entry of the enclosing `when` instead.
 
 ## 6.8 Type Rules for Control Flow
 

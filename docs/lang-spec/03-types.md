@@ -539,7 +539,7 @@ let str: String = value as String  // May throw
 
 > **Rule 3.15:** `is`, `as` and `as?` test the type of the object that a value refers to. They never convert a value to another type, apart from boxing and unboxing. A cast between two different numeric types is therefore an error, even where an implicit conversion exists; use a conversion such as `ToInt()` (rule 3.8.3).
 
-> **Rule 3.15.1:** `x is T` is false for null, and `x is T?` is true. `x as T` succeeds exactly when `x is T` is true: a boxed enum is not its underlying integer type, nor the reverse. Otherwise it throws `System.NullReferenceException` when `x` is null, and `System.InvalidCastException` when it is not. `x as T?` lets null through. `x as? T` and `x as? T?` both have type `T?`.
+> **Rule 3.15.1:** `x is T` is false for null, and `x is T?` is true. `x as T` succeeds exactly when `x is T` is true: a boxed enum is not its underlying integer type, nor the reverse. Otherwise it throws `System.NullReferenceException` when `x` is null, and `System.InvalidCastException` when it is not. `x as T?` lets null through. `x as? T` and `x as? T?` both have type `T?`. For a type parameter, rule 8.10 says what happens to null.
 
 For an `x` of type `Any?`:
 
@@ -555,6 +555,8 @@ For an `x` of type `Any?`:
 > - between an interface and a struct, a primitive type or a class that cannot be extended, when that type does not implement the interface;
 > - between a value type and any other type that is not a supertype of it.
 >
+> Types that are or contain a type parameter count here only when no type argument could make the test succeed: `value is Int` is allowed for a `value: T`, and `box is Box<Int>` for a `box: Box<T>`. Two function types, or two array types, count only when .NET could not convert one to the other: a `() -> Any` may hold a `() -> String`.
+>
 > An `is` or `!is` test that always has the same result for another reason is a warning, and so is an `is` condition of a `when` whose type an earlier `is` condition covers. `x as T` is allowed without a warning when `x` already has type `T` or a subtype. The operand is evaluated in every case. `T` must be a type that has values: `Unit` and `Nothing` are errors.
 
 ## 3.8 Conversion to String
@@ -569,7 +571,7 @@ Every value has exactly one text form. It is used everywhere a value becomes tex
 | `Float`, `Double` | The shortest text that reads back as the same value, with `.` as the decimal point; `NaN`, `Infinity`, `-Infinity` | `3.75`, `6`, `1E+20` |
 | `Char` | The character itself | `A` |
 | `null` | The keyword `null` | `null` |
-| `Any` or an interface | The text form of the value it holds | `true` |
+| `Any`, `AnyObject`, an interface or a type parameter | The text form of the value it holds | `true` |
 | Silk struct | Its name, then each stored property as `Name=value` (rule 3.12.2) | `Point(X=1, Y=2)` |
 | .NET enum | The member's name | `Monday` |
 | Any other type that implements `System.IFormattable` | Its default format in the invariant culture | `01/15/2024 00:00:00` |
@@ -587,7 +589,7 @@ A class that does not override `ToString()` has its full .NET name as its text, 
 
 > **Rule 3.12.1:** The text form of a nullable value is `null` when it is null, and otherwise the text form of the value it holds.
 
-> **Rule 3.12.2:** A struct's text form is what its `ToString` returns. The generated `ToString` gives the struct's name without its namespace, then each stored property in the order of [rule 4.4.5](04-declarations.md#42-structs), separated by `, `, in parentheses. A property's value is the one that reading the property gives, in its own text form, and a null is `null`. A struct without stored properties is `Empty()`.
+> **Rule 3.12.2:** A struct's text form is what its `ToString` returns. The generated `ToString` gives the struct's name without its namespace, then each stored property in the order of [rule 4.4.5](04-declarations.md#42-structs), separated by `, `, in parentheses. A property's value is the one that reading the property gives, in its own text form, and a null is `null`. A struct named `Empty` without stored properties is `Empty()`.
 
 ```silk
 struct User(let Name: String, let Nick: String?, let Active: Bool)

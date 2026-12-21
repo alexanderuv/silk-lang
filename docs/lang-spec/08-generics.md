@@ -230,7 +230,7 @@ let counts = Cache<Int>()         // error: Int is a value type
 
 > **Rule 8.4.1:** `<T : AnyObject>` constrains `T` to non-nullable reference types, and `<T : AnyObject?>` also allows nullable ones. They are C#'s `where T : class` and `where T : class?`. Inside the declaration, `===` works on values of type `T`. When `T` is `String`, its result depends on whether .NET shares the object, as in rule 5.5.6.
 
-> **Rule 8.4.2:** `T?` can be written for a type parameter `T` only when `T` is a subtype of `AnyObject` or `AnyObject?` (rule 3.14.2), because .NET represents `String?` and `Int?` differently. It is then a plain reference.
+> **Rule 8.4.2:** `T?` can be written for a type parameter `T` only when `T` is a subtype of `AnyObject` or `AnyObject?` (rule 3.14.2), because .NET represents `String?` and `Int?` differently. It is then a plain reference. An expression whose type would be `T?` for any other `T` is an error, such as `x as? T`, `box?.Value` with a property of type `T`, or `c ? value : null`.
 
 > **Rule 8.4.2.1:** In a .NET signature, `T?` of an unconstrained `T` is read as in C#, by its type argument:
 >

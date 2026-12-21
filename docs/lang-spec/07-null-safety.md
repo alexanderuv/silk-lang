@@ -4,7 +4,7 @@ This chapter specifies Silk's null safety system, which prevents null pointer ex
 
 ## 7.1 Nullable vs Non-Nullable Types
 
-Every type except `Unit` and `Nothing` exists in two variants:
+Every type except `Unit`, `Nothing` and some type parameters ([rule 8.4.2](08-generics.md#reference-type-constraint)) exists in two variants:
 
 | Type | Description | Can hold null |
 |------|-------------|---------------|
@@ -21,7 +21,13 @@ let nickname: String? = null   // Can be null
 
 > **Rule 7.1:** Non-nullable types cannot hold the value `null`.
 
-One case is outside the compiler's control: a struct that .NET creates with every field zero can hold `null` in a non-nullable property ([rule 4.4.12](04-declarations.md#recursion-zero-values-and-readonly)).
+In a few cases a value of a non-nullable type can still be `null` at run time:
+
+- a property of a struct that .NET creates with every field zero ([rule 4.4.12](04-declarations.md#recursion-zero-values-and-readonly))
+- a property that is read before its initializer has run ([rule 4.7.4](04-declarations.md#calling-the-base-constructor) and [rule 4.22.7](04-declarations.md#top-level-properties))
+- an element of a .NET collection without nullability annotations (rule 7.16.1)
+- an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
+- a smart-cast property of a struct that is replaced while one of its members runs (rule 7.12)
 
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
 
@@ -232,7 +238,7 @@ class Example {
 > **Rule 7.12:** Smart casts apply to values that cannot change:
 >
 > - `let` locals, parameters that are not `ref`, and loop variables
-> - `self`, except in a `mutating` member, an initializer block or a constructor of a struct
+> - `self`, except in a `mutating` member, an initializer block or a constructor of a struct. In other members of a struct, this assumes that the variable holding the struct is not replaced while the member runs. If it is, for example by an assignment to the array element the method was called on, a smart-cast property can be null or have another type.
 > - stored `let` properties. The property must have no custom getter, must not be delegated, `open`, `abstract`, `override` or declared in an interface, must be declared in the same assembly, and must be reached through a value that smart casts apply to, as in `person.Address.City`.
 
 > **Rule 7.12.1:** A test of `x` is one of these, and tests can be combined with `!`, `&&`, `||` and parentheses:

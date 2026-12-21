@@ -230,7 +230,7 @@ struct Range(let Start: Int, let End: Int) {
 
 > **Rule 4.4.5:** Every struct has a generated `Equals`, `GetHashCode`, `==` and `!=`. Two values of the same struct are equal when all their stored properties are equal: the `let` and `var` parameters of the primary constructor, then the properties in the body that have a backing field, in source order. A computed property does not count.
 >
-> The values in the backing fields are compared by `==`, with two exceptions: `Float` and `Double` are compared by `Equals`, so that a `NaN` equals a `NaN`, and a type for which `==` is not defined is compared by `Equals`. A collection is therefore compared by contents (Rule 5.5.5.1), and the hash code is computed from its contents too. Equal values have equal hash codes.
+> The values in the backing fields are compared by `==`, with two exceptions: `Float` and `Double`, nullable or not, are compared by `Equals`, so that a `NaN` equals a `NaN`, and a type for which `==` is not defined is compared by `Equals`. A collection is therefore compared by contents (Rule 5.5.5.1), and the hash code is computed from its contents too. Equal values have equal hash codes.
 
 ```silk
 struct Team(let Members: List<String>)
@@ -263,7 +263,7 @@ These rules apply to classes as well.
 
 > **Rule 4.4.11:** A struct cannot contain itself, whether directly, through a nullable, or through a stored property of another struct. Use a class for a recursive structure. The error is reported at the property of each struct on the cycle.
 
-> **Rule 4.4.12:** .NET can create a struct, or the elements of an array, with every backing field zero and no constructor run. A property of a non-nullable reference type is then null. The generated members accept such a value; using it anywhere else throws `NullReferenceException`.
+> **Rule 4.4.12:** .NET can create a struct, or the elements of an array, with every backing field zero and no constructor run. A property of a non-nullable reference type is then null. The generated members accept such a value. Elsewhere it can be read and passed on without a check, and using one of its members throws `NullReferenceException`.
 
 > **Rule 4.5:** A struct without a `mutating` member is implicitly `readonly` (no defensive copies needed). The setter generated for a `var` property counts as a `mutating` member (Rule 4.22.2), so the stored properties of such a struct are `let`, or `var` with a custom setter that does not change the struct.
 
