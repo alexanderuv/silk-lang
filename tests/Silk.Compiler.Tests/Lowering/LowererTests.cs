@@ -1,3 +1,4 @@
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
@@ -572,6 +573,35 @@ public sealed class LowererTests
         Assert.Equal(methods, nodes.OfType<BoundCallExpression>().Where(call => call.Receiver is not null).Select(call => call.Function.DisplayName));
         Assert.Equal("x", Assert.IsType<BoundParameterExpression>(Assert.Single(nodes.OfType<BoundVariableDeclaration>()).Initializer).Parameter.Name);
     }
+
+    [Theory]
+    [InlineData("System.Runtime", "System", "Object", new[] { "Any" })]
+    // The missing base class may be formattable.
+    [InlineData("Other", "Other.Space", "Missing", new[] { "Any", "IFormattable" })]
+    public void TextOfASealedClass_IsFoundWithATest_IfABaseClassIsNotReferenced(string assembly, string @namespace, string baseType, string[] tests)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [(assembly, @namespace, baseType)],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+            IsSealed = true,
+        }.Build());
+        var core = TestReferences.LoadCore(CompilationOptions.Default with { ReferencePaths = [path] });
+
+        var (program, _) = Bind("func F(x: Thing) { Print(x) }\nfunc Main() { }", core);
+
+        Assert.Empty(program.Diagnostics);
+        Assert.Equal(tests, LoweredTree.Nodes(Lowerer.Lower(program)).OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
+    }
+
+    [Theory]
+    [InlineData("func Main() { Print(5) }\nfunc F() { Print(Convert.ToString(5)) }")]
+    [InlineData("func F() { Print(Convert.ToString(5)) }\nfunc Main() { Print(5) }")]
+    public void ConvertToStringOfANumber_IsNotTestedForNull_WhateverWasLoweredBefore(string source)
+        => Assert.DoesNotContain(LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics(source))), static node => node is BoundCoalesceExpression);
 
     [Theory]
     [InlineData("DayOfWeek", "IFormattable.ToString", 0)]

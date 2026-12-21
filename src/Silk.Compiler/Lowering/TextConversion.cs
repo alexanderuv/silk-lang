@@ -77,11 +77,19 @@ internal sealed class TextConversion(CoreTypes core)
     private bool MayBeNull(BoundExpression text) => text switch
     {
         BoundLiteralExpression or BoundConcatenationExpression or BoundCoalesceExpression => false,
-        BoundCallExpression { Function: MetadataMethod method } => !_convertToString.ContainsValue(method),
+        BoundCallExpression { Function: MetadataMethod method } => !IsConvertToString(method),
         BoundIfExpression { Else: { } @else } conditional => MayBeNull(conditional.Then) || MayBeNull(@else),
         BoundBlockExpression { Value: { } last } => MayBeNull(last),
         _ => text.Type.HasValue,
     };
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/> is a <c>Convert.ToString</c> of a number or a
+    /// <c>Char</c>, which never returns null.
+    /// </summary>
+    private bool IsConvertToString(MetadataMethod method)
+        => method.DeclaringType == _core.Convert
+            && method is { Name: "ToString", Parameters: [{ Type.ToStringConversion: ToStringConversion.InvariantCulture }, ..] };
 
     /// <summary>
     /// Returns <c>value ? "true" : "false"</c>.
@@ -141,7 +149,7 @@ internal sealed class TextConversion(CoreTypes core)
 
         var isFormattable = _core.IsSubtype(type, _core.Formattable);
         BoundExpression text = OwnText(Read(), isFormattable, syntax);
-        if (!isFormattable && type is not (ArrayTypeSymbol or MetadataTypeSymbol { IsSealed: true }))
+        if (!isFormattable && !IsKnownNotFormattable(type))
             text = If(Is(_core.Formattable), OwnText(As(_core.Formattable), isFormattable: true, syntax), text);
         if (_core.IsSubtype(TypeSymbol.Bool, type))
             text = If(Is(TypeSymbol.Bool), Keyword(As(TypeSymbol.Bool), syntax), text);
@@ -155,6 +163,13 @@ internal sealed class TextConversion(CoreTypes core)
         BoundIfExpression If(BoundExpression condition, BoundExpression then, BoundExpression @else)
             => new(syntax, condition, then, @else, TypeSymbol.String);
     }
+
+    /// <summary>
+    /// Gets whether no object of <paramref name="type"/>, which is not known to be formattable, is:
+    /// no other type derives from it, and all its base types and interfaces are known.
+    /// </summary>
+    private static bool IsKnownNotFormattable(TypeSymbol type)
+        => type is ArrayTypeSymbol or MetadataTypeSymbol { IsSealed: true, Supertypes.Missing: null };
 
     /// <summary>
     /// Returns the text that a method of <paramref name="value"/>, which is not null, gives: that of
