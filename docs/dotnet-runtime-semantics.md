@@ -382,7 +382,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 
 - An instance method call on a struct needs the struct's **address** as `this`: `ldloca` for locals, `ldarga` for parameters, `ldflda` for fields, and `ldelema` for array elements. Calling through `ldloc` plus a temporary works, but any mutation then lands on the temporary.
 - IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately. Which one Silk uses is open (see [11.11](#1111-net-interop-and-mutability)).
-- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case), so Silk must reject it or write the value back (see [11.7](#117-indexers-return-references)).
+- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case), so Silk must reject it or write the value back. Which one is open (see [11.5](#115-struct-field-mutability)).
 
 ### 10.4 Nullability Metadata
 
@@ -540,7 +540,7 @@ local struct Tokenizer(let Input: ReadOnlySpan<Char>, var Position: Int)   // ho
 
 ### 11.3 Binding-Based Mutability
 
-**Status: Specified** (spec 4.2, rules 4.4, 4.4.1, 6.4 and 6.6).
+**Status: Specified** (spec 4.2, rules 4.4 to 4.4.2, 6.4 and 6.6).
 
 For structs, `let` and `var` control both reassignment and whether `mutating` members can be called. For classes they control only reassignment.
 
@@ -580,7 +580,7 @@ Enforcing `mutating` on classes was rejected because .NET metadata does not say 
 
 **Status: Specified** (spec 4.2, rules 4.4 and 4.4.1). Struct members only.
 
-Inside a struct, a `mutating` method may assign to fields and call other `mutating` methods on `self`. A non-mutating method may do neither. The compiler can check this completely for Silk-defined structs.
+Inside a struct, a `mutating` member (a method or a setter) or an initializer may assign to fields and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
 
 **`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method and getter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading the assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
 
@@ -600,15 +600,17 @@ var c2 = Counter(0)
 c2.Count = 5         // OK: 'var' binding and 'var' field
 ```
 
-Assigning a field of a struct requires a `var` field, in a struct that may change (rule 4.4). Follow the access path back from the field: every struct field on the way must be `var`, up to the first local, parameter, class property or collection element. That one must be writable: a `var` local, a `ref` parameter, a `var` property, or an element with a setter. The path stops there, so a class object or collection may itself be held by a `let` binding:
+Assigning a field of a struct requires a `var` field, in a struct that may change (rule 4.4). Follow the access path back from the field: every struct field on the way must be `var`, up to the first local, parameter, class field, or element of an array or `Span<T>`. That one must be writable: a `var` local, a `ref` parameter, a class field that is not `initonly`, or an element (but not one of a `ReadOnlySpan<T>`). The path stops there, so an array or class object may itself be held by a `let` binding.
+
+A property or subscript on the path returns a copy, unless it returns a reference (rule 4.4.2):
 
 ```silk
 class Box(var Item: Counter)
 let box = Box(Counter(0))
-box.Item.Count = 5   // 'let box' does not prevent this (rule 6.4)
+box.Item.Count = 5   // 'let box' does not prevent this, but 'Item' is a property
 ```
 
-`Item` is a property, so its getter returns a copy. Section 11.7 decides how the change is written back.
+**Open:** whether this is written back (`tmp = box.Item; tmp.Count = 5; box.Item = tmp`, as in Swift) or rejected as in C#. V6 decides for properties, and V15 for subscripts (11.7). Without a setter it is always an error.
 
 **IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a call or a getter there is no address, which is the CS1612 case from section 5.
 
@@ -768,6 +770,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Question | Owner |
 |----------|-------|
 | What does calling an unmarked .NET struct member on a `let` binding do: an error, or a call on a copy (11.11)? | V4 |
+| Is a change to a struct read from a property, such as `box.Item.Count = 5`, written back or rejected (11.5)? | V6 |
 | Can a `mutating` struct method implement an interface method, given that interfaces cannot declare one (11.4)? | V7 |
 | What CLR type represents `Unit` as a value, such as a generic argument (10.5)? | V10/V11 |
 | How does `T?` behave for an unconstrained `T`, given that `String?` and `Int?` have different representations (10.4)? | V8/V10 |

@@ -378,7 +378,7 @@ public sealed class BinderFunctionDeclarationTests
             """);
     }
 
-    // ---- Parameter types ----
+    // ---- Modifiers ----
 
     [Fact]
     public void MutatingTopLevelFunction_ReportsDiagnosticAtTheModifier_AndIsStillDeclared()
@@ -389,6 +389,8 @@ public sealed class BinderFunctionDeclarationTests
             """, DiagnosticDescriptors.Binder.MutatingOutsideStruct, 1, 9);
         Assert.Equal("'mutating' applies only to struct members", d.Message);
     }
+
+    // ---- Parameter types ----
 
     [Fact]
     public void UnitParameter_ReportsDiagnosticAtItsTypeAnnotation()

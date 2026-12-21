@@ -87,14 +87,16 @@ var c2 = Counter(0)
 c2.Increment()  // OK: 'var' binding allows mutating calls
 ```
 
-> **Rule 4.4:** A `mutating` method can be called, and a `var` field assigned, only on a struct that may change: one held in a `var` local, a `ref` parameter, a `var` property of a class object, a writable collection element, or a `var` field of another struct that may change. A `let` binding to that class object or collection does not prevent it (Rule 6.4). Inside a `mutating` method, `self` may change.
+> **Rule 4.4:** A `mutating` method can be called, and a `var` field assigned, only on a struct that may change: one held in a `var` local, a `ref` parameter, a writable array or `Span<T>` element, a writable field of a class object, or a `var` field of another struct that may change. A `let` binding to that array or class object does not prevent it (Rule 6.4). Inside a `mutating` member or an initializer, `self` may change.
 
-> **Rule 4.4.1:** `mutating` applies only to struct members; on any other function it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
+> **Rule 4.4.1:** `mutating` applies only to struct members, including those in an [extension block](#471-extension-blocks) of a struct; on any other function, including an extension function, it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
 
 ```silk
 func Total(items: IReadOnlyList<Int>): Int   // cannot call Add: the type has no such method
 func Fill(items: List<Int>, value: Int)      // may change the list
 ```
+
+> **Rule 4.4.2:** A struct read from a property or a subscript is a copy, unless it returns a reference as `Span<T>` does, so changing it in place, as in `box.Item.Count = 5`, would lose the change. Whether Silk writes the copy back through the setter or rejects the change is not decided yet. Without a setter it is always an error. A `let` binding to the object makes no difference.
 
 > **Rule 4.5:** Structs with only `let` fields are implicitly `readonly` (no defensive copies needed).
 
