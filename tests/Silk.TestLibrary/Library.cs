@@ -51,9 +51,6 @@ public static class Library
     /// <summary>Has a default value.</summary>
     public static int HasDefault(int value, int other = 1) => value + other;
 
-    /// <summary>Takes its argument by reference.</summary>
-    public static void TakesRef(ref int value) => value++;
-
     /// <summary>Takes a native-sized integer.</summary>
     public static long TakesNativeInteger(nint value) => value;
 

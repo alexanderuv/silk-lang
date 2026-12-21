@@ -9,8 +9,7 @@ internal sealed class ParameterSymbol(
     int ordinal = 0,
     bool hasDefault = false,
     bool isVararg = false,
-    bool isRef = false,
-    bool isIn = false) : ValueSymbol
+    ReferenceKind referenceKind = ReferenceKind.None) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
@@ -37,13 +36,30 @@ internal sealed class ParameterSymbol(
     public bool IsVararg { get; } = isVararg;
 
     /// <summary>
+    /// Gets whether this parameter is a reference to a variable of the caller, and of which kind.
+    /// </summary>
+    public ReferenceKind ReferenceKind { get; } = referenceKind;
+
+    /// <summary>
     /// Gets whether this parameter is declared <c>ref</c>.
     /// </summary>
-    public bool IsRef { get; } = isRef;
+    public bool IsRef => ReferenceKind == ReferenceKind.Ref;
+
+    /// <summary>
+    /// Gets whether this is an <c>out</c> parameter of a .NET method. A call assigns the variable
+    /// that is passed for it (rule 4.19.2).
+    /// </summary>
+    public bool IsOut => ReferenceKind == ReferenceKind.Out;
 
     /// <summary>
     /// Gets whether this is an <c>in</c> or <c>ref readonly</c> parameter of a .NET method. It
     /// takes an ordinary argument, whose address the call passes (rule 10.4.2).
     /// </summary>
-    public bool IsIn { get; } = isIn;
+    public bool IsIn => ReferenceKind == ReferenceKind.In;
+
+    /// <summary>
+    /// Gets whether this parameter takes a variable, marked with <c>&amp;</c>, instead of a value
+    /// (rule 4.19.1).
+    /// </summary>
+    public bool TakesVariable => IsRef || IsOut;
 }

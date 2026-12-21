@@ -286,7 +286,7 @@ public sealed class BinderErrorSyntaxTests
             e.Callee,
             e.OpenParen,
             new SeparatedList<Argument>(
-                [.. e.Arguments.Select(a => new Argument(a.Name, a.Colon, Splice(a.Expression)))],
+                [.. e.Arguments.Select(a => new Argument(a.Name, a.Colon, a.Ampersand, Splice(a.Expression)))],
                 e.Arguments.Separators),
             e.CloseParen,
             e.TrailingLambda),

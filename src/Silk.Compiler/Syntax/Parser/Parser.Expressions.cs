@@ -388,21 +388,30 @@ internal sealed partial class Parser
     /// Parses an argument without a name, the only kind there is between <c>[</c> and <c>]</c>.
     /// </summary>
     private Argument ParsePositionalArgument(in ExpressionContext ctx)
-        => new(name: null, colon: null, ParseExpressionCore((int)Precedence.None, ctx));
+        => new(name: null, colon: null, ampersand: null, ParseExpressionCore((int)Precedence.None, ctx));
 
+    /// <summary>
+    /// Parses an argument of a call: a value, or a variable after <c>&amp;</c>, either of which may
+    /// have a name.
+    /// </summary>
     private Argument ParseArgument(in ExpressionContext ctx)
     {
         // Check for named argument: identifier + colon
-        if (IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon)
-        {
-            var name = Advance();
-            var colon = Advance();
-            var expression = ParseExpressionCore((int)Precedence.None, ctx);
-            return new Argument(name, colon, expression);
-        }
-
-        return ParsePositionalArgument(ctx);
+        var isNamed = IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon;
+        Token? name = isNamed ? Advance() : null;
+        Token? colon = isNamed ? Advance() : null;
+        return Check(TokenKind.Ampersand)
+            ? new Argument(name, colon, Advance(), ParsePostfixExpression(ctx))
+            : new Argument(name, colon, ampersand: null, ParseExpressionCore((int)Precedence.None, ctx));
     }
+
+    /// <summary>
+    /// Parses an expression without prefix or infix operators, the only kind there is after <c>&amp;</c>.
+    /// </summary>
+    private Expression ParsePostfixExpression(in ExpressionContext ctx)
+        => MatchPrefixOperator() is null
+            ? ParseExpressionCore((int)Precedence.Prefix, ctx)
+            : throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
 
     private RangeExpression ParseRangeExpression(Expression start, InfixOperator op, in ExpressionContext ctx)
     {

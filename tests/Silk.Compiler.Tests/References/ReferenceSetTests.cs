@@ -211,7 +211,7 @@ public sealed class ReferenceSetTests : IDisposable
 
     [Theory]
     [InlineData("System.Runtime.CompilerServices", "RuntimeHelpers", "IsReferenceOrContainsReferences", "generic methods")]
-    [InlineData("System", "Int32", "TryParse", "arguments passed by reference")]
+    [InlineData("System", "Int32", "TryParse", null)]
     [InlineData("System", "Tuple", "Create", "generic methods")]
     [InlineData("System", "Environment", "GetFolderPath", null)] // A nested type of the same assembly
     [InlineData("System.Net", "WebHeaderCollection", "get_Keys", null)] // A nested type of another assembly
@@ -225,17 +225,23 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
-    [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int, Int, in Int", true)]
-    [InlineData("System", "ByReadOnlyReference", "Variable", "in Int", true)] // A 'ref readonly' one
-    [InlineData("System", "Int32", "TryParse", "String, ref Int", false)]
-    public void Parameter_IsAReadOnlyReferenceOrOneThatTheMethodAssigns(string @namespace, string typeName, string method, string parameters, bool isUsable)
+    [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int, Int, in Int")]
+    [InlineData("System", "ByReadOnlyReference", "Variable", "in Int")] // A 'ref readonly' one
+    [InlineData("System", "Int32", "TryParse", "String, out Int")]
+    [InlineData("System", "ByReference", "Add", "ref Int, Int")]
+    [InlineData("System", "ByReference", "Marshalled", "ref Int")] // Marked [In, Out]
+    public void Parameter_SaysHowItsVariableIsUsed(string @namespace, string typeName, string method, string parameters)
     {
         var core = TestReferences.LoadCore(TestReferences.WithLibrary);
         var candidates = FindType(core.References, @namespace, typeName).Methods.Where(candidate => candidate.Name == method);
 
-        var found = Assert.Single(candidates, candidate => parameters == string.Join(
-            ", ", candidate.Parameters.Select(static p => $"{(p.IsIn ? "in " : p.IsRef ? "ref " : "")}{p.Type.Name}")));
-        Assert.Equal(isUsable, found.Obstacle is null);
+        var found = Assert.Single(candidates, candidate => parameters == string.Join(", ", candidate.Parameters.Select(static p => p.ReferenceKind switch
+        {
+            ReferenceKind.None => p.Type.Name,
+            var kind => $"{kind.ToString().ToLowerInvariant()} {p.Type.Name}",
+        })));
+        Assert.Null(found.Obstacle);
+        Assert.All(found.Parameters, static parameter => Assert.False(parameter.HasDefault));
     }
 
     // A member that others hide is followed by "<" and the type of each of them.

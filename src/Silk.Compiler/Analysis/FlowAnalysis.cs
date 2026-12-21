@@ -3,6 +3,8 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
@@ -12,8 +14,8 @@ namespace Silk.Compiler.Analysis;
 /// Follows every path through a lowered function body to find out which code is
 /// reachable and which locals are assigned at each point. It reports:
 /// <list type="bullet">
-/// <item>reading a local that is not assigned on every path to the read (rules 6.3, 6.7);</item>
-/// <item>assigning a <c>let</c> that may already have been assigned (rule 6.2);</item>
+/// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path (rules 6.3, 6.7);</item>
+/// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned (rule 6.2);</item>
 /// <item>unreachable statements, as a warning (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
@@ -336,8 +338,26 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
         VisitOptional(node.Receiver);
-        foreach (var argument in node.Arguments)
-            Visit(argument);
+
+        // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
+        // call itself, which runs after every argument, reads the first kind and overwrites the
+        // second (rule 4.19.2). Of a field or an element, what holds it is read in its turn.
+        List<(BoundVariableExpression Local, bool IsRead)>? references = null;
+        for (var i = 0; i < node.Arguments.Count; i++)
+        {
+            if (node.ParameterOf(i) is { TakesVariable: true } parameter && node.Arguments[i] is BoundVariableExpression local)
+                (references ??= []).Add((local, parameter.IsRef));
+            else
+                Visit(node.Arguments[i]);
+        }
+
+        if (references is null)
+            return;
+
+        foreach (var (local, _) in references.Where(static reference => reference.IsRead))
+            Read(local.Variable, local.Syntax.Span);
+        foreach (var (local, _) in references.Where(static reference => !reference.IsRead))
+            Assign(local.Variable, local.Syntax.Span);
     }
 
     /// <inheritdoc/>
@@ -398,16 +418,39 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
     /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
-    /// the unknown outcome too. Any other error leaves the flow as it is.
+    /// the unknown outcome too. Any other error leaves the path as it is.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
-        if (!node.IsAbandonedStatement || !_state.IsReachable)
+        if (!_state.IsReachable)
             return;
+
+        if (!node.IsAbandonedStatement)
+        {
+            AssumeArgumentsAssigned(node.Syntax);
+            return;
+        }
 
         foreach (var loop in _enclosingLoops)
             Record(_breaks, loop, State.Unknown());
         _state = State.Unknown();
+    }
+
+    /// <summary>
+    /// Takes every local that is an argument in <paramref name="syntax"/>, code that did not bind,
+    /// as assigned from here on: a call might have assigned it if it is marked with <c>&amp;</c> or
+    /// lacks the mark, or else would itself have been reported for reading it. Only its name is
+    /// known, so a local of the same name that it hides counts too.
+    /// </summary>
+    private void AssumeArgumentsAssigned(SyntaxNode? syntax)
+    {
+        if (syntax is null)
+            return;
+
+        if (syntax is Argument { Expression: IdentifierExpression { Name: var name } })
+            _state.Assigned.UnionWith(_locals.Where(local => local.Name == name));
+        foreach (var child in syntax.Children)
+            AssumeArgumentsAssigned(child);
     }
 
     /// <inheritdoc/>

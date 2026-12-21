@@ -105,7 +105,6 @@ public sealed class StaticCallTests
     [InlineData("Library.ReturnsRef()", "Library.ReturnsRef", "'ref' returns")]
     [InlineData("Library.TakesRefStruct(1)", "Library.TakesRefStruct", "'ref struct' types")]
     [InlineData("Library.TakesNullable(1)", "Library.TakesNullable", "Nullable<T>")]
-    [InlineData("Library.TakesRef(1)", "Library.TakesRef", "arguments passed by reference")]
     [InlineData("Library.Changed()", "Library.Changed", "events")]
     [InlineData("Library.Changed += Main", "Library.Changed", "events", "SILK2001 2:20: The name 'Main' does not exist in the current context")]
     [InlineData("Holder.Describe()", "Holder.Describe", "generic types")]

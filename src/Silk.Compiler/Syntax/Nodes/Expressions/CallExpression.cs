@@ -36,18 +36,25 @@ internal sealed class CallExpression(
 /// <summary>
 /// Represents an argument in a call expression.
 /// </summary>
-internal sealed class Argument(Token? name, Token? colon, Expression expression) : SyntaxNode
+internal sealed class Argument(Token? name, Token? colon, Token? ampersand, Expression expression) : SyntaxNode
 {
     /// <summary>Gets the parameter name of a named argument (<c>name: value</c>), if any.</summary>
     public Token? Name { get; } = name;
     public Token? Colon { get; } = colon;
+
+    /// <summary>
+    /// Gets the <c>&amp;</c> before an argument that passes a variable instead of a value (rule 4.19.1), if any.
+    /// </summary>
+    public Token? Ampersand { get; } = ampersand;
+
+    /// <summary>Gets the value, or the variable after <c>&amp;</c>.</summary>
     public Expression Expression { get; } = expression;
 
     public override TextSpan Span
     {
         get
         {
-            var start = Name?.Span.Start ?? Expression.Span.Start;
+            var start = (Name ?? Ampersand)?.Span.Start ?? Expression.Span.Start;
             return TextSpan.FromBounds(start, Expression.Span.End);
         }
     }

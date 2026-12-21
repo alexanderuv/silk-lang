@@ -896,11 +896,13 @@ public sealed class LowererTests
             func Main() {
                 let n = 1
                 let o = ByReadOnlyReference()
+                var v = 1
+                let r = ByReference()
                 {{call}}
             }
             """, TestReferences.LoadCore(TestReferences.WithLibrary));
         Assert.Empty(program.Diagnostics);
-        return Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[2]).Expression;
+        return Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[4]).Expression;
     }
 
     [Fact]
@@ -928,6 +930,30 @@ public sealed class LowererTests
         var call = Assert.IsType<BoundCallExpression>(block.Value);
         var field = Assert.IsType<BoundFieldExpression>(call.Arguments[2]);
         Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(field.Receiver));
+    }
+
+    // ---- variables passed by reference ----
+
+    [Fact]
+    public void ReorderedLocalPassedByReference_StaysInPlace()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerLibraryCall("ByReference().Pair(variable: &v, value: n)"));
+
+        Assert.True(call.IsInParameterOrder);
+        Assert.Equal(["n", "v"], call.Arguments.Select(static argument => VariableOf(argument).Name));
+    }
+
+    [Fact]
+    public void ReorderedVariablePassedByReference_IsStoredAsAReference()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(LowerLibraryCall("ByReference.Mixed(text: &r.Text, middle: \"\", number: &r.Field)"));
+
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(block.Statements));
+        Assert.Equal(("<text>", true), (declaration.Variable.Name, declaration.Variable.IsReference));
+        Assert.Equal("Text", Assert.IsType<BoundFieldExpression>(declaration.Initializer).Field.Name);
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.Equal("Field", Assert.IsType<BoundFieldExpression>(call.Arguments[0]).Field.Name);
+        Assert.Same(declaration.Variable, VariableOf(call.Arguments[2]));
     }
 
     // ---- named arguments that skip defaulted parameters ----

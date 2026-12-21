@@ -35,7 +35,8 @@ namespace Silk.Compiler.Lowering;
 /// <para>
 /// A program that bound with errors is lowered too, so that flow analysis runs on it.
 /// An operator the lowerer would build for an operand of type <c>Error</c> becomes an
-/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. The
+/// error expression, except <c>&amp;&amp;</c> and <c>||</c>, whose flow it keeps. That error has
+/// no syntax, since it takes the place of no code that the program has. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
 /// error expression; the lowerer passes an error argument of <c>Print</c> on
 /// unconverted.
@@ -331,7 +332,9 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// parameter is passed only if every argument before it in source order has run by
     /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
-    /// A constant has no effect to order, so it always stays in place.
+    /// A constant has no effect to order, so it always stays in place, and so does a local
+    /// passed for a <c>ref</c> or <c>out</c> parameter, of which only the address is taken. The
+    /// address of any other variable passed for one is stored in a local that refers to it.
     /// <para>
     /// A receiver whose address the method takes is stored in a local when it is not in a place
     /// that the method may run on (see <see cref="BoundCallExpression.NeedsReceiverCopy"/>).
@@ -396,13 +399,14 @@ internal sealed class Lowerer : BoundTreeRewriter
         var arguments = node.Arguments;
 
         // The arguments that stay in place run after every stored one, so they are the
-        // longest run at the end of the source, ignoring constants, whose parameters are
-        // in order.
+        // longest run at the end of the source, ignoring those without an effect to order,
+        // whose parameters are in order.
         var inPlace = new bool[arguments.Count];
         var firstInPlaceParameter = int.MaxValue;
         for (var i = arguments.Count - 1; i >= 0; i--)
         {
-            if (arguments[i] is BoundLiteralExpression or BoundTypedConstantExpression)
+            if (arguments[i] is BoundLiteralExpression or BoundTypedConstantExpression
+                || arguments[i] is BoundVariableExpression && node.ParameterOf(i).TakesVariable)
             {
                 inPlace[i] = true;
             }
@@ -448,8 +452,9 @@ internal sealed class Lowerer : BoundTreeRewriter
                 continue;
             }
 
-            // The local has the parameter's type, which an argument of type Nothing lacks.
-            var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
+            // The local has the parameter's type, which an argument of type Nothing lacks. A call
+            // may assign the variable that a reference refers to.
+            var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type, isMutable: parameter.TakesVariable, isReference: parameter.TakesVariable);
             declarations.Add(new BoundVariableDeclaration(syntax, variable, arguments[i]));
             passed.Add((index, new BoundVariableExpression(syntax, variable)));
         }
@@ -502,7 +507,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     private static BoundExpression Increment(SyntaxNode syntax, VariableSymbol variable)
     {
         if (variable.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax);
+            return new BoundErrorExpression(syntax: null);
 
         var increment = OperatorTable.LookupUnary(UnaryOperatorKind.PrefixIncrement, variable.Type)
             ?? throw new UnreachableException($"No increment for '{variable.Type.Name}'.");
@@ -527,7 +532,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax);
+            return new BoundErrorExpression(syntax: null);
 
         return OperatorTable.ApplyBinary(syntax, kind, left, right).Expression
             ?? throw new UnreachableException($"No operator '{kind}' for '{left.Type.Name}' and '{right.Type.Name}'.");

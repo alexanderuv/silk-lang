@@ -100,6 +100,7 @@ public sealed class CompilationTests
         { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-overloads.silk", "7 7 2 4\n02:00:00\n200\n5\n7\ntext1\n7\n8\n" },
+        { "dotnet-references.silk", "5\n0\n3 remainder 1\n7 7\n12\n8\n1 41\n" },
         { "dotnet-structs.silk", "1\n2 1\n0\n2\n{X=10,Y=12}\n{X=3,Y=4} {X=4,Y=4}\n" },
         {
             "dotnet-text.silk",
@@ -280,6 +281,21 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/dotnet-references.silk",
+            [
+                $"{Binder.ArgumentNeedsReference.Id} 8:23: Parameter 'result' of 'Int.TryParse' is passed by reference; write '&' before the argument",
+                $"{Binder.ArgumentIsNotAReference.Id} 9:11: Parameter 'value' of 'Print' is not passed by reference; remove '&'",
+                $"{Binder.ArgumentIsNotAReference.Id} 10:11: Parameter 'n' of 'Twice' is not passed by reference; remove '&'",
+                $"{Binder.ReferenceNeedsVariable.Id} 13:24: '&' needs a variable, and a property is not one",
+                $"{Binder.ReferenceNeedsVariable.Id} 14:24: '&' needs a variable, and a literal is not one",
+                $"{Binder.ReferenceTypeMismatch.Id} 18:24: Parameter 'result' of 'Int.TryParse' needs a variable of type 'Int', not 'Long'",
+                $"{Binder.CannotAssignToLet.Id} 22:28: Cannot assign to 'fixed' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.LetAlreadyAssigned.Id} 23:24: Cannot assign to 'fixed' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnassignedVariable.Id} 27:28: Variable 'unassigned' must be assigned before it is used",
+                $"{Binder.VariableMayBecomeNull.Id} 31:42: 'link' may become null because of parameter 'result' of 'Uri.TryCreate', and nullable values are not yet supported by the compiler",
+            ]
+        },
+        {
             "errors/dotnet-structs.silk",
             [
                 $"{Binder.CannotChangeMember.Id} 6:7: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first",
@@ -414,8 +430,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberNeedsUnsupportedFeature.Id} 14:11: 'Tuple.Create' needs generic methods, which is not yet supported by the compiler",
                 $"{Binder.MemberNeedsUnsupportedFeature.Id} 15:13: 'Console.CancelKeyPress' needs events, which is not yet supported by the compiler",
                 $"{Binder.MemberNeedsUnsupportedFeature.Id} 16:12: 'String.Concat' needs separate arguments for 'params', which is not yet supported by the compiler",
-                $"{Binder.MemberNeedsUnsupportedFeature.Id} 17:9: 'Int.TryParse' needs arguments passed by reference, which is not yet supported by the compiler",
-                $"{Binder.UnusableMember.Id} 18:12: 'Buffer.MemoryCopy' cannot be used from Silk because it uses a pointer",
+                $"{Binder.UnusableMember.Id} 17:12: 'Buffer.MemoryCopy' cannot be used from Silk because it uses a pointer",
             ]
         },
     };

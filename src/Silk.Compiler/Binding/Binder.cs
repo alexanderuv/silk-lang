@@ -31,7 +31,7 @@ internal sealed partial class Binder
     // Trial bindings of call arguments, by argument and the type expected of it (null for
     // its own type). An argument binds the same wherever it is bound from, so nested calls
     // do not repeat their trials for every trial of the calls around them.
-    private readonly Dictionary<(Expression Argument, TypeSymbol? ExpectedType), ArgumentTrial> _argumentTrials = [];
+    private readonly Dictionary<(Argument Argument, TypeSymbol? ExpectedType), ArgumentTrial> _argumentTrials = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes
@@ -205,7 +205,7 @@ internal sealed partial class Binder
                 ordinal++,
                 hasDefault: param.DefaultValue is not null,
                 isVararg: param.VarargModifier is not null,
-                isRef: param.RefModifier is not null));
+                referenceKind: param.RefModifier is not null ? ReferenceKind.Ref : ReferenceKind.None));
         }
 
         return result;
@@ -1113,17 +1113,24 @@ internal sealed partial class Binder
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
         {
-            if (function.Intrinsic == Intrinsic.Print)
+            var parameter = function.Parameters[mapping.ParameterForArgument[i]];
+            var argument = list.Arguments[i];
+            if (argument.Ampersand is { } ampersand)
+            {
+                boundArguments[i] = BindReferenceArgument(argument, ampersand, boundArguments[i], parameter, function, context);
+            }
+            else if (function.Intrinsic == Intrinsic.Print)
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
                 argumentsOk &= CheckHasValue(boundArguments[i]);
+                continue;
             }
             else
             {
-                var parameter = function.Parameters[mapping.ParameterForArgument[i]];
                 boundArguments[i] = BindArgumentConversion(parameter, function, boundArguments[i]);
-                argumentsOk &= boundArguments[i] is not BoundErrorExpression;
             }
+
+            argumentsOk &= boundArguments[i] is not BoundErrorExpression;
         }
 
         if (!argumentsOk)
@@ -1258,8 +1265,18 @@ internal sealed partial class Binder
         return mapping.Succeeded ? mapping : null;
     }
 
+    /// <summary>
+    /// Converts <paramref name="argument"/>, a value, to the type of <paramref name="parameter"/>, or
+    /// reports that it does not convert or that the parameter takes a variable instead.
+    /// </summary>
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
     {
+        if (parameter.TakesVariable && argument.Type != TypeSymbol.Error)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, parameter.Name, function.DisplayName);
+            return new BoundErrorExpression(argument.Syntax);
+        }
+
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
             var typeNames = new TypeNames(

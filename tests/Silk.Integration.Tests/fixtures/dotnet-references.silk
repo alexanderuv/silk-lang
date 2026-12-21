@@ -1,0 +1,30 @@
+// Variables passed to the 'ref' and 'out' parameters of .NET methods with '&'.
+import System.Threading
+
+func ParseOr(text: String, other: Int): Int {
+    let n: Int
+    return Int.TryParse(text, &n) && n > 0 ? n : other
+}
+
+func Main() {
+    // A call assigns the variable that is passed to an 'out' parameter.
+    var n: Int
+    if Int.TryParse("5", &n) { Print(n) }
+    Int.TryParse("x", &n)
+    Print(n)
+    let remainder: Int
+    let quotient = Math.DivRem(7, 2, result: &remainder)
+    Print("$quotient remainder $remainder")
+
+    // A 'ref' parameter reads and changes it.
+    var count = 6
+    Print("${Interlocked.Increment(&count)} $count")
+    Print(ParseOr("12", 1))
+    Print(ParseOr("-12", 8))
+
+    // An array element can be passed too, and its index is evaluated once.
+    let numbers = Decimal.GetBits(Decimal(40))
+    var i = 0
+    Interlocked.Increment(&numbers[i++])
+    Print("$i ${numbers[0]}")
+}

@@ -878,6 +878,53 @@ internal static class DiagnosticDescriptors
             title: "Type cannot be indexed",
             messageFormat: "A value of type '{0}' cannot be indexed",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A value for a <c>ref</c> or <c>out</c> parameter (rule 4.19.1). Arguments: the parameter
+        /// and the function.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ArgumentNeedsReference = new(
+            id: "SILK2091",
+            title: "Argument needs '&'",
+            messageFormat: "Parameter '{0}' of '{1}' is passed by reference; write '&' before the argument",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A variable marked with <c>&amp;</c> for a parameter that takes a value (rule 4.19.1).
+        /// Arguments: the parameter and the function.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ArgumentIsNotAReference = new(
+            id: "SILK2092",
+            title: "Argument must not have '&'",
+            messageFormat: "Parameter '{0}' of '{1}' is not passed by reference; remove '&'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An expression after <c>&amp;</c> that is no variable (rule 4.19.1). Argument: what it is.</summary>
+        public static readonly DiagnosticDescriptor ReferenceNeedsVariable = new(
+            id: "SILK2093",
+            title: "'&' needs a variable",
+            messageFormat: "'&' needs a variable, and {0} is not one",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A variable after <c>&amp;</c> that is not exactly of the parameter's type (rule 4.19.1).
+        /// Arguments: the parameter, the function, the parameter's type and the variable's.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ReferenceTypeMismatch = new(
+            id: "SILK2094",
+            title: "Variable of another type passed by reference",
+            messageFormat: "Parameter '{0}' of '{1}' needs a variable of type '{2}', not '{3}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A variable passed to a .NET method that says it may store null in it (rule 10.1.3).
+        /// Arguments: the variable, the parameter and the function.
+        /// </summary>
+        public static readonly DiagnosticDescriptor VariableMayBecomeNull = new(
+            id: "SILK2095",
+            title: "Unsupported null in a variable",
+            messageFormat: "'{0}' may become null because of parameter '{1}' of '{2}', and nullable values are not yet supported by the compiler",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

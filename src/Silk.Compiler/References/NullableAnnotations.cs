@@ -24,13 +24,36 @@ internal static class NullableAnnotations
     {
         var definition = reader.GetMethodDefinition(method);
         byte? annotation = null;
-        if (FindReturnValue(reader, definition) is { } returnValue)
+        if (FindParameter(reader, definition, sequenceNumber: 0) is { } returnValue)
         {
             var attributes = returnValue.GetCustomAttributes();
             if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute"))
                 return true;
             if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "NotNullAttribute"))
                 return false;
+
+            annotation = OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
+        }
+
+        return (annotation ?? FindContext(reader, definition)) == Nullable;
+    }
+
+    /// <summary>
+    /// Gets whether the parameter <paramref name="ordinal"/> of <paramref name="method"/>, a
+    /// <c>ref</c> or <c>out</c> one of a reference type, says that its variable may be null after a call.
+    /// </summary>
+    public static bool MayAssignNull(MetadataReader reader, MethodDefinitionHandle method, int ordinal)
+    {
+        var definition = reader.GetMethodDefinition(method);
+        byte? annotation = null;
+        if (FindParameter(reader, definition, ordinal + 1) is { } parameter)
+        {
+            var attributes = parameter.GetCustomAttributes();
+            if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute")
+                || MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullWhenAttribute"))
+            {
+                return true;
+            }
 
             annotation = OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
         }
@@ -93,14 +116,15 @@ internal static class NullableAnnotations
     private static byte? OfOutermost(ImmutableArray<byte> annotations) => annotations is [var annotation, ..] ? annotation : null;
 
     /// <summary>
-    /// Finds the row that has the attributes of the return value, which is there only if it has any.
+    /// Finds the row that has the attributes of a parameter, counted from 1, or, for 0, of the
+    /// return value. A return value without attributes has none, and neither may a parameter.
     /// </summary>
-    private static Parameter? FindReturnValue(MetadataReader reader, MethodDefinition method)
+    private static Parameter? FindParameter(MetadataReader reader, MethodDefinition method, int sequenceNumber)
     {
         foreach (var handle in method.GetParameters())
         {
             var parameter = reader.GetParameter(handle);
-            if (parameter.SequenceNumber == 0)
+            if (parameter.SequenceNumber == sequenceNumber)
                 return parameter;
         }
 

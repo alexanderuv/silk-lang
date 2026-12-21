@@ -6,7 +6,10 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Represents an error expression used for error recovery during binding.
 /// </summary>
-/// <param name="syntax">The syntax the error stands for.</param>
+/// <param name="syntax">
+/// The code the error stands for, which the tree has nothing else of, or <see langword="null"/>
+/// for an error that takes the place of no code.
+/// </param>
 /// <param name="isAbandonedStatement">Whether it stands for a statement the parser abandoned.</param>
 internal sealed class BoundErrorExpression(SyntaxNode? syntax, bool isAbandonedStatement = false) : BoundExpression, ILoweredNode
 {

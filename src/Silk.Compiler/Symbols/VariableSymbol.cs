@@ -8,7 +8,8 @@ internal sealed class VariableSymbol(
     TypeSymbol type,
     bool isMutable = false,
     bool hasInitializer = true,
-    bool isLoopVariable = false) : ValueSymbol
+    bool isLoopVariable = false,
+    bool isReference = false) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
@@ -33,4 +34,11 @@ internal sealed class VariableSymbol(
     /// Gets whether this is the (immutable) variable of a <c>for</c> loop.
     /// </summary>
     public bool IsLoopVariable { get; } = isLoopVariable;
+
+    /// <summary>
+    /// Gets whether this is a local that the lowerer adds to hold the address of another variable
+    /// of type <see cref="Type"/>, which the place it is initialized with is. It is used only
+    /// where an address is passed.
+    /// </summary>
+    public bool IsReference { get; } = isReference;
 }
