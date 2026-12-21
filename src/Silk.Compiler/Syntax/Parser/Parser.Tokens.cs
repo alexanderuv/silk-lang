@@ -120,22 +120,33 @@ internal sealed partial class Parser
     private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
 
     /// <summary>
-    /// Whether a token is an <c>IDENTIFIER</c> of the grammar: a name, in backticks or not,
-    /// or a soft keyword, which is an ordinary name outside its own context. Where a soft
-    /// keyword could be either, the parser checks for its context first.
+    /// Whether a token can be an <c>IDENTIFIER</c> of the grammar: a name, in backticks or
+    /// not, or a soft keyword, which is an ordinary name outside its own context.
     /// </summary>
     internal static bool IsIdentifier(TokenKind kind) =>
         kind is TokenKind.Identifier or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);
+
+    /// <summary>
+    /// Whether the current token is an identifier. An <c>infix</c> or <c>extension</c> that
+    /// starts a declaration is none, even where a name is due: after an incomplete line,
+    /// such as <c>import System.</c>, the declaration on the next one stays whole.
+    /// </summary>
+    private bool IsAtIdentifier() => Current.Kind switch
+    {
+        TokenKind.InfixKeyword => !IsAtInfixOnDeclarationLine(),
+        TokenKind.ExtensionKeyword => !(IsAtStartOfLine() && IsAtExtension()),
+        var kind => IsIdentifier(kind),
+    };
 
     private static bool IsHardKeyword(TokenKind kind) =>
         kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
 
     /// <summary>
-    /// Expects an identifier (see <see cref="IsIdentifier"/>).
+    /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
     /// </summary>
     private Token ExpectIdentifier(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
     {
-        if (IsIdentifier(Current.Kind))
+        if (IsAtIdentifier())
             return Advance();
 
         throw Error(descriptor, args);

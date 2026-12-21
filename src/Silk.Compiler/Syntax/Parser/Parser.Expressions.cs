@@ -150,7 +150,7 @@ internal sealed partial class Parser
             TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
 
             // Identifier
-            _ when IsIdentifier(kind) => ParseIdentifierExpression(),
+            _ when IsAtIdentifier() => ParseIdentifierExpression(),
 
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),

@@ -103,31 +103,69 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a declaration, at the top level or in a block: a
-    /// declaration keyword, after any modifiers. A soft keyword starts one only in its own
-    /// context, and is a name anywhere else: <c>infix</c> before a <c>func</c>, and
-    /// <c>extension</c> before a type. An <c>infix</c> on the same line as any other
-    /// declaration is a modifier too, one that does not apply to it.
+    /// Whether the current token starts a declaration where a statement can also start: a
+    /// declaration keyword, after any modifiers. <c>infix</c> and <c>extension</c> are names
+    /// there unless a declaration follows them.
     /// </summary>
     private bool IsAtDeclarationStart() => Current.Kind switch
     {
-        TokenKind.InfixKeyword => PeekPastModifiers() is var keyword
-            && (keyword == TokenKind.FuncKeyword || (IsDeclarationKeyword(keyword) && !IsAtStartOfLine(offset: 1))),
+        TokenKind.InfixKeyword => IsAtInfixOnDeclarationLine() || PeekPastModifiers() == TokenKind.FuncKeyword,
         TokenKind.ExtensionKeyword => IsAtExtension(),
         _ => IsDeclarationKeyword(PeekPastModifiers()),
     };
 
     /// <summary>
-    /// Whether the current <c>extension</c> has a type after it on its line, or the type
-    /// parameters that go before one. Neither can follow a name: no expression continues
-    /// with another name, and <c>extension &lt; a &gt; b</c> would compare a <c>Bool</c>.
+    /// Whether the current token starts a top-level declaration. No statement can start
+    /// there, so an <c>infix</c> or <c>extension</c> that starts a line is no name.
+    /// </summary>
+    private bool IsAtTopLevelDeclarationStart()
+        => IsAtDeclarationStart() || (IsAtStartOfLine() && IsDeclarationKeyword(PeekPastModifiers()));
+
+    /// <summary>
+    /// Whether the current <c>infix</c> has a declaration after it on its line, so that it is
+    /// a modifier, though one that applies only to a <c>func</c>.
+    /// </summary>
+    private bool IsAtInfixOnDeclarationLine()
+        => IsDeclarationKeyword(PeekPastModifiers()) && !IsAtStartOfLine(offset: 1);
+
+    /// <summary>
+    /// Whether the current <c>extension</c> has the name of a type after it on its line, or
+    /// type parameters and then the name. This reads <c>extension And b</c> as a declaration
+    /// and not as a call of an infix function <c>And</c>. Without the name,
+    /// <c>extension&lt;Int&gt;(2)</c> is a call and <c>extension &lt; a</c> a comparison.
     /// </summary>
     private bool IsAtExtension()
-        => !IsAtStartOfLine(offset: 1)
-            && (IsIdentifier(Peek(1).Kind)
-                || (Peek(1).Kind == TokenKind.LessThan
-                    && IsIdentifier(Peek(2).Kind)
-                    && Peek(3).Kind is TokenKind.GreaterThan or TokenKind.Comma or TokenKind.Colon));
+    {
+        var typeOffset = Peek(1).Kind == TokenKind.LessThan ? PeekPastTypeParameters(1) : 1;
+        return typeOffset is { } offset
+            && !IsAtStartOfLine(offset: 1)
+            && !IsAtStartOfLine(offset)
+            && IsIdentifier(Peek(offset).Kind);
+    }
+
+    /// <summary>
+    /// The offset of the token after the type parameters whose <c>&lt;</c> is at
+    /// <paramref name="offset"/>, or <see langword="null"/> when none are there. A name and
+    /// then <c>&gt;</c>, <c>,</c> or <c>:</c> tell them from the operand of a comparison.
+    /// </summary>
+    private int? PeekPastTypeParameters(int offset)
+    {
+        if (!IsIdentifier(Peek(offset + 1).Kind)
+            || Peek(offset + 2).Kind is not (TokenKind.GreaterThan or TokenKind.Comma or TokenKind.Colon))
+        {
+            return null;
+        }
+
+        for (var depth = 0; Peek(offset).Kind is not (TokenKind.OpenBrace or TokenKind.CloseBrace or TokenKind.EndOfFile); offset++)
+        {
+            if (Peek(offset).Kind == TokenKind.LessThan)
+                depth++;
+            else if (Peek(offset).Kind == TokenKind.GreaterThan && --depth == 0)
+                return offset + 1;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Whether the current token starts a type member: a member keyword, after any modifiers.

@@ -107,11 +107,16 @@ internal sealed partial class Parser
         };
     }
 
-    private ImmutableArray<Modifier> ParseModifiers()
+    /// <summary>
+    /// Parses the modifiers at the current token. Those of a parameter end before an
+    /// <c>infix</c> with a <c>:</c> after it, which is the parameter's name.
+    /// </summary>
+    private ImmutableArray<Modifier> ParseModifiers(bool ofParameter = false)
     {
         var modifiers = ImmutableArray.CreateBuilder<Modifier>();
 
-        while (TryParseModifier(out var modifier))
+        while (!(ofParameter && Check(TokenKind.InfixKeyword) && Peek(1).Kind == TokenKind.Colon)
+            && TryParseModifier(out var modifier))
         {
             modifiers.Add(modifier);
         }
@@ -121,9 +126,7 @@ internal sealed partial class Parser
 
     private bool TryParseModifier([NotNullWhen(true)] out Modifier? modifier)
     {
-        // 'infix' before a ':' is the name of a constructor parameter.
-        var isParameterName = Check(TokenKind.InfixKeyword) && Peek(1).Kind == TokenKind.Colon;
-        if (!isParameterName && ModifierKindOf(Current.Kind) is { } kind)
+        if (ModifierKindOf(Current.Kind) is { } kind)
         {
             modifier = new Modifier(Advance(), kind);
             return true;
@@ -280,11 +283,12 @@ internal sealed partial class Parser
             : ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
 
     /// <summary>
-    /// Parses a parameter's type. A <c>vararg</c> with a name after it is a modifier in the
+    /// Parses a parameter's type. A <c>vararg</c> with a type after it is a modifier in the
     /// wrong place, as in <c>a: vararg Int</c>, and not the name of the type.
     /// </summary>
     private TypeSyntax ParseParameterType()
-        => Check(TokenKind.VarargKeyword) && IsIdentifier(Peek(1).Kind)
+        => Check(TokenKind.VarargKeyword)
+            && (IsIdentifier(Peek(1).Kind) || Peek(1).Kind is TokenKind.RefKeyword or TokenKind.OpenParen)
             ? throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent())
             : ParseFullTypeSyntax();
 

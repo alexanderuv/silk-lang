@@ -169,7 +169,7 @@ internal sealed partial class Parser
         TypeSyntax? exceptionType = null;
 
         // Check for parameter: name: Type or just { for catch-all
-        if (IsIdentifier(Current.Kind))
+        if (IsAtIdentifier())
         {
             name = Advance();
             colon = ExpectAfter(TokenKind.Colon, "'catch' parameter name");
@@ -298,7 +298,7 @@ internal sealed partial class Parser
 
         // Optional type
         TypeSyntax? type = null;
-        if (IsIdentifier(Current.Kind))
+        if (IsAtIdentifier())
         {
             type = ParseTypeSyntax();
         }
@@ -354,7 +354,7 @@ internal sealed partial class Parser
             return true;
 
         // Check for identifier patterns
-        if (IsIdentifier(Current.Kind))
+        if (IsAtIdentifier())
         {
             Advance();
 

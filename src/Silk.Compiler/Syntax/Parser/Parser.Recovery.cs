@@ -177,8 +177,8 @@ internal sealed partial class Parser
             || (IsAtStartOfLine()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression(Current.Kind) || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
-        RecoveryScope.TopLevel => IsAtDeclarationStart(),
-        _ => IsAtDeclarationStart() || Check(TokenKind.ImportKeyword),
+        RecoveryScope.TopLevel => IsAtTopLevelDeclarationStart(),
+        _ => IsAtTopLevelDeclarationStart() || Check(TokenKind.ImportKeyword),
     };
 
     /// <summary>

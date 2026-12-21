@@ -327,7 +327,7 @@ internal sealed partial class Parser
     /// </summary>
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
-        var paramModifiers = ParseModifiers();
+        var paramModifiers = ParseModifiers(ofParameter: true);
         var varargModifier = ParseVarargModifier();
 
         // Check for let/var (property declaration)
@@ -372,10 +372,10 @@ internal sealed partial class Parser
             return new ConstructorDelegation(type, openParen, arguments, closeParen);
         }
 
-        // Check for delegation: Type by expr
+        // Check for delegation: Type by expr. On a new line, 'by' is a name that starts a statement.
         Token? byKeyword = null;
         Expression? delegateTarget = null;
-        if (Check(TokenKind.ByKeyword))
+        if (Check(TokenKind.ByKeyword) && !IsAtStartOfLine())
         {
             byKeyword = Advance();
             delegateTarget = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);

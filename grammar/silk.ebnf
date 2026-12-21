@@ -1058,9 +1058,14 @@ A soft keyword is a keyword only in its own context, and an IDENTIFIER anywhere 
     vararg     as a modifier before a parameter's name: "vararg: Int" declares a
                parameter named vararg
 
-A statement can start with a name, so there "extension" starts a declaration only when
-its type or type parameters follow on the same line: "extension Person { }" is a
-declaration, and "extension = 1" and "extension(2)" are not.
+A statement can start with a name, so there the parser looks at what follows:
+    extension  starts a declaration when the extended type follows on the same line,
+               after any type parameters. "extension Person { }" is a declaration, and so
+               is "extension And b", which is no call of an infix function And;
+               "extension = 1" and "extension(2)" start with a name.
+    infix      is a modifier when a "func" follows, on the same line or the next.
+    by         is a name at the start of a line: a delegation keeps it on the line of the
+               type before it.
 *)
 
 

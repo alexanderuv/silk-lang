@@ -277,6 +277,17 @@ public sealed class ParserSoftKeywordTests
         AssertName("by", Assert.IsAssignableFrom<Expression>(delegation.DelegateTarget));
     }
 
+    [Fact]
+    public void By_AtTheStartOfALine_IsAName()
+    {
+        var block = ParseBlock("class C : I\nby = 2\nobject O : I\nby(2)", out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(4, block.Statements.Length);
+        AssertName("by", Assert.IsType<AssignmentStatement>(block.Statements[1]).Target);
+        AssertName("by", Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[3]).Expression).Callee);
+    }
+
     [Theory]
     [InlineData("extension Foo { }", "Foo")]
     [InlineData("extension extension { }", "extension")]
@@ -293,12 +304,71 @@ public sealed class ParserSoftKeywordTests
     [Theory]
     [InlineData("extension<T> T { }")]
     [InlineData("extension<T, U> Map<T, U> { }")]
-    [InlineData("extension<T : Comparable> T { }")]
+    [InlineData("extension<T : Comparable<T>> T { }")]
+    [InlineData("extension<T, U : List<T>> Map<T, U> { }")]
     public void Extension_BeforeTypeParameters_StartsAnExtension(string source)
     {
         ParseBlock(source, out var diagnostics);
 
         Assert.Equal("Expected type, got '<'", Assert.Single(diagnostics).Message);
+    }
+
+    // Type arguments are not parsed in expressions yet (V10), so these are not calls, but no declarations either.
+    [Theory]
+    [InlineData("extension<Int>(2)")]
+    [InlineData("extension<Int, List<Int>>(2)")]
+    public void Extension_BeforeTypeArguments_IsAName(string source)
+    {
+        var block = ParseBlock(source, out var diagnostics);
+
+        Assert.IsType<ExpressionStatement>(block.Statements[0]);
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Message == "Expected type, got '<'");
+    }
+
+    [Fact]
+    public void Extension_InAComparison_IsAName()
+    {
+        var conjunction = Assert.IsType<BinaryExpression>(ParseOnlyExpression("extension < a && b > c"));
+
+        AssertName("extension", Assert.IsType<BinaryExpression>(conjunction.Left).Left);
+    }
+
+    /// <summary>A keyword that starts a declaration is not the name the line before it lacks.</summary>
+    [Theory]
+    [InlineData("import System.", "Expected identifier after '.'")]
+    [InlineData("import", "Expected identifier")]
+    [InlineData("let x =", "Unexpected '{0}'")]
+    [InlineData("let x:", "Expected type, got '{0}'")]
+    [InlineData("let x: A.", "Unexpected '.'")]
+    [InlineData("func F():", "Expected type, got '{0}'")]
+    [InlineData("func", "Expected function name")]
+    public void DeclarationAfterAnIncompleteLine_StaysWhole(string line, string message)
+    {
+        foreach (var (keyword, declaration) in new[] { ("infix", "infix func G(x: Int): Int = x"), ("extension", "extension Foo { }") })
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{line}\n{declaration}\n")));
+            var unit = parser.Parse();
+
+            Assert.Equal(message.Replace("{0}", keyword, StringComparison.Ordinal), Assert.Single(parser.Diagnostics).Message);
+            Assert.Contains(unit.Declarations, node => node is ErrorNode);
+            if (unit.Declarations[^1] is FunctionDeclaration function)
+                Assert.Equal(ModifierKind.Infix, Assert.Single(function.Modifiers).Kind);
+            else
+                AssertType("Foo", Assert.IsType<ExtensionDeclaration>(unit.Declarations[^1]).ExtendedType);
+        }
+    }
+
+    [Theory]
+    [InlineData("func )\nextension(2)\nfunc Main() { }", "Expected type, got '2'")]
+    [InlineData("func )\nextension\n1\nfunc Main() { }", "Expected type, got '1'")]
+    [InlineData("func )\nextension<in T> T { }\nfunc Main() { }", "Expected type, got '<'")]
+    public void TopLevelRecovery_StopsAtExtension(string source, string second)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var unit = parser.Parse();
+
+        Assert.Equal(["Expected function name", second], parser.Diagnostics.Select(diagnostic => diagnostic.Message));
+        Assert.Equal("Main", Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]).Name.Value);
     }
 
     [Theory]
@@ -339,6 +409,19 @@ public sealed class ParserSoftKeywordTests
 
         Assert.Equal(isModifier, Assert.Single(function.Parameters).VarargModifier is not null);
         Assert.Equal(isModifier, Assert.Single(type.PrimaryConstructor?.Parameters ?? []).VarargModifier is not null);
+    }
+
+    [Theory]
+    [InlineData("a: vararg Int")]
+    [InlineData("a: vararg ref Int")]
+    [InlineData("a: ref vararg Int")]
+    [InlineData("a: vararg (Int) -> Int")]
+    public void Vararg_BeforeAParametersType_IsMisplaced(string parameter)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F({parameter}) {{ }}")));
+        parser.Parse();
+
+        Assert.Equal("Expected type, got 'vararg'", Assert.Single(parser.Diagnostics).Message);
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ internal sealed partial class Parser
         var type = ParsePrimaryTypeSyntax();
 
         // Handle qualified types (A.B.C)
-        while (Check(TokenKind.Dot) && IsIdentifier(Peek(1).Kind))
+        while (IsAtDotAndIdentifier())
         {
             var dot = Advance();
             var rightName = Advance();
@@ -33,6 +33,17 @@ internal sealed partial class Parser
         return type;
     }
 
+    private bool IsAtDotAndIdentifier()
+    {
+        if (!Check(TokenKind.Dot))
+            return false;
+
+        _position++;
+        var isIdentifier = IsAtIdentifier();
+        _position--;
+        return isIdentifier;
+    }
+
     private TypeSyntax ParsePrimaryTypeSyntax()
     {
         // Function type: (params) -> return OR receiver.(params) -> return
@@ -42,7 +53,7 @@ internal sealed partial class Parser
         }
 
         // Simple type with optional type arguments
-        if (IsIdentifier(Current.Kind))
+        if (IsAtIdentifier())
         {
             var name = Advance();
             var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
@@ -136,7 +147,7 @@ internal sealed partial class Parser
     private TypeSyntax ParseTypeSyntax()
     {
         // Simple type parsing for now
-        if (IsIdentifier(Current.Kind))
+        if (IsAtIdentifier())
         {
             var name = Advance();
             return new SimpleTypeSyntax(name, null);
