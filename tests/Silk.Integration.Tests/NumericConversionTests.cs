@@ -41,7 +41,7 @@ public sealed class NumericConversionTests
         """, $"100\n{TypeOf(target).Name}\n");
 
     /// <summary>
-    /// Every value near a limit of any numeric type converts as .NET's generic math does.
+    /// The values next to each limit of an integer type convert as .NET's generic math does.
     /// </summary>
     [Theory]
     [MemberData(nameof(TypePairs))]
@@ -63,7 +63,17 @@ public sealed class NumericConversionTests
         List<TSource> values = [TSource.MinValue, TSource.MaxValue];
         foreach (var bits in (ReadOnlySpan<int>)[0, 7, 8, 15, 16, 31, 32, 63, 64])
         {
-            foreach (var near in (ReadOnlySpan<double>)[-1, -0.9, 0, 0.9, 1])
+            // A Double cannot hold the integers next to the largest limits.
+            foreach (var near in (ReadOnlySpan<int>)[-1, 0, 1])
+            {
+                values.Add(TSource.CreateSaturating((Int128.One << bits) + near));
+                values.Add(TSource.CreateSaturating(-(Int128.One << bits) + near));
+            }
+
+            if (!isFloatingPoint)
+                continue;
+
+            foreach (var near in (ReadOnlySpan<double>)[-0.9, 0.9])
             {
                 values.Add(TSource.CreateSaturating(Math.Pow(2, bits) + near));
                 values.Add(TSource.CreateSaturating(-Math.Pow(2, bits) + near));
