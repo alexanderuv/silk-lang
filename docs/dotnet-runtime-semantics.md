@@ -382,7 +382,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 
 - An instance method call on a struct needs the struct's **address** as `this`: `ldloca` for locals, `ldarga` for parameters, `ldflda` for fields, and `ldelema` for array elements. Calling through `ldloc` plus a temporary works, but any mutation then lands on the temporary.
 - IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately. Silk calls it on a copy, as C# does for read-only locations (rule 4.4.3, [11.11](#1111-net-interop-and-mutability)).
-- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case). For a call, or a property without a setter, it is an error. For a property with a setter, Silk writes the value back (see [11.5](#115-struct-field-mutability)).
+- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case). For a call, or a property that cannot be assigned, it is an error. For a property that can be assigned, Silk writes the value back (see [11.5](#115-struct-field-mutability)).
 
 ### 10.4 Nullability Metadata
 
@@ -582,7 +582,7 @@ Enforcing `mutating` on classes was rejected because .NET metadata does not say 
 
 Inside a struct, a `mutating` member (a method or a setter) or an initializer may assign to fields and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
 
-**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method and getter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
+**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method, getter and setter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
 
 That reading is wrong for a C# assembly, where an unmarked member may not mutate at all (11.11). So Silk assemblies also need a marker that tells the two apart. V5 decides its form, such as an assembly-level attribute.
 
@@ -604,7 +604,7 @@ c2.Count = 5         // OK: 'var' binding and 'var' field
 
 Assigning a field of a struct requires a `var` field, in a struct that may change (rule 4.4). Follow the access path back from the field: every struct field on the way must be `var`, up to the first local, parameter, class field, or element of an array or `Span<T>`. That one must be writable: a `var` local, a `ref` parameter, a class field that is not `initonly`, or an element (but not one of a `ReadOnlySpan<T>`). The path stops there, so an array or class object may itself be held by a `let` binding.
 
-A property or subscript on the path returns a copy, unless it returns a reference. Silk writes the copy back through the setter (rule 4.4.2), as Swift does:
+A property or subscript on the path returns a copy, unless it returns a reference. When it could itself be assigned there, Silk writes the copy back through its setter (rule 4.4.2), as Swift does:
 
 ```silk
 class Box(var Item: Counter)
@@ -612,7 +612,7 @@ let box = Box(Counter(0))
 box.Item.Count = 5   // tmp = box.Item; tmp.Count = 5; box.Item = tmp
 ```
 
-C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. `+=` on a property behaves the same way.
+C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, a plain assignment or a method call evaluates the assigned value and the arguments before it reads the copy (rule 4.4.2.1), which is also Swift's order.
 
 **IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a getter there is no address, so the copy goes into a temporary local, is changed through `ldloca`, and is passed to the setter.
 
@@ -650,7 +650,7 @@ The original proposal was for collection subscripts to return `ref T`, so that `
 
 **Constraints:**
 
-- **Only arrays, `Span<T>`, and Silk-defined collections can return references.** The indexers of `List<T>`, `IList<T>`, and `Dictionary<K,V>` return values. Spec 10.3 maps Silk's `List<T>` to `IList<T>`, so its subscript cannot return `ref T`.
+- **Among the common collections, only arrays, `Span<T>`, and Silk-defined ones can return references.** The indexers of `List<T>`, `IList<T>`, and `Dictionary<K,V>` return values. Spec 10.3 maps Silk's `List<T>` to `IList<T>`, so its subscript cannot return `ref T`.
 - A reference into a `List<T>`'s backing array goes stale when the list grows, and later writes go to the abandoned array.
 - C# forbids a `set` accessor on a ref-returning indexer. Writes go through the returned reference instead.
 - The grammar has no syntax for a `ref` return type (`subscript(i: Int) -> T` only).
@@ -661,7 +661,7 @@ The original proposal was for collection subscripts to return `ref T`, so that `
 tmp = a[i]; tmp.X = v; a[i] = tmp
 ```
 
-`a` and `i` are evaluated once. Without a setter it is an error.
+`a` and `i` are evaluated once, and `v` before the copy is read (rule 4.4.2.1). Without a setter it is an error.
 
 ### 11.8 Stack Allocation Syntax
 
@@ -729,12 +729,12 @@ class Circle(let Radius: Double) : Shape() {
 
 ### 11.11 .NET Interop and Mutability
 
-**Status: Specified** (rules 4.4.3 and 6.4).
+**Status: Specified** (rules 4.4, 4.4.3 and 6.4).
 
 - **.NET classes are unrestricted.** Metadata does not say which methods mutate the object. `[Pure]` exists but is applied sparsely.
-- **.NET structs carry the information in part.** `[IsReadOnly]` on the type or member reliably marks non-mutating members (section 5), so they need no copy. A method without it may or may not mutate, because older libraries do not always mark theirs.
-- **An unmarked method can always be called.** On a struct that may change (rule 4.4) it runs on the struct itself. Anywhere else it runs on a copy, exactly as in C#, and nothing is written back.
-- **An unmarked property setter counts as changing the struct**, so rules 4.4 and 4.4.2 apply to it. A marked one does not: `ArraySegment<T>` is a `readonly struct`, so its elements can be set through a `let` binding.
+- **.NET structs carry the information in part.** `[IsReadOnly]` on the type or member reliably marks non-mutating members (section 5), so they need no copy. A method or getter without it may or may not mutate, because older libraries do not always mark theirs.
+- **An unmarked method or getter can always be called.** On a struct that may change and was not read from a property or subscript (rule 4.4.3), it runs on the struct itself. Anywhere else it runs on a copy, exactly as in C#, and nothing is written back.
+- **An unmarked property or indexer setter counts as changing the struct**, so rules 4.4 and 4.4.2 apply to it. A marked one does not: `ArraySegment<T>` is a `readonly struct`, so its elements can be set through a `let` binding.
 
 Rejecting unmarked methods on read-only locations was considered. It would prevent a lost change, but most methods on .NET's own non-readonly structs are unmarked, so it would also reject harmless calls such as `SqlDateTime.ToString()` that work in C#. Writing back after every unmarked call would run setters for calls that only read.
 

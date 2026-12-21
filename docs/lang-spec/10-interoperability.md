@@ -418,7 +418,7 @@ let guid = System.Guid.NewGuid()
 let span = System.TimeSpan.FromHours(2.0)
 ```
 
-A `let` local that holds a .NET struct never changes. A method that .NET does not mark `readonly` can still be called on it, but runs on a copy ([Rule 4.4.3](04-declarations.md)).
+A `let` local that holds a .NET struct never changes. When neither a method nor its struct is marked `readonly`, the method can still be called on it, but runs on a copy ([Rule 4.4.3](04-declarations.md)).
 
 ### Boxing
 
