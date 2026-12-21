@@ -66,9 +66,9 @@ internal sealed partial class Parser
     /// Line continuation is asymmetric, as in Swift: an operator at the end of a line
     /// continues the expression onto the next, but one at the start of a line does not,
     /// so <c>a</c> then <c>+ b</c> on the next line are two statements. The rule is
-    /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. An
-    /// operator that starts no statement continues the expression from the start of a line
-    /// too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does.
+    /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. A
+    /// <c>.</c>, <c>?.</c> or lone <c>?</c> continues the expression from the start of a
+    /// line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does.
     /// </remarks>
     private InfixOperator? NextInfixOperator(in ExpressionContext ctx)
         => CurrentIsSoftTerminator(ctx) && !IsAtLineContinuation() ? null : MatchInfixOperator();

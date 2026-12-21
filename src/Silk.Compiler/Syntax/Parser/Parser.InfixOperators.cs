@@ -155,10 +155,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the tokens <paramref name="offset"/> places after the current one spell <c>-&gt;</c>.
     /// </summary>
-    private bool IsArrowNext(int offset = 0)
-        => Peek(offset).Kind == TokenKind.Minus
-            && Peek(offset + 1).Kind == TokenKind.GreaterThan
-            && Peek(offset).IsJoinedTo(Peek(offset + 1));
+    private bool IsArrowNext(int offset = 0) => CheckSequence(ArrowOperator.Tokens.AsSpan(), offset);
 
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);

@@ -179,15 +179,15 @@ public sealed class ParserTerminatorTests
     }
 
     [Theory]
-    [InlineData("if c { a } else { b }")]
-    [InlineData("try { a } catch { b }")]
-    [InlineData("when { c -> a; else -> b }")]
-    public void LineStartingWithADot_AppliesToTheWholeControlFlowExpression(string expression)
+    [InlineData("if c { a } else { b }", typeof(IfExpression))]
+    [InlineData("try { a } catch { b }", typeof(TryExpression))]
+    [InlineData("when { c -> a; else -> b }", typeof(WhenExpression))]
+    public void LineStartingWithADot_AppliesToTheWholeControlFlowExpression(string expression, Type target)
     {
         var block = ParseWithoutErrors($"{expression}\n    .B");
 
         var member = Assert.IsType<MemberAccessExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
-        Assert.IsNotType<MemberAccessExpression>(member.Target);
+        Assert.IsType(target, member.Target);
     }
 
     [Theory]

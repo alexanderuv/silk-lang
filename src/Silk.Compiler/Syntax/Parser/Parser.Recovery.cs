@@ -183,12 +183,20 @@ internal sealed partial class Parser
     private bool IsAtRecoveryPoint(RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
-            || (IsAtStartOfLine() && !IsAtLineContinuation()
+            || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
         RecoveryScope.TopLevel => IsAtTopLevelDeclarationStart(),
         _ => IsAtTopLevelDeclarationStart() || Check(TokenKind.ImportKeyword),
     };
+
+    /// <summary>
+    /// Whether the current token, at the start of a line, continues the statement before it
+    /// (rule 6.27): it continues an expression, or is the <c>:</c> of a ternary or the next
+    /// part of an <c>if</c> or <c>try</c>.
+    /// </summary>
+    private bool IsAtStatementContinuation() => IsAtLineContinuation() || Current.Kind is
+        TokenKind.Colon or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword;
 
     /// <summary>
     /// Pushes the closer an opening token awaits, or pops back to the opener a closing
