@@ -1,0 +1,7 @@
+func Bump(x: ref Int): Int = x + 1
+func Sum(vararg n: Int): Int = n
+
+func Main() {
+    Print(Bump(1))
+    Print(Sum(1, 2, 3))
+}

@@ -151,6 +151,11 @@ internal sealed partial class Binder
         _declaredFunctions.Add(functionSymbol);
     }
 
+    /// <summary>
+    /// Binds a parameter list. A <c>vararg</c> or <c>ref</c> modifier is reported as not yet
+    /// supported and recorded on the parameter, which keeps its written type, so that calls
+    /// and overloads report no further error caused by it.
+    /// </summary>
     private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters)
     {
         List<ParameterSymbol> result = [];
@@ -159,14 +164,26 @@ internal sealed partial class Binder
 
         foreach (var param in parameters)
         {
+            if (param.VarargModifier is { } vararg)
+                ReportUnsupported(vararg.Span, "A 'vararg' parameter");
+
             var name = param.Name.Value as string ?? "";
             if (!seen.Add(name))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, param.Name.Span, name);
             }
 
+            if (param.RefModifier is { } @ref)
+                ReportUnsupported(@ref.Span, "A 'ref' parameter");
+
             var type = BindParameterType(name, param.Type);
-            result.Add(new ParameterSymbol(name, type, ordinal++, hasDefault: param.DefaultValue is not null));
+            result.Add(new ParameterSymbol(
+                name,
+                type,
+                ordinal++,
+                hasDefault: param.DefaultValue is not null,
+                isVararg: param.VarargModifier is not null,
+                isRef: param.RefModifier is not null));
         }
 
         return result;
