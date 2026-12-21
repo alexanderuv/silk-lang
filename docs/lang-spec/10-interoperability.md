@@ -14,11 +14,14 @@ Silk compiles to .NET IL and provides seamless interoperability:
 ### Import Syntax
 
 ```silk
+import System.Text   // every type in the namespace
 import System.Collections.Generic.List
 import System.Collections.Generic.Dictionary
 import System.Text.StringBuilder
 import System.Net.Http.HttpClient
 ```
+
+The types of the namespace `System`, such as `Math` and `Exception`, need no import. The rules are in [4.1](04-declarations.md#41-namespaces-and-imports).
 
 ### Using Imported Types
 
@@ -62,7 +65,7 @@ func Example() {
 | `Unit` | `System.Void` | `void` |
 | `Any` | `System.Object` | `object` |
 | `AnyObject` | `System.Object` | `object` |
-| `Nothing` | (no instances) | - |
+| `Nothing` | `System.Void`, with `[DoesNotReturn]` on the method | `void` |
 
 ### Type Aliases
 
@@ -73,6 +76,8 @@ func Example() {
 | `Byte` | `UInt8` | `byte` |
 
 > **Note:** `NInt` and `NUInt` are platform-sized integers (32 bits on 32-bit platforms, 64 bits on 64-bit platforms). Use these for P/Invoke interop with native code.
+
+> **Rule 10.3.0:** A Silk primitive type has the members of its .NET type, and they behave as in .NET: `Int.MaxValue`, `"abc".Length`, `Int.Parse("42")`. So `true.ToString()` is `True`, and `ToString()` and `Parse` on `Float` and `Double` use the current culture. For Silk's own text form, use a template: `"$x"`. The numeric types also have Silk's conversion members ([rule 3.8.3](03-types.md#33-type-compatibility)).
 
 ### Collection Mappings
 
@@ -160,21 +165,45 @@ let item = list[0]             // Get via indexer
 list[0] = "world"              // Set via indexer
 ```
 
+### By-Reference Arguments
+
+```silk
+let text = "5"
+var n: Int
+if Int.TryParse(text, &n) {    // n is an 'out' argument
+    Print(n)
+}
+```
+
+### Rules for .NET Members
+
+> **Rule 10.4.1:** A `params` parameter of a .NET method is a `vararg` parameter ([rule 4.18](04-declarations.md#vararg-parameters)).
+
+> **Rule 10.4.2:** `ref` and `out` parameters of a .NET method take an argument marked with `&` ([rule 4.19.1](04-declarations.md#the-ref-parameter-modifier)). `in` and `ref readonly` parameters take an ordinary argument: a variable of exactly the parameter's type is passed by reference, and any other value through a temporary.
+
+> **Rule 10.4.3:** A .NET member is not a candidate when its signature uses something Silk has no form for: a pointer, a function pointer, `__arglist`, or a required modifier or compiler feature that Silk does not know. When no other member fits, the error names the reason. A type with `required` members can be created only through a constructor marked `[SetsRequiredMembers]`.
+
+> **Rule 10.4.4:** An omitted optional argument of a .NET method takes the default value in its metadata, or the zero value of its type when there is none. The value becomes part of the calling code. A parameter marked `[CallerMemberName]`, `[CallerLineNumber]`, `[CallerFilePath]` or `[CallerArgumentExpression]` receives what C# would pass.
+
+> **Rule 10.4.5:** Using a .NET type or member marked `[Obsolete]` is a warning with the attribute's message, or an error when the attribute asks for one. Using one marked `[Experimental]` is a warning. The attributes do not affect which overload is chosen.
+
 ## 10.5 Exposing Silk to .NET
 
-Silk classes and functions are accessible from C# and other .NET languages:
+Silk types and functions marked `public` are accessible from C# and other .NET languages:
 
 ### Silk Code
 
 ```silk
-namespace com.example
+namespace Com.Example
 
-class Calculator {
+public class Calculator {
     func Add(a: Int, b: Int): Int = a + b
 }
 
-func Greet(name: String): String = "Hello, $name!"
+public func Greet(name: String): String = "Hello, $name!"
 ```
+
+Only `public` declarations can be used from another assembly; without a modifier, a top-level declaration is `internal` (rule 4.5.1).
 
 ### C# Usage
 
@@ -193,14 +222,16 @@ A literal default is visible to C#: the parameter is optional, and C# callers ma
 
 - a literal of type `Int8`, `Int16`, `Int`, `Long`, `UInt8`, `UInt16`, `UInt32`, `UInt64`, `Float`, `Double`, `Bool`, `Char` or `String`;
 - a negated numeric literal, such as `-1` or `-0.5`;
-- such a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` parameter (97) or `1.5f` for a `Double` parameter.
+- such a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` parameter (97) or `1.5f` for a `Double` parameter;
+- one of the literals above for a parameter of type `T?`, converted to `T`, such as `5` for an `Int?` parameter;
+- `null`, for a parameter of nullable type.
 
 Any other default, such as an operator expression, a call, a string template or a reference to an earlier parameter, is not visible to C#, and C# callers must pass that argument.
 
 ```silk
 func Now(): String = "now"
 
-func Greet(name: String, greeting: String = "Hello", stamp: String = Now()): String =
+public func Greet(name: String, greeting: String = "Hello", stamp: String = Now()): String =
     "$greeting, $name! ($stamp)"
 ```
 
@@ -220,14 +251,21 @@ C# writes the default into each of its calls, so a C# caller sees a changed lite
 | `public` | `public` |
 | `internal` | `internal` |
 | `protected` | `protected` |
-| `private` | `private` |
+| `private`, on a member | `private` |
+| `private`, at top level | `internal` |
+
+> **Rule 10.5.2:** .NET has no file visibility, so a `private` top-level declaration is `internal` in .NET. The Silk compiler still rejects its use from another file.
+
+### Constructors
+
+> **Rule 10.5.3:** A type whose primary constructor has a default for every parameter also has a public constructor without parameters in .NET, which applies the defaults. `default(S)` in C# still gives a struct with every value zero.
 
 ### Properties
 
-Silk properties become .NET properties:
+Silk properties, those of a struct's primary constructor included, become .NET properties:
 
 ```silk
-class Person(let Name: String, var Age: Int)
+public class Person(let Name: String, var Age: Int)
 ```
 
 ```csharp
@@ -236,6 +274,28 @@ var p = new Person("Alice", 30);
 string name = p.Name;  // Property getter
 p.Age = 31;            // Property setter
 ```
+
+A struct works the same way. Its backing fields are private, so C# reads and assigns `c.Count` through the accessors:
+
+```silk
+public struct Counter(var Count: Int)
+```
+
+```csharp
+var c = new Counter(0);
+c.Count = 5;           // Property setter
+int n = c.Count;       // Property getter
+```
+
+C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612). It has to assign the whole property: `pair.A = new Counter(5)`.
+
+### Implementing .NET Types
+
+> **Rule 10.5.4:** A type cannot implement a .NET interface or extend an abstract .NET class that requires a member Silk cannot declare. The error names the member and the reason.
+
+### Top-Level Functions and Properties
+
+> **Rule 10.5.5:** Top-level functions and properties are static members of the class `Program` in the file's namespace. `Program` is `public` when it has a `public` member, and otherwise not public.
 
 ## 10.6 Nullability Interop
 
@@ -263,14 +323,33 @@ let value = person.GetValue()  // Platform type String!
 
 > **Rule 10.1:** A .NET reference type's nullability comes from its `[Nullable]`/`[NullableContext]` metadata. Oblivious or missing metadata produces a platform type.
 
-The flow-analysis attributes `[MaybeNull]`, `[NotNull]`, `[AllowNull]` and `[NotNullWhen]` refine a member's contract but are not part of its type. How Silk uses them is not yet specified.
+> **Rule 10.1.1:** Flow attributes on .NET members refine what rule 10.1 reads. On reference types, they change these types:
+>
+> - `[AllowNull]` and `[DisallowNull]` make a by-value parameter, or the setter of a property, take `T?` or `T`.
+> - `[MaybeNull]` and `[NotNull]` make a return value, or the getter of a property, `T?` or `T`.
+> - An `out` parameter marked `[MaybeNull]` or `[MaybeNullWhen(b)]` has type `T?`.
+>
+> A call also narrows an argument to which smart casts apply (rule 7.12), including a `let` local passed for an `out` parameter:
+>
+> - `[NotNullWhen(b)]` narrows it to its non-null type where the call returned `b`.
+> - `[MaybeNullWhen(b)]` narrows it the same way where the call returned the opposite of `b`.
+> - `[NotNull]` narrows it the same way after the call.
+>
+> `[DoesNotReturn]` is covered by rule 10.8.1. Other flow attributes have no effect.
+
+```silk
+let v: Version?
+if Version.TryParse("1.2", &v) {
+    Print(v.Major)  // v is Version here
+}
+```
 
 ### Emitting Nullability
 
 Silk emits the same nullable metadata as C#, so C# callers see Silk's nullability:
 
 ```silk
-func Process(name: String, nickname: String?, count: Int?): String?
+public func Process(name: String, nickname: String?, count: Int?): String?
 ```
 
 ```csharp
@@ -281,7 +360,13 @@ string? Process(string name, string? nickname, int? count)
 - `String` and `String?` both compile to `string`. The difference is recorded in `[Nullable]` metadata.
 - `Int?` compiles to the separate type `System.Nullable<int>`, as in C#.
 
+> **Rule 10.1.2:** Silk does not check at run time that .NET callers respect these annotations. A library that needs the check writes it.
+
 See [.NET Runtime Semantics §10.4](../dotnet-runtime-semantics.md#104-nullability-metadata) for the encoding.
+
+### Nullability of By-Reference Arguments
+
+> **Rule 10.1.3:** The type of an `out` or `ref` argument matches the parameter's type, including nullability. For a parameter of platform type, `T` and `T?` both match, and a variable of type `T` is checked after the call, as rule 7.17 says.
 
 ## 10.7 Async/Await
 
@@ -294,16 +379,15 @@ Silk will provide seamless interoperability with .NET's `Task<T>` and `async`/`a
 ### Catching .NET Exceptions
 
 ```silk
-import System.FormatException
 import System.IO.IOException
 
 try {
     RiskyOperation()
-} catch (e: FormatException) {
+} catch e: FormatException {
     Print("Format error: ${e.Message}")
-} catch (e: IOException) {
+} catch e: IOException {
     Print("IO error: ${e.Message}")
-} catch (e: Exception) {
+} catch e: Exception {
     Print("Unknown error: ${e.Message}")
 }
 ```
@@ -312,8 +396,8 @@ try {
 
 ```silk
 func Validate(input: String) {
-    if input.IsEmpty() {
-        throw System.ArgumentException("Input cannot be empty", "input")
+    if input.Length == 0 {
+        throw ArgumentException("Input cannot be empty", "input")
     }
 }
 ```
@@ -324,6 +408,12 @@ Silk uses the .NET exception hierarchy:
 - `System.Exception` - base class
 - `System.SystemException` - system exceptions
 - `System.ApplicationException` - application exceptions
+
+Silk defines no exception types and no aliases for them.
+
+### Methods That Never Return
+
+> **Rule 10.8.1:** A .NET method that returns `void` and is marked `[DoesNotReturn]`, such as `Environment.Exit`, returns `Nothing` in Silk. A Silk function that returns `Nothing` is emitted the same way, so C# sees that it never returns. The attribute has no effect on a .NET method that returns a value.
 
 ## 10.9 Attributes
 
@@ -412,11 +502,19 @@ func Use<T : IDisposable>(resource: T, action: (T) -> Unit) {
 
 > **Rule 10.11.2:** Used as a type, `AnyObject` compiles to `object`. A C# `object` is therefore read as `Any`, except as the type argument for a parameter with the `class` constraint, where it is read as `AnyObject`: `WeakReference<object>` is a `WeakReference<AnyObject>`. C# code can pass a boxed value where Silk declares `AnyObject`. Two overloads that differ only in `Any` and `AnyObject` have the same .NET signature, which is an error.
 
+> **Rule 10.11.3:** Other .NET constraints:
+>
+> - `notnull` is the bound `Any`, in both directions: a `MutableMap<K, V>` needs a `K` that is never null.
+> - `struct`, `unmanaged`, `new()` and `allows ref struct` have no Silk syntax. The compiler checks them on every use of a .NET generic. A type parameter of a Silk declaration never satisfies `struct`, `unmanaged` or `new()`.
+> - A ref struct such as `Span<T>` can be a type argument only where the .NET declaration says `allows ref struct`, and never for a Silk declaration.
+
 ### Variance
 
 .NET variance annotations are respected:
 
 ```silk
+import System.Collections.Generic.IEnumerable
+
 // IEnumerable<out T> in .NET is covariant
 let strings: IEnumerable<String> = ["a", "b"]
 let objects: IEnumerable<Any> = strings  // OK, covariant
@@ -435,6 +533,10 @@ let span = System.TimeSpan.FromHours(2.0)
 ```
 
 A `let` local that holds a .NET struct never changes. When neither a method nor its struct is marked `readonly`, the method can still be called on it, but runs on a copy ([Rule 4.4.3](04-declarations.md)).
+
+> **Rule 10.12.1:** `T()` creates the zero value of a .NET struct `T` that declares no constructor without parameters. This does not apply to Silk's primitive types, nor to a struct from a Silk assembly.
+
+> **Rule 10.12.2:** A .NET enum type has the members declared in it, used as `DayOfWeek.Monday`. It does not convert implicitly to or from an integer type; `Convert.ToInt32(day)` converts it. A `when` expression over a .NET enum needs `else`, because an enum value may hold a number that no member names.
 
 ### Boxing
 
@@ -507,7 +609,7 @@ let name: String? = obj.GetName()?.Trim()
 
 ```silk
 // Make platform types explicit
-let result: String = NetMethod() ?: ""  // Handle null
+let result: String = NetMethod() ?? ""  // Handle null
 let result: String? = NetMethod()        // Or accept nullable
 ```
 

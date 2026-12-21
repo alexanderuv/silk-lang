@@ -20,7 +20,7 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 | `enum` | Declares an enumeration |
 | `subscript` | Declares indexed access (like array brackets) |
 | `namespace` | Declares the namespace |
-| `import` | Imports declarations from other namespaces |
+| `import` | Imports a type, or the types of a namespace |
 
 ### Class Modifier Keywords
 
@@ -28,7 +28,7 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 |---------|-------------|
 | `abstract` | Cannot be instantiated; may have abstract members |
 | `open` | Can be extended or overridden |
-| `final` | Cannot be extended or overridden (default) |
+| `final` | Cannot be extended, or overridden again (the default, except for an `override` member) |
 | `sealed` | Can only be extended in the same file |
 | `local` | Stack-only struct (cannot escape to heap) |
 
@@ -36,26 +36,24 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 
 | Keyword | Description |
 |---------|-------------|
-| `override` | Overrides a base class member |
+| `override` | Overrides a base class member, or implements an interface member |
 | `const` | Compile-time constant |
 | `mutating` | Struct method or setter modifies the struct |
 | `operator` | Defines operator overload |
-| `infix` | Can be called with infix notation |
 
 ### Visibility Keywords
 
 | Keyword | Description |
 |---------|-------------|
 | `public` | Visible everywhere |
-| `private` | Visible only in declaring scope |
-| `protected` | Visible in class and subclasses |
-| `internal` | Visible within the module |
+| `private` | Visible in the file or the declaring type |
+| `protected` | Visible in the class, its subclasses and the types nested in them |
+| `internal` | Visible in the same assembly |
 
 ### Parameter Modifier Keywords
 
 | Keyword | Description |
 |---------|-------------|
-| `vararg` | Variable number of arguments |
 | `ref` | Pass by reference (read-write) |
 
 ### Control Flow Keywords
@@ -73,7 +71,7 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 | `continue` | Skip to next iteration |
 | `try` | Exception handling block |
 | `catch` | Exception handler |
-| `finally` | Always-executed cleanup |
+| `finally` | Cleanup when control leaves a `try` |
 | `throw` | Throw exception |
 
 ### Type Keywords
@@ -91,7 +89,7 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 | Keyword | Description |
 |---------|-------------|
 | `self` | Current instance |
-| `super` | Superclass instance |
+| `super` | Access to an inherited member |
 
 ### Literal Keywords
 
@@ -105,9 +103,7 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 
 | Keyword | Description |
 |---------|-------------|
-| `by` | Delegation |
-| `init` | Initializer |
-| `deinit` | Deinitializer |
+| `init` | Initializer block or additional constructor |
 | `get` | Property getter |
 | `set` | Property setter |
 | `stackalloc` | Stack allocation |
@@ -121,28 +117,30 @@ Soft keywords have special meaning only in certain contexts. Outside those conte
 | `field` | Property accessor | Backing field reference |
 | `it` | Lambda | Implicit single parameter |
 | `extension` | Declaration | Extension block for code partitioning (like C# partial class) |
+| `infix` | Declaration | Function that can be called with infix notation |
+| `by` | Declaration | Delegation |
+| `vararg` | Parameter | Variable number of arguments |
 
 ## Complete Alphabetical List
 
 ### Hard Keywords
 
 ```
-abstract   as         break      by         catch      class
-const      continue   deinit     do         else       enum
-false      final      finally    for        func       get
-if         import     in         init       interface  internal
-is         let        local      mutating   namespace  null
-object     open       operator   out        override   private
-protected  public     ref        return     sealed     self
-set        stackalloc struct     subscript  super      throw
-true       try        var        vararg     when       where
-while
+abstract   as         break      catch      class      const
+continue   do         else       enum       false      final
+finally    for        func       get        if         import
+in         init       interface  internal   is         let
+local      mutating   namespace  null       object     open
+operator   out        override   private    protected  public
+ref        return     sealed     self       set        stackalloc
+struct     subscript  super      throw      true       try
+var        when       where      while
 ```
 
 ### Soft Keywords
 
 ```
-extension  field      infix      it
+by         extension  field      infix      it         vararg
 ```
 
 ## Using Keywords as Identifiers

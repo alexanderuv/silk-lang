@@ -9,24 +9,58 @@ This chapter specifies classes, structs, interfaces, functions, properties, and 
 A namespace declaration specifies the namespace for all declarations in the file:
 
 ```silk
-namespace com.example.myapp
+namespace Example.MyApp
 ```
 
 > **Rule 4.1:** Namespace declarations must appear first in the file (after comments).
 
 > **Rule 4.2:** If omitted, declarations are placed in the root (unnamed) namespace.
 
+> **Rule 4.2.1:** The namespace is emitted exactly as written. The class `Program`, which holds the top-level functions, is in it.
+
 ### Import Declarations
 
 Imports make external declarations available:
 
 ```silk
-import System.Collections.Generic.List      // Single type
-import System.Collections.Generic.List as GList  // Type with alias
-import System.Text.StringBuilder as SB      // Alias for convenience
+import System.Text                                // Every type in the namespace
+import System.Collections.Generic.LinkedList      // Single type
+import System.Text.StringBuilder as SB            // Type with an alias
+import System.Text as T                           // error: a namespace cannot have an alias
 ```
 
-> **Rule 4.3:** The `as` clause provides an alias for the imported type. Namespace-level wildcard imports are not supported.
+> **Rule 4.3:** An import names a type or a namespace by its full name.
+>
+> - Importing a type makes its simple name available in the file, for every number of type parameters it is declared with. A nested type is imported through the type that contains it: `import System.Environment.SpecialFolder`.
+> - Importing a namespace makes the types declared directly in it available, but not those of its nested namespaces.
+>
+> When a name is both, the import names the type. A name that is neither is an error, and so is a member of a type, such as `System.Math.Max`. There is no `.*` form.
+
+> **Rule 4.3.1:** `as` gives an imported type another name. The type's own simple name is then not available through that import. A namespace cannot have an alias.
+
+> **Rule 4.3.2:** The types declared directly in the namespace `System` are available in every file without an import.
+
+### Type Name Lookup
+
+> **Rule 4.3.3:** A simple type name is looked up in levels. The first level that has it, with the right number of type parameters, decides:
+>
+> 1. types declared in the program, and types in the file's own namespace
+> 2. types imported by name or alias
+> 3. Silk's built-in types
+> 4. types of imported namespaces
+> 5. types of `System` (Rule 4.3.2)
+>
+> The namespaces that enclose the file's namespace are not searched. Two imports that give one name to two different types are an error at the second one, and so is an import whose name is also declared in the program. When two imported namespaces have a type of the same name, only a use of the name is an error. Importing the same type or namespace twice is allowed.
+
+> **Rule 4.3.4:** A type can always be written with its full name, such as `System.Text.StringBuilder`. A partial name such as `Text.StringBuilder` is not resolved through an import.
+
+> **Rule 4.3.6:** A literal has its built-in type even when the program declares a type of that name. A top-level type cannot be named `Program`, the .NET class that holds top-level functions ([10.5](10-interoperability.md#105-exposing-silk-to-net)).
+
+### Separating Declarations
+
+> **Rule 4.3.5:** Imports come after the namespace declaration and before every other declaration. The namespace declaration and each import end at a newline or `;`.
+
+> **Rule 4.3.7:** Top-level declarations, and the members of a type, end at a newline or `;`, like statements. Two of them on one line need a `;` between them, as in `interface Shape { func Area(): Double; func Name(): String = "shape" }`.
 
 ## 4.2 Structs
 
@@ -46,25 +80,32 @@ struct Counter(var Count: Int) {
 }
 ```
 
-Primary constructor parameters with `let` or `var` become fields:
-- `let` fields are immutable (maps to `initonly` in IL)
-- `var` fields are mutable
+Primary constructor parameters with `let` or `var` become properties, as in a class ([4.3](#43-classes)):
+- a `let` parameter becomes a read-only property
+- a `var` parameter becomes a property that can be assigned when the struct may change (Rule 4.4)
 
-### local struct (Stack-Only)
+A parameter without either is not a member (Rule 4.4.9). In .NET each of these properties has a private backing field ([10.5](10-interoperability.md#properties-1)).
 
-`local struct` creates a stack-only type that cannot escape to the heap:
+### Struct Bodies
+
+Properties, initializer blocks and additional constructors in the body of a struct work as in a class ([4.3](#43-classes) and [4.8](#48-properties)).
 
 ```silk
-local struct Slice<T>(ptr: Ptr<T>, len: Int)
-```
+struct Money(let Cents: Long) {
+    init {
+        Require(Cents >= 0) { "Cents cannot be negative" }
+    }
 
-**Restrictions:**
-- Cannot be boxed to `Any`
-- Cannot be a field in a class
-- Cannot be a field in a regular struct
-- Cannot be captured in closures
-- Cannot be used across `await` boundaries
-- Can implement interfaces (following C# 13)
+    init(euros: Long, cents: Long) {
+        self.init(euros * 100 + cents)
+    }
+
+    var Euros: Long
+        get() = Cents / 100
+}
+
+Money(2, 50).Euros    // 2
+```
 
 ### The `mutating` Keyword
 
@@ -91,11 +132,15 @@ c2.Increment()  // OK: 'var' binding allows mutating calls
 >
 > - a `var` local or a `ref` parameter
 > - a writable array or `Span<T>` element, or another writable reference
-> - a writable field of a class object
-> - a `var` field of a struct that may change
+> - a writable field of a class object, or of a .NET struct that may change
+> - in the body of a struct, a `var` property that is used through its backing field (Rule 4.4.2.2), of a value that may change
 > - a copy that is stored back (Rule 4.4.2)
 >
-> Inside a `mutating` member or an initializer, `self` may change too. Only on such a struct can code call a `mutating` method, assign a `var` field, or use a property or subscript setter. A setter that does not change the struct is the exception and can be used on any struct: a Silk setter that is not `mutating`, or a .NET setter where the setter or its struct is marked `readonly`. A `let` binding to an array or class object does not stop the structs inside it from changing (Rule 6.4).
+> Parentheses around one of these places do not make a copy, but `(c) = d` is not an assignment (grammar). Inside a `mutating` member, an initializer block or a constructor, `self` may change too.
+>
+> Only on such a struct can code call a `mutating` method, assign a property or a writable field, or use a subscript setter. A setter that does not change the struct is the exception and can be used on any struct: a Silk setter that is not `mutating`, or a .NET setter where the setter or its struct is marked `readonly`.
+>
+> A `let` binding to an array or class object does not stop the structs inside it from changing (Rule 6.4). The struct inside a nullable value is not in such a place: `c?.Increment()` and `c!!.Count = 5` are errors for a `var c: Counter?`. Copy it into a `var`, change the copy, and assign it back.
 
 > **Rule 4.4.1:** `mutating` applies only to struct members, including those in an [extension block](#471-extension-blocks) of a struct; on any other function, including an extension function, it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a [read-only type](03-types.md#310-collection-types):
 
@@ -104,23 +149,139 @@ func Total(items: List<Int>): Int                  // cannot call Add: the type 
 func Fill(items: MutableList<Int>, value: Int)     // may change the list
 ```
 
-> **Rule 4.4.2:** A struct read from a property or a subscript is a copy, unless the property or subscript returns a reference as `Span<T>` does. The copy may change when that property or subscript could itself be assigned there: its setter can be called, and Rule 4.4 allows using it. After the change, the copy is stored back through that setter:
+### Structs and Interfaces
+
+> **Rule 4.4.1.1:** A `mutating` method or setter of a struct may implement an interface member. Called on the struct, it needs a struct that may change (Rule 4.4). Called through the interface, it changes the object that the interface value refers to (Rule 6.4.1).
+
+```silk
+interface Steps {
+    func Step()
+    func Twice() { Step(); Step() }
+}
+
+struct Counter(var N: Int) : Steps {
+    override mutating func Step() { N += 1 }
+}
+
+var c = Counter(0)
+c.Step()              // c.N is 1
+let s: Steps = c      // copies c into an object
+s.Step()              // changes that object; c.N is still 1
+s.Twice()             // changes that object twice more
+c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2)
+```
+
+> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. When the struct implements a member of the same interface, or of one it extends, with a `mutating` member, the call is an error, because the default may call that member and the change would be lost. Convert the struct to the interface first and use that value: `let s: Steps = c`.
+
+### Structs Inside Properties and Subscripts
+
+> **Rule 4.4.2:** A struct read from a property or a subscript is a copy, unless the property or subscript returns a reference as `Span<T>` does, or the property is used through its backing field (Rule 4.4.2.2). The copy may change when that property or subscript could itself be assigned there: its setter can be called, and Rule 4.4 allows using it. After the change, the copy is stored back through that setter:
 
 ```silk
 class Box(var Item: Counter)
+struct Pair(var A: Counter, let B: Counter)
 
 let box = Box(Counter(0))
 box.Item.Count = 5      // box.Item is now Counter(5)
 box.Item.Increment()    // box.Item is now Counter(6)
+
+var pair = Pair(Counter(0), Counter(0))
+pair.A.Count = 5        // pair is now Pair(Counter(5), Counter(0))
+pair.B.Count = 5        // ERROR: 'B' is a 'let' property
 ```
 
 > The rule applies at each step. In `a.P.Q.Count = 5`, where `P` and `Q` are structs, the copy of `Q` is stored into the copy of `P`, which is stored into `a`. A class object ends the chain, because it is changed in place. Otherwise the change is an error, for example when the property has no setter, or only a C# `init` accessor. A struct returned by a function call may not change, unless the call returns a reference.
 
 > **Rule 4.4.2.1:** The object and any subscript arguments are evaluated once, then the right side of the assignment or the method's arguments, and only then is the copy read, changed and stored back. A compound assignment such as `box.Item.Count += f()` reads the copy before it evaluates the right side, as it reads the left side first for a local. A type's own `operator func +=` is a method call, so its argument is evaluated first. Each setter runs once.
+>
+> A method called on a variable, or on a struct inside one that is reached without a copy, runs on the variable itself, so it sees changes that evaluating its arguments made. On a struct read from a property or subscript, a method that is not `mutating` runs on a copy that was read before its arguments were evaluated.
+>
+> If the right side, an argument or the method throws, the setter does not run, and the property keeps its old value.
 
-> **Rule 4.4.3:** Silk cannot tell whether a .NET struct method or getter changes the struct when neither it nor the struct is marked `readonly`. It can always be called. It runs on the struct itself when the struct may change (Rule 4.4) and is not a copy, or part of a copy, that would need to be stored back. Anywhere else, such as on a `let` local, a property or a call result, it runs on a temporary copy, as in C#. That copy is not stored back, so any change is lost. To keep the change, copy the struct into a `var`, call the method, and assign the `var` back.
+> **Rule 4.4.2.2:** Code in the body of a struct uses a stored property of that struct through its backing field, on `self` and on any other value of the struct, unless the property has a custom accessor. A struct in such a property is therefore read and changed in place, without a copy. Code outside the body, which includes extensions, and any use of a property with a custom accessor follow Rules 4.4.2, 4.4.2.1 and 4.4.3. A backing field is not a variable that `&` accepts, so `&` before a property is an error in the body too (Rule 4.19.1).
 
-> **Rule 4.5:** Structs with only `let` fields are implicitly `readonly` (no defensive copies needed).
+```silk
+struct Pair(var A: Counter) {
+    mutating func Bump(): Int { A.Count = 10; return 5 }
+    mutating func Add() { A.Count += Bump() }    // changes A in place
+}
+
+var pair = Pair(Counter(1))
+pair.Add()                    // pair.A.Count is 6
+```
+
+### Methods That May Change a Struct
+
+> **Rule 4.4.3:** Silk cannot tell whether a .NET struct method or getter changes the struct when neither it nor the struct is marked `readonly`. It can always be called. It runs on the struct itself when the struct may change (Rule 4.4) and is not a copy, or part of a copy, that would need to be stored back. Anywhere else, such as on a `let` local, a call result, or a property used from outside its struct (Rule 4.4.2.2), it runs on a temporary copy, as in C#. That copy is not stored back, so any change is lost. To keep the change, copy the struct into a `var`, call the method, and assign the `var` back.
+>
+> The same applies to a method called on a value whose type is a type parameter, since it may be a struct. A default interface member runs on a copy when the type argument is a struct that does not override it.
+
+### Replacing a Whole Struct
+
+> **Rule 4.4.4:** `self = value` replaces the whole struct, including its `let` properties. It is allowed only in a `mutating` member of a struct. `self` is not a target for compound assignment, `++` or `--`.
+
+```silk
+struct Range(let Start: Int, let End: Int) {
+    mutating func Clear() { self = Range(0, 0) }
+}
+```
+
+### Generated Members
+
+> **Rule 4.4.5:** Every struct has a generated `Equals`, `GetHashCode`, `==` and `!=`. Two values of the same struct are equal when all their stored properties are equal: the `let` and `var` parameters of the primary constructor, then the properties in the body that have a backing field, in source order. A computed property does not count.
+>
+> The values in the backing fields are compared by `==`, with two exceptions: `Float` and `Double` are compared by `Equals`, so that a `NaN` equals a `NaN`, and a type for which `==` is not defined is compared by `Equals`. A collection is therefore compared by contents (Rule 5.5.5.1), and the hash code is computed from its contents too. Equal values have equal hash codes.
+
+```silk
+struct Team(let Members: List<String>)
+
+Team(["Ann"]) == Team(["Ann"])    // true: the lists have the same contents
+```
+
+> **Rule 4.4.6:** A struct may replace a generated member with `override func Equals(other: Any?): Bool`, `override func GetHashCode(): Int` or `override func ToString(): String`. The replacement is used everywhere, including by `==`, by the text form and by structs that hold the value. It cannot be `mutating`, because it is also called on values that may not change. A struct that overrides `Equals` must also override `GetHashCode`.
+>
+> Declaring one of these members without `override` is an error, and so is a method with the name and parameter types of another generated member, such as `func Equals(other: S)` or `func Copy(...)`, or of `GetType()`.
+
+> **Rule 4.4.7:** The members of a type have different names, except that methods may be overloaded (Rule 4.17.1). A member cannot have the name of its type. A property cannot be named `Equals`, `GetHashCode`, `ToString` or `GetType`, nor, in a struct, `Copy` or `Deconstruct`. This includes nested types and the properties of the primary constructor. A method cannot have the .NET name and parameters of a generated accessor, such as `get_Name()`.
+
+> **Rule 4.4.8:** Every struct has a generated method `Copy`, with one parameter for each `let` or `var` parameter of the primary constructor, of the same name and type and in the same order. Each defaults to the current value of its property. `Copy` returns a copy of the struct in which the given properties have new values. It runs neither the constructor nor a setter. State declared in the struct's body is copied, but is not a parameter. `Copy` is as visible as the least visible of these parameters and their types.
+
+```silk
+let p = Point(1, 2)
+let q = p.Copy(Y: 5)    // Point(1, 5); p is unchanged
+```
+
+### Constructing a Struct
+
+These rules apply to classes as well.
+
+> **Rule 4.4.9:** A primary constructor parameter without `let` or `var` is not a member. It is visible only in the default values of later parameters, in the initializers of properties in the body, in initializer blocks, and in base constructor arguments. There it hides a member of the same name. In property initializers and initializer blocks, the name of a parameter with `let` or `var` means the property; in the other places it means the parameter. The same holds for classes.
+
+> **Rule 4.4.10:** A type with neither a primary constructor nor an `init(...)` constructor has a constructor without parameters.
+
+### Recursion, Zero Values and `readonly`
+
+> **Rule 4.4.11:** A struct cannot contain itself, whether directly, through a nullable, or through a stored property of another struct. Use a class for a recursive structure. The error is reported at the property of each struct on the cycle.
+
+> **Rule 4.4.12:** .NET can create a struct, or the elements of an array, with every backing field zero and no constructor run. A property of a non-nullable reference type is then null. The generated members accept such a value; using it anywhere else throws `NullReferenceException`.
+
+> **Rule 4.5:** A struct without a `mutating` member is implicitly `readonly` (no defensive copies needed). The setter generated for a `var` property counts as a `mutating` member (Rule 4.22.2), so all stored properties of such a struct are `let`.
+
+### local struct (Stack-Only)
+
+`local struct` creates a stack-only type that cannot escape to the heap:
+
+```silk
+local struct Slice<T>(ptr: Ptr<T>, len: Int)
+```
+
+**Restrictions:**
+- Cannot be boxed to `Any`
+- Cannot be the type of a stored property in a class
+- Cannot be the type of a stored property in a regular struct
+- Cannot be captured in closures
+- Cannot be used across `await` boundaries
+- Can implement interfaces (following C# 13)
 
 ## 4.3 Classes
 
@@ -134,23 +295,50 @@ class Person(let Name: String, var Age: Int) {
 }
 ```
 
+The rules for the names of members (Rule 4.4.7), for constructor parameters without `let` or `var` (Rule 4.4.9) and for a type without any constructor (Rule 4.4.10) are the same as for structs.
+
 ### Visibility Modifiers
 
 | Modifier | Visibility |
 |----------|------------|
-| `public` | Visible everywhere (default for class members) |
-| `internal` | Visible within the same module (default for top-level) |
-| `protected` | Visible in class and subclasses |
-| `private` | Visible only in the declaring scope |
+| `public` | Visible everywhere (default for members) |
+| `internal` | Visible in the same assembly (default for top-level declarations) |
+| `protected` | Visible in the class, its subclasses and the types nested in them (Rule 4.5.6) |
+| `private` | Visible in the file, or for a member in the declaring type (Rule 4.5.2) |
 
-### Inheritance Modifiers
+> **Rule 4.5.1:** Without a modifier, a top-level declaration is `internal`, and a member of any type, a constructor included, is `public`. A member is never visible in a place where its type is not.
 
-| Modifier | Meaning |
-|----------|---------|
-| `open` | Can be extended or overridden |
-| `final` | Cannot be extended or overridden (default) |
-| `abstract` | Must be implemented in subclasses |
-| `override` | Overrides a base class member |
+> **Rule 4.5.2:** A `private` top-level declaration is visible in its file. A `private` member is visible in the whole body of the type that declares it, nested types included, for every object of that type. The enclosing type does not see the `private` members of a nested one.
+
+> **Rule 4.5.3:** A declaration cannot show a type that is less visible than the declaration itself, as the type of a parameter, a property, a return value, a type argument or a bound, as the base class of a class, or as an interface that an interface extends. This holds whether the type is written or inferred. A member's own visibility is limited by that of the types around it, so a `public` member of an `internal` class may show an `internal` type.
+
+```silk
+class Row(let Text: String)               // internal
+
+public func First(): Row = Row("a")       // ERROR: Row is less visible than First
+func Last(): Row = Row("z")               // OK: both are internal
+```
+
+> **Rule 4.5.4:** `protected` applies only to members of a class. It is an error on a top-level declaration, and on a member of a struct, an interface or an object, which have no subclasses.
+
+### Where Modifiers Apply
+
+> **Rule 4.5.5:** A modifier that has no meaning on its declaration is an error, and so is a repeated one. A declaration has at most one of `public`, `internal`, `protected` and `private`. Modifiers may come in any order. An initializer block takes none, and a constructor parameter without `let` or `var` takes only `vararg`. Apart from visibility, the modifiers apply to:
+
+| Modifier | Declarations |
+|----------|--------------|
+| `open`, `final`, `abstract` | Classes, and members of classes (Rule 4.8.1) |
+| `override` | Methods, properties and subscripts of types |
+| `sealed` | Classes and interfaces |
+| `const` | Properties |
+| `mutating` | Methods and setters of structs (Rules 4.4.1 and 4.22.2) |
+| `operator`, `infix` | Functions and methods |
+
+### Using Protected and Hidden Members
+
+> **Rule 4.5.6:** A `protected` member can be used in the class that declares it, in its subclasses in any assembly, and in types nested in these. In a subclass `D` the receiver is `self`, `super`, or a value of type `D` or a subtype of it, not of the base type. A `protected` constructor can be called only to construct the base part of a subclass. A .NET `protected internal` member of another assembly is treated as `protected`, and a `private protected` one is not accessible.
+
+> **Rule 4.5.7:** A declaration that is not visible at a call is not a candidate for it. When no visible candidate has the name but a hidden one does, the error says that it is not accessible.
 
 ### Primary Constructor
 
@@ -165,7 +353,7 @@ Parameters with `let` or `var` become properties:
 ```silk
 class Person(
     let Name: String,        // Read-only property
-    var Age: Int,          // Mutable property
+    var Age: Int,            // Mutable property
     email: String            // Constructor parameter only (not a property)
 )
 ```
@@ -180,22 +368,22 @@ class Person(
 )
 ```
 
-### Initializers
+### Initializer Blocks and Additional Constructors
 
-Initializers (named `init`) provide additional construction logic:
+An initializer block, `init { ... }`, holds code that runs while an object is created:
 
 ```silk
 class Person(let Name: String) {
     let UpperName: String
 
-    init() {
-        require(Name.IsNotEmpty()) { "Name cannot be empty" }
+    init {
+        Require(Name.Length > 0) { "Name cannot be empty" }
         UpperName = Name.ToUpper()
     }
 }
 ```
 
-Additional initializers can take parameters:
+`init(...)` declares an additional constructor:
 
 ```silk
 class Person {
@@ -213,19 +401,72 @@ class Person {
 }
 ```
 
-> **Rule 4.6:** Initializers must delegate to another initializer via `self.init(...)` or to a superclass via `super.init(...)`.
+> **Rule 4.6:** In a type with a primary constructor, every other constructor must delegate to another constructor of the type with `self.init(...)`, so that the primary constructor always runs. In a type without one, a constructor either delegates with `self.init(...)` or initializes the object itself, and a class with a base class calls its constructor as Rule 4.7.2 says.
+>
+> The call must be the first statement of the constructor and cannot appear anywhere else. Its arguments cannot use `self` or its members, and constructors cannot delegate to each other in a cycle.
 
-### Deinitializers
+> **Rule 4.6.1:** `init { ... }` is an initializer block: code that runs as part of constructing the object. `init(...) { ... }`, also with empty parentheses, declares an additional constructor. A type may have any number of both.
 
-Deinitializers run when an object is garbage collected:
+### Construction Order
+
+> **Rule 4.6.2:** Creating an object runs these steps in order:
+>
+> 1. evaluate the arguments and the omitted defaults (Rule 4.16.3)
+> 2. assign the primary constructor's properties
+> 3. run the property initializers and initializer blocks together, in source order
+>
+> In a type without a primary constructor, the initializers and blocks run at the start of each constructor that does not delegate, before its body, and in the constructor of Rule 4.4.10. They run once for each object. An exception thrown during construction reaches the caller unchanged, and the rest of the construction does not run.
+
+Rule 4.7.3 adds where the constructor of a base class runs.
+
+> **Rule 4.6.3:** Every property with a backing field must be assigned on every path by the end of construction, `var` as well as `let`. A `let` property is assigned exactly once, only by the construction code of its own object, and never after `self.init(...)`, which leaves every property assigned.
+>
+> Until every property is assigned, construction code may only assign properties, and read properties without custom accessors that are already assigned. Changing an assigned `var` property, as in `Count += 1` or `Item.Count = 1`, counts as reading and assigning it. Any other use of `self`, such as calling a method, running a custom accessor, passing it or storing it, is an error. The rules for locals (6.3.1 and 6.7.1) decide what is assigned on a path.
 
 ```silk
-class Resource {
-    deinit {
-        Cleanup()
+class Page(let Title: String) {
+    let Slug: String
+
+    init {
+        // Show()                // ERROR: 'Slug' is not assigned yet
+        Slug = Title.ToLower()
+        Show()                   // OK: every property is assigned
     }
+
+    func Show() { Print("$Title ($Slug)") }
 }
 ```
+
+> **Rule 4.6.4:** An initializer block cannot `return`. A constructor may `return` without a value, where every property is assigned.
+
+> **Rule 4.6.5:** The primary constructor is `public`. To hide construction, declare `private init(...)` in the body of a class without a primary constructor.
+
+Silk has no finalizers. A class that owns a resource implements `IDisposable`.
+
+### Nested Types
+
+A type can be declared inside a class:
+
+```silk
+class Outer(let Name: String) {
+    class Inner(let Count: Int)
+
+    func Make(): Inner = Inner(1)
+}
+
+let inner = Outer.Inner(2)
+```
+
+> **Rule 4.6.6:** A type declared in a class body is a member of that class: `Outer.Inner` outside it, `Inner` inside it. Its objects are independent of any `Outer` object, so its code reaches the instance members of `Outer` only through an object it is given. There are no inner classes. A struct body cannot declare types.
+
+### Inheritance Modifiers
+
+| Modifier | Meaning |
+|----------|---------|
+| `open` | The class can be extended, or the member overridden |
+| `final` | The class cannot be extended, or the member not overridden again. This is the default, except for an `override` member (Rule 4.8) |
+| `abstract` | The class cannot be created, or the member has no body and subclasses must supply it |
+| `override` | Overrides a member of the base class, or implements a member of an interface |
 
 ### Class Inheritance
 
@@ -241,9 +482,94 @@ class Dog(name: String) : Animal(name) {
 
 > **Rule 4.7:** Classes are `final` by default; use `open` to allow inheritance.
 
-> **Rule 4.8:** Methods are `final` by default; use `open` to allow overriding.
+> **Rule 4.7.1:** A class has at most one base class and any number of interfaces, listed in any order. A struct and an interface list only interfaces.
+>
+> - The base class must be one that can be extended: an `open` or `abstract` class, a `sealed` class in the same file (Rule 4.13), or a .NET class that is neither `sealed` nor `static`.
+> - `System.ValueType`, `System.Enum`, `System.Array`, `System.Delegate`, `System.MulticastDelegate`, delegate types, `Any` and `AnyObject` cannot be listed.
+> - An interface is listed at most once, although it may also be inherited through other types.
+> - A type cannot inherit from itself, directly or through other types.
+> - The base class of a class, and the interfaces that an interface extends, must be at least as visible as the type that lists them (Rule 4.5.3).
 
-> **Rule 4.9:** `override` modifier is required when overriding base members.
+### Calling the Base Constructor
+
+> **Rule 4.7.2:** A class with a primary constructor, or without any constructor, calls the constructor of its base class in its header: `class Dog(name: String) : Animal(name)`. The parentheses are required. The arguments may use the parameters of the primary constructor and top-level declarations, but not `self` or a member.
+>
+> In a class that has only `init(...)` constructors, the base class is listed without parentheses, and each constructor that does not start with `self.init(...)` starts with `super.init(...)`. That call may be left out when the base class has an accessible constructor that needs no arguments.
+>
+> The rules for overloads, named arguments and default values apply to both forms. `super.init(...)` anywhere else, or in a class that lists no base class, is an error.
+
+```silk
+class Cat : Animal {
+    let Lives: Int
+
+    init(name: String, lives: Int) {
+        super.init(name)
+        Lives = lives
+    }
+}
+```
+
+> **Rule 4.7.3:** Creating an object of a class with a base class runs these steps in order:
+>
+> 1. evaluate the constructor's arguments and omitted defaults
+> 2. assign the properties declared in its primary constructor
+> 3. evaluate the arguments of the base constructor and run it by the same steps
+> 4. run the class's own property initializers and `init` blocks in source order
+> 5. run the rest of the body of the `init(...)` constructor, when that is the one being run
+>
+> Initializers and blocks can read inherited properties. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. An inherited `let` property cannot be assigned.
+
+> **Rule 4.7.4:** During construction, a call of an open or abstract member runs the override of the class being created. That class's own properties outside its primary constructor are not assigned yet and read as zero or `null`. Such a call on `self` in a property initializer, an `init` block or an `init(...)` constructor of a class that can be extended is a warning, unless the member can no longer be overridden.
+
+### Overriding Members
+
+> **Rule 4.8:** A method or property is `final` by default; use `open` to allow overriding. An `override` member can be overridden again in an `open` or `abstract` class unless it is marked `final override`.
+
+> **Rule 4.8.1:** A declaration has at most one of `open`, `final` and `abstract`. They apply to classes and to the methods, properties and subscripts of classes.
+>
+> - A property declared in a primary constructor can be `open` or `final`, but not `abstract`.
+> - An `open` member needs a class that can be extended, and an `abstract` member an `abstract` class; an abstract class can always be extended.
+> - An `open` or `abstract` member cannot be `private`.
+> - `override` combines with `final` in a class and with `abstract` in an abstract class. `open override` is an error, because an override is already open (Rule 4.8).
+> - None of the four applies to an `init`, an accessor, an interface, a struct, a top-level function or property, or a local declaration.
+> - Members of structs, objects and interfaces take `override` only. An interface member without a body is abstract, and one with a body can be overridden, without a modifier.
+
+> **Rule 4.9:** `override` is required on a member that overrides a member of the base class, or that implements or overrides a member of an interface, whether that type comes from Silk or .NET. It is an error on a member that does neither. An inherited member that implements an interface member needs no new declaration.
+
+> **Rule 4.9.1:** An override has the same name and the same parameter types as the member it overrides, including nullability. Its return type, or the type of a property, is the same or a reference type that is a subtype of it; `T` is a subtype of `T?` when `T` is a reference type.
+>
+> - `Nothing` counts only as itself here (Rule 3.4.2).
+> - When the overridden or the overriding property has a setter, the types are the same.
+> - Where a .NET member has a platform type, `T` and `T?` both match.
+> - An omitted return type is inferred or `Unit` as for any function (Rules 3.11 and 4.15), not taken from the overridden member.
+>
+> One member may override or implement several members if it fits each of them. When none can, the type cannot inherit them together, except as Rule 4.10.5 allows.
+
+```silk
+open class Animal { open func Clone(): Animal = Animal() }
+class Dog : Animal() { override func Clone(): Dog = Dog() }
+```
+
+> **Rule 4.9.2:** An override has the visibility of the member it overrides. The modifier may be left out; a different one is an error. A member that implements an interface member must be `public`. An override of a .NET `protected internal` member is `protected`.
+
+> **Rule 4.9.3:** An override may name its parameters differently; a named argument uses the names that Rule 4.17.6 gives. An override cannot declare default values. It has those of the member it overrides, and a call that omits an argument uses them whatever the receiver's static type is. For a .NET member they are the constants in its metadata. When one member overrides or implements several members, or an inherited member implements an interface member, only one of these declarations may have default values.
+
+> **Rule 4.9.4:** A type cannot hide an inherited member. A method with the name and parameter types of an accessible inherited method must override it, and is an error when that method is not open. So is a property with the name of an accessible inherited property that it does not override, and a member with the name of an accessible inherited member of another kind. A method with other parameter types is an overload. Inherited members that are not accessible are ignored.
+
+```silk
+open class Rect(let W: Double, let H: Double)
+class Square(let W: Double) : Rect(W, W)    // ERROR: W is already a property of Rect
+class Tile(size: Double) : Rect(size, size) // OK: size is only a parameter
+```
+
+> **Rule 4.9.5:** An override of a property has at least the accessors of the property it overrides.
+>
+> - A property without a setter may be overridden by a `let`, a computed `var` or a `var` with a setter; a property with a setter only by one with a setter.
+> - A stored property may override a computed one and the reverse, and an overriding stored property has its own backing field.
+> - A setter that the override adds can be used only through the overriding type. An overriding setter has the visibility of the setter it overrides.
+> - The setter of an `open` or `abstract` property cannot be `private`.
+
+> **Rule 4.9.6:** Every class may override `ToString()`, `GetHashCode()` and `Equals(other: Any?)` of `Any`, as every struct may (Rule 4.4.6). A class that overrides `Equals` must also override `GetHashCode` in the same class. The other members of .NET's `Object` cannot be overridden. To release resources, implement `System.IDisposable`.
 
 ## 4.4 Interfaces
 
@@ -269,9 +595,39 @@ class Circle(override let Name: String) : Drawable, Named {
         Print("Drawing circle: $Name")
     }
 }
+
+let circle = Circle("unit")
+circle.Draw()
+circle.GetColor()    // "black": the inherited default
 ```
 
-> **Rule 4.10:** All abstract members of implemented interfaces must be implemented (or inherited).
+> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself or through an inherited member. An abstract class may leave them to its subclasses, and its own members can already call them.
+
+### Interface Members
+
+> **Rule 4.10.1:** An abstract property, in an interface or marked `abstract` in a class, has a type annotation and neither an initializer nor an accessor body. `let` requires a getter, and `var` a getter and a setter. In a class, a `var` may be followed by a `set` with a visibility modifier and no body, such as `protected set`. A default property of an interface is a computed `var`, and every accessor it has must have a body.
+
+```silk
+interface Named {
+    let Name: String                 // abstract, needs a getter
+    var Nick: String                 // abstract, needs a getter and a setter
+    var Label: String                // default
+        get() = "<$Name>"
+}
+```
+
+> **Rule 4.10.2:** An interface contains functions, properties and subscripts. It has no constructors, `init` blocks, property initializers, backing fields or nested types, and cannot be created with a call. Its members are `public`. A function or computed property with a body may be `private`; only members of the same interface can use it. No other visibility modifier is allowed.
+
+> **Rule 4.10.3:** A class or struct inherits the members of its interfaces, so a default member can be called on it directly, and inside it without a receiver. In a call (Rule 4.17.6), the members inherited from interfaces come after those of the class and its base classes. A member that implements an interface member counts as declared by its own class or struct. Default members of .NET interfaces are inherited too. A member that a .NET class implements only explicitly is not a member of that class: convert the object to the interface to call it.
+
+> **Rule 4.10.4:** An interface may override a member of an interface it extends, with `override`. With a body it replaces the default, also for calls through the other interface. Without a body the member is abstract again.
+
+```silk
+interface Top { func Name(): String = "top" }
+interface Left : Top { override func Name(): String = "left" }
+```
+
+> **Rule 4.10.5:** When a type implements two interface members with the same name and parameters, and the type of one converts to the type of the other by boxing, the type declares only the more specific one. The compiler implements the other by calling it. So a class that implements `IEnumerator<Int>` declares only its `Current: Int`, and `IEnumerator.Current` returns the same value as an `Any`. The same holds for a type parameter `T` and `Any`.
 
 ### Diamond Problem Resolution
 
@@ -291,7 +647,7 @@ class C : A, B {
 }
 ```
 
-> **Rule 4.11:** Explicit override is required when inheriting conflicting default implementations.
+> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member. An interface that extends the others must do so too.
 
 ## 4.5 Objects
 
@@ -313,25 +669,26 @@ Logger.Log("Application started")
 
 > **Rule 4.12:** Object declarations create a single instance, initialized lazily on first access.
 
-
 ## 4.6 Sealed Classes
 
 Sealed classes restrict inheritance to known subclasses:
 
 ```silk
-sealed class Result<out T> {
-    class Success<T>(let Value: T) : Result<T>()
-    class Error(let Message: String) : Result<Nothing>()
-    object Loading : Result<Nothing>()
+sealed class Result<T> {
+    class Success(let Value: T) : Result<T>()
+    class Error(let Message: String) : Result<T>()
+    class Loading : Result<T>()
 }
 
 func Handle(result: Result<String>): String = when result {
     is Result.Success -> "Got: ${result.Value}"
     is Result.Error -> "Error: ${result.Message}"
-    Result.Loading -> "Loading..."
+    is Result.Loading -> "Loading..."
     // No else needed - exhaustive
 }
 ```
+
+The cases are nested types, so they can use the type parameters of the sealed class ([Rule 8.0.1](08-generics.md#81-generic-declarations)): `Success` holds a `T`, and `Result<String>.Success` a `String`. After `is`, the type arguments can be left out when the subject's type determines them (Rule 8.11).
 
 > **Rule 4.13:** All subclasses of a sealed class must be declared in the same file.
 
@@ -347,7 +704,7 @@ enum class Color(let Rgb: Int) {
     Green(0x00FF00),
     Blue(0x0000FF);
 
-    func Hex(): String = "#${Rgb.ToString(16).PadLeft(6, '0')}"
+    func Hex(): String = "#" + Rgb.ToString("x6")
 }
 
 let color = Color.Red
@@ -379,6 +736,8 @@ func Log(message: String) {
 
 > **Rule 4.15:** Block-bodied functions without an explicit return type return `Unit`. Single-expression functions without one infer it from the expression (see [3.6](03-types.md#36-type-inference)).
 
+> **Rule 4.15.2:** A function has a body unless it is `abstract` or declared in an interface.
+
 ### Entry Point
 
 A program starts at its top-level `Main` function:
@@ -394,7 +753,7 @@ func Main(): Int {
 }
 ```
 
-> **Rule 4.15.1:** `Main` takes no parameters and returns `Unit` or `Int`. An `Int` return value becomes the process exit code. When `Main` is overloaded, the overload without parameters is the entry point and the others are ordinary functions.
+> **Rule 4.15.1:** `Main` takes no parameters and no type parameters, and returns `Unit` or `Int`. An `Int` return value becomes the process exit code. When `Main` is overloaded, the overload without parameters and type parameters is the entry point and the others are ordinary functions.
 
 ### Parameters
 
@@ -461,6 +820,8 @@ func Bad(width: Int = height, height: Int) { }   // error: 'height' is declared 
 > **Rule 4.16.3:** Each call that omits an argument evaluates that parameter's default anew, after the passed arguments, in parameter order.
 >
 > **Rule 4.16.4:** A default value may refer only to the parameters declared before its own, and sees their values for the same call.
+>
+> In a method, a default value may also read `self` and its members, but never change them, even when the method is `mutating`. In a class, changing `self` means assigning one of its properties; calling a method is allowed. In a constructor, a default value cannot use `self`.
 
 ### Named Arguments
 
@@ -496,11 +857,11 @@ func Pair(first: String, second: String): String = "$first $second"
 Pair(second: Tag("b"), first: Tag("a"))   // prints "eval b", then "eval a"; returns "a b"
 ```
 
-> **Rule 4.17:** A named argument names a parameter of the called function; naming a parameter that does not exist is an error. Positional arguments fill parameters from the left, and named arguments may follow in any order. A positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Arguments are evaluated once each, in the order they are written, whatever the order of the parameters they fill; the defaults of omitted parameters are evaluated after them (rule 4.16.3).
+> **Rule 4.17:** A named argument names a parameter of the called function; naming a parameter that does not exist is an error. Positional arguments fill parameters from the left, and named arguments may follow in any order. A positional argument may follow a named one only if every named argument before it is in its own position. Each parameter receives at most one argument, and a parameter without a default value must receive one. Arguments are evaluated once each, in the order they are written, whatever the order of the parameters they fill; the defaults of omitted parameters are evaluated after them (Rule 4.16.3).
 
 ### Overloads
 
-Several top-level functions can share a name when their parameter types differ. Each is its own .NET method, and all of them have that name:
+Several functions, or several methods of a type, can share a name when their parameter types differ. Each is its own .NET method, and all of them have that name:
 
 ```silk
 func Describe(value: Int): String = "one: $value"
@@ -514,15 +875,21 @@ Describe(value: 1)     // Describe(value: Int)
 func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(value: Int)
 ```
 
-> **Rule 4.17.1:** Overloads must differ in their parameter types. A declaration whose parameter types match an earlier overload's is an error, even when its parameter names or return type differ.
+> **Rule 4.17.1:** Overloads must differ in their parameter types. A declaration whose parameter types match an earlier overload's is an error, even when its parameter names or return type differ. The primary constructor counts as one of a type's constructors.
+>
+> - Overloads that differ only in the nullability of a reference type, such as `F(s: String)` and `F(s: String?)`, have the same .NET signature and are an error. `F(n: Int)` and `F(n: Int?)` are different overloads.
+> - Type parameters of functions are compared by position, so `F<T>(x: T)` and `F<U>(x: U)` have the same parameter types. Different bounds, or a different number of type parameters, do not make an overload.
 
 #### Overload Resolution
 
 A call to an overloaded name chooses one overload in four steps:
 
 1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, it leaves out only parameters that have a default, and every named argument names one of the overload's parameters.
-2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly (Rule 3.8): its own type, or a type it widens to. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), a conditional (`if`, `when` or a ternary) fits when each of its branches does, its literals then taking the parameter type (Rule 5.9.2), and an expression of type `Unit` fits no parameter (Rule 4.16). A conditional with a branch that does not convert to the parameter type does not fit that overload, even when its branches have no common type of their own.
-3. **Most specific.** An argument matches a parameter exactly when its own type is the parameter's type. The own type of an unsuffixed integer literal is `Int` or `Long` (Rule 5.1), so a literal that adapts to another type does not match it exactly. One overload is more specific than another when, parameter by parameter, an argument that fits the other's parameter better also fits its own as well, and at least one argument fits its own better. An argument fits a parameter better when it matches that parameter's type exactly and not the other's: an exact match beats a widening. A conditional whose branches have no common type of their own (`if c { a } else { b }` with `a: Int16` and `b: UInt16`) matches no parameter exactly; it fits better the parameter whose type converts implicitly to the other's, so with `Show(Float)` and `Show(Double)` it chooses `Show(Float)`. The call chooses the overload that is more specific than every other one left.
+2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly ([3.3](03-types.md#33-type-compatibility)): its own type, a numeric type it widens to (Rule 3.8), or a supertype such as a base class, an interface or `Any`. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), a conditional (`if`, `when`, a ternary or `try`) fits when each of its branches does, its literals then taking the parameter type (Rule 5.9.2), and an expression of type `Unit` fits no parameter (Rule 4.16). A conditional with a branch that does not convert to the parameter type does not fit that overload, even when its branches have no common type of their own. An argument marked with `&` fits only a `ref` or `out` parameter (Rule 4.19.3).
+3. **Most specific.** An argument matches a parameter exactly when its own type is the parameter's type. The own type of an unsuffixed integer literal is `Int` or `Long` (Rule 5.1), so a literal that adapts to another type does not match it exactly. One overload is more specific than another when, parameter by parameter, an argument that fits the other's parameter better also fits its own as well, and at least one argument fits its own better. An argument fits a parameter better when it matches that parameter's type exactly and not the other's: an exact match beats any conversion. The call chooses the overload that is more specific than every other one left. When an argument matches neither parameter exactly:
+   - It fits better the parameter whose type converts implicitly to the other's and not the reverse: a `MemoryStream` prefers `Stream` to `Any`, a `UInt8` prefers `UInt32` to `UInt64`, an `Int16` prefers `Float` to `Double`, and `null` prefers `String?` to `Any?`.
+   - When neither type converts to the other, an argument of an integer type fits an integer parameter better than a `Float` or `Double` one, so an `Int` prefers `Long` to `Double`.
+   - A conditional whose branches have no common type of their own (`if c { a } else { b }` with `a: Int16` and `b: UInt16`) matches no parameter exactly, so with `Show(Float)` and `Show(Double)` it chooses `Show(Float)`.
 4. **Fewest defaults.** When several overloads are left that none is more specific than, those that fill no parameter from a default win. The call chooses the only one of them, or, when several fill no parameter from a default or all of them fill one, it is ambiguous.
 
 ```silk
@@ -545,9 +912,16 @@ func Pad(width: Int, label: String = ""): String = "$width $label"
 
 Pad(3)           // Pad(width: Int): the others fill a parameter from a default
 Pad(3, 4)        // Pad(width: Int, fill: Int)
+
+func Store(value: Long): String = "Long"
+func Store(value: Double): String = "Double"
+
+Store(n)         // Store(value: Long): an Int prefers an integer type
 ```
 
-> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, where an exact match beats a widening parameter by parameter and a conditional without a type of its own prefers the parameter type that converts to the other, and last in favor of the overloads that fill no parameter from a default.
+> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, and last in favor of the overloads that fill no parameter from a default.
+>
+> Specificity is compared parameter by parameter: an exact match beats a conversion, then the parameter type that converts implicitly to the other and not the reverse wins, and then an integer type beats a floating-point type for an argument of an integer type. So `null` prefers `String?` to `Any?`.
 
 > **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and the tie is not broken by defaults, the call is ambiguous, an error that lists the tied overloads: those that fill no parameter from a default when there are any, otherwise every overload no other is more specific than.
 
@@ -555,9 +929,9 @@ Pad(3, 4)        // Pad(width: Int, fill: Int)
 
 #### Levelled Lookup
 
-A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name sits at a level of its own, inside the top-level functions. It is a candidate there only when its value can be called and the call fits it, as a value of a function type can; otherwise it hides no function of the name.
+A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. Constructors take part under the name of their type, at the level where the type is found (Rule 6.26.2). Inside a type, its members form a level inside the top-level functions (Rule 4.17.7). A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name sits at a level of its own, inside all of these. It is a candidate there only when its value can be called and the call fits it, as a value of a function type can; otherwise it hides no function of the name.
 
-A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity and then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` takes a single value for now, without the `vararg`, `separator` and `terminator` parameters of Appendix C, and fits an argument of any type except `Unit`.
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity and then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
 
 ```silk
 func Print(value: Int) {
@@ -575,6 +949,46 @@ func Main() {
 ```
 
 > **Rule 4.17.5:** A call chooses among the candidates of the innermost level that has one it fits by arity, defaults, names and argument types, and ignores the outer levels. When that level's fitting candidates are ambiguous, the call is ambiguous, whatever an outer level holds. When no level has a fitting candidate, Rules 4.17.3 and 4.17.4 apply to the candidates of every level together. A local variable or parameter that shares the name is a candidate at its own level only when the call fits it, so one whose value cannot be called hides no function. A call of a name that no function has, only a variable or parameter whose value cannot be called, is an error.
+
+#### Members and Base Classes
+
+> **Rule 4.17.6:** The members of a type are looked up in levels too: the methods the receiver's type declares, then those of its base class, and so on up to `Any`. A call takes the first level that has a candidate it fits, as in Rule 4.17.5, so a fitting method of a derived type is chosen over a better match in its base class.
+>
+> - An `override` counts at the level that first declared the member. A member hidden by one of a derived type is not a candidate.
+> - For an interface type, its own methods form the first level, those of all the interfaces it extends the second, and those of `Any` the last. Rule 4.10.3 says where the members that a class or struct inherits from its interfaces come.
+> - Named arguments use the parameter names of the most derived declaration in the receiver's static type.
+> - The same levels apply to subscripts. Constructors are not inherited.
+
+```silk
+open class Base {
+    func M(text: String): String = "Base"
+}
+
+class Derived : Base() {
+    func M(value: Any): String = "Derived"
+}
+
+Derived().M("hi")    // "Derived": its own M fits, so Base is not searched
+```
+
+> **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.
+
+#### Generic Overloads
+
+> **Rule 4.17.8:** A generic overload takes part in a call with its inferred type arguments (Rule 8.3.1). It does not fit when they cannot be inferred or break a bound. A call that writes type arguments considers only overloads with that many type parameters.
+>
+> When overloads are left after step 3 of [overload resolution](#overload-resolution) (Rule 4.17.2) whose parameter types are then the same, one that is not generic wins. Otherwise, the one whose declared parameter types are more specific wins: `List<T>` is more specific than `T`. Only then does step 4 compare defaults.
+
+```silk
+func Show<T>(value: T): String = "any T"
+func Show<T>(value: List<T>): String = "a list"
+func Show(value: Int): String = "an Int"
+
+let xs: List<String> = ["a"]
+Show(1)        // "an Int": the overload that is not generic wins
+Show(xs)       // "a list": List<T> is more specific than T
+Show("a")      // "any T"
+```
 
 ### Vararg Parameters
 
@@ -597,6 +1011,68 @@ Sum(0, *array, 4)      // Mixed
 
 > **Rule 4.19:** `vararg` parameters are typically last; if not, subsequent arguments must be named.
 
+### The ref Parameter Modifier
+
+Pass by reference for explicit mutation:
+
+```silk
+func Increment(counter: ref Int) {
+    counter += 1
+}
+
+var x = 5
+Increment(&x)  // x is now 6
+```
+
+`&` before an argument passes the variable itself instead of its value. .NET `out` parameters use the same marker:
+
+```silk
+var n: Int
+if Int.TryParse("5", &n) {
+    Print(n)       // 5: the call assigned n
+}
+```
+
+> **Rule 4.19.1:** `&` is written before an argument for a `ref` or `out` parameter. It is required there and is an error for any other parameter. What follows it must be a variable:
+>
+> - a local
+> - a .NET field that is not read-only
+> - an array element
+> - a `ref` parameter of the current function
+>
+> A field or element of a struct must be one that may change (Rule 4.4). A property, a subscript other than an array element, a loop variable, a parameter that is not `ref`, a call result and a literal are errors. The variable's type must be exactly the parameter's type: no conversion applies.
+
+> **Rule 4.19.2:** For a `ref` parameter, a local must be a `var` and must be assigned before the call (Rule 6.7.1). For an `out` parameter, a local may be a `var`, assigned or not, whose old value is overwritten, or a `let` that has not been assigned, for which the call is its one assignment. A `let` that may already be assigned is an error. After the call, the local counts as assigned, whatever the call returns.
+
+> **Rule 4.19.3:** The variable is found when the argument's turn comes: the object and the index are evaluated once, in the order the arguments are written (Rule 4.17). In overload resolution, an argument with `&` fits only a `ref` or `out` parameter of exactly its variable's type, and an argument without `&` fits only the other parameters.
+
+[Rule 10.1.3](10-interoperability.md#106-nullability-interop) says how nullability takes part in matching the types.
+
+### Local Functions
+
+Functions can be declared inside other functions:
+
+```silk
+func Outer() {
+    func Inner(x: Int): Int = x * 2
+
+    Print(Inner(5))  // 10
+}
+```
+
+Local functions can access variables from the enclosing scope (closure):
+
+```silk
+func Counter(): () -> Int {
+    var count = 0
+    func Increment(): Int {
+        count += 1
+        return count
+    }
+    return \Increment
+}
+```
+
 ### Extension Functions
 
 Extension functions add methods to existing types using Kotlin-style syntax:
@@ -607,10 +1083,10 @@ func String.AddExclamation(): String = self + "!"
 "Hello".AddExclamation()  // "Hello!"
 
 // Generic extension function
-func List<T>.SecondOrNull<T>(): T? = Count >= 2 ? self[1] : null
+func List<T>.SecondOrNull<T : AnyObject>(): T? = Count >= 2 ? self[1] : null
 
 // Extension on nullable type
-func String?.OrEmpty(): String = self ?: ""
+func String?.OrEmpty(): String = self ?? ""
 ```
 
 > **Rule 4.20:** Extension functions do not actually modify the extended class.
@@ -669,22 +1145,20 @@ interface Serializable {
     func Serialize(): String
 }
 
-interface Comparable<T> {
-    func CompareTo(other: T): Int
-}
-
 class Person(let Name: String, let Age: Int)
 
 // Add Serializable conformance
 extension Person : Serializable {
-    func Serialize(): String = """{"name": "$Name", "age": $Age}"""
+    override func Serialize(): String = """{"name": "$Name", "age": $Age}"""
 }
 
-// Add Comparable conformance in a separate extension
-extension Person : Comparable<Person> {
-    func CompareTo(other: Person): Int = Name.CompareTo(other.Name)
+// Add IComparable conformance in a separate extension
+extension Person : IComparable<Person> {
+    override func CompareTo(other: Person?): Int = Name.CompareTo(other?.Name)
 }
 ```
+
+A member that implements an interface member needs `override` here too (Rule 4.9).
 
 ### Extension Blocks vs Extension Functions
 
@@ -693,7 +1167,7 @@ extension Person : Comparable<Person> {
 | Syntax | `func Type.name()` | `extension Type { }` |
 | Purpose | Add methods to external types | Organize code for your own types |
 | Access | Public members only | Full access including private |
-| Location | Anywhere | Same module as type |
+| Location | Anywhere | Same assembly as type |
 | Interface conformance | No | Yes |
 
 ```silk
@@ -709,53 +1183,13 @@ extension MyClass {
 }
 ```
 
-> **Rule 4.21.2:** Extension blocks can only extend types defined in the same module.
+> **Rule 4.21.2:** Extension blocks can only extend types defined in the same assembly.
 
 > **Rule 4.21.3:** Extension blocks have full access to the extended type, including private members.
 
 > **Rule 4.21.4:** Extension blocks can add interface conformance to types.
 
 > **Rule 4.21.5:** Extension blocks cannot add stored properties or primary constructor parameters.
-
-### Local Functions
-
-Functions can be declared inside other functions:
-
-```silk
-func Outer() {
-    func Inner(x: Int): Int = x * 2
-
-    Print(Inner(5))  // 10
-}
-```
-
-Local functions can access variables from the enclosing scope (closure):
-
-```silk
-func Counter(): () -> Int {
-    var count = 0
-    func Increment(): Int {
-        count += 1
-        return count
-    }
-    return \Increment
-}
-```
-
-### The ref Parameter Modifier
-
-Pass by reference for explicit mutation:
-
-```silk
-func Increment(counter: ref Int) {
-    counter += 1
-}
-
-var x = 5
-Increment(&x)  // x is now 6
-```
-
-The call-site marker for a `ref` argument (`&x` above) is not yet in the grammar.
 
 ## 4.8 Properties
 
@@ -777,13 +1211,13 @@ class Rectangle(let Width: Int, let Height: Int) {
 
     var Scale: Double = 1.0
         set(value) {
-            require(value > 0) { "Scale must be positive" }
+            Require(value > 0) { "Scale must be positive" }
             field = value
         }
 }
 ```
 
-> **Rule 4.22:** `field` refers to the backing field in custom accessors.
+> **Rule 4.22:** Inside a property accessor, `field` means the property's backing field, and no local or parameter can take that name. It is a variable: every accessor of a `var` property may assign it and change a struct in it in place, except that in a struct only a `mutating` setter may. For a `let` property it is read-only. Everywhere else `field` is an ordinary name; `self.field` is always a member.
 
 ### Computed Properties
 
@@ -797,6 +1231,63 @@ var IsAdult: Bool
 > **Rule 4.22.1:** Computed properties must be declared with `var`, not `let`, since their value is not constant.
 
 > **Rule 4.22.2:** A property setter that changes the struct it belongs to must be marked `mutating`, like a subscript setter (Rule 4.27). The setter generated for a `var` property without a custom `set` counts as `mutating`.
+
+```silk
+struct Temperature(var Celsius: Double) {
+    var Fahrenheit: Double
+        get() = Celsius * 1.8 + 32
+        mutating set(value) { Celsius = (value - 32) / 1.8 }
+}
+```
+
+### Backing Fields and Generated Accessors
+
+> **Rule 4.22.3:** A property has a backing field when one of its accessors uses `field`; a generated accessor uses it. A missing getter is generated. A missing setter is generated for a `var` whose getter is generated or uses `field`; a `var` with any other getter and no `set` is read-only. A `let` cannot have a `set`. An initializer on a property without a backing field is an error.
+
+| Property | Backing field | Setter |
+|---|---|---|
+| `var A: Int = 0` | yes | generated |
+| `var B: Int` with `get() = A * 2` | no | none: read-only |
+| `var C: Int = 0` with `get() = field * 2` | yes | generated |
+| `var D: Int` with `get() = A` and `set(v) { A = v }` | no | custom |
+| `let E: Int = 1` with `get() = field + 1` | yes | none |
+
+> **Rule 4.22.4:** A property's initializer stores its value directly in the backing field. Every assignment runs the setter, in initializer blocks and constructors too. A property with a backing field and a custom `set` must therefore have an initializer.
+
+### Writing Accessors
+
+> **Rule 4.22.5:** A setter with a body names its parameter, which has the property's type; writing the type is optional, and another type is an error. A setter returns `Unit`. `get` or `set` without parentheses and body is the generated accessor.
+
+> **Rule 4.22.6:** A setter may have a visibility modifier, which must be less visible than the property's; the getter always has the property's own. In a struct, `mutating` may stand on a setter (Rule 4.22.2). An accessor takes no other modifier.
+
+```silk
+class Account {
+    var Balance: Int = 0
+        private set              // read anywhere, assigned only inside Account
+
+    func Pay(amount: Int) { Balance += amount }
+}
+```
+
+> **Rule 4.22.8:** Accessors follow the property's type or initializer, on the same line or on the next ones, in either order, each at most once, and without braces around them.
+
+### Property Types
+
+> **Rule 4.22.9:** A property without an initializer must have a type annotation, whatever its accessors are. When the inferred type of a property depends on itself, directly or through other properties and functions, each of them is an error until one is annotated, as for functions ([3.6](03-types.md#36-type-inference)). A property cannot have type `Unit`.
+
+### Top-Level Properties
+
+```silk
+let Version = "1.0"
+var Calls: Int = 0
+
+func Main() {
+    Calls += 1
+    Print("$Version $Calls")   // prints: 1.0 1
+}
+```
+
+> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before any other code of the file, `Main` included. An initializer cannot name its own property or a property with a backing field declared later in the file. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function.
 
 ### Delegated Properties
 
@@ -854,14 +1345,14 @@ class ReadOnlyList<T>(private let Items: List<T>) {
 Types can define multiple subscripts with different parameter types:
 
 ```silk
-class Dictionary<K, V> {
+class Dictionary<K : Any, V : AnyObject> {
     subscript(key: K) -> V? { ... }
     subscript(key: K, defaultValue: V) -> V { ... }
 }
 
-let dict = Dictionary<String, Int>()
-let val = dict["key"]                    // V?
-let valOrDefault = dict["key", 0]        // V
+let dict = Dictionary<String, String>()
+let value = dict["key"]                  // String?
+let valueOrDefault = dict["key", "none"] // String
 ```
 
 > **Rule 4.25:** Subscripts must have at least one parameter.

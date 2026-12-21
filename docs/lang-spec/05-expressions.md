@@ -80,31 +80,44 @@ Each value is converted with its type's text form ([3.8](03-types.md#38-conversi
 null
 ```
 
-> **Rule 5.5:** `null` has type `Nothing?`, which is a subtype of all nullable types.
+> **Rule 5.5:** `null` has type `Nothing?`, which is a subtype of all nullable types. It takes the nullable type its context gives it: a declared type, a parameter, a return type, another branch of a conditional, the other operand of `==`, `!=`, `===` or `!==`, or the target of `as T?`. Where nothing gives it a type, as in `let x = null`, `null.ToString()`, `null ?? 1` or `null == null`, it is an error. `Print`, string templates and the right side of `String +` accept it.
 
 ## 5.2 Name Expressions
 
 ### Simple Identifiers
 
 ```silk
-x           // Variable reference
-myFunction  // Function reference
-MyClass     // Class/Struct reference
+count             // A variable or parameter
+Greet("Ann")      // A function or a constructor, in a call
+Math.PI           // A type or a namespace, before a dot
 ```
+
+Rules [6.26.1 to 6.26.3](06-statements.md#scope-rules) say what a name means.
 
 ### Self Expression
 
 ```silk
 self            // Current receiver
-self@Outer      // Labeled self (enclosing class)
+self@Outer      // The self of an enclosing type, inside an object literal
 ```
 
 ### Super Expression
 
 ```silk
-super.Method()           // Call superclass method
-super<Interface>.Method() // Call specific superclass (diamond)
+super.Method()            // The inherited implementation of Method
+super<Interface>.Method() // The default of a listed interface
 ```
+
+> **Rule 5.5.9:** `super.F()` calls the implementation of `F` that the type inherits, without dispatching to an override.
+>
+> - It looks in the base classes first, the nearest one first, and then at the defaults of the listed interfaces. When several of these fit, it is an error that asks for `super<T>`.
+> - `super<T>` names the base class or an interface that the type itself lists.
+> - Properties are read and assigned the same way. Omitted arguments take their default values.
+> - Calling an abstract member this way is an error.
+> - In a struct and in an interface, only defaults of interfaces can be reached, and in a struct [rule 4.4.1.2](04-declarations.md#structs-and-interfaces) applies.
+> - `super` is not a value: it is always followed by `.` and a member, and it is allowed only in the members of a class, object, struct or interface.
+
+> **Rule 5.5.10:** `self@T` is the current object of the enclosing type `T`, and `super@T.F()` and `super<S>@T.F()` call a member that `T` inherits. `T` is the type whose member contains the expression, or a type around it whose object is available there, as in an object literal. An object of a nested class holds no object of the class around it (rule 4.6.6), so naming that class is an error.
 
 ## 5.3 Operators
 
@@ -140,7 +153,9 @@ person?.Name          // Safe access (returns null if person is null)
 \Person.Name          // KeyPath to property
 ```
 
-> **Rule 5.5.8:** Any keyword is a valid member name after `.` or `?.`, including in a key path, and needs no backticks: `token.class`. `Type.init` refers to a constructor and `Type.self` to the type itself.
+> **Rule 5.5.8:** Any keyword is a valid member name after `.` or `?.`, including in a key path, and needs no backticks: `token.class`. `Type.init` refers to a constructor. `Type.self` is the type's `System.Type` object; it works for any type, including a constructed type (`Box<Int>.self`) and a type parameter (`T.self`). `?.` needs a value on its left, not the name of a type or namespace.
+
+> **Rule 5.5.11:** A static member is used through its type, `Math.PI`, and an instance member through a value. A static member can also be used through a derived type. In a call, methods of the wrong kind are not candidates.
 
 ### Function Call (Precedence 16)
 
@@ -148,8 +163,20 @@ person?.Name          // Safe access (returns null if person is null)
 function(arg1, arg2)              // Positional arguments
 function(name: value)             // Named argument
 function(arg1, name: value)       // Mixed
+function(arg1, &variable)         // Variable passed to a ref or out parameter (rule 4.19.1)
+function<Int>(arg1)               // Explicit type arguments
 function { lambda }               // Trailing lambda
 function(arg) { lambda }          // Argument + trailing lambda
+```
+
+> **Rule 5.5.12:** In an expression, `<` starts type arguments when it touches the name before it, a complete list of types up to the matching `>` follows, and that `>` is touched by `(` or `.` or followed by a trailing lambda. Any other `<` is a comparison. In the condition of `if`, `while`, `for` or `when`, `{` starts the body and not a trailing lambda. In a type, `<` always starts type arguments, however it is spaced.
+
+```silk
+Max<Int>(a, b)                    // Type arguments
+EqualityComparer<Int>.Default     // Type arguments
+Apply<Int> { it }                 // Type arguments
+a < b                             // Comparison
+P(a < b, c > (d))                 // Two comparisons
 ```
 
 ### Index Access (Precedence 16)
@@ -158,6 +185,7 @@ function(arg) { lambda }          // Argument + trailing lambda
 array[index]                      // Get element
 array[index] = value              // Set element
 map[key]                          // Get value
+list?[index]                      // Get element, or null if list is null
 matrix[row, col]                  // Multiple indices
 ```
 
@@ -172,7 +200,7 @@ matrix[row, col]                  // Multiple indices
 | `--a` | Prefix decrement | Decrements, then returns value |
 
 ```silk
-let x = 5
+var x = 5
 let y = ++x    // x = 6, y = 6
 
 let flag = true
@@ -187,9 +215,11 @@ let flag = true
 | `a as? T` | Safe cast | Cast to type, returns null on failure |
 
 ```silk
-let str = value as String       // May throw ClassCastException
-let str = value as? String      // Returns null if not String
+let text = value as String      // Throws if value is not a String
+let maybe = value as? String    // Null if value is not a String
 ```
+
+Neither operator converts a number to another numeric type ([rule 3.15](03-types.md#rules-for-type-tests-and-casts)). Use a conversion such as `n.ToLong()` ([rule 3.8.3](03-types.md#explicit-numeric-conversions)).
 
 ### Multiplicative Operators (Precedence 12)
 
@@ -218,6 +248,8 @@ Both operands of an arithmetic operator must have the same numeric type, after t
 
 > **Rule 5.5.3.1:** `Float` and `Double` arithmetic follows IEEE 754: dividing by zero produces an infinity or `NaN` rather than throwing, and every comparison with `NaN` is `false` except `!=`. A floating-point literal without a suffix is a `Double`, and narrowing it to `Float` is an error (write `3.14f`).
 
+> **Rule 5.5.3.2:** Operators do not accept a nullable operand, except `==`, `!=`, `===`, `!==`, `??`, `!!`, `is`, `!is`, `as`, `as?`, and `String +` on its right side. A `String?` on the left of `+` is not a `String`. A `Bool?` is not a condition.
+
 ```silk
 Print(7 / 2)      // 3
 Print(-7 / 2)     // -3
@@ -237,9 +269,27 @@ Print(-5 % 3)     // -2
 0...n-1   // 0...(n-1): ranges bind looser than + and -
 ```
 
-> **Rule 5.5.7:** Range operators bind looser than additive and multiplicative operators and tighter than `in`, comparison and `?:`, as in Kotlin and Swift. They are left-associative.
+> **Rule 5.5.7:** Range operators bind looser than additive and multiplicative operators and tighter than `??`, `in` and comparison, as in Kotlin and Swift. They are left-associative.
 
-### Infix Operators (Precedence 8-9)
+### Null Coalescing Operator (Precedence 9)
+
+| Operator | Name | Description |
+|----------|------|-------------|
+| `a ?? b` | Null coalescing | Returns `a` if not null, else `b` |
+
+```silk
+let name = nullableName ?? "Unknown"
+let value = GetValue() ?? throw InvalidOperationException()
+
+count ?? 0 > 5    // (count ?? 0) > 5
+a ?? b ?? c       // a ?? (b ?? c)
+```
+
+> **Rule 5.5.7.1:** `??` binds looser than range operators and tighter than `in`, `is`, comparison, equality, `&&` and `||`, as in Kotlin. It is right-associative. A jump, such as `throw` or `return`, may be its right operand.
+
+[Chapter 7](07-null-safety.md#null-coalescing-operator-) gives its type and evaluation (rules 7.6 and 7.7).
+
+### Infix Operators (Precedence 7-8)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -256,7 +306,7 @@ User-defined infix functions can also be used at this precedence level.
 value is String // Type check
 ```
 
-### Comparison Operators (Precedence 7)
+### Comparison Operators (Precedence 6)
 
 | Operator | Name | Translation |
 |----------|------|-------------|
@@ -265,11 +315,11 @@ value is String // Type check
 | `a <= b` | Less or equal | `a.CompareTo(b) <= 0` |
 | `a >= b` | Greater or equal | `a.CompareTo(b) >= 0` |
 
-### Equality Operators (Precedence 6)
+### Equality Operators (Precedence 5)
 
 | Operator | Name | Description |
 |----------|------|-------------|
-| `a == b` | Structural equality | `a?.Equals(b) ?: (b === null)` |
+| `a == b` | Structural equality | `a?.Equals(b) ?? (b === null)` |
 | `a != b` | Structural inequality | `!(a == b)` |
 | `a === b` | Referential equality | Same object instance |
 | `a !== b` | Referential inequality | Different object instances |
@@ -281,15 +331,28 @@ a == b     // true (same contents)
 a === b    // false (different instances)
 ```
 
-> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)). Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`. Collections follow rule 5.5.5.1.
+> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)), or the type of one must be a subtype of the other's. Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
+>
+> - `==` calls `Equals`, also on a .NET type; a `==` operator that a .NET type defines is not used. Two operands of type `Float` or `Double` are compared as rule 5.5.3.1 says, and collections as rule 5.5.5.1 says.
+> - Either operand may be nullable: the types are then compared without their `?`. Null equals null and nothing else.
+> - Any nullable value can be compared with the literal `null`, which never calls `Equals`.
+
+> **Rule 5.5.4.1:** When the types of the operands differ, `==` calls the `Equals` of the left operand, so `a == b` and `b == a` can differ if two classes define equality differently. Two types of which neither is a subtype of the other are unrelated, also when one of them or both are interfaces; convert one operand to a common supertype to compare them.
 
 > **Rule 5.5.5:** `String` equality compares contents, not references.
 
-> **Rule 5.5.5.1:** `==` on two collections ([3.10](03-types.md#310-collection-types)) or arrays compares contents: lists and arrays are equal when they have equal elements in the same order, sets when they have the same elements, and maps when they have the same keys with equal values. The type of one operand must be the same as the other's or a subtype of it, so a `MutableList<Int>` or an `Array<Int>` can be compared with a `List<Int>`. List elements and map values are compared by `==` on the wider operand's element or value type, so a `List<List<Int>>` compares contents at both levels. Set elements and map keys are matched by the left collection's own lookup, which normally uses `Equals`. A `null` collection equals only `null`. Where the static type is `Any`, `AnyObject` or a type parameter, `==` calls `Equals`, and .NET's collections inherit an `Equals` that compares references. So two lists held as `Any` or `AnyObject` are equal only if they are the same object, and the same goes for a list inside a `List<Any>`. `===` tests whether two collections are the same object.
+> **Rule 5.5.5.1:** `==` on two collections ([3.10](03-types.md#310-collection-types)) or arrays compares contents. It applies when the wider operand's type is `List`, `MutableList`, `Set`, `MutableSet`, `Map`, `MutableMap` or `Array`, nullable or not. The type of the other operand must be the same or a subtype of it, so a `MutableList<Int>` or an `Array<Int>` can be compared with a `List<Int>`, but not with each other.
+>
+> - Lists and arrays are equal when they have equal elements in the same order.
+> - Sets are equal when they have the same elements, and maps when they have the same number of entries and each key of the right map is in the left map with an equal value. The left collection's own lookup, which normally uses `Equals`, matches set elements and map keys.
+> - List elements and map values are compared as the properties of a struct are ([rule 4.4.5](04-declarations.md#generated-members)), using the wider operand's element or value type: by `==`, except that `Float` and `Double`, nullable or not, and types without `==` are compared by `Equals`. So a `List<List<Int>>` compares contents at both levels.
+> - A collection equals itself, and its elements are then not compared. A `null` collection equals only `null`.
+>
+> Where the wider type is any other type, such as `Any`, `AnyObject`, a type parameter or `IEnumerable<T>`, `==` calls `Equals`, and .NET's collections inherit an `Equals` that compares references. So two lists held as `Any` or `AnyObject` are equal only if they are the same object, and the same goes for a list inside a `List<Any>`. `===` tests whether two collections are the same object.
 
-> **Rule 5.5.6:** `===` and `!==` apply only to operands whose types are subtypes of `AnyObject?` ([3.1](03-types.md#anyobject)), other than `String` and `String?`. Using them on any other type, such as `Int`, a struct or `Any`, is a compile-time error. Two values held as `AnyObject` can always be compared, but for strings the result depends on whether .NET shares the object, and a struct converted to an interface twice gives two objects. (In the definition of `==` above, `b === null` only means that `b` is null, for any type.)
+> **Rule 5.5.6:** `===` and `!==` apply only to operands whose types are subtypes of `AnyObject?` ([3.1](03-types.md#anyobject)), other than `String` and `String?`. Using them on any other type, such as `Int`, a struct or `Any`, is a compile-time error. It is also an error when no object could have both types, as with two classes of which neither is a subclass of the other. Two values held as `AnyObject` can always be compared, but for strings the result depends on whether .NET shares the object, and a struct converted to an interface twice gives two objects. (In the definition of `==` above, `b === null` only means that `b` is null, for any type.)
 
-### Logical Conjunction (Precedence 5)
+### Logical Conjunction (Precedence 4)
 
 | Operator | Name | Description |
 |----------|------|-------------|
@@ -297,24 +360,13 @@ a === b    // false (different instances)
 
 > **Rule 5.6:** `&&` evaluates `b` only if `a` is true.
 
-### Logical Disjunction (Precedence 4)
+### Logical Disjunction (Precedence 3)
 
 | Operator | Name | Description |
 |----------|------|-------------|
 | `a \|\| b` | Logical OR | Short-circuit evaluation |
 
 > **Rule 5.7:** `||` evaluates `b` only if `a` is false.
-
-### Elvis Operator (Precedence 3)
-
-| Operator | Name | Description |
-|----------|------|-------------|
-| `a ?: b` | Elvis | Returns `a` if not null, else `b` |
-
-```silk
-let name = nullableName ?: "Unknown"
-let value = GetValue() ?: throw IllegalStateException()
-```
 
 ### Ternary Operator (Precedence 2)
 
@@ -334,6 +386,8 @@ See [Ternary Expression](#ternary-expression) below.
 | `a *= b` | Multiply-assign: `a = a * b` or `operator func *=(other: T)` |
 | `a /= b` | Divide-assign: `a = a / b` or `operator func /=(other: T)` |
 | `a %= b` | Remainder-assign: `a = a % b` or `operator func %=(other: T)` |
+
+[Section 6.3](06-statements.md#63-assignments) says what can be assigned, and in which order the parts are evaluated.
 
 ## 5.4 Conditional Expressions
 
@@ -355,11 +409,16 @@ let description = if x < 0 {
 
 > **Rule 5.8:** When `if` is used as an expression, both branches are required. An `if` without `else` is allowed where a value is not needed (such as the body of a `Unit` function, `func Log(x: Int) = if x > 0 { Print(x) }`), and is an error if its then branch produces a value.
 
-> **Rule 5.9:** The type of an `if` expression is the common supertype of both branches.
+> **Rule 5.9:** The type of an `if` expression is the common type of its branches (rule 5.9.2), or the expected type when it is known.
 
 > **Rule 5.9.1:** A branch's value is the value of the last expression in its block. A block that ends in a declaration, an assignment or a loop has no value (`Unit`), and using it next to a branch that has one is an error.
 
-> **Rule 5.9.2:** Under *explicit over implicit*, the common type is the type of one branch that every other branch converts to implicitly ([3.3](03-types.md#33-type-compatibility)): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch's type, and `Int` and `String` are an error (there is no `Any` fallback yet). The literals of a nested conditional adapt the same way, and a nested conditional whose branches with a value all end in unsuffixed literals yields to a branch that does not, as a literal does: in `if a { b } else if c { 1 } else { 2 }` with `b: UInt8`, the literals are `UInt8`, and literals that no other branch settles keep their own type (`Int` if they fit). A branch of type `Nothing`, such as `else { return -1 }`, fits any type. When the expected type is known (`let b: UInt8 = if c { 1 } else { 2 }`, or the parameter an argument fills), the conditional takes it and its literals are that type, even when its branches have no common type of their own (`let y: Double = if c { a } else { b }` with `a: Int16` and `b: UInt16`). Each branch is then converted to the expected type, and a branch that does not convert is an error at that branch, not an incompatibility between branches: `let y: Double = if c { a } else { "s" }` reports that `String` cannot be converted to `Double` at `"s"`.
+> **Rule 5.9.2:** Under *explicit over implicit*, the common type is the type of one branch that every other branch converts to implicitly ([3.3](03-types.md#33-type-compatibility)): `Int` and `Long` give `Long`, and `Int` and `String` are an error (there is no fallback to `Any`). Two classes of which neither extends the other have no common type either, even when they share a base class or an interface: write the expected type, as in `let a: Animal = if c { Dog() } else { Cat() }`.
+>
+> - **Literals.** An unsuffixed literal adapts to the other branch's type, and the literals of a nested conditional adapt the same way. A nested conditional whose branches with a value all end in unsuffixed literals yields to a branch that does not, as a literal does: in `if a { b } else if c { 1 } else { 2 }` with `b: UInt8`, the literals are `UInt8`. Literals that no other branch settles keep their own type (`Int` if they fit).
+> - **Jumps.** A branch of type `Nothing`, such as `else { return -1 }`, fits any type.
+> - **Null.** When a branch is `null` or has a nullable type, the branches unify by their non-nullable types, and the result is nullable: `c ? 1 : null` is `Int?`, and `Int?` with `Long` is `Long?`. When every branch is `null`, the conditional needs an expected type.
+> - **Expected type.** When the expected type is known (`let b: UInt8 = if c { 1 } else { 2 }`, or the parameter an argument fills), the conditional takes it and its literals are that type, even when its branches have no common type of their own (`let y: Double = if c { a } else { b }` with `a: Int16` and `b: UInt16`). Each branch is then converted to the expected type, and a branch that does not convert is an error at that branch, not an incompatibility between branches: `let y: Double = if c { a } else { "s" }` reports that `String` cannot be converted to `Double` at `"s"`.
 
 ### Ternary Expression
 
@@ -376,24 +435,30 @@ let sign = x > 0 ? "positive" : x < 0 ? "negative" : "zero"
 
 > **Rule 5.9.4:** The type of a ternary follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2): `Int` and `Long` give `Long`, an unsuffixed literal adapts to the other branch, a branch of type `Nothing` fits any type, and `Int` and `String` are an error.
 
-> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||` and `?:`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may break its line before or after `?` and before or after `:`; no statement starts with `?` or `:`, so a line starting with either continues the ternary.
+> **Rule 5.9.5:** The ternary binds looser than every other operator except assignment, including `||`, and is right-associative: `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. A ternary may break its line before or after `?` and before or after `:`; no statement starts with `?` or `:`, so a line starting with either continues the ternary.
 
-> **Rule 5.9.6:** `?.`, `?:` and `?[` are single tokens, formed by maximal munch ([1.6](01-lexical-structure.md#16-operators-and-punctuation)). In an expression, a lone `?` token always starts a ternary, however it is spaced: `a?b:c`, `a ?b : c` and `a ? b : c` are the same ternary, while `a?:b` is Elvis and `a?.b` a safe call. Separated characters are separate tokens, so `a ? : b` is a ternary missing its first branch and `c ? [1] : [2]` is a ternary, not a safe index.
+> **Rule 5.9.6:** `?.`, `??` and `?[` are single tokens, formed by maximal munch ([1.6](01-lexical-structure.md#16-operators-and-punctuation)). In an expression, a lone `?` token always starts a ternary, however it is spaced: `a?b:c`, `a ?b : c` and `a ? b : c` are the same ternary, while `a??b` is null coalescing and `a?.b` a safe call. Separated characters are separate tokens, so `c ? [1] : [2]` is a ternary, not a safe index. There is no `?:` token: `a ?: b` and `a?:b` are both a ternary missing its first branch, which is a syntax error.
 
-> **Rule 5.9.7:** The nullable `?` touches its type: it follows the type with no whitespace or comment between them, as in `String?` and `x as Int?`. This holds in every type, including the type after `as`, `as?` and `is`, where a `?` with whitespace before it is not part of the type and starts a ternary on the whole expression: `x as Int ? a : b` and `x is Int ? -1 : 2` are ternaries, and `(x as Int) ? a : b` means the same as the first. A `?` touching the type and followed by `.`, `:` or `[` is still read as `?.`, `?:` or `?[` (rule 5.9.6): `x as Int?: 0` is `(x as Int) ?: 0` and `x as Int?.ToString()` is `(x as Int)?.ToString()`. Only in the receiver of a function type is a `?.` token the nullable marker followed by `.`, as in `String?.() -> Int`.
+> **Rule 5.9.7:** The nullable `?` touches its type: it follows the type with no whitespace or comment between them, as in `String?` and `x as Int?`. This holds in every type, including the type after `as`, `as?` and `is`, where a `?` with whitespace before it is not part of the type and starts a ternary on the whole expression: `x as Int ? a : b` and `x is Int ? -1 : 2` are ternaries, and `(x as Int) ? a : b` means the same as the first. A `?` touching the type and followed by `.`, `?` or `[` is still read as `?.`, `??` or `?[` (rule 5.9.6): `x as Int?? 0` is `(x as Int) ?? 0` and `x as Int?.ToString()` is `(x as Int)?.ToString()`. A `:` after it changes nothing, so `c ? x as Int?: y` is a ternary whose first branch is `x as Int?`. Only in the receiver of a function type is a `?.` token the nullable marker followed by `.`, as in `String?.() -> Int`.
 
 ### When Expression
 
 Pattern matching expression:
 
 ```silk
-// With subject
+// With subject; x is an Any
 when x {
     1 -> "one"
-    2 -> "two"
-    3, 4 -> "few"
-    in 5...10 -> "several"
+    2, 3 -> "a few"
+    "none" -> "zero"
     is String -> "string of length ${x.Length}"
+    else -> "many"
+}
+
+// With an Int subject
+when n {
+    0 -> "none"
+    in 1...9 -> "one digit"
     else -> "many"
 }
 
@@ -427,9 +492,14 @@ when {
 
 > **Rule 5.10.4:** An entry's body is a block or a single statement, such as an expression or an assignment, and ends at the end of its line; entries on one line are separated by `;`. A body that is not an expression (an assignment, a declaration, a loop) has no value. As an expression, the bodies unify like the branches of an `if` expression (rule 5.9.2), including bodies of type `Nothing`.
 
-> **Rule 5.10.5:** With a subject (`when x { ... }`), the subject is evaluated exactly once, before any condition. A value condition matches when the subject equals it by the rules of `==` (rule 5.5.4): `String` subjects compare contents, exact widenings apply (an `Int` subject matches `5L`), and a value whose type can't be compared with the subject is an error. `in range` and `!in range` test whether the subject lies in an integer range written in place (`in 4..<10`); the bounds are compared in the subject's type when they convert to it, with literals adapting, and otherwise in the range's type if the subject widens to it. `is` and `!is` are not yet supported.
+> **Rule 5.10.5:** With a subject (`when x { ... }`), the subject is evaluated exactly once, before any condition.
+>
+> - A value condition matches when the subject equals it by the rules of `==` (rule 5.5.4): `String` subjects compare contents, exact widenings apply (an `Int` subject matches `5L`), and a value whose type can't be compared with the subject is an error.
+> - `null` is a value condition for a nullable subject. In the entries after it the subject counts as non-null, whatever expression it is.
+> - `in range` and `!in range` test whether the subject lies in an integer range written in place (`in 4..<10`); the bounds are compared in the subject's type when they convert to it, with literals adapting, and otherwise in the range's type if the subject widens to it. A range condition needs a subject that is not nullable at that point.
+> - `is T` and `!is T` test the subject as `x is T` and `x !is T` do ([3.7](03-types.md#37-type-checking-and-casting)).
 
-> **Rule 5.10.6:** A `when` on a `Bool` subject whose value conditions include both `true` and `false` is exhaustive without `else`, both as an expression and for flow analysis: it satisfies a non-`Unit` return and assigns a variable that every entry assigns. A subject of any other type needs `else` to be exhaustive. Comparing a `Bool` subject with `true` or `false` a second time is a warning, since that entry can never match.
+> **Rule 5.10.6:** A `when` on a `Bool` subject whose value conditions include both `true` and `false` is exhaustive without `else`, both as an expression and for flow analysis: it satisfies a non-`Unit` return and assigns a variable that every entry assigns. A `Bool?` subject is exhaustive when `null` is covered too. A subject of any other type needs `else` to be exhaustive, except a sealed class (rule 5.11). Comparing a `Bool` subject with `true` or `false` a second time is a warning, since that entry can never match. Covering `null` a second time is the same warning, for a subject of any nullable type.
 
 > **Rule 5.11:** For sealed classes, `when` is exhaustive when all subclasses are covered.
 
@@ -468,10 +538,12 @@ outer@ for i in 1...10 {
 ### Throw Expression
 
 ```silk
-throw IllegalArgumentException("Invalid value")
+throw ArgumentException("Invalid value")
 ```
 
 > **Rule 5.14:** The type of a `throw` expression is `Nothing`.
+
+Rules [6.23 and 6.23.1](06-statements.md#throw-statement) say what can be thrown.
 
 ## 5.6 Function Calls and Lambdas
 
@@ -522,13 +594,17 @@ let list = MutableList<String>()
 
 ```silk
 let result = try {
-    ParseInt(input)
-} catch (e: NumberFormatException) {
+    Int.Parse(input)
+} catch e: FormatException {
     0
 }
 ```
 
-> **Rule 5.20:** `try` is an expression; its type is the common supertype of the try block and catch blocks.
+> **Rule 5.20:** `try` is an expression. Its value is the value of the `try` block, or of the `catch` block that handled an exception. Its type follows the rules for the branches of an `if` expression (rules 5.9.1 and 5.9.2), with the `try` block and each `catch` block as the branches. Wherever a rule speaks of a conditional, as rule 4.17.2 does, a `try` counts as one. A `finally` block gives no value: the value of its last expression is discarded.
+
+> **Rule 5.20.1:** What follows the last block of a `try`, `if` or `when` expression on the same line applies to the whole expression, and so does a next line that continues it (rule 6.27): `try { a } catch { b }.Length` is the length of whichever value it gives, and `if c { 1 } else { 2 } + 5` adds 5 to either value.
+
+[Section 6.5](06-statements.md#65-exception-handling) covers `catch`, `finally` and the exceptions themselves.
 
 ## 5.9 Stack Allocation
 
@@ -544,7 +620,7 @@ let big = stackalloc LargeStruct(...)
 
 > **Rule 5.21:** `stackalloc` expressions create stack-allocated memory that is automatically freed when the scope exits.
 
-## 5.9 Expression Type Rules Summary
+## 5.10 Expression Type Rules Summary
 
 | Expression | Type |
 |------------|------|
@@ -552,10 +628,11 @@ let big = stackalloc LargeStruct(...)
 | String literal | String |
 | Bool literal | Bool |
 | `null` | Nothing? |
-| `if c { a } else { b }` | Common supertype of a, b |
-| `c ? a : b` | Common supertype of a, b |
-| `when { ... }` | Common supertype of all branches |
-| `a ?: b` | Common supertype of non-null a, b |
+| `if c { a } else { b }` | Common type of the branches (rule 5.9.2) |
+| `c ? a : b` | Common type of the branches (rule 5.9.2) |
+| `when { ... }` | Common type of the branches (rule 5.9.2) |
+| `try { a } catch { b }` | Common type of the blocks (rule 5.20) |
+| `a ?? b` | Common type of non-null `a` and `b` (rule 7.6) |
 | `throw e` | Nothing |
 | `return` | Nothing |
 | `{ ... }` | Function type |

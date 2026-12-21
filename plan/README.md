@@ -16,8 +16,8 @@ Each vertical is a GitHub issue labelled [`vertical`](https://github.com/alexand
 | V6 | Classes and properties | [#7](https://github.com/alexanderuv/silk-lang/issues/7) | V5 |
 | V7 | Inheritance and interfaces | [#8](https://github.com/alexanderuv/silk-lang/issues/8) | V6 |
 | V8 | Null safety | [#9](https://github.com/alexanderuv/silk-lang/issues/9) | V7 |
-| V9 | Error handling | [#10](https://github.com/alexanderuv/silk-lang/issues/10) | V4, V7 |
-| V10 | Generics | [#11](https://github.com/alexanderuv/silk-lang/issues/11) | V7 |
+| V9 | Error handling | [#10](https://github.com/alexanderuv/silk-lang/issues/10) | V4, V7, V8 |
+| V10 | Generics | [#11](https://github.com/alexanderuv/silk-lang/issues/11) | V8, V9 |
 | V11 | Lambdas and higher-order functions | [#12](https://github.com/alexanderuv/silk-lang/issues/12) | V10 |
 | V12 | Sealed types, enums, and objects | [#13](https://github.com/alexanderuv/silk-lang/issues/13) | V10 |
 | V13 | Extensions | [#14](https://github.com/alexanderuv/silk-lang/issues/14) | V10 |
@@ -38,7 +38,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 | Decision | Vertical |
 |----------|----------|
 | Range precedence | V2 (settled: ranges bind looser than `+`/`-`, as the grammar says) |
-| `?:` precedence | V8 |
+| `??` precedence | V8 (settled in [#189](https://github.com/alexanderuv/silk-lang/issues/189): `??` binds tighter than comparisons and looser than ranges) |
 | Enum syntax | V12 |
 | Subscript return-type syntax | V15 |
 | `stackalloc` syntax | V18 |

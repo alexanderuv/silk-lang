@@ -33,6 +33,8 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.4:** For classes, including .NET classes, `let` only prevents reassignment. Any method can be called, and any property with a setter assigned, through a `let` binding, because the binding holds a reference and other references can change the same object.
 
+> **Rule 6.4.1:** Rule 6.4 also applies to a value of an interface type or of type `Any`. Converting a struct to such a type copies it into a new object. Variables assigned from that value refer to the same object, and later changes to the original struct do not affect it. Casting back to the struct copies it out again.
+
 ### Var Declarations (Mutable Binding)
 
 ```silk
@@ -43,11 +45,33 @@ var result: Int          // Uninitialized
 
 > **Rule 6.5:** `var` bindings can be reassigned.
 
-> **Rule 6.6:** A local that holds a struct must be `var` to call its `mutating` methods, assign its `var` fields, or use a setter that changes it. Rules 4.4 to 4.4.3 give the details and cover structs held elsewhere.
+> **Rule 6.6:** A local that holds a struct must be `var` to call its `mutating` methods or to assign its properties or fields, except through a setter that does not change the struct. Rules [4.4 to 4.4.3](04-declarations.md#the-mutating-keyword) give the details and cover structs held elsewhere.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
 
-> **Rule 6.7.1 (definite assignment):** A local may be read only where it is assigned on every path that reaches the read. An assignment on both branches of an `if`/`else` counts; one only in a loop body that might run zero times does not, nor does one in the right operand of `&&` or `||`. A path that ends in `return`, `break` or `continue` does not reach later code, so it need not assign.
+> **Rule 6.7.1 (definite assignment):** A local may be read only where it is assigned on every path that reaches the read.
+>
+> - An assignment on both branches of an `if`/`else` counts. One only in a loop body that might run zero times does not, nor does one in the right operand of `&&`, `||` or `??`, or in the arguments or the assigned value of a safe call.
+> - A call assigns every local passed to an `out` parameter ([rule 4.19.2](04-declarations.md#the-ref-parameter-modifier)).
+> - Assigning a property or field of a local, or calling a method on it, needs the local to be assigned first. Assigning its properties or fields does not assign it.
+> - A path that ends in an expression of type `Nothing`, such as `return`, `break`, `continue` or `throw`, does not reach later code, so it need not assign.
+
+> **Rule 6.7.2:** Assignments in a `try` count as follows. The same rules apply to the properties that a type's own initializers assign (rule 4.6.3).
+>
+> - At the start of a `catch` or `finally` block, only variables assigned before the `try` are assigned.
+> - After the `try`, a variable is assigned if every `try` and `catch` block that can complete assigned it, or if the `finally` block did.
+> - For rule 6.3.1, a variable assigned anywhere in the `try` block may already have been assigned in every `catch` block. One assigned anywhere in the `try` block or a `catch` block may already have been assigned in the `finally` block and after the `try`.
+
+```silk
+let port: Int
+try {
+    port = Int.Parse(text)
+} catch {
+    port = 80        // ERROR: the 'try' block may already have assigned 'port'
+}
+```
+
+A `try` expression assigns once: `let port = try { Int.Parse(text) } catch { 80 }`.
 
 ### Destructuring Declarations
 
@@ -104,9 +128,20 @@ x %= 3      // x = x % 3
 
 > **Rule 6.9.1:** An assignment is a statement, not an expression: it produces no value and cannot appear inside another expression.
 
-> **Rule 6.9.2:** The target of an assignment must be assignable: a `var` local (or, in later chapters, a mutable property or element). Assigning to a `let` local or to a function parameter that is not `ref` is a compile-time error. The assigned value must convert implicitly to the target's type.
+> **Rule 6.9.2:** The target of an assignment must be assignable. These are assignable:
+>
+> - a `var` local, or a `let` local that has not been assigned yet (rule 6.3.1)
+> - a `ref` parameter
+> - a field that is not read-only and belongs to a type, to a class object or to a struct that may change ([rule 4.4](04-declarations.md#the-mutating-keyword))
+> - a property or subscript whose setter can be used there, and in construction code also a `let` property (rule 4.6.3)
+> - an array element
+> - `self` in a `mutating` member of a struct (rule 4.4.4)
+>
+> Assigning to any other `let` local or to a function parameter that is not `ref` is a compile-time error. The assigned value must convert implicitly to the target's type.
 
 > **Rule 6.9.3:** For `x op= e`, the result of `x op e` must convert implicitly to the type of `x`.
+
+> **Rule 6.9.3.1:** `a?.B = v` and `a?[i] = v`, and their compound forms, assign only if `a` is not null. `a` is evaluated once and first; when it is null, `i` and `v` are not evaluated. `v` must convert to the type of `B`. `++` and `--` cannot be applied to a safe call; write `a?.B += 1`.
 
 ### Increment and Decrement
 
@@ -117,7 +152,7 @@ x--         // Post-decrement
 --x         // Pre-decrement
 ```
 
-`++` and `--` apply to numeric `var` locals and can be used as statements or inside expressions. The prefix forms yield the new value and the postfix forms the old one:
+`++` and `--` apply to any numeric target that can be read and assigned (rule 6.9.5), and can be used as statements or inside expressions. The prefix forms yield the new value and the postfix forms the old one:
 
 ```silk
 var i = 0
@@ -126,6 +161,13 @@ let b = ++i   // b = 2, i = 2
 ```
 
 > **Rule 6.9.4:** `++` and `--` keep the variable's type and wrap around on overflow, even for 8- and 16-bit integers. This differs from `x += 1`, whose result type follows the arithmetic rules ([5.3](05-expressions.md#53-operators)).
+
+> **Rule 6.9.5:** `x op= e`, `++` and `--` work on every target of rule 6.9.2 that can also be read, except `self`. The object and the subscript arguments are evaluated once; then the target is read, `e` is evaluated, the operator is applied, and the result is assigned. A plain assignment evaluates the object and the subscript arguments, then the value, and then assigns. A getter and a setter each run once. The value of `++` or `--` is the value read (postfix) or the value stored (prefix); the target is not read again.
+
+```silk
+Find().Count += Next()   // Find, the getter of Count, Next, the setter of Count
+Find().Count = Next()    // Find, Next, the setter of Count
+```
 
 ## 6.4 Control Flow Statements
 
@@ -206,7 +248,7 @@ do {
 ```silk
 var input: String
 do {
-    input = ReadLine() ?: ""
+    input = ReadLine() ?? ""
     Process(input)
 } while input.IsNotEmpty()
 ```
@@ -308,9 +350,9 @@ outer@ for i in 1...10 {
 ```silk
 try {
     RiskyOperation()
-} catch (e: SpecificException) {
-    HandleSpecific(e)
-} catch (e: Exception) {
+} catch e: IOException {
+    HandleIO(e)
+} catch e: Exception {
     HandleGeneral(e)
 } finally {
     Cleanup()
@@ -319,27 +361,73 @@ try {
 
 > **Rule 6.21:** `catch` blocks are checked in order; the first matching type handles the exception.
 
-> **Rule 6.22:** The `finally` block always executes (whether or not an exception occurred).
+> **Rule 6.21.1:** The header of a `catch` is `catch name: Type`, without parentheses. The name is required when a type is given; not using the variable is not reported.
+
+> **Rule 6.21.2:** A `try` has at least one `catch` block or a `finally` block. `catch` blocks come before `finally`, and there is at most one `finally`.
+
+> **Rule 6.21.3:** `catch { }` catches every exception, like `catch e: Exception { }` without the variable.
+
+> **Rule 6.21.4:** The type of a `catch` is `System.Exception` or a class derived from it. Any other type is an error, including an interface, `Any`, `AnyObject`, a value type and a nullable type such as `Exception?`.
+
+A type parameter can also be the type of a `catch` when its bound is such a class ([rule 8.4.5](08-generics.md#exception-types-as-type-parameters)).
+
+> **Rule 6.21.5:** The variable of a `catch` is immutable and visible only in that `catch` block. It takes no `let` or `var`. The block may declare a variable that shadows it.
+
+> **Rule 6.21.6:** A `catch` whose type is the same as, or derived from, the type of an earlier `catch` of the same `try` can never run and is reported as a warning. So is every `catch` after `catch { }`.
+
+> **Rule 6.22:** The `finally` block runs whenever control leaves the `try` and `catch` blocks: when they complete, when an exception passes through, and on `return`, `break` and `continue`. Nested `finally` blocks run from the inside out.
+
+> **Rule 6.22.1:** The value of a `try` expression, and of a `return` inside it, is computed before the `finally` block runs, so assigning a variable in the `finally` block does not change it.
+
+```silk
+func F(): Int {
+    var x = 1
+    try { return x } finally { x = 2 }   // returns 1
+}
+```
+
+> **Rule 6.22.2:** The `catch` blocks of a `try` handle only exceptions from its `try` block, not from each other or from its `finally` block. An exception thrown in the `finally` block replaces a pending exception or `return`.
+
+> **Rule 6.22.3:** `return`, and `break` or `continue` for a loop outside the block, cannot be used in a `finally` block. A `break` or `continue` for a loop inside the block is allowed, and so is `throw`.
+
+> **Rule 6.22.4:** An exception that no `catch` handles ends the program: .NET writes it to standard error, and the exit code is not 0. Whether `finally` blocks run in that case, or when a call such as `Environment.Exit` ends the process, is not guaranteed.
+
+> **Rule 6.22.5:** The code after a `try` is reachable if its `try` block or one of its `catch` blocks can complete, and its `finally` block, if any, can complete. Every `catch` block counts as reachable, even when nothing in the `try` block throws.
 
 ### Throw Statement
 
 ```silk
-throw IllegalArgumentException("Invalid input: $value")
+throw ArgumentException("Invalid input: $value")
 ```
 
-> **Rule 6.23:** `throw` can throw any object that extends `System.Exception`.
+> **Rule 6.23:** The operand of `throw` must convert implicitly to `System.Exception`. So `throw null`, a nullable exception and a value held as `Any` are errors. An operand with a platform type is allowed; if it is null at run time, `throw` throws `NullReferenceException` instead ([rule 7.17](07-null-safety.md#platform-type-behavior)).
+
+> **Rule 6.23.1:** `throw e`, where `e` is the variable of an enclosing `catch`, throws the same exception again and keeps its original stack trace. `throw` always needs an operand.
+
+A `catch` has no conditions. Test inside the block, and throw what it does not handle again:
+
+```silk
+try {
+    Save()
+} catch e: IOException {
+    if !CanRetry(e) { throw e }   // keeps the original stack trace
+    Retry()
+}
+```
 
 ### Try as Expression
 
 ```silk
 let result = try {
-    ParseInt(input)
-} catch (e: NumberFormatException) {
+    Int.Parse(input)
+} catch e: FormatException {
     -1
 } finally {
     Print("Parsing complete")
 }
 ```
+
+The value and the type of a `try` are defined in [5.8](05-expressions.md#58-try-expression).
 
 ## 6.6 Blocks and Scope
 
@@ -386,7 +474,7 @@ func Example() {
 }
 ```
 
-> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter or function. A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`. A value never hides a type of the same name, and a type never hides a value. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
+> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter, property, function or constructor, and before a dot also a type or a namespace (rule 6.26.3). A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`. A value never hides a type of the same name, and a type never hides a value. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
 
 ```silk
 func Int(tens: Int, ones: Int): Int = tens * 10 + ones   // a function beside the type Int
@@ -398,6 +486,17 @@ func Main() {
 }
 ```
 
+> **Rule 6.26.2:** In a call `Name(...)`, the constructors of the type `Name` are candidates together with the functions of that name ([rule 4.17.5](04-declarations.md#levelled-lookup)). The constructors sit at the level where rule 4.3.3 finds the type; the program's top-level functions sit at its level 1 and the built-in functions at its level 3. A type declared in the program is therefore at the level of its top-level functions, so a function with the parameter types of a constructor is a duplicate (rule 4.17.1).
+
+> **Rule 6.26.3:** Before a dot, a name is tried as a variable or parameter, then as a type, and then as the first part of a namespace. The next meaning is tried when the earlier one does not exist or has no member of the given name. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
+
+```silk
+let Console = 3
+Console.WriteLine("hi")    // System.Console: an Int has no member WriteLine
+let c = Console            // 3
+let m = Math               // ERROR: a type is not a value
+```
+
 ### Unreachable Code
 
 ```silk
@@ -407,7 +506,7 @@ func Main() {
 }
 ```
 
-> **Rule 6.28:** A statement that no path can reach, because every path before it ends in `return`, `break`, `continue` or a loop that never exits, is reported as a warning, not an error. Only the first unreachable statement of a block is reported.
+> **Rule 6.28:** A statement that no path can reach, because every path before it ends in an expression of type `Nothing` (`return`, `break`, `continue`, `throw`, or a call of a function that returns `Nothing`) or in a loop that never exits, is reported as a warning, not an error. Only the first unreachable statement of a block is reported.
 
 ## 6.7 Statement Termination
 
@@ -432,12 +531,15 @@ let result = ComputeValue()
     .Transform()
     .Finalize()
 
+let name = user?.Nickname
+    ?? "Unknown"
+
 let sum = 1 +
     2 +
     3
 ```
 
-> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)).
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them.
 
 ## 6.8 Type Rules for Control Flow
 
@@ -447,6 +549,7 @@ let sum = 1 +
 | Assignment | Unit |
 | `if` (statement) | Unit |
 | `when` (statement) | Unit |
+| `try` (statement) | Unit |
 | `while` | Unit |
 | `do-while` | Unit |
 | `for` | Unit |

@@ -2,7 +2,7 @@
 
 This chapter defines the syntactic grammar of Silk in EBNF notation.
 
-> **Note:** The authoritative grammar is in `grammar/silk.ebnf`. This chapter provides a summary with explanations.
+> **Note:** The authoritative grammar is in `grammar/silk.ebnf`. This chapter repeats its productions with explanations. The tokens are in [Chapter 1](01-lexical-structure.md).
 
 ## 2.1 Notation
 
@@ -23,20 +23,25 @@ This specification uses Extended Backus-Naur Form (EBNF):
 A Silk source file is a *compilation unit*:
 
 ```ebnf
-compilationUnit = [ namespaceDirective ] { importDirective } { declaration } EOF ;
+compilationUnit = [ namespaceDirective ] { importDirective }
+                  [ declaration { statementTerminator declaration } [ statementTerminator ] ] EOF ;
 
-namespaceDirective = "namespace" qualifiedName ;
+namespaceDirective = "namespace" qualifiedName statementTerminator ;
 
-importDirective = "import" qualifiedName [ "as" IDENTIFIER ] ;
+importDirective = "import" qualifiedName [ "as" IDENTIFIER ] statementTerminator ;
 
 qualifiedName = IDENTIFIER { "." IDENTIFIER } ;
+
+statementTerminator = ";" | NEWLINE ;
 ```
+
+Declarations, the members of a type and statements are separated by a newline or `;` ([rule 6.27](06-statements.md#67-statement-termination)). The end of the file also ends a directive. `as` is valid only for a type, not for a namespace.
 
 **Example:**
 ```silk
-namespace com.example.myapp
+namespace Example.MyApp
 
-import System.Collections.Generic.List
+import System.Collections.Generic.LinkedList
 import System.Text.StringBuilder as SB
 
 class MyClass { }
@@ -54,6 +59,7 @@ declaration = classDeclaration
             | extensionDeclaration
             | functionDeclaration
             | propertyDeclaration
+            | subscriptDeclaration
             | enumDeclaration ;
 
 modifiers = { modifier } ;
@@ -69,12 +75,14 @@ inheritanceModifier = "open" | "final" | "abstract" | "override" ;
 classModifier = "sealed" ;
 memberModifier = "const" ;
 functionModifier = "operator" | "infix" | "mutating" ;
+
+(* Only on a parameter, before its name; not a general modifier. *)
 parameterModifier = "vararg" ;
 ```
 
 ### Struct Declaration
 
-Structs are value types with automatic value equality, GetHashCode, and ToString.
+Structs are value types with a generated `Equals`, `GetHashCode`, `ToString` and `Copy`. Primary constructor parameters with `let` or `var` become properties.
 
 ```ebnf
 structDeclaration = modifiers [ "local" ] "struct" IDENTIFIER
@@ -92,10 +100,11 @@ structParameter = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFI
 
 interfaceTypes = qualifiedType { "," qualifiedType } ;
 
-structBody = "{" { structMember } "}" ;
+structBody = "{" [ structMember { statementTerminator structMember } [ statementTerminator ] ] "}" ;
 
 structMember = functionDeclaration
              | propertyDeclaration
+             | subscriptDeclaration
              | initializer ;
 ```
 
@@ -113,12 +122,6 @@ classDeclaration = modifiers "class" IDENTIFIER
                    [ typeConstraints ]
                    [ classBody ] ;
 
-primaryConstructor = "(" [ classParameters ] ")" ;
-
-classParameters = classParameter { "," classParameter } ;
-
-classParameter = [ modifiers ] [ parameterModifier ] [ "let" | "var" ] IDENTIFIER ":" type [ "=" expression ] ;
-
 delegationSpecifiers = delegationSpecifier { "," delegationSpecifier } ;
 
 delegationSpecifier = constructorInvocation
@@ -126,29 +129,37 @@ delegationSpecifier = constructorInvocation
 
 constructorInvocation = qualifiedType "(" [ arguments ] ")" ;
 
-classBody = "{" { classMember } "}" ;
+classBody = "{" [ classMember { statementTerminator classMember } [ statementTerminator ] ] "}" ;
 
 classMember = declaration
-            | initializer
-            | deinitializer ;
+            | initializer ;
 
-initializer = modifiers "init" "(" [ parameters ] ")" block ;
+initializer = initializerBlock | constructorDeclaration ;
 
-deinitializer = "deinit" block ;
+(* Runs during construction, in source order with property initializers. *)
+initializerBlock = "init" block ;
+
+(* An additional constructor. It delegates with self.init(...) or
+   super.init(...), which must be its first statement. *)
+constructorDeclaration = modifiers "init" "(" [ parameters ] ")" block ;
 ```
+
+A class uses the same `primaryConstructor` as a struct.
 
 ### Interface Declaration
 
 ```ebnf
 interfaceDeclaration = modifiers "interface" IDENTIFIER
                        [ typeParameters ]
-                       [ ":" delegationSpecifiers ]
+                       [ ":" interfaceTypes ]
+                       [ typeConstraints ]
                        [ interfaceBody ] ;
 
-interfaceBody = "{" { interfaceMember } "}" ;
+interfaceBody = "{" [ interfaceMember { statementTerminator interfaceMember } [ statementTerminator ] ] "}" ;
 
 interfaceMember = functionDeclaration
-                | propertyDeclaration ;
+                | propertyDeclaration
+                | subscriptDeclaration ;
 ```
 
 ### Object Declaration
@@ -169,10 +180,11 @@ extensionDeclaration = "extension" [ typeParameters ] qualifiedType
                        [ typeConstraints ]
                        extensionBody ;
 
-extensionBody = "{" { extensionMember } "}" ;
+extensionBody = "{" [ extensionMember { statementTerminator extensionMember } [ statementTerminator ] ] "}" ;
 
 extensionMember = functionDeclaration
                 | propertyDeclaration
+                | subscriptDeclaration
                 | initializer ;
 ```
 
@@ -190,12 +202,12 @@ extension<T> T {
 }
 
 // Generic extension with constraint
-extension<T: Comparable> T {
+extension<T : IComparable<T>> T {
     func ClampedTo(range: ClosedRange<T>): T = ...
 }
 
 // Extend a generic type
-extension<T> List<T> {
+extension<T : AnyObject> List<T> {
     func SecondOrNull(): T? = if self.Count >= 2 { self[1] } else { null }
 }
 ```
@@ -221,7 +233,7 @@ typeModifier = "ref" ;
 
 functionBody = block | "=" expression ;
 
-block = "{" { statement } "}" ;
+block = "{" [ statement { statementTerminator statement } [ statementTerminator ] ] "}" ;
 ```
 
 ### Property Declaration
@@ -229,18 +241,47 @@ block = "{" { statement } "}" ;
 ```ebnf
 propertyDeclaration = modifiers ( "let" | "var" )
                       IDENTIFIER
-                      [ typeParameters ]
                       [ ":" type ]
                       [ "=" expression ]
                       [ propertyAccessors ] ;
 
+(* Accessors may start on a new line, and have no braces around them
+   (rule 4.22.8). *)
 propertyAccessors = getter [ setter ] | setter [ getter ] ;
 
-getter = modifiers "get" [ "(" ")" ] [ functionBody ] ;
+(* get or set without parentheses and body is the generated accessor. *)
+getter = modifiers "get" [ "(" ")" functionBody ] ;
 
-setter = modifiers "set" [ "(" setterParameter ")" ] [ functionBody ] ;
+setter = modifiers "set" [ "(" setterParameter ")" functionBody ] ;
 
-setterParameter = [ IDENTIFIER ":" ] type ;
+setterParameter = IDENTIFIER [ ":" type ] ;
+```
+
+### Subscript Declaration
+
+```ebnf
+subscriptDeclaration = modifiers "subscript"
+                       "(" [ parameters ] ")"
+                       "->" type
+                       ( subscriptBody | "=" expression ) ;
+
+subscriptBody = "{" getter [ setter ] "}"
+              | "{" setter [ getter ] "}" ;
+```
+
+### Enum Declaration
+
+```ebnf
+enumDeclaration = modifiers "enum" "class" IDENTIFIER
+                  [ typeParameters ]
+                  [ ":" interfaceTypes ]
+                  [ enumBody ] ;
+
+enumBody = "{" [ enumEntries ] [ ";" [ classMember { statementTerminator classMember } [ statementTerminator ] ] ] "}" ;
+
+enumEntries = enumEntry { "," enumEntry } [ "," ] ;
+
+enumEntry = IDENTIFIER [ "(" arguments ")" ] [ classBody ] ;
 ```
 
 ## 2.4 Type Parameters
@@ -252,11 +293,12 @@ typeParameter = [ varianceModifier ] IDENTIFIER [ ":" typeBound ] ;
 
 typeBound = type { "&" type } ;
 
+(* Only on the type parameters of an interface (rule 8.5.1). *)
 varianceModifier = "in" | "out" ;
 
 typeArguments = "<" typeArgument { "," typeArgument } ">" ;
 
-typeArgument = type | "*" | varianceModifier type ;
+typeArgument = type ;
 
 typeConstraints = "where" typeConstraint { "," typeConstraint } ;
 
@@ -274,8 +316,9 @@ qualifiedType = simpleType { "." simpleType } ;
 
 simpleType = IDENTIFIER [ typeArguments ] ;
 
-(* The "?" touches its type (rule 5.9.7): Int?. *)
-nullableType = typeReference "?" ;
+(* The "?" touches its type (rule 5.9.7): Int?. "T??" is not a type, because "??"
+   is an operator (rule 3.7.2). *)
+nullableType = ( typeReference | parenthesizedType ) "?" ;
 
 (* In a nullable receiver, String?.() -> Int, the "?." token is the receiver's
    "?" followed by its "." (rule 5.9.7). *)
@@ -300,7 +343,10 @@ assignment = assignableExpression assignmentOperator expression ;
 
 assignmentOperator = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
 
+(* "self = value" replaces a whole struct; "self" takes no other assignment
+   operator (rule 4.4.4). *)
 assignableExpression = IDENTIFIER
+                     | "self"
                      | postfixUnaryExpression navigationSuffix
                      | postfixUnaryExpression indexingSuffix ;
 
@@ -336,19 +382,19 @@ expression = ternaryExpression ;
 ternaryExpression = disjunction [ "?" expression ":" ternaryExpression ] ;
 ```
 
-### Disjunction Level (Precedence 4)
+### Disjunction Level (Precedence 3)
 
 ```ebnf
 disjunction = conjunction { "||" conjunction } ;
 ```
 
-### Conjunction Level (Precedence 5)
+### Conjunction Level (Precedence 4)
 
 ```ebnf
 conjunction = equality { "&&" equality } ;
 ```
 
-### Equality Level (Precedence 6)
+### Equality Level (Precedence 5)
 
 ```ebnf
 equality = comparison { equalityOperator comparison } ;
@@ -356,7 +402,7 @@ equality = comparison { equalityOperator comparison } ;
 equalityOperator = "==" | "!=" | "===" | "!==" ;
 ```
 
-### Comparison Level (Precedence 7)
+### Comparison Level (Precedence 6)
 
 ```ebnf
 comparison = infixOperation { comparisonOperator infixOperation } ;
@@ -364,19 +410,20 @@ comparison = infixOperation { comparisonOperator infixOperation } ;
 comparisonOperator = "<" | ">" | "<=" | ">=" ;
 ```
 
-### Infix Operations (Precedence 8-9)
+### Infix Operations (Precedence 7-8)
 
 ```ebnf
-infixOperation = elvisExpression { infixOperator elvisExpression } ;
+infixOperation = nullCoalescingExpression { infixOperator nullCoalescingExpression } ;
 
 infixOperator = "in" | "!in" | "is" | "!is"
               | IDENTIFIER ;    (* user-defined infix functions *)
 ```
 
-### Elvis Level (Precedence 3)
+### Null Coalescing Level (Precedence 9)
 
 ```ebnf
-elvisExpression = rangeExpression { "?:" rangeExpression } ;
+(* Right-associative: a ?? b ?? c groups as a ?? (b ?? c). *)
+nullCoalescingExpression = rangeExpression [ "??" nullCoalescingExpression ] ;
 ```
 
 ### Range Level (Precedence 10)
@@ -431,16 +478,17 @@ postfixUnarySuffix = postfixUnaryOperator
 
 postfixUnaryOperator = "++" | "--" | "!!" ;
 
-callSuffix = [ typeArguments ] "(" [ arguments ] ")" [ lambdaLiteral ]
+callSuffix = "(" [ arguments ] ")" [ lambdaLiteral ]
            | lambdaLiteral ;
 
 arguments = argument { "," argument } ;
 
-argument = [ IDENTIFIER ":" ] expression ;
+(* name: value names an argument; &x passes a variable by reference. *)
+argument = [ IDENTIFIER ":" ] ( expression | "&" postfixUnaryExpression ) ;
 
 indexingSuffix = ( "[" | "?[" ) expression { "," expression } "]" ;
 
-navigationSuffix = memberAccessOperator memberName ;
+navigationSuffix = memberAccessOperator memberName [ typeArguments ] ;
 
 (* Type.init is a constructor reference and Type.self is metatype access *)
 memberName = IDENTIFIER | KEYWORD ;
@@ -474,9 +522,16 @@ literalConstant = INTEGER_LITERAL
                 | "true" | "false"
                 | "null" ;
 
+stringLiteral = STRING_LITERAL | RAW_STRING_LITERAL ;
+
 selfExpression = "self" [ "@" IDENTIFIER ] ;
 
+(* Always followed by "." and a member (rule 5.5.9). *)
 superExpression = "super" [ "<" type ">" ] [ "@" IDENTIFIER ] ;
+
+(* In an expression, the "<" of type arguments touches the name before it
+   (rule 5.5.12). *)
+simpleIdentifier = IDENTIFIER [ typeArguments ] ;
 ```
 
 ### If Expression
@@ -503,7 +558,7 @@ whenCondition = expression
 ### Try Expression
 
 ```ebnf
-tryExpression = "try" block { catchBlock } [ finallyBlock ] ;
+tryExpression = "try" block ( catchBlock { catchBlock } [ finallyBlock ] | finallyBlock ) ;
 
 catchBlock = "catch" [ IDENTIFIER ":" type ] block ;
 
@@ -528,6 +583,14 @@ lambdaParameters = lambdaParameter { "," lambdaParameter } ;
 
 lambdaParameter = IDENTIFIER [ ":" type ]
                 | "(" IDENTIFIER { "," IDENTIFIER } ")" ":" type ;
+
+statements = [ statement { statementTerminator statement } [ statementTerminator ] ] ;
+```
+
+### Object Literals
+
+```ebnf
+objectLiteral = "object" [ ":" delegationSpecifiers ] classBody ;
 ```
 
 ### KeyPath Expression
@@ -556,13 +619,13 @@ stackallocExpression = "stackalloc" "[" expression "]" type
 | 12 | `*` `/` `%` | Left |
 | 11 | `+` `-` | Left |
 | 10 | `...` `..<` | Left |
-| 9 | `in` `!in` | Left |
-| 8 | `is` `!is` | Left |
-| 7 | `<` `>` `<=` `>=` | Left |
-| 6 | `==` `!=` `===` `!==` | Left |
-| 5 | `&&` | Left |
-| 4 | `\|\|` | Left |
-| 3 | `?:` | Right |
+| 9 | `??` | Right |
+| 8 | `in` `!in` | Left |
+| 7 | `is` `!is` | Left |
+| 6 | `<` `>` `<=` `>=` | Left |
+| 5 | `==` `!=` `===` `!==` | Left |
+| 4 | `&&` | Left |
+| 3 | `\|\|` | Left |
 | 2 | `? :` (ternary) | Right |
 | 1 | `=` `+=` `-=` `*=` `/=` `%=` | None |
 

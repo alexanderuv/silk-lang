@@ -84,7 +84,7 @@ d.X = 10;         // c.X is now 10
 ### Rules Value Types Cannot Escape
 
 - **No class inheritance.** A value type derives only from `System.ValueType`, or `System.Enum` for enums. It can implement interfaces, but it cannot extend a class, abstract or sealed. A Silk `struct` therefore cannot be a case of a `sealed class` hierarchy.
-- **A zero default always exists.** The runtime creates all-zero instances without running any constructor: in array elements, uninitialized fields, `default(T)`, and `initobj`. A struct field of non-nullable reference type, such as `String`, is `null` in those instances. Silk's null-safety guarantees for struct fields stop at this point (see [section 12](#12-open-questions)).
+- **A zero default always exists.** The runtime creates all-zero instances without running any constructor: in array elements, uninitialized fields, `default(T)`, and `initobj`. A struct field of non-nullable reference type, such as `String`, is `null` in those instances. Silk's null-safety guarantees for struct properties stop at this point (spec rule 4.4.12).
 - **Default equality is slow or wrong.** `ValueType.Equals` compares bytes when the struct has no references and no padding, and otherwise uses reflection over the fields, which boxes. `ValueType.GetHashCode` can hash poorly. Generated struct members must override both.
 
 ---
@@ -361,10 +361,10 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 
 ### 10.1 Evaluation Stack and Exception Regions
 
-- At every branch merge point, the evaluation stack must have the same depth and compatible types on every incoming path. `if`, ternary and `when` expressions merge their branch values there; a ternary emits exactly like an `if` expression.
+- At every branch merge point, the evaluation stack must have the same depth and compatible types on every incoming path. `if`, ternary and `when` expressions merge their branch values there; a ternary emits exactly like an `if` expression. When branches of different types merge into a value of an interface type, each branch stores its value in a local of that type, and the code after the merge loads it, because verification would otherwise merge the classes into `object`.
 - `ret` requires a stack that holds only the return value, and a loop's exit and continue labels expect the depth the loop started at. A `return`, `break` or `continue` nested in an expression (`100 + if c { 1 } else { return -1 }`) therefore first pops the operands that enclosing expressions have pushed. The emitter tracks that depth while it emits operands.
 - Every branch target and every conditional fall-through must land on an instruction, even in code that never runs. A non-`Unit` method whose end is unreachable (it ends in an `if` whose branches all return, or in `do { } while true`) still ends with `ldnull; throw`, so nothing can fall off the end of the method.
-- **The stack must be empty when entering a `try` block**, and only `leave` (not `br` or `ret`) can exit a protected region. Silk's `try` is an expression, so its value must be stored in a local inside each block and loaded after the `leave` target (see [Appendix A](#try-expression)).
+- **The stack must be empty when entering a `try` block**, and only `leave` (not `br` or `ret`) can exit a protected region. Silk's `try` is an expression, so its value must be stored in a local inside each block and loaded after the `leave` target (see [Appendix A](#try-expression)). Section [10.14](#1014-try-inside-an-expression) covers a `try` inside a larger expression.
 - A `return` inside `try` becomes: store the value in a local, `leave` to a label outside the region, then load the local and `ret`.
 
 ### 10.2 Integer and Floating-Point Arithmetic
@@ -376,30 +376,31 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 | Narrow types (`Int8`…`UInt16`) | The evaluation stack only holds `int32`, `int64`, `native int`, and floating-point values | Results must be truncated explicitly with `conv.i1`, `conv.u1`, `conv.i2`, or `conv.u2` before they are stored as a narrow type (rules 3.1.2, 3.1.5). |
 | Shifts | `shl`, `shr`, `shr.un` | ECMA-335 leaves the result unspecified when the count is at least the operand width. C# masks the count first (`& 31` or `& 63`), and Silk should do the same. |
 | `<`, `>`, `<=`, `>=` on floats | `clt`/`cgt` and their `.un` forms | Emit `a >= b` as `clt.un` followed by a negation, not as `clt` followed by a negation. The `.un` form treats NaN as "unordered", so the result is `false` when either operand is NaN. The Silk emitter already does this. |
-| Float → integer | `conv.i4` etc. | Out-of-range values saturate to the target type's `MinValue` or `MaxValue`, and NaN converts to 0, on every platform. |
+| Float → integer | `conv.i4` etc. | Out-of-range values saturate to the target type's `MinValue` or `MaxValue`, and NaN converts to 0 (spec rule 3.8.3). `conv.i4`, `conv.i8`, `conv.u4` and `conv.u8` do this on .NET 9 and later. The narrow conversions do not: C# turns `300.0` into the byte `44` and `1e20` into the sbyte `-1`. For `Int8`, `Int16`, `UInt8` and `UInt16`, the compiler clamps the value to the target's range before `conv.i1`, `conv.i2`, `conv.u1` or `conv.u2`. |
 
 ### 10.3 Calls on Value Types
 
 - An instance method call on a struct needs the struct's **address** as `this`: `ldloca` for locals, `ldarga` for parameters, `ldflda` for fields, and `ldelema` for array elements. Calling through `ldloc` plus a temporary works, but any mutation then lands on the temporary.
 - IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately. Silk calls it on a copy, as C# does for read-only locations (rule 4.4.3, [11.11](#1111-net-interop-and-mutability)).
-- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case). For a call, or a property that cannot be assigned, it is an error. For a property that can be assigned, Silk writes the value back (see [11.5](#115-struct-field-mutability)).
+- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case). For a call, or a property that cannot be assigned, it is an error. For a property that can be assigned, Silk writes the value back (see [11.5](#115-struct-property-mutability)).
 
 ### 10.4 Nullability Metadata
 
 C#'s nullable reference types are metadata on otherwise unchanged signatures:
 
-- `[NullableContext(n)]` on a type or method sets the default for everything inside it. `[Nullable(n)]` or `[Nullable(byte[])]` on a parameter, return, field, or property overrides it, one byte per reference type or type parameter in a depth-first walk of the type (value types take no byte of their own). The values are 0 = oblivious, 1 = not nullable, and 2 = nullable.
+- `[NullableContext(n)]` on a type or method sets the default for everything inside it. `[Nullable(n)]` or `[Nullable(byte[])]` on a parameter, return, field, or property overrides it, one byte per reference type or type parameter in a depth-first walk of the type (a non-generic value type and `Nullable<T>` itself take no byte; any other generic value type takes a 0 byte, followed by those of its type arguments). The values are 0 = oblivious, 1 = not nullable, and 2 = nullable. Silk's output must read back the same as C#'s, but it need not choose the same `[NullableContext]` values.
+- A type parameter carries one byte. No bound (`Any?`) is 2 and `Any` is 1 (C#'s `notnull`), both without a constraint row or flag. `AnyObject` and `AnyObject?` are the `class` flag with 1 and 2. For any other bound, the bytes are on the constraint: `T : IDisposable` is a `GenericParamConstraint` row with 1, and `T : IDisposable?` one with 2. `[NullableContext]` applies as it does elsewhere.
 - These attributes are public in recent BCLs, including .NET 10's `System.Runtime`. When targeting a framework without them, the compiler emits its own internal copies into the assembly, as C# does.
-- **`String?` and `Int?` are different at runtime.** `String?` is a `string` plus an annotation, while `Int?` is the separate type `Nullable<int>`. For an unconstrained type parameter `T`, `T?` cannot mean both. C# 9 resolved this by making unconstrained `T?` an annotation only ("may be `default`") and not `Nullable<T>`.
-- `[MaybeNull]`, `[NotNull]`, `[AllowNull]`, and `[NotNullWhen]` are flow-analysis attributes that refine the base annotation. They are not how C# encodes `string?`.
+- **`String?` and `Int?` are different at runtime.** `String?` is a `string` plus an annotation, while `Int?` is the separate type `Nullable<int>`. For an unconstrained type parameter `T`, `T?` cannot mean both. C# 9 made unconstrained `T?` an annotation only ("may be `default`") and not `Nullable<T>`. Silk allows `T?` only when `T` is a reference type (spec rule 8.4.2).
+- `[MaybeNull]`, `[NotNull]`, `[AllowNull]`, and `[NotNullWhen]` are flow-analysis attributes that refine the base annotation. They are not how C# encodes `string?`. Spec rule 10.1.1 says how Silk uses them.
 - Oblivious (0) or unannotated code produces Silk's platform types (`T!`).
 
 The full encoding is described in Roslyn's `docs/features/nullable-metadata.md`. Spec 10.6 gives the Silk-side mapping.
 
 ### 10.5 `Unit`, `Nothing`, and Singletons
 
-- **`Unit`** maps to `void` in return position (spec 10.3). `void` cannot be a parameter type either, so a `Unit` parameter is a binder error (spec rule 4.16). `void` also cannot be a generic argument, field type, or local type, so any position where `Unit` is a *value* (`List<Unit>`, `Func<Unit>`, a generic `T` instantiated with `Unit`) needs a real CLR type. This is an open question for V10/V11.
-- **`Nothing`** has no CLR type. A function returning `Nothing` can be emitted as `void`. At a call site in expression position, follow the call with `ldnull; throw` (dead code) so that the IL has no fall-through path and the branch-merge stack rule is satisfied.
+- **`Unit`** maps to `void` in return position (spec 10.3). `void` cannot be the type of a parameter, a field or a local, nor a type argument, so `Unit` cannot be used there either: a `Unit` parameter is an error (spec rule 4.16), and so is a `Unit` type argument (spec rule 8.3.3).
+- **`Nothing`** has no CLR type. A function that returns `Nothing` is emitted as `void` with `[DoesNotReturn]`, and so is its `$default` stub. A .NET `void` method with that attribute is read as returning `Nothing`. Every call of a `Nothing` function is followed by `ldnull; throw`, also as a statement, so that no path falls through the call: a method may end with it, and a branch that ends with it needs no value on the stack.
 - **`object` declarations** (singletons, initialized lazily on first access per rule 4.12): emit a sealed class with a private constructor and a `static initonly` instance field set in `.cctor`. **Do not mark it `beforefieldinit`.** That flag lets the runtime run the type initializer earlier than first access.
 
 ### 10.6 Lowering `for`
@@ -417,7 +418,8 @@ C# and VB recognize an indexer only when the declaring type has `[DefaultMember(
 ### 10.8 Exceptions and Assembly-Level Attributes
 
 - The CLR allows throwing objects that do not derive from `Exception`. Emit `[assembly: RuntimeCompatibility(WrapNonExceptionThrows = true)]`, as C# does, so that `catch e: Exception` also catches them, wrapped in `RuntimeWrappedException`.
-- IL supports `filter` and `fault` handlers. A Silk catch condition (`catch e: X` with a guard) maps to `filter`, and filters run before inner `finally` blocks (section 1).
+- IL also supports `filter` and `fault` handlers. Silk has no catch conditions, so it emits neither.
+- `throw e` on a catch variable (rule 6.23.1) compiles to `rethrow` when `e` belongs to the innermost handler around it. Inside a nested `catch` or `finally`, where `rethrow` would refer to another exception or is not allowed, it compiles to a call of `ExceptionDispatchInfo.Throw(e)`, followed by `ldnull; throw`. A plain `throw` instruction would reset the stack trace.
 
 ### 10.9 Deterministic Output
 
@@ -432,8 +434,14 @@ Silk represents default arguments the way Kotlin does on the JVM. The defaults l
 - The stub works through the parameters in order. For each parameter whose bit is set, it evaluates that parameter's default and stores the result into the parameter with `starg`. Then it calls `F` with all of its parameters.
 - A default that refers to an earlier parameter loads it with `ldarg`. Because the stub stores each computed default before it moves on, the earlier parameter already holds its final value, whether the caller passed it or the stub computed it.
 - A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. A caller that passes every argument calls `F` directly.
+- For a parameter whose type is a type parameter or a struct, the zero value is a temporary local cleared with `initobj`.
 - When a named argument skips a parameter, the omitted parameter may sit anywhere in the list: `F(1, c: 5)` for `F(a, b = …, c = …)` passes `1`, the zero value for `b` and `5`, with only `b`'s bit set.
 - Each overload of `F` that has defaults gets its own `F$default`, right after that overload. Like the overloads themselves, the stubs differ only in their parameters: the overload's parameters followed by the masks. Two stubs never clash: overloads with as many parameters take as many masks, so their stubs differ wherever the overloads' parameter types do, and overloads with more parameters have longer stubs. A call goes through the stub of the overload it resolves to.
+- The stub of an instance method is an instance method. In a struct it has `[IsReadOnly]` exactly when `F` has.
+- **Constructors.** A constructor with defaults gets a static method `init$default` instead of a stub, right after it, with the constructor's accessibility and `[CompilerGenerated]`. It takes the constructor's parameters, those with defaults by reference, and the masks, and returns nothing. It works through the parameters in order and stores the default of each omitted one into its reference. A caller that omits an argument keeps the arguments in locals, calls `init$default`, and passes the locals to the constructor. Creation, `self.init(...)` and `super.init(...)` all work this way, because none of it needs an object.
+- **Methods that can be overridden.** An `open` or `abstract` method and an interface method with defaults get a static method `F$default` instead of a stub, beside the declaration that has the defaults, with its accessibility and `[CompilerGenerated]`. It takes the object as its first parameter, typed as the declaring class or interface, then the parameters of `F`, those with defaults by reference, and then the masks. It stores each omitted parameter's default into its reference and does not call `F`. A caller that omits an argument evaluates the receiver and the arguments once into locals, calls `F$default`, and then calls `F` with the locals: with `callvirt` or `constrained.` for an ordinary call, and with `call` for a `super` call. For a struct, the receiver passed to `F$default` is a boxed copy, while `F` runs on the struct itself.
+- **Overrides** have no `F$default` of their own. A caller uses the one of the declaration that has the defaults. The parameters of an override repeat the `[opt]` flags and constants of the overridden method, so that C# sees the same optional parameters on both. When the overridden method comes from .NET, its constants are the defaults, and the caller passes them itself.
+- The `$default` method of a generic function has the type parameters and bounds of that function. The `$default` method of a member of a generic type belongs to that type, so a call names it on the constructed type.
 
 ```
 .method public static hidebysig string 'Greet$default'(string name, string greeting, int32 '$mask0')
@@ -455,7 +463,7 @@ GIVEN:
 
 C# never calls `F$default`. Instead, `F` exposes its literal defaults (spec 10.5) in metadata, the way C# emits its own optional parameters:
 
-- A parameter with a literal default has the `[opt]` flag (`Optional | HasDefault`) and a Constant row holding the value as the parameter's CLR type. A literal default is a literal, a negated numeric literal, or a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` or `1.5f` for a `Double`.
+- A parameter with a literal default has the `[opt]` flag (`Optional | HasDefault`) and a Constant row holding the value as the parameter's CLR type. A literal default is a literal, a negated numeric literal, or a literal converted implicitly to the parameter's numeric type, such as `'a'` for an `Int` or `1.5f` for a `Double`. `null` is stored as a null reference constant, and a literal for a `Nullable<T>` parameter as a constant of type `T`, as C# does.
 - Any other default, such as an operator expression, a call or a reference to a parameter, leaves the parameter without `[opt]` or a constant. C# callers must pass that argument.
 - `F$default`'s parameters are never optional.
 
@@ -488,6 +496,69 @@ ldloc.0
 call int32 Pair(int32, int32)
 ```
 
+### 10.12 Reading .NET Metadata
+
+The compiler reads types only from the target framework's reference assemblies and from extra references. It never loads them for execution, and never reads the implementation assemblies of the runtime it runs on: these would put references to `System.Private.CoreLib` into the output.
+
+- **Location.** `<dotnet root>/packs/Microsoft.NETCore.App.Ref/<version>/ref/<tfm>/*.dll`. The dotnet root is the one the running runtime belongs to, then `DOTNET_ROOT`. The version is the highest installed patch of the target's major and minor version.
+- **References.** An output assembly references only the assemblies whose types it uses, each with the name, version and public key token of the reference assembly. A reference pack has several tokens and versions. A type forwarded to another assembly is the same type as the one it is forwarded to.
+- **Laziness.** Assemblies are indexed by type name. The members of a type are read when it is first used.
+- **Call kinds.** Every function symbol says how it is called: a method of this assembly (`MethodDef`), a method of another assembly (`MemberRef`), or an intrinsic that the lowerer replaces. The intrinsics are `Print` and the numeric conversion members (spec rule 3.8.3). One bound and lowered call node, with an optional receiver, serves all of them.
+- **By-reference arguments.** An argument marked with `&` is emitted as `ldloca`, `ldflda`, `ldsflda` or `ldelema`. When named arguments are out of order (10.11), the address goes into a local of type `T&`.
+- **Signature details.** `modreq(IsVolatile)` on a field, `modreq(InAttribute)` on an `in` parameter and `modreq(IsExternalInit)` on a setter are known. Members with any other required modifier cannot be used.
+
+### 10.13 Inheritance and Interface Implementation
+
+**Types.** A class that cannot be extended is `sealed`, an abstract class `abstract`, and an interface `interface abstract` with no base type. A type lists in its `InterfaceImpl` rows every interface it lists in the source and every interface these extend.
+
+**Method flags.** They apply to accessors as well.
+
+| Member | Flags |
+|--------|-------|
+| Not `open`, `abstract` or `override` | none (not virtual) |
+| `open` | `newslot virtual`; also `strict` when `internal`, so that another assembly cannot override it by accident |
+| `abstract`, and an interface member without a body | `newslot abstract virtual` |
+| Interface member with a body | `newslot virtual`; not virtual when `private` |
+| `override` of a base-class member | `virtual`, and `final` when marked so |
+| `override` that only implements interface members | `newslot virtual final`; without `final` in a class that can be extended, unless marked `final` |
+| `override` in an interface | `private virtual final` with a `MethodImpl` for the overridden member; `abstract` instead of `final` without a body |
+
+**Listing an interface again.** A class that declares a member that implements an interface member lists that interface in its own `InterfaceImpl` rows, even when a base class already does. Otherwise the CLR keeps the base class's implementation or the default, and the new member is never called through the interface.
+
+**Bridges.** The CLR needs a virtual method with exactly the interface member's signature. When the implementation is an inherited method that is not virtual, or has a more specific return type, the class gets a `private virtual final` method named `<Interface>.<Member>`, marked `[CompilerGenerated]`, with that signature and a `MethodImpl`. It calls the real member.
+
+**More specific return types.** An override of a base-class method with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
+
+**Casts.** `as` is `castclass` for a reference type and `unbox.any` for a value type. `castclass` lets null through, so a null test that throws `NullReferenceException` comes first. `unbox.any` accepts a boxed enum as its underlying integer type and the reverse, so a cast to an integer type or an enum tests with `isinst` first.
+
+### 10.14 `try` Inside an Expression
+
+The evaluation stack must be empty when a `try` block starts (10.1). When a `try` is part of a larger expression, the lowerer moves it out, as section 10.11 does for reordered arguments:
+
+- Every operand evaluated before the `try` is stored in a local, in source order. A literal stays in place, and so does the address of a local variable, such as an `&n` argument, because loading it has no effect to order. For the address of a field or an array element, the object, the array and the index are stored.
+- The value of the `try` is stored in a local. Each block converts its value to the type of the `try` before storing it.
+- The rest of the expression reads these locals.
+- A `try` in a part that is evaluated only sometimes (the right operand of `&&`, `||` or `??`, a branch of a ternary, `if` or `when`, a loop condition) stays inside that part.
+- In a base constructor call, `this` is loaded after the arguments that contain a `try` have been stored.
+- A `try` that already starts with an empty stack needs no local besides the one for its value.
+
+### 10.15 Comparing Collections
+
+`==` on collections and arrays (spec rule 5.5.5.1), and the generated `Equals` and `GetHashCode` of a struct with a property of such a type (spec rule 4.4.5), use three generic classes that the compiler adds to each assembly that needs them. They are `internal`, `sealed` and `[CompilerGenerated]`, in the namespace `Silk.Runtime.CompilerServices`:
+
+| Class | Implements | Equal when | Hash code |
+|-------|------------|------------|-----------|
+| `ListComparer<T>` | `IEqualityComparer<IReadOnlyList<T>>` | same `Count`, and equal elements from first to last | the elements' hash codes in order, combined with `System.HashCode` |
+| `SetComparer<T>` | `IEqualityComparer<IReadOnlySet<T>>` | `left.SetEquals(right)` | the `Count` only |
+| `MapComparer<K, V>` | `IEqualityComparer<IReadOnlyDictionary<K, V>>` | same `Count`, and `left.TryGetValue` finds an equal value for each entry of `right` | the `Count` plus the sum of the values' hash codes |
+
+- `ListComparer` and `MapComparer` take the comparer for their elements or values in the constructor. It is `EqualityComparer<T>.Default`, or one of the three classes when the element's static type is itself a collection or an array. So `List<List<Int>>` uses `new ListComparer<IReadOnlyList<int>>(new ListComparer<int>(EqualityComparer<int>.Default))`. An array and a mutable collection use the comparer of their read-only interface, which fits because `IEqualityComparer<in T>` is contravariant.
+- Each `Equals` returns `true` for the same reference and `false` when only one side is null, before anything else. The hash code of null is 0.
+- `EqualityComparer<T>.Default` calls the `Equals` that `==` calls, compares `NaN` as equal to `NaN`, and does not box value types that implement `IEquatable<T>`, which every Silk struct does.
+- The hash codes of set elements and map keys are not used. Two sets can be equal through a comparer that ignores case while the default hash codes of their elements differ, and equal values must have equal hash codes.
+- A comparer whose type contains no type parameter is created once and kept in a static field of an internal class. One that contains a type parameter is created where it is used.
+- A list loop is iterative, so the length of a list cannot overflow the stack. Data that contains itself, such as a list of structs one of which holds that list, does overflow it when its hash code is computed, as in C# records.
+
 ---
 
 ## 11. Silk Design Decisions
@@ -496,9 +567,9 @@ Silk code below uses the grammar's syntax and the spec's PascalCase member namin
 
 ### 11.1 Structs Carry Record Semantics
 
-**Status: Specified** (spec 4.2). V5 implements equality, hashing, and `ToString`. The copy syntax is not yet specified, and destructuring belongs to V15.
+**Status: Specified** (spec 4.2). V5 implements equality, hashing, `ToString` and `Copy`. Destructuring belongs to V15.
 
-Silk has no `record` keyword. Every struct gets generated value equality, `GetHashCode`, `ToString`, a copy operation, and destructuring. This resembles Kotlin's `data class`, except that a Silk struct is a value type.
+Silk has no `record` keyword. Every struct gets generated value equality, `GetHashCode`, `ToString`, `Copy`, and destructuring. This resembles Kotlin's `data class`, except that a Silk struct is a value type.
 
 ```silk
 struct Point(let X: Int, let Y: Int)
@@ -506,18 +577,19 @@ struct Point(let X: Int, let Y: Int)
 let p1 = Point(1, 2)
 let p2 = Point(1, 2)
 p1 == p2              // true
+p1.Copy(Y: 5)         // Point(1, 5)
 let (x, y) = p1       // destructuring (V15)
 ```
 
-Only primary-constructor parameters marked `let` or `var` become fields (spec 4.2). In `struct Point(x: Int)` without `let`/`var`, `x` is a constructor parameter only.
+Primary-constructor parameters marked `let` or `var` become properties (spec 4.2), and the generated members work on their backing fields. In `struct Point(x: Int)` without `let`/`var`, `x` is a constructor parameter only.
 
-**Emit** (see [Appendix A](#struct-with-generated-members)): `IEquatable<T>`, `Equals(T)`, `Equals(object)`, `GetHashCode`, `op_Equality`, `op_Inequality`, `ToString`, and `Deconstruct` (C# deconstruction looks for `Deconstruct`).
+**Emit** (see [Appendix A](#struct-with-generated-members)): `IEquatable<T>`, `Equals(T)`, `Equals(object)`, `GetHashCode`, `op_Equality`, `op_Inequality`, `ToString`, `Copy`, and from V15 `Deconstruct` (C# deconstruction looks for `Deconstruct`). `GetHashCode` combines the backing fields with `System.HashCode`; its result may differ between runs. Every generated member is marked `[CompilerGenerated]`.
 
 **Consequences:**
 
 - C# has both `record` (a reference type) and `record struct` (a value type). Silk has only the value-type form. A type that needs reference semantics, inheritance, or recursion is a `class`, and a class gets no generated equality.
 - A struct cannot inherit from a class (section 2), so a struct cannot be a case of a sealed class (spec rule 4.13.1).
-- Because a zero default always exists (section 2), a struct with a non-nullable `String` field can still be observed holding `null`.
+- Because a zero default always exists (section 2), a struct with a non-nullable `String` property can still be observed holding `null` (spec rule 4.4.12). The generated members accept it.
 
 ### 11.2 `local struct` (Stack-Only Structs)
 
@@ -580,29 +652,33 @@ Enforcing `mutating` on classes was rejected because .NET metadata does not say 
 
 **Status: Specified** (spec 4.2, rules 4.4 and 4.4.1). Struct members only.
 
-Inside a struct, a `mutating` member (a method or a setter, including the generated setter of a `var` property) or an initializer may assign to fields and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
+Inside a struct, a `mutating` member (a method or a setter, including the generated setter of a `var` property), an initializer block or a constructor may assign properties and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
 
-**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method, getter and setter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `var` fields and no `mutating` members also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
+**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method, getter and setter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `mutating` member also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
 
-That reading is wrong for a C# assembly, where an unmarked member may not mutate at all (11.11). So Silk assemblies also need a marker that tells the two apart. V5 decides its form, such as an assembly-level attribute.
+That reading is wrong for a C# assembly, where an unmarked member may not mutate at all (11.11). Every assembly Silk emits therefore has `[assembly: AssemblyMetadata("Silk.MetadataVersion", "1")]`. In an assembly with that marker, a struct member without `[IsReadOnly]` is `mutating`.
 
-### 11.5 Struct Field Mutability
+A `mutating` member can implement an interface member (rule 4.4.1.1). The interface member itself carries no marker, because an interface value refers to an object.
+
+### 11.5 Struct Property Mutability
 
 **Status: Specified** (spec 4.2).
 
 ```silk
 struct Point(let X: Int, let Y: Int)
 var p = Point(1, 2)
-p.X = 3              // error: 'X' is a 'let' field
+p.X = 3              // error: 'X' is a 'let' property
 
 struct Counter(var Count: Int)
 let c1 = Counter(0)
 c1.Count = 5         // error: 'c1' is a 'let' binding
 var c2 = Counter(0)
-c2.Count = 5         // OK: 'var' binding and 'var' field
+c2.Count = 5         // OK: 'var' binding and 'var' property
 ```
 
-Assigning a field of a struct requires a `var` field, in a struct that may change (rule 4.4). Follow the access path back from the field: every struct field on the way must be `var`, up to the first local, parameter, class field, or element of an array or `Span<T>`. That one must be writable: a `var` local, a `ref` parameter, a class field that is not `initonly`, or an element (but not one of a `ReadOnlySpan<T>`). The path stops there, so an array or class object may itself be held by a `let` binding.
+A stored property compiles to a .NET property with a private backing field, in a struct as in a class. C# records do the same, and tools such as serializers and data binding look for properties, not fields.
+
+Assigning a property of a struct requires a setter, in a struct that may change (rule 4.4). Follow the access path back from the property: every struct property on the way must be `var`, up to the first local, parameter, class object, or element of an array or `Span<T>`. A local or parameter there must be a `var` local or a `ref` parameter, and an element must not be one of a `ReadOnlySpan<T>`. The path stops there, so an array or class object may itself be held by a `let` binding.
 
 A property or subscript on the path returns a copy, unless it returns a reference. When it could itself be assigned there, Silk writes the copy back through its setter (rule 4.4.2), as Swift does:
 
@@ -614,7 +690,9 @@ box.Item.Count = 5   // tmp = box.Item; tmp.Count = 5; box.Item = tmp
 
 C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, the assigned value and any arguments are evaluated before the copy is read (rule 4.4.2.1), which is also Swift's order. A built-in compound assignment reads the copy first, as in C#, because `+=` on a local already reads its left side first.
 
-**IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a getter there is no address, so the copy goes into a temporary local, is changed through `ldloca`, and is passed to the setter.
+**Inside the struct's body** there is no copy: a property without custom accessors is used through its backing field (rule 4.4.2.2). The difference shows in two places only. A compound assignment does not overwrite what its right side changed elsewhere in the nested struct, and an unmarked .NET struct method keeps its change (11.11).
+
+**IL:** the backing field of a `let` property is `initonly`. Accessors and methods are called on the struct's address: `ldloca` (local), `ldarga` (parameter), `ldflda` (backing field, inside the struct, or a public .NET field), or `ldelema` (array element). When the struct comes from a getter there is no address, so the copy goes into a temporary local, is changed through `ldloca`, and is passed to the setter ([Appendix A](#changing-a-struct-inside-a-struct)).
 
 ### 11.6 Automatic Pass-by-Reference for Large Structs
 
@@ -638,7 +716,7 @@ func Increment(counter: ref Counter) {
 }
 ```
 
-The call-site syntax is open: spec 4.7 writes `Increment(&x)` and V18's done-when program writes `Bump(&n)`, but the grammar has no call-site marker yet. V18 decides.
+The call-site marker is `&`: `Increment(&x)` (spec rule 4.19.1).
 
 ### 11.7 Indexers Return References
 
@@ -678,7 +756,7 @@ let buffer = stackalloc [100] Int      // grammar form; a Span<Int>
 
 ### 11.9 Generic Numeric Constraints
 
-**Status: Proposed** (the grammar comment lists the names, and spec chapter 8 does not define them). V10 decides.
+**Status: Specified** (spec 8.4, rule 8.4.3).
 
 ```silk
 func Sum<T : Numeric>(values: List<T>): T {
@@ -701,7 +779,6 @@ func Sum<T : Numeric>(values: List<T>): T {
 - `T : Numeric` is shorthand for the self-referencing `T : INumber<T>`.
 - `T.Zero` and `+` compile to `constrained. !!T call` (section 8).
 - **This requires .NET 7+.** A Silk library targeting .NET Standard 2.1 cannot use these constraints, and the compiler must report an error when it does.
-- Spec 8.4's examples (`T : Number`, `value.ToDouble()`, `Comparable<T>`) are Kotlin names, not .NET types, and should be updated to match whichever names V10 adopts.
 
 ### 11.10 Classes for Heap Allocation
 
@@ -755,7 +832,7 @@ Silk's collection types are names for .NET types, split into read-only and mutab
 - **The mutable names are the concrete classes, not `IList<T>`, `ISet<T>` and `IDictionary<K,V>`.** Each class implements the matching read-only interface, so passing a mutable collection as a read-only one is an ordinary reference conversion. The mutable interfaces do not extend the read-only ones in .NET 10.
 - **The cost** is at the mutable interfaces. An `IList<T>` from a .NET API must be copied to get a `MutableList<T>`, or cast when the object is a .NET `List<T>`. A read-only `List<T>` must be copied for a .NET parameter of type `List<T>`, `IList<T>` or `ICollection<T>`.
 - **Read-only is a compile-time view.** The object may still be a mutable class, and a cast to `MutableList<T>` can then succeed, as in Kotlin.
-- **`==` compares contents, but `Equals` and `GetHashCode` do not.** The compiler emits a content comparison when the static type is a collection (rule 5.5.5.1). .NET's own `Equals` compares references, so a list used as a map key is still looked up by reference.
+- **`==` compares contents, but `Equals` and `GetHashCode` do not.** The compiler emits a content comparison when the static type is a collection (rule 5.5.5.1, section 10.15). .NET's own `Equals` compares references, so a list used as a map key is still looked up by reference. A struct with a list property is looked up by the list's contents, so do not change the list while the struct is a key.
 - **Variance is the CLR's.** `IReadOnlyList<out T>` is covariant for reference types only. `IReadOnlySet<T>` and `IReadOnlyDictionary<K,V>` are invariant.
 
 Two alternatives were rejected. Silk's own collection classes would have to wrap or copy every list that comes from .NET, against principle 2 ("every .NET type is usable from Silk without wrappers"). One list type whose changing methods are allowed only through `var` is Swift's model, and it is sound there because a Swift array is a value. A .NET list is a shared object, so `let a = xs; var b = a; b.Add(1)` would change `a` (11.3). Making the list a value would need Swift's check for whether its storage is shared, and .NET keeps no reference counts to answer that.
@@ -769,7 +846,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 `AnyObject` is the root of the reference types. The CLR has no such type, so it has two representations:
 
 - **As a constraint** it is the `class` constraint (`GenericParameterAttributes.ReferenceTypeConstraint`), which the CLR enforces. Nullability is metadata only (10.4): `[Nullable(1)]` for `AnyObject` and `[Nullable(2)]` for `AnyObject?`, as C# writes `class` and `class?`. With this constraint `T?` is a plain reference with an annotation, never `Nullable<T>`.
-- **As a type** it is `System.Object`. The compiler checks conversions to it, and another Silk assembly needs a marker on the signature to tell it from `Any`. V10 decides the marker's form.
+- **As a type** it is `System.Object`. The compiler checks conversions to it, and another Silk assembly needs a marker on the signature to tell it from `Any`. The marker is `[Silk.Runtime.CompilerServices.AnyObject]`, an internal attribute that the compiler adds to each assembly that needs it, as C# does for `[Nullable]`. Without arguments, it marks a type that is itself `AnyObject`. For a type that contains it, such as `List<AnyObject>`, it takes a `bool[]` in the order of C#'s `[Dynamic]`: one flag for each type in a depth-first walk. It goes on the parameter, return value, field, property, type or generic parameter constraint whose type it describes. The compiler looks it up by name when it reads an assembly. The constraint `T : AnyObject` needs no marker, since the `class` flag is enough.
 
 `value is AnyObject` compiles to a test that the object is not null and not a `System.ValueType`. `===` compiles to `ceq`. Converting a value of a type parameter to `AnyObject` or `Any` needs `box !!T` to pass verification. It does nothing for a reference type.
 
@@ -784,13 +861,16 @@ C# allows an interface as the argument for a `class` constraint, and common APIs
 | Mutability of structs | Type-based (`readonly`) | Binding-based (`let`/`var`) + `mutating` (11.3, 11.4) | Specified |
 | Mutability of classes | None | None: `let` prevents only reassignment (11.3) | Specified |
 | Large struct passing | By value, `in` opt-in | Automatic `in` (11.6) | Proposed, not recommended |
+| Constructor parameters of a struct | Properties in a `record struct` | `let` and `var` parameters become properties (11.5) | Specified |
 | Struct read from a property or subscript | Changing a field is an error | Written back through the setter (11.5) | Specified |
 | Subscript returns | Value (ref opt-in) | Value; `ref T` for Silk-defined subscripts (11.7) | `ref T` proposed |
 | Stack allocation | `stackalloc T[n]` | `stackalloc [n] T` (11.8) | Syntax open (V18) |
 | Reference types only | `where T : class` | `AnyObject`, as a constraint or a type (11.13) | Specified |
-| Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Proposed |
+| Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Specified |
 | .NET mutability | — | Classes unrestricted, structs follow `[IsReadOnly]`, unmarked methods as in C# (11.11) | Specified |
 | Collections | BCL types | Read-only and mutable names for BCL types (11.12) | Specified |
+| Comparing collections | `==` compares references | `==` compares contents (10.15, 11.12) | Specified |
+| Passing a variable by reference | `ref x`, `out x` | `&x` (11.6) | Specified |
 
 ---
 
@@ -798,25 +878,17 @@ C# allows an interface as the argument for a `class` constraint, and common APIs
 
 | Question | Owner |
 |----------|-------|
-| How is a Silk assembly marked, so that an unmarked struct member in it is known to be `mutating` (11.4)? | V5 |
-| Can a `mutating` struct method implement an interface method, given that interfaces cannot declare one (11.4)? | V7 |
-| What CLR type represents `Unit` as a value, such as a generic argument (10.5)? | V10/V11 |
-| How does `T?` behave for an unconstrained `T`, given that `String?` and `Int?` have different representations (10.4)? | V8/V10 |
-| Struct fields of non-nullable reference type are `null` in the zero default (section 2). Accept this, warn about it, or restrict it? | V5/V8 |
-| Copy syntax for structs (11.1). | V5/V15 |
 | Can Silk-defined subscripts return references (11.7)? Also the subscript return syntax. | V15 |
-| `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
-| How is `AnyObject` in a signature marked, so that another Silk assembly can tell it from `Any` (11.13)? | V10 |
+| `Ptr<T>`; the single-value `stackalloc` form (11.2, 11.8). | V18 |
 | Is an `enum class`, which can have fields and methods, a .NET class or a value type, and so is it an `AnyObject` (11.13)? | V12 |
-| Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
-| Does a struct's generated equality compare a collection field by contents, as `==` does, or by reference, as `Equals` does (11.1, 11.12)? By contents, the generated `GetHashCode` must hash the contents too. | V5 |
-| What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V14 |
+| Can a companion object implement static abstract interface members, such as those of `IParsable<T>` (section 8)? | V12 |
+| What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V17 |
 
 ---
 
 ## Appendix A: IL Patterns
 
-The listings are abbreviated ILAsm. `[rt]` stands for `[System.Runtime]`, and attribute arguments are shown as comments.
+The listings are abbreviated ILAsm. `[rt]` stands for `[System.Runtime]`, and attribute arguments are shown as comments. Types and functions are shown as if they were marked `public`; without a modifier, a top-level declaration is `internal` (spec rule 4.5.1).
 
 ### Struct with Generated Members
 
@@ -829,21 +901,37 @@ struct Point(let X: Int, let Y: Int)
        extends [rt]System.ValueType
        implements class [rt]System.IEquatable`1<valuetype Point>
 {
-  .custom instance void [rt]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()  // only 'let' fields
+  .custom instance void [rt]System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor()  // no 'mutating' member
 
-  .field public initonly int32 X
-  .field public initonly int32 Y
+  // Both fields: [CompilerGenerated]
+  .field private initonly int32 '<X>k__BackingField'
+  .field private initonly int32 '<Y>k__BackingField'
 
+  .property instance int32 X() { .get instance int32 Point::get_X() }
+  .property instance int32 Y() { .get instance int32 Point::get_Y() }
+
+  // Constructors
   .method public hidebysig specialname rtspecialname instance void .ctor(int32 X, int32 Y)
+  .method private hidebysig specialname rtspecialname instance void .ctor(
+      [in] valuetype Point& modreq([rt]System.Runtime.InteropServices.InAttribute) source,
+      int32 X, int32 Y)                                                    // [CompilerGenerated], called by Copy
+
+  // All members below: [CompilerGenerated]. The instance members also have [IsReadOnly].
+  .method public hidebysig specialname instance int32 get_X()
+  .method public hidebysig specialname instance int32 get_Y()
   .method public hidebysig newslot virtual final instance bool Equals(valuetype Point other)
   .method public hidebysig virtual instance bool Equals(object obj)
   .method public hidebysig virtual instance int32 GetHashCode()
   .method public hidebysig virtual instance string ToString()
-  .method public hidebysig specialname static bool op_Equality(valuetype Point l, valuetype Point r)
-  .method public hidebysig specialname static bool op_Inequality(valuetype Point l, valuetype Point r)
-  .method public hidebysig instance void Deconstruct([out] int32& X, [out] int32& Y)
+  .method public hidebysig specialname static bool op_Equality(valuetype Point left, valuetype Point right)
+  .method public hidebysig specialname static bool op_Inequality(valuetype Point left, valuetype Point right)
+  .method public hidebysig instance valuetype Point Copy(int32 X, int32 Y)
+  .method public hidebysig instance valuetype Point 'Copy$default'(int32 X, int32 Y, int32 '$mask0')
+  .method public hidebysig instance void Deconstruct([out] int32& X, [out] int32& Y)   // V15
 }
 ```
+
+`Copy` cannot assign the `initonly` fields of a copy, so it calls a private constructor, which copies `source` into `self` and then stores the new values. The `modreq` keeps its signature different from any constructor a program can declare. A struct whose primary constructor has no `let` or `var` parameter has neither this constructor nor `Copy$default`; its `Copy()` returns `self`.
 
 ### Non-mutating Member of a Mutable Struct
 
@@ -855,6 +943,14 @@ struct Counter(var Count: Int) {
 ```
 
 ```il
+.field private int32 '<Count>k__BackingField'
+
+.property instance int32 Count()
+{
+  .get instance int32 Counter::get_Count()        // [IsReadOnly], [CompilerGenerated]
+  .set instance void Counter::set_Count(int32)    // parameter 'value'; [CompilerGenerated], not [IsReadOnly]
+}
+
 // Increment: plain instance method ('this' is a writable managed pointer)
 .method public hidebysig instance void Increment()
 
@@ -865,6 +961,67 @@ struct Counter(var Count: Int) {
   ...
 }
 ```
+
+### Changing a Struct Inside a Struct
+
+```silk
+struct Pair(var A: Counter) {
+    mutating func Reset() { A.Count = 0 }
+}
+
+pair.A.Count = 5     // 'pair' is a 'var' local
+```
+
+```il
+// pair.A.Count = 5, outside Pair: the copy is changed and stored back
+ldloca.s pair
+call instance valuetype Counter Pair::get_A()
+stloc.s tmp
+ldloca.s tmp
+ldc.i4.5
+call instance void Counter::set_Count(int32)
+ldloca.s pair
+ldloc.s tmp
+call instance void Pair::set_A(valuetype Counter)
+
+// A.Count = 0, inside Pair: in place
+ldarg.0
+ldflda valuetype Counter Pair::'<A>k__BackingField'
+ldc.i4.0
+call instance void Counter::set_Count(int32)
+```
+
+When the right side is not a constant or a local, it is evaluated into a temporary before `get_A` is called (spec rule 4.4.2.1).
+
+### Class with Properties
+
+```silk
+class Person(let Name: String, var Age: Int) {
+    var IsAdult: Bool
+        get() = Age >= 18
+}
+```
+
+```il
+.class public auto ansi sealed beforefieldinit Person extends [rt]System.Object
+{
+  .field private initonly string '<Name>k__BackingField'   // both fields: [CompilerGenerated]
+  .field private int32 '<Age>k__BackingField'
+
+  .method public hidebysig specialname rtspecialname instance void .ctor(string Name, int32 Age)
+  .method public hidebysig specialname instance string get_Name()      // generated accessors: [CompilerGenerated]
+  .method public hidebysig specialname instance int32 get_Age()
+  .method public hidebysig specialname instance void set_Age(int32 'value')
+  .method public hidebysig specialname instance bool get_IsAdult()
+
+  .property instance string Name()     { .get instance string Person::get_Name() }
+  .property instance int32 Age()       { .get instance int32 Person::get_Age()
+                                         .set instance void Person::set_Age(int32) }
+  .property instance bool IsAdult()    { .get instance bool Person::get_IsAdult() }
+}
+```
+
+A `private` property has the same shape with private accessors. A property without a backing field has no field. Accessors and methods of classes are called with `callvirt`, also on `self`. In a struct the shape is the same, and getters and setters that do not change the struct have `[IsReadOnly]`.
 
 ### local struct
 
@@ -882,8 +1039,9 @@ local struct Tokenizer(let Input: ReadOnlySpan<Char>, var Position: Int)
   .custom instance void [rt]System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute::.ctor(string)
       // ("RefStructs")
 
-  .field public initonly valuetype [rt]System.ReadOnlySpan`1<char> Input
-  .field public int32 Position
+  .field private initonly valuetype [rt]System.ReadOnlySpan`1<char> '<Input>k__BackingField'
+  .field private int32 '<Position>k__BackingField'
+  // Input and Position are properties, as in the patterns above
 }
 ```
 
@@ -891,7 +1049,7 @@ local struct Tokenizer(let Input: ReadOnlySpan<Char>, var Position: Int)
 
 ```silk
 func Bump(x: ref Int) { x += 1 }
-// caller: var n = 1; Bump(<call-site syntax TBD in V18> n)
+// caller: var n = 1; Bump(&n)
 ```
 
 ```il
@@ -964,6 +1122,49 @@ object Registry {
 // Registry.Count()
 ldsfld class Registry Registry::Instance
 callvirt instance int32 Registry::Count()
+```
+
+### Null Operators
+
+`s?.Length ?? 0` with `s: String?`:
+
+```il
+ldarg.0
+dup
+brtrue.s PRESENT
+pop
+ldc.i4.0
+br.s END
+PRESENT:
+callvirt instance int32 [rt]System.String::get_Length()
+END:
+```
+
+`s!!` for a reference type:
+
+```il
+ldarg.0
+dup
+brtrue.s PRESENT
+pop
+ldstr "A value expected to be non-null was null."
+newobj instance void [rt]System.NullReferenceException::.ctor(string)
+throw
+PRESENT:
+```
+
+`n!!` and `n ?? 0` with `n: Int?` need the address of the `Nullable<int32>`, so a value that is not a variable is stored in a temporary first. Both test `get_HasValue` and then read `GetValueOrDefault`. `!!` does not call `get_Value`, which throws `InvalidOperationException`.
+
+```il
+ldloca.s n
+call instance bool valuetype [rt]System.Nullable`1<int32>::get_HasValue()
+brtrue.s PRESENT
+ldc.i4.0
+br.s END
+PRESENT:
+ldloca.s n
+call instance !0 valuetype [rt]System.Nullable`1<int32>::GetValueOrDefault()
+END:
 ```
 
 ### try Expression
