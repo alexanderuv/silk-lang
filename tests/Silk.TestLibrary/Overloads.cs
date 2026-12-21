@@ -203,7 +203,7 @@ public class ByReadOnlyReference
     /// <summary>A field that only a copy of can be passed.</summary>
     public readonly int Fixed = 3;
 
-    /// <summary>A field that must be read as a whole.</summary>
+    /// <summary>A field that only a copy of can be passed, read in order.</summary>
     public volatile int Volatile = 4;
 
     /// <summary>A property, whose value is in no variable.</summary>

@@ -59,6 +59,24 @@ public sealed class MetadataReferencesTests
     }
 
     [Fact]
+    public void MethodReference_KeepsTheReferenceOfAParameter_WithItsModifier()
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var type = core.References.FindType("System", "ByReadOnlyReference");
+        Assert.NotNull(type);
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, core);
+
+        // The type that declares the method takes row 1, so the modifier takes row 2.
+        references.GetType(type);
+        var target = references.GetMethodReference(Assert.Single(type.Methods, method => method.Name == "Pair"));
+
+        // instance string Pair(int& modreq(InAttribute), int)
+        Assert.Equal("20-02-0E-1F-09-10-08-08", SignatureOf(metadata, target.Method));
+        Assert.Equal(3, target.ParameterCount);
+    }
+
+    [Fact]
     public void NestedType_IsReferredToInTheScopeOfTheTypeAroundIt()
     {
         var core = TestReferences.LoadCore(CompilationOptions.Default);

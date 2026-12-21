@@ -1,0 +1,15 @@
+// Calls that no overload accepts, or that more than one does.
+import System.Text
+
+func Main() {
+    // An operator that converts in C# is never applied.
+    let price: Decimal = 5
+    Decimal.Negate(5)
+
+    // No overload fits.
+    Math.Max("a", 1)
+    StringBuilder().Insert("a", 0)
+
+    // Neither overload is more specific.
+    Math.Round(return)
+}

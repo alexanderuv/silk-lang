@@ -33,10 +33,12 @@ public sealed class ReadOnlyReferenceTests
             Print(ByReadOnlyReference.Variable(5))
             Print(ByReadOnlyReference.Object("text"))
             Print(ByReadOnlyReference.Object(6))
+            let text = "variable"
+            Print(ByReadOnlyReference.Object(text))
             Print(Pass(7, Spot(8)))
             Print(ByReadOnlyReference(c).Field)
         }
-        """, "in 1\nin 2\nin 3\nin 4\nin 5\nref readonly 3\nref readonly 5\nin text\nin 6\nin 7 9\n3\n");
+        """, "in 1\nin 2\nin 3\nin 4\nin 5\nref readonly 3\nref readonly 5\nin text\nin 6\nin variable\nin 7 9\n3\n");
 
     [Fact]
     public Task Variable_IsPassedByReference() => AssertProgramRunsAsync("""

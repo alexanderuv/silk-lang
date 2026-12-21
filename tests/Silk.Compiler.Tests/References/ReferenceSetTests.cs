@@ -225,6 +225,49 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
+    [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int, Int, in Int", true)]
+    [InlineData("System", "ByReadOnlyReference", "Variable", "in Int", true)] // A 'ref readonly' one
+    [InlineData("System", "Int32", "TryParse", "String, ref Int", false)]
+    public void Parameter_IsAReadOnlyReferenceOrOneThatTheMethodAssigns(string @namespace, string typeName, string method, string parameters, bool isUsable)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var candidates = FindType(core.References, @namespace, typeName).Methods.Where(candidate => candidate.Name == method);
+
+        var found = Assert.Single(candidates, candidate => parameters == string.Join(
+            ", ", candidate.Parameters.Select(static p => $"{(p.IsIn ? "in " : p.IsRef ? "ref " : "")}{p.Type.Name}")));
+        Assert.Equal(isUsable, found.Obstacle is null);
+    }
+
+    [Theory]
+    [InlineData("Announcer", "Say", "Announcer(Any) | Speaker(String) Speaker(String, Int) | -")]
+    [InlineData("Announcer", "Tell", "Announcer(Any) | Announcer(String) | -")] // An override
+    [InlineData("Host", "Rename", "- | - | Host(Int, Int) | -")] // Overridden twice
+    [InlineData("Announcer", "Hide", "Announcer(String) | - | -")]
+    [InlineData("Announcer", "HideByStatic", "Announcer(String) | - | -")]
+    [InlineData("Host", "Restart", "Host(Any) | Host(String) | - | -")] // An override of a method that hides another
+    [InlineData("Announcer", "Self", "Announcer(Any) | Announcer(String) | -")] // An override that returns a more derived type
+    [InlineData("TextReading", "Read", "TextReading(Any) | TextReading(String) | -")] // An override of a generic type's method
+    [InlineData("IFileSource", "Open", "IFileSource(String) | - | -")]
+    [InlineData("IAnySource", "Open", "- | IFileSource(String) | -")] // Another path leads to the hidden one
+    [InlineData("IAnySource", "Close", "IAnySource(Any) | ISource(String) | -")]
+    [InlineData("IAnySource", "Connect", "- | INetSource(String) IPhone(String) | -")]
+    [InlineData("ISource", "GetHashCode", "- | - | Object()")]
+    [InlineData("DayOfWeek", "GetHashCode", "- | - | - | Enum()")]
+    public void FindMembers_PlacesEachMemberWhereItIsFirstDeclared(string typeName, string name, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var levels = FindType(core.References, "System", typeName).LookupLevels
+            .FindMembers(type => type.Methods.Where(method => method.Name == name))
+            .Select(static level => level.IsEmpty ? "-" : string.Join(" ", level.Select(Describe).Order(StringComparer.Ordinal)));
+
+        Assert.Equal(expected, string.Join(" | ", levels));
+
+        static string Describe(MetadataMethod method)
+            => $"{method.DeclaringType.Name}({string.Join(", ", method.ParameterTypes.Select(static type => type.Name))})";
+    }
+
+    [Theory]
     [InlineData("System.Text", "StringBuilder", "Class")]
     [InlineData("System", "Action", "Class")]
     [InlineData("System", "Enum", "AbstractClass")]
