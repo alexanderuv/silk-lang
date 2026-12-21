@@ -96,6 +96,42 @@ internal static class MetadataAttributes
     }
 
     /// <summary>
+    /// Reads the <c>[Nullable]</c> among <paramref name="attributes"/>, which annotates a type
+    /// and those in it, outermost first: one value for all of them, or an array with one for each.
+    /// </summary>
+    /// <returns>The value for the outermost type, or <see langword="null"/> if there is none.</returns>
+    public static byte? ReadNullable(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => ReadNullable(reader, attributes, "NullableAttribute");
+
+    /// <summary>
+    /// Reads the <c>[NullableContext]</c> among <paramref name="attributes"/>, which is the
+    /// annotation of everything inside what they mark that has none of its own.
+    /// </summary>
+    /// <returns>Its value, or <see langword="null"/> if there is none.</returns>
+    public static byte? ReadNullableContext(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => ReadNullable(reader, attributes, "NullableContextAttribute");
+
+    private static byte? ReadNullable(MetadataReader reader, CustomAttributeHandleCollection attributes, string name)
+    {
+        foreach (var handle in attributes)
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (!IsOfType(reader, attribute, CompilerServices, name))
+                continue;
+
+            var signature = ReadConstructorSignature(reader, attribute);
+            _ = signature.ReadCompressedInteger(); // The number of parameters
+            _ = signature.ReadSignatureTypeCode(); // The return type
+            var isArray = signature.ReadSignatureTypeCode() == SignatureTypeCode.SZArray;
+
+            var value = ReadArguments(reader, attribute);
+            return !isArray || value.ReadInt32() > 0 ? value.ReadByte() : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Reads an <c>[Obsolete]</c>, whose constructors take nothing, a message, or a message and
     /// whether using what it marks is an error.
     /// </summary>
@@ -128,12 +164,18 @@ internal static class MetadataAttributes
     /// Gets how many parameters the constructor of <paramref name="attribute"/> has.
     /// </summary>
     private static int CountParameters(MetadataReader reader, CustomAttribute attribute)
+        => ReadConstructorSignature(reader, attribute).ReadCompressedInteger();
+
+    /// <summary>
+    /// Gets a reader of the signature of the constructor of <paramref name="attribute"/>, after its header.
+    /// </summary>
+    private static BlobReader ReadConstructorSignature(MetadataReader reader, CustomAttribute attribute)
     {
         var signature = reader.GetBlobReader(attribute.Constructor.Kind == HandleKind.MethodDefinition
             ? reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).Signature
             : reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Signature);
         _ = signature.ReadSignatureHeader();
-        return signature.ReadCompressedInteger();
+        return signature;
     }
 
     /// <summary>

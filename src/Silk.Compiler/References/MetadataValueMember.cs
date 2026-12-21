@@ -28,6 +28,9 @@ internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, st
     /// <summary>Gets why a program cannot use the member, or <see langword="null"/> if it can.</summary>
     public MemberObstacle? Obstacle { get; } = obstacle;
 
+    /// <summary>Gets whether the member holds a reference and says that it may be null.</summary>
+    public abstract bool MayBeNull { get; }
+
     /// <summary>Gets what the member is, as an error says it: a property, a field or a constant.</summary>
     public abstract string KindName { get; }
 

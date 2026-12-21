@@ -66,6 +66,11 @@ internal sealed class TestAssembly(string name)
     /// </summary>
     public (string Owner, string Id)? Experimental { get; init; }
 
+    /// <summary>
+    /// The owners of a <c>[NullableContext]</c>, named as for <see cref="RequiredFeature"/>, each with its value.
+    /// </summary>
+    public ImmutableArray<(string Owner, byte Value)> NullableContexts { get; init; } = [];
+
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
 
@@ -121,6 +126,8 @@ internal sealed class TestAssembly(string name)
             AddAttribute(owners[required.Owner], "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute", required.Feature, required.IsOptional);
         if (Experimental is { } experimental)
             AddAttribute(owners[experimental.Owner], "System.Diagnostics.CodeAnalysis", "ExperimentalAttribute", experimental.Id);
+        foreach (var context in NullableContexts)
+            AddNullableContext(owners[context.Owner], context.Value);
 
         foreach (var forwarder in Forwarders)
         {
@@ -172,6 +179,22 @@ internal sealed class TestAssembly(string name)
                     }
                 });
             metadata.AddCustomAttribute(owner, constructor, metadata.GetOrAddBlob(value));
+        }
+
+        // [NullableContext(value)]
+        void AddNullableContext(EntityHandle owner, byte value)
+        {
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature).MethodSignature(isInstanceMethod: true)
+                .Parameters(1, static returnType => returnType.Void(), static parameters => parameters.AddParameter().Type().Byte());
+            var attribute = AddTypeReference("System.Runtime", "System.Runtime.CompilerServices", "NullableContextAttribute");
+            var constructor = metadata.AddMemberReference(attribute, metadata.GetOrAddString(".ctor"), metadata.GetOrAddBlob(signature));
+
+            var arguments = new BlobBuilder();
+            new BlobEncoder(arguments).CustomAttributeSignature(
+                fixedArguments => fixedArguments.AddArgument().Scalar().Constant(value),
+                static namedArguments => namedArguments.Count(0));
+            metadata.AddCustomAttribute(owner, constructor, metadata.GetOrAddBlob(arguments));
         }
 
         TypeDefinitionHandle AddType(TypeAttributes attributes, string @namespace, string typeName, EntityHandle baseType = default) => metadata.AddTypeDefinition(

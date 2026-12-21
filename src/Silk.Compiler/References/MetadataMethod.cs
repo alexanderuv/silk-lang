@@ -17,6 +17,8 @@ internal sealed class MetadataMethod : FunctionSymbol
 {
     private const string ConstructorName = ".ctor";
 
+    private bool? _mayReturnNull;
+
     private MetadataMethod(
         MetadataTypeSymbol declaringType,
         MethodDefinitionHandle handle,
@@ -71,6 +73,16 @@ internal sealed class MetadataMethod : FunctionSymbol
     /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor (rule 5.5.8).</summary>
     public string MemberName => IsConstructor ? "init" : Name;
 
+    /// <summary>
+    /// Gets whether the method returns a reference and says that it may be null. What
+    /// <c>ToString()</c> and <c>GetType()</c> say does not count: on every type, they have the
+    /// signatures of those of <c>Any</c> (section 3.1).
+    /// </summary>
+    public bool MayReturnNull => _mayReturnNull ??= ReturnType is { HasValue: true, IsValueType: false }
+        && !IsConstructor
+        && !HasSignatureOfAMemberOfAny
+        && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayReturnNull(reader, Handle));
+
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
     {
@@ -109,6 +121,17 @@ internal sealed class MetadataMethod : FunctionSymbol
     /// the type for a constructor, which is called by it.
     /// </summary>
     public override string DisplayName => IsConstructor ? DeclaringType.SilkName : $"{DeclaringType.SilkName}.{Name}";
+
+    /// <summary>
+    /// Gets whether this is a <c>ToString()</c> or <c>GetType()</c> as <c>Any</c> has it, the
+    /// members of <c>Any</c> that return references.
+    /// </summary>
+    private bool HasSignatureOfAMemberOfAny => !IsStatic && Parameters is [] && (Name, ReturnType) switch
+    {
+        ("ToString", var type) => type == TypeSymbol.String,
+        ("GetType", MetadataTypeSymbol type) => type is { Namespace: "System", MetadataName: "Type", DeclaringType: null },
+        _ => false,
+    };
 
     /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.

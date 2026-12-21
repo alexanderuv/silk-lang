@@ -10,17 +10,24 @@ namespace Silk.Compiler.Binding;
 /// each branch converted to it (and reported where it does not convert), so the integer
 /// literals its branches end in are bound as that type.
 /// </summary>
-/// <param name="IsValueUsed">Whether the value is used, rather than discarded.</param>
+/// <param name="IsValueUsed">
+/// Whether the value is used, rather than discarded. What parentheses hold, and the branches of
+/// a ternary, must have a value even in an expression statement, so theirs count as used.
+/// </param>
 /// <param name="ExpectedType">
 /// The type the position converts the value to, such as a local's declared type, or
 /// <see langword="null"/> when the value takes its own type.
 /// </param>
-internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? ExpectedType)
+/// <param name="IsDiscardedInTheEnd">
+/// Whether the expression is, or gives its value to, an expression statement, so that nothing
+/// sees the value even where <paramref name="IsValueUsed"/> says that there must be one.
+/// </param>
+internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false)
 {
     /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
-    public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null);
+    public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null, IsDiscardedInTheEnd: true);
 
     /// <summary>
     /// Gets the use of a value that takes its own type, such as an operand.

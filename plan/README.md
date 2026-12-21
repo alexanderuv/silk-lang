@@ -69,6 +69,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `namespace Com.Example` puts the emitted `Program` in that namespace.
   - Every value converts to `Any`, which is `System.Object`, and an object to its base classes and interfaces: `let s: Stream = MemoryStream()`, `let c: IComparable = 5`. A number, struct or enum is boxed. Branches unify through these conversions, and of two overloads that fit an argument, the one whose parameter type is a subtype of the other's is chosen.
   - `ToInt()`, `ToUInt8()`, `ToDouble()` and the other conversion members convert any number to another numeric type. Integers keep their low bits, floating-point numbers stop at the limits of an integer type, and a literal that does not fit one is an error.
+  - A .NET value that is annotated as nullable can be ignored, and a property or field of that kind assigned, but any other use is an error until V8. Members without annotations are used as non-null.
   - `NInt` and `NUInt` are `System.IntPtr` and `System.UIntPtr`. They convert only through .NET's own members and have no operators but `==` and `!=` yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.

@@ -1,0 +1,22 @@
+// .NET members that may be null, and values passed where null is accepted too.
+func Main() {
+    // A value that may be null can be ignored.
+    Environment.GetEnvironmentVariable("HOME")
+    if Environment.ProcessorCount > 0 { Environment.ProcessPath }
+
+    // A property that may be null can be assigned.
+    let error = Exception("broken")
+    error.Source = "engine"
+    error.HelpLink = "https://example.com"
+    Print(error.Message)
+
+    // A parameter that accepts null accepts any other value.
+    Print(String.Equals("a", "a"))
+    Print("abc".Equals("abd"))
+    Print(Convert.ToInt32("42"))
+    Print(String.IsNullOrEmpty("a"))
+
+    // 'ToString()' returns a 'String' on every type.
+    let version: Any = Version("1.2")
+    Print(version.ToString().Length)
+}

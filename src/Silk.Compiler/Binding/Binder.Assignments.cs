@@ -170,6 +170,12 @@ internal sealed partial class Binder
         if (isRead && !CheckCanRead(syntax, member))
             return false;
 
+        if (isRead && member.MayBeNull)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, name, member.DeclaringType.SilkName, member.Name);
+            return false;
+        }
+
         // A setter that does not change its struct can be used on any (rule 4.4).
         var setter = (member as MetadataProperty)?.Setter?.Method;
         if (receiver is { Type.IsValueType: true } && setter is not { IsReadOnly: true })
