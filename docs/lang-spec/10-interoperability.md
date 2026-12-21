@@ -177,7 +177,14 @@ if Int.TryParse(text, &n) {    // n is an 'out' argument
 
 ### Rules for .NET Members
 
-> **Rule 10.4.1:** A `params` parameter of a .NET method is a `vararg` parameter ([rule 4.18](04-declarations.md#vararg-parameters)).
+> **Rule 10.4.1:** The last parameter of a .NET method is a `vararg` parameter ([rule 4.18](04-declarations.md#vararg-parameters)) when C# declares it as `params T[]` or `params ReadOnlySpan<T>`. The type of each argument is `T`.
+>
+> - An array for such a parameter needs `*`, as in Silk: `Path.Combine(*parts)`. C# passes an array without a marker. In Silk, `String.Format("{0}", xs)` always formats `xs` as one value.
+> - The method receives the array itself, as in C#, so a method with `params T[]` could change it.
+> - For a `params ReadOnlySpan<T>`, `*` accepts an array, which is passed as a span over it, or a `ReadOnlySpan<T>` or `Span<T>`. For a `params T[]`, a span is converted first, with `ToArray()`.
+> - When overloads are still tied after step 4 of [overload resolution](04-declarations.md#overload-resolution), those with a `params ReadOnlySpan<T>` win over those with a `params T[]`, because they need no array on the heap.
+> - A `params` parameter of any other type, such as `params IEnumerable<T>`, is an ordinary parameter of that type.
+> - An override of a method with `params ReadOnlySpan<T>` declares an ordinary parameter of type `ReadOnlySpan<T>`, because a Silk `vararg` is an array in .NET (rule 10.5.1.1).
 
 > **Rule 10.4.2:** `ref` and `out` parameters of a .NET method take an argument marked with `&` ([rule 4.19.1](04-declarations.md#the-ref-parameter-modifier)). `in` and `ref readonly` parameters take an ordinary argument: a variable of exactly the parameter's type is passed by reference, and any other value through a temporary.
 
@@ -243,6 +250,20 @@ Program.Greet("World", "Hi", "today");              // "Hi, World! (today)"
 C# writes the default into each of its calls, so a C# caller sees a changed literal default only when it is recompiled. Silk callers always evaluate the default at the time of the call (rule 4.16.3).
 
 > **Rule 10.5.1:** A parameter with a literal default is optional to .NET callers, with the literal's value, converted to the parameter's type, as its default value. Any other parameter is required.
+
+### Vararg Parameters
+
+```silk
+public func Sum(vararg numbers: Int): Int { ... }
+public func Join(vararg parts: String, separator: String = " "): String { ... }
+```
+
+```csharp
+Program.Sum(1, 2, 3);
+Program.Join(["a", "b"], "-");      // vararg is not last, so C# passes an array
+```
+
+> **Rule 10.5.1.1:** A parameter `vararg name: T` is a `T[]` in .NET. It is a C# `params` parameter only when it is the last one, because C# has no other kind. Otherwise C# callers pass an array.
 
 ### Visibility Mapping
 

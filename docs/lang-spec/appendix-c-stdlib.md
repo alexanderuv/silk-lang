@@ -34,6 +34,10 @@ Print("a", "b", "c")
 Print("a", "b", "c", separator: "-")
 // Output: a-b-c\n
 
+let letters = ["a", "b", "c"]
+Print(*letters.ToArray(), separator: "-")   // Each element is an item (rule 4.18.3)
+// Output: a-b-c\n
+
 Print("Loading", terminator: "")
 Print(".", terminator: "")
 Print(".", terminator: "")

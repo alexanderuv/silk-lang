@@ -97,6 +97,7 @@ interface Consumer<in T>              // Contravariant
 >
 > - An argument whose type derives from the parameter's class or implements its interface supplies the type arguments of that class or interface. A return type is matched with the expected type in the same way, so `let r: Result<String> = Result.Error("x")` infers `String`. If it implements the interface more than once, with different type arguments, `T` cannot be inferred.
 > - An argument for a parameter of type `T?` supplies its type without the `?`.
+> - An argument for a parameter `vararg items: T` supplies its type as one for a parameter of type `T` does, and a spread (rule 4.18.3) supplies its element type.
 > - The `?` of an expected type is ignored when the return type is a constructed type, such as `Box<T>`.
 > - Bounds do not help to infer and are checked afterwards.
 

@@ -489,8 +489,9 @@ callSuffix = "(" [ arguments ] ")" [ lambdaLiteral ]
 
 arguments = argument { "," argument } ;
 
-(* name: value names an argument; &x passes a variable by reference. *)
-argument = [ IDENTIFIER ":" ] ( expression | "&" postfixUnaryExpression ) ;
+(* name: value names an argument; &x passes a variable by reference; *xs passes
+   the elements of an array to a vararg parameter. *)
+argument = [ IDENTIFIER ":" ] ( expression | "&" postfixUnaryExpression | "*" expression ) ;
 
 indexingSuffix = ( "[" | "?[" ) expression { "," expression } "]" ;
 

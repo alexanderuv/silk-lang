@@ -164,6 +164,7 @@ function(arg1, arg2)              // Positional arguments
 function(name: value)             // Named argument
 function(arg1, name: value)       // Mixed
 function(arg1, &variable)         // Variable passed to a ref or out parameter (rule 4.19.1)
+function(arg1, *array)            // Elements of an array passed to a vararg parameter (rule 4.18.3)
 function<Int>(arg1)               // Explicit type arguments
 function { lambda }               // Trailing lambda
 function(arg) { lambda }          // Argument + trailing lambda
@@ -569,7 +570,7 @@ list.Filter { it > 0 }
 list.Fold(0) { acc, x -> acc + x }
 ```
 
-> **Rule 5.17:** If the last parameter is a function type, the lambda can be placed outside parentheses.
+> **Rule 5.17:** If the last parameter is a function type, the lambda can be placed outside parentheses. A `vararg` parameter never takes a lambda written there.
 
 > **Rule 5.18:** If the only argument is a lambda, parentheses can be omitted.
 

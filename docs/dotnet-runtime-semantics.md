@@ -561,6 +561,15 @@ The evaluation stack must be empty when a `try` block starts (10.1). When a `try
 - A comparer whose type contains no type parameter is created once and kept in a static field of an internal class. One that contains a type parameter is created where it is used.
 - A list loop is iterative, so the length of a list cannot overflow the stack. Data that contains itself, such as a list of structs one of which holds that list, does overflow it when its hash code is computed, as in C# records.
 
+### 10.16 Vararg Parameters
+
+A parameter `vararg name: T` (spec rules 4.18 to 4.19) is emitted as `T[]`. It has `ParamArrayAttribute` only when it is the last parameter, because C# has no `params` parameter anywhere else.
+
+- **In the body**, the static type is `List<T>`, .NET's `IReadOnlyList<T>`. An array implements it, so nothing is converted or copied. The compiler knows that the object is an array, so `for`, `Count` and `[i]` on the parameter can use `ldlen` and `ldelem` instead of interface calls.
+- **A call without a spread** creates an array of the known length with `newarr` and stores the converted arguments with `stelem`. A call without arguments passes `Array.Empty<T>()`.
+- **A call with a spread** passes the array itself. An `Array<String>` for a `vararg Any?` needs no conversion either, because .NET arrays of reference types are covariant. Silk code cannot store into it through the parameter, so the store check that covariance needs never fails there. A .NET method that stores into its `params` array can still throw `ArrayTypeMismatchException`, as when called from C#.
+- **A `params ReadOnlySpan<T>` parameter** of a .NET method receives a span over the new array or the spread one. Placing separate arguments on the stack, as C# does, is an optimization.
+
 ---
 
 ## 11. Silk Design Decisions

@@ -300,7 +300,8 @@ parameters
      name: ref Type          - pass by reference
      vararg name: Type       - variable number of arguments
 
-   "vararg" goes before the name; "ref" goes before the type.
+   "vararg" goes before the name; "ref" goes before the type. A "vararg"
+   parameter takes neither "ref" nor a default value; that is a semantic rule.
    There are no external parameter labels: `label name: Type` and `_ name: Type`
    are parse errors. *)
 parameter
@@ -717,7 +718,11 @@ arguments
     ;
 
 argument
-    = [ IDENTIFIER ":" ] ( expression | "&" postfixUnaryExpression )      (* name: value; &x passes a variable by reference *)
+    = [ IDENTIFIER ":" ]                (* name: value *)
+      ( expression
+      | "&" postfixUnaryExpression      (* passes a variable by reference *)
+      | "*" expression                  (* passes the elements of an array to a vararg parameter *)
+      )
     ;
 
 indexingSuffix
