@@ -12,34 +12,85 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
+    /// <summary>
+    /// Parses the namespace directive, the imports and the top-level declarations. A misplaced
+    /// directive is reported and kept with the others, so that the names it makes available
+    /// cause no further errors. A directive that fails is an error node with the declarations,
+    /// and so are a second namespace directive and a run of tokens that starts nothing.
+    /// </summary>
     private CompilationUnit ParseCompilationUnit()
     {
-        // A namespace directive or import that fails is kept as an error node with the declarations.
-        var declarations = ImmutableArray.CreateBuilder<SyntaxNode>();
-
         NamespaceDirective? namespaceDirective = null;
-        if (Check(TokenKind.NamespaceKeyword))
-        {
-            var directive = ParseDeclarationOrRecover(ParseNamespaceDirective, RecoveryScope.Header);
-            namespaceDirective = directive as NamespaceDirective;
-            if (directive is ErrorNode)
-                declarations.Add(directive);
-        }
-
         var imports = ImmutableArray.CreateBuilder<ImportDirective>();
-        while (Check(TokenKind.ImportKeyword))
+        var semicolons = ImmutableArray.CreateBuilder<Token>();
+        var declarations = ImmutableArray.CreateBuilder<SyntaxNode>();
+        var (hasImport, hasDeclaration) = (false, false);
+
+        while (!IsAtEnd)
         {
-            var import = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.Header);
-            if (import is ImportDirective directive)
-                imports.Add(directive);
-            else
-                declarations.Add(import);
+            var start = _position;
+            var keyword = Current.Span;
+            SyntaxNode node;
+            switch (Current.Kind)
+            {
+                case TokenKind.NamespaceKeyword:
+                    node = ParseDeclarationOrRecover(ParseNamespaceDirective, RecoveryScope.TopLevel);
+                    break;
+                case TokenKind.ImportKeyword:
+                    hasImport = true;
+                    node = ParseDeclarationOrRecover(ParseImportDirective, RecoveryScope.TopLevel);
+                    break;
+                case var kind when IsModifier(kind) || IsDeclarationKeyword(kind):
+                    hasDeclaration |= IsDeclarationKeyword(PeekPastModifiers());
+                    node = ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel);
+                    break;
+                default:
+                    node = SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+                    break;
+            }
+
+            switch (node)
+            {
+                case NamespaceDirective directive when namespaceDirective is null:
+                    if (hasImport || hasDeclaration)
+                        Report(DiagnosticDescriptors.Parser.NamespaceNotFirst, keyword);
+                    namespaceDirective = directive;
+                    break;
+                case NamespaceDirective second:
+                    declarations.Add(new ErrorNode(
+                        second.Span, Report(DiagnosticDescriptors.Parser.SecondNamespace, keyword), TokensFrom(start)));
+                    break;
+                case ImportDirective import:
+                    if (hasDeclaration)
+                        Report(DiagnosticDescriptors.Parser.ImportAfterDeclaration, keyword);
+                    imports.Add(import);
+                    break;
+                default:
+                    declarations.Add(node);
+                    continue;
+            }
+
+            if (Check(TokenKind.Semicolon))
+                semicolons.Add(Advance());
+            else if (!IsAtEnd && !IsAtStartOfLine())
+                ParseAfterDirective(declarations);
         }
 
-        ParseDeclarations(declarations);
-        var eof = Expect(TokenKind.EndOfFile);
+        return new CompilationUnit(namespaceDirective, imports.ToImmutable(), semicolons.ToImmutable(), declarations.ToImmutable(), Advance());
+    }
 
-        return new CompilationUnit(namespaceDirective, imports.ToImmutable(), declarations.ToImmutable(), eof);
+    /// <summary>
+    /// Reports what follows a directive on its line without a <c>;</c>. A directive or a
+    /// declaration is left to be parsed, and anything else is skipped as an error node.
+    /// </summary>
+    private void ParseAfterDirective(ImmutableArray<SyntaxNode>.Builder declarations)
+    {
+        if (Current.Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword)
+            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, "directives");
+        else if (IsAtTopLevelDeclarationStart())
+            Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, "declarations");
+        else
+            declarations.Add(SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent()));
     }
 
     private NamespaceDirective ParseNamespaceDirective()
@@ -49,11 +100,19 @@ internal sealed partial class Parser
         return new NamespaceDirective(namespaceKeyword, name);
     }
 
+    /// <summary>
+    /// Parses: "import" qualifiedName [ "as" IDENTIFIER ], with the <c>as</c> on the line the name ends on.
+    /// </summary>
     private ImportDirective ParseImportDirective()
     {
         var importKeyword = Advance(); // import
         var name = ParseQualifiedName();
-        return new ImportDirective(importKeyword, name, null, null);
+        if (!Check(TokenKind.AsKeyword) || IsAtStartOfLine())
+            return new ImportDirective(importKeyword, name, null, null);
+
+        var asKeyword = Advance(); // as
+        var alias = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "alias");
+        return new ImportDirective(importKeyword, name, asKeyword, alias);
     }
 
     private QualifiedName ParseQualifiedName()
@@ -70,20 +129,6 @@ internal sealed partial class Parser
         }
 
         return new QualifiedName(parts.ToImmutable(), separators.ToImmutable());
-    }
-
-    /// <summary>
-    /// Parses the top-level declarations into <paramref name="declarations"/>. A run of
-    /// tokens that starts no declaration is one error node with one diagnostic.
-    /// </summary>
-    private void ParseDeclarations(ImmutableArray<SyntaxNode>.Builder declarations)
-    {
-        while (!IsAtEnd)
-        {
-            declarations.Add(IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)
-                ? ParseDeclarationOrRecover(ParseDeclaration, RecoveryScope.TopLevel)
-                : SkipRun(RecoveryScope.TopLevel, DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent()));
-        }
     }
 
     /// <summary>

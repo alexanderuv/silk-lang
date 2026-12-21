@@ -13,7 +13,8 @@ namespace Silk.Compiler.Lowering;
 /// </remarks>
 /// <param name="functions">Every function, with its body and defaults lowered.</param>
 /// <param name="mainFunction">The lowered Main function, if the program has one.</param>
-internal sealed class LoweredProgram(IReadOnlyList<BoundFunction> functions, BoundFunction? mainFunction)
+/// <param name="namespace">The namespace of the program, or an empty string for the root one.</param>
+internal sealed class LoweredProgram(IReadOnlyList<BoundFunction> functions, BoundFunction? mainFunction, string @namespace)
 {
     /// <summary>
     /// Gets every function, with its body and parameter defaults lowered.
@@ -24,4 +25,9 @@ internal sealed class LoweredProgram(IReadOnlyList<BoundFunction> functions, Bou
     /// Gets the Main function, if found.
     /// </summary>
     public BoundFunction? MainFunction { get; } = mainFunction;
+
+    /// <summary>
+    /// Gets the namespace the program is emitted in, or an empty string for the root one.
+    /// </summary>
+    public string Namespace { get; } = @namespace;
 }

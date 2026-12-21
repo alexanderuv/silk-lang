@@ -72,27 +72,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the lookup levels of the functions <paramref name="name"/> refers to from
-    /// <paramref name="scope"/>, innermost first: the functions of each scope, moving
-    /// outward, that declares any under it, such as the program's top-level functions and
-    /// then the built-ins.
+    /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
+    /// first: the program's top-level functions, if any, and then the built-ins.
     /// </summary>
     /// <remarks>
     /// A local variable or parameter of the name is not a candidate, since no value can be
     /// called yet, so it hides no function: a level hides an outer one only through a
     /// candidate the call fits (see <see cref="ResolveOverload"/>).
     /// </remarks>
-    private static ImmutableArray<ImmutableArray<FunctionSymbol>> LookupFunctionLevels(Scope scope, string name)
+    private List<FunctionLevel> LookupFunctionLevels(string name)
     {
-        var levels = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
-        for (Scope? level = scope; level is not null; level = level.Parent)
-        {
-            var functions = level.LookupLocalValueCandidates(name).OfType<FunctionSymbol>().ToImmutableArray();
-            if (!functions.IsEmpty)
-                levels.Add(functions);
-        }
+        FunctionLevel[] levels = [new(LookupLevel.Program, FunctionsOf(_topLevelScope)), new(LookupLevel.BuiltIn, FunctionsOf(_globalScope))];
+        return [.. levels.Where(static level => level.Functions.Any())];
 
-        return levels.ToImmutable();
+        IEnumerable<FunctionSymbol> FunctionsOf(Scope scope) => scope.LookupLocalValueCandidates(name).OfType<FunctionSymbol>();
     }
 
     /// <summary>
@@ -109,18 +102,17 @@ internal sealed partial class Binder
     /// reported.
     /// </summary>
     /// <param name="syntax">The call.</param>
-    /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
-    /// <param name="unusable">
-    /// The .NET methods of the name that no program can use. They are not candidates: they
-    /// only explain why no candidate accepts the arguments (rule 10.4.3).
+    /// <param name="candidates">
+    /// The candidates. The .NET methods that no program can use only explain why no candidate
+    /// accepts the arguments (rule 10.4.3).
     /// </param>
     /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
         CallExpression syntax,
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        Candidates candidates,
         BindingContext context)
     {
+        var (levels, unusable) = candidates;
         var arguments = syntax.Arguments;
         if (!arguments.Any(static argument => IsConditional(argument.Expression)))
         {
@@ -128,12 +120,16 @@ internal sealed partial class Binder
             return (boundFirst, ResolveOverload(levels, unusable, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
-        // A name with a single candidate refers to it whatever the arguments.
-        var resolution = levels is [[var only]] && unusable.IsEmpty
+        // A name with a single candidate refers to it whatever the arguments, unless it is also
+        // the name of a type whose constructors are not known.
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
-        var uses = (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
+        // What a type that is not known creates may take a conditional of any type.
+        var uses = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
+            ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
+            : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
             BindArgument(argument.Expression, uses?[i] ?? ExpressionUse.Value, context))];
         return (bound, resolution);
@@ -338,10 +334,10 @@ internal sealed partial class Binder
             return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataMethod)fit.Function)));
 
         if (levels is [[var only]])
-            return new(only, [only]);
+            return new(only, [only], IsApplicable: false);
 
         return fitting.Count == 1
-            ? new(fitting[0].Function, [fitting[0].Function])
+            ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, argumentConvertsTo, hasNoTypeOfItsOwn));
     }
 
@@ -562,6 +558,26 @@ internal sealed partial class Binder
     private static string RefPrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : "";
 
     /// <summary>
+    /// The functions a name refers to at one lookup level.
+    /// </summary>
+    private readonly record struct FunctionLevel(LookupLevel Level, IEnumerable<FunctionSymbol> Functions);
+
+    /// <summary>
+    /// The functions, methods or constructors a call may refer to.
+    /// </summary>
+    /// <param name="Levels">Those that can be called, by lookup level, innermost first, without empty levels.</param>
+    /// <param name="Unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
+    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable)
+    {
+        /// <summary>
+        /// Gets the type of the name when it is ambiguous, or that of an import that failed. The
+        /// call is then one of a function only if a function accepts it, and constructors are
+        /// candidates only to tell that. It is <see langword="null"/> for any other name.
+        /// </summary>
+        public TypeLookup? UnresolvedType { get; init; }
+    }
+
+    /// <summary>
     /// The outcome of choosing among the overloads of a name.
     /// </summary>
     /// <param name="Function">The overload the call refers to, or <see langword="null"/> when none or several fit.</param>
@@ -582,11 +598,16 @@ internal sealed partial class Binder
     /// When no overload is selected, the .NET method that no program can use and that
     /// explains why, or <see langword="null"/>.
     /// </param>
+    /// <param name="IsApplicable">
+    /// Whether the selected overload accepts the arguments. One that does not is selected only
+    /// so that the call reports its argument problems against it.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
-        MetadataMethod? Unusable = null);
+        MetadataMethod? Unusable = null,
+        bool IsApplicable = true);
 
     /// <summary>
     /// A trial binding of a call argument, against a type or with its own.

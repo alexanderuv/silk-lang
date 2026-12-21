@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <!-- Silk finds only the types of the namespace System by their names alone. -->
+    <!-- Silk programs find the types of the namespace System without an import. -->
     <RootNamespace>System</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

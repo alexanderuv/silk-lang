@@ -117,6 +117,17 @@ internal sealed class ReferenceAssembly
     public bool HasNamespace(string @namespace) => _namespaces.Contains(@namespace);
 
     /// <summary>
+    /// Gets whether this assembly declares a type <paramref name="name"/>, written without its
+    /// arity, in <paramref name="namespace"/> that is not public. It is looked for only to say
+    /// why the name cannot be used.
+    /// </summary>
+    public bool HasInternalType(string @namespace, string name) => Read(reader => reader.TypeDefinitions
+        .Select(reader.GetTypeDefinition)
+        .Any(type => (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic
+            && reader.StringComparer.Equals(type.Namespace, @namespace)
+            && MetadataTypeSymbol.WithoutArity(reader.GetString(type.Name)) == name));
+
+    /// <summary>
     /// Gets the name of the assembly that this one forwards the type to, or
     /// <see langword="null"/> if it does not forward it.
     /// </summary>

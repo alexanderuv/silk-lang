@@ -63,6 +63,26 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Null(Load().FindType(@namespace, name));
     }
 
+    [Theory]
+    [InlineData("Lib", "Secret", true)]
+    [InlineData("Lib.Concealed", "Secret", true)]
+    [InlineData("Lib", "Item", false)] // Public
+    [InlineData("Lib", "Hidden", false)] // Nested
+    [InlineData("Lib", "Nope", false)]
+    public void HasInternalType_KnowsTheTypesThatAreNotPublic(string @namespace, string name, bool exists)
+        => Assert.Equal(exists, Load(typeof(Library).Assembly.Location).HasInternalType(@namespace, name));
+
+    [Fact]
+    public void FindGenericNestedType_FindsAPublicTypeByItsNameWithoutArity()
+    {
+        var shape = FindType(Load(typeof(Library).Assembly.Location), "System", "Shape");
+
+        Assert.Equal("Part`1", shape.FindGenericNestedType("Part")?.MetadataName);
+        Assert.Equal("Several`2", shape.FindGenericNestedType("Several")?.MetadataName); // Several<T> is protected
+        Assert.Null(shape.FindGenericNestedType("HiddenPart"));
+        Assert.Null(shape.FindGenericNestedType("Name"));
+    }
+
     [Fact]
     public void TypeForwardedByAnotherAssembly_IsTheSameType()
     {

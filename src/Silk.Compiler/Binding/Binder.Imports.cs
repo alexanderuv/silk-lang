@@ -1,0 +1,251 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// The namespace of the file, its imports, and the types that a simple name refers to because
+/// of them (rules 4.2.1 and 4.3 to 4.3.3).
+/// </summary>
+internal sealed partial class Binder
+{
+    // The types imported by name or alias, by that name. The name of an import that failed is
+    // here too, as an erroneous type, so that its uses report nothing more.
+    private readonly Dictionary<string, ImportedType> _importedTypes = new(StringComparer.Ordinal);
+    // The imported namespaces, in source order.
+    private readonly List<string> _importedNamespaces = [];
+    // The namespace of the file, empty for the root one.
+    private string _namespace = "";
+
+    /// <summary>
+    /// Reads the namespace and the imports of <paramref name="unit"/>, which decide what the
+    /// type names in it refer to.
+    /// </summary>
+    private void BindDirectives(CompilationUnit unit)
+    {
+        _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
+        foreach (var import in unit.Imports)
+            BindImport(import);
+    }
+
+    /// <summary>
+    /// Makes what <paramref name="import"/> names available: a type or else a namespace, by its
+    /// full name (rule 4.3).
+    /// </summary>
+    private void BindImport(ImportDirective import)
+    {
+        string[] names = [.. import.Name.Parts.Select(static part => part.Value as string ?? "")];
+        var nameToken = import.Alias ?? import.Name.Parts[^1];
+        var name = nameToken.Value as string ?? "";
+
+        if (FindTypeToImport(names) is { } type)
+        {
+            // An import that failed leaves its name to one that does not.
+            if (!_importedTypes.TryGetValue(name, out var earlier) || earlier.Type?.Type == TypeSymbol.Error)
+                _importedTypes[name] = type;
+            else if (earlier != type)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ImportedNameTaken, nameToken.Span, name, earlier.Any.FullName);
+            return;
+        }
+
+        if (HasNamespace(import.Name.FullName))
+        {
+            if (import.Alias is null)
+            {
+                if (!_importedNamespaces.Contains(import.Name.FullName))
+                    _importedNamespaces.Add(import.Name.FullName);
+                return;
+            }
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceAlias, nameToken.Span, import.Name.FullName);
+        }
+        else
+        {
+            ReportFailedImport(import, names);
+        }
+
+        _importedTypes.TryAdd(name, new ImportedType(new NamedType(TypeSymbol.Error, null), null));
+    }
+
+    /// <summary>
+    /// Finds the public types whose full name <paramref name="names"/> are, separated by dots.
+    /// </summary>
+    private ImportedType? FindTypeToImport(ReadOnlySpan<string> names)
+    {
+        for (var first = 0; first < names.Length; first++)
+        {
+            var @namespace = string.Join('.', names[..first]);
+            var found = ImportedType.From(FindType(@namespace, names[first], isGeneric: false), FindType(@namespace, names[first], isGeneric: true));
+            foreach (var nested in names[(first + 1)..])
+                found = found is null ? null : FindNestedTypesToImport(found.Any, nested);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
+        => FindMember(outer, name) is var (declaring, member)
+            && member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: true }
+                ? ImportedType.From(FindNestedType(outer, name), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
+                : null;
+
+    /// <summary>
+    /// Reports why <paramref name="import"/>, whose name consists of <paramref name="names"/>,
+    /// names neither a type nor a namespace, at the first part of the name that is wrong.
+    /// </summary>
+    private void ReportFailedImport(ImportDirective import, string[] names)
+    {
+        var parts = import.Name.Parts;
+
+        // The longest beginning of the name that names something says what the next part is not.
+        var known = names.Length - 1;
+        NamedType? type = null;
+        while (known > 0 && (type = FindTypeToImport(names.AsSpan(..known))?.Any) is null && !HasNamespace(string.Join('.', names[..known])))
+            known--;
+
+        if (type is not null)
+        {
+            var member = FindMember(type, names[known]);
+            if (member?.Member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false } hidden)
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, hidden.Name, hidden.Visibility);
+                return;
+            }
+
+            if (member is not null && known == names.Length - 1)
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ImportOfMember, parts[known].Span, import.Name.FullName, type.Name);
+                return;
+            }
+
+            // A member exists, but nothing is in it.
+            if (member is not null)
+                known++;
+        }
+        else
+        {
+            // A namespace whose types are all hidden is not one a program can name.
+            for (var i = known; i < names.Length; i++)
+            {
+                if (!_core.References.HasInternalType(string.Join('.', names[..i]), names[i]))
+                    continue;
+
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[i].Span, names[i], "internal");
+                return;
+            }
+        }
+
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
+    }
+
+    /// <summary>
+    /// Finds what the simple type name <paramref name="name"/> refers to (rule 4.3.3), or, if
+    /// there are only generic types of the name, which cannot be used yet, the first of them.
+    /// </summary>
+    private TypeLookup? LookUpType(string name) => LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true);
+
+    private TypeLookup? LookUpType(string name, bool isGeneric)
+    {
+        if (FindType(_namespace, name, isGeneric) is { } own)
+            return new TypeLookup(name, LookupLevel.Program, [own]);
+
+        if (_importedTypes.TryGetValue(name, out var import) && (isGeneric ? import.Generic : import.Type) is { } imported)
+            return new TypeLookup(name, LookupLevel.Import, [imported]);
+
+        // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
+        if (!isGeneric && (name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
+            return new TypeLookup(name, LookupLevel.BuiltIn, [NamedTypeOf(builtIn)]);
+
+        ImmutableArray<NamedType> found = [.. _importedNamespaces.Select(@namespace => FindType(@namespace, name, isGeneric)).OfType<NamedType>()];
+        if (!found.IsEmpty)
+            return new TypeLookup(name, LookupLevel.ImportedNamespace, isGeneric ? found[..1] : found);
+
+        return FindType("System", name, isGeneric) is { } type ? new TypeLookup(name, LookupLevel.System, [type]) : null;
+    }
+
+    /// <summary>
+    /// Gets the one type that <paramref name="lookup"/> found, or
+    /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
+    /// The result of an import that failed is <see langword="null"/> too.
+    /// </summary>
+    private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span)
+    {
+        if (lookup.IsAmbiguous)
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.AmbiguousTypeName, span, lookup.Name, lookup.Types[0].FullName, lookup.Types[1].FullName);
+            return null;
+        }
+
+        return lookup.IsErroneous ? null : lookup.Types[0];
+    }
+
+    /// <summary>
+    /// Gets whether a program can name <paramref name="namespace"/>: the references declare a
+    /// public type in it or in a namespace inside it, or it is that of the file or around it.
+    /// </summary>
+    private bool HasNamespace(string @namespace)
+        => _core.References.HasNamespace(@namespace)
+            || _namespace == @namespace
+            || (_namespace.StartsWith(@namespace, StringComparison.Ordinal) && _namespace[@namespace.Length] == '.');
+
+    /// <summary>
+    /// The levels in which a type name, and the name of a call, are looked up, innermost first
+    /// (rules 4.3.3 and 6.26.2).
+    /// </summary>
+    private enum LookupLevel
+    {
+        /// <summary>What the program declares, and the types of the file's own namespace.</summary>
+        Program,
+
+        /// <summary>The types imported by name or alias.</summary>
+        Import,
+
+        /// <summary>The built-in types and functions.</summary>
+        BuiltIn,
+
+        /// <summary>The types of the imported namespaces.</summary>
+        ImportedNamespace,
+
+        /// <summary>The types of the namespace <c>System</c>.</summary>
+        System,
+    }
+
+    /// <summary>
+    /// The types that a simple name refers to: one, or those of several imported namespaces,
+    /// between which the name is ambiguous.
+    /// </summary>
+    /// <param name="Name">The simple name.</param>
+    /// <param name="Level">The level the types were found at.</param>
+    /// <param name="Types">The types, at least one, in the order of the imports.</param>
+    private readonly record struct TypeLookup(string Name, LookupLevel Level, ImmutableArray<NamedType> Types)
+    {
+        /// <summary>Gets whether the name can mean more than one type.</summary>
+        public bool IsAmbiguous => Types.Length > 1;
+
+        /// <summary>Gets whether the name is that of an import that failed and has been reported.</summary>
+        public bool IsErroneous => Types[0].Type == TypeSymbol.Error;
+    }
+
+    /// <summary>
+    /// What an import of a type makes available under one name: the types with that full name,
+    /// for every number of type parameters it is declared with.
+    /// </summary>
+    /// <param name="Type">The type without type parameters, if there is one.</param>
+    /// <param name="Generic">The generic type with the fewest type parameters, if there is one.</param>
+    private sealed record ImportedType(NamedType? Type, NamedType? Generic)
+    {
+        /// <summary>Gets one of the types: they have the same full name.</summary>
+        public NamedType Any => Type ?? Generic ?? throw new UnreachableException("An import has a type.");
+
+        public static ImportedType? From(NamedType? type, NamedType? generic) => type is null && generic is null ? null : new(type, generic);
+    }
+}

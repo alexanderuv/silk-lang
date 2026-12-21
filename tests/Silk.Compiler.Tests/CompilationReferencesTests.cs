@@ -289,6 +289,45 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void ImportedType_ThatAnotherReferenceForwards_IsOneType()
+    {
+        // void M(T), T being the TypeRef in row 1, which names the assembly that forwards the type.
+        var user = Path.Combine(_directory.FullPath, "User.dll");
+        File.WriteAllBytes(user, new TestAssembly("User")
+        {
+            Types = [("Lib.Users", "User")],
+            TypeReferences = [("Facade", "Lib", "Thing")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x12, 0x05])],
+        }.Build());
+        var facade = Path.Combine(_directory.FullPath, "Facade.dll");
+        File.WriteAllBytes(facade, new TestAssembly("Facade") { Forwarders = [("Lib", "Thing", "Lib")] }.Build());
+        var lib = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(lib, Lib.Build());
+
+        var output = new InMemoryAssemblyOutput();
+        var source = SourceText.From("import Lib; import Lib.Users.User\nfunc F(thing: Thing) { User.M(thing) }\nfunc Main() { }");
+        var diagnostics = new Compilation(source, "program", CompilationOptions.Default with { ReferencePaths = [user, facade, lib] }).Compile(output);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["System.Runtime", "Lib", "User"], AssemblyReferences(output.Image).Select(name => name.Split(',')[0]));
+    }
+
+    [Theory]
+    [InlineData("func Main() { Thing.M() }")]
+    [InlineData("namespace App; import Thing; func Main() { Thing.M() }")]
+    [InlineData("namespace App; func Main() { Thing.M() }", "SILK2001 29: The name 'Thing' does not exist in the current context")]
+    public void TypeInTheRootNamespace_IsThatOfAFileWithoutANamespace(string source, params string[] expected)
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("", "Thing")], Methods = [("M", [0x00, 0x00, 0x01])] }.Build());
+
+        var diagnostics = new Compilation(SourceText.From(source), "program", CompilationOptions.Default with { ReferencePaths = [path] })
+            .Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(expected, diagnostics.Select(diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Span.Start}: {diagnostic.Message}"));
+    }
+
+    [Fact]
     public void MissingMethodTheCompilerNeeds_IsAnErrorNamingTheFile()
     {
         var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll");

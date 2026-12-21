@@ -10,24 +10,25 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 internal sealed class CompilationUnit(
     NamespaceDirective? namespaceDirective,
     ImmutableArray<ImportDirective> imports,
+    ImmutableArray<Token> semicolons,
     ImmutableArray<SyntaxNode> declarations,
     Token endOfFile) : SyntaxNode
 {
     public NamespaceDirective? NamespaceDirective { get; } = namespaceDirective;
     public ImmutableArray<ImportDirective> Imports { get; } = imports;
+
+    /// <summary>
+    /// Gets the <c>;</c> written after the namespace directive and the imports, in source order.
+    /// </summary>
+    public ImmutableArray<Token> Semicolons { get; } = semicolons;
+
     public ImmutableArray<SyntaxNode> Declarations { get; } = declarations;
     public Token EndOfFile { get; } = endOfFile;
 
-    public override TextSpan Span
-    {
-        get
-        {
-            var start = NamespaceDirective?.Span.Start ??
-                        (Imports.Length > 0 ? Imports[0].Span.Start :
-                        (Declarations.Length > 0 ? Declarations[0].Span.Start : 0));
-            return TextSpan.FromBounds(start, EndOfFile.Span.End);
-        }
-    }
+    // A misplaced directive is kept with the others, so the first child may not be the first one written.
+    public override TextSpan Span => TextSpan.FromBounds(
+        Children.Select(static child => child.Span.Start).DefaultIfEmpty(0).Min(),
+        EndOfFile.Span.End);
 
     public override string Description => "source file";
 

@@ -50,7 +50,7 @@ import System.Text as T                           // error: a namespace cannot h
 > 4. types of imported namespaces
 > 5. types of `System` (Rule 4.3.2)
 >
-> The namespaces that enclose the file's namespace are not searched. Two imports that give one name to two different types are an error at the second one, and so is an import whose name is also that of a type declared in the program. When two imported namespaces have a type of the same name, only a use of the name is an error. Importing the same type or namespace twice is allowed.
+> The namespaces that enclose the file's namespace are not searched, and neither is the root namespace, so a file with a namespace imports a type of the root one by its name. Two imports that give one name to two different types are an error at the second one, and so is an import whose name is also that of a type declared in the program. When two imported namespaces have a type of the same name, only a use of the name is an error. Importing the same type or namespace twice is allowed.
 
 > **Rule 4.3.4:** A type can always be written with its full name, such as `System.Text.StringBuilder`. A partial name such as `Text.StringBuilder` is not resolved through an import.
 
@@ -58,7 +58,7 @@ import System.Text as T                           // error: a namespace cannot h
 
 ### Separating Declarations
 
-> **Rule 4.3.5:** Imports come after the namespace declaration and before every other declaration. The namespace declaration and each import end at a newline or `;`.
+> **Rule 4.3.5:** Imports come after the namespace declaration and before every other declaration. The namespace declaration and each import end at a newline or `;`. A line that starts with `.` continues the name before it, as in an expression (rule 6.27). `as` must be on the line where the name ends.
 
 > **Rule 4.3.7:** Top-level declarations, and the members of a type, end at a newline or `;`, like statements. Two of them on one line need a `;` between them, as in `interface Shape { func Area(): Double; func Name(): String = "shape" }`.
 >

@@ -35,7 +35,9 @@ importDirective
     = "import" qualifiedName [ "as" IDENTIFIER ] statementTerminator
     ;
 
-(* The end of the file also ends a directive. Semantic validation: `as` is only
+(* The end of the file also ends a directive. A line starting with '.' continues the
+   qualified name before it, but `as` must be on the line where the name ends
+   (rule 4.3.5). Semantic validation: `as` is only
    valid for a type; a namespace imported with an alias is an error. *)
 
 qualifiedName
