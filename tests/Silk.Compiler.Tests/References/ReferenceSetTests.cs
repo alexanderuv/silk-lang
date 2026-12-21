@@ -339,7 +339,6 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
-    [InlineData("String", "Chars", "indexers")]
     [InlineData("Traced", "Reference", "'ref' returns")]
     [InlineData("Traced", "Function", "delegates")]
     [InlineData("Fields", "Items", "generic types")]

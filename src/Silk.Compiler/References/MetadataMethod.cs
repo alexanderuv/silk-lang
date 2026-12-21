@@ -10,12 +10,15 @@ namespace Silk.Compiler.References;
 /// instance per method, so methods are told apart by identity.
 /// </summary>
 /// <remarks>
-/// A method that a program cannot use has an <see cref="Obstacle"/>. The types of its signature
+/// A method that a program cannot use has an <see cref="MetadataFunction.Obstacle"/>. The types of its signature
 /// are then those of <see cref="SignatureType.Type"/>.
 /// </remarks>
-internal sealed class MetadataMethod : FunctionSymbol
+internal sealed class MetadataMethod : MetadataFunction
 {
-    private const string ConstructorName = ".ctor";
+    /// <summary>
+    /// The name of a constructor in metadata.
+    /// </summary>
+    public const string ConstructorName = ".ctor";
 
     private MetadataMethod(
         MetadataTypeSymbol declaringType,
@@ -28,9 +31,8 @@ internal sealed class MetadataMethod : FunctionSymbol
         TypeSymbol returnType,
         bool isInitOnly,
         MemberObstacle? obstacle)
-        : base(name, parameters, returnType)
+        : base(name, parameters, returnType, declaringType, obstacle)
     {
-        DeclaringType = declaringType;
         Handle = handle;
         IsStatic = attributes.HasFlag(MethodAttributes.Static);
         IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
@@ -38,16 +40,9 @@ internal sealed class MetadataMethod : FunctionSymbol
         IsReadOnly = isReadOnly;
         IsInitOnly = isInitOnly;
         ParameterTypes = parameterTypes;
-        Obstacle = obstacle;
     }
 
-    /// <inheritdoc/>
-    public override CallKind CallKind => CallKind.OtherAssembly;
-
-    /// <summary>Gets the type that declares the method.</summary>
-    public MetadataTypeSymbol DeclaringType { get; }
-
-    /// <summary>Gets the method's definition in the assembly of <see cref="DeclaringType"/>.</summary>
+    /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
 
     /// <summary>Gets whether the method is called without an instance.</summary>
@@ -69,7 +64,7 @@ internal sealed class MetadataMethod : FunctionSymbol
     public bool IsConstructor => Name == ConstructorName;
 
     /// <summary>Gets the name of the member in Silk, which is <c>init</c> for a constructor (rule 5.5.8).</summary>
-    public string MemberName => IsConstructor ? "init" : Name;
+    public override string MemberName => IsConstructor ? "init" : Name;
 
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
@@ -100,15 +95,10 @@ internal sealed class MetadataMethod : FunctionSymbol
     public ImmutableArray<TypeSymbol> ParameterTypes { get; }
 
     /// <summary>
-    /// Gets why a program cannot use the method, or <see langword="null"/> if it can.
-    /// </summary>
-    public MemberObstacle? Obstacle { get; }
-
-    /// <summary>
     /// Gets the name with that of the declaring type, such as <c>Math.Max</c>, or the name of
     /// the type for a constructor, which is called by it.
     /// </summary>
-    public override string DisplayName => IsConstructor ? DeclaringType.SilkName : $"{DeclaringType.SilkName}.{Name}";
+    public override string DisplayName => IsConstructor ? DeclaringType.SilkName : base.DisplayName;
 
     /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.
@@ -132,6 +122,7 @@ internal sealed class MetadataMethod : FunctionSymbol
 
         var name = reader.GetString(definition.Name);
         var isConstructor = name == ConstructorName;
+        var isAccessor = !isConstructor && definition.Attributes.HasFlag(MethodAttributes.SpecialName);
         if (isConstructor && MetadataAttributes.LeavesRequiredMembers(reader, definition.GetCustomAttributes()))
             obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.RequiredMembers);
 
@@ -166,8 +157,8 @@ internal sealed class MetadataMethod : FunctionSymbol
             if (MetadataAttributes.RequiresUnknownFeature(reader, attributes))
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.UnknownFeature);
 
-            // Only an array or a ReadOnlySpan makes a vararg parameter (rule 10.4.1).
-            var varargType = i == types.Length - 1 && MetadataAttributes.HasParams(reader, attributes) ? type.ElementType : null;
+            // Only an array or a ReadOnlySpan makes a vararg parameter, and an indexer has none (rule 10.4.1).
+            var varargType = i == types.Length - 1 && !isAccessor && MetadataAttributes.HasParams(reader, attributes) ? type.ElementType : null;
             if (varargType is not null)
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.SeparateParamsArguments);
 
@@ -192,6 +183,21 @@ internal sealed class MetadataMethod : FunctionSymbol
             signature.ReturnType.IsExternalInit,
             obstacle);
     }
+
+    /// <inheritdoc/>
+    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => DeclaringType.Assembly.Read(reader =>
+    {
+        var row = reader.GetMethodDefinition(Handle).GetParameters()
+            .Select(reader.GetParameter)
+            .First(row => row.SequenceNumber == parameter.Ordinal + 1);
+        var attributes = row.GetCustomAttributes();
+        var (callerInfo, argumentName) = MetadataAttributes.ReadCallerInfo(reader, attributes);
+        return new ParameterDefault(
+            callerInfo,
+            argumentName,
+            row.GetDefaultValue() is { IsNil: false } constant ? MetadataConstant.Read(reader, constant, parameter.Type) : null,
+            MetadataAttributes.ReadConstructorArguments(reader, attributes, parameter.Type));
+    });
 
     /// <summary>
     /// Finds what keeps a program from using the method apart from the types in its signature.

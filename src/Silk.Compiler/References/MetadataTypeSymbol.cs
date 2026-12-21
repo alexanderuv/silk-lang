@@ -104,7 +104,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the type's public methods and constructors, in metadata order, including those that
-    /// a program cannot use (see <see cref="MetadataMethod.Obstacle"/>).
+    /// a program cannot use (see <see cref="MetadataFunction.Obstacle"/>).
     /// </summary>
     public ImmutableArray<MetadataMethod> Methods
     {
@@ -113,6 +113,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (_methods.IsDefault)
                 _methods = Assembly.Read(ReadMethods);
             return _methods;
+        }
+    }
+
+    /// <summary>
+    /// Gets the type's public indexers, in metadata order, including those that a program cannot
+    /// use. They are the properties with parameters that have the name in <c>[DefaultMember]</c>.
+    /// </summary>
+    public ImmutableArray<MetadataIndexer> Indexers
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(ReadIndexers);
+            return field;
         }
     }
 
@@ -265,7 +279,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     });
 
     /// <summary>
-    /// Finds the property, field or constant <paramref name="name"/> that this type declares.
+    /// Finds the property, field or constant <paramref name="name"/> that this type declares; an indexer is not found by its name.
     /// Whether it is public is <see cref="FindOtherMember"/>'s to say.
     /// </summary>
     public MetadataValueMember? FindValueMember(string name)
@@ -295,6 +309,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .Select(type => type.FindValueMember(name))
             .OfType<MetadataProperty>()
             .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
+
+    /// <summary>
+    /// Finds the indexer with parameters of the types <paramref name="parameterTypes"/> that one
+    /// of this type's overrides, as <see cref="FindOverriddenProperty"/> does for a property without any.
+    /// </summary>
+    public MetadataProperty? FindOverriddenIndexer(ImmutableArray<TypeSymbol> parameterTypes)
+        => LookupLevels.Types.Skip(1)
+            .SelectMany(static level => level)
+            .SelectMany(static type => type.Indexers)
+            .FirstOrDefault(indexer => indexer.Parameters.Select(static parameter => parameter.Type).SequenceEqual(parameterTypes))
+            ?.Property;
 
     /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the
@@ -428,6 +453,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return methods.DrainToImmutable();
     }
 
+    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader)
+    {
+        var definition = reader.GetTypeDefinition(_handle);
+        if (MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is not { } name)
+            return [];
+
+        var provider = new SignatureTypeProvider(_references, Assembly);
+        return [.. definition.GetProperties()
+            .Where(handle => HasParameters(reader, handle)
+                && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name)
+                && AccessOf(reader, handle) == MethodAttributes.Public)
+            .Select(handle => MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+    }
+
     /// <summary>
     /// Checks that no type is nested in itself, which would have no outermost type.
     /// </summary>
@@ -442,15 +481,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the property <paramref name="name"/> that the type declares. Several differ in
-    /// their parameters: one without any comes first, as only that has a value by its name, and
-    /// then the most visible one.
+    /// Finds the property <paramref name="name"/> that the type declares. One with parameters has
+    /// no value by its name.
     /// </summary>
     private PropertyDefinitionHandle FindProperty(MetadataReader reader, string name)
         => reader.GetTypeDefinition(_handle).GetProperties()
-            .Where(handle => reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name))
-            .OrderByDescending(handle => (!HasParameters(reader, handle), AccessOf(reader, handle)))
-            .FirstOrDefault();
+            .FirstOrDefault(handle => reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name) && !HasParameters(reader, handle));
 
     /// <summary>
     /// Finds the field <paramref name="name"/> that the type declares. The field that holds the

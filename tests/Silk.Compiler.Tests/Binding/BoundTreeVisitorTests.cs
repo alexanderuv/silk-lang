@@ -50,6 +50,8 @@ public sealed class BoundTreeVisitorTests
             v.X = v.Y + 1f
             Print("abc".Length)
             Print(String.Empty)
+            let parts = "a b".Split(' ')
+            parts[x - x] = parts[0]
         }
         """;
 

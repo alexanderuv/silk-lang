@@ -6,7 +6,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A public property of a type declared in a referenced assembly.
+/// A public property of a type declared in a referenced assembly, or a C# indexer, which is a
+/// property with parameters.
 /// </summary>
 internal sealed class MetadataProperty : MetadataValueMember
 {
@@ -17,6 +18,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         PropertyDefinitionHandle handle,
         string name,
         TypeSymbol type,
+        bool isIndexer,
         bool isStatic,
         MetadataAccessor? getter,
         MetadataAccessor? setter,
@@ -24,9 +26,16 @@ internal sealed class MetadataProperty : MetadataValueMember
         : base(declaringType, name, type, isStatic, obstacle)
     {
         _handle = handle;
+        IsIndexer = isIndexer;
         Getter = getter;
         Setter = setter;
     }
+
+    /// <summary>Gets whether the property has parameters, and so is used through a <see cref="MetadataIndexer"/>.</summary>
+    public bool IsIndexer { get; }
+
+    /// <inheritdoc/>
+    public override string MemberName => IsIndexer ? MetadataIndexer.SilkName : Name;
 
     /// <summary>Gets the accessor that reads the property, or <see langword="null"/> if it has none.</summary>
     public MetadataAccessor? Getter { get; }
@@ -68,6 +77,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         var name = reader.GetString(definition.Name);
         var signature = definition.DecodeSignature(provider, genericContext: null);
         var type = signature.ReturnType;
+        var isIndexer = !signature.ParameterTypes.IsEmpty;
 
         var accessors = definition.GetAccessors();
         var getter = ReadAccessor(accessors.Getter);
@@ -76,10 +86,13 @@ internal sealed class MetadataProperty : MetadataValueMember
 
         // An override that leaves an accessor out does not take it away.
         var isOverride = (attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual;
-        if (isOverride && (getter is null || setter is null) && declaringType.FindOverriddenProperty(name) is { } overridden)
+        if (isOverride && (getter is null || setter is null))
         {
-            getter ??= overridden.Getter;
-            setter ??= overridden.Setter;
+            var overridden = isIndexer
+                ? declaringType.FindOverriddenIndexer([.. signature.ParameterTypes.Select(static parameter => parameter.Type)])
+                : declaringType.FindOverriddenProperty(name);
+            getter ??= overridden?.Getter;
+            setter ??= overridden?.Setter;
         }
 
         MemberObstacle?[] obstacles =
@@ -87,14 +100,13 @@ internal sealed class MetadataProperty : MetadataValueMember
             declaringType.UnknownFeatureObstacle,
             MetadataAttributes.RequiresUnknownFeature(reader, definition.GetCustomAttributes()) ? MemberObstacle.UnknownFeature : null,
             declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null,
-            signature.ParameterTypes.IsEmpty ? null : MemberObstacle.Indexers,
             type.Obstacle,
             type.IsByReference ? MemberObstacle.RefReturns : null,
             getter?.Method?.Obstacle,
             setter?.Method?.Obstacle,
         ];
         return new MetadataProperty(
-            declaringType, handle, name, type.Type, attributes.HasFlag(MethodAttributes.Static), getter, setter, obstacles.Aggregate(MemberObstacle.Worst));
+            declaringType, handle, name, type.Type, isIndexer, attributes.HasFlag(MethodAttributes.Static), getter, setter, obstacles.Aggregate(MemberObstacle.Worst));
 
         MetadataAccessor? ReadAccessor(MethodDefinitionHandle accessor)
             => accessor.IsNil ? null : new MetadataAccessor(

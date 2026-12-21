@@ -854,6 +854,13 @@ internal static class DiagnosticDescriptors
             title: "Cannot change a struct",
             messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>Indexed access to a value that is not an array and whose type has no indexer. Argument: its type.</summary>
+        public static readonly DiagnosticDescriptor CannotIndex = new(
+            id: "SILK2089",
+            title: "Type cannot be indexed",
+            messageFormat: "A value of type '{0}' cannot be indexed",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

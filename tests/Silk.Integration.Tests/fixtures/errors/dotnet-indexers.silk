@@ -1,0 +1,18 @@
+// What cannot be indexed, and indexers and elements that cannot be assigned.
+import System.Text
+
+func Main() {
+    Print(5[0])
+    "abc"[0] = 'x'
+    Print("abc"["a"])
+
+    let sb = StringBuilder("abc")
+    sb[0] = "J"
+    sb[0, 1] = 'J'
+
+    let words = "a b".Split(" ")
+    words[0] = 5
+    let word: Int = words
+    words[0].Length = 1
+    Print(words?[0])
+}

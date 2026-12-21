@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 
@@ -21,15 +23,7 @@ internal static class MetadataAttributes
     /// <paramref name="name"/> in <paramref name="namespace"/>.
     /// </summary>
     public static bool Has(MetadataReader reader, CustomAttributeHandleCollection attributes, string @namespace, string name)
-    {
-        foreach (var handle in attributes)
-        {
-            if (IsOfType(reader, reader.GetCustomAttribute(handle), @namespace, name))
-                return true;
-        }
-
-        return false;
-    }
+        => Find(reader, attributes, @namespace, name) is not null;
 
     /// <summary>
     /// Gets whether <paramref name="attributes"/> marks a C# <c>params</c> parameter.
@@ -76,6 +70,63 @@ internal static class MetadataAttributes
     /// </summary>
     public static bool RequiresUnknownFeature(MetadataReader reader, CustomAttributeHandleCollection attributes)
         => RequiresFeature(reader, attributes, static feature => feature is not ("RefStructs" or RequiredMembers));
+
+    /// <summary>
+    /// Reads the name that a <c>[DefaultMember]</c> in <paramref name="attributes"/> gives the
+    /// indexers of a type.
+    /// </summary>
+    /// <returns>The name, or <see langword="null"/> if there is no such attribute.</returns>
+    public static string? ReadDefaultMember(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Find(reader, attributes, "System.Reflection", "DefaultMemberAttribute") is { } attribute
+            ? ReadArguments(reader, attribute).ReadSerializedString()
+            : null;
+
+    /// <summary>
+    /// Reads what the caller-info attribute in <paramref name="attributes"/>, those of a
+    /// parameter, asks for, and the name in a <c>[CallerArgumentExpression]</c>. Of several, the
+    /// first in this order counts, as in C#: line, file, function, argument. The file is not
+    /// supported yet, so it counts as nothing.
+    /// </summary>
+    public static (CallerInfo Info, string? ArgumentName) ReadCallerInfo(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, CompilerServices, "CallerLineNumberAttribute") ? (CallerInfo.LineNumber, null)
+            : Has(reader, attributes, CompilerServices, "CallerFilePathAttribute") ? (CallerInfo.None, null)
+            : Has(reader, attributes, CompilerServices, "CallerMemberNameAttribute") ? (CallerInfo.MemberName, null)
+            : Find(reader, attributes, CompilerServices, "CallerArgumentExpressionAttribute") is { } attribute
+                ? (CallerInfo.ArgumentExpression, ReadArguments(reader, attribute).ReadSerializedString())
+            : (CallerInfo.None, null);
+
+    /// <summary>
+    /// Reads the default value of a parameter of type <paramref name="type"/> that is not a
+    /// constant in metadata but an attribute in <paramref name="attributes"/>: a <c>Decimal</c> or
+    /// a <c>DateTime</c>.
+    /// </summary>
+    /// <returns>The arguments of the constructor of the type that creates the value, or none if there is no such attribute.</returns>
+    public static ImmutableArray<ConstantValue> ReadConstructorArguments(
+        MetadataReader reader, CustomAttributeHandleCollection attributes, TypeSymbol type)
+    {
+        switch (type)
+        {
+            case MetadataTypeSymbol { Namespace: "System", MetadataName: "Decimal" }
+                when Find(reader, attributes, CompilerServices, "DecimalConstantAttribute") is { } attribute:
+                var value = ReadArguments(reader, attribute);
+                var scale = value.ReadByte();
+                var isNegative = value.ReadByte() != 0;
+                var (high, middle, low) = (value.ReadInt32(), value.ReadInt32(), value.ReadInt32());
+                return
+                [
+                    ConstantValue.Create(low),
+                    ConstantValue.Create(middle),
+                    ConstantValue.Create(high),
+                    ConstantValue.Create(isNegative),
+                    ConstantValue.CreateFromBoxed(scale),
+                ];
+            case MetadataTypeSymbol { Namespace: "System", MetadataName: "DateTime" }
+                when Find(reader, attributes, CompilerServices, "DateTimeConstantAttribute") is { } attribute:
+                return [ConstantValue.Create(ReadArguments(reader, attribute).ReadInt64())];
+            default:
+                return [];
+        }
+    }
 
     /// <summary>
     /// Reads what <paramref name="attributes"/> tell a program that uses what they mark.
@@ -166,6 +217,21 @@ internal static class MetadataAttributes
             && value.ReadSerializationTypeCode() == SerializationTypeCode.Boolean
             && value.ReadSerializedString() == "IsOptional"
             && value.ReadBoolean();
+
+    /// <summary>
+    /// Finds the first attribute of the type <paramref name="name"/> in <paramref name="namespace"/>.
+    /// </summary>
+    private static CustomAttribute? Find(MetadataReader reader, CustomAttributeHandleCollection attributes, string @namespace, string name)
+    {
+        foreach (var handle in attributes)
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (IsOfType(reader, attribute, @namespace, name))
+                return attribute;
+        }
+
+        return null;
+    }
 
     private static bool IsOfType(MetadataReader reader, CustomAttribute attribute, string @namespace, string name)
     {

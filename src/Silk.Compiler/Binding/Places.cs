@@ -11,13 +11,14 @@ namespace Silk.Compiler.Binding;
 internal static class Places
 {
     /// <summary>
-    /// Returns <paramref name="receiver"/> with whatever it evaluates stored in a local, whose
-    /// declaration is added to <paramref name="declarations"/>: the object it is, or the one whose
-    /// field it is. A struct in a place stays there, and one that is in none, such as the result
-    /// of a call, is a copy that the local holds. The result has no effects, so it can be
-    /// evaluated any number of times (with <see cref="Copy"/>) after the declaration.
+    /// Returns <paramref name="receiver"/> with whatever it evaluates stored in locals, whose
+    /// declarations are added to <paramref name="declarations"/>: the object it is or whose field
+    /// it is, or the array and the index whose element it is. A struct in a place stays there, and
+    /// one that is in none, such as the result of a call, is a copy that a local holds. The result
+    /// has no effects, so it can be evaluated any number of times (with <see cref="Copy"/>) after
+    /// the declarations.
     /// </summary>
-    /// <param name="syntax">The syntax that the local is needed for.</param>
+    /// <param name="syntax">The syntax that the locals are needed for.</param>
     /// <param name="receiver">An object or a struct.</param>
     /// <param name="declarations">The declarations that run before the result is used.</param>
     public static BoundExpression StoreObject(SyntaxNode syntax, BoundExpression receiver, List<BoundStatement> declarations)
@@ -26,6 +27,11 @@ internal static class Places
         {
             case BoundFieldExpression { IsPlace: true, Receiver: { } outer } field when receiver.Type.IsValueType:
                 return new BoundFieldExpression(field.Syntax, field.Field, StoreObject(syntax, outer, declarations));
+            case BoundElementExpression element when receiver.Type.IsValueType:
+                return new BoundElementExpression(
+                    element.Syntax,
+                    StoreObject(syntax, element.Array, declarations),
+                    StoreArgument(syntax, element.Index, TypeSymbol.Int, declarations));
             case { IsPlace: true, Type.IsValueType: true }:
                 return receiver;
             default:
@@ -36,14 +42,36 @@ internal static class Places
     }
 
     /// <summary>
-    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/>, so that a tree
-    /// that uses it twice shares no node.
+    /// Returns <paramref name="argument"/>, or, if it is not a constant, a local that holds its
+    /// value, whose declaration is added to <paramref name="declarations"/>. The result can be
+    /// evaluated any number of times (with <see cref="Copy"/>) after the declaration.
+    /// </summary>
+    /// <param name="syntax">The syntax that the local is needed for.</param>
+    /// <param name="argument">The index of an array element, or an argument of an indexer.</param>
+    /// <param name="type">The type of the parameter, which an argument of type <c>Nothing</c> lacks.</param>
+    /// <param name="declarations">The declarations that run before the result is used.</param>
+    public static BoundExpression StoreArgument(SyntaxNode syntax, BoundExpression argument, TypeSymbol type, List<BoundStatement> declarations)
+    {
+        if (argument is BoundLiteralExpression or BoundTypedConstantExpression)
+            return argument;
+
+        var variable = new VariableSymbol("<argument>", type);
+        declarations.Add(new BoundVariableDeclaration(syntax, variable, argument));
+        return new BoundVariableExpression(syntax, variable);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/> or
+    /// <see cref="StoreArgument"/>, so that a tree that uses it twice shares no node.
     /// </summary>
     public static BoundExpression Copy(BoundExpression place) => place switch
     {
         BoundVariableExpression variable => new BoundVariableExpression(variable.Syntax, variable.Variable),
         BoundParameterExpression parameter => new BoundParameterExpression(parameter.Syntax, parameter.Parameter),
         BoundFieldExpression field => new BoundFieldExpression(field.Syntax, field.Field, field.Receiver is { } receiver ? Copy(receiver) : null),
+        BoundElementExpression element => new BoundElementExpression(element.Syntax, Copy(element.Array), Copy(element.Index)),
+        BoundLiteralExpression literal => new BoundLiteralExpression(literal.Syntax, literal.Value),
+        BoundTypedConstantExpression constant => new BoundTypedConstantExpression(constant.Syntax, constant.Value, constant.Type),
         _ => throw new UnreachableException($"'{place.GetType().Name}' is not a place."),
     };
 }

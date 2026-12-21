@@ -107,6 +107,19 @@ public sealed class ParserDiagnosticTests
         Assert.Equal(expectedMessage, diagnostic.Message);
     }
 
+    [Theory]
+    [InlineData("a[]", "Unexpected ']'")]
+    [InlineData("a[0, ]", "Unexpected ']'")]
+    [InlineData("a?[]", "Unexpected ']'")]
+    [InlineData("a[i: 0]", "Expected ']', got ':'")]
+    public void SubscriptWithoutAnArgumentOrWithANamedOne_IsAnError(string expression, string expected)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{ {expression} }}")));
+        parser.Parse();
+
+        Assert.Equal(expected, parser.Diagnostics.First().Message);
+    }
+
     [Fact]
     public void EveryDescriptor_IsCoveredByAnErrorCase()
     {

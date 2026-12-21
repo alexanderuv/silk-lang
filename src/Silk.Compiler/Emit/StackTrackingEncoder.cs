@@ -97,10 +97,11 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
                 break;
             case ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.And
                 or ILOpCode.Div or ILOpCode.Div_un or ILOpCode.Rem or ILOpCode.Rem_un
+                or (>= ILOpCode.Ldelema and <= ILOpCode.Ldelem_ref) or ILOpCode.Ldelem
                 or ILOpCode.Ceq or ILOpCode.Clt or ILOpCode.Clt_un or ILOpCode.Cgt or ILOpCode.Cgt_un:
                 Adjust(pop: 2, push: 1);
                 break;
-            case ILOpCode.Stelem_ref:
+            case (>= ILOpCode.Stelem_i and <= ILOpCode.Stelem_ref) or ILOpCode.Stelem:
                 Adjust(pop: 3, push: 0);
                 break;
             default:

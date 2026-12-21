@@ -52,6 +52,36 @@ public sealed class StackTrackingEncoderTests
         Assert.Equal(2, il.MaxDepth);
     }
 
+    [Theory]
+    [InlineData(ILOpCode.Ldelem)]
+    [InlineData(ILOpCode.Ldelem_i1)]
+    [InlineData(ILOpCode.Ldelem_ref)]
+    [InlineData(ILOpCode.Ldelema)]
+    public void ElementRead_TakesTheArrayAndTheIndex(ILOpCode opCode)
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadArgument(0);
+        il.LoadConstantI4(0);
+        il.OpCode(opCode);
+
+        Assert.Equal(1, il.Depth);
+    }
+
+    [Theory]
+    [InlineData(ILOpCode.Stelem)]
+    [InlineData(ILOpCode.Stelem_i)]
+    [InlineData(ILOpCode.Stelem_ref)]
+    public void ElementAssignment_TakesTheArrayTheIndexAndTheValue(ILOpCode opCode)
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadArgument(0);
+        il.LoadConstantI4(0);
+        il.LoadConstantI4(1);
+        il.OpCode(opCode);
+
+        Assert.Equal(0, il.Depth);
+    }
+
     [Fact]
     public void FieldInstructions_TakeTheObjectAndTheValue()
     {

@@ -744,6 +744,16 @@ public sealed class LowererTests
         Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(spot.Receiver));
     }
 
+    [Fact]
+    public void OmittedArgumentOfADotNetCall_StaysInPlace()
+    {
+        var block = LowerReorderedCall("\"a\".Split(count: X(), separator: Y().ToString())");
+
+        // The arguments that run something are stored, and the omitted 'options' is not.
+        Assert.Equal(["<count>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        Assert.IsType<BoundTypedConstantExpression>(Assert.IsType<BoundCallExpression>(block.Value).Arguments[2]);
+    }
+
     // ---- named arguments that skip defaulted parameters ----
 
     private const string Defaulted = """

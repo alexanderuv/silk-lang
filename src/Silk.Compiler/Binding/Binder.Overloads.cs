@@ -101,19 +101,18 @@ internal sealed partial class Binder
     /// against the first of them, which they all fit, so that only the ambiguity is
     /// reported.
     /// </summary>
-    /// <param name="syntax">The call.</param>
+    /// <param name="arguments">The arguments.</param>
     /// <param name="candidates">
     /// The candidates. The .NET methods that no program can use only explain why no candidate
     /// accepts the arguments (rule 10.4.3).
     /// </param>
     /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
-        CallExpression syntax,
+        SeparatedList<Argument> arguments,
         Candidates candidates,
         BindingContext context)
     {
         var (levels, unusable) = candidates;
-        var arguments = syntax.Arguments;
         if (!arguments.Any(static argument => IsConditional(argument.Expression)))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
@@ -143,7 +142,7 @@ internal sealed partial class Binder
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        ImmutableArray<MetadataFunction> unusable,
         BindingContext context)
     {
         List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
@@ -286,7 +285,7 @@ internal sealed partial class Binder
     /// </param>
     private OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        ImmutableArray<MetadataFunction> unusable,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
         Func<int, TypeSymbol, bool> argumentConvertsTo,
@@ -331,7 +330,7 @@ internal sealed partial class Binder
             .Where(fit => ArgumentTypesFit(fit, boundArguments, (i, type) => argumentConvertsTo(i, type) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
-            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataMethod)fit.Function)));
+            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)));
 
         if (levels is [[var only]])
             return new(only, [only], IsApplicable: false);
@@ -362,11 +361,11 @@ internal sealed partial class Binder
             && method.ParameterTypes[parameter] == expression.Type;
 
     /// <summary>
-    /// Gets the one of <paramref name="methods"/>, which no program can use, that is closest
+    /// Gets the one of <paramref name="functions"/>, which no program can use, that is closest
     /// to being usable, the first if there are several.
     /// </summary>
-    private static MetadataMethod LeastBlocked(IEnumerable<MetadataMethod> methods)
-        => methods.MinBy(static method => method.Obstacle?.Rank ?? throw new UnreachableException("An unusable method has an obstacle."))
+    private static MetadataFunction LeastBlocked(IEnumerable<MetadataFunction> functions)
+        => functions.MinBy(static function => function.Obstacle?.Rank ?? throw new UnreachableException("An unusable method has an obstacle."))
             ?? throw new UnreachableException("There is an unusable method.");
 
     /// <summary>
@@ -559,11 +558,11 @@ internal sealed partial class Binder
     private readonly record struct FunctionLevel(LookupLevel Level, IEnumerable<FunctionSymbol> Functions);
 
     /// <summary>
-    /// The functions, methods or constructors a call may refer to.
+    /// The functions, methods or constructors a call may refer to, or the indexers a subscript may.
     /// </summary>
-    /// <param name="Levels">Those that can be called, by lookup level, innermost first, without empty levels.</param>
-    /// <param name="Unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
-    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable)
+    /// <param name="Levels">Those that can be used, by lookup level, innermost first, without empty levels.</param>
+    /// <param name="Unusable">The .NET methods or indexers of the name that no program can use, which are not candidates.</param>
+    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataFunction> Unusable)
     {
         /// <summary>
         /// Gets the type of the name when it is ambiguous, or that of an import that failed. The
@@ -602,7 +601,7 @@ internal sealed partial class Binder
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
-        MetadataMethod? Unusable = null,
+        MetadataFunction? Unusable = null,
         bool IsApplicable = true);
 
     /// <summary>

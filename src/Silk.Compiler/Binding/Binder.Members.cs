@@ -44,11 +44,10 @@ internal sealed partial class Binder
         switch (meaning)
         {
             case ValueMemberMeaning { Member: var member, Receiver: var receiver }:
-                if (!CheckCanRead(syntax, member))
+                if (!CheckCanRead(syntax.MemberName.Span, member))
                     return new BoundErrorExpression(syntax);
 
-                var getter = (member as MetadataProperty)?.Getter?.Method;
-                ReportUsageNotices(member.UsageNotices.Union(getter?.UsageNotices ?? []), syntax.MemberName.Span, member.Name);
+                ReportUsageNotices(member, syntax.MemberName.Span, isRead: true, isAssigned: false);
                 return ReadMember(syntax, member, receiver);
             case MethodMeaning { Method: var method }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsMethod, syntax.MemberName.Span, method.DeclaringType.SilkName, method.Name);
@@ -59,9 +58,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="member"/> can be read, or reports why not.
+    /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, can be read, or reports why not.
     /// </summary>
-    private bool CheckCanRead(MemberAccessExpression syntax, MetadataValueMember member)
+    private bool CheckCanRead(TextSpan name, MetadataValueMember member)
     {
         var reason = member switch
         {
@@ -72,8 +71,20 @@ internal sealed partial class Binder
         if (reason is null)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.CannotReadMember, syntax.MemberName.Span, member.DeclaringType.SilkName, member.Name, reason);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.CannotReadMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
         return false;
+    }
+
+    /// <summary>
+    /// Reports what <paramref name="member"/>, used at <paramref name="name"/>, and those of its
+    /// accessors that are called tell a program that uses them.
+    /// </summary>
+    private void ReportUsageNotices(MetadataValueMember member, TextSpan name, bool isRead, bool isAssigned)
+    {
+        var property = member as MetadataProperty;
+        var getter = isRead ? property?.Getter?.Method : null;
+        var setter = isAssigned ? property?.Setter?.Method : null;
+        ReportUsageNotices(member.UsageNotices.Union(getter?.UsageNotices ?? []).Union(setter?.UsageNotices ?? []), name, member.MemberName);
     }
 
     /// <summary>
@@ -225,7 +236,7 @@ internal sealed partial class Binder
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context);
 
         if (!candidates.Unusable.IsEmpty)
-            ReportUnusableCandidates(syntax, callee.MemberName.Span, candidates.Unusable);
+            ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
         else if (FindValueMember(type, callee, context) is { } member)
@@ -256,7 +267,7 @@ internal sealed partial class Binder
         if (!constructors.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
-        ReportUnusableCandidates(syntax, name, constructors.Unusable);
+        ReportUnusableCandidates(ArgumentList.Of(syntax, name), constructors.Unusable);
         return new BoundErrorExpression(syntax);
     }
 
@@ -334,19 +345,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Splits the functions of each lookup level into those that can be called, without the
-    /// levels that have none, and the .NET methods that no program can use.
+    /// levels that have none, and the .NET methods or indexers that no program can use.
     /// </summary>
     private static Candidates SplitCandidates(IEnumerable<IEnumerable<FunctionSymbol>> levels)
     {
-        var unusable = ImmutableArray.CreateBuilder<MetadataMethod>();
+        var unusable = ImmutableArray.CreateBuilder<MetadataFunction>();
         var usable = ImmutableArray.CreateBuilder<ImmutableArray<FunctionSymbol>>();
         foreach (var level in levels)
         {
             var candidates = ImmutableArray.CreateBuilder<FunctionSymbol>();
             foreach (var function in level)
             {
-                if (function is MetadataMethod { Obstacle: not null } method)
-                    unusable.Add(method);
+                if (function is MetadataFunction { Obstacle: not null } blocked)
+                    unusable.Add(blocked);
                 else
                     candidates.Add(function);
             }
@@ -359,14 +370,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports a call for which there are only methods that no program can use. Its arguments
-    /// say nothing more than the missing feature does, so they are not bound.
+    /// Reports a call or a subscript for which there are only methods or indexers that no program
+    /// can use. Its arguments say nothing more than the missing feature does, so they are not bound.
     /// </summary>
-    private void ReportUnusableCandidates(CallExpression syntax, TextSpan name, ImmutableArray<MetadataMethod> unusable)
+    private void ReportUnusableCandidates(ArgumentList list, ImmutableArray<MetadataFunction> unusable)
     {
-        var fitting = FittingByArityAndNames(unusable, ArgumentNames(syntax.Arguments));
-        var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => (MetadataMethod)fit.Function) : unusable);
-        ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, blocked.Obstacle!);
+        var fitting = FittingByArityAndNames(unusable, ArgumentNames(list.Arguments));
+        var blocked = LeastBlocked(fitting.Count > 0 ? fitting.Select(static fit => (MetadataFunction)fit.Function) : unusable);
+        ReportObstacle(list.Name, blocked.DeclaringType, blocked.MemberName, blocked.Obstacle!);
     }
 
     /// <summary>

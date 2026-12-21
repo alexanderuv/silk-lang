@@ -82,6 +82,8 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node) { }
 
+        protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node) { }
+
         protected internal override void VisitWhileStatement(BoundWhileStatement node) { }
 
         protected internal override void VisitDoWhileStatement(BoundDoWhileStatement node) { }
@@ -89,6 +91,8 @@ public sealed class LoweredTreeVisitorTests
         protected internal override void VisitUnreachableStatement(BoundUnreachableStatement node) { }
 
         protected internal override void VisitLiteralExpression(BoundLiteralExpression node) { }
+
+        protected internal override void VisitTypedConstantExpression(BoundTypedConstantExpression node) { }
 
         protected internal override void VisitVariableExpression(BoundVariableExpression node) { }
 
@@ -103,6 +107,8 @@ public sealed class LoweredTreeVisitorTests
         protected internal override void VisitIncrementExpression(BoundIncrementExpression node) { }
 
         protected internal override void VisitFieldExpression(BoundFieldExpression node) { }
+
+        protected internal override void VisitElementExpression(BoundElementExpression node) { }
 
         protected internal override void VisitConversionExpression(BoundConversionExpression node) { }
 
