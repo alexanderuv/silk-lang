@@ -771,7 +771,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 - **As a constraint** it is the `class` constraint (`GenericParameterAttributes.ReferenceTypeConstraint`), which the CLR enforces. Nullability is metadata only (10.4): `[Nullable(1)]` for `AnyObject` and `[Nullable(2)]` for `AnyObject?`, as C# writes `class` and `class?`. With this constraint `T?` is a plain reference with an annotation, never `Nullable<T>`.
 - **As a type** it is `System.Object`. The compiler checks conversions to it, and another Silk assembly needs a marker on the signature to tell it from `Any`. V10 decides the marker's form.
 
-`value is AnyObject` compiles to a test that the object is not null and not a `System.ValueType`. `===` compiles to `ceq`. A value whose type is a type parameter is first converted with `box !!T`, which does nothing for a reference type but which verification needs.
+`value is AnyObject` compiles to a test that the object is not null and not a `System.ValueType`. `===` compiles to `ceq`. Converting a value of a type parameter to `AnyObject` or `Any` needs `box !!T` to pass verification. It does nothing for a reference type.
 
 C# allows an interface as the argument for a `class` constraint, and common APIs rely on it, such as `AddSingleton<TService, TImplementation>` in dependency injection. That is why interface types count as `AnyObject` in Silk, although a value of an interface type can be a boxed struct.
 
