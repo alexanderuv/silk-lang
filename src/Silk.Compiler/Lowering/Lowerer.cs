@@ -442,13 +442,13 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         // A receiver passed by value is evaluated before the stored arguments, so it is stored
         // too. One passed by address already is a place, which is read when the call runs, but the
-        // object whose field it may be is stored.
+        // object whose field it may be, or the array and index of the element, are stored.
         if (inPlace.Contains(false) && node.Receiver is { } receiver and not BoundLiteralExpression)
         {
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
                 ? StoreReceiver(node, declarations)
                 : new BoundCallExpression(
-                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreObject(node.Syntax, receiver, declarations));
+                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreReceiver(node.Syntax, receiver, declarations));
         }
 
         var syntax = node.Syntax;

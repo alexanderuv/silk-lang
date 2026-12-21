@@ -365,8 +365,8 @@ internal sealed partial class Binder
     /// to being usable, the first if there are several.
     /// </summary>
     private static MetadataFunction LeastBlocked(IEnumerable<MetadataFunction> functions)
-        => functions.MinBy(static function => function.Obstacle?.Rank ?? throw new UnreachableException("An unusable method has an obstacle."))
-            ?? throw new UnreachableException("There is an unusable method.");
+        => functions.MinBy(static function => function.Obstacle?.Rank ?? throw new UnreachableException("An unusable function has an obstacle."))
+            ?? throw new UnreachableException("There is an unusable function.");
 
     /// <summary>
     /// Gets whether a call no overload accepts fails only because of arguments reported

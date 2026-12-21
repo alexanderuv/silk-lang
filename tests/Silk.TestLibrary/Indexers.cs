@@ -67,6 +67,9 @@ public static class Arrays
     /// <summary>Returns two structs.</summary>
     public static Spot[] Spots() => [new(1), new(2)];
 
+    /// <summary>Returns two structs with an indexer.</summary>
+    public static Cells[] Cells() => new Cells[2];
+
     /// <summary>Returns two objects of any type.</summary>
     public static object[] Objects() => ["first", 2];
 
@@ -189,6 +192,13 @@ public class OptionalIndexer
     {
         get => $"{index} {text}";
         set => Console.WriteLine($"{index} {text} = {value}");
+    }
+
+    /// <summary>Has default values that no literal has the type of.</summary>
+    public int this[bool flag, DayOfWeek day = DayOfWeek.Friday, Spot spot = default, Box? box = null, nint native = 3]
+    {
+        get => (int)day + spot.X + (int)native + (box is null ? 100 : 0);
+        set => Console.WriteLine($"{flag} {day} {spot.X} {box is null} {native} = {value}");
     }
 
     /// <summary>Is a C# <c>params</c> parameter, which takes an array in a subscript.</summary>

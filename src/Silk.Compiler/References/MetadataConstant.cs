@@ -10,7 +10,17 @@ namespace Silk.Compiler.References;
 internal static class MetadataConstant
 {
     /// <summary>
-    /// Reads the constant <paramref name="handle"/> of a field or parameter of type <paramref name="type"/>.
+    /// Reads the constant <paramref name="handle"/>, whatever its type is.
+    /// </summary>
+    /// <returns>The value, or <see langword="null"/> if it is <c>null</c>.</returns>
+    public static ConstantValue? Read(MetadataReader reader, ConstantHandle handle)
+    {
+        var constant = reader.GetConstant(handle);
+        return reader.GetBlobReader(constant.Value).ReadConstant(constant.TypeCode) is { } value ? ConstantValue.CreateFromBoxed(value) : null;
+    }
+
+    /// <summary>
+    /// Reads the constant <paramref name="handle"/> of a field of type <paramref name="type"/>.
     /// </summary>
     /// <returns>
     /// The value, of the underlying type if <paramref name="type"/> is an enum and of <c>Int</c>
@@ -19,11 +29,9 @@ internal static class MetadataConstant
     /// <exception cref="BadImageFormatException">The value is of another type.</exception>
     public static ConstantValue? Read(MetadataReader reader, ConstantHandle handle, TypeSymbol type)
     {
-        var constant = reader.GetConstant(handle);
-        if (reader.GetBlobReader(constant.Value).ReadConstant(constant.TypeCode) is not { } boxed)
+        if (Read(reader, handle) is not { } value)
             return null;
 
-        var value = ConstantValue.CreateFromBoxed(boxed);
         var isOfType = type switch
         {
             // C# has constants of these types, in as many bits as every platform has.

@@ -8,8 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Indexed access to the elements of arrays and through .NET indexers, and the values that a call
-/// passes for optional .NET parameters that it leaves out.
+/// Indexed access to the elements of arrays and through .NET indexers.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -88,64 +87,4 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
-
-    /// <summary>
-    /// Adds what a call of <paramref name="function"/> passes for each parameter that no argument
-    /// fills, after <paramref name="arguments"/>. None of it has an effect, so its place does not matter.
-    /// </summary>
-    private ChosenCall AddOmittedArguments(
-        ArgumentList list, MetadataFunction function, List<BoundExpression> arguments, ArgumentMapping mapping, BindingContext context)
-    {
-        var omitted = function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).ToList();
-        return new ChosenCall(
-            function,
-            [.. arguments, .. omitted.Select(parameter => BindOmittedArgument(list, function, parameter, mapping, context))],
-            [.. mapping.ParameterForArgument, .. omitted.Select(static parameter => parameter.Ordinal)]);
-    }
-
-    /// <summary>
-    /// Creates what a call passes for <paramref name="parameter"/>, which no argument fills:
-    /// information about the call if the parameter asks for it, or its default value (rule 10.4.4).
-    /// </summary>
-    private BoundExpression BindOmittedArgument(
-        ArgumentList list, MetadataFunction function, ParameterSymbol parameter, ArgumentMapping mapping, BindingContext context)
-    {
-        var syntax = list.Syntax;
-        var type = parameter.Type;
-        var value = function.ReadDefault(parameter);
-        BoundExpression? callerInfo = value.CallerInfo switch
-        {
-            CallerInfo.LineNumber => UnsuffixedIntegerLiteral(syntax, _source.GetLineAndColumn(list.Open.Span.Start).Line),
-            CallerInfo.MemberName => new BoundLiteralExpression(syntax, ConstantValue.Create(context.Function.Name)),
-            CallerInfo.ArgumentExpression when FindArgument(list, function, value.ArgumentName, mapping) is { } argument
-                => new BoundLiteralExpression(syntax, ConstantValue.Create(_source.GetText(WithoutParentheses(argument).Span))),
-            _ => null,
-        };
-        if (callerInfo is not null && CanConvert(callerInfo, type))
-            return BindConversion(callerInfo, type);
-
-        if (value.ConstructorArguments is { IsEmpty: false } arguments && type is MetadataTypeSymbol created)
-        {
-            TypeSymbol[] types = [.. arguments.Select(static argument => TypeSymbol.FromSpecialType(argument.Type))];
-            return new BoundCallExpression(
-                syntax,
-                created.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false, types),
-                [.. arguments.Select(argument => new BoundLiteralExpression(syntax, argument))]);
-        }
-
-        // Only a literal of the type itself or, for `Any`, of any type is one of the parameter.
-        return value.Constant is { } constant && type is PrimitiveTypeSymbol { SpecialType: not (SpecialType.NInt or SpecialType.NUInt) }
-            ? BindConversion(new BoundLiteralExpression(syntax, constant), type)
-            : new BoundTypedConstantExpression(syntax, value.Constant, type);
-    }
-
-    /// <summary>
-    /// Finds the argument that fills the parameter <paramref name="name"/>.
-    /// </summary>
-    /// <returns>The argument, or <see langword="null"/> if there is no such parameter or it is left out.</returns>
-    private static Expression? FindArgument(ArgumentList list, MetadataFunction function, string? name, ArgumentMapping mapping)
-        => function.Parameters.FirstOrDefault(parameter => parameter.Name == name) is { } parameter
-            && mapping.ArgumentForParameter[parameter.Ordinal] is >= 0 and var argument
-                ? list.Arguments[argument].Expression
-                : null;
 }

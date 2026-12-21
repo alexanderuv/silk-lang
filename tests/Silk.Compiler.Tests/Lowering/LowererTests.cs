@@ -758,7 +758,10 @@ public sealed class LowererTests
 
         var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[0]);
         var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
-        Assert.Equal(["<receiver>", "<second>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        // The field is read before the arguments run, so that a null object fails first.
+        Assert.Equal(["<receiver>", "Spot", "<second>"], block.Statements.Select(static s => s is BoundExpressionStatement { Expression: BoundFieldExpression read }
+            ? read.Field.Name
+            : Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
         var call = Assert.IsType<BoundCallExpression>(block.Value);
         Assert.False(call.NeedsReceiverCopy);
         var spot = Assert.IsType<BoundFieldExpression>(call.Receiver);

@@ -15,8 +15,8 @@ internal static class Places
     /// declarations are added to <paramref name="declarations"/>: the object it is or whose field
     /// it is, or the array and the index whose element it is. A struct in a place stays there, and
     /// one that is in none, such as the result of a call, is a copy that a local holds. The result
-    /// has no effects, so it can be evaluated any number of times (with <see cref="Copy"/>) after
-    /// the declarations.
+    /// can be evaluated any number of times (with <see cref="Copy"/>) after the declarations. It
+    /// changes nothing, but it fails if there is no such element, or no object with the field.
     /// </summary>
     /// <param name="syntax">The syntax that the locals are needed for.</param>
     /// <param name="receiver">An object or a struct.</param>
@@ -39,6 +39,30 @@ internal static class Places
                 declarations.Add(new BoundVariableDeclaration(syntax, variable, receiver));
                 return new BoundVariableExpression(syntax, variable);
         }
+    }
+
+    /// <summary>
+    /// Stores <paramref name="receiver"/> as <see cref="StoreObject"/> does, for a call whose
+    /// arguments run after the declarations and before the result is used. If the place of a
+    /// struct is one that may not be there, <paramref name="declarations"/> also read it, so that
+    /// this fails before the arguments run, as it does when they are evaluated in place.
+    /// </summary>
+    /// <param name="syntax">The syntax that the locals are needed for.</param>
+    /// <param name="receiver">An object or a struct.</param>
+    /// <param name="declarations">The statements that run before the arguments.</param>
+    public static BoundExpression StoreReceiver(SyntaxNode syntax, BoundExpression receiver, List<BoundStatement> declarations)
+    {
+        var stored = StoreObject(syntax, receiver, declarations);
+        if (MayBeMissing(stored))
+            declarations.Add(new BoundExpressionStatement(syntax, Copy(stored)));
+        return stored;
+
+        static bool MayBeMissing(BoundExpression place) => place switch
+        {
+            BoundElementExpression => true,
+            BoundFieldExpression { Receiver: { } outer } => !outer.Type.IsValueType || MayBeMissing(outer),
+            _ => false,
+        };
     }
 
     /// <summary>

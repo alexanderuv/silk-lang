@@ -40,6 +40,9 @@ internal sealed class TestAssembly(string name)
     /// <summary>The public static methods of the last class, each with its signature as in metadata.</summary>
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
+    /// <summary>The default value of the first parameter of the last method, if it has one.</summary>
+    public object? DefaultValue { get; init; }
+
     /// <summary>
     /// The types of other assemblies the assembly refers to, whose TypeRef rows start at 1. One
     /// without an assembly is nested in itself, which no valid assembly has.
@@ -117,6 +120,12 @@ internal sealed class TestAssembly(string name)
 
         if (RequiredFeature?.Owner == ParameterOwner)
             metadata.AddParameter(ParameterAttributes.None, metadata.GetOrAddString("value"), sequenceNumber: 1);
+        if (DefaultValue is not null)
+        {
+            var parameter = metadata.AddParameter(ParameterAttributes.Optional | ParameterAttributes.HasDefault, metadata.GetOrAddString("value"), sequenceNumber: 1);
+            metadata.AddConstant(parameter, DefaultValue);
+        }
+
         if (RequiredFeature is { } required)
             AddAttribute(owners[required.Owner], "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute", required.Feature, required.IsOptional);
         if (Experimental is { } experimental)

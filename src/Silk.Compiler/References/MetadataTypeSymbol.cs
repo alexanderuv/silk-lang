@@ -279,8 +279,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     });
 
     /// <summary>
-    /// Finds the property, field or constant <paramref name="name"/> that this type declares; an indexer is not found by its name.
-    /// Whether it is public is <see cref="FindOtherMember"/>'s to say.
+    /// Finds the property, field or constant <paramref name="name"/> that this type declares; an
+    /// indexer is not found by its name. Whether it is public is <see cref="FindOtherMember"/>'s to say.
     /// </summary>
     public MetadataValueMember? FindValueMember(string name)
     {

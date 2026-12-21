@@ -55,6 +55,21 @@ public static class Optional
     /// <summary>Has a boxed value.</summary>
     public static string Boxed([Optional, DefaultParameterValue(5)] object value) => $"{value} {value.GetType().Name}";
 
+    /// <summary>Has defaults that C# writes as they are, not in the type of the parameter.</summary>
+    public static string Converted(
+        [Optional, DefaultParameterValue("x")] IComparable comparable,
+        [Optional, DefaultParameterValue(5)] ValueType value,
+        [Optional, DefaultParameterValue(5)] long int64,
+        [Optional, DefaultParameterValue((byte)5)] int int32,
+        [Optional, DefaultParameterValue('a')] int character,
+        [Optional, DefaultParameterValue(16777217)] float single,
+        [Optional, DefaultParameterValue(1.5f)] double number,
+        [Optional, DefaultParameterValue(5)] decimal amount,
+        [Optional, DefaultParameterValue(ulong.MaxValue)] decimal large,
+        [Optional, DefaultParameterValue((sbyte)-5)] nint native,
+        [Optional, DefaultParameterValue(Arrays.Suit.Spades)] Arrays.Suit suit)
+        => FormattableString.Invariant($"{comparable} {value} {int64} {int32} {character} {single} {number} {amount} {large} {native} {(int)suit}");
+
     /// <summary>Has defaults between the parameters that need an argument by name.</summary>
     public static string Between(int first = 1, decimal second = 2.5m, int third = 3, DayOfWeek fourth = DayOfWeek.Friday)
         => FormattableString.Invariant($"{first} {second} {third} {fourth}");
@@ -114,8 +129,9 @@ public class CallerInfo
 #pragma warning restore CS8963
 
     /// <summary>Has parameters of other types than the information.</summary>
-    public static string Converted([CallerLineNumber] long line = 0, [CallerLineNumber] object? boxed = null, [CallerMemberName] object? member = null)
-        => $"{line} {boxed?.GetType().Name} {member}";
+    public static string Converted([CallerLineNumber] long line = 0, [CallerLineNumber] object? boxed = null, [CallerMemberName] object? member = null,
+        [CallerLineNumber] decimal amount = -1, [CallerLineNumber] double number = -1, [CallerLineNumber] IComparable? comparable = null)
+        => FormattableString.Invariant($"{line} {boxed?.GetType().Name} {member} {amount} {number} {comparable}");
 
     /// <summary>Is an indexer that is told the line of the call.</summary>
     public int this[string text, [CallerLineNumber] int line = 0] => text.Length + line;

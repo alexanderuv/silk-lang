@@ -29,6 +29,7 @@ public sealed class OptionalArgumentTests
         Print(Optional.Date())
         Print(Optional.NoValue())
         Print(Optional.Boxed())
+        Print(Optional.Converted())
         """, """
         2
         3
@@ -42,6 +43,7 @@ public sealed class OptionalArgumentTests
         2022-09-28
         0 True 00000000-0000-0000-0000-000000000000
         5 Int32
+        x 5 5 5 97 16777216 1.5 5 18446744073709551615 -5 201
 
         """);
 
@@ -81,7 +83,8 @@ public sealed class OptionalArgumentTests
         Print(texts[1, "x"])
         texts[2] = "v"
         texts[2] += "w"
-        """, "1 none\n1 x\n2 none = v\n2 none = 2 nonew\n");
+        texts[true] += 1
+        """, "1 none\n1 x\n2 none = v\n2 none = 2 nonew\nTrue Friday 0 True 3 = 109\n");
 
     [Fact]
     public Task CallerInformation_IsAboutTheCall() => AssertRunsAsync("""
@@ -100,7 +103,7 @@ public sealed class OptionalArgumentTests
             Print(CallerInfo.File())
             Print(CallerInfo.Converted())
         }
-        """, "Main 3\nMain 6\n8\nMain 3\nWhere 1\n13\nunknown\n14 Int32 Main\n", WithLibrary);
+        """, "Main 3\nMain 6\n8\nMain 3\nWhere 1\n13\nunknown\n14 Int32 Main 14 14 14\n", WithLibrary);
 
     [Fact]
     public Task CallerArgumentExpression_IsTheTextOfTheArgument() => AssertBodyRunsAsync("""

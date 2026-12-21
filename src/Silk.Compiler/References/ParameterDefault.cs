@@ -11,8 +11,9 @@ namespace Silk.Compiler.References;
 /// The name of the parameter whose argument's text is passed, for <see cref="CallerInfo.ArgumentExpression"/>.
 /// </param>
 /// <param name="Constant">
-/// The default value, of the underlying type if it is one of an enum and of <c>Int</c> or
-/// <c>UInt32</c> if it is an <c>NInt</c> or <c>NUInt</c>, or <see langword="null"/>.
+/// The default value, or <see langword="null"/>. Its type can be another one that converts to
+/// the parameter's: that of an enum value is the underlying type, and C# writes the value in a
+/// <c>[DefaultParameterValue]</c> as it is.
 /// </param>
 /// <param name="ConstructorArguments">
 /// The arguments of the constructor that creates the default value of a <c>Decimal</c> or

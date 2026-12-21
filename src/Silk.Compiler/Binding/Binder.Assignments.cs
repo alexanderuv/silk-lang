@@ -282,7 +282,7 @@ internal sealed partial class Binder
                 var parameters = indexer.Indexer.Parameters;
                 return indexer with
                 {
-                    Receiver = Places.StoreObject(syntax, indexer.Receiver, statements),
+                    Receiver = Places.StoreReceiver(syntax, indexer.Receiver, statements),
                     Arguments = [.. indexer.Arguments.Select((argument, i) => Places.StoreArgument(syntax, argument, parameters[i].Type, statements))],
                 };
             default:

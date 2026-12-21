@@ -10,8 +10,8 @@ namespace Silk.Compiler.References;
 /// instance per method, so methods are told apart by identity.
 /// </summary>
 /// <remarks>
-/// A method that a program cannot use has an <see cref="MetadataFunction.Obstacle"/>. The types of its signature
-/// are then those of <see cref="SignatureType.Type"/>.
+/// A method that a program cannot use has an <see cref="MetadataFunction.Obstacle"/>. The types
+/// of its signature are then those of <see cref="SignatureType.Type"/>.
 /// </remarks>
 internal sealed class MetadataMethod : MetadataFunction
 {
@@ -195,7 +195,7 @@ internal sealed class MetadataMethod : MetadataFunction
         return new ParameterDefault(
             callerInfo,
             argumentName,
-            row.GetDefaultValue() is { IsNil: false } constant ? MetadataConstant.Read(reader, constant, parameter.Type) : null,
+            row.GetDefaultValue() is { IsNil: false } constant ? MetadataConstant.Read(reader, constant) : null,
             MetadataAttributes.ReadConstructorArguments(reader, attributes, parameter.Type));
     });
 

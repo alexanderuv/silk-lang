@@ -196,6 +196,30 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     }
 
     /// <summary>
+    /// Converts this constant to the type <paramref name="target"/> as C# implicitly converts a
+    /// value of its type: like <see cref="ConvertTo"/>, but an integer too large for a
+    /// floating-point type becomes the nearest number of it.
+    /// </summary>
+    /// <returns>The converted constant, or <see langword="null"/> if there is no such conversion.</returns>
+    public ConstantValue? Widen(SpecialType target)
+    {
+        if (target == Type)
+            return this;
+
+        if (IsInteger(Type) || Type == SpecialType.Char)
+        {
+            return target switch
+            {
+                SpecialType.Float => Create((float)IntegerPart),
+                SpecialType.Double => Create((double)IntegerPart),
+                _ => TypeSymbol.FromSpecialType(target).CanRepresent(IntegerPart) ? new(target, _bits) : null,
+            };
+        }
+
+        return Type == SpecialType.Float && target == SpecialType.Double ? Create((double)SingleValue) : null;
+    }
+
+    /// <summary>
     /// Negates this constant, of the type of a numeric literal, as the operator <c>-</c> does at
     /// run time: the smallest value of an integer type stays as it is.
     /// </summary>

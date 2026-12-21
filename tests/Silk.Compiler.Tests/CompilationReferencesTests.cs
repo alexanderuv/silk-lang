@@ -256,8 +256,25 @@ public sealed class CompilationReferencesTests : IDisposable
             CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
     }
 
+    [Fact]
+    public void DefaultValue_ThatIsNotOneOfItsParameter_MustBeGiven()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x08])], // static void M(int value)
+            DefaultValue = "text",
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2050 22: No argument for parameter 'value' of 'Thing.M'"],
+            CompileWithErrors("func Main() { Thing.M() }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
     [Theory]
     [InlineData("let x: IDisposable = Thing.M()", "SILK2070 35: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Thing.M()[0] = 1", "SILK2070 23: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("let x: Any = Thing.M()")]
     [InlineData("let x: Int = Thing.M()", "SILK2009 27: Cannot convert type 'Thing' to 'Int'")]
     public void Conversion_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
