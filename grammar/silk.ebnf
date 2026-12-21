@@ -300,7 +300,9 @@ parameters
      name: Type              - parameter (arguments are named by the parameter name)
      name: ref Type          - pass by reference
      name: mutating Type     - allows calling mutating methods
+     vararg name: Type       - variable number of arguments
 
+   "vararg" goes before the name; "ref" and "mutating" go before the type.
    There are no external parameter labels: `label name: Type` and `_ name: Type`
    are parse errors. *)
 parameter
@@ -710,10 +712,16 @@ indexingSuffix
     = ( "[" | "?[" ) expression { "," expression } "]"
     ;
 
+(* A member name after "." or "?." may be any keyword, without backticks:
+   token.class, range.in. Type.init is a constructor reference and Type.self
+   is metatype access. *)
 navigationSuffix
-    = memberAccessOperator IDENTIFIER
-    | memberAccessOperator "init"      (* constructor reference: Type.init *)
-    | memberAccessOperator "self"      (* metatype access: Type.self *)
+    = memberAccessOperator memberName
+    ;
+
+memberName
+    = IDENTIFIER
+    | KEYWORD
     ;
 
 memberAccessOperator
@@ -864,7 +872,7 @@ objectLiteral
    ============================================================================ *)
 
 keyPathExpression
-    = "\" type "." IDENTIFIER { "." IDENTIFIER }
+    = "\" type "." memberName { "." memberName }
     ;
 
 
@@ -986,6 +994,10 @@ binaryDigit
     = "0" | "1"
     ;
 
+KEYWORD
+    = (* any hard or soft keyword listed under "Keywords" *)
+    ;
+
 NEWLINE
     = (* a line break: EndOfLine trivia, not a token (see statementTerminator) *)
     ;
@@ -1041,6 +1053,6 @@ Soft Keywords (contextual):
    | 4          | ||                                 | Left          |
    | 3          | ?:                                 | Right         |
    | 2          | ? : (ternary)                      | Right         |
-   | 1          | = += -= *= /= %=                   | Right         |
+   | 1          | = += -= *= /= %=                   | None          |
 
    ============================================================================ *)

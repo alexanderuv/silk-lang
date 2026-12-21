@@ -308,7 +308,7 @@ internal sealed partial class Parser
         while (Check(TokenKind.Dot))
         {
             var dot = Advance();
-            var member = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedKeyPathMember);
+            var member = ExpectName(DiagnosticDescriptors.Parser.ExpectedKeyPathMember);
             components.Add(new KeyPathComponent(dot, member));
         }
 

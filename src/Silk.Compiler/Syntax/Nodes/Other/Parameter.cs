@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -10,16 +9,21 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// Represents a function parameter.
 /// </summary>
 internal sealed class Parameter(
-    ImmutableArray<Modifier> modifiers,
+    Modifier? varargModifier,
     Token name,
     Token colon,
+    Modifier? typeModifier,
     TypeSyntax type,
     Token? equalsToken,
     Expression? defaultValue) : SyntaxNode
 {
-    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+    /// <summary>Gets the <c>vararg</c> before the name, or null.</summary>
+    public Modifier? VarargModifier { get; } = varargModifier;
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;
+
+    /// <summary>Gets the <c>ref</c> or <c>mutating</c> before the type, or null.</summary>
+    public Modifier? TypeModifier { get; } = typeModifier;
     public TypeSyntax Type { get; } = type;
     public Token? EqualsToken { get; } = equalsToken;
     public Expression? DefaultValue { get; } = defaultValue;
@@ -28,7 +32,7 @@ internal sealed class Parameter(
     {
         get
         {
-            var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : Name.Span.Start;
+            var start = VarargModifier?.Span.Start ?? Name.Span.Start;
             var end = DefaultValue?.Span.End ?? Type.Span.End;
             return TextSpan.FromBounds(start, end);
         }

@@ -77,7 +77,7 @@ unicodeLetter = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *) ;
 1. Identifiers must begin with a letter (including Unicode letters)
 2. Subsequent characters may be letters, digits, or underscores
 3. Identifiers are case-sensitive
-4. Keywords cannot be used as identifiers (see [1.5](#15-keywords))
+4. Keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.`
 
 **Examples:**
 ```silk
@@ -97,9 +97,17 @@ let `class` = "reserved word as identifier"
 func `func`() { }
 ```
 
+A member name after `.` or `?.` needs no backticks, because only a name can appear there:
+
+```silk
+token.class
+person?.in
+\Token.class
+```
+
 ## 1.5 Keywords
 
-Keywords are reserved words with special meaning. They cannot be used as identifiers without escaping.
+Keywords are reserved words with special meaning. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.`.
 
 ### Hard Keywords
 

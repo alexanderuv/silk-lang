@@ -24,7 +24,8 @@ internal readonly struct Token(
     public TextSpan Span { get; } = span;
 
     /// <summary>
-    /// Gets the parsed value for literals (int, long, double, string, etc.), or null.
+    /// Gets the parsed value of a literal (int, long, double, string, etc.), the text of an
+    /// identifier or keyword, or null.
     /// </summary>
     public object? Value { get; } = value;
 

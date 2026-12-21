@@ -86,6 +86,38 @@ public sealed class ParserDeclarationTests
     }
 
     [Fact]
+    public void Parse_VarargParameter_HoldsTheModifierBeforeItsName()
+    {
+        var param = Assert.Single(ParseFunction("func Sum(vararg numbers: Int) { }").Parameters);
+
+        Assert.Equal(ModifierKind.Vararg, param.VarargModifier?.Kind);
+        Assert.Null(param.TypeModifier);
+        Assert.Equal("numbers", param.Name.Value);
+        Assert.Equal(new TextSpan("func Sum(".Length, "vararg numbers: Int".Length), param.Span);
+    }
+
+    [Theory]
+    [InlineData("ref", ModifierKind.Ref)]
+    [InlineData("mutating", ModifierKind.Mutating)]
+    public void Parse_TypeModifier_IsHeldAfterTheColon(string keyword, object kind)
+    {
+        var param = Assert.Single(ParseFunction($"func F(a: {keyword} Int) {{ }}").Parameters);
+
+        Assert.Null(param.VarargModifier);
+        Assert.Equal((ModifierKind)kind, param.TypeModifier?.Kind);
+        Assert.Equal(new TextSpan("func F(".Length, $"a: {keyword} Int".Length), param.Span);
+    }
+
+    [Fact]
+    public void Parse_VarargParameter_MayHaveATypeModifier()
+    {
+        var param = Assert.Single(ParseFunction("func F(vararg a: ref Int) { }").Parameters);
+
+        Assert.Equal(ModifierKind.Vararg, param.VarargModifier?.Kind);
+        Assert.Equal(ModifierKind.Ref, param.TypeModifier?.Kind);
+    }
+
+    [Fact]
     public void Parse_SimpleFunction_MultipleParameters()
     {
         var func = ParseFunction("func Add(a: Int, b: Int): Int = a + b");

@@ -571,10 +571,10 @@ internal sealed class Lexer(SourceText source)
         var text = Source.Text[start.._position];
 
         if (HardKeywords.TryGetValue(text, out var hardKind))
-            return (hardKind, null);
+            return (hardKind, text);
 
         if (SoftKeywords.TryGetValue(text, out var softKind))
-            return (softKind, null);
+            return (softKind, text);
 
         return (TokenKind.Identifier, text);
     }

@@ -70,7 +70,7 @@ inheritanceModifier = "open" | "final" | "abstract" | "override" ;
 classModifier = "sealed" ;
 memberModifier = "const" ;
 functionModifier = "operator" | "infix" | "mutating" ;
-parameterModifier = "vararg" | "ref" | "mutating" ;
+parameterModifier = "vararg" ;
 ```
 
 ### Struct Declaration
@@ -216,7 +216,9 @@ functionDeclaration = modifiers "func"
 
 parameters = parameter { "," parameter } ;
 
-parameter = [ modifiers ] IDENTIFIER ":" type [ "=" expression ] ;
+parameter = [ parameterModifier ] IDENTIFIER ":" [ typeModifier ] type [ "=" expression ] ;
+
+typeModifier = "ref" | "mutating" ;
 
 functionBody = block | "=" expression ;
 
@@ -439,9 +441,10 @@ argument = [ IDENTIFIER ":" ] expression ;
 
 indexingSuffix = ( "[" | "?[" ) expression { "," expression } "]" ;
 
-navigationSuffix = memberAccessOperator IDENTIFIER
-                 | memberAccessOperator "init"      (* constructor reference *)
-                 | memberAccessOperator "self" ;    (* metatype access *)
+navigationSuffix = memberAccessOperator memberName ;
+
+(* Type.init is a constructor reference and Type.self is metatype access *)
+memberName = IDENTIFIER | KEYWORD ;
 
 memberAccessOperator = "." | "?." ;
 ```
@@ -531,7 +534,7 @@ lambdaParameter = IDENTIFIER [ ":" type ]
 ### KeyPath Expression
 
 ```ebnf
-keyPathExpression = "\" type "." IDENTIFIER { "." IDENTIFIER } ;
+keyPathExpression = "\" type "." memberName { "." memberName } ;
 ```
 
 ### Stack Allocation
@@ -562,6 +565,6 @@ stackallocExpression = "stackalloc" "[" expression "]" type
 | 4 | `\|\|` | Left |
 | 3 | `?:` | Right |
 | 2 | `? :` (ternary) | Right |
-| 1 | `=` `+=` `-=` `*=` `/=` `%=` | Right |
+| 1 | `=` `+=` `-=` `*=` `/=` `%=` | None |
 
 See [Appendix A](appendix-a-precedence.md) for the complete precedence table.

@@ -25,7 +25,7 @@ This appendix provides the complete operator precedence table for Silk, from hig
 | 4 | Disjunction | `\|\|` | Left | Logical OR |
 | 3 | Elvis | `?:` | Right | Null coalescing |
 | 2 | Ternary | `? :` | Right | Conditional value |
-| 1 | Assignment | `=` `+=` `-=` `*=` `/=` `%=` | Right | Assignment operators |
+| 1 | Assignment | `=` `+=` `-=` `*=` `/=` `%=` | None | Statements, not expressions ([rule 6.9.1](06-statements.md)), so `a = b = c` is an error |
 
 ## Detailed Descriptions
 
@@ -148,7 +148,6 @@ a / b / c       // Parsed as ((a / b) / c)
 
 **Right-to-left (right associative):**
 ```silk
-a = b = c       // Parsed as (a = (b = c))
 a ?: b ?: c     // Parsed as (a ?: (b ?: c))
 a ? b : c ? d : e   // Parsed as (a ? b : (c ? d : e))
 ```
