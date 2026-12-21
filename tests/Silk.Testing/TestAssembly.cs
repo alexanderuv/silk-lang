@@ -34,6 +34,9 @@ internal sealed class TestAssembly(string name)
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
 
+    /// <summary>The types the assembly exports from another module of its own.</summary>
+    public ImmutableArray<(string Namespace, string Name)> ModuleTypes { get; init; } = [];
+
     /// <summary>
     /// Returns the PE image of the assembly.
     /// </summary>
@@ -66,6 +69,13 @@ internal sealed class TestAssembly(string name)
             // 0x00200000 is IsTypeForwarder, which TypeAttributes does not name.
             metadata.AddExportedType(
                 (TypeAttributes)0x00200000, metadata.GetOrAddString(forwarder.Namespace), metadata.GetOrAddString(forwarder.Name), target, typeDefinitionId: 0);
+        }
+
+        foreach (var type in ModuleTypes)
+        {
+            var module = metadata.AddAssemblyFile(metadata.GetOrAddString("other.netmodule"), hashValue: default, containsMetadata: true);
+            metadata.AddExportedType(
+                TypeAttributes.Public, metadata.GetOrAddString(type.Namespace), metadata.GetOrAddString(type.Name), module, typeDefinitionId: 0);
         }
 
         var image = new BlobBuilder();

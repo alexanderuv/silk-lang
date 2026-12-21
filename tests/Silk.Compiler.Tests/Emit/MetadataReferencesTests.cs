@@ -6,17 +6,19 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The signatures that references to .NET methods are written with.
+/// The signatures that references to .NET methods are written with, and what calling them does to the stack.
 /// </summary>
 public sealed class MetadataReferencesTests
 {
     [Theory]
-    [InlineData("System", "Convert", "FromBase64String", "00-01-1D-05-0E")] // byte[] (string)
-    [InlineData("System", "Object", "ReferenceEquals", "00-02-02-1C-1C")] // bool (object, object)
-    [InlineData("System", "Guid", "NewGuid", "00-00-11-05")] // valuetype Guid (), whose TypeRef is row 1
-    [InlineData("System.Globalization", "CultureInfo", "get_InvariantCulture", "00-00-12-05")] // class CultureInfo ()
-    [InlineData("System.Text", "StringBuilder", "Clear", "20-00-12-05")] // instance class StringBuilder ()
-    public void MethodReference_HasTheSignatureOfTheMethod(string @namespace, string typeName, string methodName, string signature)
+    [InlineData("System", "Convert", "FromBase64String", "00-01-1D-05-0E", 1, true)] // byte[] (string)
+    [InlineData("System", "Object", "ReferenceEquals", "00-02-02-1C-1C", 2, true)] // bool (object, object)
+    [InlineData("System", "Guid", "NewGuid", "00-00-11-05", 0, true)] // valuetype Guid (), whose TypeRef is row 1
+    [InlineData("System.Globalization", "CultureInfo", "get_InvariantCulture", "00-00-12-05", 0, true)] // class CultureInfo ()
+    [InlineData("System.Text", "StringBuilder", "Clear", "20-00-12-05", 1, true)] // instance class StringBuilder ()
+    [InlineData("System", "Console", "Clear", "00-00-01", 0, false)] // void ()
+    public void MethodReference_HasTheSignatureAndStackEffectOfTheMethod(
+        string @namespace, string typeName, string methodName, string signature, int popped, bool returnsValue)
     {
         var core = TestReferences.LoadCore(CompilationOptions.Default);
         var type = core.References.FindType(@namespace, typeName);
@@ -26,6 +28,8 @@ public sealed class MetadataReferencesTests
         var target = new MetadataReferences(metadata, core).GetMethodReference(Assert.Single(type.Methods, method => method.Name == methodName));
 
         Assert.Equal(signature, SignatureOf(metadata, target.Method));
+        Assert.Equal(popped, target.ParameterCount);
+        Assert.Equal(returnsValue, target.ReturnsValue);
     }
 
     /// <summary>

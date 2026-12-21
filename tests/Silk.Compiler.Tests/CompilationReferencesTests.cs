@@ -153,6 +153,22 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void ReferenceWithoutReadPermission_IsAnErrorNamingTheFile()
+    {
+        // Windows has no such mode, and a privileged process can read the file anyway.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+            return;
+
+        var path = _directory.Combine("Lib.dll");
+        File.WriteAllBytes(path, Lib.Build());
+        File.SetUnixFileMode(path, UnixFileMode.None);
+
+        var error = Assert.Single(CompileWithErrors(HelloWorld, CompilationOptions.Default with { ReferencePaths = [path] }));
+
+        Assert.StartsWith($"SILK2063 0: Cannot read the reference assembly '{path}': ", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CorruptType_IsAnErrorNamingTheFile()
     {
         var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Console.dll");

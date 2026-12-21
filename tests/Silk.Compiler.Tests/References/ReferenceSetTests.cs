@@ -86,6 +86,17 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Fact]
+    public void TypeInAnotherModuleOfAnAssembly_IsNotFound()
+    {
+        var path = Write("Lib.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing")], ModuleTypes = [("Lib", "Other")] });
+        var references = Load(path);
+
+        Assert.NotNull(references.FindType("Lib", "Lib", "Thing"));
+        Assert.Null(references.FindType("Lib", "Lib", "Other"));
+        Assert.Null(references.FindType("Lib", "Other"));
+    }
+
+    [Fact]
     public void ExtraReference_AddsItsPublicTypes()
     {
         var path = Write("Lib.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing")] });
