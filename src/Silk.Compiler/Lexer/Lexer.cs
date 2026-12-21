@@ -163,6 +163,10 @@ internal sealed class Lexer(SourceText source)
         {
             (kind, value) = ScanIdentifierOrKeyword();
         }
+        else if (Current == '`')
+        {
+            (kind, value) = ScanEscapedIdentifier();
+        }
         else if (char.IsDigit(Current))
         {
             (kind, value) = ScanNumber();
@@ -225,7 +229,7 @@ internal sealed class Lexer(SourceText source)
 
     /// <summary>
     /// Whether the raw string whose content starts at <paramref name="contentStart"/>
-    /// contains a template (<c>$identifier</c> or <c>${</c>) before its closing <c>"""</c>.
+    /// contains a template (<c>$name</c> or <c>${</c>) before its closing <c>"""</c>.
     /// A template always starts before any <c>"""</c> nested inside it, so stopping at
     /// the first <c>"""</c> is exact.
     /// </summary>
@@ -237,11 +241,29 @@ internal sealed class Lexer(SourceText source)
             if (c == '"' && i + 2 < Source.Length && Source[i + 1] == '"' && Source[i + 2] == '"')
                 return false;
 
-            if (c == '$' && i + 1 < Source.Length && (IsIdentifierStart(Source[i + 1]) || Source[i + 1] == '{'))
+            if (c == '$' && i + 1 < Source.Length && (Source[i + 1] == '{' || InterpolatedNameAt(i + 1) is not null))
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The name at <paramref name="position"/>, just after a <c>$</c> in a string, that the
+    /// <c>$</c> interpolates, or <see langword="null"/> if there is none: a hard keyword is
+    /// no name without backticks, which only <c>${ … }</c> takes.
+    /// </summary>
+    private string? InterpolatedNameAt(int position)
+    {
+        if (position >= Source.Length || !IsIdentifierStart(Source[position]))
+            return null;
+
+        var end = position + 1;
+        while (end < Source.Length && IsIdentifierPart(Source[end]))
+            end++;
+
+        var name = Source.Text[position..end];
+        return HardKeywords.ContainsKey(name) ? null : name;
     }
 
     /// <summary>
@@ -270,35 +292,27 @@ internal sealed class Lexer(SourceText source)
             else if (Current == '$')
             {
                 // Check for interpolation
-                if (IsIdentifierStart(Peek()))
+                if (InterpolatedNameAt(_position + 1) is { } name)
                 {
-                    // $identifier - emit content first if any
+                    var nameSpan = new TextSpan(_position, name.Length + 1); // The $ and the name
+
+                    // $name - emit content first if any
                     if (sb.Length > 0)
                     {
                         var contentSpan = new TextSpan(start, _position - start);
                         var contentToken = new Token(TokenKind.StringContent, contentSpan, sb.ToString(), [], []);
 
                         // Queue the identifier token
-                        _position++; // Skip $
-                        var idStart = _position;
-                        while (IsIdentifierPart(Current))
-                            _position++;
-                        var idText = Source.Text[idStart.._position];
-                        var idSpan = new TextSpan(idStart - 1, _position - idStart + 1);
-                        _pendingTokens.Enqueue(new Token(TokenKind.InterpolatedIdentifier, idSpan, idText, [], []));
+                        _position = nameSpan.End;
+                        _pendingTokens.Enqueue(new Token(TokenKind.InterpolatedIdentifier, nameSpan, name, [], []));
 
                         return contentToken;
                     }
                     else
                     {
                         // No content, just the identifier
-                        _position++; // Skip $
-                        var idStart = _position;
-                        while (IsIdentifierPart(Current))
-                            _position++;
-                        var idText = Source.Text[idStart.._position];
-                        var idSpan = new TextSpan(idStart - 1, _position - idStart + 1);
-                        return new Token(TokenKind.InterpolatedIdentifier, idSpan, idText, [], []);
+                        _position = nameSpan.End;
+                        return new Token(TokenKind.InterpolatedIdentifier, nameSpan, name, [], []);
                     }
                 }
                 else if (Peek() == '{')
@@ -328,7 +342,7 @@ internal sealed class Lexer(SourceText source)
                 }
                 else
                 {
-                    // $ followed by non-identifier, non-brace - treat as literal
+                    // $ followed by neither a name nor a brace - treat as literal
                     sb.Append(Current);
                     _position++;
                 }
@@ -419,6 +433,10 @@ internal sealed class Lexer(SourceText source)
         if (IsIdentifierStart(Current))
         {
             (kind, value) = ScanIdentifierOrKeyword();
+        }
+        else if (Current == '`')
+        {
+            (kind, value) = ScanEscapedIdentifier();
         }
         else if (char.IsDigit(Current))
         {
@@ -577,6 +595,103 @@ internal sealed class Lexer(SourceText source)
             return (softKind, text);
 
         return (TokenKind.Identifier, text);
+    }
+
+    /// <summary>
+    /// Scans a name in backticks: an identifier or keyword, never read as a keyword. Its
+    /// value is the name without the backticks. A malformed one is reported and still
+    /// yields an identifier, so that the parser does not report follow-on errors:
+    /// <list type="bullet">
+    /// <item>without a closing backtick, it ends after its name characters, and the rest
+    /// of the line is read as usual;</item>
+    /// <item>one that holds no name, or text that is not one, ends at its closing
+    /// backtick.</item>
+    /// </list>
+    /// Where there is no name to give, the value is the text as written, backticks
+    /// included, which equals no real name.
+    /// </summary>
+    private (TokenKind Kind, object? Value) ScanEscapedIdentifier()
+    {
+        var start = _position;
+        _position++; // Skip opening `
+
+        var nameStart = _position;
+        while (IsIdentifierPart(Current))
+            _position++;
+
+        var name = Source.Text[nameStart.._position];
+        var isName = name.Length > 0 && IsIdentifierStart(name[0]);
+
+        if (FindClosingBacktick(_position) is { } close)
+        {
+            isName &= close == _position;
+            _position = close + 1;
+            if (!isName)
+                Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapedIdentifier, new TextSpan(start, _position - start));
+        }
+        else
+        {
+            Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedEscapedIdentifier, new TextSpan(start, _position - start));
+        }
+
+        return (TokenKind.Identifier, isName ? name : Source.Text[start.._position]);
+    }
+
+    /// <summary>
+    /// Finds the backtick that closes an escaped identifier: the next one from
+    /// <paramref name="position"/> on the same line. One that belongs to the code after
+    /// an identifier left open does not count: one inside a string or character literal or
+    /// a comment, one after the end of the interpolation, or one that opens another name.
+    /// The scan only has to end a malformed name well, so it reads literals and comments
+    /// approximately: see <see cref="FindClosingQuote"/> and the cases below.
+    /// </summary>
+    /// <returns>The backtick's position, or <see langword="null"/> if there is none.</returns>
+    private int? FindClosingBacktick(int position)
+    {
+        for (var i = position; i < Source.Length && Source[i] != '\n'; i++)
+        {
+            switch (Source[i])
+            {
+                case '`':
+                    return i > position && i + 1 < Source.Length && IsIdentifierPart(Source[i + 1]) ? null : i;
+
+                case '}' when CurrentMode == LexerMode.InExpression:
+                    return null;
+
+                case '\'' when Source.Text.AsSpan(i).StartsWith("'`'"):
+                    i += 2;
+                    break;
+
+                // A '//' or '/*' written against text, as in http://x, starts no comment.
+                case '/' when Source[i - 1] is ' ' or '\t' && i + 1 < Source.Length && Source[i + 1] is '/' or '*':
+                    return null;
+
+                // A quote written against a name, as in a"b, opens no string literal.
+                case '"' when !IsIdentifierPart(Source[i - 1]) && FindClosingQuote(i) is { } quote:
+                    i = quote;
+                    break;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the quote that closes the string literal opened at <paramref name="open"/>
+    /// on the same line. It does not look inside interpolations: a string nested in one
+    /// ends the literal at its own opening quote.
+    /// </summary>
+    private int? FindClosingQuote(int open)
+    {
+        for (var i = open + 1; i < Source.Length && Source[i] != '\n'; i++)
+        {
+            if (Source[i] == '"')
+                return i;
+            if (Source[i] == '\\')
+                i++;
+        }
+
+        return null;
     }
 
     /// <summary>

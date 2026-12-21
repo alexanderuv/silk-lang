@@ -158,7 +158,7 @@ Print(`func`)
 Print(`is`(42))
 ```
 
-A member name after `.` or `?.` needs no backticks: `token.class` ([rule 5.5.8](05-expressions.md)).
+The backticks hold one identifier or keyword and nothing else, and are not part of the name ([section 1.4](01-lexical-structure.md#escaped-identifiers)). A member name after `.` or `?.` needs none: `token.class` ([rule 5.5.8](05-expressions.md)).
 
 ## Reserved for Future Use
 

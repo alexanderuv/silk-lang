@@ -74,6 +74,20 @@ internal static class DiagnosticDescriptors
             title: "Invalid Unicode escape",
             messageFormat: "Invalid Unicode escape sequence '{0}'; expected exactly four hexadecimal digits",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A name in backticks has no closing backtick on its line.</summary>
+        public static readonly DiagnosticDescriptor UnterminatedEscapedIdentifier = new(
+            id: "SILK0009",
+            title: "Unterminated escaped identifier",
+            messageFormat: "Escaped identifier is missing its closing '`'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>The text between two backticks is empty or not a name.</summary>
+        public static readonly DiagnosticDescriptor InvalidEscapedIdentifier = new(
+            id: "SILK0010",
+            title: "Invalid escaped identifier",
+            messageFormat: "Escaped identifier must contain a name",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
