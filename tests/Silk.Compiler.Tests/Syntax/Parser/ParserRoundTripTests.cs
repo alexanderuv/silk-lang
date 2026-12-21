@@ -288,7 +288,7 @@ public sealed class ParserRoundTripTests
 
     [Theory]
     [InlineData("func F(vararg a: Int) {}")]
-    [InlineData("func F(a: ref Int, b: mutating T) {}")]
+    [InlineData("func F(a: ref Int, b: ref T) {}")]
     [InlineData("func F(vararg a: ref Int) {}")]
     public void RoundTrip_ParameterModifiers(string source) => AssertFunctionRoundTrip(source);
 

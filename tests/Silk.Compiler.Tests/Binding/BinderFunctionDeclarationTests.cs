@@ -378,6 +378,18 @@ public sealed class BinderFunctionDeclarationTests
             """);
     }
 
+    // ---- Modifiers ----
+
+    [Fact]
+    public void MutatingTopLevelFunction_ReportsDiagnosticAtTheModifier_AndIsStillDeclared()
+    {
+        var d = AssertSingleError("""
+            private mutating func F(): Int = 1
+            func Main() { Print(F()) }
+            """, DiagnosticDescriptors.Binder.MutatingOutsideStruct, 1, 9);
+        Assert.Equal("'mutating' applies only to struct members", d.Message);
+    }
+
     // ---- Parameter types ----
 
     [Fact]

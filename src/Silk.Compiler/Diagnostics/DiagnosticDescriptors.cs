@@ -596,6 +596,13 @@ internal static class DiagnosticDescriptors
             title: "Not callable",
             messageFormat: "A value of type '{0}' cannot be called",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>mutating</c> on a function that is not a struct member.</summary>
+        public static readonly DiagnosticDescriptor MutatingOutsideStruct = new(
+            id: "SILK2061",
+            title: "'mutating' outside a struct",
+            messageFormat: "'mutating' applies only to struct members",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

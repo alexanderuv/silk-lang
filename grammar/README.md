@@ -21,8 +21,8 @@ The grammar incorporates design decisions from `docs/dotnet-runtime-semantics.md
 | Function keyword | `fun` (Kotlin-style) | `func` |
 | Package directive | `package` | `namespace` |
 | Stack-only types | N/A | `local struct` |
-| Mutating methods | N/A | `mutating` modifier |
-| Parameter passing | N/A | `ref` and `mutating` type modifiers (`x: ref Int`) |
+| Mutating struct methods | N/A | `mutating` modifier |
+| Parameter passing | N/A | `ref` type modifier (`x: ref Int`) |
 | Stack allocation | N/A | `stackalloc` expression |
 
 ## Updating the Grammar

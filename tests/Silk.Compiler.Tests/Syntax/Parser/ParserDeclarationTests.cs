@@ -91,30 +91,28 @@ public sealed class ParserDeclarationTests
         var param = Assert.Single(ParseFunction("func Sum(vararg numbers: Int) { }").Parameters);
 
         Assert.Equal(ModifierKind.Vararg, param.VarargModifier?.Kind);
-        Assert.Null(param.TypeModifier);
+        Assert.Null(param.RefModifier);
         Assert.Equal("numbers", param.Name.Value);
         Assert.Equal(new TextSpan("func Sum(".Length, "vararg numbers: Int".Length), param.Span);
     }
 
-    [Theory]
-    [InlineData("ref", ModifierKind.Ref)]
-    [InlineData("mutating", ModifierKind.Mutating)]
-    public void Parse_TypeModifier_IsHeldAfterTheColon(string keyword, object kind)
+    [Fact]
+    public void Parse_RefModifier_IsHeldAfterTheColon()
     {
-        var param = Assert.Single(ParseFunction($"func F(a: {keyword} Int) {{ }}").Parameters);
+        var param = Assert.Single(ParseFunction("func F(a: ref Int) { }").Parameters);
 
         Assert.Null(param.VarargModifier);
-        Assert.Equal((ModifierKind)kind, param.TypeModifier?.Kind);
-        Assert.Equal(new TextSpan("func F(".Length, $"a: {keyword} Int".Length), param.Span);
+        Assert.Equal(ModifierKind.Ref, param.RefModifier?.Kind);
+        Assert.Equal(new TextSpan("func F(".Length, "a: ref Int".Length), param.Span);
     }
 
     [Fact]
-    public void Parse_VarargParameter_MayHaveATypeModifier()
+    public void Parse_VarargParameter_MayAlsoBeRef()
     {
         var param = Assert.Single(ParseFunction("func F(vararg a: ref Int) { }").Parameters);
 
         Assert.Equal(ModifierKind.Vararg, param.VarargModifier?.Kind);
-        Assert.Equal(ModifierKind.Ref, param.TypeModifier?.Kind);
+        Assert.Equal(ModifierKind.Ref, param.RefModifier?.Kind);
     }
 
     [Fact]

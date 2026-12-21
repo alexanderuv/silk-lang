@@ -31,7 +31,7 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. Compound assignment and `++`/`--` are always errors on a `let`.
 
-> **Rule 6.4:** For classes, `let` prevents reassignment but allows calling `mutating` methods (mutability is controlled by the type's methods).
+> **Rule 6.4:** For classes, including .NET classes, `let` only prevents reassignment. Any method can be called, and any property with a setter assigned, through a `let` binding, because the binding holds a reference and other references can change the same object.
 
 ### Var Declarations (Mutable Binding)
 
@@ -43,7 +43,7 @@ var result: Int          // Uninitialized
 
 > **Rule 6.5:** `var` bindings can be reassigned.
 
-> **Rule 6.6:** `var` bindings allow calling `mutating` methods on structs/classes.
+> **Rule 6.6:** A local that holds a struct must be `var` to call its `mutating` methods or assign its `var` fields. Rules 4.4 and 4.4.2 cover structs held elsewhere.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
 
@@ -104,7 +104,7 @@ x %= 3      // x = x % 3
 
 > **Rule 6.9.1:** An assignment is a statement, not an expression: it produces no value and cannot appear inside another expression.
 
-> **Rule 6.9.2:** The target of an assignment must be assignable: a `var` local (or, in later chapters, a mutable property or element). Assigning to a `let` local or to a function parameter is a compile-time error. The assigned value must convert implicitly to the target's type.
+> **Rule 6.9.2:** The target of an assignment must be assignable: a `var` local (or, in later chapters, a mutable property or element). Assigning to a `let` local or to a function parameter that is not `ref` is a compile-time error. The assigned value must convert implicitly to the target's type.
 
 > **Rule 6.9.3:** For `x op= e`, the result of `x op e` must convert implicitly to the type of `x`.
 

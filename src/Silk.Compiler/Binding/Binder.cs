@@ -125,6 +125,12 @@ internal sealed partial class Binder
 
     private void BindFunctionDeclaration(FunctionDeclaration declaration)
     {
+        foreach (var modifier in declaration.Modifiers)
+        {
+            if (modifier.Kind == ModifierKind.Mutating)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
+        }
+
         var name = declaration.Name.Value as string ?? "";
         var parameters = BindParameters(declaration.Parameters);
 

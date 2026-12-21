@@ -243,7 +243,7 @@ When declaration-site variance isn't specified, use-site variance provides flexi
 ### Out-Projection
 
 ```silk
-func Copy(from: List<out Any>, to: mutating List<in Any>) {
+func Copy(from: List<out Any>, to: List<in Any>) {
     for item in from {
         to.Add(item)
     }
@@ -257,7 +257,7 @@ func Copy(from: List<out Any>, to: mutating List<in Any>) {
 ### In-Projection
 
 ```silk
-func Fill(list: mutating List<in String>, value: String) {
+func Fill(list: List<in String>, value: String) {
     for i in list.Indices {
         list[i] = value
     }

@@ -1199,7 +1199,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         PrintModifier(node.VarargModifier);
         Append(node.Name.Value?.ToString() ?? "");
         Append(": ");
-        PrintModifier(node.TypeModifier);
+        PrintModifier(node.RefModifier);
         node.Type.Accept(this);
         if (node.DefaultValue is not null)
         {

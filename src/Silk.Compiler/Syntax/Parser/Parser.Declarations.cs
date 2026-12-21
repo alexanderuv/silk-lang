@@ -237,7 +237,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses: [ "vararg" ] name ":" [ "ref" | "mutating" ] type [ "=" expression ]
+    /// Parses: [ "vararg" ] name ":" [ "ref" ] type [ "=" expression ]
     /// </summary>
     private Parameter ParseParameter()
     {
@@ -247,12 +247,7 @@ internal sealed partial class Parser
 
         var colon = ExpectAfter(TokenKind.Colon, "parameter name");
 
-        var typeModifier = Current.Kind switch
-        {
-            TokenKind.RefKeyword => new Modifier(Advance(), ModifierKind.Ref),
-            TokenKind.MutatingKeyword => new Modifier(Advance(), ModifierKind.Mutating),
-            _ => null,
-        };
+        var refModifier = Check(TokenKind.RefKeyword) ? new Modifier(Advance(), ModifierKind.Ref) : null;
 
         var type = ParseFullTypeSyntax();
 
@@ -265,7 +260,7 @@ internal sealed partial class Parser
             defaultValue = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new Parameter(varargModifier, name, colon, typeModifier, type, equalsToken, defaultValue);
+        return new Parameter(varargModifier, name, colon, refModifier, type, equalsToken, defaultValue);
     }
 
     private Modifier? ParseVarargModifier()
