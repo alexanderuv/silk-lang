@@ -355,7 +355,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// parameter is passed only if every argument before it in source order has run by
     /// then; the others are stored in locals first:
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
-    /// A literal has no effect to order, so it always stays in place.
+    /// A constant has no effect to order, so it always stays in place.
     /// <para>
     /// A receiver whose address the method takes is stored in a local when it is not in a place
     /// that the method may run on (see <see cref="BoundCallExpression.NeedsReceiverCopy"/>).
@@ -418,13 +418,13 @@ internal sealed class Lowerer : BoundTreeRewriter
         var arguments = node.Arguments;
 
         // The arguments that stay in place run after every stored one, so they are the
-        // longest run at the end of the source, ignoring literals, whose parameters are
+        // longest run at the end of the source, ignoring constants, whose parameters are
         // in order.
         var inPlace = new bool[arguments.Count];
         var firstInPlaceParameter = int.MaxValue;
         for (var i = arguments.Count - 1; i >= 0; i--)
         {
-            if (arguments[i] is BoundLiteralExpression)
+            if (arguments[i] is BoundLiteralExpression or BoundTypedConstantExpression)
             {
                 inPlace[i] = true;
             }
@@ -442,13 +442,13 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         // A receiver passed by value is evaluated before the stored arguments, so it is stored
         // too. One passed by address already is a place, which is read when the call runs, but the
-        // object whose field it may be is stored.
+        // object whose field it may be, or the array and index of the element, are stored.
         if (inPlace.Contains(false) && node.Receiver is { } receiver and not BoundLiteralExpression)
         {
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
                 ? StoreReceiver(node, declarations)
                 : new BoundCallExpression(
-                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreObject(node.Syntax, receiver, declarations));
+                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreReceiver(node.Syntax, receiver, declarations));
         }
 
         var syntax = node.Syntax;

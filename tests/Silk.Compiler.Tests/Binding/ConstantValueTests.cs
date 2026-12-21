@@ -293,4 +293,24 @@ public sealed class ConstantValueTests
             CultureInfo.CurrentCulture = previous;
         }
     }
+
+    [Theory]
+    [InlineData(5, "Long", 5L)]
+    [InlineData((byte)5, "Int", 5)]
+    [InlineData((sbyte)-5, "Int16", (short)-5)]
+    [InlineData('a', "Int", 97)]
+    [InlineData(5, "Int", 5)]
+    [InlineData("a", "String", "a")]
+    [InlineData(1.5f, "Double", 1.5)]
+    [InlineData(16777217, "Float", 16777216f)] // The nearest one
+    [InlineData(ulong.MaxValue, "Double", 18446744073709551616.0)]
+    [InlineData(ulong.MaxValue, "Long", null)]
+    [InlineData(-1, "UInt32", null)]
+    [InlineData(1.5, "Float", null)]
+    [InlineData(1.5, "Int", null)]
+    [InlineData(97, "Char", null)]
+    [InlineData("a", "Int", null)]
+    [InlineData(1, "Bool", null)]
+    public void Widen_ConvertsAsCSharpDoes(object value, string target, object? expected)
+        => Assert.Equal(expected, ConstantValue.CreateFromBoxed(value).Widen(Enum.Parse<SpecialType>(target))?.BoxedValue);
 }

@@ -16,8 +16,11 @@ internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, st
     /// <summary>Gets the type that declares the member.</summary>
     public MetadataTypeSymbol DeclaringType { get; } = declaringType;
 
-    /// <summary>Gets the name of the member.</summary>
+    /// <summary>Gets the name of the member in metadata.</summary>
     public string Name { get; } = name;
+
+    /// <summary>Gets the name of the member in Silk, which for an indexer is the keyword that declares one.</summary>
+    public virtual string MemberName => Name;
 
     /// <summary>Gets the type of the member's value.</summary>
     public TypeSymbol Type { get; } = type;

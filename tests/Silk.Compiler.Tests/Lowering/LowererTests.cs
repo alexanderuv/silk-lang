@@ -758,11 +758,24 @@ public sealed class LowererTests
 
         var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[0]);
         var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
-        Assert.Equal(["<receiver>", "<second>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        // The field is read before the arguments run, so that a null object fails first.
+        Assert.Equal(["<receiver>", "Spot", "<second>"], block.Statements.Select(static s => s is BoundExpressionStatement { Expression: BoundFieldExpression read }
+            ? read.Field.Name
+            : Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
         var call = Assert.IsType<BoundCallExpression>(block.Value);
         Assert.False(call.NeedsReceiverCopy);
         var spot = Assert.IsType<BoundFieldExpression>(call.Receiver);
         Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(spot.Receiver));
+    }
+
+    [Fact]
+    public void OmittedArgumentOfADotNetCall_StaysInPlace()
+    {
+        var block = LowerReorderedCall("\"a\".Split(count: X(), separator: Y().ToString())");
+
+        // The arguments that run something are stored, and the omitted 'options' is not.
+        Assert.Equal(["<count>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        Assert.IsType<BoundTypedConstantExpression>(Assert.IsType<BoundCallExpression>(block.Value).Arguments[2]);
     }
 
     // ---- named arguments that skip defaulted parameters ----

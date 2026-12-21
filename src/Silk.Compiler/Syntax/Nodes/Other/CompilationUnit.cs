@@ -8,12 +8,18 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// Represents a complete compilation unit (source file).
 /// </summary>
 internal sealed class CompilationUnit(
+    SourceText source,
     NamespaceDirective? namespaceDirective,
     ImmutableArray<ImportDirective> imports,
     ImmutableArray<Token> semicolons,
     ImmutableArray<SyntaxNode> declarations,
     Token endOfFile) : SyntaxNode
 {
+    /// <summary>
+    /// Gets the text that was parsed, which the spans of all nodes are positions in.
+    /// </summary>
+    public SourceText Source { get; } = source;
+
     public NamespaceDirective? NamespaceDirective { get; } = namespaceDirective;
     public ImmutableArray<ImportDirective> Imports { get; } = imports;
 

@@ -94,6 +94,139 @@ public sealed class NullabilityTests
         => AssertDiagnostics(WithLibrary, $"func F(person: Person) {{\n{statement}\n}}\nfunc Main() {{ }}", Unsupported(position, member));
 
     [Fact]
+    public Task NullableIndexerAndElement_AreDiscardedAndAssigned() => AssertBodyRunsAsync("""
+        let person = Person()
+        person[0]
+        person[0] = "one"
+        let parts = person.Parts()
+        parts[1]
+        (parts[1])
+        parts[1] = "b"
+        true ? parts[0] : person[1]
+        person.Rows()[0][1] = person["key"]
+        person.Pages()[1] = "a b".Split(' ')
+        person.Nicknames = parts
+        Print(person.Nicknames.Length)
+        """, "set 0 = one\n2\n");
+
+    [Theory]
+    [InlineData("Print(person[0])", "2:13", "Person.subscript")]
+    [InlineData("let x = person[true]", "2:15", "Person.subscript")]
+    [InlineData("person[0].Length", "2:7", "Person.subscript")]
+    [InlineData("person[0] += \"a\"", "2:7", "Person.subscript")]
+    [InlineData("Print(person.Parts()[0])", "2:21", "Array<String?>.subscript")]
+    [InlineData("let x: String = person.Parts()[0]", "2:31", "Array<String?>.subscript")]
+    [InlineData("person.Parts()[0].Length", "2:15", "Array<String?>.subscript")]
+    [InlineData("person.Parts()[0] += \"a\"", "2:15", "Array<String?>.subscript")]
+    [InlineData("Print(person.Nicknames[0])", "2:23", "Array<String?>.subscript")]
+    [InlineData("Print(person.Aliases[0])", "2:21", "Array<String?>.subscript")]
+    [InlineData("Print(person.Rows()[0][0])", "2:23", "Array<String?>.subscript")]
+    [InlineData("Print(person.Pages()[0][0])", "2:21", "Array<Array<String>?>.subscript")]
+    [InlineData("person.Pages()[0][0] = \"a\"", "2:15", "Array<Array<String>?>.subscript")]
+    // What the array says is kept wherever its type is inferred.
+    [InlineData("let parts = person.Parts(); Print(parts[0])", "2:40", "Array<String?>.subscript")]
+    [InlineData("let parts = true ? Legacy.Items() : person.Parts(); Print(parts[0])", "2:64", "Array<String?>.subscript")]
+    [InlineData("let parts = true ? person.Parts() : Legacy.Items(); Print(parts[0])", "2:64", "Array<String?>.subscript")]
+    [InlineData("Print(Parts()[0])", "2:14", "Array<String?>.subscript")]
+    public void OtherUseOfANullableIndexerOrElement_IsAnErrorAtTheBracket(string statement, string position, string member)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"func F(person: Person) {{\n{statement}\n}}\nfunc Parts() = Person().Parts()\nfunc Main() {{ }}",
+            Unsupported(position, member));
+
+    [Fact]
+    public Task ArrayWithoutNulls_IsUsed() => AssertBodyRunsAsync("""
+        let person = Person()
+        Print(person["key"].Length)
+        Print(person.Rows()[0].Length)
+        person.Names = "a b".Split(' ')
+        person.Titles = person.Names
+        Print(Person.CountAll(person.Titles))
+        """, "3\n2\n2\n");
+
+    // Rule 10.1.4.
+    [Fact]
+    public Task ArrayWithoutNulls_IsAnArgumentForOneThatMayHoldThem() => AssertBodyRunsAsync("""
+        let words = "a b".Split(' ')
+        Print(Person.Count(words))
+        Print(Person.Count(values: words))
+        Print(Person.Choose(words))
+        let person = Person(words)
+        Print(person.Nicknames.Length)
+        Print(person[words])
+        Print(Person.CountRows(Arrays.Nested()))
+        Print(Person.Count(true ? words : person.Parts()))
+        Print(Person.Choose(true ? words : person.Parts()))
+        """, "2\n2\narray\n2\n2\n2\n2\narray\n");
+
+    [Fact]
+    public void ArrayWithoutNulls_IsNotOneThatMayHoldThemElsewhere() => AssertErrors("""
+        let words = "a b".Split(' ')
+        let person = Person()
+        var parts = person.Parts()
+        parts = words
+        person.Nicknames = words
+        person.Aliases = words
+        person.Rows()[0] = words
+        let either = true ? words : parts
+        """,
+        "SILK2009 5:9: Cannot convert type 'Array<String>' to 'Array<String?>'",
+        "SILK2009 6:20: Cannot convert type 'Array<String>' to 'Array<String?>'",
+        "SILK2009 7:18: Cannot convert type 'Array<String>' to 'Array<String?>'",
+        "SILK2009 8:20: Cannot convert type 'Array<String>' to 'Array<String?>'",
+        "SILK2034 9:19: The branches of '? :' have incompatible types 'Array<String>' and 'Array<String?>'");
+
+    [Fact]
+    public void ArrayThatMayHoldNulls_IsNotOneWithoutThem() => AssertErrors("""
+        var words = "a b".Split(' ')
+        words = Person().Parts()
+        Person.CountAll(Person().Parts())
+        Arrays.Nested()[0] = Person().Parts()
+        Person().Names = Person().Parts()
+        """,
+        "SILK2009 3:9: Cannot convert type 'Array<String?>' to 'Array<String>'",
+        "SILK2007 4:17: Argument for parameter 'values' of 'Person.CountAll': cannot convert type 'Array<String?>' to 'Array<String>'",
+        "SILK2009 5:22: Cannot convert type 'Array<String?>' to 'Array<String>'",
+        "SILK2009 6:18: Cannot convert type 'Array<String?>' to 'Array<String>'");
+
+    [Fact]
+    public void BranchOfAnArgument_ThatDoesNotFit_IsReportedWithTheTypeOfTheParameter() => AssertErrors("""
+        let words = "a b".Split(' ')
+        Person.Count(true ? words : 5)
+        Person(if true { 5 } else { words })
+        Person(when { true -> words; else -> 5 })
+        Person.CountRows(true ? Person().Rows() : Person().Pages())
+        """,
+        "SILK2009 3:29: Cannot convert type 'Int' to 'Array<String?>'",
+        "SILK2009 4:18: Cannot convert type 'Int' to 'Array<String?>'",
+        "SILK2009 5:38: Cannot convert type 'Int' to 'Array<String?>'",
+        "SILK2009 6:43: Cannot convert type 'Array<Array<String>?>' to 'Array<Array<String?>>'");
+
+    // Rule 7.16.1.
+    [Fact]
+    public Task ArrayThatSaysNothingAboutNull_ConvertsBothWays() => AssertBodyRunsAsync("""
+        let person = Person()
+        let words = "a b c".Split(' ')
+        let legacy = Legacy()
+        legacy.Names = person.Parts()
+        legacy.Titles = person.Parts()
+        legacy["key"] = person.Parts()
+        Legacy.Rows()[0] = person.Parts()
+        Print("${legacy.Names.Length} ${legacy.Titles.Length} ${Legacy.Count(person.Parts())}")
+        legacy.Names = words
+        legacy.Titles = words
+        legacy["key"] = words
+        Legacy.Rows()[0] = words
+        Print("${legacy.Names.Length} ${legacy.Titles.Length} ${Legacy.Count(words)}")
+        person.Names = legacy.Names
+        person.Nicknames = legacy.Names
+        Print(Person.CountAll(legacy["key"]))
+        Print(Legacy.Items()[0])
+        Print(Legacy.IsNull(Legacy.Items()[1]))
+        Print(Legacy.IsNull(Legacy()[0]))
+        """, "2 2 2\n3 3 3\n3\na\ntrue\ntrue\n");
+
+    [Fact]
     public void NullableValue_CannotBeReturnedOrBeADefault() => AssertDiagnostics(WithLibrary, """
         func Block(): String {
             return Console.ReadLine()

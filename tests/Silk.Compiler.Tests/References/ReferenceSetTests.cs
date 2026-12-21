@@ -340,7 +340,6 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
-    [InlineData("String", "Chars", "indexers")]
     [InlineData("Traced", "Reference", "'ref' returns")]
     [InlineData("Traced", "Function", "delegates")]
     [InlineData("Fields", "Items", "generic types")]
@@ -379,6 +378,34 @@ public sealed class ReferenceSetTests : IDisposable
 
         Assert.Equal(mayReturnNull, type.Methods.First(method => method.Name == name).MayReturnNull);
     }
+
+    [Theory]
+    [InlineData("Person", "Parts", "Array<String?>")]
+    [InlineData("Person", "Lines", "Array<String>")]
+    [InlineData("Person", "Rows", "Array<Array<String?>>")]
+    [InlineData("Person", "Pages", "Array<Array<String>?>")]
+    [InlineData("Legacy", "Items", "Array<String!>")] // It says nothing
+    [InlineData("Arrays", "Numbers", "Array<Int>")]
+    public void Method_SaysWhetherTheElementsItReturnsMayBeNull(string typeName, string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).ReturnType.Name);
+
+    [Theory]
+    [InlineData("Person", "Count", "Array<String?>")]
+    [InlineData("Person", "CountAll", "Array<String>")]
+    [InlineData("Legacy", "Count", "Array<String!>")]
+    [InlineData("Arrays", "Join", "Array<Int>")]
+    public void Parameter_SaysWhetherTheElementsItTakesMayBeNull(string typeName, string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).Parameters[0].Type.Name);
+
+    [Theory]
+    [InlineData("Person", "Nicknames", "Array<String?>")]
+    [InlineData("Person", "Aliases", "Array<String?>")]
+    [InlineData("Person", "Names", "Array<String>")]
+    [InlineData("Person", "Titles", "Array<String>")]
+    [InlineData("Legacy", "Names", "Array<String!>")]
+    [InlineData("Legacy", "Titles", "Array<String!>")]
+    public void PropertyOrField_SaysWhetherItsElementsMayBeNull(string typeName, string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Type.Name);
 
     [Theory]
     [InlineData("Person", "Alias", true)]

@@ -184,6 +184,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
+    {
+        Visit(node.Array);
+        Visit(node.Index);
+        Visit(node.Value);
+    }
+
+    /// <inheritdoc/>
     protected internal override void VisitWhileStatement(BoundWhileStatement loop)
     {
         var head = FindLoopHead(state =>
@@ -305,6 +313,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitLiteralExpression(BoundLiteralExpression node) { }
 
     /// <inheritdoc/>
+    protected internal override void VisitTypedConstantExpression(BoundTypedConstantExpression node) { }
+
+    /// <inheritdoc/>
     protected internal override void VisitVariableExpression(BoundVariableExpression node)
         => Read(node.Variable, node.Syntax.Span);
 
@@ -313,6 +324,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitFieldExpression(BoundFieldExpression node) => VisitOptional(node.Receiver);
+
+    /// <inheritdoc/>
+    protected internal override void VisitElementExpression(BoundElementExpression node)
+    {
+        Visit(node.Array);
+        Visit(node.Index);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitCallExpression(BoundCallExpression node)

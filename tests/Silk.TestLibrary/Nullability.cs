@@ -59,6 +59,62 @@ public class Person
     /// <summary>Returns an array that is not null, but that may hold nulls.</summary>
     public string?[] Parts() => ["a", null];
 
+    /// <summary>A property that holds an array that may hold nulls.</summary>
+    public string?[] Nicknames { get; set; } = ["Countess", null];
+
+    /// <summary>A field that holds an array that may hold nulls.</summary>
+    public string?[] Aliases = ["Lovelace", null];
+
+    /// <summary>A property that holds an array without nulls.</summary>
+    public string[] Names { get; set; } = ["Ada"];
+
+    /// <summary>A field that holds an array without nulls.</summary>
+    public string[] Titles = ["Dr"];
+
+    /// <summary>Returns an array of arrays, of which only the innermost elements may be null.</summary>
+    public string?[][] Rows() => [["a", null]];
+
+    /// <summary>Returns an array of arrays that may be null, whose elements are not.</summary>
+    public string[]?[] Pages() => [["a"], null];
+
+    /// <summary>Counts the arrays of an array of arrays that may hold nulls.</summary>
+    public static int CountRows(string?[][] rows) => rows.Length;
+
+    /// <summary>Creates a person.</summary>
+    public Person() { }
+
+    /// <summary>Creates a person whose nicknames are in an array that may hold nulls.</summary>
+    public Person(string?[] nicknames) => Nicknames = nicknames;
+
+    /// <summary>An indexer that takes an array that may hold nulls.</summary>
+    public int this[string?[] names] => names.Length;
+
+    /// <summary>Counts the elements of an array that may hold nulls.</summary>
+    public static int Count(string?[] values) => values.Length;
+
+    /// <summary>Says which overload was chosen for an array.</summary>
+    public static string Choose(string?[] values) => "array";
+
+    /// <summary>Says which overload was chosen for an object.</summary>
+    public static string Choose(object value) => "object";
+
+    /// <summary>Counts the elements of an array that holds no nulls.</summary>
+    public static int CountAll(string[] values) => values.Length;
+
+    /// <summary>An indexer that may be null.</summary>
+    public string? this[int index]
+    {
+        get => index == 0 ? "first" : null;
+        set => Console.WriteLine($"set {index} = {value}");
+    }
+
+    /// <summary>An indexer that is not null.</summary>
+    public string this[string key] => key;
+
+    /// <summary>An indexer whose type does not say that it may be null.</summary>
+    [MaybeNull]
+    public string this[bool flag] => null;
+
     /// <summary>Takes any object, or null.</summary>
     public static string Describe(object? value) => value is null ? "null" : $"{value.GetType().Name} {value}";
 
@@ -94,6 +150,31 @@ public class Legacy
 
     /// <summary>Takes a text, or null.</summary>
     public static bool IsNull(string text) => text is null;
+
+    /// <summary>Returns an array that holds a null.</summary>
+    public static string[] Items() => ["a", null];
+
+    /// <summary>A property that holds an array.</summary>
+    public string[] Names { get; set; }
+
+    /// <summary>A field that holds an array.</summary>
+    public string[] Titles;
+
+    /// <summary>An indexer that gives an array.</summary>
+    public string[] this[string key]
+    {
+        get => Names;
+        set => Names = value;
+    }
+
+    /// <summary>Returns an array of arrays.</summary>
+    public static string[][] Rows() => [["a"], null];
+
+    /// <summary>Counts the elements of an array.</summary>
+    public static int Count(string[] values) => values.Length;
+
+    /// <summary>An indexer that is null.</summary>
+    public string this[int index] => null;
 
     /// <summary>A nested class in which one member says something about null.</summary>
     public class Inner

@@ -167,6 +167,16 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
     }
 
+    /// <inheritdoc/>
+    protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
+    {
+        Visit(node.Array);
+        Visit(node.Index);
+        Visit(node.Value);
+        var type = ((ArrayTypeSymbol)node.Array.Type).ElementType;
+        EmitElementAccess(type, ElementInstructions(type).Store);
+    }
+
     /// <summary>
     /// Emits <c>while</c>, testing the condition before each iteration.
     /// </summary>
@@ -209,6 +219,19 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     protected internal override void VisitLiteralExpression(BoundLiteralExpression node) => EmitConstant(node.Value);
 
     /// <inheritdoc/>
+    protected internal override void VisitTypedConstantExpression(BoundTypedConstantExpression node)
+    {
+        if (node.Value is null)
+        {
+            EmitZeroValue(node.Type);
+            return;
+        }
+
+        EmitConstant(node.Value);
+        EmitConversionToNativeInteger(node.Type);
+    }
+
+    /// <inheritdoc/>
     protected internal override void VisitVariableExpression(BoundVariableExpression node) => _il.LoadLocal(SlotOf(node.Variable));
 
     /// <inheritdoc/>
@@ -245,6 +268,14 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         else if (node.Receiver is not null)
             EmitObjectOrAddress(node.Receiver);
         EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Ldsfld : ILOpCode.Ldfld);
+    }
+
+    /// <inheritdoc/>
+    protected internal override void VisitElementExpression(BoundElementExpression node)
+    {
+        Visit(node.Array);
+        Visit(node.Index);
+        EmitElementAccess(node.Type, ElementInstructions(node.Type).Load);
     }
 
     /// <inheritdoc/>
@@ -796,6 +827,12 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                     EmitObjectOrAddress(field.Receiver);
                 EmitFieldAccess(field.Field, field.Field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);
                 break;
+            case BoundElementExpression element:
+                Visit(element.Array);
+                Visit(element.Index);
+                _il.OpCode(ILOpCode.Ldelema);
+                _il.Token(_context.References.GetType(element.Type));
+                break;
             default:
                 throw new UnreachableException($"'{place.GetType().Name}' is not a place, so it has no address.");
         }
@@ -811,6 +848,36 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         _il.OpCode(code);
         _il.Token(_context.References.GetFieldReference(field));
     }
+
+    /// <summary>
+    /// Emits <paramref name="opCode"/>, one of the <see cref="ElementInstructions"/> of <paramref name="type"/>.
+    /// </summary>
+    private void EmitElementAccess(TypeSymbol type, ILOpCode opCode)
+    {
+        _il.OpCode(opCode);
+        if (opCode is ILOpCode.Ldelem or ILOpCode.Stelem)
+            _il.Token(_context.References.GetType(type));
+    }
+
+    /// <summary>
+    /// Gets the instructions that read and write an element of an array of <paramref name="type"/>.
+    /// Only those for a .NET struct or enum name the type; IL verification does not accept them
+    /// for a <c>Bool</c> or a <c>Char</c>.
+    /// </summary>
+    private static (ILOpCode Load, ILOpCode Store) ElementInstructions(TypeSymbol type) => (type as PrimitiveTypeSymbol)?.SpecialType switch
+    {
+        SpecialType.Bool or SpecialType.UInt8 => (ILOpCode.Ldelem_u1, ILOpCode.Stelem_i1),
+        SpecialType.Int8 => (ILOpCode.Ldelem_i1, ILOpCode.Stelem_i1),
+        SpecialType.Int16 => (ILOpCode.Ldelem_i2, ILOpCode.Stelem_i2),
+        SpecialType.UInt16 or SpecialType.Char => (ILOpCode.Ldelem_u2, ILOpCode.Stelem_i2),
+        SpecialType.Int => (ILOpCode.Ldelem_i4, ILOpCode.Stelem_i4),
+        SpecialType.UInt32 => (ILOpCode.Ldelem_u4, ILOpCode.Stelem_i4),
+        SpecialType.Long or SpecialType.UInt64 => (ILOpCode.Ldelem_i8, ILOpCode.Stelem_i8),
+        SpecialType.NInt or SpecialType.NUInt => (ILOpCode.Ldelem_i, ILOpCode.Stelem_i),
+        SpecialType.Float => (ILOpCode.Ldelem_r4, ILOpCode.Stelem_r4),
+        SpecialType.Double => (ILOpCode.Ldelem_r8, ILOpCode.Stelem_r8),
+        _ => type.IsValueType ? (ILOpCode.Ldelem, ILOpCode.Stelem) : (ILOpCode.Ldelem_ref, ILOpCode.Stelem_ref),
+    };
 
     /// <summary>
     /// Emits a call that leaves parameters to their defaults: it passes, in parameter

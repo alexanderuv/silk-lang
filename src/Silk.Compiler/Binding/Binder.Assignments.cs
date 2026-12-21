@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
@@ -88,7 +89,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target of an assignment, or of <c>++</c> or <c>--</c>: a <c>var</c> local, a
-    /// <c>let</c> declared without an initializer, or a property or field of a .NET type.
+    /// <c>let</c> declared without an initializer, a property, field or indexer of a .NET type, or
+    /// an element of an array.
     /// </summary>
     /// <param name="target">The target.</param>
     /// <param name="context">The context of the assignment.</param>
@@ -109,14 +111,27 @@ internal sealed partial class Binder
                     case null:
                         return null;
                     case ValueMemberMeaning { Member: var assigned, Receiver: var receiver }:
-                        return CheckCanAssign(member, assigned, receiver, isRead) ? new MemberTarget(assigned, receiver) : null;
+                        return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
                         ReportNotAValue(meaning, target);
                         return null;
                 }
 
                 break;
-            case IndexExpression or SelfExpression:
+            case IndexExpression index:
+                var bracket = index.OpenBracket.Span;
+                switch (ResolveSubscript(index, context))
+                {
+                    case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
+                        return CheckCanAssign(bracket, index, property, indexed, isRead) ? indexer : null;
+                    case ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } when isRead:
+                        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
+                        return null;
+                    case var element:
+                        return element;
+                }
+
+            case SelfExpression:
                 BindUnsupportedExpression(target);
                 return null;
         }
@@ -158,21 +173,25 @@ internal sealed partial class Binder
     /// Checks that <paramref name="member"/> of <paramref name="receiver"/> can be assigned, and
     /// read too if <paramref name="isRead"/>, or reports why not (rules 6.9.2 and 4.4).
     /// </summary>
-    private bool CheckCanAssign(MemberAccessExpression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead)
+    /// <param name="name">Where the member is named, or the bracket of an indexer, which has no name.</param>
+    /// <param name="syntax">The use of the member.</param>
+    /// <param name="member">The member.</param>
+    /// <param name="receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
+    /// <param name="isRead">Whether the member is read too.</param>
+    private bool CheckCanAssign(TextSpan name, Expression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead)
     {
-        var name = syntax.MemberName.Span;
         if (FindReasonNotToAssign(member) is { } reason)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, member.DeclaringType.SilkName, member.Name, reason);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
             return false;
         }
 
-        if (isRead && !CheckCanRead(syntax, member))
+        if (isRead && !CheckCanRead(name, member))
             return false;
 
         if (isRead && member.MayBeNull)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, name, member.DeclaringType.SilkName, member.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, name, member.DeclaringType.SilkName, member.MemberName);
             return false;
         }
 
@@ -182,20 +201,19 @@ internal sealed partial class Binder
         {
             if (FindReasonNotToChange(receiver) is { } whyFixed)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.Name, whyFixed);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, whyFixed);
                 return false;
             }
 
             // The changed copy would have to be stored back (rule 4.4.2).
-            if (IsReadThroughProperty(receiver))
+            if (FindPropertyReadThrough(receiver) is { } property)
             {
-                ReportUnsupported(syntax.Span, "Changing a struct through a .NET property");
+                ReportUnsupported(syntax.Span, $"Changing a struct through a .NET {(property.IsIndexer ? "indexer" : "property")}");
                 return false;
             }
         }
 
-        var getter = isRead ? (member as MetadataProperty)?.Getter?.Method : null;
-        ReportUsageNotices(member.UsageNotices.Union(getter?.UsageNotices ?? []).Union(setter?.UsageNotices ?? []), name, member.Name);
+        ReportUsageNotices(member, name, isRead, isAssigned: true);
         return true;
     }
 
@@ -206,7 +224,7 @@ internal sealed partial class Binder
     /// <param name="isNamed">Whether the reason names the member, because the error is about another one.</param>
     private static string? FindReasonNotToAssign(MetadataValueMember member, bool isNamed = false)
     {
-        var subject = isNamed ? $"'{member.Name}'" : "it";
+        var subject = isNamed ? $"'{member.MemberName}'" : "it";
         return member switch
         {
             MetadataProperty { Setter: null } => $"{subject} has no setter",
@@ -220,26 +238,27 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/>, a struct, is one that a .NET property returned, or
-    /// is a field of one. A change to that copy would be lost unless it is stored back.
+    /// Finds the .NET property or indexer that returned <paramref name="value"/>, a struct, or the
+    /// one it is a field of. A change to that copy would be lost unless it is stored back.
     /// </summary>
-    private static bool IsReadThroughProperty(BoundExpression value) => value switch
+    private static MetadataProperty? FindPropertyReadThrough(BoundExpression value) => value switch
     {
-        BoundCallExpression { Property: not null } => true,
-        BoundFieldExpression { Receiver: { Type.IsValueType: true } receiver } => IsReadThroughProperty(receiver),
-        _ => false,
+        BoundCallExpression { Property: { } property } => property,
+        BoundFieldExpression { Receiver: { Type.IsValueType: true } receiver } => FindPropertyReadThrough(receiver),
+        _ => null,
     };
 
     /// <summary>
     /// Gets why the members of <paramref name="value"/>, a struct, cannot be assigned, or
     /// <see langword="null"/> if it is in a place where it may change (rule 4.4), or is a copy
-    /// that could be stored back through a property (rule 4.4.2).
+    /// that could be stored back through a property or an indexer (rule 4.4.2).
     /// </summary>
     private static string? FindReasonNotToChange(BoundExpression value) => value switch
     {
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes",
         BoundVariableExpression => null,
+        BoundElementExpression => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",
         BoundFieldExpression { Field: var field, Receiver: var receiver } => FindReasonNotToAssign(field, isNamed: true) ?? FindReasonNotToChangeOwner(receiver),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
@@ -257,12 +276,32 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
-    /// member belongs to is evaluated by a declaration that is added to <paramref name="statements"/>.
+    /// member or element belongs to, and then its arguments, are evaluated by declarations that are
+    /// added to <paramref name="statements"/>.
     /// </summary>
     private static AssignmentTarget EvaluateOnce(SyntaxNode syntax, AssignmentTarget target, List<BoundStatement> statements)
-        => target is MemberTarget { Receiver: { } receiver } member
-            ? member with { Receiver = Places.StoreObject(syntax, receiver, statements) }
-            : target;
+    {
+        switch (target)
+        {
+            case MemberTarget { Receiver: { } receiver } member:
+                return member with { Receiver = Places.StoreObject(syntax, receiver, statements) };
+            case ElementTarget element:
+                return element with
+                {
+                    Array = Places.StoreObject(syntax, element.Array, statements),
+                    Index = Places.StoreArgument(syntax, element.Index, TypeSymbol.Int, statements),
+                };
+            case IndexerTarget indexer:
+                var parameters = indexer.Indexer.Parameters;
+                return indexer with
+                {
+                    Receiver = Places.StoreReceiver(syntax, indexer.Receiver, statements),
+                    Arguments = [.. indexer.Arguments.Select((argument, i) => Places.StoreArgument(syntax, argument, parameters[i].Type, statements))],
+                };
+            default:
+                return target;
+        }
+    }
 
     /// <summary>
     /// Reads <paramref name="target"/>, a result of <see cref="EvaluateOnce"/>.
@@ -271,6 +310,8 @@ internal sealed partial class Binder
     {
         VariableTarget { Variable: var variable } => new BoundVariableExpression(syntax, variable),
         MemberTarget { Member: var member, Receiver: var receiver } => ReadMember(syntax, member, receiver is null ? null : Places.Copy(receiver)),
+        ElementTarget { Array: var array, Index: var index } => new BoundElementExpression(syntax, Places.Copy(array), Places.Copy(index)),
+        IndexerTarget indexer => ReadIndexer(syntax, indexer with { Receiver = Places.Copy(indexer.Receiver), Arguments = [.. indexer.Arguments.Select(Places.Copy)] }),
         _ => throw new UnreachableException($"Unexpected target '{target}'."),
     };
 
@@ -283,13 +324,16 @@ internal sealed partial class Binder
         MemberTarget { Member: MetadataField field, Receiver: var receiver } => new BoundFieldAssignmentStatement(syntax, field, receiver, value),
         MemberTarget { Member: MetadataProperty { Setter.Method: { } setter }, Receiver: var receiver }
             => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
+        ElementTarget { Array: var array, Index: var index } => new BoundElementAssignmentStatement(syntax, array, index, value),
+        IndexerTarget { Property.Setter.Method: { } setter, Receiver: var receiver, Arguments: var arguments }
+            => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [.. arguments, value], receiver: receiver)),
         _ => throw new UnreachableException($"Unexpected target '{target}'."),
     };
 
     /// <summary>
     /// The span covering a multi-token operator such as <c>+=</c> or <c>++</c>.
     /// </summary>
-    private static TextSpan SpanOf(System.Collections.Immutable.ImmutableArray<Lexer.Token> tokens)
+    private static TextSpan SpanOf(ImmutableArray<Lexer.Token> tokens)
         => TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
 
     /// <summary>
@@ -306,4 +350,21 @@ internal sealed partial class Binder
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
     private sealed record MemberTarget(MetadataValueMember Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type);
+
+    /// <summary>An element of an array.</summary>
+    /// <param name="ElementType">The type of the elements.</param>
+    /// <param name="Array">The array.</param>
+    /// <param name="Index">The index, an <c>Int</c>.</param>
+    private sealed record ElementTarget(TypeSymbol ElementType, BoundExpression Array, BoundExpression Index) : AssignmentTarget(ElementType);
+
+    /// <summary>What a .NET indexer gives access to, which may have no getter or setter that a program can use.</summary>
+    /// <param name="Indexer">The indexer.</param>
+    /// <param name="Receiver">The value that is indexed.</param>
+    /// <param name="Arguments">The arguments, one for each parameter, in order.</param>
+    private sealed record IndexerTarget(MetadataIndexer Indexer, BoundExpression Receiver, ImmutableArray<BoundExpression> Arguments)
+        : AssignmentTarget(Indexer.Property.Type)
+    {
+        /// <summary>Gets the property that the indexer is in metadata.</summary>
+        public MetadataProperty Property => Indexer.Property;
+    }
 }

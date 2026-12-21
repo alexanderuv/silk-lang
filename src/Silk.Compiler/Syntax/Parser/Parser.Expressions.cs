@@ -355,29 +355,40 @@ internal sealed partial class Parser
     {
         var openBracket = Advance(); // [ or ?[
         var inner = ctx.EnteringBrackets();
-        var arguments = ParseArgumentList(TokenKind.CloseBracket, inner);
+        var arguments = ParseSeparated(ParsePositionalArgument, inner);
         var closeBracket = Expect(TokenKind.CloseBracket);
         return new IndexExpression(target, openBracket, arguments, closeBracket);
     }
 
     private SeparatedList<Argument> ParseArgumentList(TokenKind endToken, in ExpressionContext ctx)
-    {
-        if (Check(endToken))
-            return SeparatedList<Argument>.Empty;
+        => Check(endToken) ? SeparatedList<Argument>.Empty : ParseSeparated(ParseArgument, ctx);
 
+    private delegate Argument ArgumentParser(in ExpressionContext ctx);
+
+    /// <summary>
+    /// Parses one or more arguments, each with <paramref name="parse"/>, separated by commas.
+    /// </summary>
+    private SeparatedList<Argument> ParseSeparated(ArgumentParser parse, in ExpressionContext ctx)
+    {
         var items = ImmutableArray.CreateBuilder<Argument>();
         var separators = ImmutableArray.CreateBuilder<Token>();
 
-        items.Add(ParseArgument(ctx));
+        items.Add(parse(ctx));
 
         while (Check(TokenKind.Comma))
         {
             separators.Add(Advance()); // ,
-            items.Add(ParseArgument(ctx));
+            items.Add(parse(ctx));
         }
 
         return new SeparatedList<Argument>(items.ToImmutable(), separators.ToImmutable());
     }
+
+    /// <summary>
+    /// Parses an argument without a name, the only kind there is between <c>[</c> and <c>]</c>.
+    /// </summary>
+    private Argument ParsePositionalArgument(in ExpressionContext ctx)
+        => new(name: null, colon: null, ParseExpressionCore((int)Precedence.None, ctx));
 
     private Argument ParseArgument(in ExpressionContext ctx)
     {
@@ -390,8 +401,7 @@ internal sealed partial class Parser
             return new Argument(name, colon, expression);
         }
 
-        var expr = ParseExpressionCore((int)Precedence.None, ctx);
-        return new Argument(null, null, expr);
+        return ParsePositionalArgument(ctx);
     }
 
     private RangeExpression ParseRangeExpression(Expression start, InfixOperator op, in ExpressionContext ctx)

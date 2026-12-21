@@ -57,6 +57,14 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
+    protected internal override object? VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
+    {
+        Visit(node.Array);
+        Visit(node.Index);
+        return Visit(node.Value);
+    }
+
+    /// <inheritdoc/>
     protected internal override object? VisitWhileStatement(BoundWhileStatement node)
     {
         Visit(node.Condition);
@@ -87,6 +95,9 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     protected internal override object? VisitLiteralExpression(BoundLiteralExpression node) => null;
 
     /// <inheritdoc/>
+    protected internal override object? VisitTypedConstantExpression(BoundTypedConstantExpression node) => null;
+
+    /// <inheritdoc/>
     protected internal override object? VisitVariableExpression(BoundVariableExpression node) => null;
 
     /// <inheritdoc/>
@@ -97,6 +108,13 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     {
         VisitOptional(node.Receiver);
         return null;
+    }
+
+    /// <inheritdoc/>
+    protected internal override object? VisitElementExpression(BoundElementExpression node)
+    {
+        Visit(node.Array);
+        return Visit(node.Index);
     }
 
     /// <inheritdoc/>

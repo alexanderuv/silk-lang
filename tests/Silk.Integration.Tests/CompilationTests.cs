@@ -78,6 +78,7 @@ public sealed class CompilationTests
 
             """
         },
+        { "dotnet-indexers.silk", "b\n2 JEllo\n3 words, the longest is 'three'\n1 one!-one!-two\n1 1\n" },
         { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-structs.silk", "1\n2 1\n0\n2\n{X=10,Y=12}\n{X=3,Y=4} {X=4,Y=4}\n" },
@@ -157,6 +158,22 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 16:24: Cannot convert type 'Int' to 'NInt'",
                 $"{Binder.UnsupportedConstruct.Id} 17:19: An operator on 'NInt' or 'NUInt' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 18:19: An operator on 'NInt' or 'NUInt' is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/dotnet-indexers.silk",
+            [
+                $"{Binder.CannotIndex.Id} 5:12: A value of type 'Int' cannot be indexed",
+                $"{Binder.CannotAssignToMember.Id} 6:10: Cannot assign to 'String.subscript' because it has no setter",
+                $"{Binder.ArgumentTypeMismatch.Id} 7:17: Argument for parameter 'index' of 'String.subscript': cannot convert type 'String' to 'Int'",
+                $"{Binder.TypeMismatch.Id} 10:13: Cannot convert type 'String' to 'Char'",
+                $"{Binder.TooManyArguments.Id} 11:11: Too many arguments for 'StringBuilder.subscript': it takes 1",
+                $"{Binder.TypeMismatch.Id} 14:16: Cannot convert type 'Int' to 'String'",
+                $"{Binder.TypeMismatch.Id} 15:21: Cannot convert type 'Array<String>' to 'Int'",
+                $"{Binder.CannotAssignToMember.Id} 16:14: Cannot assign to 'String.Length' because it has no setter",
+                $"{Binder.UnsupportedExpression.Id} 17:11: An index access is not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 21:17: 'ArrayList.subscript' may return null, and nullable values are not yet supported by the compiler",
+                $"{Binder.MemberMayBeNull.Id} 22:27: 'Array<Any?>.subscript' may return null, and nullable values are not yet supported by the compiler",
             ]
         },
         // Each statement has one error, which names the reason, at the name it is about.

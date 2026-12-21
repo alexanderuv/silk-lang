@@ -101,19 +101,18 @@ internal sealed partial class Binder
     /// against the first of them, which they all fit, so that only the ambiguity is
     /// reported.
     /// </summary>
-    /// <param name="syntax">The call.</param>
+    /// <param name="arguments">The arguments.</param>
     /// <param name="candidates">
     /// The candidates. The .NET methods that no program can use only explain why no candidate
     /// accepts the arguments (rule 10.4.3).
     /// </param>
     /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
-        CallExpression syntax,
+        SeparatedList<Argument> arguments,
         Candidates candidates,
         BindingContext context)
     {
         var (levels, unusable) = candidates;
-        var arguments = syntax.Arguments;
         if (!arguments.Any(static argument => IsConditional(argument.Expression)))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
@@ -143,7 +142,7 @@ internal sealed partial class Binder
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        ImmutableArray<MetadataFunction> unusable,
         BindingContext context)
     {
         List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
@@ -188,6 +187,14 @@ internal sealed partial class Binder
     };
 
     /// <summary>
+    /// Gets the type that an argument for <paramref name="parameter"/> of <paramref name="function"/>
+    /// converts to: that of the parameter, but a .NET one of an array that may hold nulls also takes
+    /// one that does not (rule 10.1.4).
+    /// </summary>
+    private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
+        => function is MetadataFunction && parameter.Type is ArrayTypeSymbol array ? array.ForArgument : parameter.Type;
+
+    /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
     /// <paramref name="function"/> it fills, or taking its own type when it fills none, or when
     /// the function is an intrinsic, which keeps the type of its argument.
@@ -199,7 +206,7 @@ internal sealed partial class Binder
 
         var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
-            ? ExpressionUse.Expecting(function.Parameters[parameterForArgument[i]].Type)
+            ? ExpressionUse.Expecting(ArgumentType(function, function.Parameters[parameterForArgument[i]]))
             : ExpressionUse.Value)];
     }
 
@@ -286,7 +293,7 @@ internal sealed partial class Binder
     /// </param>
     private OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataMethod> unusable,
+        ImmutableArray<MetadataFunction> unusable,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
         Func<int, TypeSymbol, bool> argumentConvertsTo,
@@ -331,7 +338,7 @@ internal sealed partial class Binder
             .Where(fit => ArgumentTypesFit(fit, boundArguments, (i, type) => argumentConvertsTo(i, type) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
-            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataMethod)fit.Function)));
+            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)));
 
         if (levels is [[var only]])
             return new(only, [only], IsApplicable: false);
@@ -359,15 +366,17 @@ internal sealed partial class Binder
         => fit.Function is MetadataMethod method
             && fit.Mapping.ParameterForArgument[argument] is var parameter
             && method.Parameters[parameter].IsVararg
-            && method.ParameterTypes[parameter] == expression.Type;
+            && method.ParameterTypes[parameter] is ArrayTypeSymbol { ElementType: var elementType }
+            && expression.Type is ArrayTypeSymbol array
+            && array.ElementType == elementType;
 
     /// <summary>
-    /// Gets the one of <paramref name="methods"/>, which no program can use, that is closest
+    /// Gets the one of <paramref name="functions"/>, which no program can use, that is closest
     /// to being usable, the first if there are several.
     /// </summary>
-    private static MetadataMethod LeastBlocked(IEnumerable<MetadataMethod> methods)
-        => methods.MinBy(static method => method.Obstacle?.Rank ?? throw new UnreachableException("An unusable method has an obstacle."))
-            ?? throw new UnreachableException("There is an unusable method.");
+    private static MetadataFunction LeastBlocked(IEnumerable<MetadataFunction> functions)
+        => functions.MinBy(static function => function.Obstacle?.Rank ?? throw new UnreachableException("An unusable function has an obstacle."))
+            ?? throw new UnreachableException("There is an unusable function.");
 
     /// <summary>
     /// Gets whether a call no overload accepts fails only because of arguments reported
@@ -465,7 +474,7 @@ internal sealed partial class Binder
     /// argument converts implicitly to its type.
     /// </summary>
     private static bool Accepts(Fit fit, int argument, Func<int, TypeSymbol, bool> argumentConvertsTo)
-        => argumentConvertsTo(argument, fit.ParameterTypeFor(argument));
+        => argumentConvertsTo(argument, ArgumentType(fit.Function, fit.ParameterFor(argument)));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
@@ -559,11 +568,11 @@ internal sealed partial class Binder
     private readonly record struct FunctionLevel(LookupLevel Level, IEnumerable<FunctionSymbol> Functions);
 
     /// <summary>
-    /// The functions, methods or constructors a call may refer to.
+    /// The functions, methods or constructors a call may refer to, or the indexers a subscript may.
     /// </summary>
-    /// <param name="Levels">Those that can be called, by lookup level, innermost first, without empty levels.</param>
-    /// <param name="Unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
-    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataMethod> Unusable)
+    /// <param name="Levels">Those that can be used, by lookup level, innermost first, without empty levels.</param>
+    /// <param name="Unusable">The .NET methods or indexers of the name that no program can use, which are not candidates.</param>
+    private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataFunction> Unusable)
     {
         /// <summary>
         /// Gets the type of the name when it is ambiguous, or that of an import that failed. The
@@ -602,7 +611,7 @@ internal sealed partial class Binder
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
-        MetadataMethod? Unusable = null,
+        MetadataFunction? Unusable = null,
         bool IsApplicable = true);
 
     /// <summary>
@@ -618,7 +627,10 @@ internal sealed partial class Binder
     private readonly record struct Fit(FunctionSymbol Function, ArgumentMapping Mapping)
     {
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
-        public TypeSymbol ParameterTypeFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]].Type;
+        public TypeSymbol ParameterTypeFor(int argument) => ParameterFor(argument).Type;
+
+        /// <summary>Gets the parameter argument <paramref name="argument"/> fills.</summary>
+        public ParameterSymbol ParameterFor(int argument) => Function.Parameters[Mapping.ParameterForArgument[argument]];
 
         /// <summary>
         /// Gets whether some parameter receives no argument, and so takes its default. A

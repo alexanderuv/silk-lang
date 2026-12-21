@@ -76,7 +76,8 @@ internal sealed partial class Parser
                 ParseAfterDirective(declarations);
         }
 
-        return new CompilationUnit(namespaceDirective, imports.ToImmutable(), semicolons.ToImmutable(), declarations.ToImmutable(), Advance());
+        return new CompilationUnit(
+            _lexer.Source, namespaceDirective, imports.ToImmutable(), semicolons.ToImmutable(), declarations.ToImmutable(), Advance());
     }
 
     /// <summary>

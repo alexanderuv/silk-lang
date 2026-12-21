@@ -1,0 +1,38 @@
+// .NET indexers, arrays and optional arguments.
+import System.Text
+
+func Describe(words: Int, longest: String): String = "$words words, the longest is '$longest'"
+
+func Main() {
+    // An indexer is read, and assigned when it has a setter.
+    Print("abc"[1])
+    let sb = StringBuilder("hello")
+    sb[0] = 'J'
+    var i = 1
+    sb[i++] = 'E'
+    Print("$i ${sb.ToString()}")
+
+    // An array is held, measured and indexed. The omitted 'options' takes its default.
+    let words = "one three two".Split(' ')
+    var longest = 0
+    for n in 1..<words.Length {
+        if words[n].Length > words[longest].Length {
+            longest = n
+        }
+    }
+    Print(Describe(words.Length, words[longest]))
+
+    // The array and the index of a compound assignment are evaluated once.
+    i = 0
+    words[i++] += "!"
+    words[i] = words[0]
+    Print("$i ${words[0]}-${words[1]}-${words[2]}")
+
+    // An element that may be null can be assigned. Everything converts to one of type 'Any'.
+    let values = System.Collections.ArrayList()
+    values.Add(5)
+    let copy = values.ToArray()
+    copy[0] = DayOfWeek.Friday
+    values[0] = copy
+    Print("${values.Count} ${copy.Length}")
+}

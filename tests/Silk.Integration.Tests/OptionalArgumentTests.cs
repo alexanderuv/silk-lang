@@ -1,0 +1,132 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Calls of .NET members that leave out optional arguments: the default values and the
+/// information about the caller that they pass instead (rule 10.4.4).
+/// </summary>
+public sealed class OptionalArgumentTests
+{
+    /// <summary>
+    /// Runs a <c>Main</c> of <paramref name="body"/>, whose first line is line 2, that can use the library.
+    /// </summary>
+    private static Task AssertBodyRunsAsync(string body, string expectedOutput)
+        => AssertRunsAsync($"func Main() {{\n{body}\n}}", expectedOutput, WithLibrary);
+
+    [Fact]
+    public Task OmittedArguments_TakeTheirDefaults() => AssertBodyRunsAsync("""
+        Print("a,b".Split(',').Length)
+        Print("a,b,,c".Split(',', options: StringSplitOptions.RemoveEmptyEntries).Length)
+        Print(Library.HasDefault(1))
+        Print(Optional.Numbers())
+        Print(Optional.Values())
+        Print(Optional.Nulls())
+        Print(Optional.Enums())
+        Print(Optional.Decimals())
+        Print(Optional.Structs())
+        Print(Optional.Date())
+        Print(Optional.NoValue())
+        Print(Optional.Boxed())
+        Print(Optional.Converted())
+        """, """
+        2
+        3
+        2
+        -8 -16 -32 -9223372036854775808 255 65535 4294967295 18446744073709551615 -5 5
+        0.5 0.1 True ñ a "text"
+        True True True True True
+        Friday High Most
+        -12345678901234567890.12345 0
+        00000000-0000-0000-0000-000000000000 0 Sunday
+        2022-09-28
+        0 True 00000000-0000-0000-0000-000000000000
+        5 Int32
+        x 5 5 5 97 16777216 1.5 5 18446744073709551615 -5 201
+
+        """);
+
+    [Fact]
+    public Task GivenArguments_GoToTheirParameters() => AssertRunsAsync("""
+        func T(name: String, value: Int): Int {
+            Print(name)
+            return value
+        }
+        func Main() {
+            Print(Optional.Between(third: 5))
+            Print(Optional.Between(4, fourth: DayOfWeek.Sunday))
+            Print(Optional.Between(third: T("third", 6), first: T("first", 9)))
+        }
+        """, "1 2.5 5 Friday\n4 2.5 3 Sunday\nthird\nfirst\n9 2.5 6 Friday\n", WithLibrary);
+
+    [Fact]
+    public Task OverloadThatOmitsNothing_IsPreferred() => AssertBodyRunsAsync("""
+        Print(Optional.Pick(1))
+        Print(Optional.Pick(1, 3))
+        Print(Optional.Pick(other: 1, value: 3))
+        """, "one 1\ntwo 1 3\ntwo 3 1\n");
+
+    [Fact]
+    public Task ConstructorsAndMethods_HaveOptionalArguments() => AssertBodyRunsAsync("""
+        Print(OptionalBox().Describe())
+        Print(OptionalBox(name: "x").Describe("?"))
+        Print(OptionalSpot(1).Sum())
+        Print(OptionalSpot(second: 1, first: 2).Sum())
+        Print(OptionalSpot().Sum())
+        """, "box 7!\nx 7?\n10\n3\n0\n");
+
+    [Fact]
+    public Task Indexer_HasOptionalArguments() => AssertBodyRunsAsync("""
+        let texts = OptionalIndexer()
+        Print(texts[1])
+        Print(texts[1, "x"])
+        texts[2] = "v"
+        texts[2] += "w"
+        texts[true] += 1
+        """, "1 none\n1 x\n2 none = v\n2 none = 2 nonew\nTrue Friday 0 True 3 = 109\n");
+
+    [Fact]
+    public Task CallerInformation_IsAboutTheCall() => AssertRunsAsync("""
+        func Where(place: String = CallerInfo.Where()): String = place
+        func Main() {
+            Print(CallerInfo.Where())
+            Print(CallerInfo
+                .Where
+                (
+                ))
+            Print(CallerInfo().Line)
+            Print(CallerInfo.Where(line: 3))
+            Print(Where())
+            Print(CallerInfo()["ab"])
+            // The file is not filled in yet.
+            Print(CallerInfo.File())
+            Print(CallerInfo.Converted())
+        }
+        """, "Main 3\nMain 6\n8\nMain 3\nWhere 1\n13\nunknown\n14 Int32 Main 14 14 14\n", WithLibrary);
+
+    [Fact]
+    public Task CallerArgumentExpression_IsTheTextOfTheArgument() => AssertBodyRunsAsync("""
+        Print(CallerInfo.Text(1 + 2))
+        Print(CallerInfo.Text(other: (  3), value: ((4  +
+        /* c */ 5))))
+        Print(CallerInfo.Text(text: "given", value: 1))
+        Print(CallerInfo.Unknown(1))
+        """, "[1 + 2] [none] 3 2\n[4  +\n/* c */ 5] [3] 9 3\n[given] [none] 1 2\n1 none\n");
+
+    [Fact]
+    public async Task ArgumentCheck_NamesTheArgument()
+    {
+        var result = await RunAsync("func Main() {\nlet name = \"\"\nArgumentException.ThrowIfNullOrEmpty(name)\n}");
+
+        var exception = Assert.IsType<ArgumentException>(result.Exception);
+        Assert.Equal("The value cannot be an empty string. (Parameter 'name')", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("Print(Library.HasDefault())", "SILK2050 2:26: No argument for parameter 'value' of 'Library.HasDefault'")]
+    [InlineData("Print(OptionalBox(size: \"a\"))", "SILK2007 2:25: Argument for parameter 'size' of 'OptionalBox': cannot convert type 'String' to 'Int'")]
+    [InlineData("Print(Optional.Pick(other: 1))", "SILK2055 2:16: No overload of 'Optional.Pick' accepts these arguments")]
+    public void CallThatDoesNotFit_IsAnError(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", expected);
+}

@@ -94,12 +94,20 @@ internal sealed class MetadataField : MetadataValueMember
             type.Obstacle,
         ];
         var obstacle = obstacles.Aggregate(MemberObstacle.Worst);
-        var constant = definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null ? ReadConstant(reader, definition, type.Type) : null;
+        ConstantValue? constant = null;
+        if (definition.Attributes.HasFlag(FieldAttributes.Literal) && obstacle is null)
+        {
+            constant = MetadataConstant.Read(reader, definition.GetDefaultValue());
+            if (constant is null ? type.Type.IsValueType : !CanBeConstantOf(constant, type.Type))
+                throw new BadImageFormatException("A constant has a value of its own type.");
+        }
+
         return new MetadataField(
             declaringType,
             handle,
             reader.GetString(definition.Name),
-            type.Type,
+            NullableAnnotations.AnnotateElements(
+                reader, type.Type, customAttributes, () => NullableAnnotations.FindContext(reader, definition.GetDeclaringType())),
             definition.Attributes,
             type.IsVolatile,
             !type.Type.IsValueType && NullableAnnotations.MayBeNull(reader, definition),
@@ -108,25 +116,15 @@ internal sealed class MetadataField : MetadataValueMember
     }
 
     /// <summary>
-    /// Reads the value of the constant <paramref name="definition"/> of type <paramref name="type"/>.
+    /// Gets whether metadata has <paramref name="value"/> for a constant of type <paramref name="type"/>.
     /// </summary>
-    /// <returns>The value, or <see langword="null"/> if it is <c>null</c>.</returns>
-    private static ConstantValue? ReadConstant(MetadataReader reader, FieldDefinition definition, TypeSymbol type)
+    private static bool CanBeConstantOf(ConstantValue value, TypeSymbol type) => type switch
     {
-        var constant = reader.GetConstant(definition.GetDefaultValue());
-        if (reader.GetBlobReader(constant.Value).ReadConstant(constant.TypeCode) is not { } boxed)
-            return type.IsValueType ? throw new BadImageFormatException("A constant of a value type has a value.") : null;
-
-        var value = ConstantValue.CreateFromBoxed(boxed);
-        var isOfType = type switch
-        {
-            // C# has constants of these types, in as many bits as every platform has.
-            PrimitiveTypeSymbol { SpecialType: SpecialType.NInt } => value.Type == SpecialType.Int,
-            PrimitiveTypeSymbol { SpecialType: SpecialType.NUInt } => value.Type == SpecialType.UInt32,
-            PrimitiveTypeSymbol primitive => primitive.SpecialType == value.Type,
-            MetadataTypeSymbol { Kind: MetadataTypeKind.Enum } => value.Type != SpecialType.String,
-            _ => false,
-        };
-        return isOfType ? value : throw new BadImageFormatException("A constant has a value of its own type.");
-    }
+        // C# has constants of these types, in as many bits as every platform has.
+        PrimitiveTypeSymbol { SpecialType: SpecialType.NInt } => value.Type == SpecialType.Int,
+        PrimitiveTypeSymbol { SpecialType: SpecialType.NUInt } => value.Type == SpecialType.UInt32,
+        PrimitiveTypeSymbol primitive => primitive.SpecialType == value.Type,
+        MetadataTypeSymbol { Kind: MetadataTypeKind.Enum } => value.Type != SpecialType.String,
+        _ => false,
+    };
 }

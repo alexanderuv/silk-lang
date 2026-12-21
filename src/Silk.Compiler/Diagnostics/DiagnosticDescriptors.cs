@@ -871,6 +871,13 @@ internal static class DiagnosticDescriptors
             title: "Unsupported nullable value",
             messageFormat: "'{0}.{1}' may return null, and nullable values are not yet supported by the compiler",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>Indexed access to a value that is not an array and whose type has no indexer. Argument: its type.</summary>
+        public static readonly DiagnosticDescriptor CannotIndex = new(
+            id: "SILK2090",
+            title: "Type cannot be indexed",
+            messageFormat: "A value of type '{0}' cannot be indexed",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

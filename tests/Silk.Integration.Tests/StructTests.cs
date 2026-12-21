@@ -30,6 +30,32 @@ public sealed class StructTests
         }
         """, "1\n2\ncounter 2\n2\n2\n2\n", WithLibrary);
 
+    [Theory]
+    // The struct is found before the arguments of a call or indexer run, wherever they are evaluated.
+    [InlineData("Arrays.Spots()[9].MoveTwice(T(1), T(2))")]
+    [InlineData("Arrays.Spots()[9].MoveTwice(second: T(1), first: T(2))")]
+    [InlineData("Arrays.Cells()[9][T(1)] = T(2)")]
+    [InlineData("Arrays.Cells()[9][T(1)] += T(2)")]
+    [InlineData("Arrays.Cells()[9][T(1)]++")]
+    [InlineData("Fields().Next.Spot.MoveTwice(T(1), T(2))", typeof(NullReferenceException))]
+    [InlineData("Fields().Next.Spot.MoveTwice(second: T(1), first: T(2))", typeof(NullReferenceException))]
+    [InlineData("Arrays.Cells()[T(0)][T(1)] += T(2)", null, "0\n1\n2\n")]
+    public async Task MissingStruct_FailsBeforeTheArgumentsRun(string statement, Type? exception = null, string output = "")
+    {
+        var result = await RunAsync($$"""
+            func T(n: Int): Int {
+                Print(n)
+                return n
+            }
+            func Main() {
+                {{statement}}
+            }
+            """, options: WithLibrary);
+
+        Assert.Equal(output, result.Output);
+        Assert.Equal(output.Length > 0 ? null : exception ?? typeof(IndexOutOfRangeException), result.Exception?.GetType());
+    }
+
     [Fact]
     public Task Copy_IsIndependent() => AssertRunsAsync("""
         import System.Threading

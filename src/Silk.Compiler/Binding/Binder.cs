@@ -55,6 +55,9 @@ internal sealed partial class Binder
     // The .NET types the program can name.
     private readonly CoreTypes _core;
 
+    // The text of the program, set when binding starts.
+    private SourceText _source = SourceText.From("");
+
     /// <summary>
     /// Creates a binder whose program's top-level declarations sit at a lookup level
     /// inside the built-ins.
@@ -81,6 +84,7 @@ internal sealed partial class Binder
     /// </exception>
     public BoundProgram Bind(CompilationUnit unit)
     {
+        _source = unit.Source;
         BindDirectives(unit);
 
         // Pass 1: Collect function declarations. A construct the parser abandoned was
@@ -688,6 +692,7 @@ internal sealed partial class Binder
         IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
         CallExpression call => CheckNotNull(BindCallExpression(call, context), use),
         MemberAccessExpression member => CheckNotNull(BindMemberAccessExpression(member, context), use),
+        IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
@@ -993,11 +998,33 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, candidates, context);
+        var list = ArgumentList.Of(syntax, name);
+        if (BindArguments(list, candidates, context) is not { } call)
+            return new BoundErrorExpression(syntax);
+        if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
+            return new BoundErrorExpression(syntax);
+
+        ReportUsageNotices(call.Function, name);
+        return new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);
+    }
+
+    /// <summary>
+    /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>,
+    /// and converts the arguments to the types of its parameters. A .NET function also gets the
+    /// default of each argument that is left out.
+    /// </summary>
+    /// <param name="list">The arguments of a call or a subscript.</param>
+    /// <param name="candidates">The candidates, of which at least one can be used.</param>
+    /// <param name="context">The context at the call.</param>
+    /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
+    private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
+    {
+        var name = list.Name;
+        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
             _ = GetOnlyType(types, name);
-            return new BoundErrorExpression(syntax);
+            return null;
         }
 
         if (resolution.Function is not { } function)
@@ -1018,23 +1045,18 @@ internal sealed partial class Binder
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 
-            return new BoundErrorExpression(syntax);
+            return null;
         }
 
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
-        RecordInferenceCall(syntax, function);
+        if (list.Syntax is CallExpression call)
+            RecordInferenceCall(call, function);
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
-        if (MapArguments(syntax, function) is not { } mapping)
-            return new BoundErrorExpression(syntax);
-
-        if (function is MetadataMethod method && boundArguments.Count < function.Parameters.Count)
-        {
-            ReportObstacle(name, method.DeclaringType, method.MemberName, MemberObstacle.OmittedArguments);
-            return new BoundErrorExpression(syntax);
-        }
+        if (MapArguments(list, function) is not { } mapping)
+            return null;
 
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
@@ -1052,11 +1074,12 @@ internal sealed partial class Binder
             }
         }
 
-        if (!argumentsOk || function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, function.ReturnType))
-            return new BoundErrorExpression(syntax);
+        if (!argumentsOk)
+            return null;
 
-        ReportUsageNotices(function, name);
-        return new BoundCallExpression(syntax, function, boundArguments, mapping.ParameterForArgument, receiver);
+        return function is MetadataFunction dotNet
+            ? AddOmittedArguments(list, dotNet, boundArguments, mapping, context)
+            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument);
     }
 
     /// <summary>
@@ -1130,14 +1153,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Matches the arguments of <paramref name="syntax"/> to the parameters of
+    /// Matches the arguments of <paramref name="list"/> to the parameters of
     /// <paramref name="function"/>, reporting each argument that does not fit. Returns
     /// the mapping when every argument fits and every parameter left without one has a
     /// default; otherwise <see langword="null"/>.
     /// </summary>
-    private ArgumentMapping? MapArguments(CallExpression syntax, FunctionSymbol function)
+    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function)
     {
-        var arguments = syntax.Arguments;
+        var arguments = list.Arguments;
         var names = ArgumentNames(arguments);
         var mapping = ArgumentMapping.Map(function.Parameters, names);
 
@@ -1172,7 +1195,7 @@ internal sealed partial class Binder
                 case ArgumentMappingErrorKind.MissingArgument when !argumentsFit:
                     break;
                 case ArgumentMappingErrorKind.MissingArgument:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, syntax.CloseParen.Span,
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, list.Close.Span,
                         function.Parameters[error.ParameterIndex].Name, function.DisplayName);
                     break;
                 default:
@@ -1185,11 +1208,43 @@ internal sealed partial class Binder
 
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
     {
-        var parameterType = parameter.Type;
-        return BindConversion(argument, parameterType, () =>
+        return BindConversion(argument, ArgumentType(function, parameter), () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                parameter.Name, function.DisplayName, argument.Type.Name, parameterType.Name));
+                parameter.Name, function.DisplayName, argument.Type.Name, parameter.Type.Name));
     }
+
+    /// <summary>
+    /// The arguments of a call or a subscript, as the program writes them.
+    /// </summary>
+    /// <param name="Syntax">The call or subscript.</param>
+    /// <param name="Name">Where it names the function, or the bracket of a subscript, which has no name.</param>
+    /// <param name="Open">The bracket before the arguments.</param>
+    /// <param name="Arguments">The arguments.</param>
+    /// <param name="Close">The bracket after the arguments.</param>
+    private readonly record struct ArgumentList(Expression Syntax, TextSpan Name, Token Open, SeparatedList<Argument> Arguments, Token Close)
+    {
+        /// <summary>
+        /// Gets the arguments of <paramref name="call"/>, which names its function at <paramref name="name"/>.
+        /// </summary>
+        public static ArgumentList Of(CallExpression call, TextSpan name) => new(call, name, call.OpenParen, call.Arguments, call.CloseParen);
+
+        /// <summary>
+        /// Gets the arguments of <paramref name="subscript"/>.
+        /// </summary>
+        public static ArgumentList Of(IndexExpression subscript)
+            => new(subscript, subscript.OpenBracket.Span, subscript.OpenBracket, subscript.Arguments, subscript.CloseBracket);
+    }
+
+    /// <summary>
+    /// The function that a call or a subscript refers to, with its arguments, already of the types
+    /// of the parameters.
+    /// </summary>
+    /// <param name="Function">The function.</param>
+    /// <param name="Arguments">
+    /// The arguments in source order, followed by those that are left out in a call of a .NET function.
+    /// </param>
+    /// <param name="ParameterForArgument">For each argument, the index of the parameter it fills.</param>
+    private sealed record ChosenCall(FunctionSymbol Function, IReadOnlyList<BoundExpression> Arguments, IReadOnlyList<int> ParameterForArgument);
 
     /// <summary>
     /// Reports when an expression of type <c>Unit</c> or <c>Nothing</c> is used where a

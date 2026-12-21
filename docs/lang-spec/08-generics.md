@@ -296,7 +296,7 @@ let intBox: Box<Int> = Box(1)
 // let anyBox: Box<Any> = intBox  // Error: Box<Int> is not Box<Any>
 ```
 
-> **Rule 8.5:** For invariant `G<T>`, neither `G<A>` nor `G<B>` is a subtype of the other when `A != B`.
+> **Rule 8.5:** For invariant `G<T>`, neither `G<A>` nor `G<B>` is a subtype of the other when `A != B`. An array passed to a .NET member may still differ in the nullability of its elements ([rule 10.1.4](10-interoperability.md#nullability-of-array-elements)).
 
 ### Covariance (out)
 

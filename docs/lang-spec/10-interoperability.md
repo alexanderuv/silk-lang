@@ -365,6 +365,25 @@ if Version.TryParse("1.2", &v) {
 }
 ```
 
+### Nullability of Array Elements
+
+> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations is an `Array<String!>`, which rule 7.16.1 converts both ways. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment or a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
+
+The conversion exists because .NET methods that only read an array usually take one that may hold nulls. A method that stores a null in the array breaks the promise of `Array<T>`, and Silk does not check for this.
+
+```silk
+// C# (nullable enabled): static int CountNulls(string?[] values)
+let words = "a b".Split(' ')          // Array<String>
+Tools.CountNulls(words)               // OK: an argument of a .NET method
+
+// C# (nullable enabled): string?[] GetParts()
+var parts = tools.GetParts()          // Array<String?>
+// parts = words                      // Error: not an argument, so the element types must match
+
+// C# (nullable enabled): static int CountAll(string[] values)
+// Tools.CountAll(parts)              // Error: an element of 'parts' may be null
+```
+
 ### Emitting Nullability
 
 Silk emits the same nullable metadata as C#, so C# callers see Silk's nullability:

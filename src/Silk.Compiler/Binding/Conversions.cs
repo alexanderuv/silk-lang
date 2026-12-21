@@ -20,7 +20,8 @@ internal static class Conversions
     /// <item>an integer to a wider integer of the same signedness;</item>
     /// <item>an 8- or 16-bit integer to <c>Float</c> or <c>Double</c>, and a 32-bit integer to <c>Double</c>;</item>
     /// <item><c>Float</c> to <c>Double</c>;</item>
-    /// <item><c>Char</c> to <c>Int</c> or <c>Long</c>.</item>
+    /// <item><c>Char</c> to <c>Int</c> or <c>Long</c>;</item>
+    /// <item>an array to one of the same type, when one of the two says nothing about null for its elements.</item>
     /// </list>
     /// Signed and unsigned integers never convert into each other implicitly.
     /// </summary>
@@ -28,6 +29,9 @@ internal static class Conversions
     {
         if (from == to || from == TypeSymbol.Nothing)
             return true;
+
+        if (from is ArrayTypeSymbol array)
+            return to is ArrayTypeSymbol target && target.Accepts(array);
 
         if (from == TypeSymbol.Char)
             return to.NumericKind == NumericKind.SignedInteger && to.BitWidth >= 32;

@@ -123,6 +123,17 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
+    {
+        var array = RewriteExpression(node.Array);
+        var index = RewriteExpression(node.Index);
+        var value = RewriteExpression(node.Value);
+        return array == node.Array && index == node.Index && value == node.Value
+            ? node
+            : new BoundElementAssignmentStatement(node.Syntax, array, index, value);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitWhileStatement(BoundWhileStatement node)
     {
         var condition = RewriteExpression(node.Condition);
@@ -162,6 +173,9 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     protected internal override BoundNode VisitLiteralExpression(BoundLiteralExpression node) => node;
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitTypedConstantExpression(BoundTypedConstantExpression node) => node;
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitVariableExpression(BoundVariableExpression node) => node;
 
     /// <inheritdoc/>
@@ -172,6 +186,14 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     {
         var receiver = RewriteOptional(node.Receiver);
         return receiver == node.Receiver ? node : new BoundFieldExpression(node.Syntax, node.Field, receiver);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitElementExpression(BoundElementExpression node)
+    {
+        var array = RewriteExpression(node.Array);
+        var index = RewriteExpression(node.Index);
+        return array == node.Array && index == node.Index ? node : new BoundElementExpression(node.Syntax, array, index);
     }
 
     /// <inheritdoc/>
