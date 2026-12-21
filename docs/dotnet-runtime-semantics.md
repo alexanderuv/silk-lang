@@ -570,11 +570,11 @@ Rust makes the equivalent rule sound by forbidding this aliasing. Silk has no su
 **So Silk follows Swift: `mutating` is for structs only.** A class object can be changed through a `let` binding or a parameter, whether the class comes from Silk or .NET:
 
 ```silk
-let list = List<String>()
+let list = MutableList<String>()
 list.Add("hello")    // OK: 'let' only prevents reassigning 'list'
 ```
 
-Enforcing `mutating` on classes was rejected because .NET metadata does not say which class methods mutate the object (11.11). Checking only Silk classes would make the keyword look like a guarantee it cannot give. `mutating` parameters (`x: mutating T`) were dropped for the same reason: for a class they could not be checked, and for a struct they would change only the callee's copy. A read-only type such as `IReadOnlyList<T>` expresses the intent instead, and C# callers understand it.
+Enforcing `mutating` on classes was rejected because .NET metadata does not say which class methods mutate the object (11.11). Checking only Silk classes would make the keyword look like a guarantee it cannot give. `mutating` parameters (`x: mutating T`) were dropped for the same reason: for a class they could not be checked, and for a struct they would change only the callee's copy. A read-only type expresses the intent instead: Silk's `List<T>` is .NET's `IReadOnlyList<T>`, so C# callers see it too (11.12).
 
 ### 11.4 The `mutating` Keyword
 
@@ -650,8 +650,8 @@ The original proposal was for collection subscripts to return `ref T`, so that `
 
 **Constraints:**
 
-- **Among the common collections, only arrays, `Span<T>`, and Silk-defined ones can return references.** The indexers of `List<T>`, `IList<T>`, and `Dictionary<K,V>` return values. Spec 10.3 maps Silk's `List<T>` to `IList<T>`, so its subscript cannot return `ref T`.
-- A reference into a `List<T>`'s backing array goes stale when the list grows, and later writes go to the abandoned array.
+- **Among the common collections, only arrays and `Span<T>` can return references.** The indexers of .NET's `List<T>`, `IList<T>`, and `Dictionary<K,V>` return values. Spec 10.3 maps Silk's `MutableList<T>` to .NET's `List<T>`, so its subscript cannot return `ref T`.
+- A reference into a .NET `List<T>`'s backing array goes stale when the list grows, and later writes go to the abandoned array.
 - C# forbids a `set` accessor on a ref-returning indexer. Writes go through the returned reference instead.
 - The grammar has no syntax for a `ref` return type (`subscript(i: Int) -> T` only).
 
@@ -742,13 +742,22 @@ An earlier proposal described mutating .NET members in annotation files and warn
 
 ### 11.12 Silk Standard Library
 
-**Status: Proposed. Conflicts with spec 10.3** (V14 decides).
+**Status: Specified** (spec 3.10 and 10.3).
 
-The original proposal was for Silk's `List<T>`, `Map<K,V>`, and `Set<T>` to be wrapper classes that track mutability, which 11.3 now rules out as a reason for wrappers. Spec 10.3 instead maps them to `IList<T>`, `IDictionary<K,V>`, and `ISet<T>`, and V14 builds the standard library in C# for consumption through interop.
+Silk's collection types are names for .NET types, split into read-only and mutable as in Kotlin:
 
-The trade-off: wrapper classes must implement the .NET collection interfaces, or every call into a .NET API needs a conversion. That runs against principle 2 ("every .NET type is usable from Silk without wrappers"). Interface mappings, in turn, cannot return element references (11.7).
+| Silk | .NET |
+|------|------|
+| `List<T>` / `MutableList<T>` | `IReadOnlyList<T>` / `List<T>` |
+| `Set<T>` / `MutableSet<T>` | `IReadOnlySet<T>` / `HashSet<T>` |
+| `Map<K,V>` / `MutableMap<K,V>` | `IReadOnlyDictionary<K,V>` / `Dictionary<K,V>` |
 
-Silk's `List<T>` must also convert to `IReadOnlyList<T>`, which rule 4.4.1 recommends for parameters that must not change a collection. `IList<T>` does not extend `IReadOnlyList<T>` in .NET 10, so the mapping to `IList<T>` does not provide that conversion.
+- **The mutable names are the concrete classes, not `IList<T>`, `ISet<T>` and `IDictionary<K,V>`.** Each class implements the matching read-only interface, so passing a mutable collection as a read-only one is an ordinary reference conversion. The mutable interfaces do not extend the read-only ones in .NET 10.
+- **The cost** is that a .NET API that returns `IList<T>` must be copied to get a `MutableList<T>`.
+- **Read-only is a compile-time view.** The object may still be a mutable class, and a cast to `MutableList<T>` can then succeed, as in Kotlin.
+- **Variance is the CLR's.** `IReadOnlyList<out T>` is covariant for reference types only. `IReadOnlySet<T>` and `IReadOnlyDictionary<K,V>` are invariant.
+
+Two alternatives were rejected. Silk's own collection classes would have to wrap or copy every list that comes from .NET, against principle 2 ("every .NET type is usable from Silk without wrappers"). One list type whose changing methods are allowed only through `var` is Swift's model, and it is sound there because a Swift array is a value. A .NET list is a shared object, so `let a = xs; var b = a; b.Add(1)` would change `a` (11.3). Making the list a value would need Swift's check for whether its storage is shared, and .NET keeps no reference counts to answer that.
 
 Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a Kotlin-style `iterator()` method.
 
@@ -766,7 +775,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Stack allocation | `stackalloc T[n]` | `stackalloc [n] T` (11.8) | Syntax open (V18) |
 | Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Proposed |
 | .NET mutability | — | Classes unrestricted, structs follow `[IsReadOnly]`, unmarked methods as in C# (11.11) | Specified |
-| Collections | BCL types | Wrappers vs interface mappings (11.12) | Conflict |
+| Collections | BCL types | Read-only and mutable names for BCL types (11.12) | Specified |
 
 ---
 
@@ -783,7 +792,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Can Silk-defined subscripts return references (11.7)? Also the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
-| Standard library collections: wrappers or interface mappings, and how `List<T>` converts to `IReadOnlyList<T>` (11.12)? | V14 |
+| What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V14 |
 
 ---
 

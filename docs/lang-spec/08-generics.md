@@ -243,28 +243,28 @@ When declaration-site variance isn't specified, use-site variance provides flexi
 ### Out-Projection
 
 ```silk
-func Copy(from: List<out Any>, to: List<in Any>) {
+func Copy(from: MutableList<out Any>, to: MutableList<in Any>) {
     for item in from {
         to.Add(item)
     }
 }
 ```
 
-`List<out Any>` means:
+`MutableList<out Any>` means:
 - Can read as `Any`
 - Cannot write (except `Nothing`)
 
 ### In-Projection
 
 ```silk
-func Fill(list: List<in String>, value: String) {
+func Fill(list: MutableList<in String>, value: String) {
     for i in list.Indices {
         list[i] = value
     }
 }
 ```
 
-`List<in String>` means:
+`MutableList<in String>` means:
 - Can write `String` values
 - Reading returns `Any?`
 

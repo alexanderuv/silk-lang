@@ -511,7 +511,7 @@ list.Fold(0) { acc, x -> acc + x }
 
 ```silk
 let person = Person("Alice", 30)
-let list = List<String>()
+let list = MutableList<String>()
 ```
 
 > **Rule 5.19:** Object creation uses constructor call syntax (no `new` keyword).

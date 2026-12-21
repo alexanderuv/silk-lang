@@ -508,3 +508,38 @@ Print("ok=$ok")      // ok=true
 | `Long` | `Double` | No (may round) |
 | `Int` | `UInt32` | No (signed and unsigned never mix) |
 | `Long` | `Int` | No (narrowing requires explicit cast) |
+
+## 3.10 Collection Types
+
+Each kind of collection has a read-only type and a mutable type:
+
+| Read-only | Mutable |
+|-----------|---------|
+| `List<T>` | `MutableList<T>` |
+| `Set<T>` | `MutableSet<T>` |
+| `Map<K, V>` | `MutableMap<K, V>` |
+
+```silk
+let xs = [1, 2, 3]                       // List<Int>
+let ys: MutableList<Int> = [1, 2, 3]
+ys.Add(4)                                // OK
+xs.Add(4)                                // error: List<Int> has no Add
+
+func Total(items: List<Int>): Int        // cannot change the list
+func Fill(items: MutableList<Int>)       // may change the list
+
+Total(ys)                                // OK: a MutableList is a List
+Fill(xs)                                 // error: a List is not a MutableList
+```
+
+These are Silk names for .NET types, not new collection classes ([10.3](10-interoperability.md#collection-mappings)).
+
+> **Rule 3.13:** A read-only collection type has no member that changes the collection. Each mutable type is a subtype of its read-only type, and never the other way round.
+
+> **Rule 3.13.1:** The type decides whether code can change a collection. `let` and `var` decide only whether the variable can be reassigned (rule 6.4).
+
+> **Rule 3.13.2:** Read-only does not mean frozen: code that holds the same collection through its mutable type can still change it. For a collection that never changes, use one from `System.Collections.Immutable`.
+
+> **Rule 3.13.3:** A list literal has type `List<T>`, and a map literal has type `Map<K, V>`. Where a `MutableList` or `MutableMap` is expected, the literal creates one. An empty literal needs an expected type.
+
+> **Rule 3.13.4:** `List` is covariant for reference types: a `List<String>` is a `List<Any>`. A `List<Int>` is not, because its elements would have to be boxed. The other collection types are invariant, as they are in .NET.

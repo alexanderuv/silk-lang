@@ -75,12 +75,21 @@ func Example() {
 
 ### Collection Mappings
 
-| Silk Type | Default .NET Type |
+| Silk Type | .NET Type (`System.Collections.Generic`) |
 |-----------|-------------------|
-| `List<T>` | `System.Collections.Generic.IList<T>` |
-| `Set<T>` | `System.Collections.Generic.ISet<T>` |
-| `Map<K, V>` | `System.Collections.Generic.IDictionary<K, V>` |
+| `List<T>` | `IReadOnlyList<T>` |
+| `MutableList<T>` | `List<T>` |
+| `Set<T>` | `IReadOnlySet<T>` |
+| `MutableSet<T>` | `HashSet<T>` |
+| `Map<K, V>` | `IReadOnlyDictionary<K, V>` |
+| `MutableMap<K, V>` | `Dictionary<K, V>` |
 | `Array<T>` | `T[]` |
+
+> **Rule 10.3.1:** A Silk collection type and its .NET type are the same type, so values pass between Silk and .NET code without wrapping or copying. `MutableList<Int>()` creates a .NET `List<int>`, and a C# method that returns `List<string>` returns a `MutableList<String>`. The rules are in [3.10](03-types.md#310-collection-types).
+
+> **Rule 10.3.2:** .NET's other collection interfaces keep their .NET names. An `IList<T>` is neither a `List<T>` nor a `MutableList<T>`, because .NET's `IList<T>` does not extend `IReadOnlyList<T>`. Its own members can be called directly, and `MutableList<T>(items)` copies it. The same goes for `ISet<T>` and `IDictionary<K, V>`.
+
+> **Rule 10.3.3:** Importing `System.Collections.Generic.List` makes `List` mean .NET's mutable class in that file, which is Silk's `MutableList`. Prefer the Silk names.
 
 ### Function Type Mappings
 
@@ -478,9 +487,10 @@ func Deserialize(json: String): User = JsonConvert.DeserializeObject<User>(json)
 ### Prefer Silk Idioms
 
 ```silk
-// Prefer Silk's list literals over .NET List constructor
-let list = [1, 2, 3]  // Good
-let list2 = System.Collections.Generic.List<Int>()  // Verbose
+// Prefer Silk's literals and collection types over the .NET names
+let list = [1, 2, 3]                                // Good
+let list2 = MutableList<Int>()                      // Good
+let list3 = System.Collections.Generic.List<Int>()  // Same type as list2, but verbose
 
 // Use Silk's null safety
 let name: String? = obj.GetName()?.Trim()
