@@ -1090,6 +1090,10 @@ internal sealed partial class Binder
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
+            else if (resolution.Hider is MetadataMethod { IsStatic: true } staticHider)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, name, staticHider.DeclaringType.SilkName, staticHider.MemberName);
+            else if (resolution.Hider is { } instanceHider)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, name, instanceHider.DeclaringType.SilkName, instanceHider.MemberName);
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 

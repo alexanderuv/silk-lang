@@ -121,7 +121,7 @@ internal sealed partial class Binder
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
@@ -298,11 +298,19 @@ internal sealed partial class Binder
         var names = ArgumentNames(arguments);
         List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names))];
 
+        // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
+        // have the same parameter types, so the arguments are tried against those of the hidden
+        // one as the names and defaults of the other place them.
+        MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
+            ? hiders.FirstOrDefault(hider => ArgumentMapping.Map(hider.Parameters, names) is { Succeeded: true } mapping
+                && ArgumentTypesFit(fit with { Mapping = mapping }, boundArguments, argumentConvertsTo))
+            : null;
+
         // The applicable candidates of the innermost level that has any, among those that
         // take, or do not take, an argument for a ref parameter.
         List<Fit>? InnermostApplicable(bool fillsARef) => fittingByLevel
             .Select(fits => fits
-                .Where(fit => fit.FillsARefParameter == fillsARef && ArgumentTypesFit(fit, boundArguments, argumentConvertsTo))
+                .Where(fit => fit.FillsARefParameter == fillsARef && ArgumentTypesFit(fit, boundArguments, argumentConvertsTo) && FittingHider(fit) is null)
                 .ToList())
             .FirstOrDefault(static applicable => applicable.Count > 0);
 
@@ -329,6 +337,15 @@ internal sealed partial class Binder
         }
 
         List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
+
+        // Where only hidden members accept the arguments, the call is of a member that hides one,
+        // and which is not a candidate: one that no program can use, or one of the other kind.
+        var hider = fitting
+            .Where(fit => ArgumentTypesFit(fit, boundArguments, argumentConvertsTo))
+            .Select(FittingHider)
+            .FirstOrDefault(static hider => hider is not null);
+        if (hider is not null)
+            return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
             .Where(fit => ArgumentTypesFit(fit, boundArguments, (i, type) => argumentConvertsTo(i, type) || IsArrayForParams(fit, i, boundArguments[i])))
@@ -648,6 +665,10 @@ internal sealed partial class Binder
     /// When no overload is selected, the .NET method that no program can use and that
     /// explains why, or <see langword="null"/>.
     /// </param>
+    /// <param name="Hider">
+    /// When no overload is selected because the only ones that accept the arguments are hidden by
+    /// a member that is not a candidate, that member, or <see langword="null"/>.
+    /// </param>
     /// <param name="IsApplicable">
     /// Whether the selected overload accepts the arguments. One that does not is selected only
     /// so that the call reports its argument problems against it.
@@ -657,6 +678,7 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
         MetadataFunction? Unusable = null,
+        MetadataFunction? Hider = null,
         bool IsApplicable = true);
 
     /// <summary>

@@ -242,6 +242,25 @@ public sealed class DotNetOverloadTests
         """, "Figure.Move 3 59\nTile.Move 3 1\nFigure 3 59\nTile 3 1\n");
 
     [Fact]
+    public Task HiddenMember_IsACandidateWhereAMemberThatIsNotOneDoesNotFit() => AssertBodyRunsAsync("""
+        Print(Reels.MakeDeep().Open("a"))
+        Print(Reels.MakeWide().Open("b"))
+        Print(Reels.MakeWide().Open("c", 2))
+        Print(StaticMeter().Read())
+        Print(StaticMeter.Read(2))
+        Print(StaticMeter.Count())
+        Print(StaticMeter().Count(3))
+        Print(IntMeter().Measure())
+        """, "IReel a 1\nIReel b 1\nIFileReel c 2\nMeter 1\nStaticMeter 2\nMeter count 1\nStaticMeter count 3\nMeter measure 1\n");
+
+    [Theory]
+    [InlineData("StaticMeter().Read(2)", "SILK2072 2:15: 'StaticMeter.Read' is static; use it through the type 'StaticMeter'")]
+    [InlineData("StaticMeter.Count(2)", "SILK2067 2:13: 'StaticMeter.Count' is not static; use it through a value of type 'StaticMeter'")]
+    [InlineData("StaticMeter().Read(true ? 2 : 3)", "SILK2072 2:15: 'StaticMeter.Read' is static; use it through the type 'StaticMeter'")]
+    [InlineData("IntMeter().Measure(2)", "SILK2068 2:12: 'GenericMeter.Measure' needs generic types, which is not yet supported by the compiler")]
+    public void HiddenMember_IsNotCalledWhereAMemberThatIsNotACandidateHidesIt(string call, string expected) => AssertErrors(call, expected);
+
+    [Fact]
     public Task NamedArguments_AndDefaults_AreThoseOfTheMostDerivedDeclaration() => AssertBodyRunsAsync("""
         let h = Host()
         Print(h.Rename(right: 5, left: 4))

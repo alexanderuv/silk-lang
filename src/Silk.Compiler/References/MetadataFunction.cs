@@ -84,6 +84,23 @@ internal abstract class MetadataFunction(
     public abstract MetadataFunction WithParametersOf(MetadataFunction declaration);
 
     /// <summary>
+    /// Gets the members of more derived types that hide this one, which have the same parameters.
+    /// A call leaves this one out where one of them fits, also one that is static when this one is
+    /// not, or the reverse, and one that no program can use (rule 4.17.6).
+    /// </summary>
+    public ImmutableArray<MetadataFunction> Hiders { get; private set; } = [];
+
+    /// <summary>
+    /// Gets this member as one that <paramref name="hiders"/> hide.
+    /// </summary>
+    public MetadataFunction HiddenBy(ImmutableArray<MetadataFunction> hiders)
+    {
+        var hidden = (MetadataFunction)MemberwiseClone();
+        hidden.Hiders = hiders;
+        return hidden;
+    }
+
+    /// <summary>
     /// Gets the parameters of this member with the names and defaults of those of <paramref name="declaration"/>.
     /// </summary>
     protected ImmutableArray<ParameterSymbol> ParametersNamedBy(MetadataFunction declaration)

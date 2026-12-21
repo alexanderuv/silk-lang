@@ -644,3 +644,74 @@ public sealed class Tile : Figure
     /// <summary>Hides the one of the base class.</summary>
     public new string this[short x, int y] => $"Tile {x} {y}";
 }
+
+/// <summary>An interface whose method others hide with one that has no default.</summary>
+public interface IReel
+{
+    /// <summary>Is hidden in the interface that extends this one.</summary>
+    string Open(string name, int count = 1);
+}
+
+/// <summary>Hides the method of the interface it extends.</summary>
+public interface IFileReel : IReel
+{
+    /// <summary>Hides the inherited one.</summary>
+    new string Open(string name, int count);
+}
+
+/// <summary>Has the hidden method only through the interface that hides it.</summary>
+public interface IDeepReel : IFileReel;
+
+/// <summary>Extends both the hidden method's interface and the one that hides it, which share a level.</summary>
+public interface IWideReel : IFileReel, IReel;
+
+/// <summary>Makes values known by the interfaces of reels.</summary>
+public static class Reels
+{
+    private sealed class Reel : IDeepReel, IWideReel
+    {
+        string IReel.Open(string name, int count) => $"IReel {name} {count}";
+
+        string IFileReel.Open(string name, int count) => $"IFileReel {name} {count}";
+    }
+
+    /// <summary>Makes a reel known by one interface.</summary>
+    public static IDeepReel MakeDeep() => new Reel();
+
+    /// <summary>Makes a reel known by another.</summary>
+    public static IWideReel MakeWide() => new Reel();
+}
+
+/// <summary>A class whose methods a static one and one of a generic class hide.</summary>
+public class Meter
+{
+    /// <summary>Is hidden by a static one.</summary>
+    public string Read(int x = 1) => $"Meter {x}";
+
+    /// <summary>Is hidden by one that is not static.</summary>
+    public static string Count(int x = 1) => $"Meter count {x}";
+
+    /// <summary>Is hidden in a generic class.</summary>
+    public string Measure(int x = 1) => $"Meter measure {x}";
+}
+
+/// <summary>Hides with members of the other kind.</summary>
+public sealed class StaticMeter : Meter
+{
+    /// <summary>Hides one that is not static.</summary>
+    public static new string Read(int x) => $"StaticMeter {x}";
+
+    /// <summary>Hides one that is static.</summary>
+    public new string Count(int x) => $"StaticMeter count {x}";
+}
+
+/// <summary>Hides with a member that no program can use yet.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class GenericMeter<T> : Meter
+{
+    /// <summary>Hides the one of the base class.</summary>
+    public new string Measure(int x) => $"GenericMeter measure {x}";
+}
+
+/// <summary>Has a hiding member that no program can use yet.</summary>
+public sealed class IntMeter : GenericMeter<int>;
