@@ -12,6 +12,9 @@ public class ByReference
     /// <summary>A static field.</summary>
     public static int Shared = 2;
 
+    /// <summary>A static field of a struct type.</summary>
+    public static Spot SharedSpot;
+
     /// <summary>A field of a class type.</summary>
     public string Text = "text";
 

@@ -121,8 +121,8 @@ public sealed class ReferenceArgumentTests
         ByReference.Move(&line.From, 1)
         let fields = Fields()
         ByReference.Add(&fields.Spot.X, 7)
-        ByReference.Add(&Fields.SharedSpot.X, 8)
-        Print("${line.From.X} ${fields.Spot.X} ${Fields.SharedSpot.X}")
+        ByReference.Add(&ByReference.SharedSpot.X, 8)
+        Print("${line.From.X} ${fields.Spot.X} ${ByReference.SharedSpot.X}")
         """, "11 22 35\n1 42 7\n10 b!\n6 7 8\n");
 
     [Fact]
