@@ -538,7 +538,7 @@ class Cat : Animal {
 
 > **Rule 4.9:** `override` is required on a member that overrides a member of the base class, or that implements or overrides a member of an interface, whether that type comes from Silk or .NET. It is an error on a member that does neither. An inherited member that implements an interface member needs no new declaration.
 
-> **Rule 4.9.1:** An override has the same name and the same parameter types as the member it overrides, including nullability, and its `vararg` parameter, if any, is the same one. Its return type, or the type of a property, is the same or a reference type that is a subtype of it; `T` is a subtype of `T?` when `T` is a reference type.
+> **Rule 4.9.1:** An override has the same name and the same parameter types as the member it overrides, including nullability. A parameter of the override is `vararg` exactly when the overridden one is, except as [rule 10.4.1](10-interoperability.md#rules-for-net-members) says. Its return type, or the type of a property, is the same or a reference type that is a subtype of it; `T` is a subtype of `T?` when `T` is a reference type.
 >
 > - `Nothing` counts only as itself here (Rule 3.4.2).
 > - When the overridden or the overriding property has a setter, the types are the same.
@@ -943,7 +943,7 @@ Log("x", 1, 2)   // "many"
 
 A name is looked up in levels. The program's top-level functions form an inner level, and the built-in functions (Appendix C) an outer one. Constructors take part under the name of their type, at the level where the type is found (Rule 6.26.2). Inside a type, its members form a level inside the top-level functions (Rule 4.17.7). A top-level function may share a built-in's name, even with the same parameter types. A local variable or parameter of the same name sits at a level of its own, inside all of these. It is a candidate there only when its value can be called and the call fits it, as a value of a function type can; otherwise it hides no function of the name.
 
-A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity and then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
+A call takes the innermost level that has a candidate the call fits, by arity, defaults, names and argument types (steps 1 and 2 above), and chooses among that level's fitting candidates only, by specificity, then `vararg`, then defaults (Rule 4.17.2). An inner level therefore shadows an outer one only for the calls it has a fitting candidate for, and the overloads within one level are weighed together. The built-in `Print` fits an argument of any type except `Unit`.
 
 ```silk
 func Print(value: Int) {
@@ -989,7 +989,7 @@ Derived().M("hi")    // "Derived": its own M fits, so Base is not searched
 
 > **Rule 4.17.8:** A generic overload takes part in a call with its inferred type arguments (Rule 8.3.1). It does not fit when they cannot be inferred or break a bound. A call that writes type arguments considers only overloads with that many type parameters.
 >
-> When overloads are left after step 3 of [overload resolution](#overload-resolution) (Rule 4.17.2) whose parameter types are then the same, one that is not generic wins. Otherwise, the one whose declared parameter types are more specific wins: `List<T>` is more specific than `T`. Only then do steps 4 and 5 apply.
+> When overloads are left after step 4 of [overload resolution](#overload-resolution) (Rule 4.17.2) whose parameter types are then the same, one that is not generic wins. Otherwise, the one whose declared parameter types are more specific wins: `List<T>` is more specific than `T`. A `vararg` parameter is compared by the type it is declared with, as in step 3. Only then does step 5 compare defaults.
 
 ```silk
 func Show<T>(value: T): String = "any T"
@@ -1000,6 +1000,11 @@ let xs: List<String> = ["a"]
 Show(1)        // "an Int": the overload that is not generic wins
 Show(xs)       // "a list": List<T> is more specific than T
 Show("a")      // "any T"
+
+func Put<T>(value: T): String = "one"
+func Put(vararg values: Int): String = "many"
+
+Put(1)         // "one": the overload without a vararg wins before generics are compared
 ```
 
 ### Vararg Parameters
@@ -1021,11 +1026,16 @@ Sum(*array)            // 6: '*' passes the elements of an array, without copyin
 Sum(numbers: *array)   // 6
 Sum(array)             // ERROR: an Array<Int> is not an Int
 Sum(0, *array)         // ERROR: a spread is the only argument for its parameter
+Sum(1, 2, numbers: 3)  // ERROR: numbers is filled both by position and by name
 
 let xs = [1, 2, 3]
 Sum(*xs)               // ERROR: a List<Int> is not an array
 Sum(*xs.ToArray())     // 6: ToArray copies the list
-Sum(1, 2, numbers: 3)  // ERROR: numbers is filled both by position and by name
+
+func SumAndLog(vararg numbers: Int): Int {
+    Print("adding")
+    return Sum(*numbers.ToArray())   // numbers is a List<Int> here, so passing it on takes a copy
+}
 ```
 
 Parameters declared after it are passed by name, because every positional argument from its position on belongs to it:
@@ -1035,22 +1045,24 @@ func Join(vararg parts: String, separator: String = " "): String { ... }
 
 Join("a", "b", separator: "-")   // "a-b"
 Join("a", "b", "-")              // "a b -": "-" is a third part
+Join("a", separator: "-", "b")   // ERROR: a positional argument cannot follow separator
 ```
 
 > **Rule 4.18:** At most one parameter may be `vararg`. `vararg` goes before the parameter's name, and in a primary constructor after any other modifiers and before `let` or `var`. In a function's parameters, `ref` goes after the colon, before the type. A `vararg` parameter cannot be `ref` and cannot have a default value: without arguments it is empty. A parameter of a subscript, or of an `operator` or `infix` function, cannot be `vararg`.
 
-> **Rule 4.18.1:** Inside the function, a parameter `vararg name: T` has type `List<T>`, and so has the property that `vararg let name: T` or `vararg var name: T` declares in a primary constructor. It is read-only, like every collection that does not ask to be mutable (Rule 3.13). In a struct's generated `Copy` (Rule 4.4.8), the parameter for that property is an ordinary one of type `List<T>`.
+> **Rule 4.18.1:** Inside the function, a parameter `vararg name: T` has type `List<T>`, and so has the property that `vararg let name: T` or `vararg var name: T` declares in a primary constructor. It is read-only, like every collection that does not ask to be mutable (Rule 3.13). In a struct's generated `Copy` (Rule 4.4.8), the parameter for that property is an ordinary one of type `List<T>`. In the type of a function reference, the parameter is an ordinary one of type `Array<T>`, which is its .NET type.
 
 > **Rule 4.18.2:** Each argument for a `vararg` parameter of type `T` must convert implicitly to `T`. The parameter is filled either by position, with any number of arguments, or by name, with exactly one. Filling it both by position and by name in one call is an error. A spread fills it alone (Rule 4.18.3). The list holds the arguments in the order they are written.
 
 > **Rule 4.18.3:** `*` before an argument spreads an array: the function receives that array as its list, and nothing is copied. A spread is the only argument for its parameter, and is an error for a parameter that is not `vararg`.
 >
-> - What follows the `*` must have type `Array<S>`, where `S` is `T` or a reference type that is a subtype of `T`, so that no element has to be converted. An `Array<String>` fits a `vararg Any?`. An `Array<Int>` does not, because its elements would have to be boxed. A nullable array is an error.
-> - Any other collection is converted first, so the call shows the copy: `Sum(*xs.ToArray())`. To add arguments to an array, build the whole array first.
+> - What follows the `*` must have type `Array<S>`, where `S` is `T` or a reference type that is a subtype of `T`, so that no element has to be converted. An `Array<String>` fits a `vararg Any?`. An `Array<Int>` does not, because its elements would have to be boxed. A nullable array is an error. A platform array is checked for null ([rule 7.17](07-null-safety.md#75-platform-types)), and an element type `S!` counts as `S`.
+> - The one other type that `*` accepts is a span, for a .NET method that takes one (rule 10.4.1).
+> - Any other collection is converted first, so the call shows the copy: `Sum(*xs.ToArray())`. This includes a `vararg` parameter that is passed on to another function, because it is a `List<T>` in the body. To add arguments to an array, build the whole array first.
 > - The function shares the array with the caller, as it does a list passed to a parameter of type `List<T>`. It cannot change the array through its parameter, but it sees changes made elsewhere (Rule 3.13.2).
 > - Without `*`, an array is always a single argument. For `vararg items: Any?`, `F(array)` passes one item and `F(*array)` passes each element. The call therefore shows which one is meant, whatever the parameter's type.
 
-> **Rule 4.19:** Every positional argument from the position of a `vararg` parameter on fills that parameter. A parameter declared after it can be filled only by name, or, when it is the last parameter and has a function type, by a trailing lambda ([rule 5.17](05-expressions.md#trailing-lambda-syntax)).
+> **Rule 4.19:** Every positional argument from the position of a `vararg` parameter on fills that parameter. A parameter declared after it can be filled only by name, or, when it is the last parameter and has a function type, by a trailing lambda ([rule 5.17](05-expressions.md#trailing-lambda-syntax)). It is never in its own position (Rule 4.17), so no positional argument may follow its argument.
 
 ### The ref Parameter Modifier
 

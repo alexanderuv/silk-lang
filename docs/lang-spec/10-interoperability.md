@@ -177,14 +177,14 @@ if Int.TryParse(text, &n) {    // n is an 'out' argument
 
 ### Rules for .NET Members
 
-> **Rule 10.4.1:** The last parameter of a .NET method is a `vararg` parameter ([rule 4.18](04-declarations.md#vararg-parameters)) when C# declares it as `params T[]` or `params ReadOnlySpan<T>`. The type of each argument is `T`.
+> **Rule 10.4.1:** The last parameter of a .NET method or constructor is a `vararg` parameter ([rule 4.18](04-declarations.md#vararg-parameters)) when C# declares it as `params T[]` or `params ReadOnlySpan<T>`. The type of each argument is `T`.
 >
 > - An array for such a parameter needs `*`, as in Silk: `Path.Combine(*parts)`. C# passes an array without a marker. In Silk, `String.Format("{0}", xs)` always formats `xs` as one value.
 > - The method receives the array itself, as in C#, so a method with `params T[]` could change it.
-> - For a `params ReadOnlySpan<T>`, `*` accepts an array, which is passed as a span over it, or a `ReadOnlySpan<T>` or `Span<T>`. For a `params T[]`, a span is converted first, with `ToArray()`.
-> - When overloads are still tied after step 4 of [overload resolution](04-declarations.md#overload-resolution), those with a `params ReadOnlySpan<T>` win over those with a `params T[]`, because they need no array on the heap.
-> - A `params` parameter of any other type, such as `params IEnumerable<T>`, is an ordinary parameter of that type.
-> - An override of a method with `params ReadOnlySpan<T>` declares an ordinary parameter of type `ReadOnlySpan<T>`, because a Silk `vararg` is an array in .NET (rule 10.5.1.1).
+> - For a `params ReadOnlySpan<T>`, `*` accepts an array, which is passed as a span over it, or a `ReadOnlySpan<T>` or `Span<T>` with exactly that `T`. For a `params T[]`, a span is converted first, with `ToArray()`.
+> - When overloads are still tied after step 5 of [overload resolution](04-declarations.md#overload-resolution), those with a `params ReadOnlySpan<T>` win over those with a `params T[]`, because they need no array on the heap.
+> - A `params` parameter of any other type, such as `params IEnumerable<T>`, is an ordinary parameter of that type. So is a `params` parameter of an indexer, because a subscript has no `vararg`.
+> - A `params ReadOnlySpan<T>` parameter counts as a `ReadOnlySpan<T>`, not as an `Array<T>`, when parameter types are compared (rules 4.9.1 and 4.17.1). An override declares it as an ordinary parameter of that type, because a Silk `vararg` is an array in .NET (rule 10.5.1.1). Calls through the overriding type can still pass separate arguments, as in C#.
 
 > **Rule 10.4.2:** `ref` and `out` parameters of a .NET method take an argument marked with `&` ([rule 4.19.1](04-declarations.md#the-ref-parameter-modifier)). `in` and `ref readonly` parameters take an ordinary argument: a variable of exactly the parameter's type is passed by reference, and any other value through a temporary.
 

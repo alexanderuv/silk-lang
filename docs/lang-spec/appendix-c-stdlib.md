@@ -18,7 +18,7 @@ func Print(vararg items: Any?, separator: String = " ", terminator: String = "\n
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `items` | `vararg Any?` | (required) | Values to print |
+| `items` | `vararg Any?` | (none) | Values to print. Without any, only the terminator is written |
 | `separator` | `String` | `" "` | String inserted between items |
 | `terminator` | `String` | `"\n"` | String appended after all items |
 
@@ -27,6 +27,9 @@ func Print(vararg items: Any?, separator: String = " ", terminator: String = "\n
 ```silk
 Print("Hello, World!")
 // Output: Hello, World!\n
+
+Print()
+// Output: \n
 
 Print("a", "b", "c")
 // Output: a b c\n
@@ -161,6 +164,24 @@ func T.Use<T : IDisposable, R>(block: (T) -> R): R
 func T.Use<T : IDisposable>(block: (T) -> Unit): Unit
 ```
 
+## Collections
+
+### ToArray
+
+Copies the elements of a list into a new array, for example to spread them into a `vararg` parameter ([rule 4.18.3](04-declarations.md#vararg-parameters)).
+
+```silk
+func List<T>.ToArray<T>(): Array<T>
+```
+
+#### Examples
+
+```silk
+let xs = [3, 1, 2]
+let array = xs.ToArray()   // Array<Int> with the elements 3, 1, 2
+array[0] = 5               // does not change xs
+```
+
 ## Type Conversion
 
 ### ToString
@@ -244,6 +265,7 @@ let root = Math.Sqrt(16.0)           // 4.0
 | `Print` | `Console.Write` / `Console.WriteLine` |
 | `ReadLine` | `Console.ReadLine` |
 | `Assert` | `throw new InvalidOperationException(...)` when the condition is false |
+| `List<T>.ToArray` | `System.Linq.Enumerable.ToArray` |
 | `Math.*` | `System.Math.*` |
 | `Int.Parse` | `int.Parse` |
 | `Int.TryParse` | `int.TryParse` (wrapped) |

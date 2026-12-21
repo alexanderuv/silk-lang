@@ -433,7 +433,7 @@ Silk represents default arguments the way Kotlin does on the JVM. The defaults l
 - The method right after it is `F$default`. It has the same accessibility as `F` and carries `[CompilerGenerated]`. Its parameters are those of `F`, followed by one `int` mask per 32 parameters (`$mask0`, `$mask1`, …). Bit `i % 32` of mask `i / 32` is set when the caller omitted parameter `i`.
 - The stub works through the parameters in order. For each parameter whose bit is set, it evaluates that parameter's default and stores the result into the parameter with `starg`. Then it calls `F` with all of its parameters.
 - A default that refers to an earlier parameter loads it with `ldarg`. Because the stub stores each computed default before it moves on, the earlier parameter already holds its final value, whether the caller passed it or the stub computed it.
-- A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. A caller that passes every argument calls `F` directly.
+- A caller that omits an argument passes the arguments it has. In place of each omitted argument, it passes the zero value of that parameter's type: `ldnull` for a reference type, all bits zero otherwise. It then passes the masks and calls `F$default`. An omitted `vararg` parameter has no default: the caller passes an empty array for it and leaves its bit clear (section 10.16). A caller that passes every argument calls `F` directly.
 - For a parameter whose type is a type parameter or a struct, the zero value is a temporary local cleared with `initobj`.
 - When a named argument skips a parameter, the omitted parameter may sit anywhere in the list: `F(1, c: 5)` for `F(a, b = …, c = …)` passes `1`, the zero value for `b` and `5`, with only `b`'s bit set.
 - Each overload of `F` that has defaults gets its own `F$default`, right after that overload. Like the overloads themselves, the stubs differ only in their parameters: the overload's parameters followed by the masks. Two stubs never clash: overloads with as many parameters take as many masks, so their stubs differ wherever the overloads' parameter types do, and overloads with more parameters have longer stubs. A call goes through the stub of the overload it resolves to.
@@ -484,7 +484,7 @@ IL passes arguments in parameter order, but Silk evaluates them in source order 
 - An argument stays in place, evaluated where its parameter is passed, when every argument written before it has already run by then. These are the longest run of arguments at the end of the call, ignoring literals, whose parameters are in order.
 - Every other argument is evaluated in source order into a local of its parameter's type, before the call's first in-place argument.
 - A literal has no effect to order, so it always stays in place.
-- A parameter that no argument fills is passed as a zero value with its mask bit set, between the arguments around it (section 10.10). It runs no code at the call site, so it does not change which arguments stay in place.
+- A parameter that no argument fills is passed as a zero value with its mask bit set, or as an empty array when it is `vararg`, between the arguments around it (section 10.10). It runs no code at the call site, so it does not change which arguments stay in place.
 
 `Pair(second: X(), first: Y())` stores `X()` and passes `Y()` in place:
 
@@ -565,10 +565,10 @@ The evaluation stack must be empty when a `try` block starts (10.1). When a `try
 
 A parameter `vararg name: T` (spec rules 4.18 to 4.19) is emitted as `T[]`. It has `ParamArrayAttribute` only when it is the last parameter, because C# has no `params` parameter anywhere else.
 
-- **In the body**, the static type is `List<T>`, .NET's `IReadOnlyList<T>`. An array implements it, so nothing is converted or copied. The compiler knows that the object is an array, so `for`, `Count` and `[i]` on the parameter can use `ldlen` and `ldelem` instead of interface calls.
-- **A call without a spread** creates an array of the known length with `newarr` and stores the converted arguments with `stelem`. A call without arguments passes `Array.Empty<T>()`.
+- **In the body**, the static type is `List<T>`, .NET's `IReadOnlyList<T>`. An array implements it, so nothing is converted or copied. The compiler knows that the object is an array, so `for` and `Count` on the parameter can use `ldlen` and `ldelem` instead of interface calls. `[i]` calls the interface: with a bad index it must throw `ArgumentOutOfRangeException` (spec rule 10.3.1.1), and `ldelem` throws `IndexOutOfRangeException`.
+- **A call without a spread** creates an array of the known length with `newarr` and stores the converted arguments with `stelem`. A call without arguments passes `Array.Empty<T>()`. The arguments for the parameter are always next to each other, so for section 10.11 they are one argument, the array.
 - **A call with a spread** passes the array itself. An `Array<String>` for a `vararg Any?` needs no conversion either, because .NET arrays of reference types are covariant. Silk code cannot store into it through the parameter, so the store check that covariance needs never fails there. A .NET method that stores into its `params` array can still throw `ArrayTypeMismatchException`, as when called from C#.
-- **A `params ReadOnlySpan<T>` parameter** of a .NET method receives a span over the new array or the spread one. Placing separate arguments on the stack, as C# does, is an optimization.
+- **A `params ReadOnlySpan<T>` parameter** of a .NET method is marked with `ParamCollectionAttribute` instead of `ParamArrayAttribute`. It receives a span over the new array or the spread one. Placing separate arguments on the stack, as C# does, is an optimization.
 
 ---
 
