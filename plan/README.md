@@ -63,6 +63,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 - **V4 (consuming .NET)** is under way:
   - Static methods of the types in the namespace `System`, and those of the types that the built-in ones stand for, are called through the type: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later slice is an error that names the feature.
   - .NET objects are created with their constructors and their instance methods called on any value, including those of the built-in types: `System.Text.StringBuilder().Append("a").ToString()`, `5.ToString()`. A struct without a parameterless constructor has its zero value: `Guid()`.
+  - Properties and fields are read and assigned, with `op=`, `++` and `--` too, and constants are read: `sb.Capacity = 100`, `sb.Length -= 2`, `Int.MaxValue`. What is before the dot is evaluated once. Changing a struct through a property is not supported yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.

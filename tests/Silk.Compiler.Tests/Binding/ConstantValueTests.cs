@@ -203,6 +203,47 @@ public sealed class ConstantValueTests
         Assert.Equal(text, constant.ToString());
     }
 
+    public static TheoryData<object, string> BoxedValues => new()
+    {
+        { sbyte.MinValue, "Int8" },
+        { short.MinValue, "Int16" },
+        { int.MinValue, "Int" },
+        { long.MinValue, "Long" },
+        { byte.MaxValue, "UInt8" },
+        { ushort.MaxValue, "UInt16" },
+        { uint.MaxValue, "UInt32" },
+        { ulong.MaxValue, "UInt64" },
+        { 0.1f, "Float" },
+        { double.NaN, "Double" },
+        { 'c', "Char" },
+        { true, "Bool" },
+        { "s", "String" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BoxedValues))]
+    public void CreateFromBoxed_KeepsTheTypeAndTheValue(object boxed, string type)
+    {
+        var constant = ConstantValue.CreateFromBoxed(boxed);
+
+        Assert.Equal(type, constant.Type.ToString());
+        Assert.Equal(boxed, constant.BoxedValue);
+    }
+
+    [Fact]
+    public void CreateFromBoxed_OfAnotherType_Throws()
+        => Assert.Throws<ArgumentException>("value", static () => ConstantValue.CreateFromBoxed(1m));
+
+    [Fact]
+    public void UInt64ThatNoLongHolds_DoesNotConvertAsItsBits()
+    {
+        var constant = ConstantValue.CreateFromBoxed(ulong.MaxValue);
+        Assert.Throws<InvalidOperationException>(() => constant.ConvertTo(SpecialType.Long));
+        Assert.Throws<InvalidOperationException>(() => constant.ConvertTo(SpecialType.Double));
+
+        Assert.Equal(9223372036854775808d, ConstantValue.CreateFromBoxed(1UL << 63).ConvertTo(SpecialType.Double).DoubleValue);
+    }
+
     [Fact]
     public void ToString_FormatsTheValueInvariantly()
     {

@@ -36,6 +36,9 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits an assignment to a local.</summary>
     protected internal abstract void VisitAssignmentStatement(BoundAssignmentStatement node);
 
+    /// <summary>Visits an assignment to a .NET field.</summary>
+    protected internal abstract void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node);
+
     /// <summary>Visits a <c>while</c> loop.</summary>
     protected internal abstract void VisitWhileStatement(BoundWhileStatement node);
 
@@ -55,6 +58,9 @@ internal abstract class LoweredTreeVisitor
 
     /// <summary>Visits a reference to a parameter.</summary>
     protected internal abstract void VisitParameterExpression(BoundParameterExpression node);
+
+    /// <summary>Visits a read of a .NET field or constant.</summary>
+    protected internal abstract void VisitFieldExpression(BoundFieldExpression node);
 
     /// <summary>Visits a function call, whose arguments are in parameter order.</summary>
     protected internal abstract void VisitCallExpression(BoundCallExpression node);

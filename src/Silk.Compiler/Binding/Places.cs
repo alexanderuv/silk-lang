@@ -1,0 +1,48 @@
+using System.Diagnostics;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Rebuilds the places that hold structs (see <see cref="BoundExpression.IsPlace"/>), so that
+/// one can be used more than once, or later than where it is written.
+/// </summary>
+internal static class Places
+{
+    /// <summary>
+    /// Returns <paramref name="receiver"/> with whatever it evaluates stored in a local, whose
+    /// declaration is added to <paramref name="declarations"/>: the object it is, or the one whose
+    /// field it is. A struct in a place stays there. The result has no effects, so it can be
+    /// evaluated any number of times (with <see cref="Copy"/>) after the declaration.
+    /// </summary>
+    /// <param name="syntax">The syntax that the local is needed for.</param>
+    /// <param name="receiver">An object, or a struct in a place.</param>
+    /// <param name="declarations">The declarations that run before the result is used.</param>
+    public static BoundExpression StoreObject(SyntaxNode syntax, BoundExpression receiver, List<BoundStatement> declarations)
+    {
+        switch (receiver)
+        {
+            case BoundFieldExpression { IsPlace: true, Receiver: { } outer } field when receiver.Type.IsValueType:
+                return new BoundFieldExpression(field.Syntax, field.Field, StoreObject(syntax, outer, declarations));
+            case { IsPlace: true, Type.IsValueType: true }:
+                return receiver;
+            default:
+                var variable = new VariableSymbol("<receiver>", receiver.Type);
+                declarations.Add(new BoundVariableDeclaration(syntax, variable, receiver));
+                return new BoundVariableExpression(syntax, variable);
+        }
+    }
+
+    /// <summary>
+    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/>, so that a tree
+    /// that uses it twice shares no node.
+    /// </summary>
+    public static BoundExpression Copy(BoundExpression place) => place switch
+    {
+        BoundVariableExpression variable => new BoundVariableExpression(variable.Syntax, variable.Variable),
+        BoundParameterExpression parameter => new BoundParameterExpression(parameter.Syntax, parameter.Parameter),
+        BoundFieldExpression field => new BoundFieldExpression(field.Syntax, field.Field, field.Receiver is { } receiver ? Copy(receiver) : null),
+        _ => throw new UnreachableException($"'{place.GetType().Name}' is not a place."),
+    };
+}

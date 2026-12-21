@@ -2,6 +2,7 @@ using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.References;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 using Silk.Testing;
@@ -14,13 +15,17 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 internal static class BinderTestHelper
 {
-    public static (BoundProgram Program, SourceText Source) Bind(string source)
+    /// <summary>
+    /// Parses <paramref name="source"/>, asserting there are no syntax errors, and binds it with
+    /// the .NET types of the default options, or of <paramref name="core"/>.
+    /// </summary>
+    public static (BoundProgram Program, SourceText Source) Bind(string source, CoreTypes? core = null)
     {
         var sourceText = SourceText.From(source);
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(sourceText));
         var compilationUnit = parser.Parse();
         Assert.Empty(parser.Diagnostics);
-        return (new Binder(TestReferences.Core).Bind(compilationUnit), sourceText);
+        return (new Binder(core ?? TestReferences.Core).Bind(compilationUnit), sourceText);
     }
 
     /// <summary>

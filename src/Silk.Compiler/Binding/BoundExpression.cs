@@ -18,4 +18,16 @@ internal abstract class BoundExpression : BoundNode
     /// converted implicitly to a numeric type, have one.
     /// </summary>
     public virtual ConstantValue? ConstantValue => null;
+
+    /// <summary>
+    /// Gets whether the value is held in a place that code can take the address of: a variable,
+    /// a parameter, or a field. A member of a struct in a place is used on the struct itself.
+    /// </summary>
+    public virtual bool IsPlace => false;
+
+    /// <summary>
+    /// Gets whether this is a place where a struct may change (rule 4.4): a <c>var</c>, or a
+    /// field that can be assigned, of an object or of a struct that may change.
+    /// </summary>
+    public virtual bool IsMutablePlace => false;
 }

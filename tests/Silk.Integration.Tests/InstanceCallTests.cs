@@ -176,15 +176,13 @@ public sealed class InstanceCallTests
     [InlineData("SmallBox().Shared()", "SILK2072 2:12: 'SmallBox.Shared' is static; use it through the type 'SmallBox'")]
     [InlineData("Box().Secret()", "SILK2066 2:7: 'Secret' is protected and cannot be used here")]
     [InlineData("System.Text.StringBuilder().MemberwiseClone()", "SILK2066 2:29: 'MemberwiseClone' is protected and cannot be used here")]
-    [InlineData("Box().Size()", "SILK2015 2:1: Calling a member is not yet supported by the compiler")]
-    [InlineData("Print(Box().Size)", "SILK2005 2:7: A member access is not yet supported by the compiler")]
-    [InlineData("Print(Box().Join)", "SILK2005 2:7: A member access is not yet supported by the compiler")]
+    [InlineData("Box().Size()", "SILK2058 2:7: 'Size' is a property of type 'Int' and cannot be called")]
     [InlineData("\"abc\"?.Trim()", "SILK2015 2:1: Calling a member is not yet supported by the compiler")]
     [InlineData("\"abc\".CopyTo(1)", "SILK2068 2:7: 'String.CopyTo' needs 'ref struct' types, which is not yet supported by the compiler")]
     [InlineData("Box().Join(1)", "SILK2050 2:13: No argument for parameter 'second' of 'Box.Join'")]
     [InlineData("Box().Join(1, \"b\")", "SILK2007 2:15: Argument for parameter 'second' of 'Box.Join': cannot convert type 'String' to 'Int'")]
     [InlineData("Console.WriteLine().ToString()", "SILK2016 2:1: An expression of type 'Unit' does not produce a value")]
     [InlineData("nope.Trim()", "SILK2001 2:1: The name 'nope' does not exist in the current context")]
-    [InlineData("Box().Describe() = 1", "SILK2024 2:1: Only a 'var' local variable can be assigned, incremented or decremented")]
+    [InlineData("Box().Describe() = 1", "SILK2024 2:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     public void CallThatCannotBeMade_IsAnError(string statement, string expected) => AssertError(statement, expected);
 }

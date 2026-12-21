@@ -1,0 +1,44 @@
+// Properties, fields and constants of .NET types.
+func Describe(sb: System.Text.StringBuilder = System.Text.StringBuilder("abc")): String = "${sb.Length}"
+
+func Tell(sb: System.Text.StringBuilder): System.Text.StringBuilder {
+    Print("found")
+    return sb
+}
+
+func Main() {
+    // 'let' holds a reference, so the object it refers to can change.
+    let sb = System.Text.StringBuilder("hello")
+    sb.Capacity = 100
+    sb.Length -= 2
+    let old = sb.Length--
+    Print("$old ${sb.Length} ${--sb.Length} ${sb.Capacity} ${sb.ToString()}")
+
+    // What is before the dot is evaluated once.
+    Tell(sb).Length += 2
+    Print(sb.Length)
+
+    // A field of a struct is assigned in the variable that holds it.
+    var v = System.Numerics.Vector2(1f, 2f)
+    v.X = 5f
+    v.Y *= 2f
+    Print(v.X + v.Y)
+
+    // A static property, a constant and a read-only field.
+    Environment.ExitCode = 3
+    Print(Environment.ExitCode)
+    Environment.ExitCode = 0
+    Print(Int.MaxValue)
+    Print(UInt64.MaxValue)
+    Print(Math.PI > 3.14 && String.Empty.Length == 0)
+
+    // Members work wherever expressions do.
+    let word = "abc"
+    for i in 1..<word.Length { Print(i) }
+    Print(when word.Length { "xyz".Length -> "$word.Length"; else -> "other" })
+    Print(Describe())
+
+    // A variable comes before a type, and a type before a namespace.
+    let Math = "abc"
+    Print(Math.Length + Math.Max(1, 2))
+}

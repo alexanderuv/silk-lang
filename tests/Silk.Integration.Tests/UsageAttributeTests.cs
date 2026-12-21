@@ -51,6 +51,25 @@ public sealed class UsageAttributeTests
         "SILK2076 4:14: 'OldBox' is obsolete: Use Dated.");
 
     [Fact]
+    public Task PropertyOrField_IsReportedOncePerUse_WithItsAccessors() => AssertWarnsAndRunsAsync("""
+        let traced = Traced()
+        traced.Old = Constants.Old
+        traced.Old += 1
+        traced.OldSetter = traced.OldSetter
+        traced.OldSetter++
+        Traced.New = traced.OldSetter
+        Print(traced.Old + Traced.New)
+        """, "3\n",
+        "SILK2076 3:8: 'Old' is obsolete: Use Value.",
+        "SILK2076 3:24: 'Old' is obsolete",
+        "SILK2076 4:8: 'Old' is obsolete: Use Value.",
+        "SILK2076 5:8: 'OldSetter' is obsolete: Do not set it.",
+        "SILK2076 6:8: 'OldSetter' is obsolete: Do not set it.",
+        "SILK2078 7:8: 'New' is experimental (LIB0004) and may change or be removed",
+        "SILK2076 8:14: 'Old' is obsolete: Use Value.",
+        "SILK2078 8:27: 'New' is experimental (LIB0004) and may change or be removed");
+
+    [Fact]
     public Task Experimental_IsAWarningWithItsId() => AssertWarnsAndRunsAsync("""
         Print(Dated.New() + Trial.Number())
         """, "10\n",

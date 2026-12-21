@@ -17,11 +17,15 @@ namespace Silk.Compiler.References;
 /// Whether this is a reference to a variable of the type. It is an obstacle, but a different
 /// one for a parameter and for a return type.
 /// </param>
+/// <param name="IsExternalInit">Whether it has the modifier that marks the return type of a C# <c>init</c> setter.</param>
+/// <param name="IsVolatile">Whether it has the modifier that marks the type of a <c>volatile</c> field.</param>
 internal readonly record struct SignatureType(
     TypeSymbol Type,
     MemberObstacle? Obstacle = null,
     TypeSymbol? ElementType = null,
-    bool IsByReference = false)
+    bool IsByReference = false,
+    bool IsExternalInit = false,
+    bool IsVolatile = false)
 {
     /// <summary>
     /// Gets the type that stands for every type that no value in a Silk program can have. No

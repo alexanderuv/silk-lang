@@ -158,6 +158,15 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         _il.StoreLocal(SlotOf(node.Variable));
     }
 
+    /// <inheritdoc/>
+    protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
+    {
+        if (node.Receiver is not null)
+            EmitObjectOrAddress(node.Receiver);
+        Visit(node.Value);
+        EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
+    }
+
     /// <summary>
     /// Emits <c>while</c>, testing the condition before each iteration.
     /// </summary>
@@ -207,6 +216,29 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     {
         // Functions are static, so argument 0 is the first parameter.
         _il.LoadArgument(node.Parameter.Ordinal);
+    }
+
+    /// <summary>
+    /// Emits a read of a field, or the value of a constant, which has no storage to read.
+    /// </summary>
+    protected internal override void VisitFieldExpression(BoundFieldExpression node)
+    {
+        if (node.Field.IsConstant)
+        {
+            if (node.Field.Constant is { } constant)
+                EmitConstant(constant);
+            else
+                _il.OpCode(ILOpCode.Ldnull);
+            return;
+        }
+
+        // The field of a struct is read through the struct's address where it has one, so only
+        // the field is copied.
+        if (node.Receiver is { Type.IsValueType: true, IsPlace: false } value)
+            Visit(value);
+        else if (node.Receiver is not null)
+            EmitObjectOrAddress(node.Receiver);
+        EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Ldsfld : ILOpCode.Ldfld);
     }
 
     /// <inheritdoc/>
@@ -649,14 +681,56 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 _il.Token(_context.References.GetType(receiver.Type));
             }
         }
-        else if (receiver is BoundParameterExpression parameter)
-        {
-            _il.LoadArgumentAddress(parameter.Parameter.Ordinal);
-        }
         else
         {
-            _il.LoadLocalAddress(SlotOf(((BoundVariableExpression)receiver).Variable));
+            EmitAddress(receiver);
         }
+    }
+
+    /// <summary>
+    /// Pushes <paramref name="receiver"/> as an instruction that uses one of its fields takes it:
+    /// an object, or the address of a struct.
+    /// </summary>
+    private void EmitObjectOrAddress(BoundExpression receiver)
+    {
+        if (receiver.Type.IsValueType)
+            EmitAddress(receiver);
+        else
+            Visit(receiver);
+    }
+
+    /// <summary>
+    /// Pushes the address of <paramref name="place"/> (see <see cref="BoundExpression.IsPlace"/>).
+    /// </summary>
+    private void EmitAddress(BoundExpression place)
+    {
+        switch (place)
+        {
+            case BoundParameterExpression parameter:
+                _il.LoadArgumentAddress(parameter.Parameter.Ordinal);
+                break;
+            case BoundVariableExpression variable:
+                _il.LoadLocalAddress(SlotOf(variable.Variable));
+                break;
+            case BoundFieldExpression { IsPlace: true } field:
+                if (field.Receiver is not null)
+                    EmitObjectOrAddress(field.Receiver);
+                EmitFieldAccess(field.Field, field.Field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);
+                break;
+            default:
+                throw new UnreachableException($"'{place.GetType().Name}' is not a place, so it has no address.");
+        }
+    }
+
+    /// <summary>
+    /// Emits <paramref name="code"/>, which reads or writes <paramref name="field"/> or loads its address.
+    /// </summary>
+    private void EmitFieldAccess(MetadataField field, ILOpCode code)
+    {
+        if (field.IsVolatile)
+            _il.OpCode(ILOpCode.Volatile);
+        _il.OpCode(code);
+        _il.Token(_context.References.GetFieldReference(field));
     }
 
     /// <summary>

@@ -25,4 +25,7 @@ internal sealed class BoundParameterExpression(SyntaxNode syntax, ParameterSymbo
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Parameter.Type;
+
+    /// <inheritdoc/>
+    public override bool IsPlace => true;
 }

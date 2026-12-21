@@ -46,6 +46,10 @@ public sealed class BoundTreeVisitorTests
             Print(Pair(b: 1, a: x))
             Print("a".PadLeft(3))
             Print(5.CompareTo(x))
+            var v = System.Numerics.Vector2(1f, 2f)
+            v.X = v.Y + 1f
+            Print("abc".Length)
+            Print(String.Empty)
         }
         """;
 

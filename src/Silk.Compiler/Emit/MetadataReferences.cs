@@ -23,6 +23,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private readonly Dictionary<ReferenceAssembly, AssemblyReferenceHandle> _assemblies = [];
     private readonly Dictionary<MetadataTypeSymbol, TypeReferenceHandle> _types = [];
     private readonly Dictionary<MetadataMethod, CallTarget> _methods = [];
+    private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
 
     /// <summary>
     /// <c>System.Object</c>.
@@ -138,21 +139,11 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     {
         if (!_methods.TryGetValue(method, out var target))
         {
-            // The signature is the one in the reference assembly, custom modifiers included,
-            // since the runtime compares all of it to find the method.
-            var assembly = method.DeclaringType.Assembly;
-            var signature = assembly.Read(reader =>
-            {
-                var source = reader.GetBlobReader(reader.GetMethodDefinition(method.Handle).Signature);
-                return SignatureCopier.CopyMethod(ref source, handle => GetTypeReference(
-                    _core.References.ResolveType(assembly, reader, handle)
-                        ?? throw new UnreachableException("A method that a program can use has only types that are referenced.")));
-            });
-
-            var handle = _metadata.AddMemberReference(
-                GetTypeReference(method.DeclaringType),
-                _metadata.GetOrAddString(method.Name),
-                _metadata.GetOrAddBlob(signature));
+            var handle = AddMemberReference(
+                method.DeclaringType,
+                method.Name,
+                reader => reader.GetMethodDefinition(method.Handle).Signature,
+                SignatureCopier.CopyMethod);
             target = new CallTarget(
                 handle,
                 method.ParameterTypes.Length + (method.IsStatic || method.IsConstructor ? 0 : 1),
@@ -161,6 +152,46 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         }
 
         return target;
+    }
+
+    /// <summary>
+    /// Returns the reference to <paramref name="field"/>, adding the MemberRef row, with the
+    /// signature read from the reference assembly, on first use.
+    /// </summary>
+    public MemberReferenceHandle GetFieldReference(MetadataField field)
+    {
+        if (!_fields.TryGetValue(field, out var handle))
+        {
+            handle = AddMemberReference(
+                field.DeclaringType,
+                field.Name,
+                reader => reader.GetFieldDefinition(field.Handle).Signature,
+                SignatureCopier.CopyField);
+            _fields.Add(field, handle);
+        }
+
+        return handle;
+    }
+
+    private delegate BlobBuilder CopySignature(ref BlobReader source, Func<EntityHandle, EntityHandle> translate);
+
+    /// <summary>
+    /// Adds a MemberRef row for the member <paramref name="name"/> of <paramref name="type"/>.
+    /// Its signature is the one in the reference assembly, custom modifiers included, since the
+    /// runtime compares all of it to find the member.
+    /// </summary>
+    private MemberReferenceHandle AddMemberReference(
+        MetadataTypeSymbol type, string name, Func<MetadataReader, BlobHandle> signatureOf, CopySignature copy)
+    {
+        var signature = type.Assembly.Read(reader =>
+        {
+            var source = reader.GetBlobReader(signatureOf(reader));
+            return copy(ref source, handle => GetTypeReference(
+                _core.References.ResolveType(type.Assembly, reader, handle)
+                    ?? throw new UnreachableException("A member that a program can use has only types that are referenced.")));
+        });
+
+        return _metadata.AddMemberReference(GetTypeReference(type), _metadata.GetOrAddString(name), _metadata.GetOrAddBlob(signature));
     }
 
     /// <summary>

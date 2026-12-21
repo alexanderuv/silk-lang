@@ -694,6 +694,26 @@ public sealed class LowererTests
         Assert.Equal("Trim", CalleeOf(inPlace.Receiver));
     }
 
+    [Fact]
+    public void ReceiverInAFieldOfAnObject_KeepsTheObject_BeforeArgumentsThatAreStored()
+    {
+        // No type of the target has a public field that holds a struct with a method of two parameters.
+        var (program, _) = Bind(Calls + """
+            func Main() {
+                System.Fields().Spot.MoveTwice(second: X(), first: Y())
+            }
+            """, TestReferences.LoadCore(TestReferences.WithLibrary));
+        Assert.Empty(program.Diagnostics);
+
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[0]);
+        var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
+        Assert.Equal(["<receiver>", "<second>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        Assert.False(call.NeedsReceiverCopy);
+        var spot = Assert.IsType<BoundFieldExpression>(call.Receiver);
+        Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(spot.Receiver));
+    }
+
     // ---- named arguments that skip defaulted parameters ----
 
     private const string Defaulted = """

@@ -56,15 +56,12 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets whether <see cref="Receiver"/> must be stored in a local before the call: the method
-    /// takes its address, but it is not a variable, or it is one that cannot change and the
-    /// method may change it (rule 4.4.3). The lowerer rewrites every call that does.
+    /// takes its address, but it is not in a place, or it is in one where it cannot change and
+    /// the method may change it (rule 4.4.3). The lowerer rewrites every call that does.
     /// </summary>
-    public bool NeedsReceiverCopy => ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress && Receiver switch
-    {
-        BoundVariableExpression { Variable.IsMutable: true } => false,
-        BoundVariableExpression or BoundParameterExpression => MayChangeReceiver,
-        _ => true,
-    };
+    public bool NeedsReceiverCopy
+        => ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress
+            && !(Receiver is { IsPlace: true } && (Receiver.IsMutablePlace || !MayChangeReceiver));
 
     /// <summary>
     /// Gets the bound arguments, in source order, which is the order they are evaluated

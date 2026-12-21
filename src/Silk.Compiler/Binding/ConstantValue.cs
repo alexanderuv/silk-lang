@@ -5,7 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A value known at compile time, of a primitive type, such as a literal's value.
+/// A value known at compile time, of a primitive type, such as that of a literal or of a .NET constant.
 /// </summary>
 /// <remarks>
 /// Conversions between constants are computed here, without reflection, and are exact:
@@ -72,9 +72,31 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
     public static ConstantValue Create(bool value) => new(SpecialType.Bool, value ? 1UL : 0UL);
 
     /// <summary>
-    /// Gets the value of an integer constant. Every integer constant is created from
-    /// a value that fits in a <c>Long</c> (an <c>Int</c>, <c>Long</c> or <c>Char</c>)
-    /// and only converted to types that hold it, so it fits in a <c>Long</c>.
+    /// Creates a constant of the type that <paramref name="value"/>, a boxed .NET primitive or a
+    /// string, has in Silk. It is the inverse of <see cref="BoxedValue"/>.
+    /// </summary>
+    public static ConstantValue CreateFromBoxed(object value) => value switch
+    {
+        sbyte number => new(SpecialType.Int8, unchecked((ulong)number)),
+        short number => new(SpecialType.Int16, unchecked((ulong)number)),
+        int number => Create(number),
+        long number => Create(number),
+        byte number => new(SpecialType.UInt8, number),
+        ushort number => new(SpecialType.UInt16, number),
+        uint number => new(SpecialType.UInt32, number),
+        ulong number => new(SpecialType.UInt64, number),
+        float number => Create(number),
+        double number => Create(number),
+        char character => Create(character),
+        bool flag => Create(flag),
+        string text => Create(text),
+        _ => throw new ArgumentException($"A value of type '{value.GetType()}' is not a constant in Silk.", nameof(value)),
+    };
+
+    /// <summary>
+    /// Gets the value of an integer constant, or, for a <c>UInt64</c> above the largest
+    /// <c>Long</c>, the <c>Long</c> with the same bits. Only a constant of a .NET type is that
+    /// large: a literal fits in a <c>Long</c> and is only converted to types that hold it.
     /// </summary>
     public long Int64Value => IsInteger(Type) ? unchecked((long)_bits) : throw WrongType(nameof(Int64Value));
 
@@ -142,18 +164,16 @@ internal sealed class ConstantValue : IEquatable<ConstantValue>
         var targetType = TypeSymbol.FromSpecialType(target);
         if (IsInteger(Type) || Type == SpecialType.Char)
         {
-            // Every integer constant fits in a Long (see Int64Value), and its bits are
-            // sign- or zero-extended, so they read back as its value.
-            var value = unchecked((long)_bits);
-            if (targetType.IsInteger && targetType.CanRepresent(value))
+            // The bits are sign- or zero-extended, so they read back as the value. An Int128 holds
+            // every one, and compares exactly: a float-to-long cast saturates and would call
+            // Long.MaxValue exact.
+            Int128 value = Type == SpecialType.UInt64 ? _bits : unchecked((long)_bits);
+            if (targetType.IsInteger && value <= long.MaxValue && targetType.CanRepresent((long)value))
                 return new(target, _bits);
 
-            // Compared as Int128, since a float-to-long cast saturates and would call
-            // Long.MaxValue exact.
-            Int128 exact = value;
-            if (target == SpecialType.Float && (Int128)(float)value == exact)
+            if (target == SpecialType.Float && (Int128)(float)value == value)
                 return new(target, floatingPoint: (float)value);
-            if (target == SpecialType.Double && (Int128)(double)value == exact)
+            if (target == SpecialType.Double && (Int128)(double)value == value)
                 return new(target, floatingPoint: (double)value);
         }
         else if (Type == SpecialType.Float && target == SpecialType.Double)

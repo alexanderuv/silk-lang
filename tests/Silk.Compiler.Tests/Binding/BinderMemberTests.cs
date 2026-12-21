@@ -1,0 +1,147 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// What reads and assignments of .NET properties, fields and constants are bound as.
+/// </summary>
+public sealed class BinderMemberTests
+{
+    private const string Builder = "let sb = System.Text.StringBuilder()\n";
+    private const string Vector = "var v = System.Numerics.Vector2()\n";
+
+    [Fact]
+    public void PropertyRead_IsACallOfItsGetter()
+    {
+        var read = Assert.IsType<BoundCallExpression>(BindLastInitializer($"{Builder}let n = sb.Length"));
+
+        Assert.Equal("get_Length", read.Function.Name);
+        Assert.Equal("sb", VariableOf(read.Receiver).Name);
+        Assert.Empty(read.Arguments);
+        Assert.Equal(TypeSymbol.Int, read.Type);
+
+        Assert.Null(Assert.IsType<BoundCallExpression>(BindLastInitializer("let n = Environment.ExitCode")).Receiver);
+    }
+
+    [Fact]
+    public void FieldRead_KeepsTheField()
+    {
+        var read = Assert.IsType<BoundFieldExpression>(BindLastInitializer($"{Vector}let x = v.X"));
+        Assert.Equal("X", read.Field.Name);
+        Assert.Equal("v", VariableOf(read.Receiver).Name);
+        Assert.Equal(TypeSymbol.Float, read.Type);
+
+        var empty = Assert.IsType<BoundFieldExpression>(BindLastInitializer("let s = String.Empty"));
+        Assert.Null(empty.Receiver);
+    }
+
+    [Fact]
+    public void Constant_IsNotALiteral()
+    {
+        var constant = Assert.IsType<BoundFieldExpression>(BindLastInitializer("let n = Int.MaxValue"));
+        Assert.True(constant.Field.IsConstant);
+        Assert.Null(constant.ConstantValue);
+
+        // It is not one for a default value either, so C# cannot see it (rule 10.5.1).
+        var program = AssertNoDiagnostics("func F(a: Long = Int.MaxValue, b: Int = 1) { }\nfunc Main() { }");
+        Assert.Equal([null, 1], program.Functions[0].DefaultConstants.Select(static constant => constant?.BoxedValue));
+    }
+
+    [Theory]
+    [InlineData("var v = System.Numerics.Vector2()", "v.X", true, true)]
+    [InlineData("let v = System.Numerics.Vector2()", "v.X", true, false)]
+    [InlineData("", "System.Numerics.Vector2().X", false, false)]
+    [InlineData("", "String.Empty", false, false)]
+    [InlineData("", "Math.PI", false, false)]
+    public void Field_IsAPlace_WhereItsStructIs(string before, string field, bool isPlace, bool isMutable)
+    {
+        var read = Assert.IsType<BoundFieldExpression>(BindLastInitializer($"{before}\nlet x = {field}"));
+
+        Assert.Equal((isPlace, isMutable), (read.IsPlace, read.IsMutablePlace));
+    }
+
+    [Fact]
+    public void PropertyAssignment_IsACallOfItsSetter()
+    {
+        var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody($"{Builder}sb.Length = 5")[^1]);
+
+        var call = Assert.IsType<BoundCallExpression>(statement.Expression);
+        Assert.Equal("set_Length", call.Function.Name);
+        Assert.Equal("sb", VariableOf(call.Receiver).Name);
+        Assert.Equal(5, Assert.IsType<BoundLiteralExpression>(Assert.Single(call.Arguments)).Value.BoxedValue);
+    }
+
+    [Fact]
+    public void FieldAssignment_ConvertsTheValue()
+    {
+        var assignment = Assert.IsType<BoundFieldAssignmentStatement>(BindMainBody($"{Vector}v.X = 5")[^1]);
+
+        Assert.Equal("X", assignment.Field.Name);
+        Assert.Equal("v", VariableOf(assignment.Receiver).Name);
+        Assert.Equal(5f, Assert.IsType<BoundLiteralExpression>(assignment.Value).Value.BoxedValue);
+    }
+
+    [Fact]
+    public void CompoundAssignment_StoresTheObject_AndReadsBeforeTheValue()
+    {
+        var block = Assert.IsType<BoundBlockStatement>(BindMainBody($"{Builder}sb.Length -= 2")[^1]);
+
+        Assert.Equal(2, block.Statements.Count);
+        var stored = Assert.IsType<BoundVariableDeclaration>(block.Statements[0]);
+        Assert.Equal("sb", VariableOf(stored.Initializer).Name);
+        var setter = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[1]).Expression);
+        Assert.Same(stored.Variable, VariableOf(setter.Receiver));
+        var difference = Assert.IsType<BoundBinaryExpression>(Assert.Single(setter.Arguments));
+        var getter = Assert.IsType<BoundCallExpression>(difference.Left);
+        Assert.Equal("get_Length", getter.Function.Name);
+        Assert.Same(stored.Variable, VariableOf(getter.Receiver));
+        Assert.NotSame(setter.Receiver, getter.Receiver);
+    }
+
+    [Fact]
+    public void CompoundAssignment_OfAStaticMemberOrAStructVariable_StoresNothing()
+    {
+        Assert.IsType<BoundExpressionStatement>(BindMainBody("Environment.ExitCode += 1")[^1]);
+        Assert.IsType<BoundFieldAssignmentStatement>(BindMainBody($"{Vector}v.X += 1f")[^1]);
+    }
+
+    [Theory]
+    [InlineData("sb.Length--", "BoundCallExpression", "BoundUnaryExpression")]
+    [InlineData("--sb.Length", "BoundUnaryExpression", "BoundVariableExpression")]
+    public void Increment_HoldsTheValueItGives(string expression, string held, string assigned)
+    {
+        var block = Assert.IsType<BoundBlockExpression>(BindLastInitializer($"{Builder}let n = {expression}"));
+
+        Assert.Equal(3, block.Statements.Count);
+        var value = Assert.IsType<BoundVariableDeclaration>(block.Statements[1]);
+        Assert.Equal(held, value.Initializer!.GetType().Name);
+        var setter = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[2]).Expression);
+        Assert.Equal(assigned, Assert.Single(setter.Arguments).GetType().Name);
+        Assert.Same(value.Variable, VariableOf(block.Value));
+    }
+
+    [Fact]
+    public void Increment_WhoseValueIsNotUsed_HoldsNone()
+    {
+        var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody($"{Builder}sb.Length++")[^1]);
+
+        var block = Assert.IsType<BoundBlockExpression>(statement.Expression);
+        Assert.Equal(2, block.Statements.Count);
+        Assert.Null(block.Value);
+    }
+
+    [Fact]
+    public void Diagnostics_OfMembers_AreAtTheirNames()
+    {
+        AssertSingleError("func Main() { Print(Math.Max) }", DiagnosticDescriptors.Binder.MemberIsMethod, 1, 26);
+        AssertSingleError("func Main() { \"abc\".Length = 1 }", DiagnosticDescriptors.Binder.CannotAssignToMember, 1, 21);
+        AssertSingleError("func Main() { let v = System.Numerics.Vector2(); v.X = 1f }", DiagnosticDescriptors.Binder.CannotChangeMember, 1, 52);
+        AssertSingleError("func Main() { Math.PI() }", DiagnosticDescriptors.Binder.NotCallable, 1, 20);
+    }
+
+    private static VariableSymbol VariableOf(BoundExpression? expression) => Assert.IsType<BoundVariableExpression>(expression).Variable;
+}

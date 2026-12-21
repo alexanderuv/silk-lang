@@ -1,6 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Emit;
+using Silk.Compiler.References;
 using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
@@ -76,6 +77,26 @@ public sealed class MetadataReferencesTests
             Assert.True(nested.Namespace.IsNil);
             Assert.Equal("SpecialFolder", reader.GetString(nested.Name));
         }));
+    }
+
+    [Theory]
+    [InlineData("Total", "06-0A")] // long
+    [InlineData("Next", "06-12-05")] // class Fields, whose TypeRef is row 1
+    [InlineData("Spot", "06-11-09")] // valuetype Spot
+    [InlineData("Flag", "06-1F-09-08")] // int modreq(IsVolatile)
+    public void FieldReference_HasTheSignatureOfTheField_WithItsModifiers(string name, string signature)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var field = Assert.IsType<MetadataField>(core.References.FindType("System", "Fields")?.FindValueMember(name));
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, core);
+
+        // The type that declares the field takes row 1.
+        references.GetType(field.DeclaringType);
+        var handle = references.GetFieldReference(field);
+
+        Assert.Equal(handle, references.GetFieldReference(field));
+        Assert.Equal(signature, SignatureOf(metadata, handle));
     }
 
     /// <summary>

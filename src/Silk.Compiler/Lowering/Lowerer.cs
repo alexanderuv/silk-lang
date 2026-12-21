@@ -23,8 +23,8 @@ namespace Silk.Compiler.Lowering;
 /// <item>the argument of <c>Print</c> into its text;</item>
 /// <item>a call whose named arguments are out of parameter order into one that passes
 /// them in parameter order, after storing in locals those that must run first;</item>
-/// <item>the receiver of a method that takes its address, unless it is a variable that the
-/// method may run on, into a local;</item>
+/// <item>the receiver of a method that takes its address, unless it is a variable or field that
+/// the method may run on, into a local;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -335,7 +335,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <c>F(c: x(), a: y(), b: z())</c> becomes <c>{ let c = x(); F(y(), z(), c) }</c>.
     /// A literal has no effect to order, so it always stays in place.
     /// <para>
-    /// A receiver whose address the method takes is stored in a local when it is not a variable
+    /// A receiver whose address the method takes is stored in a local when it is not in a place
     /// that the method may run on (see <see cref="BoundCallExpression.NeedsReceiverCopy"/>).
     /// Any other receiver is evaluated in place, unless arguments are stored, which must run
     /// after it.
@@ -407,12 +407,14 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         // A receiver passed by value is evaluated before the stored arguments, so it is stored
-        // too. One passed by address already is a variable, which is read when the call runs.
-        if (node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
-            && node.Receiver is not BoundLiteralExpression
-            && inPlace.Contains(false))
+        // too. One passed by address already is a place, which is read when the call runs, but the
+        // object whose field it may be is stored.
+        if (inPlace.Contains(false) && node.Receiver is { } receiver and not BoundLiteralExpression)
         {
-            node = StoreReceiver(node, declarations);
+            node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
+                ? StoreReceiver(node, declarations)
+                : new BoundCallExpression(
+                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreObject(node.Syntax, receiver, declarations));
         }
 
         var syntax = node.Syntax;

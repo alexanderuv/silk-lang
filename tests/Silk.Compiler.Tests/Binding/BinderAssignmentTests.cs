@@ -165,7 +165,7 @@ public sealed class BinderAssignmentTests
                 Five() = 2
             }
             """, DiagnosticDescriptors.Binder.InvalidAssignmentTarget, 3, 5);
-        Assert.Equal("Only a 'var' local variable can be assigned, incremented or decremented", d.Message);
+        Assert.Equal("Only a variable, field, property, subscript or array element can be assigned, incremented or decremented", d.Message);
     }
 
     [Fact]

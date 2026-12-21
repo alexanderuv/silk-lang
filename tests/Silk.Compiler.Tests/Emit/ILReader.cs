@@ -38,10 +38,11 @@ internal static class ILReader
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) as module
     /// <paramref name="moduleName"/> through the harness, which checks that the assembly passes
-    /// ILVerify, and returns its bytes.
+    /// ILVerify, and returns its bytes. The options are the default ones unless
+    /// <paramref name="options"/> are given.
     /// </summary>
-    public static byte[] CompileToBytes(string source, string moduleName = "il")
-        => ProgramRunner.CompileToBytes(source, moduleName);
+    public static byte[] CompileToBytes(string source, string moduleName = "il", CompilationOptions? options = null)
+        => ProgramRunner.CompileToBytes(source, moduleName, options);
 
     /// <summary>
     /// Asserts that <paramref name="run"/> appears in <paramref name="instructions"/> as
@@ -85,8 +86,8 @@ internal static class ILReader
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the
     /// instructions of the method named <paramref name="methodName"/>.
     /// </summary>
-    public static IReadOnlyList<string> Instructions(string source, string methodName = "Main")
-        => ReadMethodBody(source, methodName, (reader, body) => Decode(reader, body.GetILContent().AsSpan()));
+    public static IReadOnlyList<string> Instructions(string source, string methodName = "Main", CompilationOptions? options = null)
+        => ReadMethodBody(source, methodName, (reader, body) => Decode(reader, body.GetILContent().AsSpan()), options);
 
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the
@@ -95,9 +96,10 @@ internal static class ILReader
     public static int MaxStack(string source, string methodName = "Main")
         => ReadMethodBody(source, methodName, (_, body) => body.MaxStack);
 
-    private static T ReadMethodBody<T>(string source, string methodName, Func<MetadataReader, MethodBodyBlock, T> read)
+    private static T ReadMethodBody<T>(
+        string source, string methodName, Func<MetadataReader, MethodBodyBlock, T> read, CompilationOptions? options = null)
     {
-        using var pe = new PEReader(new MemoryStream(CompileToBytes(source)));
+        using var pe = new PEReader(new MemoryStream(CompileToBytes(source, options: options)));
         var reader = pe.GetMetadataReader();
 
         var method = reader.MethodDefinitions
@@ -110,13 +112,13 @@ internal static class ILReader
     /// Returns the instructions of <c>Main</c> for a program whose Main body is
     /// <paramref name="body"/>, without the trailing <c>ret</c>.
     /// </summary>
-    public static IReadOnlyList<string> MainBody(string body)
+    public static IReadOnlyList<string> MainBody(string body, CompilationOptions? options = null)
     {
         var instructions = Instructions($$"""
             func Main() {
             {{body}}
             }
-            """);
+            """, options: options);
         Assert.Equal("ret", instructions[^1]);
         return [.. instructions.Take(instructions.Count - 1)];
     }

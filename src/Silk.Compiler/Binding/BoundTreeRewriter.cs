@@ -113,6 +113,16 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
+    {
+        var receiver = RewriteOptional(node.Receiver);
+        var value = RewriteExpression(node.Value);
+        return receiver == node.Receiver && value == node.Value
+            ? node
+            : new BoundFieldAssignmentStatement(node.Syntax, node.Field, receiver, value);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitWhileStatement(BoundWhileStatement node)
     {
         var condition = RewriteExpression(node.Condition);
@@ -156,6 +166,13 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
 
     /// <inheritdoc/>
     protected internal override BoundNode VisitParameterExpression(BoundParameterExpression node) => node;
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitFieldExpression(BoundFieldExpression node)
+    {
+        var receiver = RewriteOptional(node.Receiver);
+        return receiver == node.Receiver ? node : new BoundFieldExpression(node.Syntax, node.Field, receiver);
+    }
 
     /// <inheritdoc/>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)

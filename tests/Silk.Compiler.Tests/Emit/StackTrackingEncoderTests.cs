@@ -53,6 +53,28 @@ public sealed class StackTrackingEncoderTests
     }
 
     [Fact]
+    public void FieldInstructions_TakeTheObjectAndTheValue()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.OpCode(ILOpCode.Ldsflda);
+        il.OpCode(ILOpCode.Ldflda);
+        il.OpCode(ILOpCode.Volatile);
+        il.OpCode(ILOpCode.Ldsfld);
+        Assert.Equal(2, il.Depth);
+
+        il.OpCode(ILOpCode.Stfld);
+        Assert.Equal(0, il.Depth);
+
+        il.LoadArgument(0);
+        il.OpCode(ILOpCode.Ldfld);
+        Assert.Equal(1, il.Depth);
+
+        il.OpCode(ILOpCode.Stsfld);
+        Assert.Equal(0, il.Depth);
+        Assert.Equal(2, il.MaxDepth);
+    }
+
+    [Fact]
     public void Box_LeavesOneValue_AndInitobjTakesTheAddress()
     {
         var il = new StackTrackingEncoder(returnsValue: false);

@@ -41,6 +41,25 @@ public sealed class CompilationTests
 
             """
         },
+        {
+            "dotnet-members.silk",
+            """
+            3 2 1 100 h
+            found
+            3
+            9
+            3
+            2147483647
+            18446744073709551615
+            true
+            1
+            2
+            abc.Length
+            3
+            5
+
+            """
+        },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
@@ -103,6 +122,21 @@ public sealed class CompilationTests
             ]
         },
         // Each statement has one error, which names the reason, at the name it is about.
+        {
+            "errors/dotnet-members.silk",
+            [
+                $"{Binder.MemberIsMethod.Id} 4:16: 'StringBuilder.ToString' is a method and must be called",
+                $"{Binder.NotCallable.Id} 5:14: 'Length' is a property of type 'Int' and cannot be called",
+                $"{Binder.MemberIsNotStatic.Id} 6:37: 'StringBuilder.Length' is not static; use it through a value of type 'StringBuilder'",
+                $"{Binder.MemberIsStatic.Id} 7:13: 'Int.MaxValue' is static; use it through the type 'Int'",
+                $"{Binder.CannotAssignToMember.Id} 9:11: Cannot assign to 'String.Length' because it has no setter",
+                $"{Binder.CannotAssignToMember.Id} 10:9: Cannot assign to 'Int.MaxValue' because it is a constant",
+                $"{Binder.CannotAssignToMember.Id} 11:12: Cannot assign to 'String.Empty' because it is a read-only field",
+                $"{Binder.ExplicitConversionRequired.Id} 14:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; an explicit conversion is required",
+                $"{Binder.CannotChangeMember.Id} 18:7: Cannot change 'X' because 'v' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.InvalidAssignmentTarget.Id} 21:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+            ]
+        },
         {
             "errors/dotnet-objects.silk",
             [

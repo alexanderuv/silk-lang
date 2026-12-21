@@ -11,6 +11,10 @@ namespace Silk.Compiler.References;
 internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAssembly assembly)
     : ISignatureTypeProvider<SignatureType, object?>
 {
+    private const string CompilerServices = "System.Runtime.CompilerServices";
+    private const string ExternalInit = "IsExternalInit";
+    private const string Volatile = "IsVolatile";
+
     private readonly ReferenceSet _references = references;
     private readonly ReferenceAssembly _assembly = assembly;
 
@@ -81,7 +85,10 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
         var obstacle = modifier.Obstacle is { Assembly: not null } missing ? missing
             : modifier.Type is MetadataTypeSymbol type && (!isRequired || IsKnownModifier(type)) ? null
             : MemberObstacle.UnknownFeature;
-        return unmodifiedType with { Obstacle = MemberObstacle.Worst(unmodifiedType.Obstacle, obstacle) };
+        var modified = unmodifiedType with { Obstacle = MemberObstacle.Worst(unmodifiedType.Obstacle, obstacle) };
+        return isRequired && modifier.Type is MetadataTypeSymbol { Namespace: CompilerServices, MetadataName: var name }
+            ? modified with { IsExternalInit = modified.IsExternalInit || name == ExternalInit, IsVolatile = modified.IsVolatile || name == Volatile }
+            : modified;
     }
 
     /// <inheritdoc/>
@@ -117,5 +124,5 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     /// </summary>
     private static bool IsKnownModifier(MetadataTypeSymbol modifier) => (modifier.Namespace, modifier.MetadataName)
         is ("System.Runtime.InteropServices", "InAttribute")
-        or ("System.Runtime.CompilerServices", "IsVolatile" or "IsExternalInit");
+        or (CompilerServices, Volatile or ExternalInit);
 }

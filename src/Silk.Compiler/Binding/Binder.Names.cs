@@ -109,11 +109,7 @@ internal sealed partial class Binder
 
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
                 var meaning = ResolveMember(member, syntax.Name, context);
-                if (meaning is not UnsupportedMember)
-                    return meaning;
-
-                BindUnsupportedExpression(member);
-                return null;
+                return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(BindMemberRead(member, meaning));
 
             default:
                 return AsMeaning(BindExpression(syntax.Target, context));
@@ -180,14 +176,15 @@ internal sealed partial class Binder
             case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
                 return memberName is null ? nested : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
-                return ReportUnusableMember(syntax, type, isStatic: true, context) ? null : new UnsupportedMember();
+                return ResolveMemberOfType(syntax, type, receiver: null, context);
             // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
             case ValueMeaning when syntax.IsSafeNavigation:
-                return new UnsupportedMember();
+                BindUnsupportedExpression(syntax);
+                return null;
             case ValueMeaning { Value: var value }:
-                return !CheckHasValue(value) || ReportUnusableMember(syntax, NamedTypeOf(value.Type), isStatic: false, context) ? null : new UnsupportedMember();
+                return CheckHasValue(value) ? ResolveMemberOfType(syntax, NamedTypeOf(value.Type), value, context) : null;
             default:
-                throw new UnreachableException("The target of a member that is not supported is reported.");
+                throw new UnreachableException("The target of a member is a value once it has been read.");
         }
     }
 
@@ -397,10 +394,14 @@ internal sealed partial class Binder
     /// <param name="Name">Its full name.</param>
     private sealed record NamespaceMeaning(string Name) : Meaning;
 
-    /// <summary>
-    /// A member of a type or value that is there, but whose use is not yet supported.
-    /// </summary>
-    private sealed record UnsupportedMember : Meaning;
+    /// <summary>A property, field or constant, which is not a value before it is read.</summary>
+    /// <param name="Member">The member.</param>
+    /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
+    private sealed record ValueMemberMeaning(MetadataValueMember Member, BoundExpression? Receiver) : Meaning;
+
+    /// <summary>The methods of a name, which can only be called.</summary>
+    /// <param name="Method">The first of them.</param>
+    private sealed record MethodMeaning(MetadataMethod Method) : Meaning;
 
     /// <summary>
     /// A type.

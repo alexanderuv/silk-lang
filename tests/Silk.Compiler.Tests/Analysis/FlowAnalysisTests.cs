@@ -9,6 +9,70 @@ namespace Silk.Compiler.Tests.Analysis;
 /// </summary>
 public sealed class FlowAnalysisTests
 {
+    // ---- Members ----
+
+    [Theory]
+    [InlineData("let sb: System.Text.StringBuilder", "Print(sb.Length)", 7)]
+    [InlineData("let sb: System.Text.StringBuilder", "sb.Length = 1", 1)]
+    [InlineData("let sb: System.Text.StringBuilder", "sb.Length += 1", 1)]
+    [InlineData("let sb: System.Text.StringBuilder", "sb.Length++", 1)]
+    [InlineData("var v: System.Numerics.Vector2", "Print(v.X)", 7)]
+    [InlineData("var v: System.Numerics.Vector2", "v.X = 1f", 1)]
+    [InlineData("var v: System.Numerics.Vector2", "v.X += 1f", 1)]
+    [InlineData("var v: System.Numerics.Vector2", "v.X--", 1)]
+    public void MemberOfAnUnassignedLocal_IsReportedOnce(string declaration, string use, int column)
+        => AssertSingleError($"func Main() {{\n{declaration}\n{use}\n}}", DiagnosticDescriptors.Binder.UnassignedVariable, 3, column);
+
+    [Fact]
+    public void AssigningAMember_DoesNotAssignTheLocal()
+    {
+        // Each variable is reported once per path, and only one of the two paths assigns the member.
+        var (_, diagnostics, text) = Analyze("""
+            func Main() {
+                var v: System.Numerics.Vector2
+                if Environment.HasShutdownStarted { v.X = 1f }
+                Print(v.X)
+            }
+            """);
+
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, diagnostic.Descriptor.Id));
+        Assert.Equal([(3, 41), (4, 11)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
+    }
+
+    [Fact]
+    public void ObjectOfAnAssignment_RunsBeforeTheValue()
+        => AssertNoDiagnostics("""
+            func Main() {
+                let n: Int
+                (if (true) { n = 1
+                    System.Text.StringBuilder() } else { n = 2
+                    System.Text.StringBuilder() }).Capacity = n
+            }
+            """);
+
+    [Fact]
+    public void JumpInAnArgumentOrAnAssignedValue_MakesTheCodeAfterItUnreachable()
+    {
+        AssertWarnsUnreachable("Math.Sqrt(return)\nPrint(1)", 3);
+        AssertWarnsUnreachable("var v = System.Numerics.Vector2(); v.X = return\nPrint(1)", 3);
+        AssertWarnsUnreachable("Environment.ExitCode = return\nPrint(1)", 3);
+
+        static void AssertWarnsUnreachable(string body, int line)
+        {
+            var (_, diagnostics, text) = Analyze($"func Main() {{\n{body}\n}}");
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode.Id, diagnostic.Descriptor.Id);
+            Assert.Equal((line, 1), text.GetLineAndColumn(diagnostic.Span.Start));
+        }
+    }
+
+    [Fact]
+    public void EnvironmentExit_IsAnOrdinaryCall()
+    {
+        AssertNoDiagnostics("func Main() {\nEnvironment.Exit(1)\nPrint(1)\n}");
+        AssertSingleError("func F(): Int { Environment.Exit(1) }\nfunc Main() { }", DiagnosticDescriptors.Binder.MissingReturnValue, 1, 6);
+    }
+
     // ---- Receivers ----
 
     [Fact]

@@ -26,6 +26,7 @@ internal sealed class MetadataMethod : FunctionSymbol
         ImmutableArray<ParameterSymbol> parameters,
         ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
+        bool isInitOnly,
         MemberObstacle? obstacle)
         : base(name, parameters, returnType)
     {
@@ -35,6 +36,7 @@ internal sealed class MetadataMethod : FunctionSymbol
         IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
         IsReadOnly = isReadOnly;
+        IsInitOnly = isInitOnly;
         ParameterTypes = parameterTypes;
         Obstacle = obstacle;
     }
@@ -82,6 +84,11 @@ internal sealed class MetadataMethod : FunctionSymbol
     /// property or event, and so is not called by its name.
     /// </summary>
     public bool IsSpecialName { get; }
+
+    /// <summary>
+    /// Gets whether this is a setter that runs only while the object is created, an <c>init</c> one in C#.
+    /// </summary>
+    public bool IsInitOnly { get; }
 
     /// <summary>
     /// Gets the types of the parameters in the signature, in order. For a <c>params</c>
@@ -179,6 +186,7 @@ internal sealed class MetadataMethod : FunctionSymbol
             parameters.MoveToImmutable(),
             [.. types.Select(static type => type.Type)],
             isConstructor ? declaringType.SilkType : signature.ReturnType.Type,
+            signature.ReturnType.IsExternalInit,
             obstacle);
     }
 
