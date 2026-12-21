@@ -53,7 +53,7 @@ public sealed class CompilationTests
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         // Each soft keyword names something outside its own context.
-        { "soft-keywords.silk", "14\n8 8\n7\n3\n1\n" },
+        { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "variables.silk", "Silk\n" },
     };
 
@@ -89,6 +89,15 @@ public sealed class CompilationTests
         { "errors/block-cut-off-in-interpolation.silk", [$"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal"] },
         // A value whose type can never be called is reported as such, not as unsupported.
         { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
+        // The delegations parse, so what is reported is only that they are not supported yet.
+        {
+            "errors/delegation-on-next-line.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level interface declaration is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 3:1: A top-level class declaration is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 9:9: A delegated property ('by') is not yet supported by the compiler",
+            ]
+        },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
         // A malformed name in backticks is one error: its declaration and uses still match,
         // and an undefined name is quoted without its backticks.

@@ -170,6 +170,9 @@ delegationSpecifier
     | qualifiedType [ "by" expression ]
     ;
 
+(* A "{" after the expression of a "by" here, outside parentheses and brackets, opens
+   the body of the declaration and is not a trailing lambda (rule 5.5.12). *)
+
 constructorInvocation
     = qualifiedType "(" [ arguments ] ")"
     ;
@@ -331,6 +334,9 @@ block
    'catch' and 'finally' continue the 'if' or 'try' before them. An 'else' followed
    by '->' starts a when entry instead. NEWLINEs inside '(' or '[' are suppressed so
    multi-line argument lists / array literals work.
+   The header of a declaration continues over NEWLINEs until its body opens or the
+   declaration is complete: ':', ',', 'where', 'by', '=' and the '{' of the body may each
+   start a line or end one (rule 4.3.7).
    The lexer keeps a line break as EndOfLine trivia: the first one trails the
    token before it, and any more lead the token after it. The parser checks
    both to apply the rule. *)
@@ -347,9 +353,8 @@ statementTerminator
 propertyDeclaration
     = modifiers ( "let" | "var" )
       IDENTIFIER
-      [ ":" type ]
-      [ "=" expression ]
-      [ propertyAccessors ]
+      ( [ ":" type ] [ "=" expression ] [ propertyAccessors ]
+      | ":" type "by" expression )
     ;
 
 (* Accessors may start on a new line, and have no braces around them
@@ -1055,7 +1060,7 @@ Soft Keywords (contextual):
     by         extension  field      infix      it         vararg
 
 A soft keyword is a keyword only in its own context, and an IDENTIFIER anywhere else:
-    by         after a base type or a property's type, where delegation is written
+    by         after a base type or a property's type, on the same line or the next
     extension  at the start of an extension declaration
     field      inside a property accessor
     infix      as a modifier before "func"
@@ -1071,8 +1076,9 @@ A statement can start with a name, so there the parser looks at what follows:
                start of a line that the line before it leaves incomplete, as "let x =" does,
                except before "by", which there delegates to a base type named extension.
     infix      is a modifier when a "func" follows, on the same line or the next.
-    by         is a name at the start of a line: a delegation keeps it on the line of the
-               type before it.
+    by         is a name, except that directly after a base type or a property's type it
+               always delegates, on the next line too. A statement there that starts with
+               a variable named by needs a ";" before it or backticks.
 *)
 
 

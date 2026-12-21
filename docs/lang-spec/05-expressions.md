@@ -170,7 +170,7 @@ function { lambda }               // Trailing lambda
 function(arg) { lambda }          // Argument + trailing lambda
 ```
 
-> **Rule 5.5.12:** In an expression, `<` starts type arguments when it touches the name before it, a complete list of types up to the matching `>` follows, and that `>` is touched by `(` or `.` or followed by a trailing lambda. Any other `<` is a comparison. In the condition of `if`, `while`, `for` or `when`, a `{` outside parentheses and brackets starts the body and not a trailing lambda. In a type, `<` always starts type arguments, however it is spaced.
+> **Rule 5.5.12:** In an expression, `<` starts type arguments when it touches the name before it, a complete list of types up to the matching `>` follows, and that `>` is touched by `(` or `.` or followed by a trailing lambda. Any other `<` is a comparison. In the condition of `if`, `while`, `for` or `when`, and in the expression after the `by` of a base type, a `{` outside parentheses and brackets starts the body and not a trailing lambda. In a type, `<` always starts type arguments, however it is spaced.
 
 ```silk
 Max<Int>(a, b)                    // Type arguments

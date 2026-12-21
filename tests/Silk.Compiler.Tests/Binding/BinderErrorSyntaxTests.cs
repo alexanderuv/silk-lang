@@ -272,7 +272,7 @@ public sealed class BinderErrorSyntaxTests
         ExpressionStatement s => new ExpressionStatement(Splice(s.Expression), s.Semicolon),
         LocalDeclarationStatement s => new LocalDeclarationStatement(
             s.Modifiers, s.Keyword, s.Name, s.Colon, s.Type, s.EqualsToken,
-            s.Initializer is null ? null : Splice(s.Initializer), s.Accessors),
+            s.Initializer is null ? null : Splice(s.Initializer), s.ByKeyword, s.DelegateTarget, s.Accessors),
         _ => statement,
     };
 

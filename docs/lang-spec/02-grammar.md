@@ -241,9 +241,8 @@ block = "{" [ statement { statementTerminator statement } [ statementTerminator 
 ```ebnf
 propertyDeclaration = modifiers ( "let" | "var" )
                       IDENTIFIER
-                      [ ":" type ]
-                      [ "=" expression ]
-                      [ propertyAccessors ] ;
+                      ( [ ":" type ] [ "=" expression ] [ propertyAccessors ]
+                      | ":" type "by" expression ) ;
 
 (* Accessors may start on a new line, and have no braces around them
    (rule 4.22.8). *)

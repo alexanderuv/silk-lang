@@ -50,8 +50,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses an expression in a condition context (if/while/for/when).
-    /// A top-level '{' is the construct's body, not a trailing lambda.
+    /// Parses an expression that a body may follow: the condition of if/while/for/when, or
+    /// the delegate of a base type. A top-level '{' is the construct's body, not a trailing lambda.
     /// </summary>
     private Expression ParseConditionExpression()
     {

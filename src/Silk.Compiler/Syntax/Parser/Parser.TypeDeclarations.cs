@@ -244,6 +244,14 @@ internal sealed partial class Parser
         {
             colon = Advance();
             type = ParseFullTypeSyntax();
+
+            // Check for delegation: name: Type by expr. It takes the place of an initializer and accessors.
+            if (Check(TokenKind.ByKeyword))
+            {
+                var byKeyword = Advance();
+                var delegateTarget = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+                return new PropertyDeclaration(modifiers, keyword, name, colon, type, null, null, byKeyword, delegateTarget, null);
+            }
         }
 
         // Initializer (optional)
@@ -263,7 +271,7 @@ internal sealed partial class Parser
             accessors = ParsePropertyAccessors();
         }
 
-        return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, accessors);
+        return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, null, null, accessors);
     }
 
     /// <summary>
@@ -370,13 +378,13 @@ internal sealed partial class Parser
             return new ConstructorDelegation(type, openParen, arguments, closeParen);
         }
 
-        // Check for delegation: Type by expr. On a new line, 'by' is a name that starts a statement.
+        // Check for delegation: Type by expr, also with 'by' on a new line
         Token? byKeyword = null;
         Expression? delegateTarget = null;
-        if (Check(TokenKind.ByKeyword) && !IsAtStartOfLine())
+        if (Check(TokenKind.ByKeyword))
         {
             byKeyword = Advance();
-            delegateTarget = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+            delegateTarget = ParseConditionExpression();
         }
 
         return new InterfaceDelegation(type, byKeyword, delegateTarget);

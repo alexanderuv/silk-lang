@@ -40,8 +40,8 @@ internal readonly struct ExpressionContext
 
     /// <summary>
     /// True when parsing the condition of <c>if</c> / <c>while</c> / <c>for</c> /
-    /// <c>when</c>, where a top-level <c>{</c> starts the construct's body
-    /// instead of a trailing lambda.
+    /// <c>when</c>, or the delegate of a base type, where a top-level <c>{</c>
+    /// starts the construct's body instead of a trailing lambda.
     /// </summary>
     public bool IsConditionPosition { get; }
 
