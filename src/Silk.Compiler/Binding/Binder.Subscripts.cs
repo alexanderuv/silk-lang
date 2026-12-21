@@ -70,7 +70,7 @@ internal sealed partial class Binder
         }
 
         var type = NamedTypeOf(receiver.Type);
-        var candidates = SplitCandidates(type.Levels.Select(static level => level.SelectMany(static declaring => declaring.Indexers)));
+        var candidates = SplitCandidates(type.FindMembers(static declaring => declaring.Indexers).Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
             return BindArguments(list, candidates, context) is { Function: MetadataIndexer indexer, Arguments: var arguments }

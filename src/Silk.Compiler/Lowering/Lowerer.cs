@@ -27,6 +27,7 @@ namespace Silk.Compiler.Lowering;
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the receiver of a method that takes its address, unless it is a variable or field that
 /// the method may run on, into a local;</item>
+/// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -359,6 +360,8 @@ internal sealed class Lowerer : BoundTreeRewriter
             call = StoreReceiver(call, declarations);
         if (!call.IsInParameterOrder && call.ParameterForArgument is { } parameterForArgument)
             call = PassInParameterOrder(call, parameterForArgument, declarations);
+        if (call.Function.Parameters.Any(static parameter => parameter.IsIn))
+            call = StoreReferencedValues(call);
 
         return declarations.Count == 0 ? call : new BoundBlockExpression(node.Syntax, declarations, call);
     }
@@ -439,6 +442,12 @@ internal sealed class Lowerer : BoundTreeRewriter
             }
 
             var parameter = parameters[index];
+            if (parameter.IsIn && Places.HasAddress(arguments[i]))
+            {
+                passed.Add((index, Places.StoreReference(syntax, arguments[i], declarations)));
+                continue;
+            }
+
             // The local has the parameter's type, which an argument of type Nothing lacks.
             var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
             declarations.Add(new BoundVariableDeclaration(syntax, variable, arguments[i]));
@@ -453,6 +462,32 @@ internal sealed class Lowerer : BoundTreeRewriter
             [.. ordered.Select(static argument => argument.Argument)],
             [.. ordered.Select(static argument => argument.Parameter)],
             node.Receiver);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="call"/>, whose arguments are in parameter order, with each one of
+    /// an <c>in</c> parameter that has no address to pass stored in a local when its turn comes
+    /// (rule 10.4.2).
+    /// </summary>
+    private static BoundCallExpression StoreReferencedValues(BoundCallExpression call)
+    {
+        var syntax = call.Syntax;
+        var parameters = call.Function.Parameters;
+        BoundExpression[] arguments =
+        [
+            .. call.Arguments.Select((argument, i) =>
+            {
+                var parameter = parameters[call.ParameterForArgument?[i] ?? i];
+                if (!parameter.IsIn || Places.HasAddress(argument))
+                    return argument;
+
+                // The local has the parameter's type, which an argument of type Nothing lacks.
+                var variable = new VariableSymbol($"<{parameter.Name}>", parameter.Type);
+                return new BoundBlockExpression(
+                    syntax, [new BoundVariableDeclaration(syntax, variable, argument)], new BoundVariableExpression(syntax, variable));
+            }),
+        ];
+        return new BoundCallExpression(syntax, call.Function, arguments, call.ParameterForArgument, call.Receiver) { Property = call.Property };
     }
 
     /// <summary>

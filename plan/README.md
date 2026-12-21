@@ -67,6 +67,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - .NET indexers are read and assigned, and chosen by their arguments: `"abc"[1]`, `sb[i++] = c`, `matrix[1, 2] += 1f`. Changing a struct through one is not supported yet.
   - An array that .NET returns can be held, passed on, measured and indexed, and its elements assigned: `parts[i++] += "x"`. A struct in an element changes in place.
   - Optional arguments of .NET members can be left out. They take their default values, or what `[CallerMemberName]`, `[CallerLineNumber]` and `[CallerArgumentExpression]` ask for: `"a,b".Split(',')`. `[CallerFilePath]` is not filled in yet.
+  - A call chooses among .NET overloads as C# does: the closest numeric type, the more derived class and the overload that needs no default win, and a method of the class itself comes before a better match in its base class. An override counts where the method was first declared, also one in a generic class, and a hidden method takes part only in the calls that the method hiding it does not fit. The conversion operators of C# types are never applied: `Decimal(5)`, not `5`.
+  - An `in` or `ref readonly` parameter takes an argument without a marker: `Interlocked.Read(count)`. A variable is passed by reference, and any other value in a temporary.
   - A member of a .NET struct runs on the `var` that holds it, so the struct keeps the change: `p.X = 9`, `spin.SpinOnce()`. On a `let`, a parameter, a read-only field or a call result, a method runs on a copy and an assignment is an error, unless the setter or its struct is marked `readonly`.
   - `import System.Text` makes the types of a namespace available, and `import System.Text.StringBuilder as SB` one type, under another name if it has an alias. A simple type name is looked up in levels: the file's own namespace, imported types, the built-in types, imported namespaces, and `System`.
   - `namespace Com.Example` puts the emitted `Program` in that namespace.
@@ -88,7 +90,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   → Lexer      (src/Silk.Compiler/Lexer)       tokens, string interpolation, soft terminators
   → Parser     (src/Silk.Compiler/Syntax)      recursive descent + Pratt expressions, error recovery
   → Binder     (src/Silk.Compiler/Binding)     name resolution, type checking → bound tree
-  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), calls of the intrinsics (Print and the numeric conversion members), out-of-order named arguments, receivers that need a temporary and function ends into the lowered node set
+  → Lowerer    (src/Silk.Compiler/Lowering)    rewrites when, for over ranges, range tests, string templates and String + value chains (into one flat concatenation with explicit text conversions), calls of the intrinsics (Print and the numeric conversion members), out-of-order named arguments, receivers and read-only references that need a temporary, and function ends into the lowered node set
   → Flow       (src/Silk.Compiler/Analysis)    reachability, definite assignment and single assignment of let, on the lowered tree
   → Emitter    (src/Silk.Compiler/Emit)        IL via System.Reflection.Metadata → in-memory PE image
   → Output     (src/Silk.Compiler)             IAssemblyOutput: DiskAssemblyOutput writes .dll + runtimeconfig (CLI), InMemoryAssemblyOutput keeps the image (tests)

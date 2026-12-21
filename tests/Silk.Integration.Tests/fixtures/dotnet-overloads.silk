@@ -1,0 +1,34 @@
+// The choice between the overloads of .NET methods, and read-only references.
+import System.IO
+import System.Threading
+
+func Main() {
+    // The types of the arguments choose the overload, and so the type of the result.
+    let whole: Int = Math.Max(3, 7)
+    let long: Long = Math.Max(3, 7L)
+    let real: Float = Math.Max(1.5f, 2)
+    Print("$whole $long $real ${Math.Sqrt(16)}")
+
+    // An overload that needs no default value comes first.
+    Print(TimeSpan.FromHours(2).ToString())
+
+    // Without an overload for its type, a number takes the closest one.
+    let small: UInt8 = 200
+    Console.WriteLine(small)
+    let short: Int16 = -5
+    Print(Math.Abs(short))
+
+    // An operator that converts in C# is never applied. A constructor does it.
+    Print(Decimal.Add(Decimal(5), Decimal(2)).ToString())
+
+    // A method of the class itself is chosen before a better match in its base class.
+    let writer = StringWriter()
+    writer.Write("text")
+    writer.Write(1)
+    Print(writer.ToString())
+
+    // A read-only reference takes a variable or any other value, without a marker.
+    let count: Long = 7
+    Print(Interlocked.Read(count))
+    Print(Volatile.Read(count + 1L))
+}

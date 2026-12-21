@@ -462,8 +462,10 @@ internal sealed partial class Binder
             var context = BindingContext.ForDefaultValue(symbol, parameter, DeclareParameters(symbol));
             var bound = BindExpression(syntax, context, ExpressionUse.Expecting(parameter.Type));
             var value = BindConversion(bound, parameter.Type, () =>
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span,
-                    parameter.Name, symbol.Name, bound.Type.Name, parameter.Type.Name));
+            {
+                var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, parameter.Name, symbol.Name, from, to);
+            });
             defaults[i] = value;
         }
 
@@ -876,8 +878,8 @@ internal sealed partial class Binder
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan,
-                spelling, left.Type.Name, right.Type.Name);
+            var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, spelling, leftName, rightName);
         }
 
         return new BoundErrorExpression(syntax);
@@ -1088,6 +1090,10 @@ internal sealed partial class Binder
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
+            else if (resolution.Hider is MetadataMethod { IsStatic: true } staticHider)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, name, staticHider.DeclaringType.SilkName, staticHider.MemberName);
+            else if (resolution.Hider is { } instanceHider)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, name, instanceHider.DeclaringType.SilkName, instanceHider.MemberName);
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 
@@ -1255,8 +1261,12 @@ internal sealed partial class Binder
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
     {
         return BindConversion(argument, ArgumentType(function, parameter), () =>
+        {
+            var typeNames = new TypeNames(
+                function is MetadataFunction dotNet ? [argument.Type, parameter.Type, dotNet.DeclaringType.SilkType] : [argument.Type, parameter.Type]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                parameter.Name, function.DisplayName, argument.Type.Name, parameter.Type.Name));
+                parameter.Name, NameOf(function, typeNames), typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
+        });
     }
 
     /// <summary>

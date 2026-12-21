@@ -99,6 +99,7 @@ public sealed class CompilationTests
         { "dotnet-indexers.silk", "b\n2 JEllo\n3 words, the longest is 'three'\n1 one!-one!-two\n1 1\n" },
         { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
+        { "dotnet-overloads.silk", "7 7 2 4\n02:00:00\n200\n5\n7\ntext1\n7\n8\n" },
         { "dotnet-structs.silk", "1\n2 1\n0\n2\n{X=10,Y=12}\n{X=3,Y=4} {X=4,Y=4}\n" },
         {
             "dotnet-text.silk",
@@ -266,6 +267,16 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedTypeInNamespace.Id} 14:12: The namespace 'System' has no type named 'Nope'",
                 $"{Binder.UndefinedType.Id} 15:18: The type 'Text.StringBuilder' could not be found",
                 $"{Binder.ObsoleteAsError.Id} 18:16: 'GetHashCode' is obsolete: HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.",
+            ]
+        },
+        {
+            "errors/dotnet-overloads.silk",
+            [
+                $"{Binder.TypeMismatch.Id} 6:26: Cannot convert type 'Int' to 'Decimal'",
+                $"{Binder.ArgumentTypeMismatch.Id} 7:20: Argument for parameter 'd' of 'Decimal.Negate': cannot convert type 'Int' to 'Decimal'",
+                $"{Binder.NoMatchingOverload.Id} 10:10: No overload of 'Math.Max' accepts these arguments",
+                $"{Binder.NoMatchingOverload.Id} 11:21: No overload of 'StringBuilder.Insert' accepts these arguments",
+                $"{Binder.AmbiguousCall.Id} 14:10: The call to 'Math.Round' is ambiguous between 2 overloads",
             ]
         },
         {

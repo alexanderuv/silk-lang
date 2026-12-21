@@ -225,6 +225,103 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
+    [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int, Int, in Int", true)]
+    [InlineData("System", "ByReadOnlyReference", "Variable", "in Int", true)] // A 'ref readonly' one
+    [InlineData("System", "Int32", "TryParse", "String, ref Int", false)]
+    public void Parameter_IsAReadOnlyReferenceOrOneThatTheMethodAssigns(string @namespace, string typeName, string method, string parameters, bool isUsable)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var candidates = FindType(core.References, @namespace, typeName).Methods.Where(candidate => candidate.Name == method);
+
+        var found = Assert.Single(candidates, candidate => parameters == string.Join(
+            ", ", candidate.Parameters.Select(static p => $"{(p.IsIn ? "in " : p.IsRef ? "ref " : "")}{p.Type.Name}")));
+        Assert.Equal(isUsable, found.Obstacle is null);
+    }
+
+    // A member that others hide is followed by "<" and the type of each of them.
+    [Theory]
+    [InlineData("Announcer", "Say", "Announcer(Any) | Speaker(String) Speaker(String, Int) | -")]
+    [InlineData("Announcer", "Tell", "Announcer(Any) | Announcer(String) | -")] // An override
+    [InlineData("Host", "Rename", "- | - | Host(Int, Int) | -")] // Overridden twice
+    [InlineData("Announcer", "Hide", "Announcer(String) | Speaker(String)<Announcer | -")]
+    [InlineData("Tile", "Move", "Tile(Int16, Int) | Figure(Int16, Int)<Tile | -")]
+    [InlineData("Announcer", "HideByStatic", "Announcer(String) | Speaker(String)<Announcer | -")] // Hidden by a static one
+    [InlineData("Host", "Restart", "Host(Any) | Host(String) | Speaker(String)<Host | -")] // An override of a method that hides another
+    [InlineData("Announcer", "Self", "Announcer(Any) | Announcer(String) | -")] // An override that returns a more derived type
+    [InlineData("TextReading", "Read", "TextReading(Any) | TextReading(String) | -")] // An override of a generic type's method
+    [InlineData("Actor", "Act", "- | - | - | Performer(Any) Performer(String) | -")] // The override cannot be used
+    [InlineData("Actor", "Tag", "- | - | GenericPerformer(?) | Actor(Any) Performer(String) | -")]
+    [InlineData("Actor", "Say", "- | Actor(Any) | Actor(Int) | - | -")] // Overrides for two type arguments
+    [InlineData("Announcer", "ByReference", "Announcer(Int) | Speaker(Int) | -")] // Only one is a 'ref' parameter
+    [InlineData("Announcer", "ByReadOnlyReference", "Announcer(Int) | Speaker(Int) | -")]
+    [InlineData("Announcer", "Generic", "Announcer(Int) | Speaker(Int) | -")]
+    [InlineData("IFileSource", "Open", "IFileSource(String) | ISource(String)<IFileSource | -")]
+    [InlineData("IAnySource", "Open", "- | IFileSource(String) ISource(String)<IFileSource | -")] // Hidden at the same level
+    [InlineData("IAnySource", "Close", "IAnySource(Any) | ISource(String) | -")]
+    [InlineData("IAnySource", "Connect", "- | INetSource(String) IPhone(String) | -")]
+    [InlineData("ISource", "GetHashCode", "- | - | Object()")]
+    [InlineData("DayOfWeek", "GetHashCode", "- | - | - | Enum()")]
+    public void FindMembers_PlacesEachMemberWhereItIsFirstDeclared(string typeName, string name, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var levels = FindType(core.References, "System", typeName).LookupLevels
+            .FindMembers(type => type.Methods.Where(method => method.Name == name))
+            .Select(static level => level.IsEmpty ? "-" : string.Join(" ", level.Select(Describe).Order(StringComparer.Ordinal)));
+
+        Assert.Equal(expected, string.Join(" | ", levels));
+
+        static string Describe(MetadataMethod method)
+            => $"{method.DeclaringType.Name}({string.Join(", ", method.ParameterTypes.Select(static type => type.Name))})"
+            + string.Concat(method.Hiders.Select(static hider => $"<{hider.DeclaringType.Name}"));
+    }
+
+    [Theory]
+    [InlineData("System", "ByReadOnlyReference", "Mixed", "in Int32&, Int32, in Int32&")]
+    [InlineData("System", "Announcer", "ByReference", "Int32&")]
+    [InlineData("System", "Announcer", "Blocked", "[System.Runtime]System.Nullable`1<Int32>")]
+    [InlineData("System", "GenericPerformer`1", "Say", "!0")]
+    [InlineData("System", "Environment", "GetFolderPath", "[System.Runtime]System.Environment+SpecialFolder")]
+    [InlineData("System", "Buffer", "MemoryCopy", "Void*, Void*, Int64, Int64")]
+    [InlineData("System", "Array", "Fill", "!!0[], !!0")]
+    public void Parameters_AreIdentifiedByTheTypesInTheSignature(string @namespace, string typeName, string name, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var method = FindType(core.References, @namespace, typeName).Methods.First(method => method.Name == name);
+
+        Assert.Equal(expected, string.Join(", ", method.IdentifyParameters([])));
+    }
+
+    [Fact]
+    public void Parameters_AreIdentifiedWithTheTypeArgumentsOfABaseClass()
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var generic = FindType(core.References, "System", "GenericPerformer`1");
+
+        var arguments = FindType(core.References, "System", "Actor").LookupLevels.TypeArgumentsOf(generic);
+
+        Assert.Equal<string>(["Int32"], arguments);
+        Assert.Equal<string>(["Int32"], generic.Methods.Single(static method => method.Name == "Say").IdentifyParameters(arguments));
+    }
+
+    [Fact]
+    public void FindMembers_PlacesIndexersAsItDoesMethods()
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var levels = FindType(core.References, "System", "LegacyFiller").LookupLevels.FindMembers(static type => type.Indexers);
+
+        // The override says nothing about null, unlike what it overrides.
+        Assert.Equal(["LegacyFiller(Any)", "LegacyFiller(Array<String!>)"], levels.Take(2).Select(static level =>
+        {
+            var indexer = Assert.Single(level);
+            return $"{indexer.DeclaringType.Name}({indexer.Parameters[0].Type.Name})";
+        }));
+        Assert.Empty(levels[2]);
+    }
+
+    [Theory]
     [InlineData("System.Text", "StringBuilder", "Class")]
     [InlineData("System", "Action", "Class")]
     [InlineData("System", "Enum", "AbstractClass")]

@@ -424,24 +424,54 @@ public sealed class BinderOverloadTests
             diagnostic.Notes.Select(n => (n.Message, LineAndColumn(source, n.Span))));
     }
 
-    [Fact]
-    public void Call_WideningToEitherOverload_IsAmbiguous()
+    [Theory]
+    [InlineData("Int", "Long", "Double", "Long")] // An integer prefers an integer type
+    [InlineData("Int16", "Double", "Int", "Int")]
+    [InlineData("Int8", "Long", "Int16", "Int16")]
+    [InlineData("Int16", "Double", "Float", "Float")]
+    [InlineData("Int16", "Float", "Long", "Long")]
+    [InlineData("UInt8", "UInt64", "UInt32", "UInt32")]
+    [InlineData("UInt8", "Float", "UInt16", "UInt16")]
+    [InlineData("Char", "Long", "Int", "Int")]
+    [InlineData("Int", "Any", "Long", "Long")]
+    [InlineData("Float", "Any", "Double", "Double")]
+    [InlineData("String", "Any", "System.IComparable", "IComparable")]
+    public void Call_WithoutAnExactMatch_SelectsTheMoreSpecificType(string argument, string first, string second, string expected)
     {
+        foreach (var (one, other) in new[] { (first, second), (second, first) })
+        {
+            var program = AssertNoDiagnostics($$"""
+                func Show(value: {{one}}) { }
+                func Show(value: {{other}}) { }
+                func Call(n: {{argument}}) {
+                    Show(n)
+                }
+                func Main() { }
+                """);
+
+            var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions.Single(f => f.Symbol.Name == "Call").Body.Statements));
+            Assert.Equal(expected, Assert.IsType<BoundCallExpression>(statement.Expression).Function.Parameters[0].Type.Name);
+        }
+    }
+
+    [Fact]
+    public void Call_WithTypesThatDoNotConvertToEachOther_IsAmbiguous()
+    {
+        // Each overload is of an interface that an Int has, and neither interface extends the other.
         var (program, source) = Bind("""
-            func Show(value: Long) { }
-            func Show(value: Double) { }
+            func Show(value: System.IComparable) { }
+            func Show(value: System.IFormattable) { }
             func Main() {
-                let n: Int = 1
-                Show(n)
+                Show(1)
             }
             """);
 
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
         Assert.Equal(
-            ["Candidate: Show(value: Long)", "Candidate: Show(value: Double)"],
+            ["Candidate: Show(value: IComparable)", "Candidate: Show(value: IFormattable)"],
             diagnostic.Notes.Select(n => n.Message));
-        Assert.Equal((5, 5), LineAndColumn(source, diagnostic.Span));
+        Assert.Equal((4, 5), LineAndColumn(source, diagnostic.Span));
     }
 
     [Fact]
@@ -918,18 +948,34 @@ public sealed class BinderOverloadTests
         Assert.Equal(["Int", "String"], CallInMain(program).Function.Parameters.Select(p => p.Type.Name));
     }
 
-    [Fact]
-    public void Call_WithANothingArgument_IsAmbiguous()
+    [Theory]
+    [InlineData("Int", "String")]
+    [InlineData("Long", "Double")] // Only an integer argument prefers the integer type.
+    public void Call_WithANothingArgument_IsAmbiguous(string one, string other)
     {
-        var (program, _) = Bind("""
-            func Show(value: Int) { }
-            func Show(value: String) { }
+        var (program, _) = Bind($$"""
+            func Show(value: {{one}}) { }
+            func Show(value: {{other}}) { }
             func Main() {
                 Show(return)
             }
             """);
 
         Assert.Equal([DiagnosticDescriptors.Binder.AmbiguousCall], program.Diagnostics.Select(d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_WithANothingArgument_SelectsTheMoreSpecificType()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(value: Any) { }
+            func Show(value: Long) { }
+            func Main() {
+                Show(return)
+            }
+            """);
+
+        Assert.Equal("Long", CallInMain(program).Function.Parameters[0].Type.Name);
     }
 
     [Fact]

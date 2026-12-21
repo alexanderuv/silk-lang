@@ -57,6 +57,13 @@ internal static class MetadataAttributes
         => Has(reader, attributes, CompilerServices, "RequiredMemberAttribute");
 
     /// <summary>
+    /// Gets whether <paramref name="attributes"/>, those of a parameter that is a reference, marks
+    /// it as an <c>in</c> or <c>ref readonly</c> one in C#.
+    /// </summary>
+    public static bool HasReadOnlyReference(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => HasReadOnly(reader, attributes) || Has(reader, attributes, CompilerServices, "RequiresLocationAttribute");
+
+    /// <summary>
     /// Gets whether <paramref name="attributes"/> marks a constructor that leaves <c>required</c>
     /// members to its caller, as every constructor of a type that has any does unless it is
     /// marked <c>[SetsRequiredMembers]</c>.
@@ -70,6 +77,13 @@ internal static class MetadataAttributes
     /// </summary>
     public static bool RequiresUnknownFeature(MetadataReader reader, CustomAttributeHandleCollection attributes)
         => RequiresFeature(reader, attributes, static feature => feature is not ("RefStructs" or RequiredMembers));
+
+    /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks a C# override that returns a more derived
+    /// type than the method it overrides.
+    /// </summary>
+    public static bool HasPreserveBaseOverrides(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, CompilerServices, "PreserveBaseOverridesAttribute");
 
     /// <summary>
     /// Reads the name that a <c>[DefaultMember]</c> in <paramref name="attributes"/> gives the

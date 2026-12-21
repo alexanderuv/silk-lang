@@ -20,7 +20,7 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     /// <summary>A C# <c>params</c> parameter, a <c>vararg</c> one in Silk (rule 10.4.1).</summary>
     public static MemberObstacle SeparateParamsArguments { get; } = Needs(0, "separate arguments for 'params'");
 
-    /// <summary>A <c>ref</c>, <c>out</c>, <c>in</c> or <c>ref readonly</c> parameter.</summary>
+    /// <summary>A <c>ref</c> or <c>out</c> parameter.</summary>
     public static MemberObstacle ByReferenceArguments { get; } = Needs(1, "arguments passed by reference");
 
     /// <summary>A delegate type, for which a program would pass a function.</summary>

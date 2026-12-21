@@ -43,6 +43,9 @@ namespace Lib
         /// <summary>Tells the type from the other one.</summary>
         public string Describe() => $"Lib.Item {value}";
 
+        /// <summary>Takes the type of the same name.</summary>
+        public string Swap(Other.Item other) => other.Describe();
+
         /// <summary>A nested type that both have.</summary>
         public class Part
         {

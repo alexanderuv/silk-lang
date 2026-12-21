@@ -62,6 +62,12 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckCanRead(TextSpan name, MetadataValueMember member)
     {
+        if (member is MetadataProperty { Getter.Method: { Obstacle: { } obstacle } getter })
+        {
+            ReportObstacle(name, getter.DeclaringType, member.MemberName, obstacle);
+            return false;
+        }
+
         var reason = member switch
         {
             MetadataProperty { Getter: null } => "it has no getter",
@@ -439,6 +445,14 @@ internal sealed partial class Binder
                 ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{found.Name}'.");
             if (member.Obstacle is not { } obstacle)
                 return member;
+
+            // An override that a program cannot use leaves the property it overrides, whose
+            // accessors run the override.
+            for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
+            {
+                if (overridden.Obstacle is null)
+                    return overridden;
+            }
 
             ReportObstacle(name, declaring, member.Name, obstacle);
             return null;

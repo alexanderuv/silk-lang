@@ -39,7 +39,7 @@ internal sealed partial class Binder
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.DuplicateOverload,
                 declaration.Name.Span,
-                notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload)}'")],
+                notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
                 SignatureWithTypes(function));
             return false;
         }
@@ -121,7 +121,7 @@ internal sealed partial class Binder
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
@@ -298,11 +298,19 @@ internal sealed partial class Binder
         var names = ArgumentNames(arguments);
         List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names))];
 
+        // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
+        // have the same parameter types, so the arguments are tried against those of the hidden
+        // one as the names and defaults of the other place them.
+        MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
+            ? hiders.FirstOrDefault(hider => ArgumentMapping.Map(hider.Parameters, names) is { Succeeded: true } mapping
+                && ArgumentTypesFit(fit with { Mapping = mapping }, boundArguments, argumentConvertsTo))
+            : null;
+
         // The applicable candidates of the innermost level that has any, among those that
         // take, or do not take, an argument for a ref parameter.
         List<Fit>? InnermostApplicable(bool fillsARef) => fittingByLevel
             .Select(fits => fits
-                .Where(fit => fit.FillsARefParameter == fillsARef && ArgumentTypesFit(fit, boundArguments, argumentConvertsTo))
+                .Where(fit => fit.FillsARefParameter == fillsARef && ArgumentTypesFit(fit, boundArguments, argumentConvertsTo) && FittingHider(fit) is null)
                 .ToList())
             .FirstOrDefault(static applicable => applicable.Count > 0);
 
@@ -329,6 +337,15 @@ internal sealed partial class Binder
         }
 
         List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
+
+        // Where only hidden members accept the arguments, the call is of a member that hides one,
+        // and which is not a candidate: one that no program can use, or one of the other kind.
+        var hider = fitting
+            .Where(fit => ArgumentTypesFit(fit, boundArguments, argumentConvertsTo))
+            .Select(FittingHider)
+            .FirstOrDefault(static hider => hider is not null);
+        if (hider is not null)
+            return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
             .Where(fit => ArgumentTypesFit(fit, boundArguments, (i, type) => argumentConvertsTo(i, type) || IsArrayForParams(fit, i, boundArguments[i])))
@@ -474,15 +491,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
-    /// for these arguments, parameter by parameter. No argument may fit its parameter in
-    /// <paramref name="second"/> better than in <paramref name="first"/>, and at least one
-    /// must fit better in <paramref name="first"/>. An argument fits better where it
-    /// matches the parameter's type exactly and not the other's: an exact match beats any
-    /// conversion. An argument that matches neither fits better the parameter whose type is a
-    /// subtype of the other's. A conditional argument without a type of its own, whose branches
-    /// do not unify on their own, matches no type exactly; it fits better the parameter whose
-    /// type converts implicitly to the other's, the narrower of the two. An erroneous argument
-    /// fits all parameters alike.
+    /// for these arguments, parameter by parameter (rule 4.17.2). No argument may fit its
+    /// parameter in <paramref name="second"/> better than in <paramref name="first"/>, and at
+    /// least one must fit better in <paramref name="first"/>.
     /// </summary>
     /// <param name="first">The candidate that may be more specific.</param>
     /// <param name="second">The candidate it is compared with.</param>
@@ -493,20 +504,52 @@ internal sealed partial class Binder
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
-            var (firstType, secondType) = (first.ParameterTypeFor(i), second.ParameterTypeFor(i));
-            var type = arguments[i].Type;
-            var (firstFitsBetter, secondFitsBetter) =
-                hasNoTypeOfItsOwn(i) ? (IsImplicitConversion(firstType, secondType), IsImplicitConversion(secondType, firstType))
-                : firstType == type || secondType == type ? (firstType == type, secondType == type)
-                : type == TypeSymbol.Error ? (false, false)
-                : (_core.IsSubtype(firstType, secondType), _core.IsSubtype(secondType, firstType));
-            if (secondFitsBetter && !firstFitsBetter)
+            var type = hasNoTypeOfItsOwn(i) ? null : WithoutNullability(arguments[i].Type);
+
+            // An erroneous argument fits all parameters alike.
+            if (type == TypeSymbol.Error)
+                continue;
+
+            var (firstType, secondType) = (WithoutNullability(first.ParameterTypeFor(i)), WithoutNullability(second.ParameterTypeFor(i)));
+            if (FitsBetter(type, secondType, firstType))
                 return false;
 
-            better |= firstFitsBetter && !secondFitsBetter;
+            better |= FitsBetter(type, firstType, secondType);
         }
 
         return better;
+
+        // What .NET says about the elements of an array does not choose the overload (rule 10.1.4).
+        static TypeSymbol WithoutNullability(TypeSymbol type) => type is ArrayTypeSymbol array ? array.WithoutNullability : type;
+    }
+
+    /// <summary>
+    /// Gets whether an argument of type <paramref name="argument"/>, which converts to both
+    /// parameter types, fits <paramref name="first"/> better than <paramref name="second"/>: it
+    /// matches it exactly, or else <paramref name="first"/> converts implicitly to
+    /// <paramref name="second"/> and not the reverse, or else neither does, the argument and
+    /// <paramref name="first"/> are integers and <paramref name="second"/> is a floating-point
+    /// type.
+    /// </summary>
+    /// <param name="argument">
+    /// The type of the argument, or <see langword="null"/> for a conditional without a type of its
+    /// own, whose branches do not unify. It matches no parameter exactly.
+    /// </param>
+    /// <param name="first">The type of the parameter that the argument may fit better.</param>
+    /// <param name="second">The type of the parameter it is compared with.</param>
+    private bool FitsBetter(TypeSymbol? argument, TypeSymbol first, TypeSymbol second)
+    {
+        if (first == second || second == argument)
+            return false;
+        if (first == argument)
+            return true;
+
+        return (IsImplicitConversion(first, second), IsImplicitConversion(second, first)) switch
+        {
+            (true, false) => true,
+            (false, false) => argument is { IsInteger: true } && first.IsInteger && second.NumericKind == NumericKind.FloatingPoint,
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -531,9 +574,12 @@ internal sealed partial class Binder
     /// which has no declaration to point at, at <paramref name="name"/>, where the call names it.
     /// </summary>
     private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, TextSpan name)
-        => [.. candidates.Select(candidate => new DiagnosticNote(
+    {
+        var typeNames = new TypeNames(candidates.SelectMany(TypesIn));
+        return [.. candidates.Select(candidate => new DiagnosticNote(
             candidate.Declaration?.Name.Span ?? name,
-            $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate)}"))];
+            $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate, typeNames)}"))];
+    }
 
     private static TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
 
@@ -545,18 +591,38 @@ internal sealed partial class Binder
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
     /// <summary>
-    /// Renders <c>F(a: Int, vararg b: String)</c>.
+    /// Renders <c>F(a: Int, vararg b: String)</c>, with the types named by <paramref name="typeNames"/>.
     /// </summary>
-    private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.DisplayName}({string.Join(", ", function.Parameters.Select(static p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{p.Type.Name}"))})";
+    private static string SignatureWithNames(FunctionSymbol function, TypeNames typeNames)
+        => $"{NameOf(function, typeNames)}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+
+    /// <summary>
+    /// Gets the name of <paramref name="function"/> with that of the type that declares it, as
+    /// <paramref name="typeNames"/> gives it.
+    /// </summary>
+    private static string NameOf(FunctionSymbol function, TypeNames typeNames)
+        => function is MetadataFunction dotNet ? dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)) : function.DisplayName;
 
     /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(static p => $"{VarargPrefix(p)}{RefPrefix(p)}{p.Type.Name}"))})";
+    {
+        var typeNames = new TypeNames(TypesIn(function));
+        return $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+    }
+
+    /// <summary>
+    /// Gets the types that the signature of <paramref name="function"/> shows: those of its
+    /// parameters, and the one that declares it.
+    /// </summary>
+    private static IEnumerable<TypeSymbol> TypesIn(FunctionSymbol function)
+    {
+        var types = function.Parameters.Select(static parameter => parameter.Type);
+        return function is MetadataFunction dotNet ? types.Append(dotNet.DeclaringType.SilkType) : types;
+    }
 
     private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
 
-    private static string RefPrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : "";
+    private static string ReferencePrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : parameter.IsIn ? "in " : "";
 
     /// <summary>
     /// The functions a name refers to at one lookup level.
@@ -599,6 +665,10 @@ internal sealed partial class Binder
     /// When no overload is selected, the .NET method that no program can use and that
     /// explains why, or <see langword="null"/>.
     /// </param>
+    /// <param name="Hider">
+    /// When no overload is selected because the only ones that accept the arguments are hidden by
+    /// a member that is not a candidate, that member, or <see langword="null"/>.
+    /// </param>
     /// <param name="IsApplicable">
     /// Whether the selected overload accepts the arguments. One that does not is selected only
     /// so that the call reports its argument problems against it.
@@ -608,6 +678,7 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
         MetadataFunction? Unusable = null,
+        MetadataFunction? Hider = null,
         bool IsApplicable = true);
 
     /// <summary>

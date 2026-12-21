@@ -780,8 +780,13 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
         EmitReceiver(call);
-        foreach (var argument in call.Arguments)
-            Visit(argument);
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            if (call.Function.Parameters[i].IsIn)
+                EmitAddress(call.Arguments[i]);
+            else
+                Visit(call.Arguments[i]);
+        }
 
         switch (call.ReceiverPassing)
         {
@@ -871,6 +876,11 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
                 Visit(element.Index);
                 _il.OpCode(ILOpCode.Ldelema);
                 _il.Token(_context.References.GetType(element.Type));
+                break;
+            case BoundBlockExpression { Value: { } value } block:
+                foreach (var statement in block.Statements)
+                    Visit(statement);
+                EmitAddress(value);
                 break;
             default:
                 throw new UnreachableException($"'{place.GetType().Name}' is not a place, so it has no address.");

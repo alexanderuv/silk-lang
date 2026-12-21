@@ -171,8 +171,8 @@ internal sealed partial class Binder
             return type;
 
         var first = values[0].Type;
-        var other = values.First(v => !CanSettle(v, first)).Type;
-        _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, first.Name, other.Name);
+        var (firstName, otherName) = TypeNames.Of(first, values.First(v => !CanSettle(v, first)).Type);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, firstName, otherName);
         return TypeSymbol.Error;
     }
 

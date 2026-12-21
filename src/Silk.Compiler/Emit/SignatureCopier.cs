@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 /// <remarks>
 /// Only the types that a program can use occur in the signatures of the members it uses:
-/// primitive types, types with a handle, arrays with one dimension and custom modifiers.
+/// primitive types, types with a handle, arrays with one dimension, references and custom modifiers.
 /// </remarks>
 internal static class SignatureCopier
 {
@@ -63,8 +63,8 @@ internal static class SignatureCopier
                     // The modified type follows.
                     target.WriteCompressedInteger(CodedIndex.TypeDefOrRefOrSpec(translate(source.ReadTypeHandle())));
                     break;
-                case SignatureTypeCode.SZArray:
-                    // The element type follows.
+                case SignatureTypeCode.SZArray or SignatureTypeCode.ByReference:
+                    // The type of the elements or of the variable follows.
                     break;
                 default:
                     throw new UnreachableException($"A member that a program can use has no type with the code 0x{code:X2}.");

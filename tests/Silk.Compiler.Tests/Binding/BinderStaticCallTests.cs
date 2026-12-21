@@ -97,15 +97,15 @@ public sealed class BinderStaticCallTests
     {
         var (_, diagnostics, source) = Analyze("""
             func Main() {
-                Math.Abs('c')
+                Math.Floor(return)
             }
             """);
 
         Assert.Equal(
             """
-            prog.silk:2:10: error: The call to 'Math.Abs' is ambiguous between 2 overloads
-            prog.silk:2:10: note: Candidate: Math.Abs(value: Int)
-            prog.silk:2:10: note: Candidate: Math.Abs(value: Long)
+            prog.silk:2:10: error: The call to 'Math.Floor' is ambiguous between 2 overloads
+            prog.silk:2:10: note: Candidate: Math.Floor(d: Decimal)
+            prog.silk:2:10: note: Candidate: Math.Floor(d: Double)
             """, Assert.Single(Formatted(diagnostics, source)));
     }
 

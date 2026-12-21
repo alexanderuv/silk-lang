@@ -13,7 +13,7 @@ namespace Silk.Compiler.Tests.Lowering;
 /// <summary>
 /// <see cref="Lowerer"/> rewrites <c>when</c>, <c>for</c> over ranges, range tests,
 /// string templates and concatenations, the text of printed values, calls with named
-/// arguments out of parameter order, and function ends into the lowered node set.
+/// arguments out of parameter order, values passed as read-only references, and function ends into the lowered node set.
 /// </summary>
 public sealed class LowererTests
 {
@@ -886,6 +886,48 @@ public sealed class LowererTests
         // The arguments that run something are stored, and the omitted 'options' is not.
         Assert.Equal(["<count>"], block.Statements.Select(static s => Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
         Assert.IsType<BoundTypedConstantExpression>(Assert.IsType<BoundCallExpression>(block.Value).Arguments[2]);
+    }
+
+    // ---- read-only references ----
+
+    private static BoundExpression LowerLibraryCall(string call)
+    {
+        var (program, _) = Bind($$"""
+            func Main() {
+                let n = 1
+                let o = ByReadOnlyReference()
+                {{call}}
+            }
+            """, TestReferences.LoadCore(TestReferences.WithLibrary));
+        Assert.Empty(program.Diagnostics);
+        return Assert.IsType<BoundExpressionStatement>(MainOf(Lowerer.Lower(program)).Body.Statements[2]).Expression;
+    }
+
+    [Fact]
+    public void ArgumentOfAnInParameter_IsStoredInALocalUnlessItIsInAVariable()
+    {
+        var call = Assert.IsType<BoundCallExpression>(LowerLibraryCall("ByReadOnlyReference.Mixed(n, 2, 3)"));
+
+        Assert.Equal("n", VariableOf(call.Arguments[0]).Name);
+        Assert.IsType<BoundLiteralExpression>(call.Arguments[1]);
+        var stored = Assert.IsType<BoundBlockExpression>(call.Arguments[2]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(stored.Statements));
+        Assert.Equal("<third>", declaration.Variable.Name);
+        Assert.Same(declaration.Variable, VariableOf(stored.Value));
+    }
+
+    [Fact]
+    public void ReorderedArgumentOfAnInParameter_IsStillAReference()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(LowerLibraryCall("ByReadOnlyReference.Mixed(third: o.Field, first: n, second: n)"));
+
+        // The object is stored and its field read, so that a null object fails first.
+        Assert.Equal(["<receiver>", "Field"], block.Statements.Select(static s => s is BoundExpressionStatement { Expression: BoundFieldExpression read }
+            ? read.Field.Name
+            : Assert.IsType<BoundVariableDeclaration>(s).Variable.Name));
+        var call = Assert.IsType<BoundCallExpression>(block.Value);
+        var field = Assert.IsType<BoundFieldExpression>(call.Arguments[2]);
+        Assert.Same(((BoundVariableDeclaration)block.Statements[0]).Variable, VariableOf(field.Receiver));
     }
 
     // ---- named arguments that skip defaulted parameters ----

@@ -74,12 +74,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the public methods <paramref name="name"/> of <paramref name="type"/> by lookup level,
-    /// innermost first. The conversion members that the compiler supplies come before those of .NET.
+    /// innermost first (rule 4.17.6). The conversion members that the compiler supplies come before those of .NET.
     /// </summary>
     private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name)
     {
-        List<ImmutableArray<FunctionSymbol>> levels = [.. type.Levels
-            .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, name)).ToImmutableArray<FunctionSymbol>())];
+        List<ImmutableArray<FunctionSymbol>> levels = [.. type.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))];
         if (NumericConversion.Find(type.Type, name) is { } conversion)
             levels.Insert(0, [conversion]);
         return levels;
@@ -451,5 +450,10 @@ internal sealed partial class Binder
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
+
+        /// <inheritdoc cref="LookupLevels.FindMembers"/>
+        public IEnumerable<ImmutableArray<FunctionSymbol>> FindMembers<TMember>(Func<MetadataTypeSymbol, IEnumerable<TMember>> declaredBy)
+            where TMember : MetadataFunction
+            => Definition?.LookupLevels.FindMembers(declaredBy).Select(ImmutableArray<FunctionSymbol>.CastUp) ?? [];
     }
 }

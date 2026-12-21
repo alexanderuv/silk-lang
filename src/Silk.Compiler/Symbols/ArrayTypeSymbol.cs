@@ -26,8 +26,19 @@ internal sealed class ArrayTypeSymbol(TypeSymbol elementType, ElementNullability
         ElementType is ArrayTypeSymbol element ? element.ForArgument : ElementType,
         ElementNullability == ElementNullability.Nullable ? ElementNullability.NullableForArgument : ElementNullability);
 
+    /// <summary>
+    /// Gets this type without what .NET says about null for the elements, the type that all arrays
+    /// have in common that are the same for the runtime.
+    /// </summary>
+    public ArrayTypeSymbol WithoutNullability => new(ElementType is ArrayTypeSymbol element ? element.WithoutNullability : ElementType);
+
     /// <inheritdoc/>
-    public override string Name => $"Array<{ElementType.Name}{ElementNullability switch
+    public override string Name => NameOf(ElementType.Name);
+
+    /// <summary>
+    /// Gets the name of this array when that of its elements' type is <paramref name="elementType"/>.
+    /// </summary>
+    public string NameOf(string elementType) => $"Array<{elementType}{ElementNullability switch
     {
         ElementNullability.Nullable or ElementNullability.NullableForArgument => "?",
         ElementNullability.Unannotated => "!",
