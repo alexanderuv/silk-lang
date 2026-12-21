@@ -29,6 +29,48 @@ public sealed class EmitterComparisonTests
         Assert.Contains(call, ILReader.MainBody($"let c = \"a\" {op} \"b\""));
     }
 
+    [Theory]
+    [InlineData("Guid", "Guid", "Guid")]
+    [InlineData("Version", "Version", "Version")]
+    [InlineData("Any", "Any", "Object")]
+    [InlineData("IComparable", "String", "IComparable")]
+    public void Equality_CallsTheDefaultComparerOfTheWiderType_WithoutBoxing(string left, string right, string compared)
+        => Assert.Equal(
+            [$"call EqualityComparer<{compared}>::get_Default", "ldarg.0", "ldarg.1", $"callvirt EqualityComparer<{compared}>::Equals", "ret"],
+            Body(left, "==", right));
+
+    [Fact]
+    public void Inequality_NegatesTheResultOfTheComparer()
+        => Assert.Equal(
+            ["call EqualityComparer<Guid>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<Guid>::Equals", "ldc.i4.0", "ceq", "ret"],
+            Body("Guid", "!=", "Guid"));
+
+    [Fact]
+    public void NarrowOperandComparedWithAny_IsBoxedAsItsOwnType()
+        => ILReader.AssertContainsRun(Body("UInt8", "==", "Any"), "ldarg.0", "box Byte", "ldarg.1", "callvirt EqualityComparer<Object>::Equals");
+
+    [Theory]
+    [InlineData("DayOfWeek", "==", "DayOfWeek")]
+    [InlineData("Version", "===", "Version")]
+    [InlineData("System.IO.Stream", "===", "IComparable")]
+    public void EqualityOfAnEnumOrOfReferences_IsAnInstruction(string left, string op, string right)
+        => Assert.Equal(["ldarg.0", "ldarg.1", "ceq", "ret"], Body(left, op, right));
+
+    [Theory]
+    [InlineData("DayOfWeek", "==", "bne.un label")]
+    [InlineData("DayOfWeek", "!=", "beq label")]
+    [InlineData("Version", "===", "bne.un label")]
+    [InlineData("Version", "!==", "beq label")]
+    public void ConditionOnAnEnumOrReferences_BranchesOnTheComparison(string type, string op, string branch)
+    {
+        var il = ILReader.Instructions($"func F(a: {type}, b: {type}) {{ if a {op} b {{ Print(1) }} }}\nfunc Main() {{ }}", "F");
+
+        ILReader.AssertContainsRun(il, "ldarg.0", "ldarg.1", branch);
+    }
+
+    private static IReadOnlyList<string> Body(string left, string op, string right)
+        => ILReader.Instructions($"func F(a: {left}, b: {right}): Bool = a {op} b\nfunc Main() {{ }}", "F");
+
     [Fact]
     public void LogicalNot_ComparesWithFalse()
     {

@@ -277,7 +277,13 @@ public sealed class CompilationReferencesTests : IDisposable
     [InlineData("Thing.M()[0] = 1", "SILK2070 23: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("let x: Any = Thing.M()")]
     [InlineData("let x: Int = Thing.M()", "SILK2009 27: Cannot convert type 'Thing' to 'Int'")]
-    public void Conversion_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
+    [InlineData("Print(Thing.M() == System.IO.Stream.Null)", "SILK2070 30: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(System.IO.Stream.Null != Thing.M())", "SILK2070 42: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(System.IO.Stream.Null === Thing.M())", "SILK2070 42: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(Thing.M() == Thing.M())")]
+    [InlineData("Print(Thing.M() == 1)", "SILK2020 30: Operator '==' cannot be applied to operands of type 'Thing' and 'Int'")]
+    [InlineData("Print(\"a\" === Thing.M())", "SILK2020 24: Operator '===' cannot be applied to operands of type 'String' and 'Thing'")]
+    public void ConversionOrComparison_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
     {
         var path = Path.Combine(_directory.FullPath, "Lib.dll");
         File.WriteAllBytes(path, new TestAssembly("Lib")

@@ -16,7 +16,7 @@ namespace Silk.Compiler.Tests.Emit;
 /// <remarks>
 /// Each instruction is its mnemonic followed by a rendered operand: integer and
 /// floating-point constants, the string of <c>ldstr</c>, <c>Type::Name</c> for
-/// calls, the local or argument index, and <c>label</c> for branch targets
+/// calls (<c>Type&lt;Argument&gt;::Name</c> for one of a constructed type), the local or argument index, and <c>label</c> for branch targets
 /// (branch offsets are not stable enough to assert on).
 /// <para>
 /// Emitter tests assert exact instructions only where the IL is the rule: the <c>.un</c>
@@ -215,9 +215,25 @@ internal static class ILReader
 
     private static string MemberReferenceName(MetadataReader reader, MemberReference member)
     {
-        var parent = member.Parent.Kind == HandleKind.TypeReference
-            ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)member.Parent).Name)
-            : "?";
+        var parent = member.Parent.Kind switch
+        {
+            HandleKind.TypeReference => MemberName(reader, member.Parent),
+            HandleKind.TypeSpecification => ConstructedTypeName(reader, (TypeSpecificationHandle)member.Parent),
+            _ => "?",
+        };
         return $"{parent}::{reader.GetString(member.Name)}";
+    }
+
+    /// <summary>Renders a generic type with one type argument, such as <c>EqualityComparer&lt;Guid&gt;</c>.</summary>
+    private static string ConstructedTypeName(MetadataReader reader, TypeSpecificationHandle handle)
+    {
+        var signature = reader.GetBlobReader(reader.GetTypeSpecification(handle).Signature);
+        Assert.Equal(SignatureTypeCode.GenericTypeInstance, signature.ReadSignatureTypeCode());
+        Assert.Equal((byte)SignatureTypeKind.Class, signature.ReadByte());
+        var definition = MemberName(reader, signature.ReadTypeHandle()).Split('`')[0];
+        Assert.Equal(1, signature.ReadCompressedInteger());
+        var code = signature.ReadSignatureTypeCode();
+        var argument = code == SignatureTypeCode.TypeHandle ? MemberName(reader, signature.ReadTypeHandle()) : code.ToString();
+        return $"{definition}<{argument}>";
     }
 }

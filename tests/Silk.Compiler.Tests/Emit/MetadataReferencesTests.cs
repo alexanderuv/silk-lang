@@ -2,6 +2,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Emit;
 using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
 using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
@@ -99,9 +100,33 @@ public sealed class MetadataReferencesTests
         Assert.Equal(signature, SignatureOf(metadata, handle));
     }
 
+    [Fact]
+    public void EqualityComparer_HasTheSignaturesOfItsDefinition_AndIsAddedOnce()
+    {
+        var core = TestReferences.LoadCore(CompilationOptions.Default);
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, core);
+
+        // The definition is the TypeRef in row 1.
+        var comparer = references.GetEqualityComparer(TypeSymbol.Any);
+
+        Assert.Equal(comparer, references.GetEqualityComparer(TypeSymbol.Any));
+        Assert.Equal((0, true), (comparer.GetDefault.ParameterCount, comparer.GetDefault.ReturnsValue));
+        Assert.Equal((3, true), (comparer.Compare.ParameterCount, comparer.Compare.ReturnsValue));
+        Assert.Equal("20-02-02-13-00-13-00", SignatureOf(metadata, comparer.Compare.Method, reader => // instance bool (!0, !0)
+        {
+            Assert.Equal(1, reader.GetTableRowCount(TableIndex.TypeSpec));
+            Assert.Equal(2, reader.GetTableRowCount(TableIndex.MemberRef));
+            var getDefault = reader.GetMemberReference((MemberReferenceHandle)comparer.GetDefault.Method);
+            Assert.Equal("00-00-15-12-05-01-13-00", BitConverter.ToString(reader.GetBlobBytes(getDefault.Signature))); // class EqualityComparer<!0> ()
+            var constructed = reader.GetTypeSpecification((TypeSpecificationHandle)getDefault.Parent);
+            Assert.Equal("15-12-05-01-1C", BitConverter.ToString(reader.GetBlobBytes(constructed.Signature))); // class EqualityComparer<object>
+        }));
+    }
+
     /// <summary>
-    /// Returns the bytes of the signature of the only MemberRef in <paramref name="metadata"/>,
-    /// whose metadata <paramref name="inspect"/> receives.
+    /// Returns the bytes of the signature of the MemberRef <paramref name="method"/> in
+    /// <paramref name="metadata"/>, whose metadata <paramref name="inspect"/> receives.
     /// </summary>
     private static string SignatureOf(MetadataBuilder metadata, EntityHandle method, Action<MetadataReader>? inspect = null)
     {

@@ -1,0 +1,15 @@
+// Values that cannot be compared, or not yet.
+func Main() {
+    Print(Guid() == 1)
+    Print(DayOfWeek.Monday != ConsoleColor.Red)
+    Print("a" === "a")
+    let any: Any = 1
+    Print(any === any)
+    Print(DayOfWeek.Monday !== DayOfWeek.Monday)
+    Print(Version(1, 2) === Random())
+
+    let parts = "a b".Split(' ')
+    Print(parts == parts)
+    let same = when parts { parts -> true; else -> false }
+    let day = when DayOfWeek.Monday { DayOfWeek.Monday -> 1 }
+}

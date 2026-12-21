@@ -20,10 +20,10 @@ internal enum BoundBinaryOperatorKind
     GreaterThan,
     GreaterThanOrEqual,
 
-    /// <summary>Equality of primitive values (<c>ceq</c>).</summary>
+    /// <summary>Equality of primitive values and of the values of an enum (<c>ceq</c>).</summary>
     Equal,
 
-    /// <summary>Inequality of primitive values.</summary>
+    /// <summary>Inequality of primitive values and of the values of an enum.</summary>
     NotEqual,
 
     /// <summary>Structural string equality (<c>String.op_Equality</c>), not reference equality.</summary>
@@ -31,6 +31,18 @@ internal enum BoundBinaryOperatorKind
 
     /// <summary>Structural string inequality (<c>String.op_Inequality</c>).</summary>
     StringNotEqual,
+
+    /// <summary>Equality of .NET values, by the <c>Equals</c> of their type (rule 5.5.4).</summary>
+    ObjectEqual,
+
+    /// <summary>Inequality of .NET values, by the <c>Equals</c> of their type.</summary>
+    ObjectNotEqual,
+
+    /// <summary>Whether two references are to the same object (rule 5.5.6).</summary>
+    ReferenceEqual,
+
+    /// <summary>Whether two references are to different objects.</summary>
+    ReferenceNotEqual,
 
     /// <summary>
     /// <c>String + value</c>: the right operand, of any type, is converted with its

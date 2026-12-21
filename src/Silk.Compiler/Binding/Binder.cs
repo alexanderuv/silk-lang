@@ -850,8 +850,15 @@ internal sealed partial class Binder
         if (binary is not null)
             return binary;
 
-        // A .NET type can define any operator but the logical ones and `?:`.
-        if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.Elvis)
+        if (IsEquality(kind))
+        {
+            if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
+                return equality;
+            if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
+                return new BoundErrorExpression(syntax);
+        }
+        // A .NET type can define any other operator but the logical ones and `?:`.
+        else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.Elvis)
             && (IsDotNetType(left.Type) || IsDotNetType(right.Type)))
         {
             ReportUnsupported(operatorSpan, DotNetOperator);
@@ -874,6 +881,39 @@ internal sealed partial class Binder
         }
 
         return new BoundErrorExpression(syntax);
+    }
+
+    private static bool IsEquality(BinaryOperatorKind kind)
+        => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
+            or BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals;
+
+    /// <summary>
+    /// Reports why the compiler does not know how to compare values of two types that
+    /// <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c> may be defined for: they are arrays, whose
+    /// contents it cannot compare yet, or whether they are related depends on a type that is not
+    /// referenced.
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported, and the operator is not defined.</returns>
+    private bool ReportUnknownEquality(BinaryOperatorKind kind, Text.TextSpan operatorSpan, string spelling, TypeSymbol left, TypeSymbol right)
+    {
+        if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals)
+        {
+            if (left is ArrayTypeSymbol && right is ArrayTypeSymbol && (Conversions.IsImplicit(left, right) || Conversions.IsImplicit(right, left)))
+            {
+                ReportUnsupported(operatorSpan, $"Comparing arrays with '{spelling}'");
+                return true;
+            }
+        }
+        else if (!OperatorTable.HasReferenceEquality(left) || !OperatorTable.HasReferenceEquality(right))
+        {
+            return false;
+        }
+
+        if ((_core.FindMissingSupertype(left, right) ?? _core.FindMissingSupertype(right, left)) is not { } missing)
+            return false;
+
+        ReportMissingType(operatorSpan, missing);
+        return true;
     }
 
     private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax, BindingContext context)
