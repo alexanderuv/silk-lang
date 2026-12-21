@@ -368,6 +368,7 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("Person", "Parts", false)] // Only its elements may be null
     [InlineData("Person", "get_Age", false)]
     [InlineData("Person", "ToString", false)] // Always String (section 3.1)
+    [InlineData("Person", "GetType", false)]
     [InlineData("Object", "ToString", false)]
     [InlineData("Object", "GetHashCode", false)]
     [InlineData("Legacy", "Something", false)]

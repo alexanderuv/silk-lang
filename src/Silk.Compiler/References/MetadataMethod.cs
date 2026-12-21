@@ -74,12 +74,13 @@ internal sealed class MetadataMethod : FunctionSymbol
     public string MemberName => IsConstructor ? "init" : Name;
 
     /// <summary>
-    /// Gets whether the method returns a reference and says that it may be null. The
-    /// <c>ToString()</c> of every type returns a <c>String</c>, whatever it says (section 3.1).
+    /// Gets whether the method returns a reference and says that it may be null. What
+    /// <c>ToString()</c> and <c>GetType()</c> say does not count: on every type, they have the
+    /// signatures of those of <c>Any</c> (section 3.1).
     /// </summary>
     public bool MayReturnNull => _mayReturnNull ??= ReturnType is { HasValue: true, IsValueType: false }
         && !IsConstructor
-        && !(this is { Name: "ToString", IsStatic: false, Parameters: [] } && ReturnType == TypeSymbol.String)
+        && !HasSignatureOfAMemberOfAny
         && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayReturnNull(reader, Handle));
 
     /// <summary>Gets what a program that uses the method is told.</summary>
@@ -120,6 +121,17 @@ internal sealed class MetadataMethod : FunctionSymbol
     /// the type for a constructor, which is called by it.
     /// </summary>
     public override string DisplayName => IsConstructor ? DeclaringType.SilkName : $"{DeclaringType.SilkName}.{Name}";
+
+    /// <summary>
+    /// Gets whether this is a <c>ToString()</c> or <c>GetType()</c> as <c>Any</c> has it, the
+    /// members of <c>Any</c> that return references.
+    /// </summary>
+    private bool HasSignatureOfAMemberOfAny => !IsStatic && Parameters is [] && (Name, ReturnType) switch
+    {
+        ("ToString", var type) => type == TypeSymbol.String,
+        ("GetType", MetadataTypeSymbol type) => type is { Namespace: "System", MetadataName: "Type", DeclaringType: null },
+        _ => false,
+    };
 
     /// <summary>
     /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.

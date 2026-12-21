@@ -1,4 +1,5 @@
-using Silk.Testing;
+using Silk.Compiler;
+using Silk.Compiler.Text;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -119,14 +120,15 @@ public sealed class NullabilityTests
         """, "3\n3\nDr\n2\n");
 
     [Fact]
-    public Task ToString_IsAString_WhateverItsTypeSays() => AssertBodyRunsAsync("""
+    public Task MemberOfAny_HasItsSignature_WhateverItsTypeSays() => AssertBodyRunsAsync("""
         let person = Person()
         let text: String = person.ToString()
         Print(text.Length)
+        Print(person.GetType().Name)
         let any: Any = person
         Print(any.ToString())
         Print(5.ToString().Length)
-        """, "3\nAda\n1\n");
+        """, "3\nPerson\nAda\n1\n");
 
     [Fact]
     public Task NonNullValue_IsPassedForANullableParameter() => AssertBodyRunsAsync("""
@@ -169,8 +171,8 @@ public sealed class NullabilityTests
                 Print(Legacy.IsNull(Legacy.Inner.Nothing()))
             }
             """;
-        Assert.Empty(new Silk.Compiler.Compilation(Silk.Compiler.Text.SourceText.From(Source), "program", WithLibrary)
-            .Compile(new Silk.Compiler.InMemoryAssemblyOutput()));
+        Assert.Empty(new Compilation(SourceText.From(Source), "program", WithLibrary)
+            .Compile(new InMemoryAssemblyOutput()));
         await AssertRunsAsync(Source, "9\ntrue\ntrue\ntrue\n", WithLibrary);
     }
 

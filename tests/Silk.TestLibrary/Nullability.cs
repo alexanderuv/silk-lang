@@ -67,6 +67,9 @@ public class Person
 
     /// <inheritdoc/>
     public override string? ToString() => Name;
+
+    /// <summary>Hides the method of <see cref="object"/>, and says that it may return null.</summary>
+    public new Type? GetType() => typeof(Person);
 }
 
 #nullable disable
