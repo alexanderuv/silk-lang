@@ -1,4 +1,5 @@
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
@@ -8,7 +9,8 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Tests for Swift-style statement terminator: newline OR ';'.
 /// Asymmetric continuation: an operator at the END of a line continues the
 /// expression onto the next line; an operator at the START of a line does not.
-/// Newlines inside '(' or '[' are suppressed.
+/// Newlines inside '(' or '[' are suppressed. A line that starts with '.', '?.' or a
+/// lone '?' continues the expression, since no statement starts with any of them.
 /// </summary>
 public sealed class ParserTerminatorTests
 {
@@ -129,5 +131,88 @@ public sealed class ParserTerminatorTests
             }
             """);
         Assert.Single(block.Statements);
+    }
+
+    [Theory]
+    [InlineData("a\n    .B")]
+    [InlineData("a\n    ?.B")]
+    [InlineData("a\n\n    .B")]
+    [InlineData("a // comment\n    // comment\n    /* comment */ .B")]
+    public void LineStartingWithADot_ContinuesTheExpression(string expression)
+    {
+        var block = ParseWithoutErrors($"let x = {expression}\n    G()");
+
+        Assert.Equal(2, block.Statements.Length);
+        var local = Assert.IsType<LocalDeclarationStatement>(block.Statements[0]);
+        Assert.Equal("B", Assert.IsType<MemberAccessExpression>(local.Initializer).MemberName.Value);
+    }
+
+    [Fact]
+    public void LinesStartingWithADot_ChainCalls()
+    {
+        var block = ParseWithoutErrors("a\n    .B(1)\n    ?.C()\n    .D = 2");
+
+        var assignment = Assert.IsType<AssignmentStatement>(Assert.Single(block.Statements));
+        var d = Assert.IsType<MemberAccessExpression>(assignment.Target);
+        var c = Assert.IsType<MemberAccessExpression>(Assert.IsType<CallExpression>(d.Target).Callee);
+        Assert.True(c.IsSafeNavigation);
+        var b = Assert.IsType<MemberAccessExpression>(Assert.IsType<CallExpression>(c.Target).Callee);
+        Assert.Equal("a", Assert.IsType<IdentifierExpression>(b.Target).Name);
+    }
+
+    [Fact]
+    public void LineStartingWithADot_BindsToTheOperandBeforeIt()
+    {
+        var block = ParseWithoutErrors("a + b\n    .C");
+
+        var sum = Assert.IsType<BinaryExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
+        Assert.IsType<MemberAccessExpression>(sum.Right);
+    }
+
+    [Fact]
+    public void LineStartingWithADot_ContinuesAConditionBeforeItsBody()
+    {
+        var block = ParseWithoutErrors("if a\n    .B { C() }");
+
+        var conditional = Assert.IsType<IfExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
+        Assert.IsType<MemberAccessExpression>(conditional.Condition);
+    }
+
+    [Theory]
+    [InlineData("if c { a } else { b }")]
+    [InlineData("try { a } catch { b }")]
+    [InlineData("when { c -> a; else -> b }")]
+    public void LineStartingWithADot_AppliesToTheWholeControlFlowExpression(string expression)
+    {
+        var block = ParseWithoutErrors($"{expression}\n    .B");
+
+        var member = Assert.IsType<MemberAccessExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
+        Assert.IsNotType<MemberAccessExpression>(member.Target);
+    }
+
+    [Theory]
+    [InlineData("...")]
+    [InlineData("..<")]
+    public void LineStartingWithARangeOperator_DoesNotContinueTheExpression(string op)
+    {
+        var parser = ParserFor($"func F() {{\n    let x = 1\n    {op}5\n}}");
+
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(parser.Parse().Declarations));
+
+        Assert.Equal("Unexpected '.'", Assert.Single(parser.Diagnostics).Message);
+        var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
+        Assert.Equal(2, block.Statements.Length);
+        Assert.IsType<LiteralExpression>(Assert.IsType<LocalDeclarationStatement>(block.Statements[0]).Initializer);
+    }
+
+    /// <summary>
+    /// Parses a function with <paramref name="statements"/> as its body, without any error.
+    /// </summary>
+    private static Block ParseWithoutErrors(string statements)
+    {
+        var parser = ParserFor($"func F() {{\n    {statements}\n}}");
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(parser.Parse().Declarations));
+        Assert.Empty(parser.Diagnostics);
+        return Assert.IsType<BlockFunctionBody>(function.Body).Block;
     }
 }

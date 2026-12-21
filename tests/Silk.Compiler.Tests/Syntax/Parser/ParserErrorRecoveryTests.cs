@@ -123,6 +123,22 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData(".B()")]
+    [InlineData("?.B()")]
+    [InlineData("? 1 : 2")]
+    public void LineThatContinuesTheExpression_BelongsToTheAbandonedStatement(string next)
+    {
+        var source = $"func Main() {{\n    let x = F(1 2)\n    // comment\n    {next}\n    G()\n}}\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected ')', got '2'", "2");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, $"let x = F(1 2)\n    // comment\n    {next}");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Theory]
     [InlineData("let x = ; G()")]
     [InlineData("let x =\n    ; G()")]
     public void ErrorAtASemicolon_EndsTheAbandonedStatement(string line)

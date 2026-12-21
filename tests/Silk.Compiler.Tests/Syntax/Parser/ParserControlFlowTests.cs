@@ -490,6 +490,43 @@ public sealed class ParserControlFlowTests
     }
 
     [Theory]
+    [InlineData("if y { A() }")]
+    [InlineData("if y { A() } else if z { B() }")]
+    public void Parse_ElseWithAnArrow_AfterAnIf_StartsAWhenEntry(string body)
+    {
+        var when = Assert.IsType<WhenExpression>(ParseWithoutErrors($"when x {{\n    1 -> {body}\n    else -> C()\n}}"));
+
+        Assert.Equal(2, when.Entries.Length);
+        Assert.IsType<IfExpression>(when.Entries[0].Body);
+        Assert.True(when.Entries[1].IsElse);
+    }
+
+    [Fact]
+    public void Parse_ElseWithoutAnArrow_OnTheNextLine_ContinuesTheIfInAWhenEntry()
+    {
+        var when = Assert.IsType<WhenExpression>(ParseWithoutErrors("when x {\n    1 -> if y { A() }\n    else { B() }\n    else -> C()\n}"));
+
+        Assert.Equal(2, when.Entries.Length);
+        Assert.IsType<Block>(Assert.IsType<IfExpression>(when.Entries[0].Body).ElseBranch);
+    }
+
+    [Fact]
+    public void Parse_ElseWithAnArrow_AfterAnIfOnItsLine_NeedsASeparator()
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("when x { 1 -> if y { A() } else -> C() }")));
+        parser.ParseExpression();
+        Assert.Equal("Consecutive 'when' entries on a line must be separated by ';' or a newline", Assert.Single(parser.Diagnostics).Message);
+    }
+
+    private static Expression ParseWithoutErrors(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var expression = parser.ParseExpression();
+        Assert.Empty(parser.Diagnostics);
+        return expression;
+    }
+
+    [Theory]
     [InlineData("when { a -> 1 b -> 2 }")]
     [InlineData("when { a -> x = 1 b -> x = 2 }")]
     public void Parse_TwoWhenEntriesOnOneLineWithoutSemicolon_IsAnError(string source)

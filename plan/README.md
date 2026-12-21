@@ -62,6 +62,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
 - **V4 (consuming .NET)** is under way:
   - Static methods of the types in the namespace `System`, and those of the types that the built-in ones stand for, are called through the type: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later slice is an error that names the feature.
+  - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the other slices of V4. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 

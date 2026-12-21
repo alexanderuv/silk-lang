@@ -1,0 +1,28 @@
+// A line that starts with a dot continues the expression before it.
+func Largest(a: Int, b: Int) = Math
+    .Max(a, b)
+
+func Describe(x: Int, loud: Bool) {
+    when x {
+        1 -> if loud { Print("ONE") }
+        2 -> if loud { Print("TWO") }
+            else { Print("two") }
+        else -> Print("other")
+    }
+}
+
+func Main() {
+    let parsed = Int
+        // A comment and a blank line change nothing.
+
+        .Parse("41") + 1
+    Print(parsed)
+    Print(Largest(3, 7))
+    Console
+        .WriteLine("statement")
+
+    Describe(1, true)
+    Describe(1, false)
+    Describe(2, false)
+    Describe(3, true)
+}
