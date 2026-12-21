@@ -969,14 +969,14 @@ STRING_LITERAL
 stringCharacter
     = (* any character except '"', "\" and a line break *)
     ;
-(* A "$" followed by a nameText or "{" begins an interpolation; any other "$" is a
-   stringCharacter. Write a literal "$" before one as "\$". *)
+(* A "$" that does not begin an interpolation is a stringCharacter. Write a
+   literal "$" before one as "\$". *)
 
 RAW_STRING_LITERAL
     = '"""' { rawStringCharacter | interpolation } '"""'
     ;
-(* Raw strings process no escape sequences. A "$" not followed by a nameText or
-   "{" is an ordinary character; write a literal "$" before one as ${"$"}. *)
+(* Raw strings process no escape sequences. A "$" that does not begin an
+   interpolation is an ordinary character; write a literal "$" before one as ${"$"}. *)
 
 rawStringCharacter
     = (* any character, line breaks included, that does not begin the closing '"""' *)
@@ -991,10 +991,11 @@ unicodeEscape
     ;
 
 interpolation
-    = "$" nameText
+    = "$" nameText                         (* that is not a hard keyword *)
     | "$" "{" expression "}"
     ;
-(* "$" takes no backticks: an escaped identifier needs the braces. *)
+(* "$" takes no backticks, so an escaped identifier needs the braces. "$" before a
+   hard keyword is an ordinary character: "$class" is that text. *)
 
 letter
     = "a"..."z" | "A"..."Z" | unicodeLetter

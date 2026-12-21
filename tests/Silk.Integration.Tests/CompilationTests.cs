@@ -41,7 +41,7 @@ public sealed class CompilationTests
 
             """
         },
-        { "escaped-identifiers.silk", "1\nclass 1\n3\n3\n7\n" },
+        { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.

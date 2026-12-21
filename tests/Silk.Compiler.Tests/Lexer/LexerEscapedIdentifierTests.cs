@@ -71,10 +71,34 @@ public sealed class LexerEscapedIdentifierTests
         Assert.Contains(tokens, t => t.Value is "$`class`");
     }
 
+    [Theory]
+    [InlineData("\"$class $self\"", "$class $self")]
+    [InlineData("\"\"\"$class $self\"\"\"", "$class $self")]
+    public void DollarBeforeAHardKeyword_IsText(string text, string content)
+    {
+        var (tokens, diagnostics) = Tokenize(text);
+
+        Assert.Empty(diagnostics);
+        Assert.DoesNotContain(tokens, t => t.Kind == TokenKind.InterpolatedIdentifier);
+        Assert.Contains(tokens, t => t.Value is string value && value == content);
+    }
+
+    [Theory]
+    [InlineData("\"$it\"", "it")]
+    [InlineData("\"$classes\"", "classes")]
+    [InlineData("\"\"\"$class $it\"\"\"", "it")]
+    public void DollarBeforeAnyOtherName_IsAnInterpolation(string text, string name)
+    {
+        var (tokens, diagnostics) = Tokenize(text);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(name, Assert.Single(tokens, t => t.Kind == TokenKind.InterpolatedIdentifier).Value);
+    }
+
     /// <summary>
     /// A name with no closing backtick ends after its letters, digits and underscores, and
     /// the rest of its line is read as usual. A later backtick does not close it when it is
-    /// in a literal, after the interpolation, or opens a name of its own.
+    /// in a literal or a comment, after the interpolation, or opens a name of its own.
     /// </summary>
     [Theory]
     [InlineData("`class", "`class", "class", "")]
@@ -88,6 +112,9 @@ public sealed class LexerEscapedIdentifierTests
     [InlineData("`class + \"\\\"`\"", "`class", "class", "+ \"\\\"`\"")]
     [InlineData("`class + '`'", "`class", "class", "+ '`'")]
     [InlineData("`class // see `object`", "`class", "class", "")]
+    [InlineData("`class = 1 // the `+` operator", "`class", "class", "= 1")]
+    [InlineData("`class = 1 // ` is required here", "`class", "class", "= 1")]
+    [InlineData("`class /* ` */ = 1", "`class", "class", "= 1")]
     public void MissingClosingBacktick_IsReportedOnce(string text, string name, string value, string rest)
     {
         foreach (var lineEnd in (string[])["", "\n", "\r\n"])

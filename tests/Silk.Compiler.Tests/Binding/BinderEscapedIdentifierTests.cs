@@ -51,7 +51,7 @@ public sealed class BinderEscapedIdentifierTests
 
         var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
-        Assert.Equal(["object", "scale"], call.Function.Parameters.Select(p => p.Name));
+        Assert.Equal([1, 0], call.ParameterForArgument);
     }
 
     [Theory]
