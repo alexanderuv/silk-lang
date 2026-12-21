@@ -1058,7 +1058,7 @@ Join("a", separator: "-", "b")   // ERROR: a positional argument cannot follow s
 >
 > - What follows the `*` must have type `Array<S>`, where `S` is `T` or a reference type that is a subtype of `T`, so that no element has to be converted. An `Array<String>` fits a `vararg Any?`. An `Array<Int>` does not, because its elements would have to be boxed. A nullable array is an error. A platform array is checked for null ([rule 7.17](07-null-safety.md#75-platform-types)), and an element type `S!` counts as `S`.
 > - The one other type that `*` accepts is a span, for a .NET method that takes one (rule 10.4.1).
-> - Any other collection is converted first, so the call shows the copy: `Sum(*xs.ToArray())`. This includes a `vararg` parameter that is passed on to another function, because it is a `List<T>` in the body. To add arguments to an array, build the whole array first.
+> - A list is converted first, so the call shows the copy: `Sum(*xs.ToArray())`. This includes a `vararg` parameter that is passed on to another function, because it is a `List<T>` in the body. To add arguments to an array, build the whole array first.
 > - The function shares the array with the caller, as it does a list passed to a parameter of type `List<T>`. It cannot change the array through its parameter, but it sees changes made elsewhere (Rule 3.13.2).
 > - Without `*`, an array is always a single argument. For `vararg items: Any?`, `F(array)` passes one item and `F(*array)` passes each element. The call therefore shows which one is meant, whatever the parameter's type.
 
