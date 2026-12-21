@@ -40,8 +40,9 @@ public sealed class BinderStaticCallTests
     }
 
     [Fact]
-    public void Variable_HidesATypeOfItsName_ButAFunctionDoesNot()
+    public void Variable_ComesBeforeATypeOfItsName_ButAFunctionDoesNot()
     {
+        // Rule 6.26.3 tries the type when the value has no such member, which needs members of values.
         AssertSingleError("""
             func Main() {
                 let Math = 1

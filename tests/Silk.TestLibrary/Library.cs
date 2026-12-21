@@ -1,7 +1,4 @@
-// Silk finds only the types of the namespace System by their names alone.
-#pragma warning disable IDE0130 // The namespace does not match the folder
 namespace System;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// Static members that Silk programs under test call, or cannot use, each for one reason.
@@ -138,6 +135,14 @@ public class Shape
 
     /// <summary>Is not public.</summary>
     protected static string Secret() => nameof(Shape);
+
+    /// <summary>Has a setter that is more visible than its getter.</summary>
+    protected static int Sides { private get; set; }
+
+    /// <summary>A nested type that is not public.</summary>
+    protected static class Hidden
+    {
+    }
 }
 
 /// <summary>A class that inherits static methods.</summary>
@@ -146,3 +151,27 @@ public sealed class Circle : Shape
     /// <summary>Hides <see cref="Shape.Pick(string)"/>.</summary>
     public static new string Pick(string value) => $"{nameof(Circle)} {value}";
 }
+
+/// <summary>A generic class, whose static methods its derived class inherits.</summary>
+/// <typeparam name="T">The type of the value it could hold.</typeparam>
+public class GenericBase<T>
+{
+    /// <summary>Returns the name of the type argument.</summary>
+    public static string Argument() => typeof(T).Name;
+}
+
+/// <summary>A class that derives from a constructed type.</summary>
+public sealed class GenericDerived : GenericBase<int>;
+
+/// <summary>An interface with a static method that has a body.</summary>
+public interface IRoot
+{
+    /// <summary>Returns the name of the interface.</summary>
+    static string Root() => nameof(IRoot);
+}
+
+/// <summary>An interface between two others.</summary>
+public interface IBranch : IRoot;
+
+/// <summary>An interface that has the members of those it extends.</summary>
+public interface ILeaf : IBranch;

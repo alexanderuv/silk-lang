@@ -69,6 +69,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the diagnostics reported so far, which are complete once <see cref="Bind"/> returns.
+    /// </summary>
+    public DiagnosticBag Diagnostics => _programDiagnostics;
+
+    /// <summary>
     /// Binds a compilation unit to produce a bound program.
     /// </summary>
     /// <exception cref="UnreadableReferenceException">
@@ -1143,10 +1148,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a call whose callee is neither a name nor a member of a type, none of which can
-    /// be called yet. A callee that could later have a function type whatever it binds to, a member, a lambda or a
-    /// function named in parentheses, is not yet supported. Any other callee, including a
-    /// call's result, is bound, so errors inside it are reported, and a value of a type
-    /// that cannot be called is reported as such.
+    /// be called yet. A callee that could later have a function type whatever it binds to, a
+    /// member, a lambda or a function named in parentheses, is not yet supported. Any other
+    /// callee, including a call's result, is bound, so errors inside it are reported, and a
+    /// value of a type that cannot be called is reported as such.
     /// </summary>
     private BoundExpression BindCallOfValue(CallExpression syntax, BindingContext context)
     {

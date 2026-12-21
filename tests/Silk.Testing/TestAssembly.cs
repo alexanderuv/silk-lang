@@ -28,17 +28,35 @@ internal sealed class TestAssembly(string name)
     /// <summary>The classes the assembly declares, whose TypeDef rows start at 2.</summary>
     public ImmutableArray<(string Namespace, string Name)> Types { get; init; } = [];
 
+    /// <summary>The base type of the last class.</summary>
+    public EntityHandle BaseType { get; init; }
+
+    /// <summary>The TypeDef rows of a class that is nested and of the one around it.</summary>
+    public (int Nested, int Enclosing)? Nesting { get; init; }
+
     /// <summary>The public static methods of the last class, each with its signature as in metadata.</summary>
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
-    /// <summary>The types of other assemblies the assembly refers to, whose TypeRef rows start at 1.</summary>
+    /// <summary>
+    /// The types of other assemblies the assembly refers to, whose TypeRef rows start at 1. One
+    /// without an assembly is nested in itself, which no valid assembly has.
+    /// </summary>
     public ImmutableArray<(string Assembly, string Namespace, string Name)> TypeReferences { get; init; } = [];
 
     /// <summary>
-    /// A compiler feature required by the method or type named first, or, if that is empty, by
-    /// the assembly.
+    /// A compiler feature required by the method or type named first, or else by
+    /// <see cref="AssemblyOwner"/>, <see cref="ModuleOwner"/> or <see cref="ParameterOwner"/>.
     /// </summary>
     public (string Owner, string Feature, bool IsOptional)? RequiredFeature { get; init; }
+
+    /// <summary>The assembly, as the owner of a <see cref="RequiredFeature"/>.</summary>
+    public const string AssemblyOwner = "<assembly>";
+
+    /// <summary>The module, as the owner of a <see cref="RequiredFeature"/>.</summary>
+    public const string ModuleOwner = "<module>";
+
+    /// <summary>The first parameter of the last method, as the owner of a <see cref="RequiredFeature"/>.</summary>
+    public const string ParameterOwner = "<parameter>";
 
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
@@ -61,9 +79,20 @@ internal sealed class TestAssembly(string name)
         metadata.AddModule(0, metadata.GetOrAddString($"{name}.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
 
         AddType(default, "", "<Module>");
-        var owners = new Dictionary<string, EntityHandle> { [""] = EntityHandle.AssemblyDefinition };
-        foreach (var type in Types)
-            owners[type.Name] = AddType(TypeAttributes.Public, type.Namespace, type.Name);
+        var owners = new Dictionary<string, EntityHandle>
+        {
+            [AssemblyOwner] = EntityHandle.AssemblyDefinition,
+            [ModuleOwner] = EntityHandle.ModuleDefinition,
+            [ParameterOwner] = MetadataTokens.ParameterHandle(1),
+        };
+        foreach (var (index, type) in Types.Index())
+        {
+            var attributes = index + 2 == Nesting?.Nested ? TypeAttributes.NestedPublic : TypeAttributes.Public;
+            owners[type.Name] = AddType(attributes, type.Namespace, type.Name, index == Types.Length - 1 ? BaseType : default);
+        }
+
+        if (Nesting is { } nesting)
+            metadata.AddNestedType(MetadataTokens.TypeDefinitionHandle(nesting.Nested), MetadataTokens.TypeDefinitionHandle(nesting.Enclosing));
 
         foreach (var method in Methods)
         {
@@ -75,6 +104,8 @@ internal sealed class TestAssembly(string name)
         foreach (var reference in TypeReferences)
             AddTypeReference(reference.Assembly, reference.Namespace, reference.Name);
 
+        if (RequiredFeature?.Owner == ParameterOwner)
+            metadata.AddParameter(ParameterAttributes.None, metadata.GetOrAddString("value"), sequenceNumber: 1);
         if (RequiredFeature is { } required)
             AddRequiredFeature(owners[required.Owner], required.Feature, required.IsOptional);
 
@@ -99,7 +130,10 @@ internal sealed class TestAssembly(string name)
         return image.ToArray();
 
         TypeReferenceHandle AddTypeReference(string assembly, string @namespace, string typeName) => metadata.AddTypeReference(
-            metadata.AddAssemblyReference(metadata.GetOrAddString(assembly), Version, culture: default, publicKeyOrToken: default, flags: default, hashValue: default),
+            assembly.Length == 0
+                ? MetadataTokens.TypeReferenceHandle(metadata.GetRowCount(TableIndex.TypeRef) + 1)
+                : metadata.AddAssemblyReference(
+                    metadata.GetOrAddString(assembly), Version, culture: default, publicKeyOrToken: default, flags: default, hashValue: default),
             metadata.GetOrAddString(@namespace),
             metadata.GetOrAddString(typeName));
 
@@ -127,11 +161,11 @@ internal sealed class TestAssembly(string name)
             metadata.AddCustomAttribute(owner, constructor, metadata.GetOrAddBlob(value));
         }
 
-        TypeDefinitionHandle AddType(TypeAttributes attributes, string @namespace, string typeName) => metadata.AddTypeDefinition(
+        TypeDefinitionHandle AddType(TypeAttributes attributes, string @namespace, string typeName, EntityHandle baseType = default) => metadata.AddTypeDefinition(
             attributes,
             metadata.GetOrAddString(@namespace),
             metadata.GetOrAddString(typeName),
-            baseType: default,
+            baseType,
             MetadataTokens.FieldDefinitionHandle(1),
             MetadataTokens.MethodDefinitionHandle(1));
     }

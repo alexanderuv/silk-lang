@@ -63,7 +63,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 - **V4 (consuming .NET)** is under way:
   - Static methods of the types in the namespace `System`, and those of the types that the built-in ones stand for, are called through the type: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later slice is an error that names the feature.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V4 (consuming .NET). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** the other slices of V4. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

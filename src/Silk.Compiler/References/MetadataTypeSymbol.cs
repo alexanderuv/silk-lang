@@ -14,6 +14,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private readonly ReferenceSet _references;
     private readonly TypeDefinitionHandle _handle;
     private ImmutableArray<MetadataMethod> _methods;
+    private LookupLevels? _lookupLevels;
 
     private MetadataTypeSymbol(
         ReferenceSet references,
@@ -59,6 +60,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool IsValueType { get; private init; }
 
     /// <summary>
+    /// Gets whether the type is an interface.
+    /// </summary>
+    public bool IsInterface { get; private init; }
+
+    /// <summary>
     /// Gets why no value of the type can be used, or <see langword="null"/> if it can.
     /// </summary>
     public MemberObstacle? Obstacle { get; private init; }
@@ -90,11 +96,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets the type this one derives from, or <see langword="null"/> if it derives from none,
-    /// from a generic type, or from a type that is not referenced.
+    /// Gets the types whose members this type has.
     /// </summary>
-    public MetadataTypeSymbol? BaseType
-        => Assembly.Read(reader => _references.ResolveType(Assembly, reader, reader.GetTypeDefinition(_handle).BaseType));
+    /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
+    public LookupLevels LookupLevels => _lookupLevels ??= IsInterface ? FindLevelsOfInterface() : FindLevelsOfClass();
 
     /// <summary>
     /// Creates the symbol of a type. <see cref="ReferenceSet.GetSymbol"/> calls this once per type.
@@ -102,6 +107,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public static MetadataTypeSymbol Create(ReferenceSet references, ReferenceAssembly assembly, TypeDefinitionHandle handle)
         => assembly.Read(reader =>
         {
+            CheckNesting(reader, handle);
             var definition = reader.GetTypeDefinition(handle);
             var declaringType = definition.IsNested ? references.GetSymbol(assembly, definition.GetDeclaringType()) : null;
             var @namespace = declaringType?.Namespace ?? reader.GetString(definition.Namespace);
@@ -120,6 +126,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             {
                 // Only structs and enums derive from these, apart from System.Enum itself.
                 IsValueType = baseType is ("System", "ValueType" or "Enum") && (@namespace, name) != ("System", "Enum"),
+                IsInterface = definition.Attributes.HasFlag(TypeAttributes.Interface),
                 UnknownFeatureObstacle = unknownFeature,
                 Obstacle = unknownFeature ?? (@namespace, name) switch
                 {
@@ -158,23 +165,19 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var @event = reader.GetEventDefinition(handle);
             if (reader.StringComparer.Equals(@event.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.Event, VisibilityOf(@event.GetAccessors().Adder));
+                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(@event.GetAccessors().Adder)));
         }
 
         foreach (var handle in definition.GetProperties())
         {
-            // A property is as visible as its more visible accessor.
             var property = reader.GetPropertyDefinition(handle);
             if (!reader.StringComparer.Equals(property.Name, name))
                 continue;
 
+            // A property is as visible as its more visible accessor.
             var accessors = property.GetAccessors();
-            var getter = accessors.Getter.IsNil ? null : VisibilityOf(accessors.Getter);
-            var setter = accessors.Setter.IsNil ? null : VisibilityOf(accessors.Setter);
-            return new MetadataMember(
-                name,
-                MetadataMemberKind.PropertyOrField,
-                setter is MetadataMember.PublicVisibility ? setter : getter ?? setter ?? "private");
+            var access = (MethodAttributes)Math.Max((int)AccessOf(accessors.Getter), (int)AccessOf(accessors.Setter));
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(access));
         }
 
         foreach (var handle in definition.GetFields())
@@ -187,8 +190,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         foreach (var handle in definition.GetNestedTypes())
         {
             var nested = reader.GetTypeDefinition(handle);
-            if ((nested.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPublic && reader.StringComparer.Equals(nested.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.NestedType, MetadataMember.PublicVisibility);
+            if (reader.StringComparer.Equals(nested.Name, name))
+                return new MetadataMember(name, MetadataMemberKind.NestedType, MetadataMember.VisibilityOf(nested.Attributes));
         }
 
         foreach (var handle in definition.GetMethods())
@@ -200,7 +203,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         return null;
 
-        string VisibilityOf(MethodDefinitionHandle accessor) => MetadataMember.VisibilityOf(reader.GetMethodDefinition(accessor).Attributes);
+        // The values of these attributes increase with what they give access to.
+        MethodAttributes AccessOf(MethodDefinitionHandle accessor)
+            => accessor.IsNil ? MethodAttributes.Private : reader.GetMethodDefinition(accessor).Attributes & MethodAttributes.MemberAccessMask;
     });
 
     /// <summary>
@@ -227,6 +232,56 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             $"'{Namespace}.{MetadataName}' has no method '{name}({string.Join(", ", parameterTypes.ToArray().Select(static type => type.Name))})'");
     }
 
+    private LookupLevels FindLevelsOfClass()
+    {
+        var levels = ImmutableArray.CreateBuilder<ImmutableArray<MetadataTypeSymbol>>();
+        var visited = new HashSet<MetadataTypeSymbol>();
+        for (var type = this; ;)
+        {
+            if (!visited.Add(type))
+                throw new UnreadableReferenceException(Assembly.Path, $"the type '{Namespace}.{MetadataName}' derives from itself");
+
+            levels.Add([type]);
+            var (baseType, missing) = type.Assembly.Read(type.ResolveBaseType);
+            if (baseType is null)
+                return new LookupLevels(levels.DrainToImmutable(), missing);
+
+            type = baseType;
+        }
+    }
+
+    private LookupLevels FindLevelsOfInterface()
+    {
+        List<MetadataTypeSymbol> interfaces = [this];
+        MemberObstacle? missing = null;
+        for (var i = 0; i < interfaces.Count; i++)
+        {
+            foreach (var (extended, notReferenced) in interfaces[i].Assembly.Read(interfaces[i].ResolveInterfaces))
+            {
+                missing ??= notReferenced;
+                if (extended is not null && !interfaces.Contains(extended))
+                    interfaces.Add(extended);
+            }
+        }
+
+        // The references always have Object, which the compiler itself needs.
+        var anyLevel = _references.FindType("System", "Object") is { } @object ? ImmutableArray.Create(@object) : [];
+        return new LookupLevels([[this], [.. interfaces.Skip(1)], anyLevel], missing);
+    }
+
+    private (MetadataTypeSymbol? Type, MemberObstacle? Missing) ResolveBaseType(MetadataReader reader)
+        => reader.GetTypeDefinition(_handle).BaseType is { IsNil: false } type ? Resolve(reader, type) : (null, null);
+
+    private List<(MetadataTypeSymbol? Type, MemberObstacle? Missing)> ResolveInterfaces(MetadataReader reader)
+        => [.. reader.GetTypeDefinition(_handle).GetInterfaceImplementations()
+            .Select(handle => Resolve(reader, reader.GetInterfaceImplementation(handle).Interface))];
+
+    /// <summary>
+    /// Finds the type <paramref name="type"/> refers to, or says which one is not referenced.
+    /// </summary>
+    private (MetadataTypeSymbol? Type, MemberObstacle? Missing) Resolve(MetadataReader reader, EntityHandle type)
+        => _references.ResolveType(Assembly, reader, type) is { } found ? (found, null) : (null, ReferenceSet.DescribeMissing(reader, type));
+
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader)
     {
         var provider = new SignatureTypeProvider(_references, Assembly);
@@ -238,6 +293,19 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
 
         return methods.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// Checks that no type is nested in itself, which would have no outermost type.
+    /// </summary>
+    private static void CheckNesting(MetadataReader reader, TypeDefinitionHandle type)
+    {
+        for (var depth = 0; !type.IsNil; depth++)
+        {
+            if (depth > reader.TypeDefinitions.Count)
+                throw new BadImageFormatException("A type is nested in itself.");
+            type = reader.GetTypeDefinition(type).GetDeclaringType();
+        }
     }
 
     private static bool IsPublic(MethodDefinition method)

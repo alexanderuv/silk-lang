@@ -97,6 +97,9 @@ internal sealed class MetadataMethod : FunctionSymbol
         for (var i = 0; i < types.Length; i++)
         {
             var type = types[i];
+            if (type.Type == TypeSymbol.Unit)
+                throw new BadImageFormatException("Only a return type is 'void'.");
+
             obstacle = MemberObstacle.Worst(obstacle, type.Obstacle);
             if (type.IsByReference)
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);

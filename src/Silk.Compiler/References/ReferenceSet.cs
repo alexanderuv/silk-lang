@@ -113,40 +113,87 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Finds the type that <paramref name="type"/>, a definition or reference in the metadata of
+    /// Finds the type that <paramref name="type"/>, a handle in the metadata of
     /// <paramref name="assembly"/>, refers to.
     /// </summary>
     /// <param name="assembly">The assembly whose metadata holds the handle.</param>
     /// <param name="reader">The metadata of <paramref name="assembly"/>.</param>
-    /// <param name="type">The handle, which may be nil.</param>
-    /// <returns>
-    /// The type, or <see langword="null"/> if the references do not have it, or the handle is
-    /// nil or a constructed type.
-    /// </returns>
+    /// <param name="type">The handle. For a constructed type, the result is its generic definition.</param>
+    /// <returns>The type, or <see langword="null"/> if the references do not have it.</returns>
     public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type)
     {
-        if (type.IsNil)
-            return null;
-
+        type = DefinitionOf(reader, type);
         if (type.Kind == HandleKind.TypeDefinition)
             return GetSymbol(assembly, (TypeDefinitionHandle)type);
 
-        if (type.Kind != HandleKind.TypeReference)
+        var (outermost, nestedNames) = Unnest(reader, (TypeReferenceHandle)type);
+        if (outermost.ResolutionScope.Kind != HandleKind.AssemblyReference)
             return null;
 
-        var reference = reader.GetTypeReference((TypeReferenceHandle)type);
-        var name = reader.GetString(reference.Name);
-        switch (reference.ResolutionScope.Kind)
+        var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
+        var symbol = FindType(reader.GetString(scope.Name), reader.GetString(outermost.Namespace), reader.GetString(outermost.Name));
+        foreach (var name in nestedNames)
+            symbol = symbol?.FindNestedType(name);
+        return symbol;
+    }
+
+    /// <summary>
+    /// Describes a type for which <see cref="ResolveType"/> finds nothing. A nested type is
+    /// described by the type around it.
+    /// </summary>
+    public static MemberObstacle DescribeMissing(MetadataReader reader, EntityHandle type)
+    {
+        var (outermost, _) = Unnest(reader, (TypeReferenceHandle)DefinitionOf(reader, type));
+
+        // A type of another module of the same assembly has no assembly of its own.
+        if (outermost.ResolutionScope.Kind != HandleKind.AssemblyReference)
+            return MemberObstacle.UnknownFeature;
+
+        var (@namespace, name) = (reader.GetString(outermost.Namespace), reader.GetString(outermost.Name).Split('`')[0]);
+        var assembly = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
+        return MemberObstacle.MissingReference(@namespace.Length == 0 ? name : $"{@namespace}.{name}", reader.GetString(assembly.Name));
+    }
+
+    /// <summary>
+    /// Gets the definition of, or reference to, the generic type that <paramref name="type"/>
+    /// constructs, or <paramref name="type"/> itself if it is not constructed.
+    /// </summary>
+    private static EntityHandle DefinitionOf(MetadataReader reader, EntityHandle type)
+    {
+        if (type.Kind == HandleKind.TypeSpecification)
         {
-            case HandleKind.AssemblyReference:
-                var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope);
-                return FindType(reader.GetString(scope.Name), reader.GetString(reference.Namespace), name);
-            // A reference to a nested type is in the scope of one to the type around it.
-            case HandleKind.TypeReference:
-                return ResolveType(assembly, reader, reference.ResolutionScope)?.FindNestedType(name);
-            default:
-                return null;
+            // GENERICINST, CLASS or VALUETYPE, and the generic type (ECMA-335 II.23.2.12)
+            var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
+            if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
+                throw new BadImageFormatException("A base type is constructed from a generic type.");
+
+            _ = signature.ReadByte();
+            type = signature.ReadTypeHandle();
         }
+
+        return type.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference && !type.IsNil
+            ? type
+            : throw new BadImageFormatException("A type is a definition or a reference.");
+    }
+
+    /// <summary>
+    /// Gets the reference to the outermost type around <paramref name="type"/>, and the names of
+    /// the types in it that lead to <paramref name="type"/>, from the outside in. A reference to a
+    /// nested type is in the scope of one to the type around it.
+    /// </summary>
+    private static (TypeReference Outermost, Stack<string> NestedNames) Unnest(MetadataReader reader, TypeReferenceHandle type)
+    {
+        var reference = reader.GetTypeReference(type);
+        var nestedNames = new Stack<string>();
+        while (reference.ResolutionScope.Kind == HandleKind.TypeReference)
+        {
+            nestedNames.Push(reader.GetString(reference.Name));
+            if (nestedNames.Count > reader.TypeReferences.Count)
+                throw new BadImageFormatException("A type is nested in itself.");
+            reference = reader.GetTypeReference((TypeReferenceHandle)reference.ResolutionScope);
+        }
+
+        return (reference, nestedNames);
     }
 
     /// <summary>

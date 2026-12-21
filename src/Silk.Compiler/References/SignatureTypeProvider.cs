@@ -45,13 +45,18 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
         => _references.ResolveType(_assembly, reader, handle) is { } type
             ? FromSymbol(type)
-            : SignatureType.Without(DescribeMissing(reader, handle));
+            : SignatureType.Without(ReferenceSet.DescribeMissing(reader, handle));
 
     /// <inheritdoc/>
     public SignatureType GetSZArrayType(SignatureType elementType)
-        => elementType.Obstacle is { } obstacle
+    {
+        if (elementType.IsByReference || elementType.Type == TypeSymbol.Unit)
+            throw new BadImageFormatException("An array has elements of a type that values can have.");
+
+        return elementType.Obstacle is { } obstacle
             ? SignatureType.Without(obstacle) with { ElementType = elementType.Type }
             : new(new ArrayTypeSymbol(elementType.Type), ElementType: elementType.Type);
+    }
 
     /// <inheritdoc/>
     public SignatureType GetArrayType(SignatureType elementType, ArrayShape shape)
@@ -69,8 +74,7 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     /// <inheritdoc/>
     /// <remarks>
     /// A required modifier must be understood to use the member. An optional one may be ignored,
-    /// but it is part of the signature a call refers to, so its type must be referenced. No
-    /// compiler uses a constructed type as a modifier, so none is known.
+    /// but it is part of the signature a call refers to, so its type must be referenced.
     /// </remarks>
     public SignatureType GetModifiedType(SignatureType modifier, SignatureType unmodifiedType, bool isRequired)
     {
@@ -98,11 +102,12 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetGenericTypeParameter(object? genericContext, int index) => new(TypeSymbol.Error, MemberObstacle.GenericTypes);
 
     /// <inheritdoc/>
+    /// <remarks>Only a custom modifier can be a constructed type here, and none like that is known.</remarks>
     public SignatureType GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind)
-        => reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+        => SignatureType.Without(MemberObstacle.UnknownFeature);
 
     /// <inheritdoc/>
-    public SignatureType GetPinnedType(SignatureType elementType) => elementType;
+    public SignatureType GetPinnedType(SignatureType elementType) => throw new BadImageFormatException("Only a local is pinned.");
 
     private static SignatureType FromSymbol(MetadataTypeSymbol type) => new(type, type.Obstacle);
 
@@ -113,23 +118,4 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     private static bool IsKnownModifier(MetadataTypeSymbol modifier) => (modifier.Namespace, modifier.MetadataName)
         is ("System.Runtime.InteropServices", "InAttribute")
         or ("System.Runtime.CompilerServices", "IsVolatile" or "IsExternalInit");
-
-    /// <summary>
-    /// Describes a type that the references do not have. A nested type is described by the
-    /// type around it.
-    /// </summary>
-    private static MemberObstacle DescribeMissing(MetadataReader reader, TypeReferenceHandle handle)
-    {
-        var type = reader.GetTypeReference(handle);
-        while (type.ResolutionScope.Kind == HandleKind.TypeReference)
-            type = reader.GetTypeReference((TypeReferenceHandle)type.ResolutionScope);
-
-        // A type of another module of the same assembly has no assembly of its own.
-        if (type.ResolutionScope.Kind != HandleKind.AssemblyReference)
-            return MemberObstacle.UnknownFeature;
-
-        var (@namespace, name) = (reader.GetString(type.Namespace), reader.GetString(type.Name).Split('`')[0]);
-        var assembly = reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope);
-        return MemberObstacle.MissingReference(@namespace.Length == 0 ? name : $"{@namespace}.{name}", reader.GetString(assembly.Name));
-    }
 }

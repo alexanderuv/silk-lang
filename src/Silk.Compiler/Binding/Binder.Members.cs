@@ -24,7 +24,7 @@ internal sealed partial class Binder
     /// </summary>
     private NamedType? FindType(string name)
     {
-        // Nothing is looked up like the other built-in types only once it can be written.
+        // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
         if ((name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
             return new NamedType(builtIn.Name, builtIn is PrimitiveTypeSymbol { HasValue: true } primitive ? _core.GetPrimitive(primitive) : null);
 
@@ -34,8 +34,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type that <paramref name="syntax"/> names before the dot. A variable or
-    /// parameter of that name hides the type (rule 6.26.1), and <c>?.</c> needs a value
-    /// (rule 5.5.8).
+    /// parameter of that name comes first (rule 6.26.3). Until members of values are supported,
+    /// the type is not tried when the value has no such member. <c>?.</c> needs a value (rule
+    /// 5.5.8).
     /// </summary>
     /// <returns>The type, or <see langword="null"/> if what is before the dot is not the name of one.</returns>
     private NamedType? FindTypeBeforeDot(MemberAccessExpression syntax, BindingContext context)
@@ -63,7 +64,7 @@ internal sealed partial class Binder
             return BindExpression(syntax.Target, context).Type == TypeSymbol.Error;
 
         return ReportTypeKeyword(syntax)
-            || !SelfAndBaseTypes(type).Any(declaring => declaring.Methods.Any(method => IsNamed(method, syntax.Name)))
+            || !type.Levels.Any(level => level.Any(declaring => declaring.Methods.Any(method => IsNamed(method, syntax.Name))))
             && !HasOtherUsableMember(type, syntax);
     }
 
@@ -83,8 +84,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a call of the member <paramref name="callee"/> names of <paramref name="type"/>. The
-    /// candidates are the static methods of the name, those of a type hiding, as an inner
-    /// lookup level, those of its base types (rule 5.5.11).
+    /// candidates are the static methods of the name, in the lookup levels of the type (rules
+    /// 4.17.6 and 5.5.11).
     /// </summary>
     private BoundExpression BindStaticCall(CallExpression syntax, MemberAccessExpression callee, NamedType type, BindingContext context)
     {
@@ -98,8 +99,8 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         var name = callee.MemberName.Span;
-        List<ImmutableArray<MetadataMethod>> methods = [.. SelfAndBaseTypes(type)
-            .Select(declaring => declaring.Methods.Where(method => IsNamed(method, callee.Name)).ToImmutableArray())];
+        List<ImmutableArray<MetadataMethod>> methods = [.. type.Levels
+            .Select(level => level.SelectMany(static declaring => declaring.Methods).Where(method => IsNamed(method, callee.Name)).ToImmutableArray())];
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels = [.. methods
             .Select(static level => level.Where(static method => method is { IsStatic: true, Obstacle: null }).ToImmutableArray<FunctionSymbol>())
             .Where(static level => !level.IsEmpty)];
@@ -136,7 +137,7 @@ internal sealed partial class Binder
     private bool HasOtherUsableMember(NamedType type, MemberAccessExpression syntax)
     {
         var name = syntax.MemberName.Span;
-        foreach (var declaring in SelfAndBaseTypes(type))
+        foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
             switch (declaring.FindOtherMember(syntax.Name))
             {
@@ -153,7 +154,11 @@ internal sealed partial class Binder
             }
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, name, type.Name, syntax.Name);
+        // The member may be one of a base type that is not referenced.
+        if (type.Definition is { LookupLevels.Missing: { } missing } definition)
+            ReportObstacle(name, definition, syntax.Name, missing);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, name, type.Name, syntax.Name);
         return false;
     }
 
@@ -179,15 +184,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the .NET type <paramref name="type"/> stands for and those it derives from, innermost first.
-    /// </summary>
-    private static IEnumerable<MetadataTypeSymbol> SelfAndBaseTypes(NamedType type)
-    {
-        for (var current = type.Definition; current is not null; current = current.BaseType)
-            yield return current;
-    }
-
-    /// <summary>
     /// Gets whether <paramref name="method"/> is called by the name <paramref name="name"/>.
     /// </summary>
     private static bool IsNamed(MetadataMethod method, string name) => method.Name == name && !method.IsSpecialName;
@@ -203,5 +199,9 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Name">The name the type has in Silk, whatever alias the program used.</param>
     /// <param name="Definition">The .NET type, or <see langword="null"/> for <c>Unit</c> and <c>Nothing</c>, which stand for none.</param>
-    private sealed record NamedType(string Name, MetadataTypeSymbol? Definition);
+    private sealed record NamedType(string Name, MetadataTypeSymbol? Definition)
+    {
+        /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
+        public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
+    }
 }

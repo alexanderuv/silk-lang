@@ -229,6 +229,33 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void CorruptMember_FoundWhileBinding_KeepsTheErrorsFoundBefore()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("System", "Thing")], Methods = [("M", [0x00, 0x01])] }.Build());
+
+        var errors = CompileWithErrors("func Main() { Print(nope); Thing.M(); Print(nope) }", CompilationOptions.Default with { ReferencePaths = [path] });
+
+        Assert.Equal(["SILK2063", "SILK2001"], errors.Select(error => error[..8]));
+    }
+
+    [Fact]
+    public void MemberNotFound_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2070 20: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced"],
+            CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
     public void MethodWithATypeThatIsNotReferenced_IsAnErrorNamingItsAssembly()
     {
         // void M(T), T being the TypeRef in row 1; 0x12 is a class.

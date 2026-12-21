@@ -89,21 +89,23 @@ public sealed class Compilation
         if (LoadCoreTypes(referenceDiagnostics) is not { } core)
             return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics);
 
+        var binder = new Binder(core);
+        var semanticDiagnostics = binder.Diagnostics;
+        DiagnosticBag diagnostics;
         ImmutableArray<byte> image;
-        var diagnostics = parser.Diagnostics;
         try
         {
             // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
             // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
             // only the names they declared, typed Error.
-            var boundProgram = new Binder(core).Bind(compilationUnit);
-            var semanticDiagnostics = new DiagnosticBag();
-            semanticDiagnostics.AddRange(boundProgram.Diagnostics);
+            var boundProgram = binder.Bind(compilationUnit);
 
             // Phase 3: Lowering, even after errors, so that flow analysis still runs
             var loweredProgram = Lowerer.Lower(boundProgram);
 
             // Phase 4: Flow analysis, reported with the binder's diagnostics
+            semanticDiagnostics = new DiagnosticBag();
+            semanticDiagnostics.AddRange(boundProgram.Diagnostics);
             semanticDiagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
 
             diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
@@ -116,9 +118,9 @@ public sealed class Compilation
         catch (UnreadableReferenceException exception)
         {
             // The members of a type are read when they are first used, in binding or emission,
-            // so corrupt ones are found only here.
+            // so corrupt ones are found only here, and reported with everything found until then.
             exception.ReportTo(referenceDiagnostics);
-            return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, diagnostics);
+            return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics));
         }
 
         output.Write(image, _options.TargetFramework);

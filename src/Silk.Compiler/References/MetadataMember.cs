@@ -35,6 +35,19 @@ internal sealed record MetadataMember(string Name, MetadataMemberKind Kind, stri
     /// </summary>
     public static string VisibilityOf(FieldAttributes attributes)
         => VisibilityOf((MethodAttributes)(attributes & FieldAttributes.FieldAccessMask));
+
+    /// <summary>
+    /// Gets the visibility of a nested type.
+    /// </summary>
+    public static string VisibilityOf(TypeAttributes attributes) => VisibilityOf((attributes & TypeAttributes.VisibilityMask) switch
+    {
+        TypeAttributes.NestedPublic => MethodAttributes.Public,
+        TypeAttributes.NestedFamily => MethodAttributes.Family,
+        TypeAttributes.NestedFamORAssem => MethodAttributes.FamORAssem,
+        TypeAttributes.NestedAssembly => MethodAttributes.Assembly,
+        TypeAttributes.NestedFamANDAssem => MethodAttributes.FamANDAssem,
+        _ => MethodAttributes.Private,
+    });
 }
 
 /// <summary>
@@ -51,6 +64,6 @@ internal enum MetadataMemberKind
     /// <summary>An event.</summary>
     Event,
 
-    /// <summary>A public type declared inside the type.</summary>
+    /// <summary>A type declared inside the type.</summary>
     NestedType,
 }

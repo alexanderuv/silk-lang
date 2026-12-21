@@ -87,6 +87,23 @@ public sealed class StaticCallTests
         """, "Shape\nCircle a\nShape a 2\n");
 
     [Fact]
+    public Task InterfaceMethod_IsFoundThroughAnInterfaceThatExtendsIt() => AssertBodyRunsAsync("""
+        Print(IRoot.Root())
+        Print(ILeaf.Root())
+        """, "IRoot\nIRoot\n");
+
+    [Fact]
+    public void MembersOfObject_AreFoundThroughEveryType()
+    {
+        // A String does not convert to Object yet (#205), but each call finds the method.
+        foreach (var type in (ReadOnlySpan<string>)["Circle", "GenericDerived", "ILeaf"])
+        {
+            var (diagnostics, _) = CompileWithErrors($"func Main() {{ {type}.ReferenceEquals(1) }}", WithLibrary);
+            Assert.Equal("No argument for parameter 'objB' of 'Object.ReferenceEquals'", Assert.Single(diagnostics).Message);
+        }
+    }
+
+    [Fact]
     public Task UnusableOverloads_AreNotCandidates() => AssertBodyRunsAsync("Print(Library.Mixed(\"x\"))", "string x\n");
 
     [Theory]
@@ -105,6 +122,7 @@ public sealed class StaticCallTests
     [InlineData("Library.Changed()", "Library.Changed", "events")]
     [InlineData("Library.Changed += Main", "Library.Changed", "events", "SILK2001 2:20: The name 'Main' does not exist in the current context")]
     [InlineData("Holder.Describe()", "Holder.Describe", "generic types")]
+    [InlineData("GenericBase.Argument()", "GenericBase.Argument", "generic types")]
     public void MemberOfALaterVertical_IsAnErrorNamingTheFeature(string statement, string member, string feature, params string[] alsoExpected)
     {
         var column = member.IndexOf('.', StringComparison.Ordinal) + 2;
@@ -142,6 +160,10 @@ public sealed class StaticCallTests
     [InlineData("Shape.Name()", "SILK2067 2:7: 'Shape.Name' is not static; use it through a value of type 'Shape'")]
     [InlineData("Shape.Secret()", "SILK2066 2:7: 'Secret' is protected and cannot be used here")]
     [InlineData("Print(Shape.Secret)", "SILK2066 2:13: 'Secret' is protected and cannot be used here")]
+    [InlineData("Print(Shape.Sides)", "SILK2066 2:13: 'Sides' is protected and cannot be used here")]
+    [InlineData("Shape.Hidden()", "SILK2066 2:7: 'Hidden' is protected and cannot be used here")]
+    [InlineData("GenericDerived.Argument()", "SILK2068 2:16: 'GenericBase.Argument' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("GenericDerived.Nope()", "SILK2065 2:16: The type 'GenericDerived' has no member named 'Nope'")]
     [InlineData("Circle.Radius()", "SILK2065 2:8: The type 'Circle' has no member named 'Radius'")]
     [InlineData("Print(Circle.Radius)", "SILK2065 2:14: The type 'Circle' has no member named 'Radius'")]
     [InlineData("Circle.Radius = 1", "SILK2065 2:8: The type 'Circle' has no member named 'Radius'")]

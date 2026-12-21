@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -264,13 +265,12 @@ public sealed class ReferenceSetTests : IDisposable
     [InlineData("RequiredMembers", false, false)]
     public void RequiredCompilerFeature_IsAnObstacleUnlessItIsKnownOrOptional(string feature, bool isOptional, bool isObstacle)
     {
-        // The feature is required by a method, its type, or its assembly.
-        foreach (var owner in (ReadOnlySpan<string>)["M", "Thing", ""])
+        foreach (var owner in (ReadOnlySpan<string>)["M", "Thing", TestAssembly.ParameterOwner, TestAssembly.ModuleOwner, TestAssembly.AssemblyOwner])
         {
             var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
             {
                 Types = [("Lib", "Thing")],
-                Methods = [("M", [0x00, 0x00, 0x01])],
+                Methods = [("M", [0x00, 0x01, 0x01, 0x08])], // void M(int)
                 RequiredFeature = (owner, feature, isOptional),
             }));
 
@@ -292,6 +292,84 @@ public sealed class ReferenceSetTests : IDisposable
         }));
 
         Assert.Equal(MemberObstacle.MissingReference("Other.Space.Missing", "Other"), method.Obstacle);
+    }
+
+    [Fact]
+    public void RequiredCompilerFeature_OfAType_AppliesToTheTypesNestedInIt()
+    {
+        var path = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Outer"), ("", "Inner")],
+            Nesting = (3, 2),
+            Methods = [("M", [0x00, 0x00, 0x01])],
+            RequiredFeature = ("Outer", "Future", false),
+        });
+
+        var inner = FindType(Load(path), "Lib", "Outer").FindNestedType("Inner");
+
+        Assert.NotNull(inner);
+        Assert.Equal(MemberObstacle.UnknownFeature, Assert.Single(inner.Methods).Obstacle);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x00, 0x00, 0x1d, 0x01 })] // void[] M()
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x01 })] // void M(void)
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x1d, 0x10, 0x08 })] // void M(ref int[]), an array of references
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x45, 0x08 })] // void M(pinned int)
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x12, 0x05 })] // void M(T), T being a reference nested in itself
+    [InlineData(new byte[] { 0x00, 0x01, 0x01, 0x12, 0x08 })] // void M(T), T being a definition nested in itself
+    public void SignatureNoValidAssemblyHas_MakesTheReferenceUnreadable(byte[] signature)
+    {
+        var assembly = new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Loop"), ("Lib", "Thing")],
+            Nesting = (2, 2),
+            TypeReferences = [("", "", "Loop")],
+            Methods = [("M", [.. signature])],
+        };
+
+        var exception = Assert.Throws<UnreadableReferenceException>(() => MethodsOfThing(assembly));
+        Assert.EndsWith("Lib.dll", exception.Path, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ModifierThatIsAConstructedType_IsNotKnown()
+    {
+        // void M(int modopt(S)), S being the TypeSpec in row 1, which the test assembly need not have
+        var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x20, 0x06, 0x08])],
+        }));
+
+        Assert.Equal(MemberObstacle.UnknownFeature, method.Obstacle);
+    }
+
+    [Fact]
+    public void TypeThatDerivesFromItself_MakesTheReferenceUnreadable()
+    {
+        var path = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            BaseType = MetadataTokens.TypeDefinitionHandle(2),
+        });
+        var thing = FindType(Load(path), "Lib", "Thing");
+
+        var exception = Assert.Throws<UnreadableReferenceException>(() => thing.LookupLevels);
+        Assert.Equal((path, "the type 'Lib.Thing' derives from itself"), (exception.Path, exception.Reason));
+    }
+
+    [Fact]
+    public void LookupLevels_AreTheTypeAndThoseItGetsMembersFrom()
+    {
+        var references = Load(typeof(Library).Assembly.Location);
+
+        Assert.Equal([["Circle"], ["Shape"], ["Object"]], Names("Circle"));
+        Assert.Equal([["GenericDerived"], ["GenericBase`1"], ["Object"]], Names("GenericDerived"));
+        Assert.Equal([["ILeaf"], ["IBranch", "IRoot"], ["Object"]], Names("ILeaf"));
+
+        IEnumerable<IEnumerable<string>> Names(string type)
+            => FindType(references, "System", type).LookupLevels.Types.Select(static level => level.Select(static found => found.MetadataName));
     }
 
     private IEnumerable<MetadataMethod> MethodsOfThing(TestAssembly assembly)
