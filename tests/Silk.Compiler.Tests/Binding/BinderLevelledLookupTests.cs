@@ -103,18 +103,17 @@ public sealed class BinderLevelledLookupTests
     public void Call_AmbiguousAtTheUserLevel_DoesNotFallBackToTheBuiltIn()
     {
         var (program, _) = Bind("""
-            func Print(value: Long) { }
-            func Print(value: Double) { }
+            func Print(value: IComparable) { }
+            func Print(value: IFormattable) { }
             func Main() {
-                let n: Int = 1
-                Print(n)
+                Print(1)
             }
             """);
 
         var diagnostic = Assert.Single(program.Diagnostics);
         Assert.Equal(DiagnosticDescriptors.Binder.AmbiguousCall, diagnostic.Descriptor);
         Assert.Equal(
-            ["Candidate: Print(value: Long)", "Candidate: Print(value: Double)"],
+            ["Candidate: Print(value: IComparable)", "Candidate: Print(value: IFormattable)"],
             diagnostic.Notes.Select(n => n.Message));
     }
 

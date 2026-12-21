@@ -478,15 +478,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> is more specific than <paramref name="second"/>
-    /// for these arguments, parameter by parameter. No argument may fit its parameter in
-    /// <paramref name="second"/> better than in <paramref name="first"/>, and at least one
-    /// must fit better in <paramref name="first"/>. An argument fits better where it
-    /// matches the parameter's type exactly and not the other's: an exact match beats any
-    /// conversion. An argument that matches neither fits better the parameter whose type is a
-    /// subtype of the other's. A conditional argument without a type of its own, whose branches
-    /// do not unify on their own, matches no type exactly; it fits better the parameter whose
-    /// type converts implicitly to the other's, the narrower of the two. An erroneous argument
-    /// fits all parameters alike.
+    /// for these arguments, parameter by parameter (rule 4.17.2). No argument may fit its
+    /// parameter in <paramref name="second"/> better than in <paramref name="first"/>, and at
+    /// least one must fit better in <paramref name="first"/>.
     /// </summary>
     /// <param name="first">The candidate that may be more specific.</param>
     /// <param name="second">The candidate it is compared with.</param>
@@ -497,20 +491,49 @@ internal sealed partial class Binder
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
+            var type = hasNoTypeOfItsOwn(i) ? null : arguments[i].Type;
+
+            // An erroneous argument fits all parameters alike.
+            if (type == TypeSymbol.Error)
+                continue;
+
             var (firstType, secondType) = (first.ParameterTypeFor(i), second.ParameterTypeFor(i));
-            var type = arguments[i].Type;
-            var (firstFitsBetter, secondFitsBetter) =
-                hasNoTypeOfItsOwn(i) ? (IsImplicitConversion(firstType, secondType), IsImplicitConversion(secondType, firstType))
-                : firstType == type || secondType == type ? (firstType == type, secondType == type)
-                : type == TypeSymbol.Error ? (false, false)
-                : (_core.IsSubtype(firstType, secondType), _core.IsSubtype(secondType, firstType));
-            if (secondFitsBetter && !firstFitsBetter)
+            if (FitsBetter(type, secondType, firstType))
                 return false;
 
-            better |= firstFitsBetter && !secondFitsBetter;
+            better |= FitsBetter(type, firstType, secondType);
         }
 
         return better;
+    }
+
+    /// <summary>
+    /// Gets whether an argument of type <paramref name="argument"/>, which converts to both
+    /// parameter types, fits <paramref name="first"/> better than <paramref name="second"/>: it
+    /// matches it exactly, or else <paramref name="first"/> converts implicitly to
+    /// <paramref name="second"/> and not the reverse, or else neither does, the argument and
+    /// <paramref name="first"/> are integers and <paramref name="second"/> is a floating-point
+    /// type.
+    /// </summary>
+    /// <param name="argument">
+    /// The type of the argument, or <see langword="null"/> for a conditional without a type of its
+    /// own, whose branches do not unify. It matches no parameter exactly.
+    /// </param>
+    /// <param name="first">The type of the parameter that the argument may fit better.</param>
+    /// <param name="second">The type of the parameter it is compared with.</param>
+    private bool FitsBetter(TypeSymbol? argument, TypeSymbol first, TypeSymbol second)
+    {
+        if (first == second || second == argument)
+            return false;
+        if (first == argument)
+            return true;
+
+        return (IsImplicitConversion(first, second), IsImplicitConversion(second, first)) switch
+        {
+            (true, false) => true,
+            (false, false) => argument is { IsInteger: true } && first.IsInteger && second.NumericKind == NumericKind.FloatingPoint,
+            _ => false,
+        };
     }
 
     /// <summary>
