@@ -60,7 +60,9 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Overloads differ in parameter types. A call chooses by arity, defaults and argument names, then argument types, then specificity (an exact match beats a widening), and on a tie prefers the overload that fills no parameter from a default; otherwise it is ambiguous.
   - The ternary `c ? a : b` is the inline conditional; `if` always takes braces. Only the selected branch is evaluated, and its type unifies the branches like an `if` expression's.
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
-- **Diagnostics:** report real `line:col` positions. Anything outside V1–V3 is rejected with a "not yet supported" error instead of producing a broken assembly.
+- **V4 (consuming .NET)** is under way:
+  - Static methods of the types in the namespace `System`, and those of the types that the built-in ones stand for, are called through the type: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later slice is an error that names the feature.
+- **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** V4 (consuming .NET). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture

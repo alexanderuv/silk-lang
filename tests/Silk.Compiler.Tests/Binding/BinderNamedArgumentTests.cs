@@ -2,6 +2,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -22,7 +23,7 @@ public sealed class BinderNamedArgumentTests
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(sourceText));
         var compilationUnit = parser.Parse();
         Assert.Empty(parser.Diagnostics);
-        return (new Binder().Bind(compilationUnit), sourceText);
+        return (new Binder(TestReferences.Core).Bind(compilationUnit), sourceText);
     }
 
     private static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, string spanText)

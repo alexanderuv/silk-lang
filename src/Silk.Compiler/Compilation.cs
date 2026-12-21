@@ -89,33 +89,34 @@ public sealed class Compilation
         if (LoadCoreTypes(referenceDiagnostics) is not { } core)
             return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics);
 
-        // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
-        // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
-        // only the names they declared, typed Error.
-        var binder = new Binder();
-        var boundProgram = binder.Bind(compilationUnit);
-        var semanticDiagnostics = new DiagnosticBag();
-        semanticDiagnostics.AddRange(boundProgram.Diagnostics);
-
-        // Phase 3: Lowering, even after errors, so that flow analysis still runs
-        var loweredProgram = Lowerer.Lower(boundProgram);
-
-        // Phase 4: Flow analysis, reported with the binder's diagnostics
-        semanticDiagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
-
-        var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
-        if (diagnostics.HasErrors)
-            return diagnostics;
-
-        // Phase 5: Emission, to memory, then the one write of the output
         ImmutableArray<byte> image;
+        var diagnostics = parser.Diagnostics;
         try
         {
+            // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
+            // semantic errors elsewhere. Of the error nodes the parser built, the binder takes
+            // only the names they declared, typed Error.
+            var boundProgram = new Binder(core).Bind(compilationUnit);
+            var semanticDiagnostics = new DiagnosticBag();
+            semanticDiagnostics.AddRange(boundProgram.Diagnostics);
+
+            // Phase 3: Lowering, even after errors, so that flow analysis still runs
+            var loweredProgram = Lowerer.Lower(boundProgram);
+
+            // Phase 4: Flow analysis, reported with the binder's diagnostics
+            semanticDiagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
+
+            diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
+            if (diagnostics.HasErrors)
+                return diagnostics;
+
+            // Phase 5: Emission, to memory, then the one write of the output
             image = _emit(loweredProgram, core);
         }
         catch (UnreadableReferenceException exception)
         {
-            // Members are read when they are first used, so corrupt ones are found only here.
+            // The members of a type are read when they are first used, in binding or emission,
+            // so corrupt ones are found only here.
             exception.ReportTo(referenceDiagnostics);
             return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, diagnostics);
         }

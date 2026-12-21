@@ -40,11 +40,12 @@ internal static class ProgramRunner
     /// <summary>
     /// Compiles <paramref name="source"/> as module <paramref name="moduleName"/>, asserting
     /// there are no errors and that the emitted assembly passes ILVerify, and returns the bytes
-    /// of the emitted assembly.
+    /// of the emitted assembly. The options are the default ones unless <paramref name="options"/>
+    /// are given.
     /// </summary>
-    public static byte[] CompileToBytes(string source, string moduleName = "program")
+    public static byte[] CompileToBytes(string source, string moduleName = "program", CompilationOptions? options = null)
     {
-        byte[] assembly = [.. CompileToImage(source, moduleName)];
+        byte[] assembly = [.. CompileToImage(source, moduleName, options ?? CompilationOptions.Default)];
         IlVerifier.AssertVerifies(assembly);
         return assembly;
     }
@@ -75,9 +76,10 @@ internal static class ProgramRunner
     /// <paramref name="inspectAssembly"/>, if given, receives the bytes of the assembly that is
     /// run, before it runs.
     /// </summary>
-    public static Task<RunResult> RunAsync(string source, CultureInfo? culture = null, Action<byte[]>? inspectAssembly = null)
+    public static Task<RunResult> RunAsync(
+        string source, CultureInfo? culture = null, Action<byte[]>? inspectAssembly = null, CompilationOptions? options = null)
     {
-        var assembly = CompileToBytes(source);
+        var assembly = CompileToBytes(source, options: options);
         inspectAssembly?.Invoke(assembly);
         return RunVerifiedAsync(assembly, culture);
     }
@@ -97,9 +99,9 @@ internal static class ProgramRunner
     /// Asserts that <paramref name="source"/> compiles, runs to the end of a <c>Main</c> that
     /// returns nothing or 0, and prints exactly <paramref name="expectedOutput"/>.
     /// </summary>
-    public static async Task AssertRunsAsync(string source, string expectedOutput)
+    public static async Task AssertRunsAsync(string source, string expectedOutput, CompilationOptions? options = null)
     {
-        var result = await RunAsync(source);
+        var result = await RunAsync(source, options: options);
         Assert.Null(result.Exception);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expectedOutput, result.Output);
@@ -110,11 +112,11 @@ internal static class ProgramRunner
     /// assembly, and returns the diagnostics together with the source text for
     /// line/column checks.
     /// </summary>
-    public static (DiagnosticBag Diagnostics, SourceText Source) CompileWithErrors(string source)
+    public static (DiagnosticBag Diagnostics, SourceText Source) CompileWithErrors(string source, CompilationOptions? options = null)
     {
         var text = SourceText.From(source);
         var output = new InMemoryAssemblyOutput();
-        var diagnostics = new Compilation(text, "program").Compile(output);
+        var diagnostics = new Compilation(text, "program", options ?? CompilationOptions.Default).Compile(output);
         Assert.True(diagnostics.HasErrors, "Expected compilation to fail");
         Assert.False(output.IsWritten, "No assembly should be emitted when there are errors");
         return (diagnostics, text);
@@ -125,8 +127,15 @@ internal static class ProgramRunner
     /// <paramref name="expected"/>, in order, each written <c>id line:column: message</c>.
     /// </summary>
     public static void AssertDiagnostics(string source, params string[] expected)
+        => AssertDiagnostics(CompilationOptions.Default, source, expected);
+
+    /// <summary>
+    /// Asserts that <paramref name="source"/>, compiled with <paramref name="options"/>, fails
+    /// as <see cref="AssertDiagnostics(string, string[])"/> says.
+    /// </summary>
+    public static void AssertDiagnostics(CompilationOptions options, string source, params string[] expected)
     {
-        var (diagnostics, text) = CompileWithErrors(source);
+        var (diagnostics, text) = CompileWithErrors(source, options);
         Assert.Equal(expected, diagnostics.Select(diagnostic =>
         {
             var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
@@ -153,13 +162,12 @@ internal static class ProgramRunner
     }
 
     /// <summary>
-    /// Compiles <paramref name="source"/> as <see cref="Compilation"/> does by default,
+    /// Compiles <paramref name="source"/> as <see cref="Compilation"/> does with <paramref name="options"/>,
     /// asserting there are no errors and that the program reaching the emitter holds
     /// only the lowered node set, and returns the PE image of the assembly.
     /// </summary>
-    private static ImmutableArray<byte> CompileToImage(string source, string moduleName)
+    private static ImmutableArray<byte> CompileToImage(string source, string moduleName, CompilationOptions options)
     {
-        var options = CompilationOptions.Default;
         var output = new InMemoryAssemblyOutput();
         LoweredProgram? emitted = null;
         var diagnostics = new Compilation(SourceText.From(source), options, (program, core) =>

@@ -637,6 +637,64 @@ internal static class DiagnosticDescriptors
             title: "Unreadable reference assembly",
             messageFormat: "Cannot read the reference assembly '{0}': {1}",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>The name of a type where a value is needed. Argument: the name.</summary>
+        public static readonly DiagnosticDescriptor TypeUsedAsValue = new(
+            id: "SILK2064",
+            title: "Type used as a value",
+            messageFormat: "'{0}' is a type and cannot be used as a value",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A member that a type does not have. Arguments: the type and the member.</summary>
+        public static readonly DiagnosticDescriptor UnknownMember = new(
+            id: "SILK2065",
+            title: "Unknown member",
+            messageFormat: "The type '{0}' has no member named '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A member that is not public. Arguments: the member and its visibility.</summary>
+        public static readonly DiagnosticDescriptor InaccessibleMember = new(
+            id: "SILK2066",
+            title: "Inaccessible member",
+            messageFormat: "'{0}' is {1} and cannot be used here",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An instance member used through its type. Arguments: the type and the member.</summary>
+        public static readonly DiagnosticDescriptor MemberIsNotStatic = new(
+            id: "SILK2067",
+            title: "Member is not static",
+            messageFormat: "'{0}.{1}' is not static; use it through a value of type '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A .NET member that needs a feature the compiler does not have yet. Arguments: the
+        /// type, the member and the feature.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MemberNeedsUnsupportedFeature = new(
+            id: "SILK2068",
+            title: "Member needs an unsupported feature",
+            messageFormat: "'{0}.{1}' needs {2}, which is not yet supported by the compiler",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A .NET member that Silk has no way to use (rule 10.4.3). Arguments: the type, the
+        /// member and the reason.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnusableMember = new(
+            id: "SILK2069",
+            title: "Member cannot be used from Silk",
+            messageFormat: "'{0}.{1}' cannot be used from Silk because {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A type in the signature of a .NET member that is in no referenced assembly.
+        /// Arguments: the type's full name and its assembly.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TypeNotReferenced = new(
+            id: "SILK2070",
+            title: "Type in an assembly that is not referenced",
+            messageFormat: "The type '{0}' is defined in the assembly '{1}', which is not referenced",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

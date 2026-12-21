@@ -4,9 +4,10 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// Represents a function declaration in the symbol table.
+/// Represents a function in the symbol table: one declared in the program or built in, or, as
+/// a <see cref="References.MetadataMethod"/>, a .NET method.
 /// </summary>
-internal sealed class FunctionSymbol(
+internal class FunctionSymbol(
     string name,
     IReadOnlyList<ParameterSymbol> parameters,
     TypeSymbol returnType,
@@ -14,7 +15,12 @@ internal sealed class FunctionSymbol(
     FunctionDeclaration? declaration = null) : ValueSymbol
 {
     /// <inheritdoc/>
-    public override string Name { get; } = name;
+    public sealed override string Name { get; } = name;
+
+    /// <summary>
+    /// Gets the name of this function in diagnostics.
+    /// </summary>
+    public virtual string DisplayName => Name;
 
     /// <summary>
     /// Gets the parameters of this function.

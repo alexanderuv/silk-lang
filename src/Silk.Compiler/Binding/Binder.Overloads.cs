@@ -1,16 +1,19 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Overloads: several top-level functions declared under one name, and the choice
-/// among them at a call.
+/// Overloads: several top-level functions, or .NET methods of a type, under one name, and
+/// the choice among them at a call.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -105,20 +108,30 @@ internal sealed partial class Binder
     /// against the first of them, which they all fit, so that only the ambiguity is
     /// reported.
     /// </summary>
+    /// <param name="syntax">The call.</param>
+    /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
+    /// <param name="unusable">
+    /// The .NET methods of the name that no program can use. They are not candidates: they
+    /// only explain why no candidate accepts the arguments (rule 10.4.3).
+    /// </param>
+    /// <param name="context">The context at the call.</param>
     private (List<BoundExpression> Arguments, OverloadResolution Resolution) BindArgumentsAndResolveOverload(
-        CallExpression syntax, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
+        CallExpression syntax,
+        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
+        ImmutableArray<MetadataMethod> unusable,
+        BindingContext context)
     {
         var arguments = syntax.Arguments;
         if (!arguments.Any(static argument => IsConditional(argument.Expression)))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument.Expression, ExpressionUse.Value, context))];
-            return (boundFirst, ResolveOverload(levels, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
+            return (boundFirst, ResolveOverload(levels, unusable, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
         // A name with a single candidate refers to it whatever the arguments.
-        var resolution = levels is [[var only]]
+        var resolution = levels is [[var only]] && unusable.IsEmpty
             ? new OverloadResolution(only, [only])
-            : ResolveOverloadByTrials(arguments, levels, context);
+            : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
         var uses = (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
@@ -132,7 +145,10 @@ internal sealed partial class Binder
     /// to each candidate's parameter type when bound against it.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
-        SeparatedList<Argument> arguments, ImmutableArray<ImmutableArray<FunctionSymbol>> levels, BindingContext context)
+        SeparatedList<Argument> arguments,
+        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
+        ImmutableArray<MetadataMethod> unusable,
+        BindingContext context)
     {
         List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument.Expression, null, context))];
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
@@ -150,7 +166,7 @@ internal sealed partial class Binder
             return trial.Type == TypeSymbol.Error || CanSettle(trial, type);
         }
 
-        return ResolveOverload(levels, arguments, boundWithOwnTypes, ArgumentConvertsTo,
+        return ResolveOverload(levels, unusable, arguments, boundWithOwnTypes, ArgumentConvertsTo,
             argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
     }
 
@@ -259,9 +275,12 @@ internal sealed partial class Binder
     /// it, and so does a call that fits exactly one candidate by arity and names, so the
     /// call reports its argument problems against that function. A tie that an erroneous
     /// argument or parameter type, or an unsupported parameter modifier, may cause is not
-    /// broken by defaults; it fails as following from that error.
+    /// broken by defaults; it fails as following from that error. The call is instead about
+    /// an unusable method when one would accept the arguments, or when only unusable
+    /// methods fit it by arity and names.
     /// </remarks>
     /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
+    /// <param name="unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
     /// <param name="arguments">The call's arguments.</param>
     /// <param name="boundArguments">The arguments bound with their own types.</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
@@ -271,16 +290,14 @@ internal sealed partial class Binder
     /// </param>
     private static OverloadResolution ResolveOverload(
         ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
+        ImmutableArray<MetadataMethod> unusable,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
         Func<int, TypeSymbol, bool> argumentConvertsTo,
         Func<int, bool> hasNoTypeOfItsOwn)
     {
         var names = ArgumentNames(arguments);
-        List<List<Fit>> fittingByLevel = [.. levels.Select(level => level
-            .Select(candidate => new Fit(candidate, ArgumentMapping.Map(candidate.Parameters, names)))
-            .Where(static fit => fit.Mapping.Succeeded)
-            .ToList())];
+        List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names))];
 
         // The applicable candidates of the innermost level that has any, among those that
         // take, or do not take, an argument for a ref parameter.
@@ -312,14 +329,49 @@ internal sealed partial class Binder
                 : new(null, [.. best.Select(static fit => fit.Function)]);
         }
 
+        List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
+        var unusableFitting = FittingByArityAndNames(unusable, names);
+        var unusableAccepting = unusableFitting
+            .Where(fit => ArgumentTypesFit(fit, boundArguments, (i, type) => argumentConvertsTo(i, type) || IsArrayForParams(fit, i, boundArguments[i])))
+            .ToList();
+        if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
+            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataMethod)fit.Function)));
+
         if (levels is [[var only]])
             return new(only, [only]);
 
-        List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
         return fitting.Count == 1
             ? new(fitting[0].Function, [fitting[0].Function])
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, argumentConvertsTo, hasNoTypeOfItsOwn));
     }
+
+    /// <summary>
+    /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
+    /// arity and names alone.
+    /// </summary>
+    private static List<Fit> FittingByArityAndNames<TFunction>(ImmutableArray<TFunction> functions, string?[] names)
+        where TFunction : FunctionSymbol
+        => [.. functions
+            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names)))
+            .Where(static fit => fit.Mapping.Succeeded)];
+
+    /// <summary>
+    /// Gets whether <paramref name="expression"/> is the whole array of a C# <c>params</c>
+    /// parameter, which takes its elements instead (rule 10.4.1).
+    /// </summary>
+    private static bool IsArrayForParams(Fit fit, int argument, BoundExpression expression)
+        => fit.Function is MetadataMethod method
+            && fit.Mapping.ParameterForArgument[argument] is var parameter
+            && method.Parameters[parameter].IsVararg
+            && method.ParameterTypes[parameter] == expression.Type;
+
+    /// <summary>
+    /// Gets the one of <paramref name="methods"/>, which no program can use, that is closest
+    /// to being usable, the first if there are several.
+    /// </summary>
+    private static MetadataMethod LeastBlocked(IEnumerable<MetadataMethod> methods)
+        => methods.MinBy(static method => method.Obstacle?.Rank ?? throw new UnreachableException("An unusable method has an obstacle."))
+            ?? throw new UnreachableException("There is an unusable method.");
 
     /// <summary>
     /// Gets whether a call no overload accepts fails only because of arguments reported
@@ -460,32 +512,29 @@ internal sealed partial class Binder
     /// Reports a call that no overload accepts, with a note at every candidate, or one
     /// ambiguous between several equally specific overloads, with a note at each of them.
     /// </summary>
-    private void ReportOverloadResolutionFailure(
-        IdentifierExpression callee,
-        ImmutableArray<FunctionSymbol> candidates,
-        ImmutableArray<FunctionSymbol> best)
+    /// <param name="name">Where the call names the function.</param>
+    /// <param name="candidates">Every candidate, of which there is at least one.</param>
+    /// <param name="best">The candidates the call is ambiguous between, or none if none accepts it.</param>
+    private void ReportOverloadResolutionFailure(TextSpan name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<FunctionSymbol> best)
     {
+        // Overloads share a name, but .NET ones that are inherited have different types.
+        var displayName = candidates[0].DisplayName;
         if (best.IsEmpty)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, callee.Span, CandidateNotes(candidates, callee), callee.Name);
-        }
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
         else
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, callee.Span, CandidateNotes(best, callee),
-                callee.Name, best.Length);
-        }
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(best, name), displayName, best.Length);
     }
 
     /// <summary>
-    /// Gets a note for each candidate: at its declaration, or, for a built-in, which has no
-    /// declaration to point at, at the call's <paramref name="callee"/>.
+    /// Gets a note for each candidate: at its declaration, or, for a built-in or .NET one,
+    /// which has no declaration to point at, at <paramref name="name"/>, where the call names it.
     /// </summary>
-    private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, IdentifierExpression callee)
-        => [.. candidates.Select(candidate => candidate.Declaration is { } declaration
-            ? new DiagnosticNote(declaration.Name.Span, $"Candidate: {SignatureWithNames(candidate)}")
-            : new DiagnosticNote(callee.Span, $"Candidate: built-in {SignatureWithNames(candidate)}"))];
+    private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, TextSpan name)
+        => [.. candidates.Select(candidate => new DiagnosticNote(
+            candidate.Declaration?.Name.Span ?? name,
+            $"Candidate: {(candidate.IsBuiltIn ? "built-in " : "")}{SignatureWithNames(candidate)}"))];
 
-    private static Text.TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
+    private static TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
 
     /// <summary>
     /// For each argument in source order, its name, or <see langword="null"/> for a
@@ -499,7 +548,7 @@ internal sealed partial class Binder
     /// parameter as <c>Any</c>, the values it takes.
     /// </summary>
     private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{ParameterTypeName(function, p)}"))})";
+        => $"{function.DisplayName}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{ParameterTypeName(function, p)}"))})";
 
     private static string ParameterTypeName(FunctionSymbol function, ParameterSymbol parameter)
         => function == BuiltInFunctions.Print ? "Any" : parameter.Type.Name;
@@ -529,10 +578,15 @@ internal sealed partial class Binder
     /// never broken), or no overload fitting only because of arguments without a value or
     /// conditional arguments without a type of their own. The failure is then not reported.
     /// </param>
+    /// <param name="Unusable">
+    /// When no overload is selected, the .NET method that no program can use and that
+    /// explains why, or <see langword="null"/>.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
-        bool FollowsFromErrors = false);
+        bool FollowsFromErrors = false,
+        MetadataMethod? Unusable = null);
 
     /// <summary>
     /// A trial binding of a call argument, against a type or with its own.

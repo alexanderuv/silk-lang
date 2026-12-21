@@ -1,36 +1,158 @@
 using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Metadata;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A method or constructor of a type declared in a referenced assembly. There is one instance
-/// per method, so methods are told apart by identity.
+/// A public method or constructor of a type declared in a referenced assembly. There is one
+/// instance per method, so methods are told apart by identity.
 /// </summary>
-/// <param name="declaringType">The type that declares the method.</param>
-/// <param name="name">The method's name, <c>.ctor</c> for a constructor.</param>
-/// <param name="isStatic">Whether the method is called without an instance.</param>
-/// <param name="parameterTypes">The types of the parameters, in order.</param>
-/// <param name="returnType">The return type, <c>Unit</c> when the method returns <c>void</c>.</param>
-internal sealed class MetadataMethod(
-    MetadataTypeSymbol declaringType,
-    string name,
-    bool isStatic,
-    ImmutableArray<TypeSymbol> parameterTypes,
-    TypeSymbol returnType)
+/// <remarks>
+/// A method that a program cannot use has an <see cref="Obstacle"/>. The types of its signature
+/// are then those of <see cref="SignatureType.Type"/>.
+/// </remarks>
+internal sealed class MetadataMethod : FunctionSymbol
 {
-    /// <summary>Gets the type that declares the method.</summary>
-    public MetadataTypeSymbol DeclaringType { get; } = declaringType;
+    private MetadataMethod(
+        MetadataTypeSymbol declaringType,
+        MethodDefinitionHandle handle,
+        string name,
+        MethodAttributes attributes,
+        ImmutableArray<ParameterSymbol> parameters,
+        ImmutableArray<TypeSymbol> parameterTypes,
+        TypeSymbol returnType,
+        MemberObstacle? obstacle)
+        : base(name, parameters, returnType)
+    {
+        DeclaringType = declaringType;
+        Handle = handle;
+        IsStatic = attributes.HasFlag(MethodAttributes.Static);
+        IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
+        ParameterTypes = parameterTypes;
+        Obstacle = obstacle;
+    }
 
-    /// <summary>Gets the method's name, <c>.ctor</c> for a constructor.</summary>
-    public string Name { get; } = name;
+    /// <summary>Gets the type that declares the method.</summary>
+    public MetadataTypeSymbol DeclaringType { get; }
+
+    /// <summary>Gets the method's definition in the assembly of <see cref="DeclaringType"/>.</summary>
+    public MethodDefinitionHandle Handle { get; }
 
     /// <summary>Gets whether the method is called without an instance.</summary>
-    public bool IsStatic { get; } = isStatic;
+    public bool IsStatic { get; }
 
-    /// <summary>Gets the types of the parameters, in order.</summary>
-    public ImmutableArray<TypeSymbol> ParameterTypes { get; } = parameterTypes;
+    /// <summary>
+    /// Gets whether the method implements a constructor, an operator, or an accessor of a
+    /// property or event, and so is not called by its name.
+    /// </summary>
+    public bool IsSpecialName { get; }
 
-    /// <summary>Gets the return type, <c>Unit</c> when the method returns <c>void</c>.</summary>
-    public TypeSymbol ReturnType { get; } = returnType;
+    /// <summary>
+    /// Gets the types of the parameters in the signature, in order. For a <c>params</c>
+    /// parameter this is an array, while the <see cref="ParameterSymbol"/> has its element type.
+    /// </summary>
+    public ImmutableArray<TypeSymbol> ParameterTypes { get; }
+
+    /// <summary>
+    /// Gets why a program cannot use the method, or <see langword="null"/> if it can.
+    /// </summary>
+    public MemberObstacle? Obstacle { get; }
+
+    /// <summary>Gets the name with that of the declaring type, such as <c>Math.Max</c>.</summary>
+    public override string DisplayName => $"{DeclaringType.SilkName}.{Name}";
+
+    /// <summary>
+    /// Reads the method <paramref name="handle"/> of <paramref name="declaringType"/>.
+    /// </summary>
+    /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>
+    /// <param name="handle">The method's definition.</param>
+    /// <param name="declaringType">The type that declares the method.</param>
+    /// <param name="provider">Turns the types of the signature into Silk types.</param>
+    public static MetadataMethod Read(MetadataReader reader, MethodDefinitionHandle handle, MetadataTypeSymbol declaringType, SignatureTypeProvider provider)
+    {
+        var definition = reader.GetMethodDefinition(handle);
+        var signature = definition.DecodeSignature(provider, genericContext: null);
+        var types = signature.ParameterTypes;
+
+        var obstacle = MemberObstacle.Worst(declaringType.UnknownFeatureObstacle, FindObstacle(reader, definition, signature.Header));
+        obstacle = MemberObstacle.Worst(obstacle, signature.ReturnType.Obstacle);
+        if (declaringType.Arity > 0)
+            obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.GenericTypes);
+        if (signature.ReturnType.IsByReference)
+            obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.RefReturns);
+
+        // A parameter without a name or attributes may have no row of its own.
+        var rows = new Parameter?[types.Length];
+        foreach (var parameterHandle in definition.GetParameters())
+        {
+            // Row 0 is for the return value.
+            var row = reader.GetParameter(parameterHandle);
+            if (row.SequenceNumber > 0 && row.SequenceNumber <= rows.Length)
+                rows[row.SequenceNumber - 1] = row;
+        }
+
+        var parameters = ImmutableArray.CreateBuilder<ParameterSymbol>(types.Length);
+        for (var i = 0; i < types.Length; i++)
+        {
+            var type = types[i];
+            obstacle = MemberObstacle.Worst(obstacle, type.Obstacle);
+            if (type.IsByReference)
+                obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);
+
+            if (rows[i] is not { } row)
+            {
+                parameters.Add(new ParameterSymbol("", type.Type, i, isRef: type.IsByReference));
+                continue;
+            }
+
+            var attributes = row.GetCustomAttributes();
+            if (MetadataAttributes.RequiresUnknownFeature(reader, attributes))
+                obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.UnknownFeature);
+
+            // Only an array or a ReadOnlySpan makes a vararg parameter (rule 10.4.1).
+            var varargType = i == types.Length - 1 && MetadataAttributes.HasParams(reader, attributes) ? type.ElementType : null;
+            if (varargType is not null)
+                obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.SeparateParamsArguments);
+
+            parameters.Add(new ParameterSymbol(
+                reader.GetString(row.Name),
+                varargType ?? type.Type,
+                i,
+                hasDefault: varargType is null && row.Attributes.HasFlag(ParameterAttributes.Optional),
+                isVararg: varargType is not null,
+                isRef: type.IsByReference));
+        }
+
+        return new MetadataMethod(
+            declaringType,
+            handle,
+            reader.GetString(definition.Name),
+            definition.Attributes,
+            parameters.MoveToImmutable(),
+            [.. types.Select(static type => type.Type)],
+            signature.ReturnType.Type,
+            obstacle);
+    }
+
+    /// <summary>
+    /// Finds what keeps a program from using the method apart from the types in its signature.
+    /// </summary>
+    private static MemberObstacle? FindObstacle(MetadataReader reader, MethodDefinition definition, SignatureHeader header)
+    {
+        if (MetadataAttributes.RequiresUnknownFeature(reader, definition.GetCustomAttributes()))
+            return MemberObstacle.UnknownFeature;
+
+        // Only interfaces have static methods that are virtual, which IL can call only through a type parameter.
+        if ((definition.Attributes & (MethodAttributes.Static | MethodAttributes.Virtual)) == (MethodAttributes.Static | MethodAttributes.Virtual))
+            return MemberObstacle.StaticVirtual;
+
+        return header.CallingConvention switch
+        {
+            SignatureCallingConvention.VarArgs => MemberObstacle.ArgList,
+            SignatureCallingConvention.Default => header.IsGeneric ? MemberObstacle.GenericMethods : null,
+            _ => MemberObstacle.UnknownFeature,
+        };
+    }
 }

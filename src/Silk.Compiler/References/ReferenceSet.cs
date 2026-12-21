@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection.Metadata;
 using Silk.Compiler.Diagnostics;
 
@@ -15,6 +16,9 @@ namespace Silk.Compiler.References;
 /// </remarks>
 internal sealed class ReferenceSet
 {
+    // The most type parameters a type of .NET itself has, Func with 16 parameters and a result.
+    private const int MaxArity = 17;
+
     // In lookup order: the target's assemblies by file name, then the extra ones as given.
     private readonly ImmutableArray<ReferenceAssembly> _assemblies;
     private readonly Dictionary<string, ReferenceAssembly> _assembliesByName;
@@ -109,7 +113,60 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Gets the one symbol of a type that is not nested, by its definition in <paramref name="assembly"/>.
+    /// Finds the type that <paramref name="type"/>, a definition or reference in the metadata of
+    /// <paramref name="assembly"/>, refers to.
+    /// </summary>
+    /// <param name="assembly">The assembly whose metadata holds the handle.</param>
+    /// <param name="reader">The metadata of <paramref name="assembly"/>.</param>
+    /// <param name="type">The handle, which may be nil.</param>
+    /// <returns>
+    /// The type, or <see langword="null"/> if the references do not have it, or the handle is
+    /// nil or a constructed type.
+    /// </returns>
+    public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type)
+    {
+        if (type.IsNil)
+            return null;
+
+        if (type.Kind == HandleKind.TypeDefinition)
+            return GetSymbol(assembly, (TypeDefinitionHandle)type);
+
+        if (type.Kind != HandleKind.TypeReference)
+            return null;
+
+        var reference = reader.GetTypeReference((TypeReferenceHandle)type);
+        var name = reader.GetString(reference.Name);
+        switch (reference.ResolutionScope.Kind)
+        {
+            case HandleKind.AssemblyReference:
+                var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope);
+                return FindType(reader.GetString(scope.Name), reader.GetString(reference.Namespace), name);
+            // A reference to a nested type is in the scope of one to the type around it.
+            case HandleKind.TypeReference:
+                return ResolveType(assembly, reader, reference.ResolutionScope)?.FindNestedType(name);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Finds a public generic type <paramref name="name"/>, written without its arity, declared
+    /// in <paramref name="namespace"/>, whatever number of type parameters it has.
+    /// </summary>
+    /// <returns>The type with the fewest type parameters, or <see langword="null"/> if there is none.</returns>
+    public MetadataTypeSymbol? FindGenericType(string @namespace, string name)
+    {
+        for (var arity = 1; arity <= MaxArity; arity++)
+        {
+            if (FindType(@namespace, string.Create(CultureInfo.InvariantCulture, $"{name}`{arity}")) is { } type)
+                return type;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gets the one symbol of a type, by its definition in <paramref name="assembly"/>.
     /// </summary>
     public MetadataTypeSymbol GetSymbol(ReferenceAssembly assembly, TypeDefinitionHandle handle)
     {

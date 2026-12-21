@@ -8,7 +8,7 @@ namespace Silk.Testing;
 
 /// <summary>
 /// Verifies emitted assemblies with ILVerify, resolving their references against the
-/// reference assemblies of the runtime the tests run on.
+/// reference assemblies of the runtime the tests run on, and then the libraries of the tests.
 /// </summary>
 internal static class IlVerifier
 {
@@ -109,7 +109,8 @@ internal static class IlVerifier
     }
 
     /// <summary>
-    /// Resolves the verified assembly to itself and every other assembly to the reference pack.
+    /// Resolves the verified assembly to itself and every other assembly to the reference pack
+    /// or, if it is not there, to the folder of the running tests.
     /// </summary>
     /// <remarks>
     /// ILVerify identifies a module by its <see cref="PEReader"/>, so each name resolves to the
@@ -130,12 +131,14 @@ internal static class IlVerifier
             if (_readers.TryGetValue(assemblyName.Name, out var reader))
                 return reader;
 
-            var image = Images.GetOrAdd(Path.Combine(referenceDirectory, $"{assemblyName.Name}.dll"), static path =>
-                File.Exists(path) ? File.ReadAllBytes(path) : null);
+            var image = ReadImage(referenceDirectory, assemblyName) ?? ReadImage(AppContext.BaseDirectory, assemblyName);
             reader = image is null ? null : new PEReader(new MemoryStream(image));
             _readers.Add(assemblyName.Name, reader);
             return reader;
         }
+
+        private static byte[]? ReadImage(string directory, AssemblyNameInfo assemblyName)
+            => Images.GetOrAdd(Path.Combine(directory, $"{assemblyName.Name}.dll"), static path => File.Exists(path) ? File.ReadAllBytes(path) : null);
 
         public PEReader? ResolveModule(AssemblyNameInfo referencingAssembly, string fileName) => null;
 

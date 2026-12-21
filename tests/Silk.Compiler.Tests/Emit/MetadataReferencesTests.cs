@@ -32,16 +32,64 @@ public sealed class MetadataReferencesTests
         Assert.Equal(returnsValue, target.ReturnsValue);
     }
 
+    [Fact]
+    public void MethodReference_KeepsTheModifiersOfTheSignature()
+    {
+        // void M(int modopt(IsVolatile)[]), the modifier being the TypeRef in row 1 of the library
+        using var directory = new TemporaryDirectory();
+        var path = directory.Combine("Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("System.Runtime", "System.Runtime.CompilerServices", "IsVolatile")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x1d, 0x20, 0x05, 0x08])],
+        }.Build());
+        var core = TestReferences.LoadCore(CompilationOptions.Default with { ReferencePaths = [path] });
+        var type = core.References.FindType("Lib", "Thing");
+        Assert.NotNull(type);
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, core);
+
+        // Object takes row 1, so the modifier takes row 2.
+        references.GetObject();
+        var target = references.GetMethodReference(Assert.Single(type.Methods));
+
+        Assert.Equal("00-01-01-1D-20-09-08", SignatureOf(metadata, target.Method));
+    }
+
+    [Fact]
+    public void NestedType_IsReferredToInTheScopeOfTheTypeAroundIt()
+    {
+        var core = TestReferences.LoadCore(CompilationOptions.Default);
+        var type = core.References.FindType("System", "Environment");
+        Assert.NotNull(type);
+        var metadata = new MetadataBuilder();
+
+        // string GetFolderPath(Environment.SpecialFolder): Environment is row 1, and the nested type row 2.
+        var method = type.Methods.First(method => method.Name == "GetFolderPath" && method.Parameters.Count == 1);
+        var target = new MetadataReferences(metadata, core).GetMethodReference(method);
+
+        Assert.Equal("00-01-0E-11-09", SignatureOf(metadata, target.Method, reader =>
+        {
+            var nested = reader.GetTypeReference(MetadataTokens.TypeReferenceHandle(2));
+            Assert.Equal(MetadataTokens.TypeReferenceHandle(1), nested.ResolutionScope);
+            Assert.True(nested.Namespace.IsNil);
+            Assert.Equal("SpecialFolder", reader.GetString(nested.Name));
+        }));
+    }
+
     /// <summary>
-    /// Returns the bytes of the signature of the only MemberRef in <paramref name="metadata"/>.
+    /// Returns the bytes of the signature of the only MemberRef in <paramref name="metadata"/>,
+    /// whose metadata <paramref name="inspect"/> receives.
     /// </summary>
-    private static string SignatureOf(MetadataBuilder metadata, EntityHandle method)
+    private static string SignatureOf(MetadataBuilder metadata, EntityHandle method, Action<MetadataReader>? inspect = null)
     {
         metadata.AddModule(0, metadata.GetOrAddString("test"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
         var image = new BlobBuilder();
         new MetadataRootBuilder(metadata).Serialize(image, methodBodyStreamRva: 0, mappedFieldDataStreamRva: 0);
         using var provider = MetadataReaderProvider.FromMetadataImage(image.ToImmutableArray());
         var reader = provider.GetMetadataReader();
+        inspect?.Invoke(reader);
         return BitConverter.ToString(reader.GetBlobBytes(reader.GetMemberReference((MemberReferenceHandle)method).Signature));
     }
 }

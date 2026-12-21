@@ -1,0 +1,25 @@
+// Static .NET methods, called through their types.
+func Greet(name: String) = Console.WriteLine(name)
+
+func Larger(a: Int, b: Int) = Math.Max(a, b)
+
+func Main() {
+    Print(Math.Max(3, 7))
+
+    // Arguments can be named as in metadata, and are evaluated as written.
+    var i = 1
+    Print(Math.Max(val2: ++i, val1: i * 10))
+
+    // A result that is not used is discarded.
+    Math.Abs(-4)
+    Guid.NewGuid()
+
+    // A method that returns void is a statement, or a function's body.
+    Console.WriteLine("void")
+    Greet("body")
+
+    // The built-in types have the static methods of the .NET types they stand for.
+    Print(Int.Parse("41") + 1)
+    Print(String.IsNullOrEmpty(""))
+    Print(Larger(Int32.Parse("8"), 5))
+}

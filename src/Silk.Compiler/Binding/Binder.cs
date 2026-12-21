@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -50,12 +52,17 @@ internal sealed partial class Binder
     // told apart from one in the body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
 
+    // The .NET types the program can name.
+    private readonly CoreTypes _core;
+
     /// <summary>
     /// Creates a binder whose program's top-level declarations sit at a lookup level
     /// inside the built-ins.
     /// </summary>
-    public Binder()
+    /// <param name="core">The .NET types of the program's references.</param>
+    public Binder(CoreTypes core)
     {
+        _core = core;
         _globalScope = new GlobalScope();
         _topLevelScope = new TopLevelScope(_globalScope);
         _diagnostics = _programDiagnostics;
@@ -64,6 +71,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a compilation unit to produce a bound program.
     /// </summary>
+    /// <exception cref="UnreadableReferenceException">
+    /// The members of a .NET type the program uses cannot be read.
+    /// </exception>
     public BoundProgram Bind(CompilationUnit unit)
     {
         // Pass 1: Collect function declarations. A construct the parser abandoned was
@@ -685,6 +695,7 @@ internal sealed partial class Binder
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
         CallExpression call => BindCallExpression(call, context),
+        MemberAccessExpression member => BindMemberAccessExpression(member, context),
         UnaryExpression unary => BindUnaryExpression(unary, context),
         BinaryExpression binary => BindBinaryExpression(binary, context),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
@@ -802,6 +813,12 @@ internal sealed partial class Binder
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
+        if (IsDotNetType(operand.Type))
+        {
+            ReportUnsupported(syntax.OperatorTokens[0].Span, DotNetOperator);
+            return new BoundErrorExpression(syntax);
+        }
+
         _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
             UnaryOperatorTable.ByKind[syntax.Kind].Spelling, operand.Type.Name);
         return new BoundErrorExpression(syntax);
@@ -837,6 +854,17 @@ internal sealed partial class Binder
         var (binary, whyNoCommonType) = OperatorTable.ApplyBinary(syntax, kind, left, right);
         if (binary is not null)
             return binary;
+
+        // A .NET type can define any operator but the logical ones and `?:`.
+        if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.Elvis)
+            && (IsDotNetType(left.Type) || IsDotNetType(right.Type)))
+        {
+            if (kind == BinaryOperatorKind.Add && left.Type == TypeSymbol.String)
+                CheckHasTextForm(right);
+            else
+                ReportUnsupported(operatorSpan, DotNetOperator);
+            return new BoundErrorExpression(syntax);
+        }
 
         if (whyNoCommonType is not null)
         {
@@ -890,6 +918,10 @@ internal sealed partial class Binder
     {
         if (target is not IdentifierExpression identifier)
         {
+            // A member that is not there, or that no program can use, says more.
+            if (target is MemberAccessExpression member && ReportUnusableMember(member, context))
+                return null;
+
             _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
             return null;
         }
@@ -909,6 +941,9 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, target.Span, parameter.Name);
                 return null;
+            case null when FindType(identifier.Name) is not null:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeUsedAsValue, target.Span, identifier.Name);
+                return null;
             case null:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, target.Span, identifier.Name);
                 return null;
@@ -927,6 +962,12 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, variable.Type);
         if (op is null)
         {
+            if (IsDotNetType(variable.Type))
+            {
+                ReportUnsupported(SpanOf(syntax.OperatorTokens), DotNetOperator);
+                return new BoundErrorExpression(syntax);
+            }
+
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
                 UnaryOperatorTable.ByKind[syntax.Kind].Spelling, variable.Type.Name);
             return new BoundErrorExpression(syntax);
@@ -950,7 +991,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
-                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasTextForm(value);
                     parts.Add(value);
                     break;
             }
@@ -975,6 +1016,9 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
+            case null when FindType(name) is not null:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeUsedAsValue, syntax.Span, name);
+                return new BoundErrorExpression(syntax);
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
                 return new BoundErrorExpression(syntax);
@@ -983,7 +1027,9 @@ internal sealed partial class Binder
 
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
-        // Only calls to top-level functions by name are supported so far.
+        if (syntax.Callee is MemberAccessExpression member && FindTypeBeforeDot(member, context) is { } type)
+            return BindStaticCall(syntax, member, type, context);
+
         if (syntax.Callee is not IdentifierExpression identifier)
             return BindCallOfValue(syntax, context);
 
@@ -1017,7 +1063,26 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, levels, context);
+        return BindCallOfCandidates(syntax, identifier.Span, levels, [], context);
+    }
+
+    /// <summary>
+    /// Binds a call to the function it refers to among <paramref name="levels"/>, or reports
+    /// why it refers to none.
+    /// </summary>
+    /// <param name="syntax">The call.</param>
+    /// <param name="name">Where the call names the function.</param>
+    /// <param name="levels">The lookup levels of the candidates, innermost first, of which there is at least one.</param>
+    /// <param name="unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
+    /// <param name="context">The context at the call.</param>
+    private BoundExpression BindCallOfCandidates(
+        CallExpression syntax,
+        TextSpan name,
+        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
+        ImmutableArray<MetadataMethod> unusable,
+        BindingContext context)
+    {
+        var (boundArguments, resolution) = BindArgumentsAndResolveOverload(syntax, levels, unusable, context);
         if (resolution.Function is not { } function)
         {
             // An argument without a value fits no overload, and says why better than the
@@ -1031,8 +1096,10 @@ internal sealed partial class Binder
                 }
             }
 
-            if (!resolution.FollowsFromErrors)
-                ReportOverloadResolutionFailure(identifier, [.. levels.SelectMany(static level => level)], resolution.Best);
+            if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
+                ReportObstacle(name, blocked.DeclaringType, blocked.Name, obstacle);
+            else if (!resolution.FollowsFromErrors)
+                ReportOverloadResolutionFailure(name, [.. levels.SelectMany(static level => level)], resolution.Best);
 
             return new BoundErrorExpression(syntax);
         }
@@ -1046,13 +1113,19 @@ internal sealed partial class Binder
         if (MapArguments(syntax, function) is not { } mapping)
             return new BoundErrorExpression(syntax);
 
+        if (function is MetadataMethod method && boundArguments.Count < function.Parameters.Count)
+        {
+            ReportObstacle(name, method.DeclaringType, method.Name, MemberObstacle.OmittedArguments);
+            return new BoundErrorExpression(syntax);
+        }
+
         var argumentsOk = true;
         for (var i = 0; i < boundArguments.Count; i++)
         {
             if (function == BuiltInFunctions.Print)
             {
                 // Print takes a value of any type and prints its text form.
-                argumentsOk &= CheckHasValue(boundArguments[i]);
+                argumentsOk &= CheckHasTextForm(boundArguments[i]);
             }
             else
             {
@@ -1069,8 +1142,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a call whose callee is not a name, none of which can be called yet. A callee
-    /// that could later have a function type whatever it binds to, a member, a lambda or a
+    /// Binds a call whose callee is neither a name nor a member of a type, none of which can
+    /// be called yet. A callee that could later have a function type whatever it binds to, a member, a lambda or a
     /// function named in parentheses, is not yet supported. Any other callee, including a
     /// call's result, is bound, so errors inside it are reported, and a value of a type
     /// that cannot be called is reported as such.
@@ -1088,6 +1161,10 @@ internal sealed partial class Binder
             IdentifierExpression name => context.Scope.LookupValue(name.Name) is FunctionSymbol,
             _ => false,
         };
+
+        // A name that does not exist before a member is the only error in the call.
+        if (inner is MemberAccessExpression member && ReportUnusableMember(member, context))
+            return new BoundErrorExpression(syntax);
 
         if (!couldBeAFunction)
         {
@@ -1134,11 +1211,11 @@ internal sealed partial class Binder
                 case ArgumentMappingErrorKind.UnknownName:
                     var named = arguments[error.ArgumentIndex];
                     _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownArgumentName, named.Name?.Span ?? named.Span,
-                        function.Name, names[error.ArgumentIndex] ?? "");
+                        function.DisplayName, names[error.ArgumentIndex] ?? "");
                     break;
                 case ArgumentMappingErrorKind.ParameterAlreadyGiven:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ParameterAlreadyGiven, arguments[error.ArgumentIndex].Span,
-                        function.Parameters[error.ParameterIndex].Name, function.Name);
+                        function.Parameters[error.ParameterIndex].Name, function.DisplayName);
                     break;
                 case ArgumentMappingErrorKind.PositionalAfterMisplacedNamed:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.PositionalArgumentAfterMisplacedNamed,
@@ -1149,13 +1226,13 @@ internal sealed partial class Binder
                     var lastExtra = Array.FindLastIndex(names, name => name is null);
                     var extras = TextSpan.FromBounds(arguments[error.ArgumentIndex].Span.Start, arguments[lastExtra].Span.End);
                     _diagnostics.Report(DiagnosticDescriptors.Binder.TooManyArguments, extras,
-                        function.Name, function.Parameters.Count);
+                        function.DisplayName, function.Parameters.Count);
                     break;
                 case ArgumentMappingErrorKind.MissingArgument when !argumentsFit:
                     break;
                 case ArgumentMappingErrorKind.MissingArgument:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, syntax.CloseParen.Span,
-                        function.Parameters[error.ParameterIndex].Name, function.Name);
+                        function.Parameters[error.ParameterIndex].Name, function.DisplayName);
                     break;
                 default:
                     throw new UnreachableException();
@@ -1170,7 +1247,7 @@ internal sealed partial class Binder
         var parameterType = parameter.Type;
         return BindConversion(argument, parameterType, () =>
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                parameter.Name, function.Name, argument.Type.Name, parameterType.Name));
+                parameter.Name, function.DisplayName, argument.Type.Name, parameterType.Name));
     }
 
     /// <summary>
@@ -1184,6 +1261,22 @@ internal sealed partial class Binder
             return true;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
+        return false;
+    }
+
+    /// <summary>
+    /// Reports when a value is needed as text and <paramref name="expression"/> has none, by
+    /// <see cref="CheckHasValue"/>, or has a .NET type, whose text form is not yet supported.
+    /// </summary>
+    private bool CheckHasTextForm(BoundExpression expression)
+    {
+        if (!CheckHasValue(expression))
+            return false;
+
+        if (!IsDotNetType(expression.Type))
+            return true;
+
+        ReportUnsupported(expression.Syntax!.Span, "Converting a .NET value to text");
         return false;
     }
 

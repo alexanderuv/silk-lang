@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
@@ -101,15 +102,16 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     }
 
     /// <summary>
-    /// Returns the reference to <paramref name="type"/>, adding the TypeRef row on first use.
+    /// Returns the reference to <paramref name="type"/>, adding the TypeRef row on first use. The
+    /// scope of a nested type is the type around it, and only that one has a namespace.
     /// </summary>
     private TypeReferenceHandle GetTypeReference(MetadataTypeSymbol type)
     {
         if (!_types.TryGetValue(type, out var handle))
         {
             handle = _metadata.AddTypeReference(
-                resolutionScope: GetAssemblyReference(type.Assembly),
-                @namespace: _metadata.GetOrAddString(type.Namespace),
+                resolutionScope: type.DeclaringType is { } declaringType ? GetTypeReference(declaringType) : GetAssemblyReference(type.Assembly),
+                @namespace: type.DeclaringType is null ? _metadata.GetOrAddString(type.Namespace) : default,
                 name: _metadata.GetOrAddString(type.MetadataName));
             _types.Add(type, handle);
         }
@@ -125,22 +127,16 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     {
         if (!_methods.TryGetValue(method, out var target))
         {
-            var signature = new BlobBuilder();
-            new BlobEncoder(signature)
-                .MethodSignature(isInstanceMethod: !method.IsStatic)
-                .Parameters(method.ParameterTypes.Length,
-                    returnType =>
-                    {
-                        if (TypeMapper.ReturnsValue(method.ReturnType))
-                            Encode(returnType.Type(), method.ReturnType);
-                        else
-                            returnType.Void();
-                    },
-                    parameters =>
-                    {
-                        foreach (var type in method.ParameterTypes)
-                            Encode(parameters.AddParameter().Type(), type);
-                    });
+            // The signature is the one in the reference assembly, custom modifiers included,
+            // since the runtime compares all of it to find the method.
+            var assembly = method.DeclaringType.Assembly;
+            var signature = assembly.Read(reader =>
+            {
+                var source = reader.GetBlobReader(reader.GetMethodDefinition(method.Handle).Signature);
+                return SignatureCopier.CopyMethod(ref source, handle => GetTypeReference(
+                    _core.References.ResolveType(assembly, reader, handle)
+                        ?? throw new UnreachableException("A method that a program can use has only types that are referenced.")));
+            });
 
             var handle = _metadata.AddMemberReference(
                 GetTypeReference(method.DeclaringType),
@@ -157,9 +153,10 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     }
 
     /// <summary>
-    /// Encodes a type from the signature of a .NET method.
+    /// Encodes <paramref name="type"/> as a signature type (a parameter, local or field type),
+    /// adding a reference to each .NET type in it.
     /// </summary>
-    private void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
+    public void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
     {
         switch (type)
         {
@@ -176,5 +173,16 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
                 TypeMapper.Encode(encoder, type);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Encodes <paramref name="type"/> as a method return type (<c>Unit</c> becomes <c>void</c>).
+    /// </summary>
+    public void EncodeReturn(ReturnTypeEncoder encoder, TypeSymbol type)
+    {
+        if (!TypeMapper.ReturnsValue(type))
+            encoder.Void();
+        else
+            Encode(encoder.Type(), type);
     }
 }

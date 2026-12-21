@@ -167,23 +167,20 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Fact]
-    public void Methods_LeaveOutOverloadsWithTypesSilkCannotRepresent()
+    public void Methods_WithoutAnObstacle_HaveOnlyTypesSilkCanRepresent()
     {
-        var concat = FindType(Load(), "System", "String").Methods.Where(method => method.Name == "Concat").ToList();
+        var concat = FindType(Load(), "System", "String").Methods.Where(method => method is { Name: "Concat", Obstacle: null }).ToList();
 
-        // Those that take an IEnumerable<string> or a span are left out.
+        // Those that take an IEnumerable<string> or a span have an obstacle.
         Assert.NotEmpty(concat);
         Assert.All(concat, method => Assert.All(method.ParameterTypes, type =>
-            Assert.True(type is PrimitiveTypeSymbol or ArrayTypeSymbol or MetadataTypeSymbol { MetadataName: "Object" }, type.Name)));
+            Assert.True(type is PrimitiveTypeSymbol or MetadataTypeSymbol { MetadataName: "Object" }, type.Name)));
     }
 
     [Theory]
-    [InlineData("System", "Environment", "GetFolderPath", "Exit")] // A nested type of the same assembly
-    [InlineData("System.Net", "WebHeaderCollection", "get_Keys", "get_AllKeys")] // A nested type of another assembly
-    [InlineData("System", "Object", "MemberwiseClone", "ToString")] // Protected
-    [InlineData("System.Runtime.CompilerServices", "RuntimeHelpers", "IsReferenceOrContainsReferences", "GetHashCode")] // Generic
-    [InlineData("System", "Int32", "TryParse", "Parse")] // An out parameter
-    public void Methods_LeaveOutThoseSilkCannotUse(string @namespace, string typeName, string leftOut, string kept)
+    [InlineData("System", "Object", "MemberwiseClone", "ToString")]
+    [InlineData("System.Text", "Encoding", ".ctor", "GetEncoding")]
+    public void Methods_LeaveOutThoseThatAreNotPublic(string @namespace, string typeName, string leftOut, string kept)
     {
         var methods = FindType(Load(), @namespace, typeName).Methods;
 
@@ -191,11 +188,40 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Contains(methods, method => method.Name == kept);
     }
 
+    [Theory]
+    [InlineData("System.Runtime.CompilerServices", "RuntimeHelpers", "IsReferenceOrContainsReferences", "generic methods")]
+    [InlineData("System", "Int32", "TryParse", "arguments passed by reference")]
+    [InlineData("System", "Tuple", "Create", "generic methods")]
+    [InlineData("System", "Environment", "GetFolderPath", null)] // A nested type of the same assembly
+    [InlineData("System.Net", "WebHeaderCollection", "get_Keys", null)] // A nested type of another assembly
+    [InlineData("System", "Environment", "Exit", null)]
+    public void Obstacle_IsWhyNoProgramCanUseTheMethod(string @namespace, string typeName, string method, string? obstacle)
+    {
+        var methods = FindType(Load(), @namespace, typeName).Methods.Where(candidate => candidate.Name == method).ToList();
+
+        Assert.NotEmpty(methods);
+        Assert.Equal(obstacle, methods.MinBy(candidate => candidate.Obstacle?.Rank ?? -1)!.Obstacle?.Text);
+    }
+
     [Fact]
-    public void Methods_LeaveOutThoseWithARequiredModifierOrVarargs()
+    public void NestedType_IsNamedByTheTypeAroundIt()
+    {
+        var references = Load();
+        var environment = FindType(references, "System", "Environment");
+        var getFolderPath = environment.Methods.First(method => method.Name == "GetFolderPath");
+
+        var folder = Assert.IsType<MetadataTypeSymbol>(getFolderPath.ParameterTypes[0]);
+        Assert.Equal(("System", "SpecialFolder"), (folder.Namespace, folder.MetadataName));
+        Assert.Same(environment, folder.DeclaringType);
+        Assert.True(folder.IsValueType);
+        Assert.Same(folder, environment.FindNestedType("SpecialFolder"));
+    }
+
+    [Fact]
+    public void Obstacle_OfASignatureWithARequiredModifierOrVarargs()
     {
         // void M(int), where 0x08 is int; a modifier is followed by its type, here the TypeDef in row 2.
-        var path = Write("Lib.dll", new TestAssembly("Lib")
+        var methods = MethodsOfThing(new TestAssembly("Lib")
         {
             Types = [("Lib", "Thing")],
             Methods =
@@ -207,11 +233,69 @@ public sealed class ReferenceSetTests : IDisposable
             ],
         });
 
-        var methods = FindType(Load(path), "Lib", "Thing").Methods;
-
-        Assert.Equal(["Plain", "OptionalModifier"], methods.Select(method => method.Name));
+        Assert.Equal(
+            [null, null, "it uses a modifier or feature that this compiler does not know", "it uses '__arglist'"],
+            methods.Select(method => method.Obstacle?.Text));
         Assert.All(methods, method => Assert.Equal(TypeSymbol.Int, Assert.Single(method.ParameterTypes)));
     }
+
+    [Theory]
+    [InlineData("InAttribute", "System.Runtime.InteropServices", true)]
+    [InlineData("IsVolatile", "System.Runtime.CompilerServices", true)]
+    [InlineData("IsExternalInit", "System.Runtime.CompilerServices", true)]
+    [InlineData("IsConst", "System.Runtime.CompilerServices", false)]
+    public void RequiredModifier_IsKnownOnlyIfItsMeaningIs(string modifier, string @namespace, bool isKnown)
+    {
+        // void M(int modreq(modifier)), the modifier being the TypeRef in row 1
+        var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("System.Runtime", @namespace, modifier)],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x1f, 0x05, 0x08])],
+        }));
+
+        Assert.Equal(isKnown, method.Obstacle is null);
+    }
+
+    [Theory]
+    [InlineData("Future", false, true)]
+    [InlineData("Future", true, false)]
+    [InlineData("RefStructs", false, false)]
+    [InlineData("RequiredMembers", false, false)]
+    public void RequiredCompilerFeature_IsAnObstacleUnlessItIsKnownOrOptional(string feature, bool isOptional, bool isObstacle)
+    {
+        // The feature is required by a method, its type, or its assembly.
+        foreach (var owner in (ReadOnlySpan<string>)["M", "Thing", ""])
+        {
+            var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+            {
+                Types = [("Lib", "Thing")],
+                Methods = [("M", [0x00, 0x00, 0x01])],
+                RequiredFeature = (owner, feature, isOptional),
+            }));
+
+            Assert.Equal(isObstacle ? "it uses a modifier or feature that this compiler does not know" : null, method.Obstacle?.Text);
+        }
+    }
+
+    [Theory]
+    [InlineData(0x00)] // By itself
+    [InlineData(0x1d)] // As the element of an array
+    public void TypeThatIsNotReferenced_IsAnObstacleNamingItsAssembly(byte array)
+    {
+        // void M(T) or M(T[]), T being the TypeRef in row 1; 0x12 is a class.
+        var method = Assert.Single(MethodsOfThing(new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            Methods = [("M", array == 0 ? [0x00, 0x01, 0x01, 0x12, 0x05] : [0x00, 0x01, 0x01, array, 0x12, 0x05])],
+        }));
+
+        Assert.Equal(MemberObstacle.MissingReference("Other.Space.Missing", "Other"), method.Obstacle);
+    }
+
+    private IEnumerable<MetadataMethod> MethodsOfThing(TestAssembly assembly)
+        => FindType(Load(Write("Lib.dll", assembly)), "Lib", "Thing").Methods;
 
     [Fact]
     public void AssemblyNames_AreComparedIgnoringCase()

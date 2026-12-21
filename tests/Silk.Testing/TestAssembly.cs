@@ -31,6 +31,15 @@ internal sealed class TestAssembly(string name)
     /// <summary>The public static methods of the last class, each with its signature as in metadata.</summary>
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
+    /// <summary>The types of other assemblies the assembly refers to, whose TypeRef rows start at 1.</summary>
+    public ImmutableArray<(string Assembly, string Namespace, string Name)> TypeReferences { get; init; } = [];
+
+    /// <summary>
+    /// A compiler feature required by the method or type named first, or, if that is empty, by
+    /// the assembly.
+    /// </summary>
+    public (string Owner, string Feature, bool IsOptional)? RequiredFeature { get; init; }
+
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
 
@@ -52,15 +61,22 @@ internal sealed class TestAssembly(string name)
         metadata.AddModule(0, metadata.GetOrAddString($"{name}.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
 
         AddType(default, "", "<Module>");
+        var owners = new Dictionary<string, EntityHandle> { [""] = EntityHandle.AssemblyDefinition };
         foreach (var type in Types)
-            AddType(TypeAttributes.Public, type.Namespace, type.Name);
+            owners[type.Name] = AddType(TypeAttributes.Public, type.Namespace, type.Name);
 
         foreach (var method in Methods)
         {
-            metadata.AddMethodDefinition(
+            owners[method.Name] = metadata.AddMethodDefinition(
                 MethodAttributes.Public | MethodAttributes.Static, MethodImplAttributes.IL,
                 metadata.GetOrAddString(method.Name), metadata.GetOrAddBlob(method.Signature), bodyOffset: -1, MetadataTokens.ParameterHandle(1));
         }
+
+        foreach (var reference in TypeReferences)
+            AddTypeReference(reference.Assembly, reference.Namespace, reference.Name);
+
+        if (RequiredFeature is { } required)
+            AddRequiredFeature(owners[required.Owner], required.Feature, required.IsOptional);
 
         foreach (var forwarder in Forwarders)
         {
@@ -82,7 +98,36 @@ internal sealed class TestAssembly(string name)
         new ManagedPEBuilder(PEHeaderBuilder.CreateLibraryHeader(), new MetadataRootBuilder(metadata), ilStream: new BlobBuilder()).Serialize(image);
         return image.ToArray();
 
-        void AddType(TypeAttributes attributes, string @namespace, string typeName) => metadata.AddTypeDefinition(
+        TypeReferenceHandle AddTypeReference(string assembly, string @namespace, string typeName) => metadata.AddTypeReference(
+            metadata.AddAssemblyReference(metadata.GetOrAddString(assembly), Version, culture: default, publicKeyOrToken: default, flags: default, hashValue: default),
+            metadata.GetOrAddString(@namespace),
+            metadata.GetOrAddString(typeName));
+
+        // [CompilerFeatureRequired(feature, IsOptional = isOptional)]
+        void AddRequiredFeature(EntityHandle owner, string feature, bool isOptional)
+        {
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature).MethodSignature(isInstanceMethod: true)
+                .Parameters(1, static returnType => returnType.Void(), static parameters => parameters.AddParameter().Type().String());
+            var attribute = AddTypeReference("System.Runtime", "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute");
+            var constructor = metadata.AddMemberReference(attribute, metadata.GetOrAddString(".ctor"), metadata.GetOrAddBlob(signature));
+
+            var value = new BlobBuilder();
+            new BlobEncoder(value).CustomAttributeSignature(
+                fixedArguments => fixedArguments.AddArgument().Scalar().Constant(feature),
+                namedArguments =>
+                {
+                    var encoder = namedArguments.Count(isOptional ? 1 : 0);
+                    if (isOptional)
+                    {
+                        encoder.AddArgument(isField: false, static type => type.ScalarType().Boolean(),
+                            static name => name.Name("IsOptional"), static literal => literal.Scalar().Constant(true));
+                    }
+                });
+            metadata.AddCustomAttribute(owner, constructor, metadata.GetOrAddBlob(value));
+        }
+
+        TypeDefinitionHandle AddType(TypeAttributes attributes, string @namespace, string typeName) => metadata.AddTypeDefinition(
             attributes,
             metadata.GetOrAddString(@namespace),
             metadata.GetOrAddString(typeName),

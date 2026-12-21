@@ -89,7 +89,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             }
         }
 
-        layout.Write(metadata, method => bodyOffsets[method]);
+        layout.Write(metadata, references, method => bodyOffsets[method]);
 
         // The MVID is a placeholder until the image is serialized; it is then
         // patched with an ID derived from the image's content.

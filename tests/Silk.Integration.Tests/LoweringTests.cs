@@ -32,7 +32,7 @@ public sealed class LoweringTests
         var syntax = parser.Parse();
         Assert.False(parser.Diagnostics.HasErrors, string.Join(", ", parser.Diagnostics));
 
-        var program = new Binder().Bind(syntax);
+        var program = new Binder(TestReferences.Core).Bind(syntax);
         Assert.False(program.Diagnostics.HasErrors, string.Join(", ", program.Diagnostics));
         return program;
     }

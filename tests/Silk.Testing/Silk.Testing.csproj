@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Silk.Compiler\Silk.Compiler.csproj" />
+    <ProjectReference Include="..\Silk.TestLibrary\Silk.TestLibrary.csproj" />
   </ItemGroup>
 
 </Project>

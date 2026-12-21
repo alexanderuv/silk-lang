@@ -4,6 +4,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -19,7 +20,7 @@ internal static class BinderTestHelper
         var parser = new Parser(new Silk.Compiler.Lexer.Lexer(sourceText));
         var compilationUnit = parser.Parse();
         Assert.Empty(parser.Diagnostics);
-        return (new Binder().Bind(compilationUnit), sourceText);
+        return (new Binder(TestReferences.Core).Bind(compilationUnit), sourceText);
     }
 
     /// <summary>
@@ -44,7 +45,7 @@ internal static class BinderTestHelper
         var unit = parser.Parse();
         Assert.True(parser.Diagnostics.HasErrors);
 
-        var program = new Binder().Bind(unit);
+        var program = new Binder(TestReferences.Core).Bind(unit);
         return (program, [.. program.Diagnostics, .. FlowAnalysis.Analyze(Lowerer.Lower(program))]);
     }
 

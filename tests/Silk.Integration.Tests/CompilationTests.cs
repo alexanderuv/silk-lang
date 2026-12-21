@@ -54,6 +54,7 @@ public sealed class CompilationTests
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
+        { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
         { "variables.silk", "Silk\n" },
     };
 
@@ -124,7 +125,7 @@ public sealed class CompilationTests
             ]
         },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
-        { "errors/member-call.silk", [$"{Binder.UnsupportedConstruct.Id} 2:5: Calling a member is not yet supported by the compiler"] },
+        { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
         { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
@@ -184,6 +185,25 @@ public sealed class CompilationTests
         // A local is not in scope before its declaration.
         { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
         { "errors/vararg-after-colon.silk", [$"{Parser.ExpectedType.Id} 1:19: Expected type, got 'vararg'"] },
+        {
+            "errors/static-calls.silk",
+            [
+                $"{Binder.TypeUsedAsValue.Id} 3:16: 'Math' is a type and cannot be used as a value",
+                $"{Binder.TypeUsedAsValue.Id} 4:11: 'Math' is a type and cannot be used as a value",
+                $"{Binder.UnknownMember.Id} 5:10: The type 'Math' has no member named 'Maximum'",
+                $"{Binder.UnknownArgumentName.Id} 6:15: 'Math.Sqrt' has no parameter named 'x'",
+                $"{Binder.MissingArgument.Id} 7:15: No argument for parameter 'd' of 'Math.Sqrt'",
+                $"{Binder.TooManyArguments.Id} 8:20: Too many arguments for 'Math.Sqrt': it takes 1",
+                $"{Binder.ExpressionHasNoValue.Id} 9:19: An expression of type 'Unit' does not produce a value",
+                $"{Binder.UnsupportedConstruct.Id} 10:37: An operator of a .NET type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 11:11: 'Type.self' is not yet supported by the compiler",
+                $"{Binder.MemberNeedsUnsupportedFeature.Id} 14:11: 'Tuple.Create' needs generic methods, which is not yet supported by the compiler",
+                $"{Binder.MemberNeedsUnsupportedFeature.Id} 15:13: 'Console.CancelKeyPress' needs events, which is not yet supported by the compiler",
+                $"{Binder.MemberNeedsUnsupportedFeature.Id} 16:12: 'String.Concat' needs separate arguments for 'params', which is not yet supported by the compiler",
+                $"{Binder.MemberNeedsUnsupportedFeature.Id} 17:9: 'Int.TryParse' needs arguments passed by reference, which is not yet supported by the compiler",
+                $"{Binder.UnusableMember.Id} 18:12: 'Buffer.MemoryCopy' cannot be used from Silk because it uses a pointer",
+            ]
+        },
     };
 
     [Theory]

@@ -7,6 +7,7 @@
     <Project Path="tests/Silk.Cli.Tests/Silk.Cli.Tests.csproj" />
     <Project Path="tests/Silk.Compiler.Tests/Silk.Compiler.Tests.csproj" />
     <Project Path="tests/Silk.Integration.Tests/Silk.Integration.Tests.csproj" />
+    <Project Path="tests/Silk.TestLibrary/Silk.TestLibrary.csproj" />
     <Project Path="tests/Silk.Testing/Silk.Testing.csproj" />
   </Folder>
 </Solution>
