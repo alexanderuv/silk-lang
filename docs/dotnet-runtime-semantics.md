@@ -755,6 +755,7 @@ Silk's collection types are names for .NET types, split into read-only and mutab
 - **The mutable names are the concrete classes, not `IList<T>`, `ISet<T>` and `IDictionary<K,V>`.** Each class implements the matching read-only interface, so passing a mutable collection as a read-only one is an ordinary reference conversion. The mutable interfaces do not extend the read-only ones in .NET 10.
 - **The cost** is at the mutable interfaces. An `IList<T>` from a .NET API must be copied to get a `MutableList<T>`, or cast when the object is a .NET `List<T>`. A read-only `List<T>` must be copied for a .NET parameter of type `List<T>`, `IList<T>` or `ICollection<T>`.
 - **Read-only is a compile-time view.** The object may still be a mutable class, and a cast to `MutableList<T>` can then succeed, as in Kotlin.
+- **`==` compares contents, but `Equals` and `GetHashCode` do not.** The compiler emits a content comparison when the static type is a collection (rule 5.5.5.1). .NET's own `Equals` compares references, so a list used as a map key is still looked up by reference.
 - **Variance is the CLR's.** `IReadOnlyList<out T>` is covariant for reference types only. `IReadOnlySet<T>` and `IReadOnlyDictionary<K,V>` are invariant.
 
 Two alternatives were rejected. Silk's own collection classes would have to wrap or copy every list that comes from .NET, against principle 2 ("every .NET type is usable from Silk without wrappers"). One list type whose changing methods are allowed only through `var` is Swift's model, and it is sound there because a Swift array is a value. A .NET list is a shared object, so `let a = xs; var b = a; b.Add(1)` would change `a` (11.3). Making the list a value would need Swift's check for whether its storage is shared, and .NET keeps no reference counts to answer that.
@@ -792,7 +793,6 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Can Silk-defined subscripts return references (11.7)? Also the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
-| Does `==` on collections compare contents, and does `map[key]` return `null` for a missing key? The spec's examples say yes, as in Kotlin, but the .NET types compare references and throw (11.12). | V14 |
 | What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V14 |
 
 ---

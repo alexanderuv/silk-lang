@@ -229,7 +229,7 @@ struct Point(let X: Int, let Y: Int) {
 }
 ```
 
-> **Rule 9.8:** `==` calls `Equals`, handling null correctly.
+> **Rule 9.8:** `==` calls `Equals`, handling null correctly. Collections are the exception: `==` compares their contents ([rule 5.5.5.1](05-expressions.md)).
 
 > **Rule 9.9:** `===` (referential equality) cannot be overloaded.
 

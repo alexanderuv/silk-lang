@@ -127,10 +127,8 @@ func Error(message: String): Nothing
 #### Examples
 
 ```silk
-let result = map[key] ?: Error("Key not found: $key")
+let name = ReadLine() ?: Error("Expected a name")
 ```
-
-> **Open (V14):** this example needs `map[key]` to return `null` for a missing key, as in Kotlin. The .NET indexer throws `KeyNotFoundException` instead. Which one Silk uses is not decided yet.
 
 ### TODO
 
