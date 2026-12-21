@@ -6,8 +6,9 @@ namespace Silk.Compiler.Symbols;
 internal enum Intrinsic
 {
     /// <summary>
-    /// <c>Print(value)</c>, which writes the text of the value to the console. Although its
-    /// parameter is of type <c>Any</c>, no value is boxed to become text.
+    /// <c>Print(value)</c>, which writes the text of the value to the console. Its
+    /// argument is not converted to the type of its parameter, <c>Any</c>, so that a number is not
+    /// boxed to become text.
     /// </summary>
     Print,
 
