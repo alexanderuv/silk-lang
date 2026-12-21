@@ -301,6 +301,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         if (kind == BoundBinaryOperatorKind.StringConcatenation)
             throw new UnreachableException("A string concatenation is not expected after lowering.");
 
+        if (node.Operator.IL.ComparedType is { } type)
+            _il.Call(_context.References.GetEqualityComparer(type).GetDefault);
         Visit(node.Left);
         Visit(node.Right);
         EmitOperator(node.Operator.IL);
@@ -557,7 +559,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the IL of an operator whose operands are on the stack.
+    /// Emits the IL of an operator whose operands, after its comparer if it has one, are on the stack.
     /// </summary>
     private void EmitOperator(OperatorIL il)
     {
@@ -565,6 +567,8 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
             EmitConstant(constant);
         if (il.Method is { } method)
             _il.Call(_context.References.GetOperatorMethod(method));
+        if (il.ComparedType is { } type)
+            _il.CallVirtual(_context.References.GetEqualityComparer(type).Compare);
         if (il.OpCode is { } opCode)
             _il.OpCode(opCode);
         if (il.ResultConversion is { } conversion)

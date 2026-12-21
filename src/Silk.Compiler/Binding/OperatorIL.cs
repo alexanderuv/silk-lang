@@ -15,9 +15,9 @@ internal sealed record OperatorMethod(PrimitiveTypeSymbol DeclaringType, string 
 
 /// <summary>
 /// The IL a resolved operator emits once its operands are on the stack: its constant,
-/// method, instruction, result conversion and negation, in that order, or, as a
-/// condition, one of its branches. The <see cref="OperatorTable"/> chooses it from the
-/// operand type, so the emitter only reads it.
+/// method or comparer, instruction, result conversion and negation, in that order, or, as a
+/// condition, one of its branches. Only a comparer is also pushed before the operands. The
+/// <see cref="OperatorTable"/> chooses it from the operand type, so the emitter only reads it.
 /// </summary>
 /// <remarks>
 /// Unary <c>+</c> emits nothing, <c>&amp;&amp;</c> and <c>||</c> are emitted from the
@@ -42,6 +42,12 @@ internal sealed record OperatorIL
     /// (e.g. <c>String.op_Equality</c>), or <see langword="null"/>.
     /// </summary>
     public OperatorMethod? Method { get; init; }
+
+    /// <summary>
+    /// Gets the type <c>T</c> whose <c>EqualityComparer&lt;T&gt;.Default</c> is pushed before the
+    /// operands and compares them in place of an instruction, or <see langword="null"/>.
+    /// </summary>
+    public TypeSymbol? ComparedType { get; init; }
 
     /// <summary>
     /// Gets the instruction that computes the result, with the signedness and the

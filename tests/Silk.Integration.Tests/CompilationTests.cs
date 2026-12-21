@@ -60,6 +60,24 @@ public sealed class CompilationTests
             """
         },
         {
+            "dotnet-equality.silk",
+            """
+            true
+            true
+            false
+            true
+            false
+            true
+            true
+            true
+            false
+            weekday
+            one, a letter, nothing, something
+            true
+
+            """
+        },
+        {
             "dotnet-members.silk",
             """
             3 2 1 100 h
@@ -159,6 +177,20 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level interface declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 3:1: A top-level class declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: A delegated property ('by') is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/dotnet-equality.silk",
+            [
+                $"{Binder.UndefinedBinaryOperator.Id} 3:18: Operator '==' cannot be applied to operands of type 'Guid' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 4:28: Operator '!=' cannot be applied to operands of type 'DayOfWeek' and 'ConsoleColor'",
+                $"{Binder.UndefinedBinaryOperator.Id} 5:15: Operator '===' cannot be applied to operands of type 'String' and 'String'",
+                $"{Binder.UndefinedBinaryOperator.Id} 7:15: Operator '===' cannot be applied to operands of type 'Any' and 'Any'",
+                $"{Binder.UndefinedBinaryOperator.Id} 8:28: Operator '!==' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'",
+                $"{Binder.UndefinedBinaryOperator.Id} 9:25: Operator '===' cannot be applied to operands of type 'Version' and 'Random'",
+                $"{Binder.UnsupportedConstruct.Id} 12:17: Comparing arrays with '==' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 13:29: Comparing arrays with '==' is not yet supported by the compiler",
+                $"{Binder.WhenExpressionMissingElse.Id} 14:15: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
             ]
         },
         {

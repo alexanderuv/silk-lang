@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Reflection.Metadata;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -27,10 +28,15 @@ internal readonly record struct BinaryOperatorApplication(BoundBinaryExpression?
 /// <remarks>
 /// The binder and the lowerer build every operator through this module, and the
 /// emitter only reads the <see cref="OperatorIL"/> of the operator it resolved.
-/// Adding an operator or a type means adding entries here.
+/// Adding an operator or a type means adding entries here. Only equality is also defined for
+/// types that are not in the table, by <see cref="ApplyEquality"/>.
 /// </remarks>
 internal static class OperatorTable
 {
+    // Declared before the tables, which are built from them.
+    private static readonly OperatorIL EqualInstruction = new() { OpCode = ILOpCode.Ceq, BranchWhenTrue = ILOpCode.Beq, BranchWhenFalse = ILOpCode.Bne_un };
+    private static readonly OperatorIL NotEqualInstruction = new() { OpCode = ILOpCode.Ceq, NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq };
+
     private static readonly FrozenDictionary<(BinaryOperatorKind, TypeSymbol, TypeSymbol), BoundBinaryOperator> BinaryOperators = BuildBinaryOperators();
     private static readonly FrozenDictionary<(UnaryOperatorKind, TypeSymbol), BoundUnaryOperator> UnaryOperators = BuildUnaryOperators();
 
@@ -61,6 +67,97 @@ internal static class OperatorTable
         var mixesDefinedTypes = leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
             LookupBinary(kind, leftType, leftType) is not null && LookupBinary(kind, rightType, rightType) is not null;
         return new(null, mixesDefinedTypes ? Conversions.WhyNoCommonType(leftType, rightType) : null);
+    }
+
+    /// <summary>
+    /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c> to two bound operands whose types
+    /// <see cref="ApplyBinary"/> has no operator for, because a .NET type is among them.
+    /// </summary>
+    /// <returns>
+    /// The comparison, or <see langword="null"/> if <paramref name="kind"/> is another operator,
+    /// the types are unrelated, or both operands are arrays, whose contents <c>==</c> compares
+    /// (rule 5.5.5.1), which is not yet supported.
+    /// </returns>
+    public static BoundBinaryExpression? ApplyEquality(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right, CoreTypes core)
+    {
+        switch (kind)
+        {
+            case BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals:
+                if (FindWiderType(left.Type, right.Type, core) is not { } type || type is ArrayTypeSymbol)
+                    return null;
+
+                var equals = ValueEquality(kind, type);
+                return new(syntax, ConvertTo(left, type), equals, ConvertTo(right, type));
+
+            case BinaryOperatorKind.ReferenceEquals or BinaryOperatorKind.ReferenceNotEquals:
+                if (!HasReferenceEquality(left.Type) || !HasReferenceEquality(right.Type) || !CanBeOneObject(left.Type, right.Type, core))
+                    return null;
+
+                var isSame = kind == BinaryOperatorKind.ReferenceEquals;
+                return new(syntax, left, new BoundBinaryOperator(
+                    kind,
+                    isSame ? BoundBinaryOperatorKind.ReferenceEqual : BoundBinaryOperatorKind.ReferenceNotEqual,
+                    left.Type,
+                    right.Type,
+                    TypeSymbol.Bool,
+                    isSame ? EqualInstruction : NotEqualInstruction), right);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <c>===</c> applies to values of <paramref name="type"/>: they are references,
+    /// and the type says so, which <c>Any</c> does not. Whether two equal strings are one object
+    /// is up to .NET, so it does not apply to <c>String</c> either (rule 5.5.6).
+    /// </summary>
+    public static bool HasReferenceEquality(TypeSymbol type)
+        => type is { HasValue: true, IsValueType: false } && type != TypeSymbol.String && type != TypeSymbol.Any;
+
+    /// <summary>
+    /// Finds the one of two types that the other is a subtype of (rule 5.5.4), or
+    /// <see langword="null"/> if they are unrelated.
+    /// </summary>
+    private static TypeSymbol? FindWiderType(TypeSymbol left, TypeSymbol right, CoreTypes core)
+        => core.IsSubtype(right, left) ? left
+            : core.IsSubtype(left, right) ? right
+            : null;
+
+    /// <summary>
+    /// Makes <c>==</c> or <c>!=</c> for two values of <paramref name="type"/>, a .NET type. The
+    /// default comparer of the type calls the <c>Equals</c> that rule 5.5.4 names, and handles
+    /// null. The values of an enum are equal when their numbers are, so they need no call.
+    /// </summary>
+    private static BoundBinaryOperator ValueEquality(BinaryOperatorKind kind, TypeSymbol type)
+    {
+        var isEqual = kind == BinaryOperatorKind.Equals;
+        return type is MetadataTypeSymbol { Kind: MetadataTypeKind.Enum }
+            ? new(kind, isEqual ? BoundBinaryOperatorKind.Equal : BoundBinaryOperatorKind.NotEqual, type, type, TypeSymbol.Bool,
+                isEqual ? EqualInstruction : NotEqualInstruction)
+            : new(kind, isEqual ? BoundBinaryOperatorKind.ObjectEqual : BoundBinaryOperatorKind.ObjectNotEqual, type, type, TypeSymbol.Bool,
+                new() { ComparedType = type, NegatesResult = !isEqual });
+    }
+
+    /// <summary>
+    /// Gets whether an object can have both of two reference types: one is a subtype of the
+    /// other, or one is an interface and a class derived from the other may implement it. .NET
+    /// lets an array of a class be one of its base class or interface too.
+    /// </summary>
+    private static bool CanBeOneObject(TypeSymbol left, TypeSymbol right, CoreTypes core)
+    {
+        if (left is ArrayTypeSymbol { ElementType: var leftElement } && right is ArrayTypeSymbol { ElementType: var rightElement })
+        {
+            return leftElement == rightElement
+                || (!leftElement.IsValueType && !rightElement.IsValueType && CanBeOneObject(leftElement, rightElement, core));
+        }
+
+        return FindWiderType(left, right, core) is not null
+            || (IsInterface(left) && IsExtensible(right))
+            || (IsInterface(right) && IsExtensible(left));
+
+        static bool IsInterface(TypeSymbol type) => type is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
+        static bool IsExtensible(TypeSymbol type) => type is MetadataTypeSymbol { IsSealed: false };
     }
 
     /// <summary>
@@ -250,12 +347,10 @@ internal static class OperatorTable
         // Equality is defined between two values of the same type; `1 == "1"` is an
         // error rather than false. Referential `===`/`!==` only apply to reference
         // types, so primitives have no entries for them.
-        var equal = new OperatorIL { OpCode = ILOpCode.Ceq, BranchWhenTrue = ILOpCode.Beq, BranchWhenFalse = ILOpCode.Bne_un };
-        var notEqual = equal with { NegatesResult = true, BranchWhenTrue = ILOpCode.Bne_un, BranchWhenFalse = ILOpCode.Beq };
         foreach (var type in (ReadOnlySpan<TypeSymbol>)[TypeSymbol.Bool, TypeSymbol.NInt, TypeSymbol.NUInt])
         {
-            AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, TypeSymbol.Bool, equal);
-            AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, TypeSymbol.Bool, notEqual);
+            AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.Equal, type, TypeSymbol.Bool, EqualInstruction);
+            AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.NotEqual, type, TypeSymbol.Bool, NotEqualInstruction);
         }
 
         // String equality is structural (String.op_Equality), not referential.

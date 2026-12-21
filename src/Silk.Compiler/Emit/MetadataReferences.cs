@@ -9,7 +9,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The references of an emitted module to assemblies, types and members of the reference set.
-/// Each AssemblyRef, TypeRef and MemberRef row is added once, on first use, and the
+/// Each AssemblyRef, TypeRef, TypeSpec and MemberRef row is added once, on first use, and the
 /// same handle is returned after that, so each <c>Get</c> method may add rows and the module
 /// references only the assemblies whose types it uses.
 /// </summary>
@@ -24,6 +24,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private readonly Dictionary<MetadataTypeSymbol, TypeReferenceHandle> _types = [];
     private readonly Dictionary<(ReferenceAssembly Assembly, MethodDefinitionHandle Method), CallTarget> _methods = [];
     private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
+    private readonly Dictionary<TypeSymbol, (CallTarget GetDefault, CallTarget Compare)> _equalityComparers = [];
 
     /// <summary>
     /// <c>System.Object</c>.
@@ -69,6 +70,47 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public CallTarget GetOperatorMethod(OperatorMethod method)
         => GetStaticMethod(_core.GetPrimitive(method.DeclaringType), method.Name, method.Left, method.Right);
+
+    /// <summary>
+    /// The getter of <c>EqualityComparer&lt;T&gt;.Default</c> and the method
+    /// <c>EqualityComparer&lt;T&gt;.Equals(T, T)</c>, where <c>T</c> is <paramref name="type"/>.
+    /// </summary>
+    public (CallTarget GetDefault, CallTarget Compare) GetEqualityComparer(TypeSymbol type)
+    {
+        if (!_equalityComparers.TryGetValue(type, out var comparer))
+        {
+            var definition = GetTypeReference(_core.EqualityComparer);
+            var constructedType = new BlobBuilder();
+            Encode(new BlobEncoder(constructedType).TypeSpecificationSignature().GenericInstantiation(definition, 1, isValueType: false).AddArgument(), type);
+            var parent = _metadata.AddTypeSpecification(_metadata.GetOrAddBlob(constructedType));
+
+            // The signatures are those of the definition, so T is its first type parameter.
+            var getDefault = new BlobBuilder();
+            new BlobEncoder(getDefault).MethodSignature().Parameters(
+                0,
+                returnType => returnType.Type().GenericInstantiation(definition, 1, isValueType: false).AddArgument().GenericTypeParameter(0),
+                static _ => { });
+            var equals = new BlobBuilder();
+            new BlobEncoder(equals).MethodSignature(isInstanceMethod: true).Parameters(
+                2,
+                static returnType => returnType.Type().Boolean(),
+                static parameters =>
+                {
+                    parameters.AddParameter().Type().GenericTypeParameter(0);
+                    parameters.AddParameter().Type().GenericTypeParameter(0);
+                });
+
+            comparer = (
+                new CallTarget(AddMember("get_Default", getDefault), 0, ReturnsValue: true),
+                new CallTarget(AddMember("Equals", equals), 3, ReturnsValue: true));
+            _equalityComparers.Add(type, comparer);
+
+            MemberReferenceHandle AddMember(string name, BlobBuilder signature)
+                => _metadata.AddMemberReference(parent, _metadata.GetOrAddString(name), _metadata.GetOrAddBlob(signature));
+        }
+
+        return comparer;
+    }
 
     private CallTarget GetStaticMethod(MetadataTypeSymbol type, string name, params ReadOnlySpan<TypeSymbol> parameterTypes)
         => GetMethodReference(type.GetRequiredMethod(name, isStatic: true, parameterTypes));
