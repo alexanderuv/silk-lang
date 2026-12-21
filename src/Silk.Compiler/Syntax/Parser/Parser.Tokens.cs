@@ -159,7 +159,7 @@ internal sealed partial class Parser
     private bool IsAtIdentifier() => Current.Kind switch
     {
         TokenKind.InfixKeyword => !IsAtInfixOnDeclarationLine(),
-        TokenKind.ExtensionKeyword => !(IsAtStartOfLine() && IsAtExtension() && Peek(1).Kind != TokenKind.ByKeyword),
+        TokenKind.ExtensionKeyword => !(IsAtStartOfLine() && ExtendedTypeOffset() is { } offset && Peek(offset).Kind != TokenKind.ByKeyword),
         var kind => IsIdentifier(kind),
     };
 

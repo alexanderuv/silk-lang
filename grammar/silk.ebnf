@@ -1063,7 +1063,8 @@ A statement can start with a name, so there the parser looks at what follows:
                after any type parameters. "extension Person { }" is a declaration, and so
                is "extension And b", which is no call of an infix function And;
                "extension = 1" and "extension(2)" start with a name. The same holds at the
-               start of a line that the line before it leaves incomplete, as "let x =" does.
+               start of a line that the line before it leaves incomplete, as "let x =" does,
+               except before "by", which there delegates to a base type named extension.
     infix      is a modifier when a "func" follows, on the same line or the next.
     by         is a name at the start of a line: a delegation keeps it on the line of the
                type before it.

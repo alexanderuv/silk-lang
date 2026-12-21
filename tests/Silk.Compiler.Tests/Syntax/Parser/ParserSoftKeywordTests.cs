@@ -280,11 +280,14 @@ public sealed class ParserSoftKeywordTests
     [Theory]
     [InlineData("class C :\n    extension by e { }")]
     [InlineData("class C : A,\n    extension by e { }")]
+    [InlineData("class C : A,\n    extension<Int> by e { }")]
+    [InlineData("class C : A,\n    extension<Int, List<Int>> by e { }")]
     public void By_AfterABaseTypeNamedExtension_StartsADelegation(string source)
     {
         var delegation = Assert.IsType<InterfaceDelegation>(ParseDeclaration<ClassDeclaration>(source).DelegationSpecifiers[^1]);
 
         AssertType("extension", delegation.Type);
+        Assert.Equal(TokenKind.ByKeyword, delegation.ByKeyword?.Kind);
         AssertName("e", Assert.IsAssignableFrom<Expression>(delegation.DelegateTarget));
     }
 

@@ -110,7 +110,7 @@ internal sealed partial class Parser
     private bool IsAtDeclarationStart() => Current.Kind switch
     {
         TokenKind.InfixKeyword => IsAtInfixOnDeclarationLine() || PeekPastModifiers() == TokenKind.FuncKeyword,
-        TokenKind.ExtensionKeyword => IsAtExtension(),
+        TokenKind.ExtensionKeyword => ExtendedTypeOffset() is not null,
         _ => IsDeclarationKeyword(PeekPastModifiers()),
     };
 
@@ -129,18 +129,21 @@ internal sealed partial class Parser
         => IsDeclarationKeyword(PeekPastModifiers()) && !IsAtStartOfLine(offset: 1);
 
     /// <summary>
-    /// Whether the current <c>extension</c> has the name of a type after it on its line, or
-    /// type parameters and then the name. This reads <c>extension And b</c> as a declaration
+    /// The offset of the type that the current <c>extension</c> extends: a name after it on
+    /// its line, or after its type parameters. It is <see langword="null"/> when there is no
+    /// such name, and <c>extension</c> is then a name itself. This reads <c>extension And b</c> as a declaration
     /// and not as a call of an infix function <c>And</c>. Without the name,
     /// <c>extension&lt;Int&gt;(2)</c> is a call and <c>extension &lt; a</c> a comparison.
     /// </summary>
-    private bool IsAtExtension()
+    private int? ExtendedTypeOffset()
     {
         var typeOffset = Peek(1).Kind == TokenKind.LessThan ? PeekPastTypeParameters(1) : 1;
         return typeOffset is { } offset
             && !IsAtStartOfLine(offset: 1)
             && !IsAtStartOfLine(offset)
-            && IsIdentifier(Peek(offset).Kind);
+            && IsIdentifier(Peek(offset).Kind)
+                ? offset
+                : null;
     }
 
     /// <summary>
