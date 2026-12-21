@@ -87,7 +87,7 @@ func Example() {
 
 > **Rule 10.3.1:** A Silk collection type and its .NET type are the same type, so values pass between Silk and .NET code without wrapping or copying. `MutableList<Int>()` creates a .NET `List<int>`, and a C# method that returns `List<string>` returns a `MutableList<String>`. The rules are in [3.10](03-types.md#310-collection-types).
 
-> **Rule 10.3.2:** .NET's other collection interfaces keep their .NET names. An `IList<T>` is neither a `List<T>` nor a `MutableList<T>`, because .NET's `IList<T>` does not extend `IReadOnlyList<T>`. Its own members can be called directly, and `MutableList<T>(items)` copies it. The same goes for `ISet<T>` and `IDictionary<K, V>`.
+> **Rule 10.3.2:** .NET's other collection interfaces keep their .NET names. An `IList<T>` is neither a `List<T>` nor a `MutableList<T>`, because .NET's `IList<T>` does not extend `IReadOnlyList<T>`. Its own members can be called directly. To get a `MutableList<T>`, cast it when the object is a .NET `List<T>`, or copy it with `MutableList<T>(items)`. A `List<T>` must be copied the same way for a .NET parameter of type `List<T>` or `IList<T>`, but a literal can be passed directly (rule 3.13.3). The same goes for `ISet<T>` and `IDictionary<K, V>`.
 
 > **Rule 10.3.3:** Importing `System.Collections.Generic.List` makes `List` mean .NET's mutable class in that file, which is Silk's `MutableList`. Prefer the Silk names.
 

@@ -642,7 +642,7 @@ The call-site syntax is open: spec 4.7 writes `Increment(&x)` and V18's done-whe
 
 ### 11.7 Indexers Return References
 
-**Status: Proposed for Silk-defined subscripts. Conflicts with spec 10.3.** Settle it in V15 together with the subscript syntax. Subscripts that return a value are specified: they write back (rule 4.4.2).
+**Status: Proposed for Silk-defined subscripts only.** The standard collections are .NET types whose indexers return values (spec 10.3). Settle it in V15 together with the subscript syntax. Subscripts that return a value are specified: they write back (rule 4.4.2).
 
 The original proposal was for collection subscripts to return `ref T`, so that `points[0].X = 10` modifies the element in place.
 
@@ -753,7 +753,7 @@ Silk's collection types are names for .NET types, split into read-only and mutab
 | `Map<K,V>` / `MutableMap<K,V>` | `IReadOnlyDictionary<K,V>` / `Dictionary<K,V>` |
 
 - **The mutable names are the concrete classes, not `IList<T>`, `ISet<T>` and `IDictionary<K,V>`.** Each class implements the matching read-only interface, so passing a mutable collection as a read-only one is an ordinary reference conversion. The mutable interfaces do not extend the read-only ones in .NET 10.
-- **The cost** is that a .NET API that returns `IList<T>` must be copied to get a `MutableList<T>`.
+- **The cost** is at the mutable interfaces. An `IList<T>` from a .NET API must be copied to get a `MutableList<T>`, or cast when the object is a .NET `List<T>`. A read-only `List<T>` must be copied for a .NET parameter of type `List<T>`, `IList<T>` or `ICollection<T>`.
 - **Read-only is a compile-time view.** The object may still be a mutable class, and a cast to `MutableList<T>` can then succeed, as in Kotlin.
 - **Variance is the CLR's.** `IReadOnlyList<out T>` is covariant for reference types only. `IReadOnlySet<T>` and `IReadOnlyDictionary<K,V>` are invariant.
 
@@ -771,7 +771,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Mutability of classes | None | None: `let` prevents only reassignment (11.3) | Specified |
 | Large struct passing | By value, `in` opt-in | Automatic `in` (11.6) | Proposed, not recommended |
 | Struct read from a property or subscript | Changing a field is an error | Written back through the setter (11.5) | Specified |
-| Subscript returns | Value (ref opt-in) | `ref T` (11.7) | Proposed, conflicts |
+| Subscript returns | Value (ref opt-in) | Value; `ref T` for Silk-defined subscripts (11.7) | `ref T` proposed |
 | Stack allocation | `stackalloc T[n]` | `stackalloc [n] T` (11.8) | Syntax open (V18) |
 | Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Proposed |
 | .NET mutability | — | Classes unrestricted, structs follow `[IsReadOnly]`, unmarked methods as in C# (11.11) | Specified |
@@ -792,6 +792,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Can Silk-defined subscripts return references (11.7)? Also the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
+| Does `==` on collections compare contents, and does `map[key]` return `null` for a missing key? The spec's examples say yes, as in Kotlin, but the .NET types compare references and throw (11.12). | V14 |
 | What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V14 |
 
 ---

@@ -540,6 +540,10 @@ These are Silk names for .NET types, not new collection classes ([10.3](10-inter
 
 > **Rule 3.13.2:** Read-only does not mean frozen: code that holds the same collection through its mutable type can still change it. For a collection that never changes, use one from `System.Collections.Immutable`.
 
-> **Rule 3.13.3:** A list literal has type `List<T>`, and a map literal has type `Map<K, V>`. Where a `MutableList` or `MutableMap` is expected, the literal creates one. An empty literal needs an expected type.
+> **Rule 3.13.3:** A list literal has type `List<T>`, and a map literal has type `Map<K, V>`. Where a `MutableList` or `MutableMap` is expected, or a .NET interface that its class implements but the read-only type does not extend, such as `IList<T>`, the literal creates the mutable collection. When a collection type is expected, its type arguments are the element types, and each element must convert to them: `let xs: List<Any> = [1, 2]` and `let ys: List<Long> = [1, 2]` are valid. Otherwise the element type is the common type of the elements ([8.3](08-generics.md#83-type-argument-inference)). An empty literal needs an expected type. Sets have no literal: write `MutableSet<Int>()`, or `MutableSet<Int>(items)` to copy a collection.
 
 > **Rule 3.13.4:** `List` is covariant for reference types: a `List<String>` is a `List<Any>`. A `List<Int>` is not, because its elements would have to be boxed. The other collection types are invariant, as they are in .NET.
+
+> **Rule 3.13.5:** An `Array<T>` is a `List<T>`, because .NET arrays implement `IReadOnlyList<T>`. It is not a `MutableList<T>`, because its length is fixed.
+
+> **Rule 3.13.6:** Operations that a collection's .NET type lacks, such as `Contains` on a `List` (used by `in`), `Map` and `Filter`, are extension functions in the standard library.
