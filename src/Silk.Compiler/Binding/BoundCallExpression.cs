@@ -50,21 +50,25 @@ internal sealed class BoundCallExpression(
     public BoundExpression? Receiver { get; } = receiver;
 
     /// <summary>
+    /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
+    /// getter. Assigning a member of the struct it returns depends on whether the property can be
+    /// assigned (rule 4.4.2).
+    /// </summary>
+    public MetadataProperty? Property { get; init; }
+
+    /// <summary>
     /// Gets how <see cref="Receiver"/> is passed.
     /// </summary>
     public ReceiverPassing ReceiverPassing { get; } = PassingOf(receiver, function);
 
     /// <summary>
     /// Gets whether <see cref="Receiver"/> must be stored in a local before the call: the method
-    /// takes its address, but it is not a variable, or it is one that cannot change and the
-    /// method may change it (rule 4.4.3). The lowerer rewrites every call that does.
+    /// takes its address, but it is not in a place, or it is in one where it cannot change and
+    /// the method may change it (rule 4.4.3). The lowerer rewrites every call that does.
     /// </summary>
-    public bool NeedsReceiverCopy => ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress && Receiver switch
-    {
-        BoundVariableExpression { Variable.IsMutable: true } => false,
-        BoundVariableExpression or BoundParameterExpression => MayChangeReceiver,
-        _ => true,
-    };
+    public bool NeedsReceiverCopy
+        => ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress
+            && !(Receiver is { IsPlace: true } && (Receiver.IsMutablePlace || !MayChangeReceiver));
 
     /// <summary>
     /// Gets the bound arguments, in source order, which is the order they are evaluated

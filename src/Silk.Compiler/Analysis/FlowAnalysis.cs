@@ -176,6 +176,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
+    {
+        // The field of an unassigned struct does not assign the struct, so its variable is read.
+        VisitOptional(node.Receiver);
+        Visit(node.Value);
+    }
+
+    /// <inheritdoc/>
     protected internal override void VisitWhileStatement(BoundWhileStatement loop)
     {
         var head = FindLoopHead(state =>
@@ -304,10 +312,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
 
     /// <inheritdoc/>
+    protected internal override void VisitFieldExpression(BoundFieldExpression node) => VisitOptional(node.Receiver);
+
+    /// <inheritdoc/>
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
-        if (node.Receiver is not null)
-            Visit(node.Receiver);
+        VisitOptional(node.Receiver);
         foreach (var argument in node.Arguments)
             Visit(argument);
     }

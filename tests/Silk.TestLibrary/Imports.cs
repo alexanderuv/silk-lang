@@ -10,6 +10,16 @@ namespace Lib
         public static string Kind() => "Lib";
     }
 
+    /// <summary>Static members for the import tests alone: tests of other classes run at the same time.</summary>
+    public static class Settings
+    {
+        /// <summary>A property.</summary>
+        public static int Level { get; set; }
+
+        /// <summary>A field of a struct type.</summary>
+        public static System.Spot Place;
+    }
+
     /// <summary>A type with the name of a built-in one.</summary>
     /// <param name="text">The text it holds.</param>
     public class Int(string text)

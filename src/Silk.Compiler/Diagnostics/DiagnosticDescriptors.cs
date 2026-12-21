@@ -381,7 +381,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor InvalidAssignmentTarget = new(
             id: "SILK2024",
             title: "Invalid assignment target",
-            messageFormat: "Only a 'var' local variable can be assigned, incremented or decremented",
+            messageFormat: "Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Explicit conversion required.</summary>
@@ -819,6 +819,40 @@ internal static class DiagnosticDescriptors
             id: "SILK2083",
             title: "Ambiguous type name",
             messageFormat: "The type name '{0}' is ambiguous between '{1}' and '{2}'; write the full name",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A method used as a value. Arguments: its type and its name.</summary>
+        public static readonly DiagnosticDescriptor MemberIsMethod = new(
+            id: "SILK2084",
+            title: "Method used as a value",
+            messageFormat: "'{0}.{1}' is a method and must be called",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An assignment of a property, field or constant that no program can assign (rule 6.9.2).
+        /// Arguments: its type, its name and the reason.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotAssignToMember = new(
+            id: "SILK2085",
+            title: "Cannot assign to a member",
+            messageFormat: "Cannot assign to '{0}.{1}' because {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A read of a property without a getter that can be used. Arguments: its type, its name and the reason.</summary>
+        public static readonly DiagnosticDescriptor CannotReadMember = new(
+            id: "SILK2086",
+            title: "Cannot read a member",
+            messageFormat: "Cannot read '{0}.{1}' because {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An assignment of a member of a struct that may not change where it is (rule 4.4).
+        /// Arguments: the member and the reason.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotChangeMember = new(
+            id: "SILK2087",
+            title: "Cannot change a struct",
+            messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
     }
 

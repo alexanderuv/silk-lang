@@ -113,6 +113,16 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
+    {
+        var receiver = RewriteOptional(node.Receiver);
+        var value = RewriteExpression(node.Value);
+        return receiver == node.Receiver && value == node.Value
+            ? node
+            : new BoundFieldAssignmentStatement(node.Syntax, node.Field, receiver, value);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitWhileStatement(BoundWhileStatement node)
     {
         var condition = RewriteExpression(node.Condition);
@@ -158,13 +168,20 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     protected internal override BoundNode VisitParameterExpression(BoundParameterExpression node) => node;
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitFieldExpression(BoundFieldExpression node)
+    {
+        var receiver = RewriteOptional(node.Receiver);
+        return receiver == node.Receiver ? node : new BoundFieldExpression(node.Syntax, node.Field, receiver);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
     {
         var receiver = RewriteOptional(node.Receiver);
         var arguments = RewriteList(node.Arguments);
         return receiver == node.Receiver && arguments == node.Arguments
             ? node
-            : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument, receiver);
+            : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument, receiver) { Property = node.Property };
     }
 
     /// <inheritdoc/>

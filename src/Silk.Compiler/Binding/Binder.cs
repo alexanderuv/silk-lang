@@ -675,20 +675,20 @@ internal sealed partial class Binder
         IfExpression ifExpression => BindIf(ifExpression, context, use),
         TernaryExpression ternary => BindTernary(ternary, context, use),
         WhenExpression whenExpression => BindWhen(whenExpression, context, use),
-        _ => new SettledValue(BindSettledExpression(syntax, context)),
+        _ => new SettledValue(BindSettledExpression(syntax, context, use)),
     };
 
     /// <summary>
     /// Binds an expression that is not a conditional, whose type is settled as it is bound.
     /// </summary>
-    private BoundExpression BindSettledExpression(Expression syntax, BindingContext context) => syntax switch
+    private BoundExpression BindSettledExpression(Expression syntax, BindingContext context, ExpressionUse use) => syntax switch
     {
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
         CallExpression call => BindCallExpression(call, context),
         MemberAccessExpression member => BindMemberAccessExpression(member, context),
-        UnaryExpression unary => BindUnaryExpression(unary, context),
+        UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
@@ -755,12 +755,12 @@ internal sealed partial class Binder
         }
     }
 
-    private BoundExpression BindUnaryExpression(UnaryExpression syntax, BindingContext context)
+    private BoundExpression BindUnaryExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
         if (syntax.Kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement
             or UnaryOperatorKind.PrefixDecrement or UnaryOperatorKind.PostfixDecrement)
         {
-            return BindIncrementExpression(syntax, context);
+            return BindIncrementExpression(syntax, context, use);
         }
 
         if (syntax.Kind is not (UnaryOperatorKind.Plus or UnaryOperatorKind.Minus or UnaryOperatorKind.Not))
@@ -870,108 +870,6 @@ internal sealed partial class Binder
         }
 
         return new BoundErrorExpression(syntax);
-    }
-
-    private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
-    {
-        var variable = BindAssignmentTarget(syntax.Target, context, allowDeferredLet: syntax.Kind == AssignmentOperatorKind.Assign);
-
-        // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
-        var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
-        var use = assignment.Compound is null && variable is not null ? ExpressionUse.Expecting(variable.Type) : ExpressionUse.Value;
-        var value = BindExpression(syntax.Value, context, use);
-
-        if (assignment.Compound is { } compound && variable is not null)
-        {
-            value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
-                new BoundVariableExpression(syntax.Target, variable), value);
-        }
-
-        if (variable is null)
-            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
-
-        value = BindConversion(value, variable.Type);
-        return new BoundAssignmentStatement(syntax, variable, value);
-    }
-
-    /// <summary>
-    /// The span covering a multi-token operator such as <c>+=</c> or <c>++</c>.
-    /// </summary>
-    private static Text.TextSpan SpanOf(System.Collections.Immutable.ImmutableArray<Lexer.Token> tokens)
-        => Text.TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
-
-    /// <summary>
-    /// Resolves the target of an assignment or increment, which must be a
-    /// <c>var</c> local, or, for a plain assignment (<paramref name="allowDeferredLet"/>),
-    /// a <c>let</c> declared without an initializer; flow analysis checks that such a
-    /// <c>let</c> is assigned only once. Returns <see langword="null"/> after reporting otherwise.
-    /// </summary>
-    private VariableSymbol? BindAssignmentTarget(Expression target, BindingContext context, bool allowDeferredLet = false)
-    {
-        if (target is not IdentifierExpression identifier)
-        {
-            // What is wrong with a member, or that the name is not one of a value, says more.
-            if (target is MemberAccessExpression member)
-            {
-                var meaning = ResolveMember(member, memberName: null, context);
-                if (meaning is not (null or UnsupportedMember))
-                    ReportNotAValue(meaning, target);
-                if (meaning is not UnsupportedMember)
-                    return null;
-            }
-
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
-            return null;
-        }
-
-        switch (context.Scope.LookupValue(identifier.Name))
-        {
-            case VariableSymbol { IsMutable: true } variable:
-                return variable;
-            case VariableSymbol { IsLoopVariable: true } variable:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLoopVariable, target.Span, variable.Name);
-                return null;
-            case VariableSymbol { HasInitializer: false } variable when allowDeferredLet:
-                return variable;
-            case VariableSymbol variable:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, target.Span, variable.Name);
-                return null;
-            case ParameterSymbol parameter:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, target.Span, parameter.Name);
-                return null;
-            case null when FindTypeOrNamespace(identifier.Name) is { } meaning:
-                ReportNotAValue(meaning, target);
-                return null;
-            case null:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, target.Span, identifier.Name);
-                return null;
-            default:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
-                return null;
-        }
-    }
-
-    private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context)
-    {
-        var variable = BindAssignmentTarget(syntax.Operand, context);
-        if (variable is null || variable.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(syntax);
-
-        var op = OperatorTable.LookupUnary(syntax.Kind, variable.Type);
-        if (op is null)
-        {
-            if (IsDotNetType(variable.Type))
-            {
-                ReportUnsupported(SpanOf(syntax.OperatorTokens), DotNetOperator);
-                return new BoundErrorExpression(syntax);
-            }
-
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
-                UnaryOperatorTable.ByKind[syntax.Kind].Spelling, variable.Type.Name);
-            return new BoundErrorExpression(syntax);
-        }
-
-        return new BoundIncrementExpression(syntax, variable, op);
     }
 
     private BoundExpression BindStringTemplate(InterpolatedStringExpression syntax, BindingContext context)

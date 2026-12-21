@@ -1,0 +1,117 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Metadata;
+using Silk.Compiler.Symbols;
+
+namespace Silk.Compiler.References;
+
+/// <summary>
+/// A public property of a type declared in a referenced assembly.
+/// </summary>
+internal sealed class MetadataProperty : MetadataValueMember
+{
+    private readonly PropertyDefinitionHandle _handle;
+
+    private MetadataProperty(
+        MetadataTypeSymbol declaringType,
+        PropertyDefinitionHandle handle,
+        string name,
+        TypeSymbol type,
+        bool isStatic,
+        MetadataAccessor? getter,
+        MetadataAccessor? setter,
+        MemberObstacle? obstacle)
+        : base(declaringType, name, type, isStatic, obstacle)
+    {
+        _handle = handle;
+        Getter = getter;
+        Setter = setter;
+    }
+
+    /// <summary>Gets the accessor that reads the property, or <see langword="null"/> if it has none.</summary>
+    public MetadataAccessor? Getter { get; }
+
+    /// <summary>Gets the accessor that assigns the property, or <see langword="null"/> if it has none.</summary>
+    public MetadataAccessor? Setter { get; }
+
+    /// <summary>
+    /// Gets whether a type of another assembly that derives from <see cref="MetadataValueMember.DeclaringType"/>
+    /// can use the property.
+    /// </summary>
+    public bool IsVisibleToDerivedTypes => Getter is { IsVisibleToDerivedTypes: true } || Setter is { IsVisibleToDerivedTypes: true };
+
+    /// <inheritdoc/>
+    public override string KindName => "property";
+
+    /// <inheritdoc/>
+    public override ImmutableArray<UsageNotice> UsageNotices
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = DeclaringType.Assembly.Read(reader => MetadataAttributes.ReadUsageNotices(reader, reader.GetPropertyDefinition(_handle).GetCustomAttributes()));
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Reads the property <paramref name="handle"/> of <paramref name="declaringType"/>.
+    /// </summary>
+    /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>
+    /// <param name="handle">The property's definition.</param>
+    /// <param name="declaringType">The type that declares the property.</param>
+    /// <param name="provider">Turns the types of the signature into Silk types.</param>
+    public static MetadataProperty Read(
+        MetadataReader reader, PropertyDefinitionHandle handle, MetadataTypeSymbol declaringType, SignatureTypeProvider provider)
+    {
+        var definition = reader.GetPropertyDefinition(handle);
+        var name = reader.GetString(definition.Name);
+        var signature = definition.DecodeSignature(provider, genericContext: null);
+        var type = signature.ReturnType;
+
+        var accessors = definition.GetAccessors();
+        var getter = ReadAccessor(accessors.Getter);
+        var setter = ReadAccessor(accessors.Setter);
+        var attributes = reader.GetMethodDefinition(accessors.Getter.IsNil ? accessors.Setter : accessors.Getter).Attributes;
+
+        // An override that leaves an accessor out does not take it away.
+        var isOverride = (attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual;
+        if (isOverride && (getter is null || setter is null) && declaringType.FindOverriddenProperty(name) is { } overridden)
+        {
+            getter ??= overridden.Getter;
+            setter ??= overridden.Setter;
+        }
+
+        MemberObstacle?[] obstacles =
+        [
+            declaringType.UnknownFeatureObstacle,
+            MetadataAttributes.RequiresUnknownFeature(reader, definition.GetCustomAttributes()) ? MemberObstacle.UnknownFeature : null,
+            declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null,
+            signature.ParameterTypes.IsEmpty ? null : MemberObstacle.Indexers,
+            type.Obstacle,
+            type.IsByReference ? MemberObstacle.RefReturns : null,
+            getter?.Method?.Obstacle,
+            setter?.Method?.Obstacle,
+        ];
+        return new MetadataProperty(
+            declaringType, handle, name, type.Type, attributes.HasFlag(MethodAttributes.Static), getter, setter, obstacles.Aggregate(MemberObstacle.Worst));
+
+        MetadataAccessor? ReadAccessor(MethodDefinitionHandle accessor)
+            => accessor.IsNil ? null : new MetadataAccessor(
+                MetadataMember.VisibilityOf(reader.GetMethodDefinition(accessor).Attributes),
+                declaringType.Methods.FirstOrDefault(method => method.Handle == accessor));
+    }
+}
+
+/// <summary>
+/// The getter or setter of a property.
+/// </summary>
+/// <param name="Visibility">The visibility as Silk writes it.</param>
+/// <param name="Method">The method that a use of the property calls, or <see langword="null"/> if it is not public.</param>
+internal sealed record MetadataAccessor(string Visibility, MetadataMethod? Method)
+{
+    /// <summary>
+    /// Gets whether a type of another assembly that derives from the declaring one can call the accessor.
+    /// </summary>
+    public bool IsVisibleToDerivedTypes => Visibility is "public" or "protected";
+}

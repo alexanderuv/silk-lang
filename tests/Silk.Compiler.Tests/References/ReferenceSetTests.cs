@@ -264,6 +264,101 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Equal((isVirtual, isReadOnly), (method.IsVirtual, method.IsReadOnly));
     }
 
+    [Theory]
+    [InlineData("System", "String", "Length", "Int", false, "public", null)]
+    [InlineData("System", "Environment", "ExitCode", "Int", true, "public", "public")]
+    [InlineData("System", "Library", "Calls", "Int", true, "public", "private")]
+    [InlineData("System", "Traced", "WriteOnly", "Int", false, null, "public")]
+    [InlineData("System", "Traced", "HiddenGetter", "Int", false, "private", "public")]
+    [InlineData("System", "Traced", "HiddenSetter", "Int", false, "public", "protected")]
+    [InlineData("System", "HalfTraced", "Value", "Int", false, "public", "public")] // Overrides only the setter
+    public void Property_HasItsTypeAndAccessors(
+        string @namespace, string typeName, string name, string type, bool isStatic, string? getter, string? setter)
+    {
+        var declaring = FindType(LoadLibrary(), @namespace, typeName);
+        var property = Assert.IsType<MetadataProperty>(declaring.FindValueMember(name));
+
+        Assert.Same(property, declaring.FindValueMember(name));
+        Assert.Same(declaring, property.DeclaringType);
+        Assert.Equal((type, isStatic, null), (property.Type.Name, property.IsStatic, property.Obstacle));
+        Assert.Equal((getter, setter), (property.Getter?.Visibility, property.Setter?.Visibility));
+        Assert.Equal((getter == "public", setter == "public"), (property.Getter?.Method is not null, property.Setter?.Method is not null));
+    }
+
+    [Fact]
+    public void Accessors_AreTheMethodsOfTheTypeThatDeclaresThem()
+    {
+        var references = LoadLibrary();
+        var half = FindType(references, "System", "HalfTraced");
+        var property = Assert.IsType<MetadataProperty>(half.FindValueMember("Value"));
+
+        Assert.Same(Assert.Single(half.Methods, static method => method.Name == "set_Value"), property.Setter?.Method);
+        Assert.Same(
+            Assert.Single(FindType(references, "System", "Traced").Methods, static method => method.Name == "get_Value"),
+            property.Getter?.Method);
+    }
+
+    [Fact]
+    public void InitSetter_IsMarked()
+    {
+        var traced = FindType(LoadLibrary(), "System", "Traced");
+
+        Assert.True(((MetadataProperty)traced.FindValueMember("InitOnly")!).Setter?.Method?.IsInitOnly);
+        Assert.False(((MetadataProperty)traced.FindValueMember("Narrow")!).Setter?.Method?.IsInitOnly);
+    }
+
+    [Theory]
+    [InlineData("System", "Fields", "Total", "Long", true, false, false, false)]
+    [InlineData("System", "Fields", "Name", "String", false, true, false, false)]
+    [InlineData("System", "Fields", "Flag", "Int", false, false, true, false)]
+    [InlineData("System", "Fields", "SharedFlag", "String", true, false, true, false)]
+    [InlineData("System", "String", "Empty", "String", true, true, false, false)]
+    [InlineData("System", "Math", "PI", "Double", true, false, false, true)]
+    [InlineData("System", "DayOfWeek", "Friday", "DayOfWeek", true, false, false, true)]
+    public void Field_HasItsTypeAndModifiers(
+        string @namespace, string typeName, string name, string type, bool isStatic, bool isReadOnly, bool isVolatile, bool isConstant)
+    {
+        var field = Assert.IsType<MetadataField>(FindType(LoadLibrary(), @namespace, typeName).FindValueMember(name));
+
+        Assert.Equal((type, isStatic, null), (field.Type.Name, field.IsStatic, field.Obstacle));
+        Assert.Equal((isReadOnly, isVolatile, isConstant), (field.IsReadOnly, field.IsVolatile, field.IsConstant));
+        Assert.Equal(isConstant, field.Constant is not null);
+    }
+
+    [Theory]
+    [InlineData("Constants", "UInt64", ulong.MaxValue)]
+    [InlineData("Constants", "Int8", sbyte.MinValue)]
+    [InlineData("Constants", "Character", 'ñ')]
+    [InlineData("Constants", "NoText", null)]
+    [InlineData("DayOfWeek", "Friday", 5)] // Of the underlying type
+    public void Constant_HasItsValue(string typeName, string name, object? value)
+    {
+        var field = Assert.IsType<MetadataField>(FindType(LoadLibrary(), "System", typeName).FindValueMember(name));
+
+        Assert.True(field.IsConstant);
+        Assert.Equal(value, field.Constant?.BoxedValue);
+    }
+
+    [Theory]
+    [InlineData("String", "Chars", "indexers")]
+    [InlineData("Traced", "Reference", "'ref' returns")]
+    [InlineData("Traced", "Function", "delegates")]
+    [InlineData("Fields", "Items", "generic types")]
+    [InlineData("IntPtr", "MaxValue", "native-sized integers")]
+    public void Obstacle_IsWhyNoProgramCanUseThePropertyOrField(string typeName, string name, string obstacle)
+        => Assert.Equal(obstacle, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Obstacle?.Text);
+
+    [Fact]
+    public void FieldThatHoldsTheValueOfAnEnum_IsNotAMember()
+    {
+        var type = FindType(Load(), "System", "DayOfWeek");
+
+        Assert.Null(type.FindOtherMember("value__"));
+        Assert.Null(type.FindValueMember("value__"));
+    }
+
+    private static ReferenceSet LoadLibrary() => Load([.. TestReferences.WithLibrary.ReferencePaths]);
+
     [Fact]
     public void RequiredMembers_AreAnObstacleOnlyForConstructorsThatLeaveThemOut()
     {

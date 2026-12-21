@@ -51,6 +51,12 @@ internal static class MetadataAttributes
         => Has(reader, attributes, CompilerServices, "IsReadOnlyAttribute");
 
     /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks a field that is a C# <c>fixed</c> buffer.
+    /// </summary>
+    public static bool HasFixedBuffer(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, CompilerServices, "FixedBufferAttribute");
+
+    /// <summary>
     /// Gets whether <paramref name="attributes"/> marks a type that declares <c>required</c> members.
     /// </summary>
     public static bool HasRequiredMembers(MetadataReader reader, CustomAttributeHandleCollection attributes)

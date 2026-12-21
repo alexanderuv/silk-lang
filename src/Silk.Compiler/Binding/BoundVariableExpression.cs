@@ -23,4 +23,10 @@ internal sealed class BoundVariableExpression(SyntaxNode syntax, VariableSymbol 
 
     /// <inheritdoc/>
     public override TypeSymbol Type => Variable.Type;
+
+    /// <inheritdoc/>
+    public override bool IsPlace => true;
+
+    /// <inheritdoc/>
+    public override bool IsMutablePlace => Variable.IsMutable;
 }

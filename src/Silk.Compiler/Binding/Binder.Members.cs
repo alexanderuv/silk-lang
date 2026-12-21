@@ -3,14 +3,15 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Members of .NET types and values: calls of their methods and constructors, and why any other
-/// member cannot be used.
+/// Members of .NET types and values: reads of their properties, fields and constants, calls of
+/// their methods and constructors, and why any other member cannot be used.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -18,50 +19,116 @@ internal sealed partial class Binder
     private const string DotNetOperator = "An operator of a .NET type";
 
     /// <summary>
-    /// Binds a member used as a value, which is not yet supported. A type or a namespace is no value.
+    /// Binds a member used as a value: a property, field or constant. A type or a namespace is no value.
     /// </summary>
     private BoundExpression BindMemberAccessExpression(MemberAccessExpression syntax, BindingContext context)
     {
-        var meaning = ResolveMember(syntax, memberName: null, context);
-        if (meaning is UnsupportedMember)
-            return BindUnsupportedExpression(syntax);
-
-        if (meaning is not null)
-            ReportNotAValue(meaning, syntax);
-        return new BoundErrorExpression(syntax);
+        switch (ResolveMember(syntax, memberName: null, context))
+        {
+            case null:
+                return new BoundErrorExpression(syntax);
+            case (NamedType or NamespaceMeaning) and var meaning:
+                ReportNotAValue(meaning, syntax);
+                return new BoundErrorExpression(syntax);
+            case var member:
+                return BindMemberRead(syntax, member);
+        }
     }
 
     /// <summary>
-    /// Reports what is wrong with a member that is not called, whatever it is used for: one of
-    /// <paramref name="type"/> that is not there, that no program can use, or that is static
-    /// where one of a value is needed, or the other way around.
+    /// Reads the member that <paramref name="syntax"/> was found to mean, or reports why it has no value.
+    /// </summary>
+    private BoundExpression BindMemberRead(MemberAccessExpression syntax, Meaning meaning)
+    {
+        switch (meaning)
+        {
+            case ValueMemberMeaning { Member: var member, Receiver: var receiver }:
+                if (!CheckCanRead(syntax, member))
+                    return new BoundErrorExpression(syntax);
+
+                var getter = (member as MetadataProperty)?.Getter?.Method;
+                ReportUsageNotices(member.UsageNotices.Union(getter?.UsageNotices ?? []), syntax.MemberName.Span, member.Name);
+                return ReadMember(syntax, member, receiver);
+            case MethodMeaning { Method: var method }:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsMethod, syntax.MemberName.Span, method.DeclaringType.SilkName, method.Name);
+                return new BoundErrorExpression(syntax);
+            default:
+                throw new UnreachableException($"Unexpected meaning '{meaning}' of a member.");
+        }
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/> can be read, or reports why not.
+    /// </summary>
+    private bool CheckCanRead(MemberAccessExpression syntax, MetadataValueMember member)
+    {
+        var reason = member switch
+        {
+            MetadataProperty { Getter: null } => "it has no getter",
+            MetadataProperty { Getter: { Method: null, Visibility: var visibility } } => $"its getter is {visibility}",
+            _ => null,
+        };
+        if (reason is null)
+            return true;
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.CannotReadMember, syntax.MemberName.Span, member.DeclaringType.SilkName, member.Name, reason);
+        return false;
+    }
+
+    /// <summary>
+    /// Reads <paramref name="member"/>, which can be read, of <paramref name="receiver"/>. A
+    /// property is read by a call of its getter.
+    /// </summary>
+    private static BoundExpression ReadMember(SyntaxNode syntax, MetadataValueMember member, BoundExpression? receiver) => member switch
+    {
+        MetadataField field => new BoundFieldExpression(syntax, field, receiver),
+        MetadataProperty { Getter.Method: { } getter } property => new BoundCallExpression(syntax, getter, [], receiver: receiver) { Property = property },
+        _ => throw new UnreachableException($"'{member.Name}' cannot be read."),
+    };
+
+    /// <summary>
+    /// Finds the member of <paramref name="type"/> that <paramref name="syntax"/>, which is not
+    /// called, names: a property, field or constant, or the methods of the name. A type nested in
+    /// <paramref name="type"/> is not looked for.
     /// </summary>
     /// <param name="syntax">The member and what is before its dot.</param>
     /// <param name="type">The type that is before the dot, or that the value there has.</param>
-    /// <param name="isStatic">Whether the type is before the dot, and not a value.</param>
+    /// <param name="receiver">The value before the dot, or <see langword="null"/> if it is the type.</param>
     /// <param name="context">The context of the member.</param>
-    /// <returns>Whether it is wrong, and so has been reported.</returns>
-    private bool ReportUnusableMember(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
+    /// <returns>
+    /// The member, or <see langword="null"/> after reporting that there is none, that no program
+    /// can use it, or that it is static where one of a value is needed, or the other way around.
+    /// </returns>
+    private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
+        var isStatic = receiver is null;
         if (isStatic && ReportTypeKeyword(syntax))
-            return true;
+            return null;
 
-        List<MetadataMethod> methods = [.. type.Levels
-            .SelectMany(static level => level)
-            .SelectMany(static declaring => declaring.Methods)
-            .Where(method => IsNamed(method, syntax.Name))];
-        if (methods.Count == 0)
-            return !HasOtherUsableMember(type, syntax);
-
-        if (methods.Exists(method => method.IsStatic == isStatic))
-            return false;
+        if (FindMember(type, syntax.Name) is (_, null))
+        {
+            var method = type.Levels
+                .SelectMany(static level => level)
+                .SelectMany(static declaring => declaring.Methods)
+                .FirstOrDefault(method => IsNamed(method, syntax.Name) && method.IsStatic == isStatic);
+            if (method is not null)
+                return new MethodMeaning(method);
+        }
+        else if (FindValueMember(type, syntax, context) is not { } member)
+        {
+            return null;
+        }
+        else if (member.IsStatic == isStatic)
+        {
+            return new ValueMemberMeaning(member, receiver);
+        }
 
         ReportWrongKind(syntax, type, isStatic, context);
-        return true;
+        return null;
     }
 
     /// <summary>
-    /// Reports that a method is static but used through a value, or the other way around (rule 5.5.11).
+    /// Reports that a member is static but used through a value, or the other way around (rule 5.5.11).
     /// </summary>
     private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
     {
@@ -160,8 +227,8 @@ internal sealed partial class Binder
             ReportUnusableCandidates(syntax, callee.MemberName.Span, candidates.Unusable);
         else if (methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
-        else if (HasOtherUsableMember(type, callee))
-            ReportUnsupported(callee.Span, "Calling a member");
+        else if (FindValueMember(type, callee, context) is { } member)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
     }
@@ -302,29 +369,39 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, which has no public method of the name, has
-    /// another member of it that a program will be able to use, and otherwise reports why it
-    /// cannot be used.
+    /// Finds the property, field or constant of <paramref name="type"/>, which has no public
+    /// method of the name, that <paramref name="syntax"/> names, or reports why no program can
+    /// use what has the name.
     /// </summary>
-    private bool HasOtherUsableMember(NamedType type, MemberAccessExpression syntax)
+    private MetadataValueMember? FindValueMember(NamedType type, MemberAccessExpression syntax, BindingContext context)
     {
         var name = syntax.MemberName.Span;
-        if (FindMember(type, syntax.Name) is var (declaring, member))
+        if (FindMember(type, syntax.Name) is (var declaring, { } found))
         {
-            switch (member)
+            switch (found)
             {
                 case { IsPublic: false }:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, name, member.Name, member.Visibility);
-                    return false;
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, name, found.Name, found.Visibility);
+                    return null;
                 case { Kind: MetadataMemberKind.Event }:
-                    ReportObstacle(name, declaring, member.Name, MemberObstacle.Events);
-                    return false;
+                    ReportObstacle(name, declaring, found.Name, MemberObstacle.Events);
+                    return null;
                 case { Kind: MetadataMemberKind.GenericNestedType }:
-                    ReportObstacle(name, declaring, member.Name, MemberObstacle.GenericTypes);
-                    return false;
-                default:
-                    return true;
+                    ReportObstacle(name, declaring, found.Name, MemberObstacle.GenericTypes);
+                    return null;
+                // A nested type is used through its type, like a static member.
+                case { Kind: MetadataMemberKind.NestedType }:
+                    ReportWrongKind(syntax, type, isStatic: false, context);
+                    return null;
             }
+
+            var member = declaring.FindValueMember(found.Name)
+                ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{found.Name}'.");
+            if (member.Obstacle is not { } obstacle)
+                return member;
+
+            ReportObstacle(name, declaring, member.Name, obstacle);
+            return null;
         }
 
         // The member may be one of a base type that the references do not have.
@@ -332,7 +409,7 @@ internal sealed partial class Binder
             ReportObstacle(name, definition, syntax.Name, missing);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, name, type.Name, syntax.Name);
-        return false;
+        return null;
     }
 
     /// <summary>

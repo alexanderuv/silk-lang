@@ -1,0 +1,22 @@
+// .NET members that cannot be read, assigned or called.
+func Main() {
+    let sb = System.Text.StringBuilder()
+    let f = sb.ToString
+    Print(sb.Length())
+    Print(System.Text.StringBuilder.Length)
+    Print(5.MaxValue)
+
+    "abc".Length = 1
+    Int.MaxValue = 1
+    String.Empty = "a"
+
+    // A .NET constant keeps its type.
+    let b: Byte = Int.MaxValue
+
+    // A struct changes only where a 'var' holds it.
+    let v = System.Numerics.Vector2()
+    v.X = 1f
+
+    // The value of a call is not a variable.
+    sb.ToString() = "a"
+}

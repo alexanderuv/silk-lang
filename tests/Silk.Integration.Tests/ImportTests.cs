@@ -416,4 +416,67 @@ public sealed class ImportTests
     [Fact]
     public void KeywordAsAnArgumentName_NeedsBackticks() => AssertErrors(
         "import Lib.Keywords", "Print(Keywords.Show(object: 1))", "SILK1003 3:29: Expected type, got '1'");
+
+    [Fact]
+    public Task MembersOfAnImportedType_AreReadAndAssigned() => AssertRunsWithLibraryAsync("""
+        import System.Text.StringBuilder
+        import System.Numerics
+        import System.Traced as T
+        import System.Traced.Level as Height
+        import Lib.Settings as S
+        import System.Int32 as Number
+        import System.Constants as C
+        func Size(sb: StringBuilder = StringBuilder("four"), limit: Int = Number.MaxValue): Int = sb.Length + limit - C.Int32
+        func Main() {
+            let sb = StringBuilder("hello")
+            sb.Length -= 2
+            Print(sb.Length--)
+            Print(sb.ToString())
+            var v = Vector2(1f, 2f)
+            v.X = 5f
+            Print(v.X + Vector2.One.Y)
+            S.Level = 1
+            S.Level++
+            Print(S.Level)
+            S.Place.X = 6
+            S.Place.X += S.Place.X
+            Print(S.Place.X)
+            Print(Size() == Number.MaxValue - 999996)
+            Print(T.Level.Low.ToString() + Height.High.ToString())
+        }
+        """, "3\nhe\n6\n2\n12\ntrue\nLowHigh\n");
+
+    [Fact]
+    public Task VariableComesBeforeAnImportedType_UnlessOnlyTheTypeHasTheMember() => AssertRunsWithLibraryAsync("""
+        import System.Fields as F
+        func Main() {
+            let F = "abc"
+            Print(F.Length)
+            Print(F.Origin.X)
+        }
+        """, "3\n3\n");
+
+    [Theory]
+    [InlineData("import System.Text.StringBuilder as SB", "Print(SB.Length)", "SILK2067 3:10: 'StringBuilder.Length' is not static; use it through a value of type 'StringBuilder'")]
+    [InlineData("import System.Traced as T", "T().Shared = 1", "SILK2072 3:5: 'Traced.Shared' is static; use it through the type 'Traced'")]
+    [InlineData("import System.Text.Rune as R", "R('a').ReplacementChar = R('b')", "SILK2072 3:8: 'System.Text.Rune.ReplacementChar' is static; use it through the type 'System.Text.Rune'")]
+    [InlineData("import System.Int32 as Number", "Number.MaxValue = 1", "SILK2085 3:8: Cannot assign to 'Int.MaxValue' because it is a constant")]
+    [InlineData("import System.Math as M", "Print(M.Max)", "SILK2084 3:9: 'Math.Max' is a method and must be called")]
+    [InlineData("import System.Math as M", "M.PI()", "SILK2058 3:3: 'PI' is a constant of type 'Double' and cannot be called")]
+    [InlineData("import System.Math as M", "M = 1", "SILK2064 3:1: 'M' is a type and cannot be used as a value")]
+    [InlineData("import System.Math as M", "M++", "SILK2064 3:1: 'M' is a type and cannot be used as a value")]
+    [InlineData("import System.Fields as F", "F.Origin.X = 1", "SILK2087 3:10: Cannot change 'X' because 'Origin' is a read-only field")]
+    [InlineData("import System.Collections.Generic.Comparer as C", "Print(C.Default)", "SILK2068 3:9: 'Comparer.Default' needs generic types, which is not yet supported by the compiler")]
+    public void MemberOfAnImportedType_HasTheSameErrors(string import, string statement, string expected)
+        => AssertErrors(import, statement, expected);
+
+    [Theory]
+    [InlineData("Nope.X = 1")]
+    [InlineData("Nope.X += 1")]
+    [InlineData("Nope.X++")]
+    [InlineData("Nope = 1")]
+    [InlineData("Nope++")]
+    [InlineData("Print(Nope.X)")]
+    public void MemberOfAFailedImport_IsNotReportedAgain(string statement) => AssertErrors(
+        "import System.Nope", statement, "SILK2079 1:15: Cannot import 'System.Nope': 'System.Nope' does not exist");
 }

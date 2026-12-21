@@ -18,6 +18,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     private readonly ReferenceSet _references;
     private readonly TypeDefinitionHandle _handle;
+    private readonly Dictionary<string, MetadataValueMember?> _valueMembers = [];
     private ImmutableArray<MetadataMethod> _methods;
     private LookupLevels? _lookupLevels;
 
@@ -216,7 +217,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Finds the member <paramref name="name"/> that this type declares and that
     /// <see cref="Methods"/> does not have: one that is not a method, or else a method that is
-    /// not public. It is looked for only to say why the name cannot be used.
+    /// not public. It says what the name is, and why it cannot be used if it cannot;
+    /// <see cref="FindValueMember"/> reads a public property, field or constant.
     /// </summary>
     public MetadataMember? FindOtherMember(string name) => Assembly.Read(reader =>
     {
@@ -225,27 +227,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var @event = reader.GetEventDefinition(handle);
             if (reader.StringComparer.Equals(@event.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(@event.GetAccessors().Adder)));
+                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(reader, @event.GetAccessors().Adder)));
         }
 
-        foreach (var handle in definition.GetProperties())
-        {
-            var property = reader.GetPropertyDefinition(handle);
-            if (!reader.StringComparer.Equals(property.Name, name))
-                continue;
+        if (FindProperty(reader, name) is { IsNil: false } property)
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(AccessOf(reader, property)));
 
-            // A property is as visible as its more visible accessor.
-            var accessors = property.GetAccessors();
-            var access = (MethodAttributes)Math.Max((int)AccessOf(accessors.Getter), (int)AccessOf(accessors.Setter));
-            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(access));
-        }
-
-        foreach (var handle in definition.GetFields())
-        {
-            var field = reader.GetFieldDefinition(handle);
-            if (reader.StringComparer.Equals(field.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(field.Attributes));
-        }
+        if (FindField(reader, name) is { IsNil: false } field)
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(reader.GetFieldDefinition(field).Attributes));
 
         // Types that differ only in their type parameters have the same name in Silk. The one
         // without any comes first, as for types that are not nested, and then a public one.
@@ -267,11 +256,39 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .Select(static method => method.Attributes & MethodAttributes.MemberAccessMask)
             .ToList();
         return methods.Count == 0 ? null : new MetadataMember(name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(methods.Max()));
-
-        // The values of these attributes increase with what they give access to.
-        MethodAttributes AccessOf(MethodDefinitionHandle accessor)
-            => accessor.IsNil ? MethodAttributes.Private : reader.GetMethodDefinition(accessor).Attributes & MethodAttributes.MemberAccessMask;
     });
+
+    /// <summary>
+    /// Finds the property, field or constant <paramref name="name"/> that this type declares.
+    /// Whether it is public is <see cref="FindOtherMember"/>'s to say.
+    /// </summary>
+    public MetadataValueMember? FindValueMember(string name)
+    {
+        if (!_valueMembers.TryGetValue(name, out var member))
+        {
+            member = Assembly.Read<MetadataValueMember?>(reader =>
+            {
+                var provider = new SignatureTypeProvider(_references, Assembly);
+                if (FindProperty(reader, name) is { IsNil: false } property)
+                    return MetadataProperty.Read(reader, property, this, provider);
+                return FindField(reader, name) is { IsNil: false } field ? MetadataField.Read(reader, field, this, provider) : null;
+            });
+            _valueMembers.Add(name, member);
+        }
+
+        return member;
+    }
+
+    /// <summary>
+    /// Finds the property <paramref name="name"/> that one of this type's overrides: the innermost
+    /// of the types it derives from that this type can see.
+    /// </summary>
+    public MetadataProperty? FindOverriddenProperty(string name)
+        => LookupLevels.Types.Skip(1)
+            .SelectMany(static level => level)
+            .Select(type => type.FindValueMember(name))
+            .OfType<MetadataProperty>()
+            .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the
@@ -399,6 +416,47 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             type = reader.GetTypeDefinition(type).GetDeclaringType();
         }
     }
+
+    /// <summary>
+    /// Finds the property <paramref name="name"/> that the type declares. Several differ in
+    /// their parameters: one without any comes first, as only that has a value by its name, and
+    /// then the most visible one.
+    /// </summary>
+    private PropertyDefinitionHandle FindProperty(MetadataReader reader, string name)
+        => reader.GetTypeDefinition(_handle).GetProperties()
+            .Where(handle => reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name))
+            .OrderByDescending(handle => (!HasParameters(reader, handle), AccessOf(reader, handle)))
+            .FirstOrDefault();
+
+    /// <summary>
+    /// Finds the field <paramref name="name"/> that the type declares. The field that holds the
+    /// value of an enum has a special name, and no program can use it.
+    /// </summary>
+    private FieldDefinitionHandle FindField(MetadataReader reader, string name)
+        => reader.GetTypeDefinition(_handle).GetFields().FirstOrDefault(handle =>
+            reader.GetFieldDefinition(handle) is var field
+                && !field.Attributes.HasFlag(FieldAttributes.SpecialName)
+                && reader.StringComparer.Equals(field.Name, name));
+
+    private static bool HasParameters(MetadataReader reader, PropertyDefinitionHandle property)
+    {
+        var signature = reader.GetBlobReader(reader.GetPropertyDefinition(property).Signature);
+        _ = signature.ReadSignatureHeader();
+        return signature.ReadCompressedInteger() > 0;
+    }
+
+    /// <summary>
+    /// Gets what a property gives access to, which is what its more visible accessor does. The
+    /// values of these attributes increase with it.
+    /// </summary>
+    private static MethodAttributes AccessOf(MetadataReader reader, PropertyDefinitionHandle property)
+    {
+        var accessors = reader.GetPropertyDefinition(property).GetAccessors();
+        return (MethodAttributes)Math.Max((int)AccessOf(reader, accessors.Getter), (int)AccessOf(reader, accessors.Setter));
+    }
+
+    private static MethodAttributes AccessOf(MetadataReader reader, MethodDefinitionHandle accessor)
+        => accessor.IsNil ? MethodAttributes.Private : reader.GetMethodDefinition(accessor).Attributes & MethodAttributes.MemberAccessMask;
 
     private static bool IsPublic(MethodDefinition method)
         => (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;

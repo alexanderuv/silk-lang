@@ -32,6 +32,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits an assignment to a local.</summary>
     protected internal abstract TResult VisitAssignmentStatement(BoundAssignmentStatement node);
 
+    /// <summary>Visits an assignment to a .NET field.</summary>
+    protected internal abstract TResult VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node);
+
     /// <summary>Visits a <c>while</c> loop.</summary>
     protected internal abstract TResult VisitWhileStatement(BoundWhileStatement node);
 
@@ -54,6 +57,9 @@ internal abstract class BoundTreeVisitor<TResult>
 
     /// <summary>Visits a reference to a parameter.</summary>
     protected internal abstract TResult VisitParameterExpression(BoundParameterExpression node);
+
+    /// <summary>Visits a read of a .NET field or constant.</summary>
+    protected internal abstract TResult VisitFieldExpression(BoundFieldExpression node);
 
     /// <summary>Visits a function call.</summary>
     protected internal abstract TResult VisitCallExpression(BoundCallExpression node);

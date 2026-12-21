@@ -75,7 +75,7 @@ public sealed class BinderDiagnosticTests
         var d = AssertSingleError("""
             func Main() {
                 let s = "a"
-                let n = s.Length
+                let n = s?.Length
             }
             """, DiagnosticDescriptors.Binder.UnsupportedExpression, 3, 13);
         Assert.Equal("A member access is not yet supported by the compiler", d.Message);
@@ -87,7 +87,7 @@ public sealed class BinderDiagnosticTests
         var d = AssertSingleError("""
             func Main() {
                 let s = "a"
-                s.Length()
+                s?.Trim()
             }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 5);
         Assert.Equal("Calling a member is not yet supported by the compiler", d.Message);

@@ -76,16 +76,21 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
                 Adjust(pop: 1, push: 0);
                 EndReachability();
                 break;
-            case ILOpCode.Ldnull:
+            case ILOpCode.Ldnull or ILOpCode.Ldsfld or ILOpCode.Ldsflda:
                 Adjust(pop: 0, push: 1);
                 break;
             case ILOpCode.Dup:
                 Adjust(pop: 1, push: 2);
                 break;
-            case ILOpCode.Pop or ILOpCode.Initobj:
+            case ILOpCode.Pop or ILOpCode.Initobj or ILOpCode.Stsfld:
                 Adjust(pop: 1, push: 0);
                 break;
-            case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box
+            case ILOpCode.Stfld:
+                Adjust(pop: 2, push: 0);
+                break;
+            case ILOpCode.Volatile:
+                break;
+            case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box or ILOpCode.Ldfld or ILOpCode.Ldflda
                 or ILOpCode.Conv_i1 or ILOpCode.Conv_u1 or ILOpCode.Conv_i2 or ILOpCode.Conv_u2
                 or ILOpCode.Conv_i8 or ILOpCode.Conv_u8 or ILOpCode.Conv_r4 or ILOpCode.Conv_r8 or ILOpCode.Conv_r_un:
                 Adjust(pop: 1, push: 1);
