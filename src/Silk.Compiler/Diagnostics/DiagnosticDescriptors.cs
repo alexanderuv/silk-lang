@@ -687,8 +687,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A type in the signature of a .NET member that is in no referenced assembly.
-        /// Arguments: the type's full name and its assembly.
+        /// A type in the signature of a .NET member, or that a .NET type derives from, whose
+        /// assembly is not referenced. Arguments: the type's full name and its assembly.
         /// </summary>
         public static readonly DiagnosticDescriptor TypeNotReferenced = new(
             id: "SILK2070",
@@ -697,8 +697,9 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A type in the signature of a .NET member that its assembly, in the version that is
-        /// referenced, does not have. Arguments: the type's full name and its assembly.
+        /// A type in the signature of a .NET member, or that a .NET type derives from, that the
+        /// referenced version of its assembly does not have. Arguments: the type's full name and
+        /// its assembly.
         /// </summary>
         public static readonly DiagnosticDescriptor TypeNotInReferencedVersion = new(
             id: "SILK2071",

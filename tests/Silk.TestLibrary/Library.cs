@@ -144,6 +144,36 @@ public class Shape
     {
     }
 
+    /// <summary>A generic type declared before others of its name.</summary>
+    /// <typeparam name="T">An unused type parameter.</typeparam>
+    protected static class Twice<T>
+    {
+    }
+
+    /// <summary>A type that a program will be able to use.</summary>
+    public static class Twice
+    {
+    }
+
+    /// <summary>A generic type that is not public, declared before a public one of its name.</summary>
+    /// <typeparam name="T">An unused type parameter.</typeparam>
+    protected static class Several<T>
+    {
+    }
+
+    /// <summary>A public generic type.</summary>
+    /// <typeparam name="T1">An unused type parameter.</typeparam>
+    /// <typeparam name="T2">Another unused type parameter.</typeparam>
+    public static class Several<T1, T2>
+    {
+    }
+
+    /// <summary>An overload that no other type can use.</summary>
+    private static int Overloaded() => Overloaded(1);
+
+    /// <summary>An overload that a derived type can use.</summary>
+    protected static int Overloaded(int value) => value == 0 ? Overloaded() : value;
+
     /// <summary>A nested generic type.</summary>
     /// <typeparam name="T">An unused type parameter.</typeparam>
     public static class Part<T>

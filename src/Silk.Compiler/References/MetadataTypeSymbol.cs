@@ -193,27 +193,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(field.Attributes));
         }
 
-        foreach (var handle in definition.GetNestedTypes())
-        {
-            var nested = reader.GetTypeDefinition(handle);
-            var nestedName = reader.GetString(nested.Name);
-            if (WithoutArity(nestedName) == name)
-            {
-                return new MetadataMember(
-                    name,
-                    nestedName == name ? MetadataMemberKind.NestedType : MetadataMemberKind.GenericNestedType,
-                    MetadataMember.VisibilityOf(nested.Attributes));
-            }
-        }
+        // Types that differ only in their type parameters have the same name in Silk. The one
+        // without any comes first, as for types that are not nested, and then a public one.
+        var nestedType = definition.GetNestedTypes()
+            .Select(reader.GetTypeDefinition)
+            .Where(nested => WithoutArity(reader.GetString(nested.Name)) == name)
+            .Select(nested => new MetadataMember(
+                name,
+                reader.StringComparer.Equals(nested.Name, name) ? MetadataMemberKind.NestedType : MetadataMemberKind.GenericNestedType,
+                MetadataMember.VisibilityOf(nested.Attributes)))
+            .MaxBy(static member => (member.Kind == MetadataMemberKind.NestedType, member.IsPublic));
+        if (nestedType is not null)
+            return nestedType;
 
-        foreach (var handle in definition.GetMethods())
-        {
-            var method = reader.GetMethodDefinition(handle);
-            if (!IsPublic(method) && !method.Attributes.HasFlag(MethodAttributes.SpecialName) && reader.StringComparer.Equals(method.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(method.Attributes));
-        }
-
-        return null;
+        // Of several overloads, the most visible one is the closest to being usable.
+        var methods = definition.GetMethods()
+            .Select(reader.GetMethodDefinition)
+            .Where(method => !IsPublic(method) && !method.Attributes.HasFlag(MethodAttributes.SpecialName) && reader.StringComparer.Equals(method.Name, name))
+            .Select(static method => method.Attributes & MethodAttributes.MemberAccessMask)
+            .ToList();
+        return methods.Count == 0 ? null : new MetadataMember(name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(methods.Max()));
 
         // The values of these attributes increase with what they give access to.
         MethodAttributes AccessOf(MethodDefinitionHandle accessor)
@@ -289,7 +288,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .Select(handle => Resolve(reader, reader.GetInterfaceImplementation(handle).Interface))];
 
     /// <summary>
-    /// Finds the type <paramref name="type"/> refers to, or says which one is not referenced.
+    /// Finds the type <paramref name="type"/> refers to, or says why the references do not have it.
     /// </summary>
     private (MetadataTypeSymbol? Type, MemberObstacle? Missing) Resolve(MetadataReader reader, EntityHandle type)
         => _references.ResolveType(Assembly, reader, type) is { } found ? (found, null) : (null, _references.DescribeMissing(reader, type));

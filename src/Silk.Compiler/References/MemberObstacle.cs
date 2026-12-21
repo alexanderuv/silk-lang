@@ -105,9 +105,9 @@ internal enum MemberObstacleKind
     /// <summary>Silk has no form for something in the member's signature.</summary>
     CannotBeUsed,
 
-    /// <summary>The member's signature has a type of an assembly that is not referenced.</summary>
+    /// <summary>The member needs a type of an assembly that is not referenced.</summary>
     NeedsReference,
 
-    /// <summary>The member's signature has a type that the referenced version of its assembly lacks.</summary>
+    /// <summary>The member needs a type that the referenced version of its assembly lacks.</summary>
     NeedsOtherVersion,
 }

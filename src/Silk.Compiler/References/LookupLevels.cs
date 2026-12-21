@@ -11,7 +11,7 @@ namespace Silk.Compiler.References;
 /// for <c>Object</c>. A constructed type is there as its generic definition.
 /// </param>
 /// <param name="Missing">
-/// The first of these types that the references do not have, whose members are therefore not known, or
-/// <see langword="null"/> if they all are.
+/// The first of these types that the references do not have, whose members are therefore not
+/// known, or <see langword="null"/> if they have them all.
 /// </param>
 internal sealed record LookupLevels(ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Types, MemberObstacle? Missing);
