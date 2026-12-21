@@ -150,7 +150,7 @@ internal sealed partial class Parser
             TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
 
             // Identifier
-            TokenKind.Identifier => ParseIdentifierExpression(),
+            _ when IsAtIdentifier() => ParseIdentifierExpression(),
 
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
@@ -251,20 +251,20 @@ internal sealed partial class Parser
 
     private Expression ParseTernaryBranch(Token after, int minPrecedence, in ExpressionContext ctx)
     {
-        if (!CanStartExpression(Current.Kind))
+        if (!CanStartExpression())
             throw Error(DiagnosticDescriptors.Parser.ExpectedTernaryBranch, TokenSpelling.Of(after.Kind));
 
         return ParseExpressionCore(minPrecedence, ctx);
     }
 
     /// <summary>
-    /// Whether a token can begin an expression: a prefix operator or any token
+    /// Whether the current token can begin an expression: a prefix operator or any token
     /// <see cref="ParsePrimaryExpression"/> accepts. Keep it in step with
     /// <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
     /// A loop keyword is included: no expression is a loop, but a loop where one is
     /// expected is reported once, at its keyword, and abandons the statement.
     /// </summary>
-    private static bool CanStartExpression(TokenKind kind) => kind is
+    private bool CanStartExpression() => IsAtIdentifier() || Current.Kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
         TokenKind.IntegerLiteral or TokenKind.LongLiteral or TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
         TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or
@@ -273,7 +273,7 @@ internal sealed partial class Parser
         TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
         TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword or
         TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
-        TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.Identifier or TokenKind.OpenParen;
+        TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.OpenParen;
 
     /// <summary>
     /// Reports a loop, labeled or not, or a label with no loop, where an expression is
@@ -299,7 +299,7 @@ internal sealed partial class Parser
     private Expression ParseMemberAccess(Expression target, in ExpressionContext ctx)
     {
         var operatorToken = Advance(); // . or ?.
-        var memberName = ExpectName(DiagnosticDescriptors.Parser.ExpectedName, "member");
+        var memberName = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedName, "member");
         var result = new MemberAccessExpression(target, operatorToken, memberName);
 
         // Check for trailing lambda: obj.method { ... } or obj?.method { ... }
@@ -380,7 +380,7 @@ internal sealed partial class Parser
     private Argument ParseArgument(in ExpressionContext ctx)
     {
         // Check for named argument: identifier + colon
-        if (Check(TokenKind.Identifier) && Peek(1).Kind == TokenKind.Colon)
+        if (IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon)
         {
             var name = Advance();
             var colon = Advance();

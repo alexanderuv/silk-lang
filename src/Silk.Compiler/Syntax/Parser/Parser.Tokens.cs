@@ -32,21 +32,22 @@ internal sealed partial class Parser
     private bool Check(TokenKind kind) => Current.Kind == kind;
 
     /// <summary>
-    /// True if there is a newline between the previous token and the current one.
+    /// True if there is a newline between the token <paramref name="offset"/> places after
+    /// the current one and the token before it.
     /// The lexer puts EndOfLine into the TRAILING trivia of the preceding token
     /// (it breaks at the first newline), and any extra newlines spill into the
     /// LEADING trivia of the next token, so we must check both sides.
     /// </summary>
-    private bool IsAtStartOfLine()
+    private bool IsAtStartOfLine(int offset = 0)
     {
-        foreach (var trivia in Current.LeadingTrivia)
+        foreach (var trivia in Peek(offset).LeadingTrivia)
         {
             if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                 return true;
         }
-        if (_position > 0)
+        if (_position + offset > 0)
         {
-            foreach (var trivia in _tokens[_position - 1].TrailingTrivia)
+            foreach (var trivia in Peek(offset - 1).TrailingTrivia)
             {
                 if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
                     return true;
@@ -143,24 +144,45 @@ internal sealed partial class Parser
     private string DescribeCurrent() => TokenSpelling.Of(Current, _lexer.Source);
 
     /// <summary>
-    /// Checks if the current token can be used as a name (identifier or contextual keyword).
-    /// Keywords are valid as member names after '.'.
+    /// Whether a token can be an <c>IDENTIFIER</c> of the grammar: a name, in backticks or
+    /// not, or a soft keyword, which is an ordinary name outside its own context.
     /// </summary>
-    private bool IsNameToken() => Current.Kind == TokenKind.Identifier || IsKeywordKind(Current.Kind);
+    internal static bool IsIdentifier(TokenKind kind) =>
+        kind is TokenKind.Identifier or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);
 
     /// <summary>
-    /// Whether a token kind is a hard or soft keyword.
+    /// Whether the current token is an identifier. An <c>infix</c> or <c>extension</c> that
+    /// starts a declaration is none, even where a name is due: after an incomplete line,
+    /// such as <c>import System.</c>, the declaration on the next one stays whole. A base type
+    /// named <c>extension</c> may start a line, with the <c>by</c> of its delegation after it.
     /// </summary>
-    private static bool IsKeywordKind(TokenKind kind) =>
-        kind is (>= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword) // hard keywords
-            or (>= TokenKind.ByKeyword and <= TokenKind.VarargKeyword);     // soft keywords
-
-    /// <summary>
-    /// Expects a name token (identifier or keyword) for use as a member name.
-    /// </summary>
-    private Token ExpectName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private bool IsAtIdentifier() => Current.Kind switch
     {
-        if (IsNameToken())
+        TokenKind.InfixKeyword => !IsAtInfixOnDeclarationLine(),
+        TokenKind.ExtensionKeyword => !(IsAtStartOfLine() && ExtendedTypeOffset() is { } offset && Peek(offset).Kind != TokenKind.ByKeyword),
+        var kind => IsIdentifier(kind),
+    };
+
+    private static bool IsHardKeyword(TokenKind kind) =>
+        kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
+
+    /// <summary>
+    /// Expects an identifier (see <see cref="IsAtIdentifier"/>).
+    /// </summary>
+    private Token ExpectIdentifier(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    {
+        if (IsAtIdentifier())
+            return Advance();
+
+        throw Error(descriptor, args);
+    }
+
+    /// <summary>
+    /// Expects a member name after <c>.</c> or <c>?.</c>: an identifier or any keyword.
+    /// </summary>
+    private Token ExpectMemberName(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    {
+        if (IsIdentifier(Current.Kind) || IsHardKeyword(Current.Kind))
             return Advance();
 
         throw Error(descriptor, args);

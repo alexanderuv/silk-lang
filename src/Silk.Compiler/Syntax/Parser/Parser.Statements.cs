@@ -68,6 +68,13 @@ internal sealed partial class Parser
             return ParseLoopStatement(label, atToken);
         }
 
+        // 'vararg let x' misplaces the modifier: 'vararg' is a name only without the declaration.
+        if (Check(TokenKind.VarargKeyword) && !IsAtStartOfLine(offset: 1)
+            && (IsModifier(Peek(1).Kind) || IsDeclarationKeyword(Peek(1).Kind)))
+        {
+            throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        }
+
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return MatchInfixOperator()?.Assignment is { } assignment
             ? ParseAssignmentStatement(expr, assignment)
@@ -96,10 +103,73 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a declaration, at the top level or in a block: a
-    /// declaration keyword, after any modifiers.
+    /// Whether the current token starts a declaration where a statement can also start: a
+    /// declaration keyword, after any modifiers. <c>infix</c> and <c>extension</c> are names
+    /// there unless a declaration follows them.
     /// </summary>
-    private bool IsAtDeclarationStart() => IsDeclarationKeyword(PeekPastModifiers());
+    private bool IsAtDeclarationStart() => Current.Kind switch
+    {
+        TokenKind.InfixKeyword => IsAtInfixOnDeclarationLine() || PeekPastModifiers() == TokenKind.FuncKeyword,
+        TokenKind.ExtensionKeyword => ExtendedTypeOffset() is not null,
+        _ => IsDeclarationKeyword(PeekPastModifiers()),
+    };
+
+    /// <summary>
+    /// Whether the current token starts a top-level declaration. No statement can start
+    /// there, so an <c>infix</c> or <c>extension</c> that starts a line is no name.
+    /// </summary>
+    private bool IsAtTopLevelDeclarationStart()
+        => IsAtDeclarationStart() || (IsAtStartOfLine() && IsDeclarationKeyword(PeekPastModifiers()));
+
+    /// <summary>
+    /// Whether the current <c>infix</c> has a declaration after it on its line, so that it is
+    /// a modifier, though one that applies only to a <c>func</c>.
+    /// </summary>
+    private bool IsAtInfixOnDeclarationLine()
+        => IsDeclarationKeyword(PeekPastModifiers()) && !IsAtStartOfLine(offset: 1);
+
+    /// <summary>
+    /// The offset of the type that the current <c>extension</c> extends: a name after it on
+    /// its line, or after its type parameters. It is <see langword="null"/> when there is no
+    /// such name, and <c>extension</c> is then a name itself. This reads <c>extension And b</c> as a declaration
+    /// and not as a call of an infix function <c>And</c>. Without the name,
+    /// <c>extension&lt;Int&gt;(2)</c> is a call and <c>extension &lt; a</c> a comparison.
+    /// </summary>
+    private int? ExtendedTypeOffset()
+    {
+        var typeOffset = Peek(1).Kind == TokenKind.LessThan ? PeekPastTypeParameters(1) : 1;
+        return typeOffset is { } offset
+            && !IsAtStartOfLine(offset: 1)
+            && !IsAtStartOfLine(offset)
+            && IsIdentifier(Peek(offset).Kind)
+                ? offset
+                : null;
+    }
+
+    /// <summary>
+    /// The offset of the token after the type parameters whose <c>&lt;</c> is at
+    /// <paramref name="offset"/>, or <see langword="null"/> when none are there. A name and
+    /// then <c>&gt;</c>, <c>,</c> or <c>:</c> tell them from the operand of a comparison. The
+    /// <c>&gt;</c> of a function type's <c>-&gt;</c> closes nothing.
+    /// </summary>
+    private int? PeekPastTypeParameters(int offset)
+    {
+        if (!IsIdentifier(Peek(offset + 1).Kind)
+            || Peek(offset + 2).Kind is not (TokenKind.GreaterThan or TokenKind.Comma or TokenKind.Colon))
+        {
+            return null;
+        }
+
+        for (var depth = 0; Peek(offset).Kind is not (TokenKind.OpenBrace or TokenKind.CloseBrace or TokenKind.EndOfFile); offset++)
+        {
+            if (Peek(offset).Kind == TokenKind.LessThan)
+                depth++;
+            else if (Peek(offset).Kind == TokenKind.GreaterThan && Peek(offset - 1).Kind != TokenKind.Minus && --depth == 0)
+                return offset + 1;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Whether the current token starts a type member: a member keyword, after any modifiers.
@@ -134,7 +204,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token starts a label: a name followed by <c>@</c>.
     /// </summary>
-    private bool IsAtLabel() => Current.Kind == TokenKind.Identifier && Peek(1).Kind == TokenKind.At;
+    private bool IsAtLabel() => IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.At;
 
     /// <summary>
     /// Parses the loop at the current loop keyword, under <paramref name="label"/> if it has one.
@@ -164,7 +234,7 @@ internal sealed partial class Parser
 
         // for name [: Type] in ... (a `let` or `var` is kept for the binder to reject)
         Token? bindingKeyword = Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword ? Advance() : null;
-        var variableName = Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable");
+        var variableName = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable");
 
         Token? colon = null;
         TypeSyntax? variableType = null;
@@ -187,11 +257,11 @@ internal sealed partial class Parser
         var openParen = Advance(); // (
         var names = ImmutableArray.CreateBuilder<Token>();
         var commas = ImmutableArray.CreateBuilder<Token>();
-        names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
+        names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         while (Check(TokenKind.Comma))
         {
             commas.Add(Advance());
-            names.Add(Expect(TokenKind.Identifier, DiagnosticDescriptors.Parser.ExpectedName, "variable"));
+            names.Add(ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "variable"));
         }
 
         var closeParen = ExpectAfter(TokenKind.CloseParen, "destructured names");
