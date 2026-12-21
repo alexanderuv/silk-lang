@@ -1,0 +1,44 @@
+using System.Collections.Immutable;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// The names that one message gives to types: their simple names, or, where different types of the
+/// message have the same one, their full names.
+/// </summary>
+internal sealed class TypeNames
+{
+    // The simple names that different types have.
+    private readonly ImmutableHashSet<string> _shared;
+
+    /// <summary>
+    /// Creates the names for a message about <paramref name="types"/>.
+    /// </summary>
+    public TypeNames(IEnumerable<TypeSymbol> types)
+        => _shared = [.. types.Select(WithoutArrays).Distinct().GroupBy(static type => type.Name).Where(static named => named.Skip(1).Any()).Select(static named => named.Key)];
+
+    /// <summary>
+    /// Names the two types of a message.
+    /// </summary>
+    public static (string First, string Second) Of(TypeSymbol first, TypeSymbol second)
+    {
+        var names = new TypeNames([first, second]);
+        return (names.Of(first), names.Of(second));
+    }
+
+    /// <summary>
+    /// Gets the name of <paramref name="type"/>, one of the types of the message.
+    /// </summary>
+    public string Of(TypeSymbol type) => type switch
+    {
+        ArrayTypeSymbol array => array.NameOf(Of(array.ElementType)),
+        _ when !_shared.Contains(type.Name) => type.Name,
+        MetadataTypeSymbol named => named.FullName,
+        PrimitiveTypeSymbol { HasValue: true } primitive when CoreTypes.GetMetadataName(primitive) is var (@namespace, name) => $"{@namespace}.{name}",
+        _ => type.Name,
+    };
+
+    private static TypeSymbol WithoutArrays(TypeSymbol type) => type is ArrayTypeSymbol array ? WithoutArrays(array.ElementType) : type;
+}

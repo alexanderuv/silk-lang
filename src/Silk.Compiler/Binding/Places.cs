@@ -23,23 +23,27 @@ internal static class Places
     /// <param name="declarations">The declarations that run before the result is used.</param>
     public static BoundExpression StoreObject(SyntaxNode syntax, BoundExpression receiver, List<BoundStatement> declarations)
     {
-        switch (receiver)
-        {
-            case BoundFieldExpression { IsPlace: true, Receiver: { } outer } field when receiver.Type.IsValueType:
-                return new BoundFieldExpression(field.Syntax, field.Field, StoreObject(syntax, outer, declarations));
-            case BoundElementExpression element when receiver.Type.IsValueType:
-                return new BoundElementExpression(
-                    element.Syntax,
-                    StoreObject(syntax, element.Array, declarations),
-                    StoreArgument(syntax, element.Index, TypeSymbol.Int, declarations));
-            case { IsPlace: true, Type.IsValueType: true }:
-                return receiver;
-            default:
-                var variable = new VariableSymbol("<receiver>", receiver.Type);
-                declarations.Add(new BoundVariableDeclaration(syntax, variable, receiver));
-                return new BoundVariableExpression(syntax, variable);
-        }
+        if (receiver is { IsPlace: true, Type.IsValueType: true })
+            return StorePlace(syntax, receiver, declarations);
+
+        var variable = new VariableSymbol("<receiver>", receiver.Type);
+        declarations.Add(new BoundVariableDeclaration(syntax, variable, receiver));
+        return new BoundVariableExpression(syntax, variable);
     }
+
+    /// <summary>
+    /// Returns <paramref name="place"/>, whatever its type, with the object whose field it is, or
+    /// the array and the index whose element it is, stored as <see cref="StoreObject"/> does.
+    /// </summary>
+    private static BoundExpression StorePlace(SyntaxNode syntax, BoundExpression place, List<BoundStatement> declarations) => place switch
+    {
+        BoundFieldExpression { Receiver: { } outer } field => new BoundFieldExpression(field.Syntax, field.Field, StoreObject(syntax, outer, declarations)),
+        BoundElementExpression element => new BoundElementExpression(
+            element.Syntax,
+            StoreObject(syntax, element.Array, declarations),
+            StoreArgument(syntax, element.Index, TypeSymbol.Int, declarations)),
+        _ => place,
+    };
 
     /// <summary>
     /// Stores <paramref name="receiver"/> as <see cref="StoreObject"/> does, for a call whose
@@ -51,8 +55,25 @@ internal static class Places
     /// <param name="receiver">An object or a struct.</param>
     /// <param name="declarations">The statements that run before the arguments.</param>
     public static BoundExpression StoreReceiver(SyntaxNode syntax, BoundExpression receiver, List<BoundStatement> declarations)
+        => CheckPlace(syntax, StoreObject(syntax, receiver, declarations), declarations);
+
+    /// <summary>
+    /// Stores <paramref name="variable"/>, a place whose address a call passes, as
+    /// <see cref="StoreReceiver"/> does for a call whose other arguments run after the
+    /// declarations. The result is the same place, not a copy of its value.
+    /// </summary>
+    /// <param name="syntax">The syntax that the locals are needed for.</param>
+    /// <param name="variable">The place, whatever its type.</param>
+    /// <param name="declarations">The statements that run before the arguments.</param>
+    public static BoundExpression StoreReference(SyntaxNode syntax, BoundExpression variable, List<BoundStatement> declarations)
+        => CheckPlace(syntax, StorePlace(syntax, variable, declarations), declarations);
+
+    /// <summary>
+    /// Returns <paramref name="stored"/>, a stored place, after adding to
+    /// <paramref name="declarations"/> a read of it if it may not be there.
+    /// </summary>
+    private static BoundExpression CheckPlace(SyntaxNode syntax, BoundExpression stored, List<BoundStatement> declarations)
     {
-        var stored = StoreObject(syntax, receiver, declarations);
         if (MayBeMissing(stored))
             declarations.Add(new BoundExpressionStatement(syntax, Copy(stored)));
         return stored;

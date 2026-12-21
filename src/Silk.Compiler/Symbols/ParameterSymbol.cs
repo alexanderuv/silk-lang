@@ -9,7 +9,8 @@ internal sealed class ParameterSymbol(
     int ordinal = 0,
     bool hasDefault = false,
     bool isVararg = false,
-    bool isRef = false) : ValueSymbol
+    bool isRef = false,
+    bool isIn = false) : ValueSymbol
 {
     /// <inheritdoc/>
     public override string Name { get; } = name;
@@ -39,4 +40,10 @@ internal sealed class ParameterSymbol(
     /// Gets whether this parameter is declared <c>ref</c>.
     /// </summary>
     public bool IsRef { get; } = isRef;
+
+    /// <summary>
+    /// Gets whether this is an <c>in</c> or <c>ref readonly</c> parameter of a .NET method. It
+    /// takes an ordinary argument, whose address the call passes (rule 10.4.2).
+    /// </summary>
+    public bool IsIn { get; } = isIn;
 }

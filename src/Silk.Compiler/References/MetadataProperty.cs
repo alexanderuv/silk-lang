@@ -92,7 +92,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         if (isOverride && (getter is null || setter is null))
         {
             var overridden = isIndexer
-                ? declaringType.FindOverriddenIndexer([.. signature.ParameterTypes.Select(static parameter => parameter.Type)])
+                ? declaringType.FindOverriddenIndexer(signature.ParameterTypes)
                 : declaringType.FindOverriddenProperty(name);
             getter ??= overridden?.Getter;
             setter ??= overridden?.Setter;

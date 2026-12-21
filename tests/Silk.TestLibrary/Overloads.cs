@@ -1,0 +1,283 @@
+using System.Runtime.CompilerServices;
+
+namespace System;
+
+/// <summary>A base class, some of whose members the derived ones override, hide or overload.</summary>
+public class Speaker
+{
+    /// <summary>Is overloaded in a derived class.</summary>
+    public string Say(string text) => $"Speaker {text}";
+
+    /// <summary>Takes two arguments, unlike the overload in the derived class.</summary>
+    public string Say(string text, int times) => $"Speaker {text} {times}";
+
+    /// <summary>Is overridden in a derived class.</summary>
+    public virtual string Tell(string text) => $"Speaker {text}";
+
+    /// <summary>Is overridden in two derived classes, with other names for the parameter.</summary>
+    public virtual string Rename(int first, int second = 1) => $"Speaker {first} {second}";
+
+    /// <summary>Is hidden in a derived class.</summary>
+    public string Hide(string text) => $"Speaker {text}";
+
+    /// <summary>Is hidden by a static method in a derived class.</summary>
+    public string HideByStatic(string text) => $"Speaker {text}";
+
+    /// <summary>Is replaced by a new virtual method in a derived class.</summary>
+    public virtual string Restart(string text) => $"Speaker {text}";
+
+    /// <summary>Is overridden by a method that returns a more derived type.</summary>
+    public virtual Speaker Self(string text) => this;
+
+    /// <summary>Has an overload in a derived class that no program can use.</summary>
+    public string Blocked(int value) => $"Speaker {value}";
+
+    /// <summary>Has the parameters of one in a derived class that no program can use yet.</summary>
+    public string Unusable(int value) => $"Speaker {value}";
+
+    /// <summary>Is a method here and a property in a derived class.</summary>
+    public string Volume(int value) => $"Speaker {value}";
+
+    /// <summary>An indexer that a derived class overrides.</summary>
+    public virtual string this[string key] => $"Speaker {key}";
+
+    /// <summary>An indexer that a derived class hides.</summary>
+    public string this[int key] => $"Speaker {key}";
+}
+
+/// <summary>A class that overloads, overrides and hides what it inherits.</summary>
+public class Announcer : Speaker
+{
+    private static int s_value;
+
+    /// <summary>Is chosen over a better match in the base class.</summary>
+    public string Say(object value) => $"Announcer {value}";
+
+    /// <summary>Counts at the level of <see cref="Speaker"/>.</summary>
+    public override string Tell(string text) => $"Announcer {text}";
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string Tell(object value) => $"Announcer any {value}";
+
+    /// <inheritdoc/>
+    public override string Rename(int one, int two = 2) => $"Announcer {one} {two}";
+
+    /// <summary>Hides the one of the base class.</summary>
+    public new string Hide(string text) => $"Announcer {text}";
+
+    /// <summary>Hides one that is not static.</summary>
+    public static new string HideByStatic(string text) => $"Announcer {text}";
+
+    /// <summary>Hides one that it does not override.</summary>
+    public new virtual string Restart(string text) => $"Announcer {text}";
+
+    /// <inheritdoc/>
+    public override Announcer Self(string text) => this;
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string Self(object value) => $"Announcer {value}";
+
+    /// <summary>Does not hide the one with an <c>Int</c>.</summary>
+    public string Blocked(int? value) => $"Announcer {value}";
+
+    /// <summary>Hides one that a program could use.</summary>
+    public new ref int Unusable(int value)
+    {
+        s_value = value;
+        return ref s_value;
+    }
+
+    /// <summary>Cannot be called, so it hides no method.</summary>
+    public new int Volume => 11;
+
+    /// <inheritdoc/>
+    public override string this[string key] => $"Announcer {key}";
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string this[object key] => $"Announcer any {key}";
+
+    /// <summary>Hides the one of the base class.</summary>
+    public new string this[int key] => $"Announcer {key}";
+}
+
+/// <summary>A class that overrides what its base class overrides or starts again.</summary>
+public sealed class Host : Announcer
+{
+    /// <inheritdoc/>
+    public override string Rename(int left, int right = 3) => $"Host {left} {right}";
+
+    /// <summary>Counts at the level of <see cref="Announcer"/>.</summary>
+    public override string Restart(string text) => $"Host {text}";
+
+    /// <summary>Is chosen over the override in this class.</summary>
+    public string Restart(object value) => $"Host any {value}";
+}
+
+/// <summary>A generic base class.</summary>
+/// <typeparam name="T">The type of the argument.</typeparam>
+public abstract class Reader<T>
+{
+    /// <summary>Is overridden for one type.</summary>
+    public abstract string Read(T value);
+}
+
+/// <summary>A class that overrides a method of a generic one.</summary>
+public sealed class TextReading : Reader<string>
+{
+    /// <summary>Counts at the level of the generic class.</summary>
+    public override string Read(string value) => $"text {value}";
+
+    /// <summary>Is chosen over the override.</summary>
+    public string Read(object value) => $"any {value}";
+}
+
+/// <summary>An interface that others extend.</summary>
+public interface ISource
+{
+    /// <summary>Is hidden in one of the interfaces that extend this one.</summary>
+    string Open(string name);
+
+    /// <summary>Is overloaded in the others.</summary>
+    string Close(string name);
+}
+
+/// <summary>An interface that hides a member of the one it extends.</summary>
+public interface IFileSource : ISource
+{
+    /// <summary>Hides the inherited one.</summary>
+    new string Open(string name);
+}
+
+/// <summary>Another interface that extends the same one.</summary>
+public interface INetSource : ISource
+{
+    /// <summary>Has the parameters of one in an interface that is not related.</summary>
+    string Connect(string name);
+}
+
+/// <summary>An interface that is not related to <see cref="INetSource"/>.</summary>
+public interface IPhone
+{
+    /// <summary>Has the parameters of one in <see cref="INetSource"/>.</summary>
+    string Connect(string name);
+}
+
+/// <summary>An interface that extends all the others.</summary>
+public interface IAnySource : IFileSource, INetSource, IPhone
+{
+    /// <summary>Is chosen over the inherited one.</summary>
+    string Close(object value);
+}
+
+/// <summary>Makes a value known by its interface.</summary>
+public static class Sources
+{
+    private sealed class Source : IAnySource
+    {
+        string ISource.Open(string name) => $"ISource {name}";
+
+        string ISource.Close(string name) => $"ISource {name}";
+
+        string IFileSource.Open(string name) => $"IFileSource {name}";
+
+        string INetSource.Connect(string name) => $"INetSource {name}";
+
+        string IPhone.Connect(string name) => $"IPhone {name}";
+
+        string IAnySource.Close(object value) => $"IAnySource {value}";
+    }
+
+    /// <summary>Makes one.</summary>
+    public static IAnySource Make() => new Source();
+}
+
+/// <summary>Methods and members that take read-only references.</summary>
+public class ByReadOnlyReference
+{
+    /// <summary>A field that can be passed by reference.</summary>
+    public int Field = 1;
+
+    /// <summary>A static field that can be passed by reference.</summary>
+    public static string Shared = "shared";
+
+    /// <summary>A field that only a copy of can be passed.</summary>
+    public readonly int Fixed = 3;
+
+    /// <summary>A field that must be read as a whole.</summary>
+    public volatile int Volatile = 4;
+
+    /// <summary>A property, whose value is in no variable.</summary>
+    public int Property => 5;
+
+    /// <summary>Creates one.</summary>
+    public ByReadOnlyReference()
+    {
+    }
+
+    /// <summary>Takes a reference in a constructor.</summary>
+    public ByReadOnlyReference(in int value) => Field = value;
+
+    /// <summary>Takes a number.</summary>
+    public static string Number(in long value) => $"in {value}";
+
+    /// <summary>Takes a number in a parameter for which C# wants a variable.</summary>
+    public static string Variable(ref readonly int value) => $"ref readonly {value}";
+
+    /// <summary>Takes an object.</summary>
+    public static string Object(in object value) => $"in {value}";
+
+    /// <summary>Takes a struct.</summary>
+    public static int Sum(in Spot first, in Spot second) => first.X + second.X;
+
+    /// <summary>Takes optional arguments.</summary>
+    public static string Optional(in int value = 7, in Spot place = default) => $"{value} {place.X}";
+
+    /// <summary>Takes a reference and a value.</summary>
+    public static string Mixed(in int first, int second, in int third) => $"{first} {second} {third}";
+
+    /// <summary>Reads the first argument after the second has run.</summary>
+    public virtual string Pair(in int first, int second) => $"{first} {second}";
+
+    /// <summary>Gets whether two arguments are the same variable.</summary>
+    public static bool AreSame(in int first, in int second)
+        => Unsafe.AreSame(ref Unsafe.AsRef(in first), ref Unsafe.AsRef(in second));
+
+    /// <summary>Gets whether two arguments are the same variable.</summary>
+    public static bool AreSameText(in string first, in string second)
+        => Unsafe.AreSame(ref Unsafe.AsRef(in first), ref Unsafe.AsRef(in second));
+
+    /// <summary>Changes the field and returns 0.</summary>
+    public int Change() => 0 * ++Field;
+
+    /// <summary>An indexer that takes a reference.</summary>
+    public int this[in Spot place]
+    {
+        get => Field + place.X;
+        set => Field = value * place.X;
+    }
+
+    /// <summary>One overload takes a value.</summary>
+    public static string Tied(int value) => $"value {value}";
+
+    /// <summary>The other takes a reference.</summary>
+    public static string Tied(in int value) => $"reference {value}";
+}
+
+/// <summary>Methods whose overloads differ in types of the same name.</summary>
+public static class SameNames
+{
+    /// <summary>Takes an item of one namespace.</summary>
+    public static string Take(Lib.Item item) => item.Describe();
+
+    /// <summary>Takes an item of another namespace.</summary>
+    public static string Take(Other.Item item) => item.Describe();
+
+    /// <summary>Has parameters of types that are alone with their names.</summary>
+    public static string Pick(string text, Lib.Item[] items) => $"{text} {items.Length}";
+
+    /// <summary>Has a parameter whose elements have the name of others.</summary>
+    public static string Pick(string text, Other.Item[] items) => $"{text} {items.Length}";
+
+    /// <summary>Takes only one of the types.</summary>
+    public static string TakeOne(Lib.Item item) => item.Describe();
+}

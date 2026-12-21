@@ -39,7 +39,7 @@ internal sealed partial class Binder
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.DuplicateOverload,
                 declaration.Name.Span,
-                notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload)}'")],
+                notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
                 SignatureWithTypes(function));
             return false;
         }
@@ -558,9 +558,12 @@ internal sealed partial class Binder
     /// which has no declaration to point at, at <paramref name="name"/>, where the call names it.
     /// </summary>
     private static ImmutableArray<DiagnosticNote> CandidateNotes(ImmutableArray<FunctionSymbol> candidates, TextSpan name)
-        => [.. candidates.Select(candidate => new DiagnosticNote(
+    {
+        var typeNames = new TypeNames(candidates.SelectMany(TypesIn));
+        return [.. candidates.Select(candidate => new DiagnosticNote(
             candidate.Declaration?.Name.Span ?? name,
-            $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate)}"))];
+            $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate, typeNames)}"))];
+    }
 
     private static TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
 
@@ -572,18 +575,34 @@ internal sealed partial class Binder
         => [.. arguments.Select(static argument => argument.Name?.Value as string)];
 
     /// <summary>
-    /// Renders <c>F(a: Int, vararg b: String)</c>.
+    /// Renders <c>F(a: Int, vararg b: String)</c>, with the types named by <paramref name="typeNames"/>.
     /// </summary>
-    private static string SignatureWithNames(FunctionSymbol function)
-        => $"{function.DisplayName}({string.Join(", ", function.Parameters.Select(static p => $"{VarargPrefix(p)}{p.Name}: {RefPrefix(p)}{p.Type.Name}"))})";
+    private static string SignatureWithNames(FunctionSymbol function, TypeNames typeNames)
+    {
+        var name = function is MetadataFunction dotNet ? dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)) : function.DisplayName;
+        return $"{name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{p.Name}: {ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+    }
 
     /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)
-        => $"{function.Name}({string.Join(", ", function.Parameters.Select(static p => $"{VarargPrefix(p)}{RefPrefix(p)}{p.Type.Name}"))})";
+    {
+        var typeNames = new TypeNames(TypesIn(function));
+        return $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+    }
+
+    /// <summary>
+    /// Gets the types that the signature of <paramref name="function"/> shows: those of its
+    /// parameters, and the one that declares it.
+    /// </summary>
+    private static IEnumerable<TypeSymbol> TypesIn(FunctionSymbol function)
+    {
+        var types = function.Parameters.Select(static parameter => parameter.Type);
+        return function is MetadataFunction dotNet ? types.Append(dotNet.DeclaringType.SilkType) : types;
+    }
 
     private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
 
-    private static string RefPrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : "";
+    private static string ReferencePrefix(ParameterSymbol parameter) => parameter.IsRef ? "ref " : parameter.IsIn ? "in " : "";
 
     /// <summary>
     /// The functions a name refers to at one lookup level.

@@ -1,0 +1,163 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Arguments of <c>in</c> and <c>ref readonly</c> parameters (rule 10.4.2).
+/// </summary>
+public sealed class ReadOnlyReferenceTests
+{
+    /// <summary>
+    /// Runs a <c>Main</c> of <paramref name="body"/>, whose first line is line 2, that can use the library.
+    /// </summary>
+    private static Task AssertBodyRunsAsync(string body, string expectedOutput)
+        => AssertProgramRunsAsync($"func Main() {{\n{body}\n}}", expectedOutput);
+
+    private static Task AssertProgramRunsAsync(string source, string expectedOutput)
+        => AssertRunsAsync(source, expectedOutput, WithLibrary);
+
+    [Fact]
+    public Task Argument_NeedsNoMarker() => AssertProgramRunsAsync("""
+        func Pass(n: Long, place: Spot): String = ByReadOnlyReference.Number(n) + " ${ByReadOnlyReference.Sum(place, Spot(1))}"
+        func Main() {
+            var a: Long = 1
+            let b: Long = 2
+            let c = 3
+            Print(ByReadOnlyReference.Number(a))
+            Print(ByReadOnlyReference.Number(b))
+            Print(ByReadOnlyReference.Number(c))
+            Print(ByReadOnlyReference.Number(4))
+            Print(ByReadOnlyReference.Number(b + 3L))
+            Print(ByReadOnlyReference.Variable(c))
+            Print(ByReadOnlyReference.Variable(5))
+            Print(ByReadOnlyReference.Object("text"))
+            Print(ByReadOnlyReference.Object(6))
+            Print(Pass(7, Spot(8)))
+            Print(ByReadOnlyReference(c).Field)
+        }
+        """, "in 1\nin 2\nin 3\nin 4\nin 5\nref readonly 3\nref readonly 5\nin text\nin 6\nin 7 9\n3\n");
+
+    [Fact]
+    public Task Variable_IsPassedByReference() => AssertProgramRunsAsync("""
+        func Parameter(n: Int): Bool = ByReadOnlyReference.AreSame(n, n)
+        func Main() {
+            var a = 1
+            let b = 1
+            let o = ByReadOnlyReference()
+            let numbers = Arrays.Numbers()
+            let words = "a b".Split(" ")
+            var spot = Spot(1)
+            Print(ByReadOnlyReference.AreSame(a, a))
+            Print(ByReadOnlyReference.AreSame(b, b))
+            Print(Parameter(1))
+            Print(ByReadOnlyReference.AreSame(o.Field, o.Field))
+            Print(ByReadOnlyReference.AreSame(numbers[1], numbers[1]))
+            Print(ByReadOnlyReference.AreSame(spot.X, spot.X))
+            Print(ByReadOnlyReference.AreSame(second: o.Field, first: o.Field))
+            Print(ByReadOnlyReference.AreSame(second: numbers[0], first: numbers[0]))
+            Print(ByReadOnlyReference.AreSameText(ByReadOnlyReference.Shared, ByReadOnlyReference.Shared))
+            Print(ByReadOnlyReference.AreSameText(second: ByReadOnlyReference.Shared, first: ByReadOnlyReference.Shared))
+            Print("different")
+            Print(ByReadOnlyReference.AreSameText(words[0], words[0]))
+            Print(ByReadOnlyReference.AreSame(a, b))
+            Print(ByReadOnlyReference.AreSame(1, 1))
+            Print(ByReadOnlyReference.AreSame(o.Fixed, o.Fixed))
+            Print(ByReadOnlyReference.AreSame(o.Volatile, o.Volatile))
+            Print(ByReadOnlyReference.AreSame(o.Property, o.Property))
+        }
+        """, $"{string.Concat(Enumerable.Repeat("true\n", 10))}different\n{string.Concat(Enumerable.Repeat("false\n", 6))}");
+
+    [Fact]
+    public Task ReferencedVariable_IsReadWhenTheMethodRuns() => AssertBodyRunsAsync("""
+        let o = ByReadOnlyReference()
+        var n = 1
+        Print(o.Pair(n, n++))
+        Print(o.Pair(second: n++, first: n))
+        Print(o.Pair(o.Field, o.Change()))
+        Print(o.Pair(second: o.Change(), first: o.Field))
+        Print(o.Pair(n + 0, n++))
+        """, "2 1\n3 2\n2 0\n3 0\n3 3\n");
+
+    [Fact]
+    public Task Arguments_AreEvaluatedOnceInSourceOrder() => AssertProgramRunsAsync("""
+        func Next(n: Int): Int {
+            Print("next $n")
+            return n
+        }
+        func Get(name: String, o: ByReadOnlyReference): ByReadOnlyReference {
+            Print(name)
+            return o
+        }
+        func Main() {
+            let o = ByReadOnlyReference()
+            let numbers = Arrays.Numbers()
+            var i = 0
+            Print(ByReadOnlyReference.Mixed(Next(1), Next(2), Next(3)))
+            Print(ByReadOnlyReference.Mixed(third: Next(1), second: Next(2), first: Next(3)))
+            Print(ByReadOnlyReference.Mixed(third: numbers[i++], second: i, first: numbers[i++]))
+            Print(ByReadOnlyReference.Mixed(third: Get("a", o).Field, first: Get("b", o).Field, second: i))
+            for k in 1...2 {
+                Print(ByReadOnlyReference.Mixed(k + 10, k, k))
+            }
+        }
+        """, """
+        next 1
+        next 2
+        next 3
+        1 2 3
+        next 1
+        next 2
+        next 3
+        3 2 1
+        2 1 1
+        a
+        b
+        1 2 1
+        11 1 1
+        12 2 2
+
+        """);
+
+    [Fact]
+    public Task OmittedArguments_TakeTheirDefaults() => AssertBodyRunsAsync("""
+        Print(ByReadOnlyReference.Optional())
+        Print(ByReadOnlyReference.Optional(1))
+        Print(ByReadOnlyReference.Optional(place: Spot(2)))
+        """, "7 0\n1 0\n7 2\n");
+
+    [Fact]
+    public Task Indexer_TakesReferences() => AssertBodyRunsAsync("""
+        let o = ByReadOnlyReference()
+        let spot = Spot(10)
+        Print(o[spot])
+        o[spot] = 2
+        Print(o.Field)
+        o[Spot(1)] += 5
+        Print(o.Field)
+        """, "11\n20\n26\n");
+
+    [Fact]
+    public Task ElementOfAnArrayOfAMoreDerivedType_CanBePassed() => AssertBodyRunsAsync("""
+        Print(ByReadOnlyReference.Object(Arrays.Covariant()[0]))
+        """, "in first\n");
+
+    [Fact]
+    public Task ArgumentThatNeverCompletes_LeavesTheFunction() => AssertProgramRunsAsync("""
+        func F(stop: Bool): String {
+            Print(ByReadOnlyReference.Number(stop ? return "stopped" : 1))
+            Print(ByReadOnlyReference.Mixed(1, 2, return "done"))
+        }
+        func Main() {
+            Print(F(true))
+            Print(F(false))
+        }
+        """, "stopped\nin 1\ndone\n");
+
+    [Theory]
+    [InlineData("let n: Int; ByReadOnlyReference.Variable(n)", "SILK2030 2:42: Variable 'n' must be assigned before it is used")]
+    [InlineData("ByReadOnlyReference.Number(\"a\")", "SILK2007 2:28: Argument for parameter 'value' of 'ByReadOnlyReference.Number': cannot convert type 'String' to 'Long'")]
+    [InlineData("ByReadOnlyReference.Tied(1)", "SILK2056 2:21: The call to 'ByReadOnlyReference.Tied' is ambiguous between 2 overloads")]
+    public void ArgumentThatDoesNotFit_IsAnError(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", expected);
+}

@@ -1,0 +1,207 @@
+using Silk.Compiler.Diagnostics;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// The choice among the overloads of .NET methods, constructors and indexers: by the types of the
+/// arguments, and by the type that declares each one.
+/// </summary>
+public sealed class DotNetOverloadTests
+{
+    /// <summary>
+    /// Runs a <c>Main</c> of <paramref name="body"/>, whose first line is line 2, that can use the library.
+    /// </summary>
+    private static Task AssertBodyRunsAsync(string body, string expectedOutput)
+        => AssertRunsAsync($"func Main() {{\n{body}\n}}", expectedOutput, WithLibrary);
+
+    private static void AssertErrors(string body, params string[] expected)
+        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{body}\n}}", expected);
+
+    /// <summary>
+    /// Asserts that a <c>Main</c> of <paramref name="body"/> has one error, which is
+    /// <paramref name="expected"/> with its notes, as the command line prints it.
+    /// </summary>
+    private static void AssertErrorWithNotes(string body, string expected)
+    {
+        var (diagnostics, source) = CompileWithErrors($"func Main() {{\n{body}\n}}", WithLibrary);
+        Assert.Equal(expected, DiagnosticFormatter.Format(Assert.Single(diagnostics), source, "prog.silk"));
+    }
+
+    [Fact]
+    public Task Arguments_ChooseTheTypeOfTheResult() => AssertBodyRunsAsync("""
+        let a: Int = Math.Max(3, 7)
+        let b: Long = Math.Max(3, 7L)
+        let c: Float = Math.Max(1.5f, 2)
+        let d: UInt8 = Math.Max(200.ToUInt8(), 7)
+        let e: Decimal = Math.Max(Decimal(5), Decimal(6))
+        Print("$a $b $c $d ${e.ToString()} ${Math.Sqrt(16)}")
+        Print(TimeSpan.FromHours(2).ToString())
+        Print(TimeSpan.FromHours(2, 30).ToString())
+        Print(TimeSpan.FromHours(1.5).ToString())
+        Print(DateTime(2024, 1, 15).Year)
+        """, "7 7 2 200 6 4\n02:00:00\n02:30:00\n01:30:00\n2024\n");
+
+    [Fact]
+    public Task WithoutAnExactMatch_TheMoreSpecificTypeWins() => AssertBodyRunsAsync("""
+        let b: UInt8 = 200
+        Console.WriteLine(b)
+        let s: Int16 = -5
+        Console.WriteLine(s)
+        let root = Math.Sqrt(s.ToInt() + 14)
+        Console.WriteLine(root)
+        Console.WriteLine(Math.Abs('c'))
+        Console.WriteLine(Math.BigMul(b, 2))
+        Console.WriteLine(System.IO.MemoryStream())
+        """, "200\n-5\n3\n99\n400\nSystem.IO.MemoryStream\n");
+
+    [Fact]
+    public Task MethodOfADerivedType_IsChosenBeforeABetterMatchInItsBase() => AssertBodyRunsAsync("""
+        let a = Announcer()
+        Print(a.Say("s"))
+        Print(a.Say("s", 2))
+        Print(a.Tell("s"))
+        Print(a["s"])
+        Print(a[1])
+        let s: Speaker = a
+        Print(s.Say("s"))
+        Print(s.Tell("s"))
+        Print(s["s"])
+        Print(s[1])
+        """, """
+        Announcer s
+        Speaker s 2
+        Announcer any s
+        Announcer any s
+        Announcer 1
+        Speaker s
+        Announcer s
+        Announcer s
+        Speaker 1
+
+        """);
+
+    [Fact]
+    public Task Override_CountsWhereTheMemberIsFirstDeclared() => AssertBodyRunsAsync("""
+        let h = Host()
+        Print(h.Restart("s"))
+        let a: Announcer = h
+        Print(a.Restart("s"))
+        let s: Speaker = h
+        Print(s.Restart("s"))
+        Print(a.Self("s"))
+        Print(s.Self("s").Tell("s"))
+        Print(TextReading().Read("s"))
+        """, "Host any s\nHost s\nSpeaker s\nAnnouncer s\nAnnouncer s\nany s\n");
+
+    [Fact]
+    public Task HiddenMember_IsNotACandidate() => AssertBodyRunsAsync("""
+        let a = Announcer()
+        Print(a.Hide("s"))
+        Print(Announcer.HideByStatic("s"))
+        Print(a.Blocked(1))
+        Print(a.Volume)
+        Print(a.Volume(2))
+        let s: Speaker = a
+        Print(s.Hide("s") + ", " + s.HideByStatic("s") + ", " + s.Unusable(3))
+        """, "Announcer s\nAnnouncer s\nSpeaker 1\n11\nSpeaker 2\nSpeaker s, Speaker s, Speaker 3\n");
+
+    [Theory]
+    [InlineData("Announcer().HideByStatic(\"s\")", "SILK2072 2:13: 'Announcer.HideByStatic' is static; use it through the type 'Announcer'")]
+    [InlineData("Announcer().Unusable(1)", "SILK2068 2:13: 'Announcer.Unusable' needs 'ref' returns, which is not yet supported by the compiler")]
+    [InlineData("TextReading().Read(1, 2)", "SILK2055 2:15: No overload of 'TextReading.Read' accepts these arguments")]
+    public void CallThatOnlyAHiddenMemberFits_IsAnError(string call, string expected) => AssertErrors(call, expected);
+
+    [Fact]
+    public Task NamedArguments_AndDefaults_AreThoseOfTheMostDerivedDeclaration() => AssertBodyRunsAsync("""
+        let h = Host()
+        Print(h.Rename(right: 5, left: 4))
+        Print(h.Rename(4))
+        let a: Announcer = h
+        Print(a.Rename(two: 5, one: 4))
+        Print(a.Rename(4))
+        let s: Speaker = h
+        Print(s.Rename(second: 5, first: 4))
+        Print(s.Rename(4))
+        """, "Host 4 5\nHost 4 3\nHost 4 5\nHost 4 2\nHost 4 5\nHost 4 1\n");
+
+    [Fact]
+    public void NameThatAnOverrideReplaces_IsAnError()
+        => AssertErrors("Host().Rename(first: 1)", "SILK2047 2:15: 'Host.Rename' has no parameter named 'first'");
+
+    [Fact]
+    public Task InterfaceType_HasTheMembersOfThoseItExtendsAndOfAny() => AssertBodyRunsAsync("""
+        let source = Sources.Make()
+        Print(source.Open("f"))
+        Print(source.Close("c"))
+        let net: INetSource = source
+        Print(net.Open("f"))
+        Print(net.Close("c"))
+        Print(net.Connect("p"))
+        Print(source.Equals(net))
+        Print(source.GetHashCode() == net.GetHashCode())
+        Print(source.ToString() == net.ToString())
+        """, "IFileSource f\nIAnySource c\nISource f\nISource c\nINetSource p\ntrue\ntrue\ntrue\n");
+
+    [Fact]
+    public void MembersOfUnrelatedInterfaces_AreAmbiguous() => AssertErrorWithNotes("""Sources.Make().Connect("p")""", """
+        prog.silk:2:16: error: The call to 'INetSource.Connect' is ambiguous between 2 overloads
+        prog.silk:2:16: note: Candidate: INetSource.Connect(name: String)
+        prog.silk:2:16: note: Candidate: IPhone.Connect(name: String)
+        """);
+
+    [Fact]
+    public Task ConversionOperator_IsReplacedByAConstructor() => AssertBodyRunsAsync("""
+        Print(Decimal.Negate(Decimal(5)).ToString())
+        """, "-5\n");
+
+    [Theory]
+    [InlineData("Decimal.Negate(5)", "SILK2007 2:16: Argument for parameter 'd' of 'Decimal.Negate': cannot convert type 'Int' to 'Decimal'")]
+    [InlineData("let d: Decimal = 5", "SILK2009 2:18: Cannot convert type 'Int' to 'Decimal'")]
+    [InlineData("DateTimeOffset.Compare(DateTimeOffset(), DateTime())", "SILK2007 2:42: Argument for parameter 'second' of 'DateTimeOffset.Compare': cannot convert type 'DateTime' to 'DateTimeOffset'")]
+    public void ConversionOperator_IsNeverApplied(string statement, string expected) => AssertErrors(statement, expected);
+
+    [Fact]
+    public void CallThatNoMethodAccepts_ListsEveryCandidateAtTheCall() => AssertErrorWithNotes("Announcer().Say(1, 2, 3)", """
+        prog.silk:2:13: error: No overload of 'Announcer.Say' accepts these arguments
+        prog.silk:2:13: note: Candidate: Announcer.Say(value: Any)
+        prog.silk:2:13: note: Candidate: Speaker.Say(text: String)
+        prog.silk:2:13: note: Candidate: Speaker.Say(text: String, times: Int)
+        """);
+
+    [Fact]
+    public void TypesOfOneName_AreShownWithTheirNamespaces()
+    {
+        AssertErrorWithNotes("SameNames.Take(1)", """
+            prog.silk:2:11: error: No overload of 'SameNames.Take' accepts these arguments
+            prog.silk:2:11: note: Candidate: SameNames.Take(item: Lib.Item)
+            prog.silk:2:11: note: Candidate: SameNames.Take(item: Other.Item)
+            """);
+        AssertErrorWithNotes("SameNames.Pick(1, 2)", """
+            prog.silk:2:11: error: No overload of 'SameNames.Pick' accepts these arguments
+            prog.silk:2:11: note: Candidate: SameNames.Pick(text: String, items: Array<Lib.Item>)
+            prog.silk:2:11: note: Candidate: SameNames.Pick(text: String, items: Array<Other.Item>)
+            """);
+    }
+
+    [Theory]
+    [InlineData("SameNames.TakeOne(Other.Item(\"a\"))", "SILK2007 2:19: Argument for parameter 'item' of 'SameNames.TakeOne': cannot convert type 'Other.Item' to 'Lib.Item'")]
+    [InlineData("let n: Int = Lib.Int(\"a\")", "SILK2009 2:14: Cannot convert type 'Lib.Int' to 'System.Int32'")]
+    [InlineData("let n: Lib.Int = 1", "SILK2009 2:18: Cannot convert type 'System.Int32' to 'Lib.Int'")]
+    [InlineData("let n = true ? 1 : Lib.Int(\"a\")", "SILK2034 2:14: The branches of '? :' have incompatible types 'System.Int32' and 'Lib.Int'")]
+    [InlineData("Print(1 && Lib.Int(\"a\"))", "SILK2020 2:9: Operator '&&' cannot be applied to operands of type 'System.Int32' and 'Lib.Int'")]
+    [InlineData("when Lib.Int(\"a\") { in 1...2 -> Print(1); else -> Print(2) }", "SILK2045 2:21: A subject of type 'Lib.Int' cannot be tested against a range of 'System.Int32'")]
+    public void TwoTypesOfOneName_AreShownWithTheirNamespaces(string statement, string expected) => AssertErrors(statement, expected);
+
+    [Fact]
+    public void TypesOfOneNameInASilkFunction_AreShownWithTheirNamespaces() => AssertDiagnostics(WithLibrary, """
+        import Lib.Version
+        func F(a: Version = System.Version()) { }
+        func G(a: Version, b: System.Version) { }
+        func G(a: Version, b: System.Version) { }
+        func Main() { }
+        """,
+        "SILK2051 2:21: Default value of parameter 'a' of 'F': cannot convert type 'System.Version' to 'Lib.Version'",
+        "SILK2054 4:6: Function 'G(Lib.Version, System.Version)' is already declared; overloads must differ in parameter types");
+}

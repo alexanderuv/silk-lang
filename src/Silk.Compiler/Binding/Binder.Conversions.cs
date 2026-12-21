@@ -71,7 +71,8 @@ internal sealed partial class Binder
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, type.Name, targetType.Name);
+            var (from, to) = TypeNames.Of(type, targetType);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, expression.Syntax!.Span, from, to);
         }
 
         return new BoundErrorExpression(expression.Syntax);

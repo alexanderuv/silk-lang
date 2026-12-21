@@ -34,6 +34,15 @@ internal readonly record struct SignatureType(
     public static NamedTypeSymbol Unrepresentable { get; } = new("", "?");
 
     /// <summary>
+    /// Gets whether this is known to be the same type as <paramref name="other"/>, as far as the
+    /// signature of a member goes. Types that Silk has no form for are not told apart, so they
+    /// are never known to be the same.
+    /// </summary>
+    public bool IsSameAs(SignatureType other)
+        => Type != Unrepresentable && Type != TypeSymbol.Error
+            && Type == other.Type && Obstacle == other.Obstacle && IsByReference == other.IsByReference;
+
+    /// <summary>
     /// Creates a type that no value can have, because of <paramref name="obstacle"/>.
     /// </summary>
     public static SignatureType Without(MemberObstacle obstacle) => new(Unrepresentable, obstacle);

@@ -73,6 +73,9 @@ public static class Arrays
     /// <summary>Returns two objects of any type.</summary>
     public static object[] Objects() => ["first", 2];
 
+    /// <summary>Returns two texts in an array that a program knows as one of objects.</summary>
+    public static object[] Covariant() => new string[] { "first", "second" };
+
     /// <summary>Returns two objects of a base class.</summary>
     public static Box[] Boxes() => [new("first"), new("second")];
 

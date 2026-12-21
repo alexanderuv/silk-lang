@@ -26,22 +26,26 @@ internal sealed class MetadataMethod : MetadataFunction
         MetadataTypeSymbol declaringType,
         MethodDefinitionHandle handle,
         string name,
+        int arity,
         MethodAttributes attributes,
+        bool isOverride,
         bool isReadOnly,
         ImmutableArray<ParameterSymbol> parameters,
-        ImmutableArray<TypeSymbol> parameterTypes,
+        ImmutableArray<SignatureType> signatureTypes,
         TypeSymbol returnType,
         bool isInitOnly,
         MemberObstacle? obstacle)
-        : base(name, parameters, returnType, declaringType, obstacle)
+        : base(name, parameters, signatureTypes, returnType, declaringType, obstacle)
     {
         Handle = handle;
+        Arity = arity;
         IsStatic = attributes.HasFlag(MethodAttributes.Static);
         IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
+        IsOverride = isOverride;
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
         IsReadOnly = isReadOnly;
         IsInitOnly = isInitOnly;
-        ParameterTypes = parameterTypes;
+        ParameterTypes = [.. signatureTypes.Select(static type => type.Type)];
     }
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
@@ -50,8 +54,14 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <summary>Gets whether the method is called without an instance.</summary>
     public bool IsStatic { get; }
 
-    /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
-    public bool IsVirtual { get; }
+    /// <inheritdoc/>
+    public override int Arity { get; }
+
+    /// <inheritdoc/>
+    public override bool IsVirtual { get; }
+
+    /// <inheritdoc/>
+    public override bool IsOverride { get; }
 
     /// <summary>
     /// Gets whether the method, or the struct it belongs to, is marked as one that does not
@@ -106,11 +116,8 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ImmutableArray<TypeSymbol> ParameterTypes { get; }
 
-    /// <summary>
-    /// Gets the name with that of the declaring type, such as <c>Math.Max</c>, or the name of
-    /// the type for a constructor, which is called by it.
-    /// </summary>
-    public override string DisplayName => IsConstructor ? DeclaringType.SilkName : base.DisplayName;
+    /// <inheritdoc/>
+    public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);
 
     /// <summary>
     /// Gets whether this is a <c>ToString()</c> or <c>GetType()</c> as <c>Any</c> has it, the
@@ -170,11 +177,10 @@ internal sealed class MetadataMethod : MetadataFunction
                 throw new BadImageFormatException("Only a return type is 'void'.");
 
             obstacle = MemberObstacle.Worst(obstacle, type.Obstacle);
-            if (type.IsByReference)
-                obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);
-
             if (rows[i] is not { } row)
             {
+                if (type.IsByReference)
+                    obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);
                 parameters.Add(new ParameterSymbol("", Annotate(type.Type, attributes: null), i, isRef: type.IsByReference));
                 continue;
             }
@@ -182,6 +188,11 @@ internal sealed class MetadataMethod : MetadataFunction
             var attributes = row.GetCustomAttributes();
             if (MetadataAttributes.RequiresUnknownFeature(reader, attributes))
                 obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.UnknownFeature);
+
+            // An `in` or `ref readonly` parameter takes an ordinary argument (rule 10.4.2).
+            var isIn = type.IsByReference && MetadataAttributes.HasReadOnlyReference(reader, attributes);
+            if (type.IsByReference && !isIn)
+                obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.ByReferenceArguments);
 
             // Only an array or a ReadOnlySpan makes a vararg parameter, and an indexer has none (rule 10.4.1).
             var varargType = i == types.Length - 1 && !isAccessor && MetadataAttributes.HasParams(reader, attributes) ? type.ElementType : null;
@@ -194,17 +205,20 @@ internal sealed class MetadataMethod : MetadataFunction
                 i,
                 hasDefault: varargType is null && row.Attributes.HasFlag(ParameterAttributes.Optional),
                 isVararg: varargType is not null,
-                isRef: type.IsByReference));
+                isRef: type.IsByReference && !isIn,
+                isIn: isIn));
         }
 
         return new MetadataMethod(
             declaringType,
             handle,
             name,
+            signature.GenericParameterCount,
             definition.Attributes,
+            OverridesAnother(reader, definition),
             declaringType.IsReadOnly || MetadataAttributes.HasReadOnly(reader, definition.GetCustomAttributes()),
             parameters.MoveToImmutable(),
-            [.. types.Select(static type => type.Type)],
+            types,
             isConstructor ? declaringType.SilkType : Annotate(signature.ReturnType.Type, returnAttributes),
             signature.ReturnType.IsExternalInit,
             obstacle);
@@ -227,6 +241,15 @@ internal sealed class MetadataMethod : MetadataFunction
             row.GetDefaultValue() is { IsNil: false } constant ? MetadataConstant.Read(reader, constant) : null,
             MetadataAttributes.ReadConstructorArguments(reader, attributes, parameter.Type));
     });
+
+    /// <summary>
+    /// Gets whether a method overrides one of a base type. A C# override that returns a more
+    /// derived type is a new method in metadata, with an attribute that says what it is.
+    /// </summary>
+    private static bool OverridesAnother(MetadataReader reader, MethodDefinition definition)
+        => definition.Attributes.HasFlag(MethodAttributes.Virtual)
+            && (!definition.Attributes.HasFlag(MethodAttributes.NewSlot)
+                || MetadataAttributes.HasPreserveBaseOverrides(reader, definition.GetCustomAttributes()));
 
     /// <summary>
     /// Finds what keeps a program from using the method apart from the types in its signature.

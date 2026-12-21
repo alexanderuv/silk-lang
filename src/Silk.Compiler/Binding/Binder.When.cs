@@ -181,7 +181,8 @@ internal sealed partial class Binder
 
             if (!subjectType.IsInteger || !Conversions.IsImplicit(subjectType, elementType))
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, subjectType.Name, elementType.Name);
+                var (subjectName, elementName) = TypeNames.Of(subjectType, elementType);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, subjectName, elementName);
                 return new BoundErrorExpression(condition);
             }
 

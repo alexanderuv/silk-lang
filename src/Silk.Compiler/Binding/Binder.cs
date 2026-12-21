@@ -462,8 +462,10 @@ internal sealed partial class Binder
             var context = BindingContext.ForDefaultValue(symbol, parameter, DeclareParameters(symbol));
             var bound = BindExpression(syntax, context, ExpressionUse.Expecting(parameter.Type));
             var value = BindConversion(bound, parameter.Type, () =>
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span,
-                    parameter.Name, symbol.Name, bound.Type.Name, parameter.Type.Name));
+            {
+                var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, parameter.Name, symbol.Name, from, to);
+            });
             defaults[i] = value;
         }
 
@@ -872,8 +874,8 @@ internal sealed partial class Binder
         }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan,
-                spelling, left.Type.Name, right.Type.Name);
+            var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, spelling, leftName, rightName);
         }
 
         return new BoundErrorExpression(syntax);
@@ -1209,8 +1211,10 @@ internal sealed partial class Binder
     private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
     {
         return BindConversion(argument, ArgumentType(function, parameter), () =>
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                parameter.Name, function.DisplayName, argument.Type.Name, parameter.Type.Name));
+        {
+            var (from, to) = TypeNames.Of(argument.Type, parameter.Type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span, parameter.Name, function.DisplayName, from, to);
+        });
     }
 
     /// <summary>
