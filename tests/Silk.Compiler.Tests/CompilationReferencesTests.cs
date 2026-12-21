@@ -256,6 +256,22 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void MethodWithATypeItsAssemblyDoesNotHave_IsAnErrorAboutTheReferencedVersion()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("System.Runtime", "System", "AddedLater")],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x12, 0x05])],
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2071 20: The type 'System.AddedLater' is not in the referenced version of the assembly 'System.Runtime'"],
+            CompileWithErrors("func Main() { Thing.M(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
     public void MethodWithATypeThatIsNotReferenced_IsAnErrorNamingItsAssembly()
     {
         // void M(T), T being the TypeRef in row 1; 0x12 is a class.

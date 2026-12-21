@@ -149,12 +149,15 @@ internal sealed partial class Binder
                 case { Kind: MetadataMemberKind.Event } member:
                     ReportObstacle(name, declaring, member.Name, MemberObstacle.Events);
                     return false;
+                case { Kind: MetadataMemberKind.GenericNestedType } member:
+                    ReportObstacle(name, declaring, member.Name, MemberObstacle.GenericTypes);
+                    return false;
                 default:
                     return true;
             }
         }
 
-        // The member may be one of a base type that is not referenced.
+        // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, syntax.Name, missing);
         else
@@ -177,6 +180,9 @@ internal sealed partial class Binder
                 break;
             case MemberObstacleKind.NeedsReference:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNotReferenced, name, obstacle.Text, obstacle.Assembly ?? "");
+                break;
+            case MemberObstacleKind.NeedsOtherVersion:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNotInReferencedVersion, name, obstacle.Text, obstacle.Assembly ?? "");
                 break;
             default:
                 throw new UnreachableException($"Unexpected obstacle '{obstacle.Kind}'.");

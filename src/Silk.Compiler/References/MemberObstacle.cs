@@ -2,10 +2,10 @@ namespace Silk.Compiler.References;
 
 /// <summary>
 /// Why a program cannot use a .NET member: it needs a feature the compiler does not have yet,
-/// its signature has something Silk has no form for, or it has a type of an assembly that is
-/// not referenced (rule 10.4.3). Such a member is never a candidate in a call.
+/// its signature has something Silk has no form for (rule 10.4.3), or it has a type that the
+/// references do not have. Such a member is never a candidate in a call.
 /// </summary>
-/// <param name="Kind">Which of the three it is, and so which error reports it.</param>
+/// <param name="Kind">What kind of obstacle it is, and so which error reports it.</param>
 /// <param name="Rank">
 /// How far the member is from being usable. Of several obstacles, a member has the one with the
 /// highest rank, and of several members, an error is about the one with the lowest.
@@ -13,7 +13,7 @@ namespace Silk.Compiler.References;
 /// <param name="Text">
 /// The missing feature, the reason the member cannot be used, or the full name of the missing type.
 /// </param>
-/// <param name="Assembly">The assembly that is not referenced, or <see langword="null"/>.</param>
+/// <param name="Assembly">The assembly of the missing type, or <see langword="null"/>.</param>
 internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string Text, string? Assembly = null)
 {
     /// <summary>A C# <c>params</c> parameter, a <c>vararg</c> one in Silk (rule 10.4.1).</summary>
@@ -68,12 +68,20 @@ internal sealed record MemberObstacle(MemberObstacleKind Kind, int Rank, string 
     public static MemberObstacle UnknownFeature { get; } = CannotBeUsed(16, "it uses a modifier or feature that this compiler does not know");
 
     /// <summary>
-    /// A type the program's references do not have.
+    /// A type of an assembly that is not referenced.
     /// </summary>
     /// <param name="type">The full name of the type.</param>
     /// <param name="assembly">The name of the assembly metadata expects it in.</param>
     public static MemberObstacle MissingReference(string type, string assembly)
         => new(MemberObstacleKind.NeedsReference, 17, type, assembly);
+
+    /// <summary>
+    /// A type that the referenced version of its assembly does not have.
+    /// </summary>
+    /// <param name="type">The full name of the type.</param>
+    /// <param name="assembly">The name of the assembly.</param>
+    public static MemberObstacle MissingFromReference(string type, string assembly)
+        => new(MemberObstacleKind.NeedsOtherVersion, 17, type, assembly);
 
     /// <summary>
     /// Gets the obstacle of a member that has both <paramref name="first"/> and <paramref name="second"/>.
@@ -99,4 +107,7 @@ internal enum MemberObstacleKind
 
     /// <summary>The member's signature has a type of an assembly that is not referenced.</summary>
     NeedsReference,
+
+    /// <summary>The member's signature has a type that the referenced version of its assembly lacks.</summary>
+    NeedsOtherVersion,
 }

@@ -66,4 +66,7 @@ internal enum MetadataMemberKind
 
     /// <summary>A type declared inside the type.</summary>
     NestedType,
+
+    /// <summary>A generic type declared inside the type.</summary>
+    GenericNestedType,
 }

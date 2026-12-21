@@ -695,6 +695,16 @@ internal static class DiagnosticDescriptors
             title: "Type in an assembly that is not referenced",
             messageFormat: "The type '{0}' is defined in the assembly '{1}', which is not referenced",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A type in the signature of a .NET member that its assembly, in the version that is
+        /// referenced, does not have. Arguments: the type's full name and its assembly.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TypeNotInReferencedVersion = new(
+            id: "SILK2071",
+            title: "Type not in the referenced version of its assembly",
+            messageFormat: "The type '{0}' is not in the referenced version of the assembly '{1}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

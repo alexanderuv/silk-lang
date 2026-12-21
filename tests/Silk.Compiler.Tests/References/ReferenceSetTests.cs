@@ -350,13 +350,20 @@ public sealed class ReferenceSetTests : IDisposable
     {
         var path = Write("Lib.dll", new TestAssembly("Lib")
         {
-            Types = [("Lib", "Thing")],
+            Types = [("Lib", "Loop")],
             BaseType = MetadataTokens.TypeDefinitionHandle(2),
         });
-        var thing = FindType(Load(path), "Lib", "Thing");
+        var derived = Write("Derived.dll", new TestAssembly("Derived")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [("Lib", "Lib", "Loop")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+        });
+        var thing = FindType(Load(path, derived), "Lib", "Thing");
 
+        // The error is about the type in the cycle, not the one that leads to it.
         var exception = Assert.Throws<UnreadableReferenceException>(() => thing.LookupLevels);
-        Assert.Equal((path, "the type 'Lib.Thing' derives from itself"), (exception.Path, exception.Reason));
+        Assert.Equal((path, "the type 'Lib.Loop' derives from itself"), (exception.Path, exception.Reason));
     }
 
     [Fact]
@@ -370,6 +377,29 @@ public sealed class ReferenceSetTests : IDisposable
 
         IEnumerable<IEnumerable<string>> Names(string type)
             => FindType(references, "System", type).LookupLevels.Types.Select(static level => level.Select(static found => found.MetadataName));
+    }
+
+    [Theory]
+    [InlineData("System.Runtime", "System", "AddedLater", "System.Runtime")]
+    [InlineData("System.Core", "System", "AddedLater", "System.Core")]
+    [InlineData("Forwarding", "Old", "Moved", "Gone")] // Forwarded to an assembly that is not referenced
+    public void MissingType_IsDescribedByTheAssemblyThatShouldHaveIt(string assembly, string @namespace, string type, string expectedAssembly)
+    {
+        var forwarding = Write("Forwarding.dll", new TestAssembly("Forwarding") { Forwarders = [("Old", "Moved", "Gone")] });
+        var library = Write("Lib.dll", new TestAssembly("Lib")
+        {
+            Types = [("Lib", "Thing")],
+            TypeReferences = [(assembly, @namespace, type)],
+            Methods = [("M", [0x00, 0x01, 0x01, 0x12, 0x05])],
+        });
+
+        var obstacle = Assert.Single(FindType(Load(forwarding, library), "Lib", "Thing").Methods).Obstacle;
+
+        Assert.Equal(
+            expectedAssembly == "Gone"
+                ? MemberObstacle.MissingReference($"{@namespace}.{type}", expectedAssembly)
+                : MemberObstacle.MissingFromReference($"{@namespace}.{type}", expectedAssembly),
+            obstacle);
     }
 
     private IEnumerable<MetadataMethod> MethodsOfThing(TestAssembly assembly)

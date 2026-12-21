@@ -143,6 +143,18 @@ public class Shape
     protected static class Hidden
     {
     }
+
+    /// <summary>A nested generic type.</summary>
+    /// <typeparam name="T">An unused type parameter.</typeparam>
+    public static class Part<T>
+    {
+    }
+
+    /// <summary>A nested generic type that is not public.</summary>
+    /// <typeparam name="T">An unused type parameter.</typeparam>
+    protected static class HiddenPart<T>
+    {
+    }
 }
 
 /// <summary>A class that inherits static methods.</summary>

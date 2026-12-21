@@ -95,18 +95,32 @@ internal sealed class ReferenceSet
     /// The type, or <see langword="null"/> if the assembly is not referenced or does not have it.
     /// </returns>
     public MetadataTypeSymbol? FindType(string assemblyName, string @namespace, string name)
+        => FindType(assemblyName, @namespace, name, out _);
+
+    /// <summary>
+    /// Finds a type as <see cref="FindType(string, string, string)"/> does.
+    /// </summary>
+    /// <param name="assemblyName">The assembly metadata refers to.</param>
+    /// <param name="namespace">The namespace of the type.</param>
+    /// <param name="name">The name of the type.</param>
+    /// <param name="lastAssembly">The assembly the search ended in, the last one a forwarder names.</param>
+    private MetadataTypeSymbol? FindType(string assemblyName, string @namespace, string name, out string lastAssembly)
     {
+        lastAssembly = assemblyName;
+
         // A chain of forwarders visits each assembly at most once, unless it is a cycle.
-        var next = assemblyName;
-        for (var visited = 0; next is not null && visited < _assemblies.Length; visited++)
+        for (var visited = 0; visited < _assemblies.Length; visited++)
         {
-            if (!_assembliesByName.TryGetValue(next, out var assembly))
+            if (!_assembliesByName.TryGetValue(lastAssembly, out var assembly))
                 return null;
 
             if (assembly.TryGetType(@namespace, name, out var handle))
                 return GetSymbol(assembly, handle);
 
-            next = assembly.GetForwardingTarget(@namespace, name);
+            if (assembly.GetForwardingTarget(@namespace, name) is not { } next)
+                return null;
+
+            lastAssembly = next;
         }
 
         return null;
@@ -138,20 +152,27 @@ internal sealed class ReferenceSet
     }
 
     /// <summary>
-    /// Describes a type for which <see cref="ResolveType"/> finds nothing. A nested type is
-    /// described by the type around it.
+    /// Describes a type for which <see cref="ResolveType"/> finds nothing: its assembly is not
+    /// referenced, or the referenced version of the assembly does not have it.
     /// </summary>
-    public static MemberObstacle DescribeMissing(MetadataReader reader, EntityHandle type)
+    public MemberObstacle DescribeMissing(MetadataReader reader, EntityHandle type)
     {
-        var (outermost, _) = Unnest(reader, (TypeReferenceHandle)DefinitionOf(reader, type));
+        var (outermost, nestedNames) = Unnest(reader, (TypeReferenceHandle)DefinitionOf(reader, type));
 
         // A type of another module of the same assembly has no assembly of its own.
         if (outermost.ResolutionScope.Kind != HandleKind.AssemblyReference)
             return MemberObstacle.UnknownFeature;
 
-        var (@namespace, name) = (reader.GetString(outermost.Namespace), reader.GetString(outermost.Name).Split('`')[0]);
-        var assembly = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
-        return MemberObstacle.MissingReference(@namespace.Length == 0 ? name : $"{@namespace}.{name}", reader.GetString(assembly.Name));
+        var (@namespace, name) = (reader.GetString(outermost.Namespace), reader.GetString(outermost.Name));
+        var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
+        _ = FindType(reader.GetString(scope.Name), @namespace, name, out var assembly);
+
+        var fullName = string.Join('.', ((IEnumerable<string>)[@namespace, name, .. nestedNames])
+            .Where(static part => part.Length > 0)
+            .Select(MetadataTypeSymbol.WithoutArity));
+        return _assembliesByName.ContainsKey(assembly)
+            ? MemberObstacle.MissingFromReference(fullName, assembly)
+            : MemberObstacle.MissingReference(fullName, assembly);
     }
 
     /// <summary>

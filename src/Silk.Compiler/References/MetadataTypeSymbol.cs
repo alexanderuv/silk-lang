@@ -24,7 +24,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         string @namespace,
         string metadataName,
         int arity)
-        : base(@namespace, metadataName.Split('`')[0], arity)
+        : base(@namespace, WithoutArity(metadataName), arity)
     {
         _references = references;
         _handle = handle;
@@ -139,6 +139,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         });
 
     /// <summary>
+    /// Gets the name of a type without the arity that <paramref name="metadataName"/>, for a
+    /// generic type, ends with.
+    /// </summary>
+    public static string WithoutArity(string metadataName) => metadataName.Split('`')[0];
+
+    /// <summary>
     /// Finds the type <paramref name="name"/> declared inside this one, public or not. A
     /// generic type's name ends with its arity.
     /// </summary>
@@ -190,8 +196,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         foreach (var handle in definition.GetNestedTypes())
         {
             var nested = reader.GetTypeDefinition(handle);
-            if (reader.StringComparer.Equals(nested.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.NestedType, MetadataMember.VisibilityOf(nested.Attributes));
+            var nestedName = reader.GetString(nested.Name);
+            if (WithoutArity(nestedName) == name)
+            {
+                return new MetadataMember(
+                    name,
+                    nestedName == name ? MetadataMemberKind.NestedType : MetadataMemberKind.GenericNestedType,
+                    MetadataMember.VisibilityOf(nested.Attributes));
+            }
         }
 
         foreach (var handle in definition.GetMethods())
@@ -239,7 +251,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         for (var type = this; ;)
         {
             if (!visited.Add(type))
-                throw new UnreadableReferenceException(Assembly.Path, $"the type '{Namespace}.{MetadataName}' derives from itself");
+                throw new UnreadableReferenceException(type.Assembly.Path, $"the type '{type.Namespace}.{type.MetadataName}' derives from itself");
 
             levels.Add([type]);
             var (baseType, missing) = type.Assembly.Read(type.ResolveBaseType);
@@ -280,7 +292,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Finds the type <paramref name="type"/> refers to, or says which one is not referenced.
     /// </summary>
     private (MetadataTypeSymbol? Type, MemberObstacle? Missing) Resolve(MetadataReader reader, EntityHandle type)
-        => _references.ResolveType(Assembly, reader, type) is { } found ? (found, null) : (null, ReferenceSet.DescribeMissing(reader, type));
+        => _references.ResolveType(Assembly, reader, type) is { } found ? (found, null) : (null, _references.DescribeMissing(reader, type));
 
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader)
     {

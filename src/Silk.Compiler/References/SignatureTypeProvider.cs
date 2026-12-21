@@ -45,7 +45,7 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     public SignatureType GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
         => _references.ResolveType(_assembly, reader, handle) is { } type
             ? FromSymbol(type)
-            : SignatureType.Without(ReferenceSet.DescribeMissing(reader, handle));
+            : SignatureType.Without(_references.DescribeMissing(reader, handle));
 
     /// <inheritdoc/>
     public SignatureType GetSZArrayType(SignatureType elementType)
@@ -78,7 +78,7 @@ internal sealed class SignatureTypeProvider(ReferenceSet references, ReferenceAs
     /// </remarks>
     public SignatureType GetModifiedType(SignatureType modifier, SignatureType unmodifiedType, bool isRequired)
     {
-        var obstacle = modifier.Obstacle is { Kind: MemberObstacleKind.NeedsReference } missing ? missing
+        var obstacle = modifier.Obstacle is { Assembly: not null } missing ? missing
             : modifier.Type is MetadataTypeSymbol type && (!isRequired || IsKnownModifier(type)) ? null
             : MemberObstacle.UnknownFeature;
         return unmodifiedType with { Obstacle = MemberObstacle.Worst(unmodifiedType.Obstacle, obstacle) };
