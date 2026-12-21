@@ -11,6 +11,11 @@ namespace Silk.Compiler.References;
 /// </summary>
 internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 {
+    /// <summary>
+    /// The message of the <c>[Obsolete]</c> that C# puts on a <c>ref struct</c> whose author did not mark it.
+    /// </summary>
+    private const string RefStructNotice = "Types with embedded references are not supported in this version of your compiler.";
+
     private readonly ReferenceSet _references;
     private readonly TypeDefinitionHandle _handle;
     private ImmutableArray<MetadataMethod> _methods;
@@ -174,6 +179,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public static string WithoutArity(string metadataName) => metadataName.Split('`')[0];
 
     /// <summary>
+    /// Gets the name of the type with its namespace and the types around it, as a program writes it.
+    /// </summary>
+    public string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
+
+    /// <summary>
     /// Finds the type <paramref name="name"/> declared inside this one, public or not. A
     /// generic type's name ends with its arity.
     /// </summary>
@@ -292,9 +302,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         var notices = MetadataAttributes.ReadUsageNotices(reader, reader.GetTypeDefinition(_handle).GetCustomAttributes());
 
-        // A ref struct is also marked obsolete, for compilers that do not know ref structs.
+        // C# also marks a ref struct as obsolete, for compilers that do not know ref structs.
         if (Obstacle == MemberObstacle.RefStructs)
-            notices = notices.RemoveAll(static notice => notice.Kind == UsageNoticeKind.ObsoleteAsError);
+            notices = notices.Remove(new UsageNotice(UsageNoticeKind.ObsoleteAsError, RefStructNotice));
 
         return DeclaringType is null ? notices.AddRange(Assembly.UsageNotices) : notices;
     }

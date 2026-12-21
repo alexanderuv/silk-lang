@@ -82,10 +82,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Dup:
                 Adjust(pop: 1, push: 2);
                 break;
-            case ILOpCode.Pop:
-                Adjust(pop: 1, push: 0);
-                break;
-            case ILOpCode.Initobj:
+            case ILOpCode.Pop or ILOpCode.Initobj:
                 Adjust(pop: 1, push: 0);
                 break;
             case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box

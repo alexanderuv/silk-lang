@@ -120,6 +120,17 @@ public sealed class ConstructorTests
         }
         """, "A\nb\n2\nABC\n");
 
+    [Fact]
+    public Task MemberThatIsNotPublic_DoesNotHideOneThatIs() => AssertRunsAsync("""
+        func Main() {
+            let byType: HidingByType.Label = HidingByType.Label("a")
+            let byField: System.HidingByField.Label = System.HidingByField.Label("b")
+            Print(byType.Text() + byField.Text())
+            let entry: Hidden.Entry = Hidden.Entry()
+            Print(entry.Number())
+        }
+        """, "ab\n8\n", WithLibrary);
+
     [Theory]
     [InlineData("AbstractBox()", 1, "AbstractBox", "it is an abstract class")]
     [InlineData("System.IO.Stream()", 11, "Stream", "it is an abstract class")]
@@ -132,6 +143,7 @@ public sealed class ConstructorTests
     [InlineData("Unit()", 1, "Unit", "it has no public constructor")]
     [InlineData("RequiringBox()", 1, "RequiringBox", "it has 'required' members")]
     [InlineData("RequiringPoint()", 1, "RequiringPoint", "it has 'required' members")]
+    [InlineData("RequiringPoint(1)", 1, "RequiringPoint", "it has 'required' members")]
     [InlineData("RequiringSize()", 1, "RequiringSize", "it has 'required' members")]
     public void TypeThatCannotBeCreated_IsAnErrorNamingTheReason(string statement, int column, string type, string reason)
         => AssertError(statement, $"SILK2075 2:{column}: Cannot create '{type}' because {reason}");

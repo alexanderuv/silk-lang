@@ -230,3 +230,35 @@ public static class Trial
     /// <summary>Returns a number.</summary>
     public static int Number() => 6;
 }
+
+/// <summary>A class whose private nested class has the name of a public one it inherits.</summary>
+public class HidingByType : Box
+{
+    private static readonly Label Private = new();
+
+    /// <summary>Uses the private class.</summary>
+    public static int Value() => Private.Value();
+
+    private new sealed class Label
+    {
+        public int Value() => 3;
+    }
+}
+
+/// <summary>A class whose private field has the name of a public nested class it inherits.</summary>
+public class HidingByField : Box
+{
+    private new readonly int Label = 3;
+
+    /// <summary>Returns the private field.</summary>
+    public int Value() => Label;
+}
+
+/// <summary>A class with the name of a namespace, and a private member with that of a type in it.</summary>
+public class Hidden
+{
+    private readonly int Entry = 3;
+
+    /// <summary>Returns the private field.</summary>
+    public int Value() => Entry;
+}

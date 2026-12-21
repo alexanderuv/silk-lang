@@ -100,8 +100,8 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets whether the method may change the value it is called on: it belongs to a struct, and
-    /// neither it nor the struct says that it does not. An inherited method runs on a boxed copy,
-    /// and the primitive types, whose methods are not all marked, never change.
+    /// neither it nor the struct says that it does not. A method that the struct inherits is
+    /// assumed not to, and the primitive types, whose methods are not all marked, never change.
     /// </summary>
     private bool MayChangeReceiver
         => ReceiverPassing == ReceiverPassing.Address && Receiver?.Type is not PrimitiveTypeSymbol && Function is MetadataMethod { IsReadOnly: false };

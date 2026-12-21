@@ -272,10 +272,12 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Empty(dated.UsageNotices);
     }
 
-    [Fact]
-    public void UsageNotices_OfAType_IncludeThoseOfItsAssembly()
+    [Theory]
+    [InlineData(TestAssembly.AssemblyOwner)]
+    [InlineData(TestAssembly.ModuleOwner)]
+    public void UsageNotices_OfAType_IncludeThoseOfItsAssemblyAndModule(string owner)
     {
-        var references = Load(Write("Lib.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing"), ("Lib", "Inner")], Nesting = (3, 2), ExperimentalId = "LIB1" }));
+        var references = Load(Write("Lib.dll", new TestAssembly("Lib") { Types = [("Lib", "Thing"), ("Lib", "Inner")], Nesting = (3, 2), Experimental = (owner, "LIB1") }));
 
         var thing = FindType(references, "Lib", "Thing");
         Assert.Equal<UsageNotice>([new UsageNotice(UsageNoticeKind.Experimental, "LIB1")], thing.UsageNotices);
@@ -285,10 +287,13 @@ public sealed class ReferenceSetTests : IDisposable
     [Fact]
     public void UsageNotices_LeaveOutTheMarkForOlderCompilersOnARefStruct()
     {
-        var span = FindType(Load(), "System", "Span`1");
+        var references = Load([.. TestReferences.WithLibrary.ReferencePaths]);
+        var window = FindType(references, "System", "Window");
+        var old = FindType(references, "System", "OldWindow");
 
-        Assert.Equal(MemberObstacle.RefStructs, span.Obstacle);
-        Assert.Empty(span.UsageNotices);
+        Assert.Equal(MemberObstacle.RefStructs, window.Obstacle);
+        Assert.Empty(window.UsageNotices);
+        Assert.Equal<UsageNotice>([new UsageNotice(UsageNoticeKind.ObsoleteAsError, "Use Window.")], old.UsageNotices);
     }
 
     [Theory]
@@ -302,6 +307,12 @@ public sealed class ReferenceSetTests : IDisposable
     public void HasNamespace_KnowsTheNamespacesOfPublicTypes_AndThoseAroundThem(string @namespace, bool exists)
         => Assert.Equal(exists, Load().HasNamespace(@namespace));
 
+    [Theory]
+    [InlineData("Guid", "System.Guid")]
+    [InlineData("Lazy`1", "System.Lazy")]
+    public void FullName_IsAsAProgramWritesIt(string name, string fullName)
+        => Assert.Equal(fullName, FindType(Load(), "System", name).FullName);
+
     [Fact]
     public void NestedType_IsNamedByTheTypeAroundIt()
     {
@@ -312,6 +323,7 @@ public sealed class ReferenceSetTests : IDisposable
         var folder = Assert.IsType<MetadataTypeSymbol>(getFolderPath.ParameterTypes[0]);
         Assert.Equal(("System", "SpecialFolder"), (folder.Namespace, folder.MetadataName));
         Assert.Same(environment, folder.DeclaringType);
+        Assert.Equal("System.Environment.SpecialFolder", folder.FullName);
         Assert.True(folder.IsValueType);
         Assert.Same(folder, environment.FindNestedType("SpecialFolder"));
     }

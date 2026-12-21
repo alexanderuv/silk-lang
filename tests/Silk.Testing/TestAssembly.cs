@@ -58,8 +58,10 @@ internal sealed class TestAssembly(string name)
     /// <summary>The first parameter of the last method, as the owner of a <see cref="RequiredFeature"/>.</summary>
     public const string ParameterOwner = "<parameter>";
 
-    /// <summary>The diagnostic id of the <c>[Experimental]</c> on the assembly, if it has one.</summary>
-    public string? ExperimentalId { get; init; }
+    /// <summary>
+    /// The owner of an <c>[Experimental]</c>, named as for <see cref="RequiredFeature"/>, and its diagnostic id.
+    /// </summary>
+    public (string Owner, string Id)? Experimental { get; init; }
 
     /// <summary>The types the assembly forwards, each to the assembly named last.</summary>
     public ImmutableArray<(string Namespace, string Name, string Assembly)> Forwarders { get; init; } = [];
@@ -111,8 +113,8 @@ internal sealed class TestAssembly(string name)
             metadata.AddParameter(ParameterAttributes.None, metadata.GetOrAddString("value"), sequenceNumber: 1);
         if (RequiredFeature is { } required)
             AddAttribute(owners[required.Owner], "System.Runtime.CompilerServices", "CompilerFeatureRequiredAttribute", required.Feature, required.IsOptional);
-        if (ExperimentalId is not null)
-            AddAttribute(EntityHandle.AssemblyDefinition, "System.Diagnostics.CodeAnalysis", "ExperimentalAttribute", ExperimentalId);
+        if (Experimental is { } experimental)
+            AddAttribute(owners[experimental.Owner], "System.Diagnostics.CodeAnalysis", "ExperimentalAttribute", experimental.Id);
 
         foreach (var forwarder in Forwarders)
         {

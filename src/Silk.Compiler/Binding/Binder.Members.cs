@@ -39,8 +39,9 @@ internal sealed partial class Binder
     /// <param name="syntax">The member and what is before its dot.</param>
     /// <param name="type">The type that is before the dot, or that the value there has.</param>
     /// <param name="isStatic">Whether the type is before the dot, and not a value.</param>
+    /// <param name="context">The context of the member.</param>
     /// <returns>Whether it is wrong, and so has been reported.</returns>
-    private bool ReportUnusableMember(MemberAccessExpression syntax, NamedType type, bool isStatic)
+    private bool ReportUnusableMember(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
     {
         if (isStatic && ReportTypeKeyword(syntax))
             return true;
@@ -55,19 +56,30 @@ internal sealed partial class Binder
         if (methods.Exists(method => method.IsStatic == isStatic))
             return false;
 
-        ReportWrongKind(syntax, type, isStatic);
+        ReportWrongKind(syntax, type, isStatic, context);
         return true;
     }
 
     /// <summary>
     /// Reports that a method is static but used through a value, or the other way around (rule 5.5.11).
     /// </summary>
-    private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic)
-        => _diagnostics.Report(
-            isStatic ? DiagnosticDescriptors.Binder.MemberIsNotStatic : DiagnosticDescriptors.Binder.MemberIsStatic,
-            syntax.MemberName.Span,
-            type.Name,
-            syntax.Name);
+    private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
+    {
+        if (isStatic)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, syntax.MemberName.Span, type.Name, syntax.Name);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, syntax.MemberName.Span, NameBeforeDot(type, context), syntax.Name);
+    }
+
+    /// <summary>
+    /// Gets a name that leads to <paramref name="type"/> before a dot: its simple name, or its
+    /// full one where the simple name means a variable, another type or nothing.
+    /// </summary>
+    private string NameBeforeDot(NamedType type, BindingContext context)
+        => type.Definition is { } definition
+            && (context.Scope.LookupValue(type.Name) is VariableSymbol or ParameterSymbol || FindType(type.Name)?.Type != type.Type)
+                ? definition.FullName
+                : type.Name;
 
     /// <summary>
     /// Reports <c>Type.self</c>, the type's <c>System.Type</c> object, and <c>Type.init</c>, its
@@ -145,7 +157,7 @@ internal sealed partial class Binder
         if (!unusable.IsEmpty)
             ReportUnusableCandidates(syntax, callee.MemberName.Span, unusable);
         else if (methods.Exists(static level => !level.IsEmpty))
-            ReportWrongKind(callee, type, isStatic);
+            ReportWrongKind(callee, type, isStatic, context);
         else if (HasOtherUsableMember(type, callee))
             ReportUnsupported(callee.Span, "Calling a member");
 
@@ -237,10 +249,11 @@ internal sealed partial class Binder
         }
 
         // The zero value of a struct with required members does not have them set.
-        if (definition.HasRequiredMembers && argumentCount == 0 && HasZeroValueConstructor(type))
+        var hasConstructor = ConstructorsOf(type).Any();
+        if (definition.HasRequiredMembers && HasZeroValueConstructor(type) && (argumentCount == 0 || !hasConstructor))
             return MemberObstacle.RequiredMembers.Text;
 
-        return ConstructorsOf(type).Any() ? null : NoConstructor;
+        return hasConstructor ? null : NoConstructor;
     }
 
     /// <summary>
@@ -289,19 +302,17 @@ internal sealed partial class Binder
     private bool HasOtherUsableMember(NamedType type, MemberAccessExpression syntax)
     {
         var name = syntax.MemberName.Span;
-        foreach (var declaring in type.Levels.SelectMany(static level => level))
+        if (FindMember(type, syntax.Name) is var (declaring, member))
         {
-            switch (declaring.FindOtherMember(syntax.Name))
+            switch (member)
             {
-                case null:
-                    continue;
-                case { IsPublic: false } member:
+                case { IsPublic: false }:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, name, member.Name, member.Visibility);
                     return false;
-                case { Kind: MetadataMemberKind.Event } member:
+                case { Kind: MetadataMemberKind.Event }:
                     ReportObstacle(name, declaring, member.Name, MemberObstacle.Events);
                     return false;
-                case { Kind: MetadataMemberKind.GenericNestedType } member:
+                case { Kind: MetadataMemberKind.GenericNestedType }:
                     ReportObstacle(name, declaring, member.Name, MemberObstacle.GenericTypes);
                     return false;
                 default:

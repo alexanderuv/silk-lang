@@ -53,22 +53,34 @@ internal sealed partial class Binder
                 : null;
 
     /// <summary>
-    /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> and the
-    /// type that declares it. The member is <see langword="null"/> if it is a public method.
+    /// Finds the innermost public member <paramref name="name"/> of <paramref name="type"/> and
+    /// the type that declares it, or, if there is none, the innermost one that is not public,
+    /// which hides nothing. The member is <see langword="null"/> if it is a public method.
     /// </summary>
     private static (MetadataTypeSymbol Declaring, MetadataMember? Member)? FindMember(NamedType type, string name)
     {
+        (MetadataTypeSymbol Declaring, MetadataMember? Member)? inaccessible = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
             if (declaring.Methods.Any(method => IsNamed(method, name)))
                 return (declaring, null);
 
-            if (declaring.FindOtherMember(name) is { } member)
+            if (declaring.FindOtherMember(name) is not { } member)
+                continue;
+
+            if (member.IsPublic)
                 return (declaring, member);
+            inaccessible ??= (declaring, member);
         }
 
-        return null;
+        return inaccessible;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
+    /// </summary>
+    private static bool HasPublicMember(NamedType type, string name)
+        => FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
 
     /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
@@ -111,8 +123,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
     /// refers to: a variable or parameter, a type, or a namespace, in that order (rule 6.26.3).
-    /// The first that has the member is chosen, or, if none has it, the first there is, so that
-    /// an error is about that one.
+    /// The first that has the member, and it is public, is chosen, or, if none has it, the first
+    /// there is, so that an error is about that one.
     /// </summary>
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
@@ -127,12 +139,12 @@ internal sealed partial class Binder
         var isNamespace = _core.References.HasNamespace(name);
 
         if (valueType is not null
-            && (valueType == TypeSymbol.Error || type is null && !isNamespace || FindMember(NamedTypeOf(valueType), memberName) is not null))
+            && (valueType == TypeSymbol.Error || type is null && !isNamespace || HasPublicMember(NamedTypeOf(valueType), memberName)))
         {
             return AsMeaning(BindIdentifierExpression(syntax, context));
         }
 
-        if (type is not null && (IsTypeKeyword(memberName) || FindMember(type, memberName) is not null))
+        if (type is not null && (IsTypeKeyword(memberName) || HasPublicMember(type, memberName)))
             return UseType(type, syntax.Span);
 
         if (isNamespace && NamespaceHas(name, memberName))
@@ -168,12 +180,12 @@ internal sealed partial class Binder
             case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
                 return memberName is null ? nested : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
-                return ReportUnusableMember(syntax, type, isStatic: true) ? null : new UnsupportedMember();
+                return ReportUnusableMember(syntax, type, isStatic: true, context) ? null : new UnsupportedMember();
             // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
             case ValueMeaning when syntax.IsSafeNavigation:
                 return new UnsupportedMember();
             case ValueMeaning { Value: var value }:
-                return !CheckHasValue(value) || ReportUnusableMember(syntax, NamedTypeOf(value.Type), isStatic: false) ? null : new UnsupportedMember();
+                return !CheckHasValue(value) || ReportUnusableMember(syntax, NamedTypeOf(value.Type), isStatic: false, context) ? null : new UnsupportedMember();
             default:
                 throw new UnreachableException("The target of a member that is not supported is reported.");
         }
@@ -189,7 +201,7 @@ internal sealed partial class Binder
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = _core.References.HasNamespace(fullName);
         if (FindType(@namespace.Name, syntax.Name) is { } type
-            && (!isNamespace || memberName is null || IsTypeKeyword(memberName) || FindMember(type, memberName) is not null))
+            && (memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
             return memberName is null ? type : UseType(type, syntax.MemberName.Span);
         }
