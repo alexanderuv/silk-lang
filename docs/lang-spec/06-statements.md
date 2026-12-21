@@ -43,7 +43,7 @@ var result: Int          // Uninitialized
 
 > **Rule 6.5:** `var` bindings can be reassigned.
 
-> **Rule 6.6:** A local that holds a struct must be `var` to call its `mutating` methods or assign its `var` fields. Rules 4.4 and 4.4.2 cover structs held elsewhere.
+> **Rule 6.6:** A local that holds a struct must be `var` to call its `mutating` methods, assign its `var` fields, or use a setter that changes it. Rules 4.4 to 4.4.3 give the details and cover structs held elsewhere.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
 

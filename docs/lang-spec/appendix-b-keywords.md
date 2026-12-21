@@ -38,7 +38,7 @@ Hard keywords are always reserved and cannot be used as identifiers without [esc
 |---------|-------------|
 | `override` | Overrides a base class member |
 | `const` | Compile-time constant |
-| `mutating` | Struct method modifies the struct |
+| `mutating` | Struct method or setter modifies the struct |
 | `operator` | Defines operator overload |
 | `infix` | Can be called with infix notation |
 
