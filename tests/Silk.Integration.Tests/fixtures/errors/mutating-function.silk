@@ -1,0 +1,5 @@
+mutating func F(): Int = 1
+
+func Main() {
+    Print(F())
+}

@@ -43,7 +43,7 @@ var result: Int          // Uninitialized
 
 > **Rule 6.5:** `var` bindings can be reassigned.
 
-> **Rule 6.6:** For structs, only a `var` binding allows calling `mutating` methods and assigning `var` fields.
+> **Rule 6.6:** A local that holds a struct must be `var` to call its `mutating` methods or assign its `var` fields. Rule 4.4 covers structs held elsewhere.
 
 > **Rule 6.7:** `var` bindings must be initialized before first read.
 
@@ -104,7 +104,7 @@ x %= 3      // x = x % 3
 
 > **Rule 6.9.1:** An assignment is a statement, not an expression: it produces no value and cannot appear inside another expression.
 
-> **Rule 6.9.2:** The target of an assignment must be assignable: a `var` local (or, in later chapters, a mutable property or element). Assigning to a `let` local or to a function parameter is a compile-time error. The assigned value must convert implicitly to the target's type.
+> **Rule 6.9.2:** The target of an assignment must be assignable: a `var` local (or, in later chapters, a mutable property or element). Assigning to a `let` local or to a function parameter that is not `ref` is a compile-time error. The assigned value must convert implicitly to the target's type.
 
 > **Rule 6.9.3:** For `x op= e`, the result of `x op e` must convert implicitly to the type of `x`.
 

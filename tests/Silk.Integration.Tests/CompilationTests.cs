@@ -114,6 +114,7 @@ public sealed class CompilationTests
                 $"{Lexer.UnterminatedString.Id} 3:13: Unterminated string literal",
             ]
         },
+        { "errors/mutating-function.silk", [$"{Binder.MutatingOutsideStruct.Id} 1:1: 'mutating' applies only to struct members"] },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         // A syntax error does not hide a type error: both are reported, in source order.
         {

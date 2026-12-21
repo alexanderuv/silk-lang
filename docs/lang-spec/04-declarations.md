@@ -87,9 +87,9 @@ var c2 = Counter(0)
 c2.Increment()  // OK: 'var' binding allows mutating calls
 ```
 
-> **Rule 4.4:** `mutating` methods can only be called on `var` bindings. A parameter is not one, unless it is a `ref` parameter.
+> **Rule 4.4:** A `mutating` method can be called, and a `var` field assigned, only on a struct that may change: one held in a `var` local, a `ref` parameter, a `var` property of a class object, a writable collection element, or a `var` field of another struct that may change. A `let` binding to that class object or collection does not prevent it (Rule 6.4). Inside a `mutating` method, `self` may change.
 
-> **Rule 4.4.1:** `mutating` applies only to struct members. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
+> **Rule 4.4.1:** `mutating` applies only to struct members; on any other function it is an error. Class and object methods are never marked, and there are no `mutating` parameters: a function changes the caller's struct through a [`ref` parameter](#the-ref-parameter-modifier). To promise that a function does not change a collection, give the parameter a read-only type:
 
 ```silk
 func Total(items: IReadOnlyList<Int>): Int   // cannot call Add: the type has no such method

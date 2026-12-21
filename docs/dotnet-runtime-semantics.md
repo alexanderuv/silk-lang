@@ -381,7 +381,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 ### 10.3 Calls on Value Types
 
 - An instance method call on a struct needs the struct's **address** as `this`: `ldloca` for locals, `ldarga` for parameters, `ldflda` for fields, and `ldelema` for array elements. Calling through `ldloc` plus a temporary works, but any mutation then lands on the temporary.
-- IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately, using the same rules as C#'s defensive copies (section 5).
+- IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately. Which one Silk uses is open (see [11.11](#1111-net-interop-and-mutability)).
 - A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case), so Silk must reject it or write the value back (see [11.7](#117-indexers-return-references)).
 
 ### 10.4 Nullability Metadata
@@ -600,7 +600,15 @@ var c2 = Counter(0)
 c2.Count = 5         // OK: 'var' binding and 'var' field
 ```
 
-Assigning a field of a struct requires both a `var` field and a `var` path to it. Every step of the access path must be assignable.
+Assigning a field of a struct requires a `var` field, in a struct that may change (rule 4.4). Follow the access path back from the field: every struct field on the way must be `var`, up to the first local, parameter, class property or collection element. That one must be writable: a `var` local, a `ref` parameter, a `var` property, or an element with a setter. The path stops there, so a class object or collection may itself be held by a `let` binding:
+
+```silk
+class Box(var Item: Counter)
+let box = Box(Counter(0))
+box.Item.Count = 5   // 'let box' does not prevent this (rule 6.4)
+```
+
+`Item` is a property, so its getter returns a copy. Section 11.7 decides how the change is written back.
 
 **IL:** `let` fields → `initonly`. A field assignment needs the struct's address: `ldloca` (local), `ldflda` (field of a field), or `ldelema` (array element), followed by `stfld`. When the struct comes from a call or a getter there is no address, which is the CS1612 case from section 5.
 
@@ -734,6 +742,8 @@ The original proposal was for Silk's `List<T>`, `Map<K,V>`, and `Set<T>` to be w
 
 The trade-off: wrapper classes must implement the .NET collection interfaces, or every call into a .NET API needs a conversion. That runs against principle 2 ("every .NET type is usable from Silk without wrappers"). Interface mappings, in turn, cannot return element references (11.7).
 
+Silk's `List<T>` must also convert to `IReadOnlyList<T>`, which rule 4.4.1 recommends for parameters that must not change a collection. `IList<T>` does not extend `IReadOnlyList<T>` in .NET 10, so the mapping to `IList<T>` does not provide that conversion.
+
 Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a Kotlin-style `iterator()` method.
 
 ### 11.13 Summary
@@ -766,7 +776,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Ref-returning subscripts versus write-back (11.7), and the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
-| Standard library collections: wrappers or interface mappings (11.12)? | V14 |
+| Standard library collections: wrappers or interface mappings, and how `List<T>` converts to `IReadOnlyList<T>` (11.12)? | V14 |
 
 ---
 
