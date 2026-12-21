@@ -44,6 +44,8 @@ public sealed class CompilationTests
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
+        // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
+        { "line-continuation.silk", "42\n7\nstatement\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
@@ -122,6 +124,14 @@ public sealed class CompilationTests
                 $"{Lexer.UnterminatedString.Id} 3:17: Unterminated string literal",
                 $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
                 $"{Lexer.UnterminatedString.Id} 3:19: Unterminated string literal",
+            ]
+        },
+        // A line starting with '?.' continues the expression, and one starting with '...' does not.
+        {
+            "errors/line-continuation.silk",
+            [
+                $"{Binder.UnsupportedExpression.Id} 3:18: A member access is not yet supported by the compiler",
+                $"{Parser.UnexpectedToken.Id} 7:5: Unexpected '.'",
             ]
         },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },

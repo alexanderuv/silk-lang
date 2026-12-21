@@ -1,0 +1,9 @@
+func Main() {
+    let s = "abc"
+    let length = s
+        // The error is at the start of the whole expression.
+        ?.Length
+    let one = 1
+    ...5
+    Print(one)
+}

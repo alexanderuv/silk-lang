@@ -18,7 +18,8 @@ internal sealed partial class Parser
         Token? elseKeyword = null;
         SyntaxNode? elseBranch = null;
 
-        if (Check(TokenKind.ElseKeyword))
+        // An 'else ->' is an entry of the 'when' around this 'if'.
+        if (Check(TokenKind.ElseKeyword) && !IsArrowNext(offset: 1))
         {
             elseKeyword = Advance();
             // else if ...

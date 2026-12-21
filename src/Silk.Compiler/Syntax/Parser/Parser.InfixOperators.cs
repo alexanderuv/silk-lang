@@ -153,9 +153,9 @@ internal sealed partial class Parser
                 group => group.OrderByDescending(entry => tokens(entry).Length).ToImmutableArray());
 
     /// <summary>
-    /// Whether the current tokens spell <c>-&gt;</c>.
+    /// Whether the tokens <paramref name="offset"/> places after the current one spell <c>-&gt;</c>.
     /// </summary>
-    private bool IsArrowNext() => ReferenceEquals(MatchInfixOperator(), ArrowOperator);
+    private bool IsArrowNext(int offset = 0) => CheckSequence(ArrowOperator.Tokens.AsSpan(), offset);
 
     private static InfixOperator Infix(Precedence precedence, InfixParse parse, params ReadOnlySpan<TokenKind> tokens)
         => new([.. tokens], precedence, Associativity.Left, parse);

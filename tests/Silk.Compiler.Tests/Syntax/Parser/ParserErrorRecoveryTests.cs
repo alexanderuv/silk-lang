@@ -123,6 +123,39 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("let x = F(1 2)", ".B()")]
+    [InlineData("let x = F(1 2)", "?.B()")]
+    [InlineData("let x = F(1 2)", "? 1 : 2")]
+    [InlineData("let x = c ? F(1 2)", ": 3")]
+    [InlineData("let x = c ? F(1 2)", ".B()\n    : 3")]
+    [InlineData("if F(1 2) { A() }", "else { B() }")]
+    [InlineData("if F(1 2) { A() }", "else if c { B() }\n    else { C() }")]
+    public void LineThatContinuesTheStatement_BelongsToTheAbandonedStatement(string first, string next)
+    {
+        var source = $"func Main() {{\n    {first}\n    // comment\n    {next}\n    G()\n}}\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected ')', got '2'", "2");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, $"{first}\n    // comment\n    {next}");
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+    }
+
+    [Fact]
+    public void CatchAndFinallyOnTheirOwnLines_BelongToTheAbandonedTry()
+    {
+        const string statement = "try 1 { A() }\n    catch { B() }\n    finally { C() }";
+        const string source = $"func Main() {{\n    {statement}\n    G()\n}}\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected '{', got '1'", "1");
+
+        var block = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, block.Statements.Length);
+        AssertAbandoned(block.Statements[0], source, statement);
+    }
+
+    [Theory]
     [InlineData("let x = ; G()")]
     [InlineData("let x =\n    ; G()")]
     public void ErrorAtASemicolon_EndsTheAbandonedStatement(string line)

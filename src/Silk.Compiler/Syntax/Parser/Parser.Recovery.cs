@@ -22,7 +22,7 @@ internal sealed partial class Parser
     /// </summary>
     private enum RecoveryScope
     {
-        /// <summary>A statement in a block: up to a new line or <c>;</c>, or the block's <c>}</c>.</summary>
+        /// <summary>A statement in a block: up to a <c>;</c> or a new line that does not continue it, or the block's <c>}</c>.</summary>
         Statement,
 
         /// <summary>A member in a type body: up to the next member, or the body's <c>}</c>.</summary>
@@ -175,19 +175,28 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether skipping stops at the current token. A statement ends at a <c>;</c>, which its
-    /// block takes as a separator, or at a new line. It keeps the token its error was reported
-    /// at when that token starts a new line but starts no statement, so the next statement
-    /// does not fail at it again with no diagnostic of its own; a <c>;</c> is never kept.
+    /// block takes as a separator, or at a new line that does not continue it. It keeps the
+    /// token its error was reported at when that token starts a new line but starts no
+    /// statement, so the next statement does not fail at it again with no diagnostic of its
+    /// own; a <c>;</c> is never kept.
     /// </summary>
     private bool IsAtRecoveryPoint(RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
-            || (IsAtStartOfLine()
+            || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
         RecoveryScope.TypeMember => IsAtMemberStart(),
         RecoveryScope.TopLevel => IsAtTopLevelDeclarationStart(),
         _ => IsAtTopLevelDeclarationStart() || Check(TokenKind.ImportKeyword),
     };
+
+    /// <summary>
+    /// Whether the current token, at the start of a line, continues the statement before it
+    /// (rule 6.27): it continues an expression, or is the <c>:</c> of a ternary or the next
+    /// part of an <c>if</c> or <c>try</c>.
+    /// </summary>
+    private bool IsAtStatementContinuation() => IsAtLineContinuation() || Current.Kind is
+        TokenKind.Colon or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword;
 
     /// <summary>
     /// Pushes the closer an opening token awaits, or pops back to the opener a closing
