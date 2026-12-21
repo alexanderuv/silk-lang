@@ -1,0 +1,19 @@
+func `func`(`object`: Int, `it`: Int = 0): Int = `object` - `it`
+
+func Main() {
+    let `class` = 1
+    Print(`class`)
+    Print("class ${`class`}")
+
+    // The backticks are not part of the name.
+    var `count` = 2
+    count += `class`
+    Print(count)
+
+    `while`@ while true {
+        while true { break@`while` }
+    }
+    Print(`count`)
+
+    Print(`func`(`it`: 3, `object`: 10))
+}

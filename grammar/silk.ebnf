@@ -912,6 +912,8 @@ IDENTIFIER
     = nameText                             (* that is not a hard keyword *)
     | "`" ( nameText | KEYWORD ) "`"       (* escaped identifier *)
     ;
+(* An escaped identifier is one token, never acts as a keyword, and is the same name
+   as the one without backticks: `count` is count. *)
 
 nameText
     = ( letter | "_" ) { letter | digit | "_" }
@@ -967,14 +969,14 @@ STRING_LITERAL
 stringCharacter
     = (* any character except '"', "\" and a line break *)
     ;
-(* A "$" followed by an identifier or "{" begins an interpolation; any other "$"
-   is a stringCharacter. Write a literal "$" before one as "\$". *)
+(* A "$" followed by a nameText or "{" begins an interpolation; any other "$" is a
+   stringCharacter. Write a literal "$" before one as "\$". *)
 
 RAW_STRING_LITERAL
     = '"""' { rawStringCharacter | interpolation } '"""'
     ;
-(* Raw strings process no escape sequences. A "$" not followed by an identifier
-   or "{" is an ordinary character; write a literal "$" before one as ${"$"}. *)
+(* Raw strings process no escape sequences. A "$" not followed by a nameText or
+   "{" is an ordinary character; write a literal "$" before one as ${"$"}. *)
 
 rawStringCharacter
     = (* any character, line breaks included, that does not begin the closing '"""' *)
@@ -989,9 +991,10 @@ unicodeEscape
     ;
 
 interpolation
-    = "$" IDENTIFIER
+    = "$" nameText
     | "$" "{" expression "}"
     ;
+(* "$" takes no backticks: an escaped identifier needs the braces. *)
 
 letter
     = "a"..."z" | "A"..."Z" | unicodeLetter
