@@ -144,7 +144,7 @@ Soft keywords have special meaning only in their own context. Anywhere else, eac
 
 | Keyword | Context | Meaning |
 |---------|---------|---------|
-| `by` | After a base type or a property's type, where delegation is written | Delegation |
+| `by` | After a base type of a class or object, or after a property's type, on the same line or the next | Delegation |
 | `extension` | At the start of an extension declaration | Extension block |
 | `field` | Inside a property accessor | The property's backing field |
 | `infix` | As a modifier before `func` | Function that can be called with infix notation |
@@ -161,9 +161,9 @@ Twice(by: it)                           // 14
 
 A statement can start with a name, so what follows the keyword decides there:
 
-- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` does, except before `by`, which there delegates to a base type named `extension`.
+- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` does, except before the `by` of a delegation, where `extension` names the base type or the property's type.
 - `infix` is a modifier when a `func` follows, on the same line or the next.
-- `by` is a name at the start of a line. A delegation keeps it on the line of the type before it.
+- `by` is a name, except that directly after a base type of a class or object, or after a property's type, it always delegates, on the next line too, because a declaration's header continues over lines ([rule 4.3.7](04-declarations.md#separating-declarations)). A statement there that starts with a variable named `by` needs a `;` before it or backticks: `` `by` = 2 ``.
 
 ## 1.6 Operators and Punctuation
 

@@ -17,6 +17,11 @@ func Main() {
     extension(1)
     Print(extension(field: 2))
 
+    // Only a `by` after a base type or a property's type continues the declaration before it.
+    var by = 4
+    by = by + 1
+    Print(by)
+
     var vararg = 0
     by@ while true {
         while true {

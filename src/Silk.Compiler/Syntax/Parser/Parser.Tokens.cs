@@ -154,7 +154,8 @@ internal sealed partial class Parser
     /// Whether the current token is an identifier. An <c>infix</c> or <c>extension</c> that
     /// starts a declaration is none, even where a name is due: after an incomplete line,
     /// such as <c>import System.</c>, the declaration on the next one stays whole. A base type
-    /// named <c>extension</c> may start a line, with the <c>by</c> of its delegation after it.
+    /// or a property's type named <c>extension</c> may start a line, with the <c>by</c> of its
+    /// delegation after it.
     /// </summary>
     private bool IsAtIdentifier() => Current.Kind switch
     {

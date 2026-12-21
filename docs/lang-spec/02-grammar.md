@@ -124,6 +124,8 @@ classDeclaration = modifiers "class" IDENTIFIER
 
 delegationSpecifiers = delegationSpecifier { "," delegationSpecifier } ;
 
+(* A "{" after the expression of a "by", outside parentheses and brackets, opens the
+   body of the declaration and is not a trailing lambda (rule 5.5.12). *)
 delegationSpecifier = constructorInvocation
                     | qualifiedType [ "by" expression ] ;
 
@@ -241,9 +243,8 @@ block = "{" [ statement { statementTerminator statement } [ statementTerminator 
 ```ebnf
 propertyDeclaration = modifiers ( "let" | "var" )
                       IDENTIFIER
-                      [ ":" type ]
-                      [ "=" expression ]
-                      [ propertyAccessors ] ;
+                      ( [ ":" type ] [ "=" expression ] [ propertyAccessors ]
+                      | ":" type "by" expression ) ;
 
 (* Accessors may start on a new line, and have no braces around them
    (rule 4.22.8). *)

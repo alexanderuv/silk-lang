@@ -88,7 +88,8 @@ internal sealed partial class Parser
     private Statement ParseDeclarationStatement() => ParseDeclaration() switch
     {
         PropertyDeclaration local => new LocalDeclarationStatement(local.Modifiers, local.Keyword, local.Name,
-            local.Colon, local.Type, local.EqualsToken, local.Initializer, local.Accessors),
+            local.Colon, local.Type, local.EqualsToken, local.Initializer,
+            local.ByKeyword, local.DelegateTarget, local.Accessors),
         Declaration declaration => new DeclarationStatement(declaration),
         _ => throw new UnreachableException("A declaration start always parses as a declaration."),
     };

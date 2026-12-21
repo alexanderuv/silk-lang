@@ -61,6 +61,20 @@ import System.Text as T                           // error: a namespace cannot h
 > **Rule 4.3.5:** Imports come after the namespace declaration and before every other declaration. The namespace declaration and each import end at a newline or `;`.
 
 > **Rule 4.3.7:** Top-level declarations, and the members of a type, end at a newline or `;`, like statements. Two of them on one line need a `;` between them, as in `interface Shape { func Area(): Double; func Name(): String = "shape" }`.
+>
+> A declaration's header continues over newlines until its body opens or the declaration is complete. So `:`, `,`, `where`, `by`, `=` and the `{` of the body may each start a line or end one.
+>
+> A `by` after a base type of a class or object, written without constructor arguments, or after a property's type is therefore always a delegation. A statement that starts with a variable named `by`, directly after a declaration that could take a delegation, needs a `;` before it or backticks: `` `by` = 2 ``.
+
+```silk
+class CountingSet<T>(let inner: Set<T>)
+    : Set<T>
+        by inner
+    where T : AnyObject
+{
+    var Lookups: Int = 0
+}
+```
 
 ## 4.2 Structs
 

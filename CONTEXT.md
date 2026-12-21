@@ -13,11 +13,11 @@ A newline that acts as a statement terminator at the top level of expression par
 _Avoid_: implicit semicolon, line break terminator
 
 **Trailing-lambda suppression**:
-The rule that a `{` after a callable in a top-level condition expression (`if` / `while` / `for` / `when`) is the construct's body, not a Swift-style trailing-lambda call. Suppression is lifted inside brackets, where the enclosing `(` already disambiguates the construct's body. Encoded by `ExpressionContext.IsTrailingLambdaSuppressed`.
+The rule that a `{` after a callable in a top-level condition expression (`if` / `while` / `for` / `when`), or after the delegate of a base type (`class C : I by f() { }`), is the construct's body, not a Swift-style trailing-lambda call. Suppression is lifted inside brackets, where the enclosing `(` already disambiguates the construct's body. Encoded by `ExpressionContext.IsTrailingLambdaSuppressed`.
 _Avoid_: brace stop, body brace
 
 **Condition position**:
-The expression-position state in effect while parsing the controlling expression of `if` / `while` / `for` / `when`. Set by `ExpressionContext.AsCondition()`; consulted (with bracket depth) by `IsTrailingLambdaSuppressed`.
+The expression-position state in effect while parsing the controlling expression of `if` / `while` / `for` / `when`, or the delegate of a base type. Set by `ExpressionContext.AsCondition()`; consulted (with bracket depth) by `IsTrailingLambdaSuppressed`.
 _Avoid_: header expression, control-flow header
 
 **Bracket depth**:

@@ -365,6 +365,15 @@ public sealed class ParserRoundTripTests
         AssertRoundTrip(source);
     }
 
+    [Fact]
+    public void RoundTrip_DelegatedPropertyAndLocal()
+    {
+        const string source = "class C { let P: Int by e }";
+        Assert.Equal(source, Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(ParseClass(source)));
+
+        AssertFunctionRoundTrip("func F() { let x: Int by e }");
+    }
+
     // ========== Property test: every BinaryOperatorTable entry round-trips ==========
 
     public static IEnumerable<object[]> AllBinaryOperatorEntries =>

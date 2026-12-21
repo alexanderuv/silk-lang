@@ -595,6 +595,12 @@ internal sealed partial class Binder
         else if (declaredType is not null)
         {
             type = declaredType;
+            if (syntax.ByKeyword is { } by)
+            {
+                // The delegate gives the variable its value, so its uses are not of an unassigned one.
+                ReportUnsupported(by.Span, "A delegated property ('by')");
+                boundInitializer = new BoundErrorExpression(syntax.DelegateTarget);
+            }
         }
         else
         {
@@ -602,7 +608,7 @@ internal sealed partial class Binder
             type = TypeSymbol.Error;
         }
 
-        var variable = new VariableSymbol(name, type, isMutable, hasInitializer: syntax.Initializer is not null);
+        var variable = new VariableSymbol(name, type, isMutable, hasInitializer: boundInitializer is not null);
 
         if (!context.Scope.TryDeclareValue(variable))
         {

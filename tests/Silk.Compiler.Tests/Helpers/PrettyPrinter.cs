@@ -663,6 +663,11 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append(" = ");
             node.Initializer.Accept(this);
         }
+        if (node.DelegateTarget is not null)
+        {
+            Append(" by ");
+            node.DelegateTarget.Accept(this);
+        }
         if (node.Accessors is not null)
         {
             Append(" ");
@@ -811,6 +816,11 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         {
             Append(" = ");
             node.Initializer.Accept(this);
+        }
+        if (node.DelegateTarget is not null)
+        {
+            Append(" by ");
+            node.DelegateTarget.Accept(this);
         }
         if (node.Accessors is not null)
         {

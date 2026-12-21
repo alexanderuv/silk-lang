@@ -20,6 +20,8 @@ internal sealed class LocalDeclarationStatement(
     TypeSyntax? type,
     Token? equalsToken,
     Expression? initializer,
+    Token? byKeyword,
+    Expression? delegateTarget,
     PropertyAccessors? accessors) : Statement
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
@@ -31,6 +33,8 @@ internal sealed class LocalDeclarationStatement(
     public TypeSyntax? Type { get; } = type;
     public Token? EqualsToken { get; } = equalsToken;
     public Expression? Initializer { get; } = initializer;
+    public Token? ByKeyword { get; } = byKeyword;
+    public Expression? DelegateTarget { get; } = delegateTarget;
     public PropertyAccessors? Accessors { get; } = accessors;
 
     public override TextSpan Span
@@ -38,7 +42,7 @@ internal sealed class LocalDeclarationStatement(
         get
         {
             var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : Keyword.Span.Start;
-            var end = Accessors?.Span.End ?? Initializer?.Span.End ?? Type?.Span.End ?? Name.Span.End;
+            var end = Accessors?.Span.End ?? DelegateTarget?.Span.End ?? Initializer?.Span.End ?? Type?.Span.End ?? Name.Span.End;
             return TextSpan.FromBounds(start, end);
         }
     }

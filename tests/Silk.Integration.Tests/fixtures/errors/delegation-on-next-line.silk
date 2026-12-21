@@ -1,0 +1,11 @@
+interface I
+
+class C(let x: I) : I
+    by x {
+}
+
+func Main() {
+    let n: Int
+        by lazy
+    Print(n)
+}

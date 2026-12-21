@@ -280,6 +280,7 @@ public sealed class ParserSoftKeywordTests
     [Theory]
     [InlineData("class C :\n    extension by e { }")]
     [InlineData("class C : A,\n    extension by e { }")]
+    [InlineData("class C : A,\n    extension\n    by e { }")]
     [InlineData("class C : A,\n    extension<Int> by e { }")]
     [InlineData("class C : A,\n    extension<Int, List<Int>> by e { }")]
     public void By_AfterABaseTypeNamedExtension_StartsADelegation(string source)
@@ -292,14 +293,68 @@ public sealed class ParserSoftKeywordTests
     }
 
     [Fact]
-    public void By_AtTheStartOfALine_IsAName()
+    public void By_AfterAPropertysTypeNamedExtension_StartsADelegation()
     {
-        var block = ParseBlock("class C : I\nby = 2\nobject O : I\nby(2)", out var diagnostics);
+        var property = ParseDeclaration<PropertyDeclaration>("let x:\n    extension by e");
 
+        AssertType("extension", property.Type);
+        AssertName("e", Assert.IsAssignableFrom<Expression>(property.DelegateTarget));
+    }
+
+    /// <summary>
+    /// After a base type of a class or object, or after a property's type, a <c>by</c>
+    /// delegates, also on the next line (<see cref="ParserDeclarationHeaderTests"/>). After
+    /// anything else, a base type with constructor arguments included, it is a name.
+    /// </summary>
+    [Theory]
+    [InlineData("foo()")]
+    [InlineData("class C")]
+    [InlineData("class C : I { }")]
+    [InlineData("class C : B(1)")]
+    [InlineData("class C : I by x")]
+    [InlineData("class C : I where T : J")]
+    [InlineData("class C : I;")]
+    [InlineData("object O : I;")]
+    [InlineData("struct S : I")]
+    [InlineData("struct S : I, J")]
+    [InlineData("interface I : J")]
+    [InlineData("extension Foo : I { }")]
+    [InlineData("enum E : Int { A }")]
+    [InlineData("func F(): Int")]
+    [InlineData("var x")]
+    [InlineData("let x = 1")]
+    [InlineData("let x: Int = 1")]
+    [InlineData("let x: Int by e")]
+    [InlineData("let x: Int;")]
+    public void By_AfterAnythingElse_IsAName(string statement)
+    {
+        foreach (var next in new[] { "by = 2", "by(2)", "by.x = 2" })
+        {
+            var block = ParseBlock($"{statement}\n{next}", out var diagnostics);
+
+            Assert.Empty(diagnostics);
+            Assert.Equal(2, block.Statements.Length);
+            var expression = block.Statements[1] is AssignmentStatement assignment
+                ? assignment.Target
+                : Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression).Callee;
+            AssertName("by", expression is MemberAccessExpression member ? member.Target : expression);
+        }
+    }
+
+    [Theory]
+    [InlineData("class C : I")]
+    [InlineData("object O : A, I")]
+    [InlineData("let x: Int")]
+    [InlineData("var x: Int?")]
+    public void By_AsANameAfterABaseTypeOrAPropertysType_NeedsBackticks(string declaration)
+    {
+        var escaped = ParseBlock($"{declaration}\n`by` = 2", out var diagnostics);
         Assert.Empty(diagnostics);
-        Assert.Equal(4, block.Statements.Length);
-        AssertName("by", Assert.IsType<AssignmentStatement>(block.Statements[1]).Target);
-        AssertName("by", Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[3]).Expression).Callee);
+        AssertName("by", Assert.IsType<AssignmentStatement>(escaped.Statements[1]).Target);
+
+        var delegating = ParseBlock($"{declaration}\nby = 2\nfoo()", out diagnostics);
+        Assert.Equal("Unexpected '='", Assert.Single(diagnostics).Message);
+        Assert.Equal(2, delegating.Statements.Length);
     }
 
     [Theory]

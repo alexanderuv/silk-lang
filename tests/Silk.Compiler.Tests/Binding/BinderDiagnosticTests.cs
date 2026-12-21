@@ -480,6 +480,19 @@ public sealed class BinderDiagnosticTests
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 5, 13);
     }
 
+    /// <summary>The delegate gives the local its value, so its uses report nothing more.</summary>
+    [Fact]
+    public void DelegatedLocal_ReportsUnsupported()
+    {
+        AssertSingleError("""
+            func Main() {
+                let x: Int
+                    by lazy
+                Print(x)
+            }
+            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 3, 9);
+    }
+
     [Fact]
     public void UnsupportedStatement_ReportsUnsupported()
     {
