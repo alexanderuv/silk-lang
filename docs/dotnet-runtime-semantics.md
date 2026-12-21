@@ -762,7 +762,20 @@ Two alternatives were rejected. Silk's own collection classes would have to wrap
 
 Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a Kotlin-style `iterator()` method.
 
-### 11.13 Summary
+### 11.13 `AnyObject`
+
+**Status: Specified** (spec 3.1, 8.4 and 10.11).
+
+`AnyObject` is the root of the reference types. The CLR has no such type, so it has two representations:
+
+- **As a constraint** it is the `class` constraint (`GenericParameterAttributes.ReferenceTypeConstraint`), which the CLR enforces. Nullability is metadata only (10.4): `[Nullable(1)]` for `AnyObject` and `[Nullable(2)]` for `AnyObject?`, as C# writes `class` and `class?`. With this constraint `T?` is a plain reference with an annotation, never `Nullable<T>`.
+- **As a type** it is `System.Object`. The compiler checks conversions to it, and another Silk assembly needs a marker on the signature to tell it from `Any`. V10 decides the marker's form.
+
+`value is AnyObject` compiles to a test that the object is not null and not a `System.ValueType`. `===` compiles to `ceq`. Converting a value of a type parameter to `AnyObject` or `Any` needs `box !!T` to pass verification. It does nothing for a reference type.
+
+C# allows an interface as the argument for a `class` constraint, and common APIs rely on it, such as `AddSingleton<TService, TImplementation>` in dependency injection. That is why interface types count as `AnyObject` in Silk, although a value of an interface type can be a boxed struct.
+
+### 11.14 Summary
 
 | Topic | C# | Silk | Status |
 |-------|----|------|--------|
@@ -774,6 +787,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Struct read from a property or subscript | Changing a field is an error | Written back through the setter (11.5) | Specified |
 | Subscript returns | Value (ref opt-in) | Value; `ref T` for Silk-defined subscripts (11.7) | `ref T` proposed |
 | Stack allocation | `stackalloc T[n]` | `stackalloc [n] T` (11.8) | Syntax open (V18) |
+| Reference types only | `where T : class` | `AnyObject`, as a constraint or a type (11.13) | Specified |
 | Generic numerics | `INumber<T>` etc. | `Numeric` etc. (11.9) | Proposed |
 | .NET mutability | — | Classes unrestricted, structs follow `[IsReadOnly]`, unmarked methods as in C# (11.11) | Specified |
 | Collections | BCL types | Read-only and mutable names for BCL types (11.12) | Specified |
@@ -792,6 +806,8 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | Copy syntax for structs (11.1). | V5/V15 |
 | Can Silk-defined subscripts return references (11.7)? Also the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
+| How is `AnyObject` in a signature marked, so that another Silk assembly can tell it from `Any` (11.13)? | V10 |
+| Is an `enum class`, which can have fields and methods, a .NET class or a value type, and so is it an `AnyObject` (11.13)? | V12 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
 | Does a struct's generated equality compare a collection field by contents, as `==` does, or by reference, as `Equals` does (11.1, 11.12)? By contents, the generated `GetHashCode` must hash the contents too. | V5 |
 | What does `Set<T>` compile to in a .NET Standard 2.1 library, which has no `IReadOnlySet<T>` (11.12)? | V14 |

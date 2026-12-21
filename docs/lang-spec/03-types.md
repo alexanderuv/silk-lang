@@ -7,13 +7,14 @@ This chapter defines Silk's type system, including value types (structs), refere
 Silk has a unified type hierarchy with `Any` as the root:
 
 ```
-        Any
-       / | \
-      /  |  \
-   Int String Class...
-      \  |  /
-       \ | /
-       Nothing
+                Any
+               /   \
+    value types     AnyObject
+  (Int, structs)       |
+              \     reference types
+               \   (String, classes)
+                \   /
+               Nothing
 ```
 
 ### Any
@@ -64,6 +65,27 @@ Process(42)            // Int is boxed when passed
 ```
 
 > **Rule 3.1:** When a value type is used where `Any` is expected, the value is implicitly boxed. This has performance implications for hot paths.
+
+### AnyObject
+
+`AnyObject` is the root of the reference types. The name comes from Swift, but Silk's covers every .NET reference type, not only classes. Classes, interfaces, `String`, arrays, collections and function types are subtypes of `AnyObject`. Numbers, `Bool`, `Char`, structs and other value types are not.
+
+```silk
+let a: AnyObject = "hello"    // OK
+let b: AnyObject = [1, 2, 3]  // OK: a list is an object, whatever its elements are
+let c: AnyObject = 42         // error: Int is a value type
+let d: Any = 42               // OK: boxed
+```
+
+> **Rule 3.14:** `AnyObject` is a subtype of `Any` and has the same members. A value type is never a subtype of `AnyObject`, even when it implements an interface; this is an exception to rule 3.3. A value is never boxed to become an `AnyObject`.
+
+> **Rule 3.14.1:** An interface type is a subtype of `AnyObject`, as it is a reference type in .NET, even though a value of that type may be a boxed struct. The same holds for `System.ValueType` and `System.Enum`.
+
+> **Rule 3.14.2:** A type parameter is a subtype of `AnyObject` only when one of its bounds is `AnyObject`, a class other than `System.ValueType` and `System.Enum`, or another type parameter that has such a class as a bound, directly or through further type parameters. This is also an exception to rule 3.3. An interface bound does not count, and neither does a type parameter that is only bound by `AnyObject`, because a struct can satisfy both. When the bound is nullable, such as `AnyObject?`, the type parameter is a subtype of `AnyObject?` instead.
+
+> **Rule 3.14.3:** `value is AnyObject`, `as` and `as?` look at the object, not at the static type: they succeed when it is not a boxed value type. So for a struct held as an interface, `is AnyObject` is `false`, although rule 3.14.1 lets the value convert.
+
+> **Rule 3.14.4:** As a type argument, `AnyObject` is .NET's `object`. A test against a type parameter or a constructed type, such as `value is List<AnyObject>`, therefore cannot tell it from `Any`.
 
 ### Any?
 
@@ -542,7 +564,7 @@ These are Silk names for .NET types, not new collection classes ([10.3](10-inter
 
 > **Rule 3.13.3:** A list literal has type `List<T>`, and a map literal has type `Map<K, V>`. Where a `MutableList` or `MutableMap` is expected, or a .NET interface that its class implements but the read-only type does not extend, such as `IList<T>`, the literal creates the mutable collection. When a collection type is expected, its type arguments are the element types, and each element must convert to them: `let xs: List<Any> = [1, 2]` and `let ys: List<Long> = [1, 2]` are valid. Otherwise the element type is the common type of the elements ([8.3](08-generics.md#83-type-argument-inference)). An empty literal needs an expected type. Sets have no literal: write `MutableSet<Int>()`, or `MutableSet<Int>(items)` to copy a collection.
 
-> **Rule 3.13.4:** `List` is covariant for reference types: a `List<String>` is a `List<Any>`. A `List<Int>` is not, because its elements would have to be boxed. The other collection types are invariant, as they are in .NET.
+> **Rule 3.13.4:** `List` is covariant, within the limit of [rule 8.7](08-generics.md#covariance-out): a `List<String>` is a `List<Any>`. A `List<Int>` is not, because its elements would have to be boxed. The other collection types are invariant, as they are in .NET.
 
 > **Rule 3.13.5:** An `Array<T>` is a `List<T>`, because .NET arrays implement `IReadOnlyList<T>`. It is not a `MutableList<T>`, because its length is fixed.
 

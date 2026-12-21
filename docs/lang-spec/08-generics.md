@@ -141,6 +141,21 @@ func RequireNonNull<T : Any>(value: T?): T {
 
 > **Rule 8.4:** `<T : Any>` constrains `T` to non-nullable types.
 
+### Reference Type Constraint
+
+```silk
+class Cache<T : AnyObject> {
+    private var last: T? = null
+
+    func IsLast(value: T): Bool = value === last
+}
+
+let sessions = Cache<Session>()   // OK: Session is a class
+let counts = Cache<Int>()         // error: Int is a value type
+```
+
+> **Rule 8.4.1:** `<T : AnyObject>` constrains `T` to non-nullable reference types, and `<T : AnyObject?>` also allows nullable ones. They are C#'s `where T : class` and `where T : class?`. Inside the declaration, `===` works on values of type `T`. When `T` is `String`, its result depends on whether .NET shares the object, as in rule 5.5.6.
+
 ## 8.5 Variance
 
 Variance determines how subtyping of generic types relates to subtyping of their type arguments.
@@ -191,7 +206,7 @@ UseAnimal(dogProducer)  // OK: Producer<Dog> is Producer<Animal>
 
 > **Rule 8.6:** `out T` means T can only appear in return types (covariant positions).
 
-> **Rule 8.7:** For covariant `G<out T>`, `G<A>` is a subtype of `G<B>` when `A` is a subtype of `B` and both are reference types. .NET does not convert between type arguments that would need boxing, so a `Producer<Int>` is not a `Producer<Any>` ([rule 3.13.4](03-types.md#310-collection-types)).
+> **Rule 8.7:** For covariant `G<out T>`, `G<A>` is a subtype of `G<B>` when `A` is a subtype of `B`, and `A` is `Any`, `Any?` or a reference type, nullable or not. .NET does not convert between type arguments that would need boxing, so a `Producer<Int>` is not a `Producer<Any>` ([rule 3.13.4](03-types.md#310-collection-types)).
 
 ### Contravariance (in)
 
@@ -225,7 +240,7 @@ FeedDog(anyConsumer)  // OK: Consumer<Any> is Consumer<Dog>
 
 > **Rule 8.8:** `in T` means T can only appear in parameter types (contravariant positions).
 
-> **Rule 8.9:** For contravariant `G<in T>`, `G<A>` is a subtype of `G<B>` when `B` is a subtype of `A` and both are reference types.
+> **Rule 8.9:** For contravariant `G<in T>`, `G<A>` is a subtype of `G<B>` when `B` is a subtype of `A`, and `B` is `Any`, `Any?` or a reference type, nullable or not.
 
 ### Variance Position Rules
 
@@ -274,6 +289,7 @@ func Fill(list: MutableList<in String>, value: String) {
 |--------|---------|
 | `<T>` | Unbounded (upper bound is `Any?`) |
 | `<T : Any>` | Non-nullable |
+| `<T : AnyObject>` | Non-nullable reference type |
 | `<T : Type>` | Upper bound |
 | `<T> where T : A, T : B` | Multiple bounds |
 | `<out T>` | Covariant |

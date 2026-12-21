@@ -402,18 +402,20 @@ let result = nullableValue?.Let { Transform(it) }
 ## 7.9 Type Hierarchy with Nullability
 
 ```
-        Any?
-       /    \
-     Any   Nothing?
-      |       |
-  classes   null
-      \      /
-       Nothing
+            Any?
+           /    \
+        Any      Nothing?
+       /   \         |
+  value   AnyObject  |
+  types      |      null
+       \     |      /
+          Nothing
 ```
 
 | Type | Description |
 |------|-------------|
 | `Any?` | Root of all types |
 | `Any` | Root of non-nullable types |
+| `AnyObject` | Root of non-nullable reference types |
 | `Nothing?` | Type of `null` literal, subtype of all nullable types |
 | `Nothing` | Bottom type, subtype of all types |
