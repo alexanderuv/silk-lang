@@ -908,6 +908,15 @@ internal sealed partial class Binder
         {
             return false;
         }
+        else
+        {
+            // Two arrays of references can be one object when their elements can be (rule 5.5.6).
+            while (left is ArrayTypeSymbol { ElementType.IsValueType: false } leftArray
+                && right is ArrayTypeSymbol { ElementType.IsValueType: false } rightArray)
+            {
+                (left, right) = (leftArray.ElementType, rightArray.ElementType);
+            }
+        }
 
         if ((_core.FindMissingSupertype(left, right) ?? _core.FindMissingSupertype(right, left)) is not { } missing)
             return false;

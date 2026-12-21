@@ -16,8 +16,9 @@ namespace Silk.Compiler.Tests.Emit;
 /// <remarks>
 /// Each instruction is its mnemonic followed by a rendered operand: integer and
 /// floating-point constants, the string of <c>ldstr</c>, <c>Type::Name</c> for
-/// calls (<c>Type&lt;Argument&gt;::Name</c> for one of a constructed type), the local or argument index, and <c>label</c> for branch targets
-/// (branch offsets are not stable enough to assert on).
+/// calls (<c>Type&lt;Argument&gt;::Name</c> for one of a constructed type), the local
+/// or argument index, and <c>label</c> for branch targets (branch offsets are not
+/// stable enough to assert on).
 /// <para>
 /// Emitter tests assert exact instructions only where the IL is the rule: the <c>.un</c>
 /// forms of unsigned operations, comparisons that stay false for NaN, the <c>ldnull; throw</c>

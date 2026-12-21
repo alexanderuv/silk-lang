@@ -14,9 +14,10 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 /// <remarks>
 /// An IL shape is written in emit order: <c>push</c> and the constant (if any),
-/// <c>call</c> and the method, <c>compare</c> and the type whose default comparer is called, the instruction, <c>wrap</c> and the conversion back to
-/// a narrow type, <c>not</c> when the Bool result is negated, and <c>branch</c> with the
-/// branch taken when the result is true / false (<c>none</c> for a missing one).
+/// <c>call</c> and the method, <c>compare</c> and the type whose default comparer is
+/// called, the instruction, <c>wrap</c> and the conversion back to a narrow type,
+/// <c>not</c> when the Bool result is negated, and <c>branch</c> with the branch taken
+/// when the result is true / false (<c>none</c> for a missing one).
 /// An empty shape (nothing to emit, or the emitter handles the operator structurally)
 /// is <c>""</c>, and an undefined operator is <c>-</c>.
 /// </remarks>

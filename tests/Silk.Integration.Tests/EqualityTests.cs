@@ -214,13 +214,15 @@ public sealed class EqualityTests
         Print(array === a)
         let words = "a b".Split(' ')
         Print(Arrays.Objects() === words) // .NET lets an Array<String> be an Array<Any>
-        """, "true\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\n");
+        Print(Arrays.NestedObjects() !== Arrays.Nested())
+        """, "true\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\n");
 
     [Theory]
     [InlineData("a == b", "SILK2015 4:9: Comparing arrays with '==' is not yet supported by the compiler")]
     [InlineData("a != b", "SILK2015 4:9: Comparing arrays with '!=' is not yet supported by the compiler")]
     [InlineData("when a { b -> 1; else -> 2 }", "SILK2015 4:16: Comparing arrays with '==' is not yet supported by the compiler")]
-    public void EqualityOfArrays_IsNotYetSupported(string expression, string expected) => AssertDiagnostics($$"""
+    [InlineData("Nulls.Texts() == \"a\".Split(' ')", "SILK2015 4:21: Comparing arrays with '==' is not yet supported by the compiler")] // One says nothing about null
+    public void EqualityOfArrays_IsNotYetSupported(string expression, string expected) => AssertDiagnostics(WithLibrary, $$"""
         func Main() {
             let a = "ab".ToCharArray()
             let b = "ab".ToCharArray()
@@ -252,6 +254,8 @@ public sealed class EqualityTests
     [InlineData("Arrays.Numbers() === \"ab\".ToCharArray()", 24, "===", "Array<Int>", "Array<Char>")]
     [InlineData("Arrays.Numbers() === Arrays.Objects()", 24, "===", "Array<Int>", "Array<Any>")] // An Int is no object
     [InlineData("Arrays.Numbers() === Nulls.Comparable()", 24, "===", "Array<Int>", "IComparable")]
+    [InlineData("Arrays.NestedNumbers() === Arrays.NestedObjects()", 30, "===", "Array<Array<Int>>", "Array<Array<Any>>")]
+    [InlineData("Person().Parts() == \"a\".Split(' ')", 24, "==", "Array<String?>", "Array<String>")] // Rule 10.1.4
     public void OtherOperands_AreAnError(string expression, int column, string op, string left, string right)
         => AssertErrors($"Print({expression})", $"SILK2020 2:{column}: Operator '{op}' cannot be applied to operands of type '{left}' and '{right}'");
 
