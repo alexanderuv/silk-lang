@@ -89,8 +89,14 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits the concatenation of strings.</summary>
     protected internal abstract void VisitConcatenationExpression(BoundConcatenationExpression node);
 
-    /// <summary>Visits the conversion of a number or a <c>Char</c> to text with the invariant culture.</summary>
-    protected internal abstract void VisitConvertToStringExpression(BoundConvertToStringExpression node);
+    /// <summary>Visits a test for null or for the type of an object.</summary>
+    protected internal abstract void VisitTypeTestExpression(BoundTypeTestExpression node);
+
+    /// <summary>Visits a cast of an object to a type it is known to have.</summary>
+    protected internal abstract void VisitCastExpression(BoundCastExpression node);
+
+    /// <summary>Visits the choice of another string than null.</summary>
+    protected internal abstract void VisitCoalesceExpression(BoundCoalesceExpression node);
 
     /// <summary>Visits an <c>if</c>.</summary>
     protected internal abstract void VisitIfExpression(BoundIfExpression node);

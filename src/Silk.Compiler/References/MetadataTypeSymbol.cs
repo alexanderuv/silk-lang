@@ -76,6 +76,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MetadataTypeKind Kind { get; private init; }
 
     /// <summary>
+    /// Gets whether no type derives from this one, so that every object of it is of exactly this type.
+    /// </summary>
+    public bool IsSealed { get; private init; }
+
+    /// <summary>
     /// Gets whether this is a struct none of whose members changes it, a <c>readonly</c> one in C#.
     /// </summary>
     public bool IsReadOnly { get; private init; }
@@ -180,6 +185,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return new MetadataTypeSymbol(references, assembly, handle, declaringType, @namespace, name, arity)
             {
                 Kind = GetKind(definition.Attributes, baseType, (@namespace, name)),
+                IsSealed = definition.Attributes.HasFlag(TypeAttributes.Sealed),
                 IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
                 HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,

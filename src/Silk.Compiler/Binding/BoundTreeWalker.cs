@@ -159,8 +159,19 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
-    protected internal override object? VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    protected internal override object? VisitTypeTestExpression(BoundTypeTestExpression node)
         => Visit(node.Operand);
+
+    /// <inheritdoc/>
+    protected internal override object? VisitCastExpression(BoundCastExpression node)
+        => Visit(node.Operand);
+
+    /// <inheritdoc/>
+    protected internal override object? VisitCoalesceExpression(BoundCoalesceExpression node)
+    {
+        Visit(node.Left);
+        return Visit(node.Right);
+    }
 
     /// <inheritdoc/>
     protected internal override object? VisitIfExpression(BoundIfExpression node)

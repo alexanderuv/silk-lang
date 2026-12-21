@@ -402,7 +402,7 @@ public sealed class CompilationReferencesTests : IDisposable
     [Fact]
     public void ErrorFoundWhileEmitting_KeepsTheWarningsFoundBefore()
     {
-        // Only emission looks for Convert.ToString, which this System.Runtime.dll does not have.
+        // Only emission looks for String.Concat, which this System.Runtime.dll does not have.
         var path = Path.Combine(TestReferences.CopyPackTo(_directory.FullPath), "System.Runtime.dll");
         var types = TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).Select(CoreTypes.GetMetadataName);
         File.WriteAllBytes(path, new TestAssembly("System.Runtime")
@@ -412,12 +412,13 @@ public sealed class CompilationReferencesTests : IDisposable
                 .. types,
                 ("System", "Convert"),
                 ("System", "IFormatProvider"),
+                ("System", "IFormattable"),
                 ("System.Globalization", "CultureInfo"),
                 ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
             ],
         }.Build());
 
-        var errors = CompileWithErrors("func Main() { Print(1); return; Print(2) }", Isolated);
+        var errors = CompileWithErrors("func Main() { let s = \"a\" + \"b\"; return; Print(\"c\") }", Isolated);
 
         Assert.Equal(["SILK2063", "SILK2032"], errors.Select(error => error[..8]));
     }

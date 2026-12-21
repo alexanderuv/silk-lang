@@ -36,19 +36,33 @@ public sealed class LoweredNodeTests
     }
 
     [Fact]
-    public void ConvertToString_OfAString_Throws()
-        => AssertConvertToStringThrows(Literal("a"), "String");
+    public void TypeTest_OfAValueType_Throws()
+        => AssertNotAnObject(() => new BoundTypeTestExpression(Syntax, One, TypeSymbol.Any));
 
     [Fact]
-    public void ConvertToString_OfABool_Throws()
-        => AssertConvertToStringThrows(new BoundLiteralExpression(Syntax, ConstantValue.Create(true)), "Bool");
+    public void Cast_OfAValueType_Throws()
+        => AssertNotAnObject(() => new BoundCastExpression(Syntax, One, TypeSymbol.Bool));
 
-    private static void AssertConvertToStringThrows(BoundExpression operand, string typeName)
+    [Fact]
+    public void Coalesce_OfAValueThatIsNotAString_Throws()
     {
-        var exception = Assert.Throws<ArgumentException>(() => new BoundConvertToStringExpression(Syntax, operand));
-        Assert.StartsWith($"A value of type '{typeName}' does not convert with the invariant culture.", exception.Message);
+        var left = Assert.Throws<ArgumentException>(() => new BoundCoalesceExpression(Syntax, One, Literal("a")));
+        Assert.StartsWith("The operand is of type 'Int', not 'String'.", left.Message);
+        Assert.Equal("left", left.ParamName);
+
+        var right = Assert.Throws<ArgumentException>(() => new BoundCoalesceExpression(Syntax, Literal("a"), One));
+        Assert.StartsWith("The operand is of type 'Int', not 'String'.", right.Message);
+        Assert.Equal("right", right.ParamName);
+    }
+
+    private static void AssertNotAnObject(Func<BoundExpression> create)
+    {
+        var exception = Assert.Throws<ArgumentException>(create);
+        Assert.StartsWith("A value of type 'Int' is not an object.", exception.Message);
         Assert.Equal("operand", exception.ParamName);
     }
+
+    private static BoundLiteralExpression One => new(Syntax, ConstantValue.Create(1));
 
     /// <summary>
     /// The syntax of a string literal, which the nodes only carry.

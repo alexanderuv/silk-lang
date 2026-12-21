@@ -248,10 +248,25 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
-    protected internal override BoundNode VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    protected internal override BoundNode VisitTypeTestExpression(BoundTypeTestExpression node)
     {
         var operand = RewriteExpression(node.Operand);
-        return operand == node.Operand ? node : new BoundConvertToStringExpression(node.Syntax, operand);
+        return operand == node.Operand ? node : new BoundTypeTestExpression(node.Syntax, operand, node.TestedType);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitCastExpression(BoundCastExpression node)
+    {
+        var operand = RewriteExpression(node.Operand);
+        return operand == node.Operand ? node : new BoundCastExpression(node.Syntax, operand, node.Type);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitCoalesceExpression(BoundCoalesceExpression node)
+    {
+        var left = RewriteExpression(node.Left);
+        var right = RewriteExpression(node.Right);
+        return left == node.Left && right == node.Right ? node : new BoundCoalesceExpression(node.Syntax, left, right);
     }
 
     /// <inheritdoc/>

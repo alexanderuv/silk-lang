@@ -142,8 +142,6 @@ public sealed class ReferenceConversionTests
     [InlineData("a.Finalize()", "SILK2066 3:3: 'Finalize' is protected and cannot be used here")]
     [InlineData("a.Length", "SILK2065 3:3: The type 'Any' has no member named 'Length'")]
     [InlineData("a.ReferenceEquals(a, a)", "SILK2072 3:3: 'Any.ReferenceEquals' is static; use it through the type 'Any'")]
-    [InlineData("Print(a)", "SILK2015 3:7: Converting a .NET value to text is not yet supported by the compiler")]
-    [InlineData("Print(\"\" + a)", "SILK2015 3:12: Converting a .NET value to text is not yet supported by the compiler")]
     [InlineData("Print(a == a)", "SILK2015 3:9: An operator of a .NET type is not yet supported by the compiler")]
     [InlineData("Print(5 == a)", "SILK2015 3:9: An operator of a .NET type is not yet supported by the compiler")]
     public void OtherUseOfAny_IsAnError(string statement, string expected)

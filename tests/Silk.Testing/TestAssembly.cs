@@ -28,6 +28,9 @@ internal sealed class TestAssembly(string name)
     /// <summary>The classes the assembly declares, whose TypeDef rows start at 2.</summary>
     public ImmutableArray<(string Namespace, string Name)> Types { get; init; } = [];
 
+    /// <summary>Whether the last class is sealed.</summary>
+    public bool IsSealed { get; init; }
+
     /// <summary>The base type of the last class.</summary>
     public EntityHandle BaseType { get; init; }
 
@@ -104,6 +107,8 @@ internal sealed class TestAssembly(string name)
         foreach (var (index, type) in Types.Index())
         {
             var attributes = index + 2 == Nesting?.Nested ? TypeAttributes.NestedPublic : TypeAttributes.Public;
+            if (IsSealed && index == Types.Length - 1)
+                attributes |= TypeAttributes.Sealed;
             owners[type.Name] = AddType(attributes, type.Namespace, type.Name, index == Types.Length - 1 ? BaseType : default);
         }
 

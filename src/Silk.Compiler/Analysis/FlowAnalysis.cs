@@ -360,8 +360,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
-    protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node)
+    protected internal override void VisitTypeTestExpression(BoundTypeTestExpression node)
         => Visit(node.Operand);
+
+    /// <inheritdoc/>
+    protected internal override void VisitCastExpression(BoundCastExpression node)
+        => Visit(node.Operand);
+
+    /// <inheritdoc/>
+    protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node)
+    {
+        Visit(node.Left);
+        var isNotNull = _state.Clone();
+        Visit(node.Right);
+        _state = State.Join(isNotNull, _state);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitBlockExpression(BoundBlockExpression node)

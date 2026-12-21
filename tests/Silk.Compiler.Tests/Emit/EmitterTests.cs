@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using Silk.Compiler.Binding;
 using Silk.Compiler.Emit;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.Symbols;
 using Silk.Compiler.Tests.Binding;
+using Silk.Compiler.Tests.Lowering;
 using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
@@ -71,6 +74,22 @@ public sealed class EmitterTests
                 Pair(second: 1, first: 2)
             }
             """, "A call to 'Pair' with arguments out of parameter order is not expected after lowering.");
+    }
+
+    [Theory]
+    [InlineData("Any", new[] { "ldarg.0", "ldnull", "cgt.un", "ret" })]
+    [InlineData("Bool", new[] { "ldarg.0", "isinst Boolean", "ldnull", "cgt.un", "ret" })]
+    public void TypeTestThatIsNoCondition_PushesABool(string testedType, string[] expected)
+    {
+        var bound = BinderTestHelper.AssertNoDiagnostics("func F(x: Any): Bool = true\nfunc Main() { }");
+        var parameter = bound.Functions.Single(static function => function.Symbol.Name == "F").Parameters[0];
+        var program = NodeReplacer.Lower(bound, forLiteral: literal => new BoundTypeTestExpression(
+            literal.Syntax, new BoundParameterExpression(literal.Syntax, parameter), testedType == "Any" ? TypeSymbol.Any : TypeSymbol.Bool));
+
+        byte[] image = [.. new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit()];
+
+        IlVerifier.AssertVerifies(image);
+        Assert.Equal(expected, ILReader.Instructions(image, "F"));
     }
 
     /// <summary>

@@ -15,8 +15,10 @@ public sealed class BoundTreeVisitorTests
     /// <summary>
     /// A program whose bound and lowered trees together hold every concrete bound node
     /// type except <see cref="BoundErrorExpression"/>. Only its lowered tree holds
-    /// <see cref="BoundUnreachableStatement"/>, <see cref="BoundConcatenationExpression"/>
-    /// and <see cref="BoundConvertToStringExpression"/>, which only the lowerer makes.
+    /// <see cref="BoundUnreachableStatement"/>, <see cref="BoundConcatenationExpression"/>,
+    /// <see cref="BoundTypeTestExpression"/>, <see cref="BoundCastExpression"/>,
+    /// <see cref="BoundCoalesceExpression"/> and <see cref="BoundTypedConstantExpression"/>,
+    /// which only the lowerer makes here.
     /// </summary>
     private const string EveryNodeProgram = """
         func Twice(n: Int): Int {
@@ -52,6 +54,8 @@ public sealed class BoundTreeVisitorTests
             Print(String.Empty)
             let parts = "a b".Split(' ')
             parts[x - x] = parts[0]
+            let any: Any = 5
+            Print(any)
         }
         """;
 
