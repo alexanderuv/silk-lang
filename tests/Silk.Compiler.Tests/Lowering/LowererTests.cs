@@ -695,6 +695,14 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void PropertyOfACopiedReceiver_IsKept()
+    {
+        var block = Assert.IsType<BoundBlockExpression>(LowerLastInitializer("let y = System.DateTime(2024, 1, 15).Year"));
+
+        Assert.Equal("Year", Assert.IsType<BoundCallExpression>(block.Value).Property?.Name);
+    }
+
+    [Fact]
     public void ReceiverInAFieldOfAnObject_KeepsTheObject_BeforeArgumentsThatAreStored()
     {
         // No type of the target has a public field that holds a struct with a method of two parameters.

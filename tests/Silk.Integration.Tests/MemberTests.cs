@@ -416,6 +416,7 @@ public sealed class MemberTests
     [InlineData("Traced()[0] = 1", "SILK2005 2:1: An index access is not yet supported by the compiler")]
     [InlineData("Traced()[0] += 1", "SILK2005 2:1: An index access is not yet supported by the compiler")]
     [InlineData("Traced()[0]++", "SILK2005 2:1: An index access is not yet supported by the compiler")]
+    [InlineData("self = 1", "SILK2005 2:1: A 'self' expression is not yet supported by the compiler")]
     [InlineData("--Environment.GetCommandLineArgs()[0]", "SILK2005 2:3: An index access is not yet supported by the compiler")]
     [InlineData("Print(\"abc\"?.Length)", "SILK2005 2:7: A member access is not yet supported by the compiler")]
     [InlineData("Traced()?.Value = 1", "SILK2005 2:1: A member access is not yet supported by the compiler")]

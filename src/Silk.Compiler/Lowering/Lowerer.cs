@@ -370,7 +370,11 @@ internal sealed class Lowerer : BoundTreeRewriter
         // The call may change the local, which nothing else reads.
         var variable = new VariableSymbol("<receiver>", receiver.Type, isMutable: true);
         declarations.Add(new BoundVariableDeclaration(call.Syntax, variable, receiver));
-        return new BoundCallExpression(call.Syntax, call.Function, call.Arguments, call.ParameterForArgument, new BoundVariableExpression(call.Syntax, variable));
+        return new BoundCallExpression(
+            call.Syntax, call.Function, call.Arguments, call.ParameterForArgument, new BoundVariableExpression(call.Syntax, variable))
+        {
+            Property = call.Property,
+        };
     }
 
     /// <summary>
