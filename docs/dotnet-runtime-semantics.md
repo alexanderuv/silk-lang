@@ -382,7 +382,7 @@ Most C# features are compiler-only, and Silk can implement its equivalents on an
 
 - An instance method call on a struct needs the struct's **address** as `this`: `ldloca` for locals, `ldarga` for parameters, `ldflda` for fields, and `ldelema` for array elements. Calling through `ldloc` plus a temporary works, but any mutation then lands on the temporary.
 - IL does not enforce read-only access. If a `let` local holds a .NET struct whose methods mutate (enumerators, builders), calling through `ldloca` mutates the `let` binding. Calling on a copy loses the mutation instead. Either way the choice is visible to the user, so the binder must make it deliberately. Which one Silk uses is open (see [11.11](#1111-net-interop-and-mutability)).
-- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case), so Silk must reject it or write the value back. Which one is open (see [11.5](#115-struct-field-mutability)).
+- A struct returned from a call or property getter is not a variable. Assigning to one of its fields is meaningless (C#'s CS1612 case). For a call, or a property without a setter, it is always an error. For a property with a setter, Silk must reject it or write the value back; which one is open (see [11.5](#115-struct-field-mutability)).
 
 ### 10.4 Nullability Metadata
 
@@ -659,7 +659,7 @@ The original proposal was for collection subscripts to return `ref T`, so that `
 tmp = a[i]; tmp.X = v; a[i] = tmp
 ```
 
-This works whenever the subscript has both `get` and `set`. Use it when the subscript does not return a reference, and report an error when it has no setter.
+This works whenever the subscript has both `get` and `set`. It could be used when the subscript does not return a reference. The other option is to reject the change, as C# does (11.5). Without a setter it is always an error.
 
 ### 11.8 Stack Allocation Syntax
 
@@ -776,7 +776,7 @@ Iteration should follow the .NET `GetEnumerator` pattern (section 10.6), not a K
 | How does `T?` behave for an unconstrained `T`, given that `String?` and `Int?` have different representations (10.4)? | V8/V10 |
 | Struct fields of non-nullable reference type are `null` in the zero default (section 2). Accept this, warn about it, or restrict it? | V5/V8 |
 | Copy syntax for structs (11.1). | V5/V15 |
-| Ref-returning subscripts versus write-back (11.7), and the subscript return syntax. | V15 |
+| Subscripts that return a struct: return a reference, write the change back, or reject it (11.7)? Also the subscript return syntax. | V15 |
 | `ref` call-site syntax; `Ptr<T>`; the single-value `stackalloc` form (11.6, 11.2, 11.8). | V18 |
 | Generic numeric constraint names, and the error on .NET Standard 2.1 (11.9). | V10 |
 | Standard library collections: wrappers or interface mappings, and how `List<T>` converts to `IReadOnlyList<T>` (11.12)? | V14 |
