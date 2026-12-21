@@ -328,7 +328,8 @@ block
    these tokens: a line starting with '.', '?.' or '??' continues the expression, a
    lone '?' continues it as a ternary, ':' continues an open ternary, and 'else',
    'catch' and 'finally' continue the 'if' or 'try' before them. An 'else' followed
-   by '->' starts a when entry instead. NEWLINEs inside '(' or '[' are suppressed so multi-line argument lists / array literals work.
+   by '->' starts a when entry instead. NEWLINEs inside '(' or '[' are suppressed so
+   multi-line argument lists / array literals work.
    The lexer keeps a line break as EndOfLine trivia: the first one trails the
    token before it, and any more lead the token after it. The parser checks
    both to apply the rule. *)
