@@ -113,11 +113,15 @@ internal sealed class TextConversion(CoreTypes core)
 
     /// <summary>
     /// Returns the text of <paramref name="value"/>, a .NET struct or enum. Its method runs on a
-    /// copy, unless the type says that it changes nothing.
+    /// copy, unless the type says that it changes nothing. A struct that may be formattable through
+    /// an interface that is not referenced is boxed, to find out when the program runs.
     /// </summary>
     private BoundExpression TextOfStruct(BoundExpression value, SyntaxNode syntax)
     {
         var isFormattable = _core.IsSubtype(value.Type, _core.Formattable);
+        if (!isFormattable && !IsKnownNotFormattable(value.Type))
+            return TextOfObject(new BoundConversionExpression(value, TypeSymbol.Any, syntax), syntax);
+
         if (value is { IsPlace: true, Type: MetadataTypeSymbol { IsReadOnly: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum } })
             return OwnText(value, isFormattable, syntax);
 
@@ -165,7 +169,7 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Gets whether no object of <paramref name="type"/>, which is not known to be formattable, is:
+    /// Gets whether no value of <paramref name="type"/>, which is not known to be formattable, is:
     /// no other type derives from it, and all its base types and interfaces are known.
     /// </summary>
     private static bool IsKnownNotFormattable(TypeSymbol type)

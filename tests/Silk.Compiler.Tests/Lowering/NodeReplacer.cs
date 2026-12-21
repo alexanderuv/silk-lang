@@ -20,8 +20,9 @@ internal sealed class NodeReplacer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Lowers <paramref name="program"/> and replaces each literal and each conditional for which
-    /// <paramref name="forLiteral"/> or <paramref name="forIf"/> returns another expression.
+    /// Lowers <paramref name="program"/> and replaces, in the function bodies, each literal and each
+    /// conditional for which <paramref name="forLiteral"/> or <paramref name="forIf"/> returns
+    /// another expression. The defaults of parameters stay as they are.
     /// </summary>
     public static LoweredProgram Lower(
         BoundProgram program,

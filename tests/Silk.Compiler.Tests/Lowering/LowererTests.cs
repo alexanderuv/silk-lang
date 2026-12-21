@@ -598,6 +598,33 @@ public sealed class LowererTests
     }
 
     [Theory]
+    [InlineData("System.Runtime", "System", "ICloneable", new string[0], 0)]
+    // The missing interface may extend IFormattable.
+    [InlineData("Other", "Other.Space", "Missing", new[] { "Any", "Bool", "IFormattable" }, 1)]
+    public void TextOfAStruct_IsFoundInABox_IfAnInterfaceIsNotReferenced(
+        string assembly, string @namespace, string @interface, string[] tests, int boxes)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [(assembly, @namespace, @interface), ("System.Runtime", "System", "ValueType")],
+            BaseType = MetadataTokens.TypeReferenceHandle(2),
+            Interface = MetadataTokens.TypeReferenceHandle(1),
+            IsSealed = true,
+        }.Build());
+        var core = TestReferences.LoadCore(CompilationOptions.Default with { ReferencePaths = [path] });
+
+        var (program, _) = Bind("func F(x: Thing) { Print(x) }\nfunc Main() { }", core);
+
+        Assert.Empty(program.Diagnostics);
+        var nodes = LoweredTree.Nodes(Lowerer.Lower(program));
+        Assert.Equal(tests, nodes.OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
+        Assert.Equal(boxes, nodes.Count(node => node is BoundConversionExpression conversion && conversion.Type == TypeSymbol.Any));
+    }
+
+    [Theory]
     [InlineData("func Main() { Print(5) }\nfunc F() { Print(Convert.ToString(5)) }")]
     [InlineData("func F() { Print(Convert.ToString(5)) }\nfunc Main() { Print(5) }")]
     public void ConvertToStringOfANumber_IsNotTestedForNull_WhateverWasLoweredBefore(string source)
