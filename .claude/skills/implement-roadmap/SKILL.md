@@ -18,9 +18,9 @@ Work only on this vertical's sub-issues until it is closed. Those of later verti
 
 ## 2. Collect the bugs
 
-Bugs are fixed before anything is built on them. Collect the vertical's blockers, its sub-issues that are not slices, and every open issue labelled `bug` that belongs to no other vertical and can be fixed without a later one. Each must be triaged as ready for an agent; ask the user about one that is not.
+Bugs are fixed before anything is built on them. Collect the vertical's open blockers and whatever blocks them, its sub-issues that are not slices, and every open issue labelled `bug` that belongs to no other vertical and can be fixed without a later one. Each must be triaged as ready for an agent; ask the user about one that is not.
 
-When a slice replaces the broken code, leave the bug to that slice, and say in its issue that it closes the bug.
+When a slice replaces the broken code, the slice blocks the bug, and its issue says that it closes the bug.
 
 ## 3. Split it into slices
 
@@ -36,7 +36,7 @@ Give each criterion to the slice that completes it. Where two slices each comple
 
 A vertical may be split long before it is built. Compare such a split with the code as it is now, change what no longer fits, and add what is missing.
 
-Show the user the bugs from step 2 and the slices: title, criteria, what each waits for, and which can run side by side. Wait for their approval, unless they already approved exactly this split. Then make the bugs and the slices sub-issues of the vertical, with blocking edges. Every bug blocks the slices that wait for nothing else, so the bugs come first. Label the slices and the vertical as /triage says: the slices as enhancements ready for an agent, the vertical as an epic. Each slice also gets the label `slice`.
+Show the user the bugs from step 2 and the slices: title, criteria, what each waits for, and which can run side by side. Wait for their approval, unless they already approved exactly this split. Then make the bugs and the slices sub-issues of the vertical, with blocking edges. Every bug that no slice closes blocks the slices that wait for nothing else, so the bugs come first. Label the slices and the vertical as /triage says: the slices as enhancements ready for an agent, the vertical as an epic. Each slice also gets the label `slice`.
 
 **Done when** a script confirms that no criterion of the vertical is missing from the slices, and that every bug and slice is a sub-issue with its blocking edges.
 
@@ -52,7 +52,7 @@ Start a fresh hunter subagent, in a worktree of the newest main, that has seen n
 
 > Try to prove that this vertical is not done. Run every acceptance criterion through the compiler yourself and look at the result, whatever the tests say. Then write programs of your own that combine this vertical with everything before it, and look for crashes, wrong output, output that fails ILVerify, wrong or missing diagnostics, and disagreement with the spec. Report each bug with the smallest program that shows it, what happens, and the rule or criterion that says what should happen. List the criteria you confirmed. Change nothing in the repo.
 
-Reproduce each reported bug. File each real one as a sub-issue of the vertical, labelled as a bug and ready for an agent, and run /implement-epic again. A bug that only a later vertical can fix becomes a sub-issue of that vertical instead, blocked by the vertical before it.
+Reproduce each reported bug. File each real one that has no issue yet as a sub-issue of the vertical, labelled as a bug and ready for an agent, and run /implement-epic again. A bug that only a later vertical can fix becomes a sub-issue of that vertical instead, blocked by the verticals that one depends on.
 
 Hunt again with a new hunter until a hunt confirms every criterion and adds no sub-issue to this vertical. If the third hunt does not, show the user what keeps going wrong and ask how to continue.
 
@@ -60,4 +60,4 @@ Hunt again with a new hunter until a hunt confirms every criterion and adds no s
 
 Tick every criterion that a hunter confirmed. When all are ticked, close the vertical.
 
-Then report to the user: the programs that work now and how to try them, the bugs the hunts found, and anything that turned out different from the plan. If the next vertical is one they asked for, add its bugs and slices from steps 1 to 3, so that one approval covers both the pause and the split.
+Then report to the user: the programs that work now and how to try them, the bugs the hunts found, and anything that turned out different from the plan. If the next vertical is one they asked for, add its bugs and slices from steps 1 to 3, and wait for one approval of both, even if they approved that split before.
