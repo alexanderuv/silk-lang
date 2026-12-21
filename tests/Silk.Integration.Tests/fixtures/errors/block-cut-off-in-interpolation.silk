@@ -1,0 +1,5 @@
+func Main() {
+    let s = "${ { 1
+    Print(1)
+    Print("b")
+}

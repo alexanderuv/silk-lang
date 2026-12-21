@@ -43,18 +43,18 @@ internal sealed partial class Parser
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!IsAtBodyEnd)
         {
             entries.Add(ParseWhenEntry());
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
-            else if (!Check(TokenKind.CloseBrace) && !IsAtEnd && !IsAtStartOfLine())
+            else if (!IsAtBodyEnd && !IsAtStartOfLine())
                 throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloseBrace();
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), semicolons.ToImmutable(), closeBrace);
     }
@@ -197,8 +197,8 @@ internal sealed partial class Parser
         // statement, as do the tokens that close or separate the enclosing construct,
         // including the ':' after a ternary's first branch (`c ? return : 1`).
         Expression? value = null;
-        if (!IsAtEnd && !CurrentIsSoftTerminator(ctx) &&
-            Current.Kind is not (TokenKind.CloseBrace or TokenKind.Semicolon
+        if (!IsAtBodyEnd && !CurrentIsSoftTerminator(ctx) &&
+            Current.Kind is not (TokenKind.Semicolon
                 or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
                 or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
         {
@@ -277,7 +277,7 @@ internal sealed partial class Parser
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
         var members = ParseTypeMembers();
-        var closeBrace = ExpectAfter(TokenKind.CloseBrace, "'object' body");
+        var closeBrace = ExpectCloseBrace("'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
     }
@@ -334,7 +334,7 @@ internal sealed partial class Parser
             : (SeparatedList<LambdaParameter>.Empty, []);
 
         var (statements, semicolons) = ParseStatementList();
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloseBrace();
         return new LambdaExpression(openBrace, parameters, arrowTokens, statements, semicolons, closeBrace);
     }
 
@@ -369,7 +369,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Comma))
             {
                 // Skip ahead to find ->
-                while (!IsAtEnd && !Check(TokenKind.CloseBrace))
+                while (!IsAtBodyEnd)
                 {
                     if (IsArrowNext())
                     {
@@ -387,7 +387,7 @@ internal sealed partial class Parser
             {
                 // Skip type and check for ->
                 Advance(); // :
-                while (!IsAtEnd && !Check(TokenKind.CloseBrace))
+                while (!IsAtBodyEnd)
                 {
                     if (IsArrowNext())
                     {

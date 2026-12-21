@@ -42,7 +42,7 @@ internal sealed partial class Parser
         {
             openBrace = Advance();
             members = ParseTypeMembers();
-            closeBrace = Expect(TokenKind.CloseBrace);
+            closeBrace = ExpectCloseBrace();
         }
 
         return new ClassDeclaration(
@@ -81,7 +81,7 @@ internal sealed partial class Parser
         {
             openBrace = Advance();
             members = ParseTypeMembers();
-            closeBrace = Expect(TokenKind.CloseBrace);
+            closeBrace = ExpectCloseBrace();
         }
 
         return new StructDeclaration(
@@ -120,7 +120,7 @@ internal sealed partial class Parser
         {
             openBrace = Advance();
             members = ParseTypeMembers();
-            closeBrace = Expect(TokenKind.CloseBrace);
+            closeBrace = ExpectCloseBrace();
         }
 
         return new InterfaceDeclaration(
@@ -150,7 +150,7 @@ internal sealed partial class Parser
         {
             openBrace = Advance();
             members = ParseTypeMembers();
-            closeBrace = Expect(TokenKind.CloseBrace);
+            closeBrace = ExpectCloseBrace();
         }
 
         return new ObjectDeclaration(
@@ -181,7 +181,7 @@ internal sealed partial class Parser
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
         var members = ParseTypeMembers();
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloseBrace();
 
         return new ExtensionDeclaration(
             modifiers, extensionKeyword, extendedType,
@@ -205,7 +205,7 @@ internal sealed partial class Parser
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
         var members = ParseEnumMembers();
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloseBrace();
 
         return new EnumDeclaration(
             modifiers, enumKeyword, name, colon, underlyingType,
@@ -214,10 +214,7 @@ internal sealed partial class Parser
 
     private SeparatedList<EnumMember> ParseEnumMembers()
     {
-        if (Check(TokenKind.CloseBrace))
-            return SeparatedList<EnumMember>.Empty;
-
-        return ParseSeparatedList(ParseEnumMember, TokenKind.Comma, TokenKind.CloseBrace);
+        return ParseSeparatedList(ParseEnumMember, TokenKind.Comma, TokenKind.CloseBrace, TokenKind.InterpolationEnd);
     }
 
     private EnumMember ParseEnumMember()
@@ -258,9 +255,10 @@ internal sealed partial class Parser
             initializer = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        // Property accessors (optional)
+        // Property accessors (optional), also when their interpolation ends just after the '{'
         PropertyAccessors? accessors = null;
-        if (Check(TokenKind.OpenBrace) && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
+        if (Check(TokenKind.OpenBrace)
+            && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword or TokenKind.InterpolationEnd)
         {
             accessors = ParsePropertyAccessors();
         }
@@ -289,7 +287,7 @@ internal sealed partial class Parser
                 setter = accessor;
         }
 
-        var closeBrace = Expect(TokenKind.CloseBrace);
+        var closeBrace = ExpectCloseBrace();
         return new PropertyAccessors(openBrace, getter, setter, closeBrace);
     }
 
@@ -385,14 +383,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the members of a type body up to its <c>}</c>. A run of tokens that starts no
-    /// member is one error node with one diagnostic.
+    /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
+    /// of tokens that starts no member is one error node with one diagnostic.
     /// </summary>
     private ImmutableArray<SyntaxNode> ParseTypeMembers()
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
-        while (!Check(TokenKind.CloseBrace) && !IsAtEnd)
+        while (!IsAtBodyEnd)
         {
             members.Add(IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(ParseTypeMember, RecoveryScope.TypeMember)
