@@ -17,6 +17,7 @@ internal sealed class CoreTypes
         ("System", "Console"),
         ("System", "Convert"),
         ("System", "IFormatProvider"),
+        ("System", "IFormattable"),
         ("System.Globalization", "CultureInfo"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
     ];
@@ -50,6 +51,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.IFormatProvider</c>.</summary>
     public MetadataTypeSymbol FormatProvider => _types[("System", "IFormatProvider")];
+
+    /// <summary>Gets <c>System.IFormattable</c>.</summary>
+    public MetadataTypeSymbol Formattable => _types[("System", "IFormattable")];
 
     /// <summary>Gets <c>System.Globalization.CultureInfo</c>.</summary>
     public MetadataTypeSymbol CultureInfo => _types[("System.Globalization", "CultureInfo")];

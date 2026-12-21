@@ -856,10 +856,7 @@ internal sealed partial class Binder
         if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.Elvis)
             && (IsDotNetType(left.Type) || IsDotNetType(right.Type)))
         {
-            if (kind == BinaryOperatorKind.Add && left.Type == TypeSymbol.String)
-                CheckHasTextForm(right);
-            else
-                ReportUnsupported(operatorSpan, DotNetOperator);
+            ReportUnsupported(operatorSpan, DotNetOperator);
             return new BoundErrorExpression(syntax);
         }
 
@@ -896,7 +893,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
-                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasTextForm(value);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
                     parts.Add(value);
                     break;
             }
@@ -1066,7 +1063,7 @@ internal sealed partial class Binder
             if (function.Intrinsic == Intrinsic.Print)
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
-                argumentsOk &= CheckHasTextForm(boundArguments[i]);
+                argumentsOk &= CheckHasValue(boundArguments[i]);
             }
             else
             {
@@ -1263,22 +1260,6 @@ internal sealed partial class Binder
             return true;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.ExpressionHasNoValue, expression.Syntax!.Span, expression.Type.Name);
-        return false;
-    }
-
-    /// <summary>
-    /// Reports when a value is needed as text and <paramref name="expression"/> has none, by
-    /// <see cref="CheckHasValue"/>, or has a .NET type, whose text form is not yet supported.
-    /// </summary>
-    private bool CheckHasTextForm(BoundExpression expression)
-    {
-        if (!CheckHasValue(expression))
-            return false;
-
-        if (!IsDotNetType(expression.Type))
-            return true;
-
-        ReportUnsupported(expression.Syntax!.Span, "Converting a .NET value to text");
         return false;
     }
 

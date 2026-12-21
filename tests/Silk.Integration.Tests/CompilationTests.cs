@@ -83,6 +83,22 @@ public sealed class CompilationTests
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-overloads.silk", "7 7 2 4\n02:00:00\n200\n5\n7\ntext1\n7\n8\n" },
         { "dotnet-structs.silk", "1\n2 1\n0\n2\n{X=10,Y=12}\n{X=3,Y=4} {X=4,Y=4}\n" },
+        {
+            "dotnet-text.silk",
+            """
+            Monday
+            01/15/2024 00:00:00
+            price: 9.5
+            a1
+            true
+            <Monday><2.5><false><text><a1>
+            c
+            01/15/2024 00:00:00
+            last
+            True
+
+            """
+        },
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },

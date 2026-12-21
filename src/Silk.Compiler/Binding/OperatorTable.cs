@@ -55,7 +55,7 @@ internal static class OperatorTable
         var rightIsNarrow = right.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(right, left);
         var (leftType, rightType) = OperandTypes(left.Type, leftIsNarrow, right.Type, rightIsNarrow);
 
-        if (BinaryOperators.GetValueOrDefault((kind, leftType, rightType)) is { } op)
+        if (Find(kind, leftType, rightType) is { } op)
             return new(new BoundBinaryExpression(syntax, ConvertTo(left, op.LeftType), op, ConvertTo(right, op.RightType)), null);
 
         var mixesDefinedTypes = leftType != rightType && leftType.IsNumeric && rightType.IsNumeric &&
@@ -94,8 +94,18 @@ internal static class OperatorTable
     public static BoundBinaryOperator? LookupBinary(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
     {
         var (leftType, rightType) = OperandTypes(left, left.IsNarrowInteger, right, right.IsNarrowInteger);
-        return BinaryOperators.GetValueOrDefault((kind, leftType, rightType));
+        return Find(kind, leftType, rightType);
     }
+
+    /// <summary>
+    /// Finds the operator for operands that already have the types it takes. <c>String + value</c>
+    /// is not in the table, because it accepts a value of any type on the right, as in Kotlin;
+    /// <c>value + String</c> is not concatenation.
+    /// </summary>
+    private static BoundBinaryOperator? Find(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
+        => kind == BinaryOperatorKind.Add && left == TypeSymbol.String && right.HasValue
+            ? new BoundBinaryOperator(kind, BoundBinaryOperatorKind.StringConcatenation, left, right, TypeSymbol.String, OperatorIL.None)
+            : BinaryOperators.GetValueOrDefault((kind, left, right));
 
     /// <summary>
     /// Finds unary operator <paramref name="kind"/> for an operand of type
@@ -257,11 +267,6 @@ internal static class OperatorTable
         var stringNotEqual = StringMethod("op_Inequality");
         AddSame(BinaryOperatorKind.Equals, BoundBinaryOperatorKind.StringEqual, TypeSymbol.String, TypeSymbol.Bool, stringEqual);
         AddSame(BinaryOperatorKind.NotEquals, BoundBinaryOperatorKind.StringNotEqual, TypeSymbol.String, TypeSymbol.Bool, stringNotEqual);
-
-        // `String + value` accepts a value of any type that has a text form on the right, as in
-        // Kotlin; `value + String` is not concatenation.
-        foreach (var type in TypeSymbol.BuiltInTypes.Where(t => t.ToStringConversion != ToStringConversion.None))
-            Add(BinaryOperatorKind.Add, BoundBinaryOperatorKind.StringConcatenation, TypeSymbol.String, type, TypeSymbol.String, OperatorIL.None);
 
         AddSame(BinaryOperatorKind.And, BoundBinaryOperatorKind.LogicalAnd, TypeSymbol.Bool, TypeSymbol.Bool, OperatorIL.None);
         AddSame(BinaryOperatorKind.Or, BoundBinaryOperatorKind.LogicalOr, TypeSymbol.Bool, TypeSymbol.Bool, OperatorIL.None);

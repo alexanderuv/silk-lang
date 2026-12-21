@@ -4,10 +4,11 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A default value from metadata that no literal has the type of: a value of an enum, an
-/// <c>NInt</c> or an <c>NUInt</c>, or the zero value of any type.
+/// A constant that no literal has the type of: a value of an enum, an <c>NInt</c> or an
+/// <c>NUInt</c>, or the zero value of any type. It is the default value in metadata of an argument
+/// that a call leaves out, or the null format with which the lowerer turns a value into text.
 /// </summary>
-/// <param name="syntax">The syntax of the call that leaves out the argument.</param>
+/// <param name="syntax">The syntax of the call that leaves out the argument, or of the value turned into text.</param>
 /// <param name="value">
 /// The value, of the underlying type of an enum and of <c>Int</c> or <c>UInt32</c> for an
 /// <c>NInt</c> or <c>NUInt</c>, or <see langword="null"/> for the zero value.

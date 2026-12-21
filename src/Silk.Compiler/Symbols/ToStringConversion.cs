@@ -7,13 +7,10 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 internal enum ToStringConversion
 {
-    /// <summary>
-    /// The type has no value to convert (<c>Unit</c>, <c>Nothing</c>, error type), or it is
-    /// <c>Any</c> or a .NET type, whose text form is not yet supported.
-    /// </summary>
+    /// <summary>The type has no value to convert (<c>Unit</c>, <c>Nothing</c>, error type).</summary>
     None,
 
-    /// <summary>The value already is a string.</summary>
+    /// <summary>The value already is a string, or null, whose text is <c>null</c>.</summary>
     Identity,
 
     /// <summary>Booleans format as the Silk keywords <c>true</c> and <c>false</c>.</summary>
@@ -30,4 +27,11 @@ internal enum ToStringConversion
     /// because <c>System.Convert</c> has no overload for them.
     /// </summary>
     NativeInteger,
+
+    /// <summary>
+    /// The text that a method of the value gives, <c>IFormattable.ToString(null, CultureInfo.InvariantCulture)</c>
+    /// or else <c>ToString()</c>, for <c>Any</c> and every .NET type. The value of a reference type
+    /// may also be null or a boxed <c>Bool</c>, which have texts of their own.
+    /// </summary>
+    OwnMethod,
 }

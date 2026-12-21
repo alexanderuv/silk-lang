@@ -196,14 +196,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
-    /// <paramref name="function"/> it fills, or taking its own type when it fills none, or when
-    /// the function is an intrinsic, which keeps the type of its argument.
+    /// <paramref name="function"/> it fills, or taking its own type when it fills none.
     /// </summary>
     private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
     {
-        if (function.CallKind == CallKind.Intrinsic)
-            return [.. arguments.Select(_ => ExpressionUse.Value)];
-
         var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
             ? ExpressionUse.Expecting(ArgumentType(function, function.Parameters[parameterForArgument[i]]))

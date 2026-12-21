@@ -114,7 +114,11 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitConcatenationExpression(BoundConcatenationExpression node) { }
 
-        protected internal override void VisitConvertToStringExpression(BoundConvertToStringExpression node) { }
+        protected internal override void VisitTypeTestExpression(BoundTypeTestExpression node) { }
+
+        protected internal override void VisitCastExpression(BoundCastExpression node) { }
+
+        protected internal override void VisitCoalesceExpression(BoundCoalesceExpression node) { }
 
         protected internal override void VisitIfExpression(BoundIfExpression node) { }
 

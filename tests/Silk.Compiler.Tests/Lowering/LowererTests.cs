@@ -1,3 +1,4 @@
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
@@ -284,8 +285,7 @@ public sealed class LowererTests
 
         Assert.Equal(3, concatenation.Operands.Length);
         Assert.Equal("n = ", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[0]).Value.BoxedValue);
-        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
-        Assert.Equal("n", VariableOf(converted.Operand).Name);
+        Assert.Equal("n", VariableOf(ConvertedToText(concatenation.Operands[1])).Name);
         Assert.Equal("!", Assert.IsType<BoundLiteralExpression>(concatenation.Operands[2]).Value.BoxedValue);
     }
 
@@ -297,9 +297,9 @@ public sealed class LowererTests
 
         Assert.Collection(concatenation.Operands,
             operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue?.BoxedValue),
+            operand => Assert.Equal(1, ConvertedToText(operand).ConstantValue?.BoxedValue),
             operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.Equal("t", VariableOf(operand).Name));
+            operand => Assert.Equal("t", VariableOf(InsteadOfNull("null", operand)).Name));
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public sealed class LowererTests
         Assert.Collection(concatenation.Operands,
             operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.IsType<BoundConvertToStringExpression>(operand),
+            operand => ConvertedToText(operand),
             operand => Assert.Equal("c", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue));
     }
 
@@ -324,9 +324,7 @@ public sealed class LowererTests
     {
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer($"{declaration}\nlet s = \"v=$v\""));
 
-        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
-        Assert.Equal(typeName, converted.Operand.Type.Name);
-        Assert.Equal(TypeSymbol.String, converted.Type);
+        Assert.Equal(typeName, ConvertedToText(concatenation.Operands[1]).Type.Name);
     }
 
     [Fact]
@@ -346,8 +344,8 @@ public sealed class LowererTests
     {
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let n = 2\nlet b = true\nlet s = \"a\" + n + b"));
 
-        var converted = Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
-        Assert.Same(converted.Operand.Syntax, converted.Syntax);
+        var converted = concatenation.Operands[1];
+        Assert.Same(ConvertedToText(converted).Syntax, converted.Syntax);
         var conditional = Assert.IsType<BoundIfExpression>(concatenation.Operands[2]);
         Assert.Same(conditional.Condition.Syntax, conditional.Syntax);
         Assert.Same(conditional.Condition.Syntax, conditional.Then.Syntax);
@@ -372,8 +370,7 @@ public sealed class LowererTests
     {
         var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain($"Print({value})")[0]).Expression);
 
-        var text = Assert.IsType<BoundConvertToStringExpression>(Assert.Single(call.Arguments));
-        Assert.Equal(expected, Assert.IsType<BoundConversionExpression>(text.Operand).Type.Name);
+        Assert.Equal(expected, Assert.IsType<BoundConversionExpression>(ConvertedToText(Assert.Single(call.Arguments))).Type.Name);
     }
 
     [Fact]
@@ -381,8 +378,8 @@ public sealed class LowererTests
     {
         var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(LowerMain("Print(2)")[0]).Expression);
 
-        var converted = Assert.IsType<BoundConvertToStringExpression>(Assert.Single(call.Arguments));
-        Assert.Same(converted.Operand.Syntax, converted.Syntax);
+        var converted = Assert.Single(call.Arguments);
+        Assert.Same(ConvertedToText(converted).Syntax, converted.Syntax);
         Assert.NotSame(call.Syntax, converted.Syntax);
     }
 
@@ -393,9 +390,9 @@ public sealed class LowererTests
 
         var concatenation = Assert.IsType<BoundConcatenationExpression>(assignment.Value);
         Assert.Collection(concatenation.Operands,
-            operand => Assert.Equal("s", VariableOf(operand).Name),
+            operand => Assert.Equal("s", VariableOf(InsteadOfNull("null", operand)).Name),
             operand => Assert.Equal("b", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.Equal(1, Assert.IsType<BoundConvertToStringExpression>(operand).Operand.ConstantValue?.BoxedValue));
+            operand => Assert.Equal(1, ConvertedToText(operand).ConstantValue?.BoxedValue));
         Assert.Same(assignment.Syntax, concatenation.Syntax);
     }
 
@@ -405,19 +402,17 @@ public sealed class LowererTests
         var concatenation = Assert.IsType<BoundConcatenationExpression>(LowerLastInitializer("let t = \"x\"\nlet s = \"\" + t + \"\" + 1"));
 
         Assert.Equal(2, concatenation.Operands.Length);
-        Assert.Equal("t", VariableOf(concatenation.Operands[0]).Name);
-        Assert.IsType<BoundConvertToStringExpression>(concatenation.Operands[1]);
+        Assert.Equal("t", VariableOf(InsteadOfNull("null", concatenation.Operands[0])).Name);
+        ConvertedToText(concatenation.Operands[1]);
     }
 
     [Fact]
-    public void Template_OfOneString_IsThatStringWithTheTemplatesSyntax()
+    public void Template_OfOneString_IsItsTextWithTheTemplatesSyntax()
     {
         var (bound, lowered) = BoundAndLoweredLastInitializer("let t = \"x\"\nlet s = \"$t\"");
 
-        var block = Assert.IsType<BoundBlockExpression>(lowered);
-        Assert.Empty(block.Statements);
-        Assert.Equal("t", VariableOf(block.Value!).Name);
-        Assert.Same(bound.Syntax, block.Syntax);
+        Assert.Equal("t", VariableOf(InsteadOfNull("null", lowered)).Name);
+        Assert.Same(bound.Syntax, lowered.Syntax);
     }
 
     [Fact]
@@ -429,7 +424,7 @@ public sealed class LowererTests
         Assert.Collection(concatenation.Operands,
             operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.IsType<BoundConvertToStringExpression>(operand));
+            operand => ConvertedToText(operand));
     }
 
     [Fact]
@@ -441,7 +436,7 @@ public sealed class LowererTests
         Assert.Collection(concatenation.Operands,
             operand => Assert.Equal("x", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
             operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.IsType<BoundConvertToStringExpression>(operand));
+            operand => ConvertedToText(operand));
     }
 
     [Fact]
@@ -471,7 +466,7 @@ public sealed class LowererTests
 
         Assert.Collection(concatenation.Operands,
             operand => Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(operand).Value.BoxedValue),
-            operand => Assert.Equal("t", VariableOf(operand).Name));
+            operand => Assert.Equal("t", VariableOf(InsteadOfNull("null", operand)).Name));
     }
 
     [Fact]
@@ -481,7 +476,7 @@ public sealed class LowererTests
 
         var block = Assert.IsType<BoundBlockExpression>(lowered);
         Assert.Empty(block.Statements);
-        Assert.Equal("t", VariableOf(block.Value!).Name);
+        Assert.Equal("t", VariableOf(InsteadOfNull("null", block.Value)).Name);
         Assert.Same(bound.Syntax, block.Syntax);
     }
 
@@ -496,7 +491,7 @@ public sealed class LowererTests
     }
 
     [Theory]
-    [InlineData("let n = 42", typeof(BoundConvertToStringExpression))]
+    [InlineData("let n = 42", typeof(BoundCallExpression))]
     [InlineData("let n = true", typeof(BoundIfExpression))]
     public void LoneBlockThatIsNotAString_IsConvertedToText(string declaration, Type textType)
     {
@@ -533,9 +528,8 @@ public sealed class LowererTests
     {
         var (bound, lowered) = BoundAndLoweredLastInitializer("let n = 2\nlet s = \"$n\"");
 
-        var converted = Assert.IsType<BoundConvertToStringExpression>(lowered);
-        Assert.Equal("n", VariableOf(converted.Operand).Name);
-        Assert.Same(bound.Syntax, converted.Syntax);
+        Assert.Equal("n", VariableOf(ConvertedToText(lowered)).Name);
+        Assert.Same(bound.Syntax, lowered.Syntax);
     }
 
     [Fact]
@@ -549,7 +543,7 @@ public sealed class LowererTests
     }
 
     [Theory]
-    [InlineData("Print(2)", typeof(BoundConvertToStringExpression))]
+    [InlineData("Print(2)", typeof(BoundCallExpression))]
     [InlineData("Print(true)", typeof(BoundIfExpression))]
     [InlineData("Print(\"x\")", typeof(BoundLiteralExpression))]
     public void PrintArgument_IsConvertedToText(string body, Type argumentType)
@@ -560,6 +554,122 @@ public sealed class LowererTests
         Assert.IsType(argumentType, argument);
         Assert.Equal(TypeSymbol.String, argument.Type);
     }
+
+    [Theory]
+    // A sealed class that is not formattable has one way to become text.
+    [InlineData("StringBuilder", new[] { "Any" }, new[] { "Any.ToString" })]
+    // So has an object whose type says that it is formattable, unless it may be a Bool.
+    [InlineData("IFormattable", new[] { "Any" }, new[] { "IFormattable.ToString" })]
+    [InlineData("Enum", new[] { "Any" }, new[] { "IFormattable.ToString" })]
+    [InlineData("Exception", new[] { "Any", "IFormattable" }, new[] { "IFormattable.ToString", "Any.ToString" })]
+    [InlineData("Any", new[] { "Any", "Bool", "IFormattable" }, new[] { "IFormattable.ToString", "Any.ToString" })]
+    [InlineData("IComparable", new[] { "Any", "Bool", "IFormattable" }, new[] { "IFormattable.ToString", "Any.ToString" })]
+    [InlineData("ValueType", new[] { "Any", "Bool", "IFormattable" }, new[] { "IFormattable.ToString", "Any.ToString" })]
+    public void TextOfAnObject_TestsOnlyWhatItsTypeDoesNotSay(string type, string[] tests, string[] methods)
+    {
+        var nodes = NodesOfF($"import System.Text\nfunc F(x: {type}) {{ Print(x) }}");
+
+        Assert.Equal(tests, nodes.OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
+        Assert.Equal(methods, nodes.OfType<BoundCallExpression>().Where(call => call.Receiver is not null).Select(call => call.Function.DisplayName));
+        Assert.Equal("x", Assert.IsType<BoundParameterExpression>(Assert.Single(nodes.OfType<BoundVariableDeclaration>()).Initializer).Parameter.Name);
+    }
+
+    [Theory]
+    [InlineData("System.Runtime", "System", "Object", new[] { "Any" })]
+    // The missing base class may be formattable.
+    [InlineData("Other", "Other.Space", "Missing", new[] { "Any", "IFormattable" })]
+    public void TextOfASealedClass_IsFoundWithATest_IfABaseClassIsNotReferenced(string assembly, string @namespace, string baseType, string[] tests)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [(assembly, @namespace, baseType)],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+            IsSealed = true,
+        }.Build());
+        var core = TestReferences.LoadCore(CompilationOptions.Default with { ReferencePaths = [path] });
+
+        var (program, _) = Bind("func F(x: Thing) { Print(x) }\nfunc Main() { }", core);
+
+        Assert.Empty(program.Diagnostics);
+        Assert.Equal(tests, LoweredTree.Nodes(Lowerer.Lower(program)).OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
+    }
+
+    [Theory]
+    [InlineData("System.Runtime", "System", "ICloneable", new string[0], 0)]
+    // The missing interface may extend IFormattable.
+    [InlineData("Other", "Other.Space", "Missing", new[] { "Any", "Bool", "IFormattable" }, 1)]
+    public void TextOfAStruct_IsFoundInABox_IfAnInterfaceIsNotReferenced(
+        string assembly, string @namespace, string @interface, string[] tests, int boxes)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = Path.Combine(directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [(assembly, @namespace, @interface), ("System.Runtime", "System", "ValueType")],
+            BaseType = MetadataTokens.TypeReferenceHandle(2),
+            Interface = MetadataTokens.TypeReferenceHandle(1),
+            IsSealed = true,
+        }.Build());
+        var core = TestReferences.LoadCore(CompilationOptions.Default with { ReferencePaths = [path] });
+
+        var (program, _) = Bind("func F(x: Thing) { Print(x) }\nfunc Main() { }", core);
+
+        Assert.Empty(program.Diagnostics);
+        var nodes = LoweredTree.Nodes(Lowerer.Lower(program));
+        Assert.Equal(tests, nodes.OfType<BoundTypeTestExpression>().Select(test => test.TestedType.Name));
+        Assert.Equal(boxes, nodes.Count(node => node is BoundConversionExpression conversion && conversion.Type == TypeSymbol.Any));
+    }
+
+    [Theory]
+    [InlineData("func Main() { Print(5) }\nfunc F() { Print(Convert.ToString(5)) }")]
+    [InlineData("func F() { Print(Convert.ToString(5)) }\nfunc Main() { Print(5) }")]
+    public void ConvertToStringOfANumber_IsNotTestedForNull_WhateverWasLoweredBefore(string source)
+        => Assert.DoesNotContain(LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics(source))), static node => node is BoundCoalesceExpression);
+
+    [Theory]
+    [InlineData("DayOfWeek", "IFormattable.ToString", 0)]
+    [InlineData("Decimal", "IFormattable.ToString", 0)]
+    [InlineData("System.Threading.SpinWait", "Any.ToString", 1)]
+    public void TextOfAStruct_IsFoundWithoutATest_OnACopyIfItMayChange(string type, string method, int copies)
+    {
+        var nodes = NodesOfF($"func F(x: {type}) {{ Print(x) }}");
+
+        Assert.Empty(nodes.OfType<BoundTypeTestExpression>());
+        Assert.DoesNotContain(nodes, node => node is BoundConversionExpression conversion && conversion.Type == TypeSymbol.Any);
+        Assert.Equal(method, Assert.Single(nodes.OfType<BoundCallExpression>(), call => call.Receiver is not null).Function.DisplayName);
+        Assert.Equal(copies, nodes.OfType<BoundVariableDeclaration>().Count());
+    }
+
+    [Fact]
+    public void DefaultFormat_IsNullWithTheInvariantCulture()
+    {
+        var text = NodesOfF("func F(x: Decimal) { Print(x) }").OfType<BoundCoalesceExpression>().Single();
+
+        var call = Assert.IsType<BoundCallExpression>(InsteadOfNull("", text));
+        Assert.Null(Assert.IsType<BoundTypedConstantExpression>(call.Arguments[0]).Value);
+        AssertInvariantCulture(call.Arguments[1]);
+    }
+
+    [Fact]
+    public void TextOfAConditional_IsFoundInEachBranch_WhereABranchIsConverted()
+    {
+        var call = Assert.IsType<BoundCallExpression>(
+            Assert.IsType<BoundExpressionStatement>(LowerMain("let c = true\nPrint(c ? 1 : c ? \"a\" : return)")[1]).Expression);
+
+        var outer = Assert.IsType<BoundIfExpression>(Assert.Single(call.Arguments));
+        Assert.Equal(TypeSymbol.String, outer.Type);
+        Assert.Equal(1, ConvertedToText(outer.Then).ConstantValue?.BoxedValue);
+        var inner = Assert.IsType<BoundIfExpression>(outer.Else);
+        Assert.Equal("a", Assert.IsType<BoundLiteralExpression>(inner.Then).Value.BoxedValue);
+        Assert.IsType<BoundReturnExpression>(inner.Else);
+    }
+
+    private static IReadOnlyList<BoundNode> NodesOfF(string source)
+        => [.. LoweredTree.Nodes(Lowerer.Lower(AssertNoDiagnostics($"{source}\nfunc Main() {{ }}")))];
 
     // ---- function ends ----
 
@@ -1086,6 +1196,38 @@ public sealed class LowererTests
 
     private static VariableSymbol VariableOf(BoundExpression? expression)
         => Assert.IsType<BoundVariableExpression>(expression).Variable;
+
+    /// <summary>
+    /// Asserts that <paramref name="text"/> is <c>Convert.ToString(value, CultureInfo.InvariantCulture)</c>,
+    /// and returns the value.
+    /// </summary>
+    private static BoundExpression ConvertedToText(BoundExpression text)
+    {
+        var call = Assert.IsType<BoundCallExpression>(text);
+        Assert.Equal("Convert.ToString", call.Function.DisplayName);
+        Assert.Equal(TypeSymbol.String, call.Type);
+        Assert.Equal(2, call.Arguments.Count);
+        AssertInvariantCulture(call.Arguments[1]);
+        return call.Arguments[0];
+    }
+
+    private static void AssertInvariantCulture(BoundExpression provider)
+    {
+        var conversion = Assert.IsType<BoundConversionExpression>(provider);
+        Assert.Equal("IFormatProvider", conversion.Type.Name);
+        Assert.Equal("CultureInfo.get_InvariantCulture", Assert.IsType<BoundCallExpression>(conversion.Operand).Function.DisplayName);
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="text"/> is a string with <paramref name="insteadOfNull"/> in place of null,
+    /// and returns the string.
+    /// </summary>
+    private static BoundExpression InsteadOfNull(string insteadOfNull, BoundExpression? text)
+    {
+        var coalesce = Assert.IsType<BoundCoalesceExpression>(text);
+        Assert.Equal(insteadOfNull, Assert.IsType<BoundLiteralExpression>(coalesce.Right).Value.BoxedValue);
+        return coalesce.Left;
+    }
 
     private static void AssertIncrement(BoundStatement statement)
     {

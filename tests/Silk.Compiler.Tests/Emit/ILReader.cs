@@ -87,19 +87,25 @@ internal static class ILReader
     /// instructions of the method named <paramref name="methodName"/>.
     /// </summary>
     public static IReadOnlyList<string> Instructions(string source, string methodName = "Main", CompilationOptions? options = null)
-        => ReadMethodBody(source, methodName, (reader, body) => Decode(reader, body.GetILContent().AsSpan()), options);
+        => Instructions(CompileToBytes(source, options: options), methodName);
+
+    /// <summary>
+    /// Returns the instructions of the method of <paramref name="image"/>, an assembly, named
+    /// <paramref name="methodName"/>.
+    /// </summary>
+    public static IReadOnlyList<string> Instructions(byte[] image, string methodName)
+        => ReadMethodBody(image, methodName, (reader, body) => Decode(reader, body.GetILContent().AsSpan()));
 
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the
     /// <c>maxstack</c> of the method named <paramref name="methodName"/>.
     /// </summary>
     public static int MaxStack(string source, string methodName = "Main")
-        => ReadMethodBody(source, methodName, (_, body) => body.MaxStack);
+        => ReadMethodBody(CompileToBytes(source), methodName, (_, body) => body.MaxStack);
 
-    private static T ReadMethodBody<T>(
-        string source, string methodName, Func<MetadataReader, MethodBodyBlock, T> read, CompilationOptions? options = null)
+    private static T ReadMethodBody<T>(byte[] image, string methodName, Func<MetadataReader, MethodBodyBlock, T> read)
     {
-        using var pe = new PEReader(new MemoryStream(CompileToBytes(source, options: options)));
+        using var pe = new PEReader(new MemoryStream(image));
         var reader = pe.GetMetadataReader();
 
         var method = reader.MethodDefinitions

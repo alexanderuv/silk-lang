@@ -161,6 +161,7 @@ public sealed class OperatorTableTests
     [InlineData("Char")]
     [InlineData("Bool")]
     [InlineData("String")]
+    [InlineData("Any")]
     public void StringPlusAnyValue_IsConcatenationAndKeepsTheRightOperand(string rightTypeName)
     {
         var right = TypeNamed(rightTypeName);
@@ -170,6 +171,13 @@ public sealed class OperatorTableTests
         Assert.Equal(BoundBinaryOperatorKind.StringConcatenation, op.Kind);
         Assert.Same(right, op.RightType);
         Assert.Same(TypeSymbol.String, op.ResultType);
+    }
+
+    [Fact]
+    public void StringPlusNoValue_HasNoOperator()
+    {
+        Assert.Null(OperatorTable.LookupBinary(BinaryOperatorKind.Add, TypeSymbol.String, TypeSymbol.Unit));
+        Assert.Null(OperatorTable.LookupBinary(BinaryOperatorKind.Add, TypeSymbol.String, TypeSymbol.Nothing));
     }
 
     [Theory]

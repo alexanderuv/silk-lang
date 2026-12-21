@@ -80,6 +80,54 @@ public sealed class EmitterStringTests
     }
 
     [Fact]
+    public void StringThatMayBeNull_IsReplacedOnlyWhenItIs()
+    {
+        var il = ILReader.Instructions("func F(s: String): String = \"$s\"\nfunc Main() { }", "F");
+
+        Assert.Equal(["ldarg.0", "dup", "brtrue label", "pop", "ldstr \"null\"", "ret"], il);
+    }
+
+    [Fact]
+    public void TextThatIsNotNull_IsNotTestedAgain()
+    {
+        var il = ILReader.MainBody("let n = 1\nPrint(\"a\" + (\"\" + n) + \"$n\" + (n > 0 ? \"b\" : \"c\"))");
+
+        Assert.DoesNotContain("ldstr \"null\"", il);
+    }
+
+    [Fact]
+    public void TextOfAnEnum_IsACallOnItsAddress()
+    {
+        var il = ILReader.Instructions("func F(day: DayOfWeek) { Print(day) }\nfunc Main() { }", "F");
+
+        ILReader.AssertContainsRun(il,
+            "ldarga.s 0", "ldnull", ToInvariantString, "constrained. DayOfWeek", "callvirt IFormattable::ToString", "dup", "brtrue label");
+        Assert.DoesNotContain("box DayOfWeek", il);
+    }
+
+    [Fact]
+    public void TextOfAny_TestsForNullAndBoolAndIFormattable()
+    {
+        var il = ILReader.Instructions("func F(x: Any) { Print(x) }\nfunc Main() { }", "F");
+
+        ILReader.AssertContainsRun(il, "ldarg.0", "stloc.0", "ldloc.0", "brfalse label");
+        ILReader.AssertContainsRun(il, "isinst Boolean", "brfalse label", "ldloc.0", "unbox.any Boolean", "brfalse label", "ldstr \"true\"");
+        ILReader.AssertContainsRun(il, "isinst IFormattable", "brfalse label", "ldloc.0", "castclass IFormattable", "ldnull",
+            ToInvariantString, "callvirt IFormattable::ToString");
+        ILReader.AssertInOrder(il, "callvirt Object::ToString", "ldstr \"\"", "ldstr \"null\"", "call Console::WriteLine");
+    }
+
+    [Fact]
+    public void PrintOfAConditional_BoxesNoBranch()
+    {
+        var il = ILReader.Instructions("func F(c: Bool) { Print(c ? 1 : \"a\")\nPrint(when { c -> 'c'; else -> 2 }) }\nfunc Main() { }", "F");
+
+        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("box", StringComparison.Ordinal));
+        Assert.DoesNotContain(il, static instruction => instruction.StartsWith("isinst", StringComparison.Ordinal));
+        Assert.Equal(3, il.Count(static instruction => instruction == ConvertToString));
+    }
+
+    [Fact]
     public void NestedConcatenation_IsOneConcat()
     {
         Assert.Single(ILReader.MainBody("let x = \"X\"\nlet s = \"a\" + (\"b\" + x)"), Concat);
