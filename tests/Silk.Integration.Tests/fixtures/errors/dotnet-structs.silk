@@ -1,4 +1,5 @@
-// .NET structs that cannot be assigned to, because the change would be lost.
+// .NET structs whose members cannot be assigned: the struct may not change, is a copy, or is
+// behind a property.
 import System.Drawing
 
 func Move(p: Point) {

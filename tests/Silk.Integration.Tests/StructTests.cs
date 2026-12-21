@@ -4,9 +4,9 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// .NET structs that change: a member runs on the variable that holds the struct when that may
-/// change, and on a copy anywhere else, and only a struct that may change can be assigned to
-/// (rules 4.4 and 4.4.3).
+/// .NET structs that change: a method or getter runs on the struct itself where that may change,
+/// and on a copy anywhere else. Its members can be assigned only where it may change, unless the
+/// setter does not change it (rules 4.4 and 4.4.3).
 /// </summary>
 public sealed class StructTests
 {
@@ -148,7 +148,7 @@ public sealed class StructTests
         """, "{X=3,Y=7}\n{X=6,Y=8}\n");
 
     [Fact]
-    public Task SetterOfAReadOnlyStruct_CanBeUsedOnAnyStruct() => AssertRunsAsync("""
+    public Task SetterOfAReadOnlyStruct_CanBeUsedWhereverTheStructIs() => AssertRunsAsync("""
         func Set(spot: SpotReference) { spot.X = 1 }
         func Main() {
             let fields = Fields()
@@ -164,18 +164,9 @@ public sealed class StructTests
         """, "1\n3\n8\n", WithLibrary);
 
     [Theory]
-    [InlineData("let p = Point(1, 2); p.X = 9", "2:24: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("let p: Point; p = Point(1, 2); p.X = 9", "2:34: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("let p = Point(1, 2); (p).X += 9", "2:26: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("Point(1, 2).X = 9", "2:13: Cannot change 'X' because it belongs to a copy returned by a call")]
     [InlineData("Point.Truncate(PointF()).X++", "2:26: Cannot change 'X' because it belongs to a copy returned by a call")]
-    [InlineData("Point.Empty.X = 9", "2:13: Cannot change 'X' because 'Empty' is a read-only field")]
     public void Property_OfAStructThatMayNotChange_CannotBeAssigned(string statements, string expected)
         => AssertDiagnostics($"import System.Drawing; func Main() {{\n{statements}\n}}", $"SILK2087 {expected}");
-
-    [Fact]
-    public void Property_OfAParameter_CannotBeAssigned() => AssertDiagnostics("""
-        func F(p: System.Drawing.Point) { p.X = 9 }
-        func Main() { }
-        """, "SILK2087 1:37: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first");
 }

@@ -155,12 +155,12 @@ public sealed class CompilationTests
         {
             "errors/dotnet-structs.silk",
             [
-                $"{Binder.CannotChangeMember.Id} 5:7: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first",
-                $"{Binder.CannotChangeMember.Id} 10:7: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
-                $"{Binder.CannotChangeMember.Id} 11:7: Cannot change 'Y' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
-                $"{Binder.CannotChangeMember.Id} 13:17: Cannot change 'X' because it belongs to a copy returned by a call",
-                $"{Binder.CannotChangeMember.Id} 14:17: Cannot change 'X' because 'Empty' is a read-only field",
-                $"{Binder.UnsupportedConstruct.Id} 17:5: Changing a struct through a .NET property is not yet supported by the compiler",
+                $"{Binder.CannotChangeMember.Id} 6:7: Cannot change 'X' because 'p' is a parameter; copy it into a 'var' first",
+                $"{Binder.CannotChangeMember.Id} 11:7: Cannot change 'X' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 12:7: Cannot change 'Y' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 14:17: Cannot change 'X' because it belongs to a copy returned by a call",
+                $"{Binder.CannotChangeMember.Id} 15:17: Cannot change 'X' because 'Empty' is a read-only field",
+                $"{Binder.UnsupportedConstruct.Id} 18:5: Changing a struct through a .NET property is not yet supported by the compiler",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
