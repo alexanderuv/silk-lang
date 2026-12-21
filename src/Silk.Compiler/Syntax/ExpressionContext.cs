@@ -19,9 +19,9 @@ namespace Silk.Compiler.Syntax;
 ///   </item>
 ///   <item>
 ///     <see cref="IsTrailingLambdaSuppressed"/> — a <c>{</c> after a callable
-///     in a top-level condition expression is the construct's body, not a
-///     trailing-lambda call. Suppression is lifted inside brackets, where the
-///     enclosing <c>(</c> already disambiguates the construct's body.
+///     in a top-level condition expression, or in the delegate of a base type,
+///     is the construct's body, not a trailing-lambda call. Suppression is
+///     lifted inside brackets, where the enclosing <c>(</c> already disambiguates the construct's body.
 ///   </item>
 /// </list>
 /// <para>

@@ -303,8 +303,7 @@ internal sealed partial class Parser
         var result = new MemberAccessExpression(target, operatorToken, memberName);
 
         // Check for trailing lambda: obj.method { ... } or obj?.method { ... }
-        // Suppressed in top-level condition position (if/while/for/when), but lifted
-        // inside brackets where the enclosing '(' already disambiguates the body.
+        // Suppressed where a top-level '{' opens a body (see ExpressionContext).
         if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
         {
             return ParseTrailingLambdaCall(result);
@@ -321,8 +320,7 @@ internal sealed partial class Parser
         var closeParen = Expect(TokenKind.CloseParen);
 
         // Check for trailing lambda
-        // Suppressed in top-level condition position (if/while/for/when), but lifted
-        // inside brackets where the enclosing '(' already disambiguates the body.
+        // Suppressed where a top-level '{' opens a body (see ExpressionContext).
         LambdaExpression? trailingLambda = null;
         if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
         {

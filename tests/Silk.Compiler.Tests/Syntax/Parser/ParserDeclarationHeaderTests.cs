@@ -94,6 +94,16 @@ public sealed class ParserDeclarationHeaderTests
         Assert.NotNull(type.OpenBrace);
     }
 
+    /// <summary>A struct has interfaces but does not delegate them.</summary>
+    [Fact]
+    public void By_InAStructsHeader_IsAnError()
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("struct S(let x: I) : I by x")));
+        parser.Parse();
+
+        Assert.Equal("Unexpected 'by'", Assert.Single(parser.Diagnostics).Message);
+    }
+
     [Theory]
     [InlineData("class C : I by Make() { func F() { } }")]
     [InlineData("class C : I by a.b { func F() { } }")]

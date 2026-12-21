@@ -292,9 +292,19 @@ public sealed class ParserSoftKeywordTests
         AssertName("e", Assert.IsAssignableFrom<Expression>(delegation.DelegateTarget));
     }
 
+    [Fact]
+    public void By_AfterAPropertysTypeNamedExtension_StartsADelegation()
+    {
+        var property = ParseDeclaration<PropertyDeclaration>("let x:\n    extension by e");
+
+        AssertType("extension", property.Type);
+        AssertName("e", Assert.IsAssignableFrom<Expression>(property.DelegateTarget));
+    }
+
     /// <summary>
-    /// After a base type or a property's type a <c>by</c> delegates, also on the next line
-    /// (<see cref="ParserDeclarationHeaderTests"/>). After anything else it is a name.
+    /// After a base type of a class or object, or after a property's type, a <c>by</c>
+    /// delegates, also on the next line (<see cref="ParserDeclarationHeaderTests"/>). After
+    /// anything else, a base type with constructor arguments included, it is a name.
     /// </summary>
     [Theory]
     [InlineData("foo()")]
@@ -305,6 +315,8 @@ public sealed class ParserSoftKeywordTests
     [InlineData("class C : I where T : J")]
     [InlineData("class C : I;")]
     [InlineData("object O : I;")]
+    [InlineData("struct S : I")]
+    [InlineData("struct S : I, J")]
     [InlineData("interface I : J")]
     [InlineData("extension Foo : I { }")]
     [InlineData("enum E : Int { A }")]

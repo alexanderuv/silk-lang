@@ -64,7 +64,7 @@ import System.Text as T                           // error: a namespace cannot h
 >
 > A declaration's header continues over newlines until its body opens or the declaration is complete. So `:`, `,`, `where`, `by`, `=` and the `{` of the body may each start a line or end one.
 >
-> A `by` after a base type or a property's type is therefore always a delegation. A statement that starts with a variable named `by`, directly after a declaration that could take a delegation, needs a `;` before it or backticks: `` `by` = 2 ``.
+> A `by` after a base type of a class or object, written without constructor arguments, or after a property's type is therefore always a delegation. A statement that starts with a variable named `by`, directly after a declaration that could take a delegation, needs a `;` before it or backticks: `` `by` = 2 ``.
 
 ```silk
 class CountingSet<T>(let inner: Set<T>)
@@ -72,7 +72,7 @@ class CountingSet<T>(let inner: Set<T>)
         by inner
     where T : AnyObject
 {
-    var Count: Int = 0
+    var Lookups: Int = 0
 }
 ```
 

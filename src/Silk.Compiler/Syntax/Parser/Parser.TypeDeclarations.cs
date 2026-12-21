@@ -67,7 +67,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers();
+            delegationSpecifiers = ParseDelegationSpecifiers(canDelegate: false);
         }
 
         // Type constraints
@@ -357,15 +357,19 @@ internal sealed partial class Parser
         return new PrimaryConstructorParameter(paramModifiers, varargModifier, letOrVar, name, colonToken, type, equalsToken, defaultValue);
     }
 
-    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers()
+    /// <summary>
+    /// Parses the base types after a <c>:</c>. Those of a class or object may delegate with
+    /// <c>by</c>, as <paramref name="canDelegate"/> says; those of a struct may not.
+    /// </summary>
+    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(bool canDelegate = true)
     {
         return ParseSeparatedList(
-            ParseDelegationSpecifier,
+            () => ParseDelegationSpecifier(canDelegate),
             TokenKind.Comma,
             TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.EndOfFile);
     }
 
-    private DelegationSpecifier ParseDelegationSpecifier()
+    private DelegationSpecifier ParseDelegationSpecifier(bool canDelegate)
     {
         var type = ParseFullTypeSyntax();
 
@@ -381,7 +385,7 @@ internal sealed partial class Parser
         // Check for delegation: Type by expr, also with 'by' on a new line
         Token? byKeyword = null;
         Expression? delegateTarget = null;
-        if (Check(TokenKind.ByKeyword))
+        if (canDelegate && Check(TokenKind.ByKeyword))
         {
             byKeyword = Advance();
             delegateTarget = ParseConditionExpression();

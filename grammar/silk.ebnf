@@ -165,13 +165,12 @@ delegationSpecifiers
     = delegationSpecifier { "," delegationSpecifier }
     ;
 
+(* A "{" after the expression of a "by", outside parentheses and brackets, opens the
+   body of the declaration and is not a trailing lambda (rule 5.5.12). *)
 delegationSpecifier
     = constructorInvocation
     | qualifiedType [ "by" expression ]
     ;
-
-(* A "{" after the expression of a "by" here, outside parentheses and brackets, opens
-   the body of the declaration and is not a trailing lambda (rule 5.5.12). *)
 
 constructorInvocation
     = qualifiedType "(" [ arguments ] ")"
@@ -1060,7 +1059,8 @@ Soft Keywords (contextual):
     by         extension  field      infix      it         vararg
 
 A soft keyword is a keyword only in its own context, and an IDENTIFIER anywhere else:
-    by         after a base type or a property's type, on the same line or the next
+    by         after a base type of a class or object, or after a property's type, on the
+               same line or the next
     extension  at the start of an extension declaration
     field      inside a property accessor
     infix      as a modifier before "func"
@@ -1074,11 +1074,13 @@ A statement can start with a name, so there the parser looks at what follows:
                is "extension And b", which is no call of an infix function And;
                "extension = 1" and "extension(2)" start with a name. The same holds at the
                start of a line that the line before it leaves incomplete, as "let x =" does,
-               except before "by", which there delegates to a base type named extension.
+               except before the "by" of a delegation, where extension names the base type or
+               the property's type.
     infix      is a modifier when a "func" follows, on the same line or the next.
-    by         is a name, except that directly after a base type or a property's type it
-               always delegates, on the next line too. A statement there that starts with
-               a variable named by needs a ";" before it or backticks.
+    by         is a name, except that directly after a base type of a class or object,
+               or after a property's type, it always delegates, on the next line too. A
+               statement there that starts with a variable named by needs a ";" before it
+               or backticks.
 *)
 
 

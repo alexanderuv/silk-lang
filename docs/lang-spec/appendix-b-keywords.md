@@ -114,7 +114,7 @@ Soft keywords have special meaning only in their own context. Anywhere else, eac
 
 | Keyword | Context | Description |
 |---------|---------|-------------|
-| `by` | After a base type or a property's type, on the same line or the next | Delegation |
+| `by` | After a base type of a class or object, or after a property's type, on the same line or the next | Delegation |
 | `extension` | At the start of an extension declaration | Extension block for code partitioning (like C# partial class) |
 | `field` | Inside a property accessor | Backing field reference |
 | `infix` | As a modifier before `func` | Function that can be called with infix notation |

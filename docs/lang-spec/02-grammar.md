@@ -124,6 +124,8 @@ classDeclaration = modifiers "class" IDENTIFIER
 
 delegationSpecifiers = delegationSpecifier { "," delegationSpecifier } ;
 
+(* A "{" after the expression of a "by", outside parentheses and brackets, opens the
+   body of the declaration and is not a trailing lambda (rule 5.5.12). *)
 delegationSpecifier = constructorInvocation
                     | qualifiedType [ "by" expression ] ;
 
