@@ -4,24 +4,24 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A method of a struct, which the program declares in the body of the struct or the compiler
-/// generates. It is called on a value of the struct, which is <c>self</c> in its body and in the
+/// A method of a class or struct, which the program declares in the body of the type or the compiler
+/// generates. It is called on a value of the type, which is <c>self</c> in its body and in the
 /// default values of its parameters.
 /// </summary>
-/// <param name="declaringType">The struct that has the method.</param>
+/// <param name="declaringType">The type that has the method.</param>
 /// <param name="name">The method's name.</param>
 /// <param name="parameters">The method's parameters.</param>
 /// <param name="returnType">The return type.</param>
 /// <param name="declaration">The declaration, or <see langword="null"/> for a generated method.</param>
 internal sealed class MethodSymbol(
-    StructSymbol declaringType, string name, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, FunctionDeclaration? declaration = null)
+    DeclaredTypeSymbol declaringType, string name, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, FunctionDeclaration? declaration = null)
     : FunctionSymbol(name, parameters, returnType, intrinsic: null, declaration)
 {
-    /// <summary>Gets the struct that has the method.</summary>
-    public StructSymbol DeclaringType { get; } = declaringType;
+    /// <summary>Gets the type that has the method.</summary>
+    public DeclaredTypeSymbol DeclaringType { get; } = declaringType;
 
     /// <inheritdoc/>
-    public override bool IsMutating { get; } = HasModifier(declaration, ModifierKind.Mutating);
+    public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
 
     /// <summary>
     /// Gets whether the method overrides one of <c>Any</c>: it is declared <c>override</c>, or

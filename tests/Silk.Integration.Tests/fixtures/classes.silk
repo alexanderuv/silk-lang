@@ -1,0 +1,50 @@
+// Objects are shared: a transfer changes the accounts that the bank and the variables hold.
+func Main() {
+    let ann = Account("Ann", 30)
+    let bob = Account("Bob", Balance: 5)
+    ann.Show()
+    bob.Show()
+
+    let bank = Bank(ann, bob)
+    Print("total ${bank.Total()}")
+    bank.First.Send(10, to: bank.Second).Show()
+    Print("${ann.Text()}, ${bob.Text()}")
+
+    // A default value creates a new object for each call.
+    bank.Richest().Praise()
+    ann.Deposit().Show()
+    Print(bank.Used(Log()) + bank.Used())
+}
+
+class Bank(let First: Account, let Second: Account) {
+    func Total() = First.Balance + Second.Balance
+
+    // The richest account is another one after a transfer.
+    func Richest(): Account = if First.Balance > Second.Balance { First } else { Second }
+    func Used(log: Log = Log()): Int = log.Next()
+}
+
+class Account(let Name: String, var Balance: Int) {
+    func Text() = "$Name: $Balance"
+    func Show() { Print(Text()) }
+    func Praise() { Print("$Name is the richest") }
+
+    func Deposit(amount: Int = 1): Account {
+        Balance += amount
+        return self
+    }
+
+    func Send(amount: Int, to: Account): Transfer {
+        self.Balance -= amount
+        to.Deposit(amount)
+        return Transfer(self, to, amount)
+    }
+}
+
+struct Transfer(let From: Account, let To: Account, let Amount: Int) {
+    func Show() { Print("${From.Name} sent $Amount to ${To.Name}") }
+}
+
+class Log(var Uses: Int = 0) {
+    func Next() = ++Uses
+}

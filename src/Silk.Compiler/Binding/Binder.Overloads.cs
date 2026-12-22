@@ -18,10 +18,10 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Declares <paramref name="function"/> at the top level or as a member of its struct, beside
+    /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
     /// earlier overloads of its name when their parameter types or modifiers differ. Reports and
     /// returns false when the name is taken by an overload with the same ones, which for a top-level
-    /// function may be the constructor of a struct (rule 6.26.2). A built-in function's name is free,
+    /// function may be the constructor of a type (rule 6.26.2). A built-in function's name is free,
     /// since the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
@@ -51,12 +51,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
-    /// declared. Those of a top-level function include the constructor of a struct (rule 6.26.2).
+    /// declared. Those of a top-level function include the constructor of a type (rule 6.26.2).
     /// </summary>
     private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
     {
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is StructSymbol { Constructor: var constructor }
+        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol { Constructor: var constructor }
             ? declared.Prepend(constructor)
             : declared;
     }
@@ -86,7 +86,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
-    /// first: the methods of the struct that the code is in, those of <c>Any</c> that it has, the
+    /// first: the methods of the type that the code is in, those of <c>Any</c> that it has, the
     /// program's top-level functions, and then the built-ins, without the levels that have none.
     /// </summary>
     /// <remarks>
@@ -405,15 +405,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether which overload <paramref name="list"/> is for depends on the interfaces that a
-    /// struct lists, which have been reported and are not known: up to the level of the one that was
-    /// chosen, a candidate takes the struct as an interface, and the chosen one does not take the
-    /// struct itself. When only one candidate fits by arity and names, there is no choice.
+    /// Gets whether which overload <paramref name="list"/> is for depends on the types that a
+    /// class or struct lists, which have been reported and are not known: up to the level of the one
+    /// that was chosen, a candidate takes the value as one of them, and the chosen one does not take
+    /// its own type. When only one candidate fits by arity and names, there is no choice.
     /// </summary>
-    private bool DependsOnListedInterfaces(
+    private bool DependsOnListedTypes(
         ArgumentList list, Candidates candidates, IReadOnlyList<BoundExpression> boundArguments, OverloadResolution resolution)
     {
-        if (!boundArguments.Any(static argument => argument.Type is StructSymbol type && ListsTypes(type)))
+        if (!boundArguments.Any(static argument => argument.Type is DeclaredTypeSymbol type && ListsTypes(type)))
             return false;
 
         var names = ArgumentNames(list.Arguments);

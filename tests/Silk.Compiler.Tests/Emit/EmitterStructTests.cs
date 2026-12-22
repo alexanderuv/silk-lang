@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using Silk.Testing;
+using static Silk.Compiler.Tests.Emit.MetadataTestHelper;
 
 namespace Silk.Compiler.Tests.Emit;
 
@@ -578,24 +578,4 @@ public sealed class EmitterStructTests
         ILReader.AssertInOrder(instructions, "callvirt EqualityComparer<S>::Equals", "call Equals(other)");
         Assert.DoesNotContain("box S", instructions);
     }
-
-    private static IReadOnlyList<string> InstructionsOf(string source, string type, string method, string parameters)
-        => ILReader.Instructions(ILReader.CompileToBytes(source), type, method, parameters);
-
-    private static void Inspect(string source, Action<MetadataReader> inspect)
-    {
-        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));
-        inspect(pe.GetMetadataReader());
-    }
-
-    private static TypeDefinition FindType(MetadataReader reader, string name)
-        => reader.TypeDefinitions.Select(reader.GetTypeDefinition).Single(type => reader.GetString(type.Name) == name);
-
-    /// <summary>
-    /// Gets the names of the types of <paramref name="attributes"/>, separated by spaces.
-    /// </summary>
-    private static string AttributesOf(MetadataReader reader, CustomAttributeHandleCollection attributes)
-        => string.Join(' ', attributes
-            .Select(handle => reader.GetMemberReference((MemberReferenceHandle)reader.GetCustomAttribute(handle).Constructor).Parent)
-            .Select(type => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name)));
 }

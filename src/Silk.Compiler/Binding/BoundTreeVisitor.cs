@@ -67,7 +67,7 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a reference to a parameter.</summary>
     protected internal abstract TResult VisitParameterExpression(BoundParameterExpression node);
 
-    /// <summary>Visits the struct that a method is called on.</summary>
+    /// <summary>Visits the object or struct that a method is called on.</summary>
     protected internal abstract TResult VisitSelfExpression(BoundSelfExpression node);
 
     /// <summary>Visits a read of a .NET field or constant.</summary>

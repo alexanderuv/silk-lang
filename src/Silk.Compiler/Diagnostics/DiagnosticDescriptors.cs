@@ -1146,6 +1146,23 @@ internal static class DiagnosticDescriptors
             title: "'mutating' override",
             messageFormat: "'{0}' cannot be 'mutating', because it is also called on values that may not change",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>An assignment of <c>self</c> in a class (rule 4.4.4).</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToSelfInClass = new(
+            id: "SILK2128",
+            title: "'self' assigned in a class",
+            messageFormat: "Cannot assign to 'self' in a class",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that would hide an inherited one, which cannot be overridden (rule 4.9.4).
+        /// Arguments: the member's name, and the kind of the inherited member and the type that declares it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor HidesInheritedMember = new(
+            id: "SILK2129",
+            title: "Member hides an inherited one",
+            messageFormat: "'{0}' would hide the inherited {1} '{2}.{0}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

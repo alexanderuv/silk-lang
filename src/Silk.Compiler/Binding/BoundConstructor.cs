@@ -3,7 +3,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The primary constructor of a struct with the default values of its parameters. It has no body:
+/// The primary constructor of a class or struct with the default values of its parameters. It has no body:
 /// all it does is give each property the value of its parameter.
 /// </summary>
 /// <param name="symbol">The constructor.</param>

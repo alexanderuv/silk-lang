@@ -332,7 +332,8 @@ public sealed class BinderStructFormTests
             "SILK2015 3:11: A generic struct is not yet supported by the compiler");
 
     [Theory]
-    [InlineData("class System")]
+    [InlineData("interface System")]
+    [InlineData("class System<T>")]
     [InlineData("struct System<T>")]
     public void ImportOfANamespace_WithTheNameOfATypeThatFailed_IsNotLost(string declaration)
         => Assert.Equal("SILK2015", Assert.Single(Analyze(

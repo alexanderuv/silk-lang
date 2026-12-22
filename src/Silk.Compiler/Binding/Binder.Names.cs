@@ -81,7 +81,7 @@ internal sealed partial class Binder
     /// </summary>
     private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name)
     {
-        if (type.Type is StructSymbol declared)
+        if (type.Type is DeclaredTypeSymbol declared)
         {
             var methods = declared.FindMethods(name).ToLookup(declared.IsMethodOfAny);
             return [[.. methods[false]], [.. methods[true].Select(ofAny => HiddenBy(methods[false], ofAny))]];
@@ -92,7 +92,7 @@ internal sealed partial class Binder
             levels.Insert(0, [conversion]);
         return levels;
 
-        // A method that the struct declares hides a static one with the same parameters, as in LookupLevels.
+        // A method that the type declares hides a static one with the same parameters, as in LookupLevels.
         static FunctionSymbol HiddenBy(IEnumerable<FunctionSymbol> own, FunctionSymbol ofAny)
             => ofAny is MetadataMethod inherited && own.Where(method => HaveSameSignature(method, inherited)).ToImmutableArray() is { IsEmpty: false } hiders
                 ? inherited.HiddenBy(hiders)
@@ -100,13 +100,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="name"/>, of which a struct of the program has no member that can be
+    /// Reports that <paramref name="name"/>, of which a type of the program has no member that can be
     /// used, is that of a member of <c>Any</c> that is not public (rule 4.5.7).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportInaccessibleMemberOfAny(string name, TextSpan span)
     {
-        if (FindMember(NamedTypeOf(_core.ValueType), name) is not (_, { IsPublic: false } member))
+        if (FindMember(NamedTypeOf(_core.Object), name) is not (_, { IsPublic: false } member))
             return false;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, member.Name, member.Visibility);
@@ -117,7 +117,7 @@ internal sealed partial class Binder
     /// Gets whether the innermost public member <paramref name="name"/> of <paramref name="type"/> is a method.
     /// </summary>
     private static bool HasMethod(NamedType type, string name)
-        => type.Type is StructSymbol declared
+        => type.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is null && declared.FindMethods(name).Any()
             : FindMember(type, name) is (_, null);
 
@@ -125,7 +125,7 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
     /// </summary>
     private static bool HasPublicMember(NamedType type, string name)
-        => type.Type is StructSymbol declared
+        => type.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is not null || declared.FindMethods(name).Any()
             : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
 
@@ -326,9 +326,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
-    /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a struct, of a
+    /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a type, of a
     /// member of <c>Any</c> that is not public (rule 4.5.7).
-    /// Nothing is reported in a struct that may inherit a member of the name (rule 4.10.3).
+    /// Nothing is reported in a type that may inherit a member of the name (rule 4.10.3).
     /// </summary>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {

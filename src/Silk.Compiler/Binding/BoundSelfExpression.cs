@@ -4,14 +4,14 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The struct that a method is called on: <c>self</c>, or what an unqualified member belongs to.
-/// The method receives its address, so a member is used on the struct itself, and any other use
-/// copies it.
+/// The object or struct that a method is called on: <c>self</c>, or what an unqualified member
+/// belongs to. The method of a struct receives its address, so a member is used on the struct
+/// itself, and any other use copies it.
 /// </summary>
 /// <param name="syntax">The <c>self</c>, or the name of the member.</param>
-/// <param name="type">The struct whose method the code is in.</param>
-/// <param name="isMutable">Whether the code may change it: the body of a <c>mutating</c> method.</param>
-internal sealed class BoundSelfExpression(SyntaxNode syntax, StructSymbol type, bool isMutable) : BoundExpression, ILoweredNode
+/// <param name="type">The type whose method the code is in.</param>
+/// <param name="isMutable">Whether it is a struct that the code may change: the body of a <c>mutating</c> method.</param>
+internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol type, bool isMutable) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
@@ -24,8 +24,10 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, StructSymbol type, 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; } = type;
 
-    /// <inheritdoc/>
-    public override bool IsPlace => true;
+    /// <summary>
+    /// Gets whether this is a place: a struct is in one, and an object is only a reference, which nothing assigns.
+    /// </summary>
+    public override bool IsPlace => Type.IsValueType;
 
     /// <inheritdoc/>
     public override bool IsMutablePlace { get; } = isMutable;

@@ -38,18 +38,22 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     // a jump from inside an expression must restore
     private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
 
+    // The type that an instance method is one of, or null for a static method
+    private readonly DeclaredTypeSymbol? _selfType;
+
     // The index of the argument of the first parameter: argument 0 of an instance method is the
-    // address of the struct that it is called on
+    // object, or the address of the struct, that it is called on
     private readonly int _firstParameter;
 
     // Whether the parameters that have defaults are references to variables, as in `init$default`
     private readonly bool _defaultsAreReferences;
 
-    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, bool isInstance, bool defaultsAreReferences = false)
+    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, DeclaredTypeSymbol? selfType, bool defaultsAreReferences = false)
     {
         _context = context;
         _defaultsAreReferences = defaultsAreReferences;
-        _firstParameter = isInstance ? 1 : 0;
+        _selfType = selfType;
+        _firstParameter = selfType is null ? 0 : 1;
         _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
     }
 
@@ -59,7 +63,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitFunction(MethodBodyContext context, BoundFunction function)
     {
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol is MethodSymbol);
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, (function.Symbol as MethodSymbol)?.DeclaringType);
         emitter.EmitBlockStatement(function.Body);
         return emitter.AddMethodBody();
     }
@@ -72,12 +76,17 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitDefaultStub(MethodBodyContext context, BoundFunction function)
     {
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol is MethodSymbol);
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, (function.Symbol as MethodSymbol)?.DeclaringType);
         var il = emitter._il;
         emitter.EmitOmittedDefaults(function);
-        for (var i = 0; i < emitter._firstParameter + function.Parameters.Count; i++)
-            il.LoadArgument(i, isAddress: i < emitter._firstParameter);
-        il.Call(context.Functions[function.Symbol]);
+        if (emitter._selfType is not null)
+            emitter.LoadSelf();
+        for (var i = 0; i < function.Parameters.Count; i++)
+            il.LoadArgument(emitter._firstParameter + i);
+        if (emitter._selfType is ClassSymbol)
+            il.CallVirtual(context.Functions[function.Symbol]);
+        else
+            il.Call(context.Functions[function.Symbol]);
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
@@ -90,7 +99,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitConstructorDefaults(MethodBodyContext context, BoundConstructor constructor)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: false, defaultsAreReferences: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, selfType: null, defaultsAreReferences: true);
         emitter.EmitOmittedDefaults(constructor);
         emitter._il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
@@ -102,13 +111,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="constructor">The primary constructor, whose parameters all have defaults.</param>
-    /// <param name="target">What a call of it on a struct that exists invokes.</param>
+    /// <param name="target">What a call of it on an object or struct that exists invokes.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitParameterlessConstructor(MethodBodyContext context, ConstructorSymbol constructor, CallTarget target)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
         var il = emitter._il;
-        il.LoadSelfAddress();
+        emitter.LoadSelf();
         emitter.EmitConstructorArguments(constructor, new BoundExpression?[constructor.Parameters.Count]);
         il.Call(target);
         il.OpCode(ILOpCode.Ret);
@@ -161,62 +170,105 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     private bool IsReference(ParameterSymbol parameter) => _defaultsAreReferences && parameter.HasDefault;
 
     /// <summary>
-    /// Emits the body of a method of a struct that only stores its arguments in the struct: a
-    /// constructor, or a setter.
+    /// Emits the body of <paramref name="constructor"/>, a primary constructor, which gives each
+    /// property its argument. That of a class then calls the constructor of its base class (rule 4.7.3).
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="fields">For each parameter, the field that takes it, or a nil handle.</param>
-    /// <param name="copied">
-    /// The struct, if the first argument is a reference to a value of it that is stored before the
-    /// fields, or <see langword="null"/>.
-    /// </param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitStoresToFields(MethodBodyContext context, ReadOnlySpan<FieldDefinitionHandle> fields, StructSymbol? copied = null)
+    public static int EmitConstructor(MethodBodyContext context, ConstructorSymbol constructor)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
+        emitter.EmitStoresToProperties(constructor);
+        if (constructor.DeclaringType is ClassSymbol)
+        {
+            emitter.LoadSelf();
+            emitter._il.Call(context.References.GetObjectConstructor());
+        }
+
+        emitter._il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Emits the body of <paramref name="constructor"/>, the <see cref="StructSymbol.CopyConstructor"/>
+    /// of a struct, which stores the struct that its first argument refers to and then gives each
+    /// property its argument.
+    /// </summary>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitCopyConstructor(MethodBodyContext context, ConstructorSymbol constructor)
+    {
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
         var il = emitter._il;
-        if (copied is not null)
-        {
-            il.LoadSelfAddress();
-            il.LoadArgument(emitter._firstParameter, isAddress: true);
-            il.OpCode(ILOpCode.Ldobj);
-            il.Token(context.References.GetType(copied));
-            il.OpCode(ILOpCode.Stobj);
-            il.Token(context.References.GetType(copied));
-        }
-
-        for (var i = 0; i < fields.Length; i++)
-        {
-            if (fields[i].IsNil)
-                continue;
-
-            // Argument 0 is the address of the struct.
-            il.LoadSelfAddress();
-            il.LoadArgument(emitter._firstParameter + i);
-            il.OpCode(ILOpCode.Stfld);
-            il.Token(fields[i]);
-        }
-
+        var type = context.References.GetType(constructor.DeclaringType);
+        il.LoadSelfAddress();
+        il.LoadArgument(emitter._firstParameter, isAddress: true);
+        il.OpCode(ILOpCode.Ldobj);
+        il.Token(type);
+        il.OpCode(ILOpCode.Stobj);
+        il.Token(type);
+        emitter.EmitStoresToProperties(constructor);
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
 
     /// <summary>
-    /// Emits the body of a getter of a struct, which returns <paramref name="field"/> of it.
+    /// Emits the body of the generated setter of <paramref name="property"/>, which stores its argument.
     /// </summary>
-    /// <param name="context">What the method bodies share.</param>
-    /// <param name="type">The type of the field.</param>
-    /// <param name="field">The field.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitReturnOfField(MethodBodyContext context, TypeSymbol type, FieldDefinitionHandle field)
+    public static int EmitSetter(MethodBodyContext context, PropertySymbol property)
     {
-        var emitter = new MethodBodyEmitter(context, type, isInstance: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, property.DeclaringType);
+        emitter.EmitStoreToProperty(property, parameter: 0);
+        emitter._il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Emits the body of the generated getter of <paramref name="property"/>, which returns its backing field.
+    /// </summary>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitGetter(MethodBodyContext context, PropertySymbol property)
+    {
+        var emitter = new MethodBodyEmitter(context, property.Type, property.DeclaringType);
         var il = emitter._il;
-        il.LoadSelfAddress();
+        emitter.LoadSelf();
         il.OpCode(ILOpCode.Ldfld);
-        il.Token(field);
+        il.Token(context.BackingFields[property.BackingField]);
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Stores each argument of <paramref name="constructor"/> that gives a property its value.
+    /// </summary>
+    private void EmitStoresToProperties(ConstructorSymbol constructor)
+    {
+        foreach (var (i, property) in constructor.Properties.Index())
+        {
+            if (property is not null)
+                EmitStoreToProperty(property, i);
+        }
+    }
+
+    /// <summary>
+    /// Stores the argument of the parameter at <paramref name="parameter"/> in the backing field of <paramref name="property"/>.
+    /// </summary>
+    private void EmitStoreToProperty(PropertySymbol property, int parameter)
+    {
+        LoadSelf();
+        _il.LoadArgument(_firstParameter + parameter);
+        _il.OpCode(ILOpCode.Stfld);
+        _il.Token(_context.BackingFields[property.BackingField]);
+    }
+
+    /// <summary>
+    /// Pushes argument 0 of an instance method: the object, or the address of the struct, that it is called on.
+    /// </summary>
+    private void LoadSelf()
+    {
+        if (_selfType is StructSymbol)
+            _il.LoadSelfAddress();
+        else
+            _il.LoadArgument(0);
     }
 
     /// <summary>
@@ -398,11 +450,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Pushes a copy of the struct that the method is called on, which argument 0 is the address of.
+    /// Pushes the object that the method is called on, or a copy of the struct, which argument 0 is the address of.
     /// </summary>
     protected internal override void VisitSelfExpression(BoundSelfExpression node)
     {
-        _il.LoadSelfAddress();
+        LoadSelf();
+        if (!node.Type.IsValueType)
+            return;
+
         _il.OpCode(ILOpCode.Ldobj);
         _il.Token(_context.References.GetType(node.Type));
     }
@@ -1144,7 +1199,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
 
         EmitMasks(arguments);
-        _il.Call(stub);
+        if (call.ReceiverPassing == ReceiverPassing.Reference)
+            _il.CallVirtual(stub);
+        else
+            _il.Call(stub);
     }
 
     /// <summary>

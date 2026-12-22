@@ -50,11 +50,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var metadata = new MetadataBuilder();
         var references = new MetadataReferences(metadata, _core);
 
-        // Every function is a static method of Program, and every method of a struct one of its
-        // type, followed by its $default stub when it has defaults.
+        // Every function is a static method of Program, and every method of a class or struct one
+        // of its type, followed by its $default stub when it has defaults.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
-        var functionsByStruct = _program.Functions.ToLookup(static function => (function.Symbol as MethodSymbol)?.DeclaringType);
+        var functionsByType = _program.Functions.ToLookup(static function => (function.Symbol as MethodSymbol)?.DeclaringType);
 
         var programType = new EmittedType(
             _program.Namespace,
@@ -64,14 +64,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             DefineMethods(declaringType: null),
             properties: [],
             references.GetObject());
-        ImmutableArray<EmittedStruct> structs =
+        ImmutableArray<EmittedDeclaredType> types =
         [
-            .. _program.Constructors.Select(constructor => new EmittedStruct(constructor, DefineMethods(constructor.Symbol.DeclaringType), references.GetValueType())),
+            .. _program.Constructors.Select(constructor => EmittedDeclaredType.Create(constructor, DefineMethods(constructor.Symbol.DeclaringType), references)),
         ];
-        var layout = MetadataLayout.Create([programType, .. structs.Select(static type => type.Type)]);
+        var layout = MetadataLayout.Create([programType, .. types.Select(static type => type.Type)]);
 
         // Signatures and bodies refer to types and methods by the handles the layout gave them.
-        foreach (var type in structs)
+        foreach (var type in types)
             references.AddDefinition(type.Symbol, layout.GetHandle(type.Type));
         var context = new MethodBodyContext(
             metadata,
@@ -79,13 +79,13 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             references,
             methods
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
-                .Concat(structs.SelectMany(type => type.GetCallTargets(layout)))
+                .Concat(types.SelectMany(type => type.GetCallTargets(layout)))
                 .ToDictionary(),
             stubs
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
-                .Concat(structs.SelectMany(type => type.GetDefaultStubTargets(layout)))
+                .Concat(types.SelectMany(type => type.GetDefaultStubTargets(layout)))
                 .ToDictionary(),
-            structs.SelectMany(type => type.GetBackingFields(layout)).ToDictionary());
+            types.SelectMany(type => type.GetBackingFields(layout)).ToDictionary());
 
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)
@@ -101,20 +101,20 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             }
         }
 
-        foreach (var type in structs)
+        foreach (var type in types)
         {
             foreach (var (method, bodyOffset) in type.EmitBodies(context, layout))
                 bodyOffsets[method] = bodyOffset;
             foreach (var member in type.GetGeneratedMembers(layout))
                 MarkAsGenerated(member);
 
-            if (type.Symbol.IsReadOnly)
+            if (type.Symbol is StructSymbol { IsReadOnly: true })
                 MarkAsReadOnly(layout.GetHandle(type.Type));
             foreach (var method in type.Type.Methods.Where(static method => method.IsReadOnly))
                 MarkAsReadOnly(layout.GetHandle(method));
         }
 
-        var structOfType = structs.ToDictionary(static type => type.Type, static type => type.Symbol);
+        var structOfType = types.OfType<EmittedStruct>().ToDictionary(static type => type.Type, static type => type.Symbol);
         layout.Write(
             metadata,
             references,
@@ -128,10 +128,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var entryPoint = _program.MainFunction is { } main ? layout.GetHandle(methods[main.Symbol]) : default;
         return PEImageWriter.Write(metadata, context.Bodies.Builder, mvid, entryPoint);
 
-        ImmutableArray<EmittedMethod> DefineMethods(StructSymbol? declaringType)
+        ImmutableArray<EmittedMethod> DefineMethods(DeclaredTypeSymbol? declaringType)
         {
             var defined = ImmutableArray.CreateBuilder<EmittedMethod>();
-            foreach (var function in functionsByStruct[declaringType])
+            foreach (var function in functionsByType[declaringType])
             {
                 var method = DefineMethod(function);
                 defined.Add(methods[function.Symbol] = method);
@@ -199,6 +199,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             EmittedParameter.Of(function),
             function.Symbol.ReturnType)
         {
-            IsReadOnly = function.Symbol is MethodSymbol { IsMutating: false },
+            IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },
         };
 }

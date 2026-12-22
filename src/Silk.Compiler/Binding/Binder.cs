@@ -91,14 +91,14 @@ internal sealed partial class Binder
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
-        DeclareStructNames(unit);
+        DeclareTypeNames(unit);
         BindImports(unit);
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
-        foreach (var @struct in _structs)
-            BindStructMembers(@struct);
-        foreach (var (property, path) in StructCycles.Find(_structs))
+        foreach (var type in _classesAndStructs)
+            BindTypeMembers(type);
+        foreach (var (property, path) in StructCycles.Find([.. _classesAndStructs.OfType<StructSymbol>()]))
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.StructContainsItself,
@@ -111,7 +111,7 @@ internal sealed partial class Binder
         {
             switch (declaration)
             {
-                case StructDeclaration:
+                case ClassOrStructDeclaration:
                     break;
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
@@ -129,7 +129,7 @@ internal sealed partial class Binder
 
         // Pass 3: Bind the defaults of constructors and the function bodies, in declaration order.
         // A body may already have been bound to infer its return type for an earlier caller.
-        var constructors = _structs.ConvertAll(BindConstructor);
+        var constructors = _classesAndStructs.ConvertAll(BindConstructor);
         var boundFunctions = _declaredFunctions.ConvertAll(GetOrBindFunction);
         ReportReturnTypeCycles();
 
@@ -196,7 +196,7 @@ internal sealed partial class Binder
     /// from the signature in <paramref name="declaration"/>, and reports a missing body. An
     /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead.
     /// </summary>
-    private FunctionSymbol BindSignature(FunctionDeclaration declaration, StructSymbol? declaringType)
+    private FunctionSymbol BindSignature(FunctionDeclaration declaration, DeclaredTypeSymbol? declaringType)
     {
         var name = declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
@@ -460,7 +460,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the scope that <paramref name="function"/> is declared in, whose names its body sees:
-    /// that of the members of its struct, or the top level.
+    /// that of the members of its type, or the top level.
     /// </summary>
     private Scope ScopeOf(FunctionSymbol function)
         => function is MethodSymbol method ? _memberScopes[method.DeclaringType] : _topLevelScope;
@@ -517,7 +517,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the default values of the primary constructor of <paramref name="type"/>.
     /// </summary>
-    private BoundConstructor BindConstructor(StructSymbol type)
+    private BoundConstructor BindConstructor(DeclaredTypeSymbol type)
     {
         var parameters = type.Declaration.PrimaryConstructor?.Parameters ?? [];
         var defaults = BindDefaultValues(type.Constructor, [.. parameters.Select(static parameter => parameter.DefaultValue)]);
@@ -533,7 +533,7 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
-        // A constructor is declared beside its struct, but its defaults are inside it (rule 4.4.9).
+        // A constructor is declared beside its type, but its defaults are inside it (rule 4.4.9).
         var scope = new FunctionScope(symbol is ConstructorSymbol constructor ? _memberScopes[constructor.DeclaringType] : ScopeOf(symbol));
         foreach (var parameter in symbol.Parameters)
             scope.TryDeclareValue(parameter);
@@ -984,7 +984,7 @@ internal sealed partial class Binder
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
                 return equality;
 
-            // The interfaces that a struct lists have been reported.
+            // The types that a class or struct lists have been reported.
             if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals && (MayImplement(left.Type, right.Type) || MayImplement(right.Type, left.Type)))
                 return new BoundErrorExpression(syntax);
 
@@ -1207,7 +1207,7 @@ internal sealed partial class Binder
 
         if (IsInstanceMethod(call.Function))
         {
-            // A method called by its name alone runs on the struct that the code around it is in.
+            // A method called by its name alone runs on the object or struct that the code around it is in.
             receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: call.Function);
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
@@ -1247,7 +1247,7 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (DependsOnListedInterfaces(list, candidates, boundArguments, resolution))
+        if (DependsOnListedTypes(list, candidates, boundArguments, resolution))
             return null;
 
         if (resolution.Function is not { } function)

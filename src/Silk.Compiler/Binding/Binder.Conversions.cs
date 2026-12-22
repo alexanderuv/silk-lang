@@ -109,7 +109,7 @@ internal sealed partial class Binder
     /// Gets whether every value of type <paramref name="from"/> converts implicitly to
     /// <paramref name="to"/>: by a conversion between built-in types, or because
     /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
-    /// The interfaces that a struct lists have been reported, and <paramref name="to"/> may be one.
+    /// The types that a class or struct lists have been reported, and <paramref name="to"/> may be one.
     /// </summary>
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
         => Conversions.IsImplicit(from, to)
@@ -117,11 +117,13 @@ internal sealed partial class Binder
             || MayImplement(from, to);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a struct that lists interfaces, which are not known, and
-    /// <paramref name="supertype"/> is an interface, so that it may be one of them.
+    /// Gets whether <paramref name="type"/> is a class or struct that lists types, which are not known,
+    /// and <paramref name="supertype"/> may be one of them: an interface or, for a class, another class.
     /// </summary>
     private static bool MayImplement(TypeSymbol type, TypeSymbol supertype)
-        => type is StructSymbol @struct && ListsTypes(@struct) && supertype is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
+        => type is DeclaredTypeSymbol declared && ListsTypes(declared)
+            && (supertype is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface }
+                || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false });
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to

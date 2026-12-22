@@ -20,6 +20,8 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string> RunningFixtures { get; } = new()
     {
+        // Objects are shared by the variables, parameters and properties that hold them.
+        { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
         // The done-when program of V4: `Math` needs no import, and the import makes `StringBuilder` available.
         { "consuming-dotnet.silk", "max=7\n3\n" },
         // Each range bound and `when` subject is evaluated once, in source order.
@@ -221,7 +223,7 @@ public sealed class CompilationTests
             "errors/delegation-on-next-line.silk",
             [
                 $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level interface declaration is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 3:1: A top-level class declaration is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 4:5: Delegation with 'by' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: A delegated property ('by') is not yet supported by the compiler",
             ]
         },
@@ -630,15 +632,8 @@ public sealed class CompilationTests
         },
         // A bare 'return' ends at the end of its interpolation, but produces no value to insert.
         { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:17: An expression of type 'Nothing' does not produce a value"] },
-        // Tokens that start no member are reported once, over the whole run. The class
-        // itself is bound too, and classes are not yet supported.
-        {
-            "errors/type-body-junk.silk",
-            [
-                $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level class declaration is not yet supported by the compiler",
-                $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
-            ]
-        },
+        // Tokens that start no member are reported once, over the whole run.
+        { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.
         {
             "errors/type-error-after-cut-off-block.silk",

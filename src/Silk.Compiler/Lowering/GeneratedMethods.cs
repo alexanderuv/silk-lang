@@ -32,7 +32,7 @@ internal static class GeneratedMethods
         foreach (var property in type.Properties)
         {
             parts.Add(Text($"{before}{property.Name}="));
-            parts.Add(Read(property, syntax));
+            parts.Add(Read(property, type));
             before = ", ";
         }
 
@@ -61,7 +61,7 @@ internal static class GeneratedMethods
                 syntax, constructor, [copy, .. method.Parameters.Select(parameter => new BoundParameterExpression(syntax, parameter))]);
         }
 
-        return Create(method, syntax, copy, [.. type.Properties.Select(property => Read(property, syntax))]);
+        return Create(method, syntax, copy, [.. type.Properties.Select(property => Read(property, type))]);
     }
 
     private static BoundFunction Create(MethodSymbol method, SyntaxNode syntax, BoundExpression result, IReadOnlyList<BoundExpression> defaults)
@@ -73,10 +73,10 @@ internal static class GeneratedMethods
             new ConstantValue?[defaults.Count]);
 
     /// <summary>
-    /// Reads the backing field of <paramref name="property"/> of <c>self</c>.
+    /// Reads the backing field of <paramref name="property"/> of <c>self</c>, a <paramref name="type"/>.
     /// </summary>
-    private static BoundFieldExpression Read(PropertySymbol property, SyntaxNode syntax)
-        => new(syntax, property.BackingField, Self(property.DeclaringType));
+    private static BoundFieldExpression Read(PropertySymbol property, StructSymbol type)
+        => new(type.Declaration, property.BackingField, Self(type));
 
     private static BoundSelfExpression Self(StructSymbol type) => new(type.Declaration, type, isMutable: false);
 }
