@@ -120,7 +120,7 @@ public sealed class EmitterStringTests
     [Fact]
     public void PrintOfAConditional_BoxesNoBranch()
     {
-        var il = ILReader.Instructions("func F(c: Bool) { Print(c ? 1 : \"a\")\nPrint(when { c -> 'c'; else -> 2 }) }\nfunc Main() { }", "F");
+        var il = ILReader.Instructions("func F(c: Bool) { Print(c ? 1 : \"a\")\nPrint(when { c -> 'c'; else -> c ? 2 : \"b\" }) }\nfunc Main() { }", "F");
 
         Assert.DoesNotContain(il, static instruction => instruction.StartsWith("box", StringComparison.Ordinal));
         Assert.DoesNotContain(il, static instruction => instruction.StartsWith("isinst", StringComparison.Ordinal));

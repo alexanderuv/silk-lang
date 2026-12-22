@@ -78,7 +78,7 @@ internal sealed partial class Binder
             if (elseBody is not null)
                 branches.Add(elseBody);
 
-            type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use.ExpectedType);
+            type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use);
         }
 
         return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);
