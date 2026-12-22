@@ -31,7 +31,7 @@ PrintAnything("hello")   // String
 PrintAnything(MyClass()) // Any class
 ```
 
-Every value has the four members of `Any`:
+Every value has these four members of `Any`:
 
 | Method | Description |
 |--------|-------------|
@@ -44,7 +44,7 @@ These members have these signatures on every type, whatever annotation a .NET ty
 
 #### Runtime Representation
 
-At runtime, `Any` maps to `System.Object`. Its static methods `Equals(objA: Any?, objB: Any?): Bool` and `ReferenceEquals(objA: Any?, objB: Any?): Bool` are used through `Any` or a type derived from it ([rule 5.5.11](05-expressions.md#member-access-precedence-16)), as in `Any.ReferenceEquals(a, b)`. To compare references, prefer `===`. The following `System.Object` members are intentionally excluded from `Any`:
+At runtime, `Any` maps to `System.Object`. Its static methods `Equals(objA: Any?, objB: Any?): Bool` and `ReferenceEquals(objA: Any?, objB: Any?): Bool` are used through `Any` or a type derived from it ([rule 5.5.11](05-expressions.md#member-access-precedence-16)), as in `Any.ReferenceEquals(a, b)`, and, inside a type, by name alone ([rule 4.17.7](04-declarations.md#members-and-base-classes)). To compare references, prefer `===`. The following `System.Object` members are intentionally excluded from `Any`:
 
 | Excluded Member | Reason |
 |-----------------|--------|
