@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 
@@ -70,6 +71,30 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.ValueType</c>.</summary>
     public MetadataTypeSymbol ValueType => _types[("System", "ValueType")];
+
+    /// <summary>
+    /// Gets the public methods that a struct of the program inherits from <see cref="ValueType"/>, the
+    /// base class that it is emitted with, and so from <see cref="Object"/>. The virtual ones, such as
+    /// <c>ToString()</c>, are not among them, because every struct overrides them.
+    /// </summary>
+    public ImmutableArray<MetadataMethod> MethodsInheritedByStructs
+    {
+        get
+        {
+            if (field.IsDefault)
+            {
+                field =
+                [
+                    .. ValueType.LookupLevels.Types
+                        .SelectMany(static level => level)
+                        .SelectMany(static type => type.Methods)
+                        .Where(static method => method is { IsSpecialName: false, IsVirtual: false }),
+                ];
+            }
+
+            return field;
+        }
+    }
 
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];

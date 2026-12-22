@@ -126,6 +126,24 @@ public sealed class BinderStructMethodTests
         """, "SILK2015 1:12: An interface on a struct is not yet supported by the compiler");
 
     [Theory]
+    [InlineData("ReferenceEquals(1)", "SILK2050 2:18: No argument for parameter 'objB' of 'Any.ReferenceEquals'")]
+    [InlineData("let f = ReferenceEquals", "SILK2084 2:9: 'Any.ReferenceEquals' is a method and must be called")]
+    [InlineData("let f = GetType", "SILK2084 2:9: 'Any.GetType' is a method and must be called")]
+    public void MethodThatEveryStructHas_IsCheckedAlsoInAStructThatListsAnInterface(string statement, string expected) => AssertErrors(
+        $"struct S : I {{ func Use() {{\n{statement}\n}} }}\nfunc Main() {{ }}",
+        "SILK2015 1:12: An interface on a struct is not yet supported by the compiler",
+        expected);
+
+    [Theory]
+    [InlineData("ReferenceEquals", "Any")]
+    [InlineData("GetType", "Any")]
+    [InlineData("ToString", "S")]
+    public void MethodThatEveryStructHas_ComesBeforeAConstructorParameterOfTheName(string name, string type) => AssertErrors(
+        $"struct S({name}: Int) {{ func Use() {{\nlet a = {name}\n{name} = 1\n}} }}\nfunc Main() {{ }}",
+        $"SILK2084 2:9: '{type}.{name}' is a method and must be called",
+        "SILK2024 3:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented");
+
+    [Theory]
     [InlineData("ToString(1, 2)", "7")]
     [InlineData("self.ToString(1, 2)", "12")]
     public void CallThatNoOverloadFits_ListsThoseOfTheStructBeforeThatOfAny(string call, string column)

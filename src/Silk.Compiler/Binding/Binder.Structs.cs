@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -35,15 +34,6 @@ internal sealed partial class Binder
     /// </summary>
     private void DeclareStructNames(CompilationUnit unit)
     {
-        // The base class that a struct is emitted with has the members of `Any`. The virtual ones, as
-        // `ToString`, are those that every struct overrides.
-        ImmutableArray<MetadataMethod> inheritedMethods =
-        [
-            .. _core.ValueType.LookupLevels.Types
-                .SelectMany(static level => level)
-                .SelectMany(static type => type.Methods)
-                .Where(static method => method is { IsSpecialName: false, IsVirtual: false }),
-        ];
         HashSet<(string Name, int Arity)> seen = [];
         foreach (var syntax in unit.Declarations)
         {
@@ -58,7 +48,7 @@ internal sealed partial class Binder
             if (name == BoundProgram.ClassName)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, declaration.Name.Span);
 
-            var @struct = new StructSymbol(_namespace, name, declaration, inheritedMethods);
+            var @struct = new StructSymbol(_namespace, name, declaration, _core.MethodsInheritedByStructs);
             var scope = new TypeScope(_topLevelScope);
             _structs.Add(@struct);
             _memberScopes.Add(@struct, scope);
@@ -211,11 +201,13 @@ internal sealed partial class Binder
         foreach (var method in declaration.Members.Where(IsMethod))
             BindMethodDeclaration((FunctionDeclaration)method, @struct);
 
-        // A property of the name, which has been reported, hides the methods that every struct has.
-        foreach (var method in @struct.CommonMethods.Where(method => @struct.FindProperty(method.Name) is null))
-            scope.AddValueCandidate(method);
-        foreach (var method in @struct.StaticMethodsOfAny)
-            scope.AddValueCandidate(method);
+        // A property named like a common member has been reported, and hides the methods of the name. One
+        // that may have its name, such as `ReferenceEquals`, hides no function in a call (rule 4.17.5).
+        foreach (var method in @struct.CommonMethods.Concat(@struct.StaticMethodsOfAny))
+        {
+            if (!IsNameOfCommonMember(method.Name) || @struct.FindProperty(method.Name) is null)
+                scope.AddValueCandidate(method);
+        }
 
         static bool IsMethod(SyntaxNode member) => member is FunctionDeclaration && DescribeUnsupportedMember(member) is null;
     }
