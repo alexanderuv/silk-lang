@@ -29,8 +29,11 @@ public sealed class ClassAssignmentTests
     private static Task AssertTraceAsync(string statements, string trace)
         => AssertRunsAsync($"func Main() {{\nlet t = Traced()\n{statements}\n}}{Traced}", $"{trace.Replace(", ", "\n", StringComparison.Ordinal)}\n");
 
+    [Fact]
+    public Task PlainAssignment_RunsTheObjectThenTheValueThenTheSetter_AndNotTheGetter()
+        => AssertTraceAsync("Get(t).Count = F()", "object, value, set 7");
+
     [Theory]
-    [InlineData("Get(t).Count = F()", "object, value, set 7")]
     [InlineData("Get(t).Count += F()", "object, get, value, set 7")]
     [InlineData("Get(t).Count -= F()", "object, get, value, set -7")]
     [InlineData("Get(t).Count *= F()", "object, get, value, set 0")]
@@ -38,7 +41,7 @@ public sealed class ClassAssignmentTests
     [InlineData("Get(t).Count %= F()", "object, get, value, set 0")]
     [InlineData("Get(t).Text += F()", "object, get, value, set a7")]
     [InlineData("Get(t).Text += \"b\" + F()", "object, get, value, set ab7")]
-    public Task Assignment_RunsTheObjectThenTheGetterThenTheValueThenTheSetter_OnceEach(string statement, string trace)
+    public Task CompoundAssignment_RunsTheObjectThenTheGetterThenTheValueThenTheSetter_OnceEach(string statement, string trace)
         => AssertTraceAsync(statement, trace);
 
     [Theory]
@@ -135,8 +138,11 @@ public sealed class ClassAssignmentTests
         }
         """, "3 200 3\n5000000000 1 3 text\n5000000003 2 A 3\n");
 
+    /// <summary>
+    /// <c>NInt</c> and <c>NUInt</c> are missing because they have no arithmetic operators yet.
+    /// </summary>
     [Fact]
-    public Task Increment_WorksOnEveryNumericType_AndWraps() => AssertRunsAsync("""
+    public Task Increment_WorksOnIntegersAndFloats_AndWrapsIntegers() => AssertRunsAsync("""
         class A {
             var I8: Int8 = 127
             var U8: Byte = 255

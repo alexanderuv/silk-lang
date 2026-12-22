@@ -210,7 +210,8 @@ public sealed class BinderClassPropertyTests
             $"SILK2093 3:{call.IndexOf('&', StringComparison.Ordinal) + 2}: '&' needs a variable, and {description} is not one");
 
     /// <summary>
-    /// The setter is called on the object with a value of the property's type.
+    /// The value is converted before the call, as one assigned to a local is (rule 6.9.2), and a
+    /// conditional takes the property's type, so its branches convert.
     /// </summary>
     [Theory]
     [InlineData("c.P = 1", "BoundLiteralExpression")]
