@@ -457,7 +457,7 @@ internal sealed partial class Binder
         var target = DeclareLoop(syntax.Label, context);
         var variable = new VariableSymbol(name, elementType, isMutable: false, isLoopVariable: true);
         var loopContext = context.WithBlockScope().InLoop(target);
-        loopContext.Scope.TryDeclareValue(variable);
+        TryDeclareLocal(syntax.Variable, variable, loopContext);
         var body = BindLoopBody(syntax.Body, loopContext);
 
         return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);

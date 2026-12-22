@@ -23,12 +23,12 @@ interface Container<T> {
 
 // Interface inheritance
 interface Collection<T> : Container<T>, Iterable<T> {
-    var count: Int { get }
+    let count: Int
 }
 
 // Interface with properties
 interface Named {
-    var name: String { get }
+    let name: String
 }
 
 // Interface with subscript

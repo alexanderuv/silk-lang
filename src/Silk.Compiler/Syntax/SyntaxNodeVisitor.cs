@@ -77,6 +77,7 @@ internal abstract class SyntaxNodeVisitor<T>
     public virtual T? VisitPropertyDeclaration(PropertyDeclaration node) => DefaultVisit(node);
     public virtual T? VisitPropertyAccessors(PropertyAccessors node) => DefaultVisit(node);
     public virtual T? VisitPropertyAccessor(PropertyAccessor node) => DefaultVisit(node);
+    public virtual T? VisitSetterParameter(SetterParameter node) => DefaultVisit(node);
     public virtual T? VisitClassDeclaration(ClassDeclaration node) => DefaultVisit(node);
     public virtual T? VisitStructDeclaration(StructDeclaration node) => DefaultVisit(node);
     public virtual T? VisitInterfaceDeclaration(InterfaceDeclaration node) => DefaultVisit(node);

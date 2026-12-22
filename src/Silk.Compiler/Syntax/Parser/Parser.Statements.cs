@@ -202,11 +202,10 @@ internal sealed partial class Parser
     private TokenKind PeekPastModifiers() => Peek(OffsetPastModifiers()).Kind;
 
     /// <summary>
-    /// The offset of the first token from the current one that is not a modifier.
+    /// The offset of the first token from the one at <paramref name="offset"/> that is not a modifier.
     /// </summary>
-    private int OffsetPastModifiers()
+    private int OffsetPastModifiers(int offset = 0)
     {
-        var offset = 0;
         while (IsModifier(Peek(offset).Kind))
             offset++;
         return offset;

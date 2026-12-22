@@ -282,13 +282,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the diagnostics held from binding the body of <paramref name="function"/>
-    /// in a trial, at the first call to it outside a trial, where they would have been
+    /// Reports the diagnostics held from binding the body or initializer of <paramref name="symbol"/>
+    /// in a trial, at the first use of it outside a trial, where they would have been
     /// reported without trials.
     /// </summary>
-    private void ReportHeldInferenceDiagnostics(FunctionSymbol function)
+    private void ReportHeldInferenceDiagnostics(ValueSymbol symbol)
     {
-        if (_trialDepth == 0 && _heldInferenceDiagnostics.Remove(function, out var held))
+        if (_trialDepth == 0 && _heldInferenceDiagnostics.Remove(symbol, out var held))
             _diagnostics.AddRange(held);
     }
 

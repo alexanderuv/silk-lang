@@ -22,6 +22,7 @@ public sealed class CompilationTests
     {
         // Objects are shared by the variables, parameters and properties that hold them.
         { "class-equality.silk", "true false true true\nShop.Cart\nShop.Cart, Shop.Cart\nShop.Cart\ntwo apples true\nfirst second none\nfalse true false\n" },
+        { "class-properties.silk", "hall on floor 0: 5, changed 3 times\n20 68\nwarm\n21\nattic on floor 2\n" },
         { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
         // The done-when program of V4: `Math` needs no import, and the import makes `StringBuilder` available.
         { "consuming-dotnet.silk", "max=7\n3\n" },
@@ -255,7 +256,8 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 11:25: Cannot convert type 'String' to 'Int'",
             ]
         },
-        // The other members of a class with a form that comes later are still checked, and uses of the form report nothing.
+        // The other members of a class with a form that comes later are still checked. Uses of the form report nothing,
+        // except those of the members that an extension block would add.
         {
             "errors/class-unsupported-forms.silk",
             [
@@ -284,7 +286,9 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 23:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 25:1: An 'operator' function is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 26:1: An 'infix' function is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 43:5: A class declared in a function is not yet supported by the compiler",
+                $"{Binder.ModifierDoesNotApply.Id} 27:1: 'sealed' does not apply to a function",
+                $"{Binder.UnsupportedConstruct.Id} 28:16: The modifier 'const' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 45:5: A class declared in a function is not yet supported by the compiler",
             ]
         },
         {

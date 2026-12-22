@@ -299,7 +299,7 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
-        var members = ParseTypeMembers();
+        var members = ParseTypeMembers(TokenKind.ObjectKeyword);
         var closeBrace = ExpectCloseBrace("'object' body");
 
         return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);

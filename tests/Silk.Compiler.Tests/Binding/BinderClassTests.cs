@@ -108,9 +108,8 @@ public sealed class BinderClassTests
         => AssertErrors($"{declaration}\nfunc Main() {{ C(1) }}", error);
 
     [Theory]
-    [InlineData("let P: Int = 1", "A property in a class body")]
     [InlineData("init(n: Int) { }", "An 'init' in a class")]
-    [InlineData("subscript(i: Int): Int { get = 1 }", "A subscript")]
+    [InlineData("subscript(i: Int): Int { get() = 1 }", "A subscript")]
     [InlineData("extension Int { func Twice(): Int = self * 2 }", "A nested extension block")]
     public void MemberThatIsNotYetSupported_IsReportedOnce_AndTheOthersAreChecked(string member, string description)
         => AssertErrors(
@@ -137,11 +136,10 @@ public sealed class BinderClassTests
             $"SILK2015 2:1: {description} is not yet supported by the compiler");
 
     [Fact]
-    public void PropertyAndSubscriptOfTheBody_AreNotReportedAtTheirUses()
+    public void SubscriptOfTheBody_IsNotReportedAtItsUses()
         => AssertErrors(
-            "class C {\nlet P: Int = 1\nsubscript(i: Int): Int { get = 1 }\nfunc F(): Int = P + self.P + self[1] }\nfunc Main() { let c = C(); c.P = 1; c[1] }",
-            "SILK2015 2:1: A property in a class body is not yet supported by the compiler",
-            "SILK2015 3:1: A subscript is not yet supported by the compiler");
+            "class C {\nsubscript(i: Int): Int { get() = 1 }\nfunc F(): Int = self[1] }\nfunc Main() { let c = C(); c[1] }",
+            "SILK2015 2:1: A subscript is not yet supported by the compiler");
 
     [Fact]
     public void GenericClassAndConstraint_AreReported()
@@ -213,7 +211,7 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData("init(x: Int)")]
     [InlineData("init(x Int) { }")]
-    [InlineData("subscript(i Int): Int { get = i }")]
+    [InlineData("subscript(i Int): Int { get() = i }")]
     [InlineData("deinit { Unknown() }")]
     public void MemberWithoutANameAndWithASyntaxError_LeavesTheOthersBound(string member)
     {
@@ -242,7 +240,7 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("init(x: Int)", "C(1); C(\"a\", 2)")]
-    [InlineData("subscript(i Int): Int { get = i }", "let c = C(); c[0]; c[1] = 2")]
+    [InlineData("subscript(i Int): Int { get() = i }", "let c = C(); c[0]; c[1] = 2")]
     public void UsesOfAConstructorOrSubscriptWithASyntaxError_ReportNothing(string member, string uses)
         => AssertOnlySyntaxErrors($"class C {{\n{member} }}\nfunc Main() {{ {uses} }}");
 
@@ -361,6 +359,21 @@ public sealed class BinderClassTests
     public void PropertyWithTheNameOfAnotherMethodOfAny_IsAnError(string name) => AssertErrors(
         $"class C(let {name}: Int) {{ func Use(): Int = {name} + self.{name} }}\nfunc Main() {{ C(1).{name} + 1 }}",
         $"SILK2129 1:13: '{name}' would hide the inherited method 'Any.{name}'");
+
+    [Theory]
+    [InlineData("Finalize")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    public void PropertyOfTheBodyWithTheNameOfAnotherMethodOfAny_IsAnError(string name) => AssertErrors(
+        $$"""
+        class C {
+            var {{name}}: Int = 1
+            var Other: Int
+                get() = {{name}} + self.{{name}}
+        }
+        func Main() { C().{{name}} + 1 }
+        """,
+        $"SILK2129 2:9: '{name}' would hide the inherited method 'Any.{name}'");
 
     [Fact]
     public void NamesOfTheGeneratedMembersOfStructs_AreFreeInAClass()

@@ -121,7 +121,7 @@ internal sealed partial class Binder
                     case null:
                         return null;
                     case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
-                        return BindPropertyTarget(member.MemberName.Span, member, property, owner, context);
+                        return BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
                         return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
@@ -156,7 +156,7 @@ internal sealed partial class Binder
     /// </summary>
     private SelfTarget? BindSelfTarget(SelfExpression syntax, TextSpan @operator, BindingContext context, bool isRead)
     {
-        if (BindSelfExpression(syntax, context) is not BoundSelfExpression self)
+        if (BindSelfExpression(syntax, context, isReceiver: true) is not BoundSelfExpression self)
             return null;
 
         if (self.Type is not StructSymbol type)
@@ -176,22 +176,32 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
-    /// cannot be assigned: it is a <c>let</c>, the struct may not change (rule 4.4), or a default value
-    /// would change <c>self</c> (rule 4.16.4).
+    /// cannot be assigned: it is a <c>let</c>, it has no setter, the struct may not change (rule 4.4),
+    /// a default value would change <c>self</c> (rule 4.16.4), or an initializer cannot use it yet.
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
     /// <param name="property">The property.</param>
     /// <param name="receiver">The object or struct whose property it is.</param>
+    /// <param name="isRead">Whether the property is read too.</param>
     /// <param name="context">The context of the assignment.</param>
     private MemberTarget? BindPropertyTarget(
-        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, BindingContext context)
+        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, bool isRead, BindingContext context)
     {
-        if (property.Setter is null)
+        if (!property.IsMutable)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, property.Name);
             return null;
         }
+
+        if (!property.HasSetter)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, "it has no setter");
+            return null;
+        }
+
+        if (property.Type == TypeSymbol.Error || !CheckIsAssigned(name, property, receiver, isRead, context))
+            return null;
 
         // An object can always change, except that a default value does not change 'self'.
         return receiver is { Type.IsValueType: false } and not BoundSelfExpression
@@ -206,7 +216,7 @@ internal sealed partial class Binder
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
-        switch (context.Scope.LookupValue(identifier.Name))
+        switch (LookUpValue(identifier, context))
         {
             case VariableSymbol { IsMutable: true } variable:
                 return new VariableTarget(variable);
@@ -225,7 +235,17 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name);
                 return null;
             case PropertySymbol property:
-                return BindPropertyTarget(identifier.Span, identifier, property, SelfAt(identifier, property.DeclaringType, context), context);
+                _ = TypeOf(property, identifier.Span);
+                return BindSelfExpression(identifier, context, usedByName: property) is BoundSelfExpression self
+                    ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
+                    : null;
+            case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
+                return null;
+            case BackingFieldSymbol { Property: var backed } field:
+                return TypeOf(backed, identifier.Span) == TypeSymbol.Error
+                    ? null
+                    : new MemberTarget(field, SelfAt(identifier, backed.DeclaringType, context));
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
@@ -371,7 +391,12 @@ internal sealed partial class Binder
         _ => "it belongs to a temporary copy",
     };
 
-    private static string? FindReasonNotToChangeProperty(PropertySymbol property) => property.Setter is null ? DeclaredWithLet(property.Name) : null;
+    private static string? FindReasonNotToChangeProperty(PropertySymbol property) => property switch
+    {
+        { IsMutable: false } => DeclaredWithLet(property.Name),
+        { HasSetter: false } => $"property '{property.Name}' has no setter",
+        _ => null,
+    };
 
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 

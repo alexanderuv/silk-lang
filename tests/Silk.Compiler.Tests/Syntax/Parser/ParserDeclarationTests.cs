@@ -139,7 +139,7 @@ public sealed class ParserDeclarationTests
     [InlineData("func F(_ x: Int) { }")]
     [InlineData("class C { init(from x: Int) { } }")]
     [InlineData("struct P(at x: Int)")]
-    [InlineData("class C { subscript(at x: Int): Int { get = x } }")]
+    [InlineData("class C { subscript(at x: Int): Int { get() = x } }")]
     public void Parse_LabelBeforeParameterName_ReportsMissingColonAfterName(string source)
     {
         var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
@@ -614,7 +614,7 @@ public sealed class ParserDeclarationTests
                 func G<T>(x: T) { }
                 let P: Int = 1
                 var Q: String
-                subscript(i: Int): Int { get = i }
+                subscript(i: Int): Int { get() = i }
                 init(n: Int) { }
             }
             """);

@@ -8,7 +8,7 @@ sealed class Circle(let Radius: Double) : Base(), Drawable, Named by Radius {
     override func ToString(): String = "circle"
     operator func Plus(other: Circle): Circle = other
     infix func And(other: Circle): Circle = other
-    subscript(i: Int): Int { get = i }
+    subscript(i: Int): Int { get() = i }
 }
 class Holder<T>(let Value: T) where T : Any {
     func Wrong(): Int = "generic"
@@ -24,6 +24,8 @@ class Tools {
 }
 operator func Join(a: Int, b: Int): Int = a + b
 infix func Times(a: Int, b: Int): Int = a * b
+sealed func Closed(): Int = 1
+class Limits { const let Max: Int = 10 }
 
 func Main() {
     let shape = Shape("square", 4, 4)
@@ -39,7 +41,7 @@ func Main() {
     Print(tools.Convert(1) + tools.Limited(2))
     let kind: Tools.Kind = Tools.Kind.Small
     Tools.Settings.Size
-    Print(Join(1, 2) + Times(3, 4))
+    Print(Join(1, 2) + Times(3, 4) + Closed() + Limits().Max)
     class Local(let N: Int)
     let made: Local = Local(1)
     Print(made.N)

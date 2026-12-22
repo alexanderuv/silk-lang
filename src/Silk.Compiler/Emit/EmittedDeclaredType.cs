@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// The definitions of a class or struct that the program declares (runtime semantics, appendix A). Those
 /// that both have are here: the primary constructor, with what fills in the defaults of its
-/// parameters, and for each property a private backing field and its accessors.
+/// parameters, and for each property its accessors and, if it has one, its private backing field.
 /// </summary>
 internal abstract class EmittedDeclaredType
 {
@@ -28,7 +28,7 @@ internal abstract class EmittedDeclaredType
 
     // The constructor without parameters that .NET sees when every parameter has a default (rule 10.5.3).
     private readonly EmittedMethod? _parameterlessConstructor;
-    private readonly ImmutableArray<StoredProperty> _properties;
+    private readonly ImmutableArray<DefinedProperty> _properties;
 
     /// <summary>
     /// Creates the definitions that a class and a struct have.
@@ -69,23 +69,33 @@ internal abstract class EmittedDeclaredType
             : new EmittedClass(constructor, methods, references.GetObject());
 
     /// <summary>
-    /// Gets what a call of each constructor, of each accessor and of each method that is not one of
-    /// the functions invokes.
+    /// Gets what a call of each constructor, of each generated accessor and of each method that is not
+    /// one of the functions invokes.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public virtual IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
         =>
         [
             new(_bound.Symbol, layout.GetCreationTarget(_constructor)),
-            .. GetAccessors().Select(accessor => KeyValuePair.Create<FunctionSymbol, CallTarget>(accessor.Symbol, layout.GetCallTarget(accessor.Method))),
+            .. GetGeneratedAccessors().Select(accessor => KeyValuePair.Create<FunctionSymbol, CallTarget>(accessor.Symbol, layout.GetCallTarget(accessor.Method))),
         ];
 
     /// <summary>
-    /// Gets the backing field of each property.
+    /// Gets the accessors that the program writes, whose bodies are emitted with those of the functions.
+    /// </summary>
+    public IEnumerable<KeyValuePair<FunctionSymbol, EmittedMethod>> GetCustomAccessors()
+        => GetAccessors()
+            .Where(static accessor => !accessor.Symbol.IsGenerated)
+            .Select(static accessor => KeyValuePair.Create<FunctionSymbol, EmittedMethod>(accessor.Symbol, accessor.Method));
+
+    /// <summary>
+    /// Gets the backing field of each property that has one.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public IEnumerable<KeyValuePair<BackingFieldSymbol, FieldDefinitionHandle>> GetBackingFields(MetadataLayout layout)
-        => _properties.Select(property => KeyValuePair.Create(property.Symbol.BackingField, layout.GetHandle(property.Field)));
+        => _properties
+            .Where(static property => property.Symbol.HasBackingField)
+            .Zip(GetFields(), (property, field) => KeyValuePair.Create(property.Symbol.BackingField, layout.GetHandle(field)));
 
     /// <summary>
     /// Gets what a call of the constructor that omits arguments invokes to compute them, if it has defaults.
@@ -95,20 +105,20 @@ internal abstract class EmittedDeclaredType
         => _defaultStub is null ? [] : [new(_bound.Symbol, layout.GetCallTarget(_defaultStub))];
 
     /// <summary>
-    /// Emits the bodies of the constructors, the accessors and the methods that are not among the functions.
+    /// Emits the bodies of the constructors, the generated accessors and the methods that are not among the functions.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     /// <returns>Each method with the offset of its body in the IL stream.</returns>
     public virtual IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context, MetadataLayout layout)
     {
-        yield return (_constructor, MethodBodyEmitter.EmitConstructor(context, _bound.Symbol));
+        yield return (_constructor, MethodBodyEmitter.EmitConstructor(context, _bound));
         if (_defaultStub is not null)
             yield return (_defaultStub, MethodBodyEmitter.EmitConstructorDefaults(context, _bound));
         if (_parameterlessConstructor is not null)
             yield return (_parameterlessConstructor, MethodBodyEmitter.EmitParameterlessConstructor(context, _bound.Symbol, layout.GetCallTarget(_constructor)));
 
-        foreach (var (symbol, method) in GetAccessors())
+        foreach (var (symbol, method) in GetGeneratedAccessors())
         {
             yield return (method, symbol == symbol.Property.Getter
                 ? MethodBodyEmitter.EmitGetter(context, symbol.Property)
@@ -123,14 +133,14 @@ internal abstract class EmittedDeclaredType
     public IEnumerable<EntityHandle> GetGeneratedMembers(MetadataLayout layout)
         =>
         [
-            .. _properties.Select(property => layout.GetHandle(property.Field)),
+            .. GetFields().Select(layout.GetHandle),
             .. GetGeneratedMethods().Select(method => layout.GetHandle(method)),
         ];
 
     /// <summary>
     /// Gets the methods that the compiler generates, in definition order, without the <see cref="Lowering.GeneratedMethods"/>.
     /// </summary>
-    protected virtual IEnumerable<EmittedMethod> GetGeneratedMethods() => [.. GetDefaultMethods(), .. GetAccessorMethods()];
+    protected virtual IEnumerable<EmittedMethod> GetGeneratedMethods() => [.. GetDefaultMethods(), .. GetGeneratedAccessorMethods()];
 
     /// <summary>
     /// Creates the type with the definitions, and with the ones that only its kind of type has.
@@ -145,7 +155,7 @@ internal abstract class EmittedDeclaredType
             Symbol.Namespace,
             Symbol.Name,
             attributes,
-            [.. _properties.Select(static property => property.Field)],
+            [.. GetFields()],
             [_constructor, .. GetDefaultMethods(), .. constructors, .. GetAccessorMethods(), .. methods],
             [.. _properties.Select(static property => property.Definition)],
             baseType);
@@ -166,6 +176,16 @@ internal abstract class EmittedDeclaredType
     /// </summary>
     protected IEnumerable<EmittedMethod> GetAccessorMethods() => GetAccessors().Select(static accessor => accessor.Method);
 
+    /// <summary>
+    /// Gets the accessors that the compiler generates, in definition order.
+    /// </summary>
+    protected IEnumerable<EmittedMethod> GetGeneratedAccessorMethods() => GetGeneratedAccessors().Select(static accessor => accessor.Method);
+
+    private IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetGeneratedAccessors()
+        => GetAccessors().Where(static accessor => accessor.Symbol.IsGenerated);
+
+    private IEnumerable<EmittedField> GetFields() => _properties.Select(static property => property.Field).OfType<EmittedField>();
+
     private IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetAccessors()
     {
         foreach (var (symbol, _, definition) in _properties)
@@ -176,9 +196,9 @@ internal abstract class EmittedDeclaredType
         }
     }
 
-    private static StoredProperty DefineProperty(PropertySymbol property)
+    private static DefinedProperty DefineProperty(PropertySymbol property)
     {
-        var field = new EmittedField(
+        var field = !property.HasBackingField ? null : new EmittedField(
             property.BackingField.Name,
             property.Type,
             property.BackingField.IsReadOnly ? FieldAttributes.Private | FieldAttributes.InitOnly : FieldAttributes.Private);
@@ -186,9 +206,9 @@ internal abstract class EmittedDeclaredType
         var definition = new EmittedProperty(
             property.Name,
             property.Type,
-            DefineGenerated(property.Getter, AccessorAttributes, isInStruct),
-            property.Setter is { } setter ? DefineGenerated(setter, AccessorAttributes, isInStruct) : null);
-        return new StoredProperty(property, field, definition);
+            DefineMember(property.Getter, AccessorAttributes, isInStruct),
+            property.Setter is { } setter ? DefineMember(setter, AccessorAttributes, isInStruct) : null);
+        return new DefinedProperty(property, field, definition);
     }
 
     /// <summary>
@@ -198,16 +218,16 @@ internal abstract class EmittedDeclaredType
         => new(MetadataMethod.ConstructorName, attributes, parameters, TypeSymbol.Unit);
 
     /// <summary>
-    /// The method of <paramref name="method"/>, which the compiler generates.
+    /// The method of <paramref name="method"/>, an accessor or a method that the compiler generates.
     /// </summary>
     /// <param name="method">The method.</param>
     /// <param name="attributes">Its attributes.</param>
     /// <param name="isInStruct">Whether it is one of a struct, where it says if it changes the struct.</param>
-    protected static EmittedMethod DefineGenerated(FunctionSymbol method, MethodAttributes attributes, bool isInStruct)
+    protected static EmittedMethod DefineMember(FunctionSymbol method, MethodAttributes attributes, bool isInStruct)
         => new(method.Name, attributes, EmittedParameter.Of(method), method.ReturnType) { IsReadOnly = isInStruct && !method.IsMutating };
 
     /// <summary>
-    /// A property with its definitions.
+    /// A property with its definitions, of which a computed one has no field.
     /// </summary>
-    private sealed record StoredProperty(PropertySymbol Symbol, EmittedField Field, EmittedProperty Definition);
+    private sealed record DefinedProperty(PropertySymbol Symbol, EmittedField? Field, EmittedProperty Definition);
 }

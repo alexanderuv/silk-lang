@@ -36,6 +36,29 @@ public sealed class NestingInferenceTests
     }
 
     /// <summary>
+    /// Properties are inferred like functions, and the depth of an initializer counts in the same way.
+    /// </summary>
+    [Fact]
+    public void Compile_PropertiesInferredFromOneAnother_NestLikeFunctions()
+    {
+        const int depth = Nesting.MaxDepth / 3;
+
+        Assert.Empty(Compile(ChainOfInferredProperties(count: 1_000, depth: 0)));
+        Assert.Empty(Compile(ChainOfInferredProperties(count: 2, depth)));
+        Assert.Equal(
+            ["SILK2132 3:16: The type of 'P2' cannot be inferred because the declarations that are inferred from one another nest too deeply together; add a type annotation"],
+            ErrorsOf(ChainOfInferredProperties(count: 3, depth)));
+    }
+
+    private static string ChainOfInferredProperties(int count, int depth)
+    {
+        var (open, close) = (new string('(', depth), new string(')', depth));
+        var classes = Enumerable.Range(0, count)
+            .Select(i => string.Create(CultureInfo.InvariantCulture, $"class C{i} {{ let P{i} = {open}C{i + 1}().P{i + 1}{close} }}\n"));
+        return string.Create(CultureInfo.InvariantCulture, $"{string.Concat(classes)}class C{count} {{ let P{count} = 1 }}\nfunc Main() {{ Print(C0().P0) }}\n");
+    }
+
+    /// <summary>
     /// The binder counts no more than the parser does, so a call as deep as it can be is not too deep.
     /// </summary>
     [Theory]

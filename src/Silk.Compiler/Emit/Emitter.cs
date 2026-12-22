@@ -51,10 +51,13 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var references = new MetadataReferences(metadata, _core);
 
         // Every function is a static method of Program, and every method of a class or struct one
-        // of its type, followed by its $default stub when it has defaults.
+        // of its type, followed by its $default stub when it has defaults. The accessors that the
+        // program writes are defined with their properties.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
-        var functionsByType = _program.Functions.ToLookup(static function => (function.Symbol as MethodSymbol)?.DeclaringType);
+        var functionsByType = _program.Functions
+            .Where(static function => function.Symbol is not AccessorSymbol)
+            .ToLookup(static function => function.Symbol.EnclosingType);
 
         var programType = new EmittedType(
             _program.Namespace,
@@ -68,6 +71,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         [
             .. _program.Constructors.Select(constructor => EmittedDeclaredType.Create(constructor, DefineMethods(constructor.Symbol.DeclaringType), references)),
         ];
+        foreach (var (accessor, method) in types.SelectMany(static type => type.GetCustomAccessors()))
+            methods.Add(accessor, method);
         var layout = MetadataLayout.Create([programType, .. types.Select(static type => type.Type)]);
 
         // Signatures and bodies refer to types and methods by the handles the layout gave them.
