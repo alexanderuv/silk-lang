@@ -1,5 +1,4 @@
 using Silk.Compiler.Tests.Helpers;
-using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Helpers.NestedProgram;
 
 namespace Silk.Compiler.Tests;
@@ -18,7 +17,7 @@ public sealed class NestingTests
         var shape = All[name];
         var output = new InMemoryAssemblyOutput();
 
-        var diagnostics = new Compilation(SourceText.From(shape.AlmostTooDeep), "program").Compile(output);
+        var diagnostics = Compile(shape.AlmostTooDeep, output);
 
         Assert.Equal(shape.Errors, IdsOf(diagnostics));
         Assert.Equal(shape.Errors.Length == 0, output.IsWritten);

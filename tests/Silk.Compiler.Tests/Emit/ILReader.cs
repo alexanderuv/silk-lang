@@ -39,7 +39,7 @@ internal static class ILReader
     /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) as module
     /// <paramref name="moduleName"/> through the harness, which checks that the assembly passes
-    /// ILVerify, and returns its bytes. The options are the default ones unless
+    /// <see cref="IlVerifier"/>, and returns its bytes. The options are the default ones unless
     /// <paramref name="options"/> are given.
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "il", CompilationOptions? options = null)

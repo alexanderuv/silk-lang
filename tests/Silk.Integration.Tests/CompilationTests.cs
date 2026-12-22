@@ -141,6 +141,8 @@ public sealed class CompilationTests
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
+        // The done-when program of V5.
+        { "point-and-counter.silk", "1\ntrue\n1\n" },
         {
             "struct-conditionals.silk",
             """
@@ -486,6 +488,13 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedTokenAfter.Id} 22:18: Expected ':' after parameter name",
                 $"{Parser.ExpectedName.Id} 24:19: Expected parameter name",
                 $"{Binder.ArgumentTypeMismatch.Id} 33:20: Argument for parameter 'x' of 'Shape': cannot convert type 'String' to 'Int'",
+                $"{Binder.ModifierDoesNotApply.Id} 36:17: 'const' does not apply to a constructor parameter",
+                $"{Binder.ModifierDoesNotApply.Id} 36:39: 'public' does not apply to a constructor parameter without 'let' or 'var'",
+                $"{Binder.ModifierDoesNotApply.Id} 37:5: 'final' does not apply to an 'init'",
+                $"{Binder.UnsupportedConstruct.Id} 37:5: An 'init' in a struct is not yet supported by the compiler",
+                $"{Binder.ModifierDoesNotApply.Id} 38:5: 'open' does not apply to a subscript",
+                $"{Binder.UnsupportedConstruct.Id} 38:5: A subscript is not yet supported by the compiler",
+                $"{Binder.ProtectedOutsideClass.Id} 39:5: 'protected' applies only to members of a class",
             ]
         },
         {
@@ -500,6 +509,9 @@ public sealed class CompilationTests
                 $"{Binder.MutatingOverride.Id} 10:14: 'GetHashCode' cannot be 'mutating', because it is also called on values that may not change",
                 $"{Binder.OverridesNoSignature.Id} 11:19: 'GetType(Int)' overrides nothing; 'Any' declares 'GetType()'",
                 $"{Binder.UnknownArgumentName.Id} 16:25: 'Named.Copy' has no parameter named 'Z'",
+                $"{Binder.CommonMemberDeclared.Id} 21:10: 'Equals(Same)' is defined for every struct and cannot be declared",
+                $"{Binder.CommonMemberDeclared.Id} 22:10: 'Equals(Any)' is defined for every struct and cannot be declared",
+                $"{Binder.CommonMemberDeclared.Id} 23:10: 'GetType()' is defined for every struct and cannot be declared",
             ]
         },
         {
@@ -542,6 +554,14 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeMember.Id} 29:36: Cannot change 'Count' because it belongs to a temporary copy",
                 $"{Binder.UnassignedVariable.Id} 32:5: Variable 'later' must be assigned before it is used",
                 $"{Binder.InvalidAssignmentTarget.Id} 33:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+            ]
+        },
+        // A property of an unknown type is reported once, however the struct is used.
+        {
+            "errors/struct-unknown-types.silk",
+            [
+                $"{Binder.UndefinedType.Id} 1:24: The type 'Product' could not be found",
+                $"{Binder.UndefinedType.Id} 5:43: The type 'Customer' could not be found",
             ]
         },
         // The other members of a struct with a form that comes later are still checked.

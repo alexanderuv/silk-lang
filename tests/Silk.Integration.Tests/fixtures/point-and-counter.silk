@@ -1,0 +1,14 @@
+struct Point(let X: Int, let Y: Int)
+
+struct Counter(var Count: Int) {
+    mutating func Increment() { Count += 1 }
+}
+
+func Main() {
+    let p = Point(1, 2)
+    Print(p.X)
+    Print(p == Point(1, 2))
+    var c = Counter(0)
+    c.Increment()
+    Print(c.Count)
+}

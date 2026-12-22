@@ -108,7 +108,7 @@ internal sealed partial class Binder
     /// Whether the target is read too, which a <c>let</c> cannot be before its assignment. Flow
     /// analysis checks that a <c>let</c> is assigned only once.
     /// </param>
-    /// <returns>The target, or <see langword="null"/> after reporting why it cannot be assigned.</returns>
+    /// <returns>The target, or <see langword="null"/> when an error says why it cannot be assigned.</returns>
     private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
         switch (target)
@@ -193,7 +193,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target that a name alone is: a local, or a property of the struct that the code is
-    /// in, or reports why it cannot be assigned.
+    /// in, or reports why it cannot be assigned if no error at its declaration says so already.
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
@@ -208,6 +208,9 @@ internal sealed partial class Binder
                 return new VariableTarget(variable);
             case VariableSymbol variable:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, identifier.Span, variable.Name);
+                return null;
+            // It can be assigned (rule 6.9.2), but was reported at its declaration as not yet supported.
+            case ParameterSymbol { IsRef: true }:
                 return null;
             case ParameterSymbol parameter:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name);
