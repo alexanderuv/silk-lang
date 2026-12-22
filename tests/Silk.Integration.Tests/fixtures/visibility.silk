@@ -1,0 +1,78 @@
+// An account hides how it counts. Its nested types and its own code see everything in it.
+namespace Bank
+
+public class Account {
+    var Balance: Int = 0
+        private set
+    let Owner: String
+    private let Log: Entry = Entry("opened")
+
+    private init(owner: String, bonus: Int = 5) {
+        Owner = owner
+        Balance = bonus
+    }
+
+    init(first: String, last: String) { self.init("$first $last") }
+
+    func Pay(amount: Int, to: Account): Bool {
+        if amount > Balance { return false }
+        Balance -= amount
+        to.Balance += amount
+        return true
+    }
+    func Show(): String = "$Owner has $Balance, ${Log.Show(Log)}"
+}
+
+private class Teller(private let Name: String) {
+    private class Note(internal let Text: String)
+    protected let Greeting: String = "hello"
+
+    private var Served: Int = 0
+    var LastNote: String = "none"
+        internal set
+
+    func Serve(other: Teller): Int {
+        Served += 1
+        other.Served++
+        let note = Note("$Greeting from $Name")
+        LastNote = note.Text
+        return Count(other)
+    }
+
+    private func Count(other: Teller, weight: Int = 10): Int = Served * weight + other.Served
+
+    class Auditor {
+        func Audit(teller: Teller): String = "${teller.Name} served ${teller.Served}, ${teller.Count(teller)}"
+    }
+}
+
+struct Entry(private let Text: String, internal var Count: Int = 1) {
+    private func Twice(): String = Text + Text
+    func Show(other: Entry): String = other.Twice() + Count
+}
+
+class Overloads {
+    func Pick(n: Double): String = "visible"
+    private func Pick(n: Int): String = "hidden"
+    func Inside(): String = Pick(1)
+}
+
+private func Meet(teller: Teller): String {
+    teller.LastNote += "!"
+    return teller.LastNote
+}
+
+func Main() {
+    let lee = Account("Ann", "Lee")
+    let ray = Account("Bob", "Ray")
+    Print("${lee.Pay(3, ray)} ${lee.Pay(3, ray)} ${ray.Balance}")
+    Print(lee.Show())
+    let ann = Teller("Ann")
+    let bob = Teller("Bob")
+    Print(ann.Serve(bob))
+    Print(ann.Serve(ann))
+    Print(Meet(ann))
+    Print(Teller.Auditor().Audit(ann))
+    Print(Entry("a").Show(Entry("b", 3)))
+    Print("${Overloads().Pick(1)} ${Overloads().Inside()}")
+}

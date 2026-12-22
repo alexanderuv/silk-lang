@@ -375,7 +375,7 @@ public sealed class MemberTests
     [Fact]
     public void ConstantAsADefault_IsNotOptionalForCSharp()
         => WithLoadedProgram("""
-            func F(a: Int = Int.MaxValue, b: Int = 1) { }
+            public func F(a: Int = Int.MaxValue, b: Int = 1) { }
             func Main() { F() }
             """, program => Assert.Equal([false, true], program.GetMethod("F")!.GetParameters().Select(static parameter => parameter.IsOptional)));
 

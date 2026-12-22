@@ -54,6 +54,7 @@ internal sealed partial class Binder
         var shape = new PropertyShape(
             isMutable, HasSetter: setter is not null || isMutable && (isGetterGenerated || fieldInGetter.IsUsed), hasBackingField);
         var property = CreateProperty(syntax, type, shape);
+        CheckSetterVisibility(property, setter);
 
         // What a declared 'field' would have been meant for is not known.
         if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || !CheckInitializer(syntax, property))
@@ -94,7 +95,10 @@ internal sealed partial class Binder
             propertyType = TypeSymbol.Error;
         }
 
-        return new PropertySymbol(type, syntax, shape, propertyType);
+        var property = new PropertySymbol(type, syntax, shape, propertyType);
+        if (syntax.Type is not null)
+            CheckShownType(_diagnostics, name, syntax.Modifiers, type, propertyType, syntax.Type.Span);
+        return property;
     }
 
     /// <summary>
@@ -277,7 +281,10 @@ internal sealed partial class Binder
         if (_inInferenceCycles.Contains(property))
             return TypeSymbol.Error;
         if (value.Type != TypeSymbol.Unit)
+        {
+            CheckShownType(_programDiagnostics, property.Name, property.Declaration?.Modifiers ?? [], property.DeclaringType, value.Type, property.DeclaredAt);
             return value.Type;
+        }
 
         _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.DeclaredAt, property.Name);
         return TypeSymbol.Error;

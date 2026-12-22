@@ -43,6 +43,11 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual bool IsMutating => false;
 
+    /// <summary>
+    /// Gets where the function can be used. A built-in or .NET function that is found is always <c>public</c>.
+    /// </summary>
+    public virtual Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
+
     // The return type if it is inferred, instead of the one that the constructor was given.
     private InferredType? _inferredReturnType;
 

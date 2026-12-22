@@ -697,7 +697,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type '{0}' has no member named '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A member that is not public. Arguments: the member and its visibility.</summary>
+        /// <summary>A member, constructor or type that is not visible where it is used. Arguments: its name and its visibility.</summary>
         public static readonly DiagnosticDescriptor InaccessibleMember = new(
             id: "SILK2066",
             title: "Inaccessible member",
@@ -1350,6 +1350,40 @@ internal static class DiagnosticDescriptors
             id: "SILK2152",
             title: "Constructors delegate in a cycle",
             messageFormat: "The constructors of '{0}' delegate to each other in a cycle",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A declaration that can be used where a type that it shows is not visible (rule 4.5.3).
+        /// Arguments: the declaration and its visibility, and the type and its visibility.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ShowsLessVisibleType = new(
+            id: "SILK2160",
+            title: "Declaration shows a less visible type",
+            messageFormat: "'{0}' is '{1}' but shows the type '{2}', which is '{3}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A visibility modifier on a setter that restricts nothing (rule 4.22.6). Arguments: the property and its visibility.</summary>
+        public static readonly DiagnosticDescriptor SetterNotLessVisible = new(
+            id: "SILK2161",
+            title: "Setter is not less visible than its property",
+            messageFormat: "The setter of '{0}' must be less visible than the property, which is '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Two modifiers of which a declaration has at most one (rule 4.5.5). Arguments: the modifiers.</summary>
+        public static readonly DiagnosticDescriptor ModifiersCannotBeCombined = new(
+            id: "SILK2162",
+            title: "Modifiers cannot be combined",
+            messageFormat: "'{0}' and '{1}' cannot be combined",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An override with another visibility than the member it overrides (rule 4.9.2). Arguments: the
+        /// member, its visibility, and the type that declares it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverrideVisibilityMismatch = new(
+            id: "SILK2163",
+            title: "Override has another visibility",
+            messageFormat: "'{0}' must be '{1}' like '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
     }
 

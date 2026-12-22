@@ -27,7 +27,7 @@ public sealed class EmitterStructTests
 
         var type = FindType(reader, "Counter");
         Assert.Equal(
-            TypeAttributes.Public | TypeAttributes.SequentialLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            TypeAttributes.NotPublic | TypeAttributes.SequentialLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             type.Attributes);
         var baseType = reader.GetTypeReference((TypeReferenceHandle)type.BaseType);
         Assert.Equal(("System", "ValueType"), (reader.GetString(baseType.Namespace), reader.GetString(baseType.Name)));
@@ -494,7 +494,7 @@ public sealed class EmitterStructTests
     {
         using var library = new SilkLibrary("Shapes", """
             namespace Shapes
-            struct Counter(var N: Int) {
+            public struct Counter(var N: Int) {
                 mutating func Up() { N += 1 }
                 func Get(): Int = N
             }

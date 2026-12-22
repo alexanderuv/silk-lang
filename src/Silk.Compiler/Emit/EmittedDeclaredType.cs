@@ -14,11 +14,11 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 internal abstract class EmittedDeclaredType
 {
-    /// <summary>The attributes of a public accessor.</summary>
-    protected const MethodAttributes AccessorAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+    /// <summary>The attributes of an accessor, beside its accessibility.</summary>
+    protected const MethodAttributes AccessorAttributes = MethodAttributes.HideBySig | MethodAttributes.SpecialName;
 
-    /// <summary>The attributes of a public constructor.</summary>
-    protected const MethodAttributes ConstructorAttributes = AccessorAttributes | MethodAttributes.RTSpecialName;
+    /// <summary>The attributes of a constructor, beside its accessibility.</summary>
+    private const MethodAttributes ConstructorAttributes = AccessorAttributes | MethodAttributes.RTSpecialName;
 
     private readonly BoundDeclaredType _bound;
     private readonly ImmutableArray<DefinedConstructor> _constructors;
@@ -150,7 +150,7 @@ internal abstract class EmittedDeclaredType
             // Only the type around a nested one has a namespace (II.22.37).
             Symbol.DeclaringType is null ? Symbol.Namespace : "",
             Symbol.Name,
-            attributes | (Symbol.DeclaringType is null ? TypeAttributes.Public : TypeAttributes.NestedPublic),
+            attributes | VisibilityAttributes.Of(Symbol),
             [.. GetFields()],
             [
                 .. _constructors.SelectMany(static constructor => (IEnumerable<EmittedMethod>)[constructor.Method, .. constructor.GetDefaultMethods()]),
@@ -201,11 +201,12 @@ internal abstract class EmittedDeclaredType
         var isParameterless = constructor.Symbol is { HasDefaults: true, Syntax: null }
             && constructor.Parameters.All(static parameter => parameter.HasDefault)
             && !all.Any(static other => other.Parameters.Count == 0);
+        var accessibility = VisibilityAttributes.Of(constructor.Symbol);
         return new DefinedConstructor(
             constructor,
-            DefineConstructor(EmittedParameter.Of(constructor)),
-            constructor.Symbol.HasDefaults ? DefaultStub.Define(constructor.Symbol, MethodAttributes.Public) : null,
-            isParameterless ? DefineConstructor([]) : null);
+            DefineConstructor(EmittedParameter.Of(constructor), accessibility),
+            constructor.Symbol.HasDefaults ? DefaultStub.Define(constructor.Symbol, accessibility) : null,
+            isParameterless ? DefineConstructor([], accessibility) : null);
     }
 
     private static DefinedProperty DefineProperty(PropertySymbol property)
@@ -218,16 +219,16 @@ internal abstract class EmittedDeclaredType
         var definition = new EmittedProperty(
             property.Name,
             property.Type,
-            DefineMember(property.Getter, AccessorAttributes, isInStruct),
-            property.Setter is { } setter ? DefineMember(setter, AccessorAttributes, isInStruct) : null);
+            DefineMember(property.Getter, VisibilityAttributes.Of(property.Getter) | AccessorAttributes, isInStruct),
+            property.Setter is { } setter ? DefineMember(setter, VisibilityAttributes.Of(setter) | AccessorAttributes, isInStruct) : null);
         return new DefinedProperty(property, field, definition);
     }
 
     /// <summary>
     /// The constructor with <paramref name="parameters"/>.
     /// </summary>
-    protected static EmittedMethod DefineConstructor(ImmutableArray<EmittedParameter> parameters, MethodAttributes attributes = ConstructorAttributes)
-        => new(MetadataMethod.ConstructorName, attributes, parameters, TypeSymbol.Unit);
+    protected static EmittedMethod DefineConstructor(ImmutableArray<EmittedParameter> parameters, MethodAttributes accessibility)
+        => new(MetadataMethod.ConstructorName, accessibility | ConstructorAttributes, parameters, TypeSymbol.Unit);
 
     /// <summary>
     /// The method of <paramref name="method"/>, an accessor or a method that the compiler generates.

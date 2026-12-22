@@ -365,9 +365,9 @@ public sealed class OverloadTests
     public void OverloadsWithDefaults_HaveDistinctStubs_EachCallingItsOwnOverload()
     {
         WithLoadedProgram("""
-            func Measure(value: Int, unit: String = "kg"): String = "Int $value $unit"
-            func Measure(value: Double, unit: String = "l"): String = "Double $value $unit"
-            func Measure(value: Int, unit: String, digits: Int = 2): String = "Digits $value $unit $digits"
+            public func Measure(value: Int, unit: String = "kg"): String = "Int $value $unit"
+            public func Measure(value: Double, unit: String = "l"): String = "Double $value $unit"
+            public func Measure(value: Int, unit: String, digits: Int = 2): String = "Digits $value $unit $digits"
 
             func Main() { }
             """, program =>

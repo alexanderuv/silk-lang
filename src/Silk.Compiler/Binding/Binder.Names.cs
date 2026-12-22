@@ -36,12 +36,14 @@ internal sealed partial class Binder
         => LookUpType(name, scope)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
 
     /// <summary>
-    /// Finds the public type <paramref name="name"/> nested in <paramref name="outer"/> or in a
-    /// type it derives from, unless <paramref name="outer"/> has another member of that name,
-    /// which comes first. It is erroneous if its declaration in the program failed.
+    /// Finds the type <paramref name="name"/> nested in <paramref name="outer"/> or in a
+    /// type it derives from that is visible in <paramref name="scope"/>, unless
+    /// <paramref name="outer"/> has another member of that name, which comes first. It is
+    /// erroneous if its declaration in the program failed.
     /// </summary>
-    private NamedType? FindNestedType(NamedType outer, string name)
-        => outer.Type is DeclaredTypeSymbol declared ? _bodyScopes[declared].LookupLocalType(name) is { } own ? NamedTypeOf(own) : null
+    private NamedType? FindNestedType(NamedType outer, string name, Scope scope)
+        => outer.Type is DeclaredTypeSymbol declared
+            ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
             : FindMember(outer, name) is var (declaring, member)
             && member is { Kind: MetadataMemberKind.NestedType, IsPublic: true }
             && declaring.FindNestedType(name) is { } type
@@ -76,14 +78,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the public methods <paramref name="name"/> of <paramref name="type"/> by lookup level,
-    /// innermost first (rule 4.17.6). The conversion members that the compiler supplies come before those of .NET.
+    /// Gets the methods <paramref name="name"/> of <paramref name="type"/> that are visible in
+    /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). The conversion
+    /// members that the compiler supplies come before those of .NET.
     /// </summary>
-    private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name)
+    private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, Scope scope)
     {
         if (type.Type is DeclaredTypeSymbol declared)
         {
-            var methods = declared.FindMethods(name).ToLookup(declared.IsMethodOfAny);
+            var methods = declared.FindMethods(name).Where(method => IsVisible(method, scope)).ToLookup(declared.IsMethodOfAny);
             return [[.. methods[false]], [.. methods[true]]];
         }
 
@@ -108,19 +111,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the innermost public member <paramref name="name"/> of <paramref name="type"/> is a method.
+    /// Gets whether the innermost member <paramref name="name"/> of <paramref name="type"/> that is
+    /// visible in <paramref name="scope"/> is a method.
     /// </summary>
-    private static bool HasMethod(NamedType type, string name)
+    private static bool HasMethod(NamedType type, string name, Scope scope)
         => type.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any()
+            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, scope))
             : FindMember(type, name) is (_, null);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
+    /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that is visible in
+    /// <paramref name="scope"/>.
     /// </summary>
-    private bool HasPublicMember(NamedType type, string name)
+    private bool HasVisibleMember(NamedType type, string name, Scope scope)
         => type.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is not null || declared.FindMethods(name).Any() || FindNestedType(type, name) is not null
+            ? declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, scope)
+                || declared.FindMethods(name).Any(method => IsVisible(method, scope))
+                || FindNestedType(type, name, scope) is not null
             : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
 
     /// <summary>
@@ -160,7 +167,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
     /// refers to: a variable, parameter or property, a type, or a namespace, in that order (rule 6.26.3).
-    /// The first that has the member, and it is public, is chosen, or, if none has it, the first
+    /// The first that has the member, and it is visible, is chosen, or, if none has it, the first
     /// there is, so that an error is about that one.
     /// </summary>
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
@@ -198,13 +205,13 @@ internal sealed partial class Binder
         var isNamespace = HasNamespace(name);
 
         if (valueType is not null
-            && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasPublicMember(NamedTypeOf(valueType), memberName)))
+            && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasVisibleMember(NamedTypeOf(valueType), memberName, context.Scope)))
         {
             return AsMeaning(BindIdentifierExpression(syntax, context));
         }
 
         if (lookup is { } types
-            && (types.IsErroneous || IsTypeKeyword(memberName) || types.Types.Any(type => HasPublicMember(type, memberName))))
+            && (types.IsErroneous || IsTypeKeyword(memberName) || types.Types.Any(type => HasVisibleMember(type, memberName, context.Scope))))
         {
             return UseOnlyType(types);
         }
@@ -269,8 +276,8 @@ internal sealed partial class Binder
             case null:
                 return null;
             case NamespaceMeaning @namespace:
-                return ResolveInNamespace(@namespace, syntax, memberName);
-            case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
+                return ResolveInNamespace(@namespace, syntax, memberName, context.Scope);
+            case NamedType type when FindNestedType(type, syntax.Name, context.Scope) is { } nested:
                 return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
@@ -289,15 +296,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type or namespace that <paramref name="syntax"/> names in
-    /// <paramref name="namespace"/>, or reports that there is none. The parameters are those of
-    /// <see cref="ResolveMember"/>.
+    /// <paramref name="namespace"/>, or reports that there is none. The other parameters are those of
+    /// <see cref="ResolveMember"/>, of whose context only the scope matters.
     /// </summary>
-    private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName)
+    private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName, Scope scope)
     {
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = HasNamespace(fullName);
         if (FindType(@namespace.Name, syntax.Name) is { } type
-            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
+            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, scope) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
             // A declaration that failed has been reported.
             return type.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
@@ -429,7 +436,7 @@ internal sealed partial class Binder
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
         var lookup = LookUpType(parts[0], scope);
-        var (types, next) = FindTypeByName(parts, lookup);
+        var (types, next) = FindTypeByName(parts, lookup, scope);
 
         // A declaration that failed has been reported.
         if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
@@ -457,6 +464,9 @@ internal sealed partial class Binder
             {
                 return TypeSymbol.Error;
             }
+
+            if (types is [.., { Type: DeclaredTypeSymbol declaring }] && ReportHiddenMember(declaring, parts[next], names[next].Span, scope))
+                return TypeSymbol.Error;
 
             // The name after those of the types that were found may be there, but not be one a program can use.
             var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
@@ -497,12 +507,13 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="names">The names, outermost first.</param>
     /// <param name="simple">What the first name refers to as a simple name, where an ambiguous one leads to no type.</param>
+    /// <param name="scope">The scope that the names are written in.</param>
     /// <returns>
     /// The types that the names lead to, outermost first, and the index of the name after that of
     /// the last one, which is the one looked for if there is no other name. Otherwise they are
     /// those that the most names lead to, if any.
     /// </returns>
-    private (ImmutableArray<NamedType> Types, int Next) FindTypeByName(string[] names, TypeLookup? simple)
+    private (ImmutableArray<NamedType> Types, int Next) FindTypeByName(string[] names, TypeLookup? simple, Scope scope)
     {
         (ImmutableArray<NamedType> Types, int Next) closest = ([], 0);
         for (var first = 0; first < names.Length; first++)
@@ -511,7 +522,7 @@ internal sealed partial class Binder
                 : simple is { IsAmbiguous: false } only ? only.Types[0]
                 : null;
             var types = outermost is null ? [] : ImmutableArray.Create(outermost);
-            while (!types.IsEmpty && first + types.Length < names.Length && FindNestedType(types[^1], names[first + types.Length]) is { } nested)
+            while (!types.IsEmpty && first + types.Length < names.Length && FindNestedType(types[^1], names[first + types.Length], scope) is { } nested)
                 types = types.Add(nested);
 
             var next = first + types.Length;

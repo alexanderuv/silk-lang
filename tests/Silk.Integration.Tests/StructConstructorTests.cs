@@ -205,11 +205,11 @@ public sealed class StructConstructorTests
 
     [Fact]
     public void DotNet_SeesLiteralDefaults_AndAConstructorThatAppliesThemAll() => WithLoadedProgram("""
-        struct Inner(let N: Int = 7)
-        struct S(let A: Long = 1, let B: String = "b", let C: Long = A + 1, let D: Inner = Inner(), e: Char = 'e', let F: Double = -2)
+        public struct Inner(let N: Int = 7)
+        public struct S(let A: Long = 1, let B: String = "b", let C: Long = A + 1, let D: Inner = Inner(), e: Char = 'e', let F: Double = -2)
         struct Some(let A: Int, let B: Int = 5)
         struct Empty
-        func Make(): S = S()
+        public func Make(): S = S()
         func Main() { }
         """, static program =>
     {

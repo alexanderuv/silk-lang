@@ -62,7 +62,7 @@ internal sealed partial class Binder
                 StructDeclaration @struct => new StructSymbol(_namespace, declaringType, name, @struct, _core.MethodsInheritedByStructs),
                 _ => throw new UnreachableException($"Unexpected {declaration.Description}."),
             };
-            var members = new TypeScope(enclosing, _topLevelScope);
+            var members = new TypeScope(declared, enclosing, _topLevelScope);
             var body = new TypeBodyScope(declared, members);
             _classesAndStructs.Add(declared);
             _memberScopes.Add(declared, members);
@@ -255,7 +255,8 @@ internal sealed partial class Binder
                 continue;
             }
 
-            var property = new PropertySymbol(type, parameter.Name, parameter.Type, syntax.IsVar, syntax.Name.Span);
+            var property = new PropertySymbol(
+                type, parameter.Name, parameter.Type, syntax.IsVar, Visibility.Of(syntax.Modifiers, type), syntax.Name.Span);
             properties.Add(property);
             CheckPropertyName(property);
 
@@ -265,7 +266,10 @@ internal sealed partial class Binder
 
         // Without any constructor, a type has one without parameters (rule 4.4.10). Those that a struct declares are not supported yet.
         if (type is StructSymbol || declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration))
+        {
             type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
+            CheckShownTypes(type.Constructors[0], modifiers: [], (declaration.PrimaryConstructor?.Parameters ?? []).Select(static parameter => parameter.Type), returnType: null);
+        }
 
         foreach (var baseType in declaration.DelegationSpecifiers)
         {
@@ -457,10 +461,18 @@ internal sealed partial class Binder
             if (mutating is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
 
+            // What a type can override now is public. Several modifiers, and 'protected', have been reported.
+            var hidden = Visibility.FindModifier(declaration.Modifiers, type);
+            if (hidden?.Kind.Visibility == replaced.Visibility)
+                hidden = null;
+            if (hidden is not null)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideVisibilityMismatch, hidden.Span, method.Name, replaced.Visibility.Keyword, TypeSymbol.Any.Name);
+
+            var hasValidModifiers = mutating is null && hidden is null;
             if (!method.IsReturnTypeInferred)
-                return CheckOverrideReturnType(declaration, method.ReturnType, replaced, _diagnostics) && mutating is null;
+                return CheckOverrideReturnType(declaration, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
             _overrides.Add(method, replaced);
-            return mutating is null;
+            return hasValidModifiers;
         }
         else if (ListsTypes(type))
         {
@@ -760,8 +772,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the modifiers of a type, a member or a constructor parameter that it cannot have
-    /// (rule 4.5.5) or that do nothing yet. A declaration is <c>public</c> with and without that
-    /// modifier until there is visibility.
+    /// (rule 4.5.5) or that do nothing yet.
     /// </summary>
     /// <param name="modifiers">The modifiers.</param>
     /// <param name="target">What they are on.</param>
@@ -776,11 +787,12 @@ internal sealed partial class Binder
             var text = _source.GetText(modifier.Span);
             switch (modifier.Kind, target)
             {
-                // How visible a setter may be depends on the property (rule 4.22.6).
-                case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected, ModifierTarget.Setter):
-                    ReportUnsupported(modifier.Span, $"The modifier '{text}'");
+                case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type.DeclaringType is null : !isInClass:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
-                case (ModifierKind.Public, not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
+                // How visible a setter may be also depends on the property (see CheckSetterVisibility).
+                case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
+                    not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method) when !isInClass:
                 case (ModifierKind.Const, ModifierTarget.Property) when !isInClass:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
@@ -796,13 +808,6 @@ internal sealed partial class Binder
                 case (ModifierKind.Const, ModifierTarget.Property):
                 case (ModifierKind.Open or ModifierKind.Override, _) when isInClass && isInheritable:
                 case (ModifierKind.Abstract, not ModifierTarget.PropertyParameter) when isInClass && isInheritable:
-                    ReportUnsupported(modifier.Span, $"The modifier '{text}'");
-                    break;
-                case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type.DeclaringType is null : !isInClass:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
-                    break;
-                case (ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
-                    not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
                 case (ModifierKind.Local, ModifierTarget.Type) when !isInClass:
@@ -870,19 +875,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the property of <paramref name="type"/> that is named <paramref name="name"/> at
-    /// <paramref name="span"/>, or reports that there is none that can be used. It is used through
-    /// the type itself if <paramref name="isStatic"/>.
+    /// <paramref name="span"/>, or reports that there is none that the code in <paramref name="scope"/>
+    /// can use. It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, string name, TextSpan span, bool isStatic)
+    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, string name, TextSpan span, bool isStatic, Scope scope)
     {
-        if (type.FindProperty(name) is { } property)
+        if (type.FindProperty(name) is { } property && IsVisible(property.Visibility, type, scope))
         {
             _ = TypeOf(property, span);
             return property;
         }
 
         // The types that are listed have been reported.
-        if (!MayInheritMembers(type, isStatic) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritMembers(type, isStatic) && !ReportHiddenMember(type, name, span, scope) && !ReportInaccessibleMemberOfAny(name, span))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }

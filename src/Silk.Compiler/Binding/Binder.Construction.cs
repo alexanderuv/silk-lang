@@ -26,6 +26,7 @@ internal sealed partial class Binder
         CheckModifiers(syntax.Modifiers, ModifierTarget.Constructor, type);
         var parameters = BindParameters(syntax.Parameters, _bodyScopes[type]);
         var constructor = new ConstructorSymbol(type, parameters, [.. parameters.Select(static _ => (PropertySymbol?)null)], syntax);
+        CheckShownTypes(constructor, syntax.Modifiers, syntax.Parameters.Select(static parameter => parameter.Type), returnType: null);
         if (FindDuplicate(constructor) is { } earlier)
         {
             ReportDuplicateOverload(constructor, earlier);

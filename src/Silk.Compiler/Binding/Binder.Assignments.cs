@@ -178,10 +178,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
-    /// cannot be assigned: it is a <c>let</c>, it has no setter, the struct may not change (rule 4.4),
-    /// or a default value would change <c>self</c> (rule 4.16.4). The code that creates an object
-    /// assigns the <c>let</c> properties of <c>self</c> through their backing fields, and flow analysis
-    /// checks that it does so only once (rule 4.6.3).
+    /// cannot be assigned: it is a <c>let</c>, it has no setter that is visible, the struct may not
+    /// change (rule 4.4), or a default value would change <c>self</c> (rule 4.16.4). The code that
+    /// creates an object assigns the <c>let</c> properties of <c>self</c> through their backing fields,
+    /// and flow analysis checks that it does so only once (rule 4.6.3).
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
@@ -202,6 +202,13 @@ internal sealed partial class Binder
         if (!property.HasSetter && !isInitialized)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, "it has no setter");
+            return null;
+        }
+
+        if (!isInitialized && !IsSetterVisible(property, context))
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, $"its setter is {property.SetterVisibility.Keyword}");
             return null;
         }
 
@@ -401,21 +408,25 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: MetadataField field, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToAssign(field, isNamed: true),
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property),
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, context),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property),
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, context),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
             => (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver, context)) ?? FindReasonNotToAssign(property, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };
 
-    private static string? FindReasonNotToChangeProperty(PropertySymbol property) => property switch
+    private static string? FindReasonNotToChangeProperty(PropertySymbol property, BindingContext context) => property switch
     {
         { IsMutable: false } => DeclaredWithLet(property.Name),
         { HasSetter: false } => $"property '{property.Name}' has no setter",
+        _ when !IsSetterVisible(property, context) => $"the setter of property '{property.Name}' is {property.SetterVisibility.Keyword}",
         _ => null,
     };
+
+    private static bool IsSetterVisible(PropertySymbol property, BindingContext context)
+        => IsVisible(property.SetterVisibility, property.DeclaringType, context.Scope);
 
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 

@@ -24,6 +24,9 @@ internal sealed class MethodSymbol(
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
     /// <inheritdoc/>
+    public override Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType);
+
+    /// <inheritdoc/>
     public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
 
     /// <summary>

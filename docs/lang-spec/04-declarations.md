@@ -322,7 +322,7 @@ The rules for the names of members (Rule 4.4.7), for constructor parameters with
 
 > **Rule 4.5.1:** Without a modifier, a top-level declaration is `internal`, and a member of any type, a constructor included, is `public`. A member is never visible in a place where its type is not.
 
-> **Rule 4.5.2:** A `private` top-level declaration is visible in its file. A `private` member is visible in the whole body of the type that declares it, nested types included, for every object of that type. The enclosing type does not see the `private` members of a nested one.
+> **Rule 4.5.2:** A `private` top-level declaration is visible in its file. A `private` member is visible in the whole declaration of the type that has it, the default values of its primary constructor and its nested types included, for every object of that type. The enclosing type does not see the `private` members of a nested one.
 
 > **Rule 4.5.3:** A declaration cannot show a type that is less visible than the declaration itself, as the type of a parameter, a property, a return value, a type argument or a bound, as the base class of a class, or as an interface that an interface extends. This holds whether the type is written or inferred. A member's own visibility is limited by that of the types around it, so a `public` member of an `internal` class may show an `internal` type. Neither of `internal` and `protected` covers the other: in a `public` class, a `protected` member cannot show an `internal` type, and an `internal` member cannot show a `protected` nested type.
 

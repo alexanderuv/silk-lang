@@ -224,7 +224,7 @@ public sealed class EmitterDefaultArgumentTests
     }
 
     [Fact]
-    public void Stub_FollowsItsFunction_AsAPublicStaticCompilerGeneratedMethod()
+    public void Stub_FollowsItsFunction_AsAStaticCompilerGeneratedMethod()
     {
         using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(Greet + "func Main() { }")));
         var reader = pe.GetMetadataReader();
@@ -234,7 +234,7 @@ public sealed class EmitterDefaultArgumentTests
         var stub = reader.MethodDefinitions.Select(reader.GetMethodDefinition)
             .Single(method => reader.GetString(method.Name) == "Greet$default");
         Assert.Equal(
-            MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+            MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig,
             stub.Attributes);
         Assert.Equal(
             ["name", "greeting", "$mask0"],

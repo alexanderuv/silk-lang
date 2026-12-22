@@ -65,8 +65,6 @@ public sealed class BinderClassTests
     [InlineData("open", "class C(let P: Int)", "The modifier 'open'")]
     [InlineData("abstract", "class C(let P: Int)", "The modifier 'abstract'")]
     [InlineData("sealed", "class C(let P: Int)", "The modifier 'sealed'")]
-    [InlineData("private", "class C(let P: Int)", "The modifier 'private'")]
-    [InlineData("internal", "class C(let P: Int)", "The modifier 'internal'")]
     public void ModifierOfAClassThatIsNotYetSupported_IsReportedOnce(string modifier, string declaration, string description)
         => AssertErrors(
             $"{modifier} {declaration}\nfunc Main() {{ C(1).P }}", $"SILK2015 1:1: {description} is not yet supported by the compiler");
@@ -74,9 +72,6 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData("open")]
     [InlineData("override")]
-    [InlineData("protected")]
-    [InlineData("private")]
-    [InlineData("internal")]
     public void ModifierOfAMemberThatIsNotYetSupported_IsReportedOnce(string modifier)
         => AssertErrors(
             $"class C(\n{modifier} let P: Int) {{\n{modifier} func F(): Int = P }}\nfunc Main() {{ C(1).F() }}",

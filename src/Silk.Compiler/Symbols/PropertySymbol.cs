@@ -23,9 +23,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <param name="name">The property's name.</param>
     /// <param name="type">The type of its value.</param>
     /// <param name="isMutable">Whether it is a <c>var</c>, which has a setter, and not a <c>let</c>.</param>
+    /// <param name="visibility">Where it can be used.</param>
     /// <param name="declaredAt">Where the program names the property.</param>
-    public PropertySymbol(DeclaredTypeSymbol declaringType, string name, TypeSymbol type, bool isMutable, TextSpan declaredAt)
-        : this(declaringType, name, new PropertyShape(IsMutable: isMutable, HasSetter: isMutable, HasBackingField: true), declaredAt)
+    public PropertySymbol(DeclaredTypeSymbol declaringType, string name, TypeSymbol type, bool isMutable, Visibility visibility, TextSpan declaredAt)
+        : this(declaringType, name, new PropertyShape(IsMutable: isMutable, HasSetter: isMutable, HasBackingField: true), visibility, declaredAt)
         => _type = type;
 
     /// <summary>
@@ -58,15 +59,21 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         => _inferredType = new InferredType(() => inferType(this), () => recordCycle(this));
 
     private PropertySymbol(DeclaredTypeSymbol declaringType, PropertyDeclaration declaration, PropertyShape shape)
-        : this(declaringType, declaration.Name.Value as string ?? "", shape, declaration.Name.Span)
-        => Declaration = declaration;
+        : this(declaringType, declaration.Name.Value as string ?? "", shape, Visibility.Of(declaration.Modifiers, declaringType), declaration.Name.Span)
+    {
+        Declaration = declaration;
+        if (Visibility.FindModifier(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType)?.Kind.Visibility is { } ofSetter && ofSetter.IsLessThan(Visibility))
+            SetterVisibility = ofSetter;
+    }
 
-    private PropertySymbol(DeclaredTypeSymbol declaringType, string name, PropertyShape shape, TextSpan declaredAt)
+    private PropertySymbol(DeclaredTypeSymbol declaringType, string name, PropertyShape shape, Visibility visibility, TextSpan declaredAt)
     {
         DeclaringType = declaringType;
         Name = name;
         IsMutable = shape.IsMutable;
         HasSetter = shape.HasSetter;
+        Visibility = visibility;
+        SetterVisibility = visibility;
         DeclaredAt = declaredAt;
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
@@ -110,6 +117,15 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// with only a getter that does not use a backing field.
     /// </summary>
     public bool HasSetter { get; }
+
+    /// <summary>Gets where the property can be used, and read.</summary>
+    public Visibility Visibility { get; }
+
+    /// <summary>
+    /// Gets where the property can be assigned if it has a setter, which may be less visible than the
+    /// property (rule 4.22.6).
+    /// </summary>
+    public Visibility SetterVisibility { get; }
 
     /// <summary>
     /// Gets whether the program writes the body of an accessor, which may do more than use the backing field.
@@ -222,6 +238,9 @@ internal sealed class AccessorSymbol(
 
     /// <inheritdoc/>
     public override DeclaredTypeSymbol EnclosingType => Property.DeclaringType;
+
+    /// <inheritdoc/>
+    public override Visibility Visibility => this == Property.Setter ? Property.SetterVisibility : Property.Visibility;
 
     /// <inheritdoc/>
     public override bool IsMutating => this == Property.Setter && Property.DeclaringType is StructSymbol;
