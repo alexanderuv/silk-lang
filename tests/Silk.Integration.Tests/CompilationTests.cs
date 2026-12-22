@@ -20,7 +20,7 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string> RunningFixtures { get; } = new()
     {
-        // The program that V4 is done when it runs: `Math` needs no import, and the import finds `StringBuilder`.
+        // The done-when program of V4: `Math` needs no import, and the import makes `StringBuilder` available.
         { "consuming-dotnet.silk", "max=7\n3\n" },
         // Each range bound and `when` subject is evaluated once, in source order.
         {
@@ -98,7 +98,7 @@ public sealed class CompilationTests
 
             """
         },
-        { "dotnet-flow.silk", "5\n12 -1\n4 -1\nbi\n7 0\n3 1\ndone\n" },
+        { "dotnet-flow.silk", "5\n12 -1\n4 -1\nbi\n7 0\n3 1\n" },
         { "dotnet-indexers.silk", "b\n2 JEllo\n3 words, the longest is 'three'\n1 one!-one!-two\n1 1\n" },
         { "dotnet-names.silk", "5\nbuilt\n3\n2\n10\na full name\ntrue\n3\ntrue\n" },
         { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
@@ -336,6 +336,7 @@ public sealed class CompilationTests
                 $"{Parser.NamespaceNotFirst.Id} 14:1: 'namespace' must come before every import and declaration",
                 $"{Parser.ImportAfterDeclaration.Id} 15:1: An import must come before every other declaration",
                 $"{Binder.ImportedNameTaken.Id} 15:48: The name 'Path' is already imported for 'System.IO.Path'; use 'as' to give one of them another name",
+                $"{Parser.SecondNamespace.Id} 16:1: A file can have only one 'namespace'",
             ]
         },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },

@@ -25,10 +25,7 @@ internal static class NullableAnnotations
         var definition = reader.GetMethodDefinition(method);
         byte? annotation = null;
         if (FindParameter(reader, definition, sequenceNumber: 0) is { } returnValue)
-        {
-            var attributes = returnValue.GetCustomAttributes();
-            annotation = OfValueRead(reader, attributes);
-        }
+            annotation = OfValueRead(reader, returnValue.GetCustomAttributes());
 
         return (annotation ?? FindContext(reader, definition)) == Nullable;
     }

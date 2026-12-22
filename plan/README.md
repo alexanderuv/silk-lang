@@ -61,7 +61,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - The ternary `c ? a : b` is the inline conditional; `if` always takes braces. Only the selected branch is evaluated, and its type unifies the branches like an `if` expression's.
   - Lookup is levelled: built-ins sit outside the program's top-level functions, which shadow a built-in of the same name only for the calls they fit. A local or parameter whose value cannot be called hides no function of its name.
 - **V4 (consuming .NET)** is complete; its done-when program runs.
-  - Static methods of the types in the namespace `System`, and those of the types that the built-in ones stand for, are called through the type: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later slice is an error that names the feature.
+  - Static methods are called through their type, also a built-in one: `Math.Max(3, 7)`, `Int.Parse("1")`. Each .NET member that needs a later vertical is an error that names the feature.
   - .NET objects are created with their constructors and their instance methods called on any value, including those of the built-in types: `System.Text.StringBuilder().Append("a").ToString()`, `5.ToString()`. A struct without a parameterless constructor has its zero value: `Guid()`.
   - Properties and fields are read and assigned, with `op=`, `++` and `--` too, and constants are read: `sb.Capacity = 100`, `sb.Length -= 2`, `Int.MaxValue`. What is before the dot is evaluated once. Changing a struct through a property is not supported yet.
   - .NET indexers are read and assigned, and chosen by their arguments: `"abc"[1]`, `sb[i++] = c`, `matrix[1, 2] += 1f`. Changing a struct through one is not supported yet.

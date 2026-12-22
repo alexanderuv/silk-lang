@@ -50,8 +50,8 @@ public sealed class VerifiedCodeTests
         func Count(text: String): Int {
             var found = 0
             var n: Int
-            // The receiver and the first argument wait while the loop runs.
-            let line = StringBuilder("<").Insert(1, if true {
+            // The receiver and the first argument wait while the loop runs, or the function returns.
+            let line = StringBuilder("<").Insert(1, if text.Length > 0 {
                 for i in 0..<text.Length {
                     if text[i] == ';' { break }
                     if !Int.TryParse(text[i].ToString(), &n) { continue }
@@ -75,8 +75,9 @@ public sealed class VerifiedCodeTests
             do { spin.Reset() } while spin.Count > 0
             Print("$round ${spin.Count}")
             Print(Count("a12;9"))
+            Print(Count(""))
         }
-        """, "3 0\n<12\n12\n");
+        """, "3 0\n<12\n12\n-1\n");
 
     [Fact]
     public Task BranchesOfDifferentClasses_AreUsedAsWhatTheyShare() => AssertRunsAsync("""

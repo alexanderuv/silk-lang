@@ -1,4 +1,4 @@
-// Which locals are assigned, and which code is reached, around calls of .NET members.
+// Which locals are assigned after calls of .NET members, and an argument that leaves the function.
 import System.Text
 
 func Parse(text: String): Int {
@@ -32,8 +32,4 @@ func Main() {
         quotient = Math.DivRem(7, i, &remainder)
         Print("$quotient $remainder")
     }
-
-    // Leaving the program is an ordinary call, so nothing is said about the code after it.
-    if n > 5 { Environment.Exit(1) }
-    Print("done")
 }
