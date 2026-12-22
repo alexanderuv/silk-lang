@@ -140,6 +140,10 @@ public sealed class CompilationTests
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
+        {
+            "struct-equality.silk",
+            "true true false\ntrue\nfalse\ntrue\ntrue false\ntrue false false\na point, an object equal to it\n"
+        },
         { "struct-methods.silk", "3\n30\n4\n5\n6\n17\nfits 3\ntoo long\n" },
         { "struct-mutation.silk", "Ann: 300\ntrue false 247\n147 247\n247 497\nAnn: 497, Bob: 5, Bob: 10\n" },
         { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
@@ -393,6 +397,17 @@ public sealed class CompilationTests
             ]
         },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
+        {
+            "errors/struct-equality.silk",
+            [
+                $"{Binder.UndefinedBinaryOperator.Id} 6:13: Operator '==' cannot be applied to operands of type 'Point' and 'Other'",
+                $"{Binder.UndefinedBinaryOperator.Id} 7:13: Operator '!=' cannot be applied to operands of type 'Point' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 8:13: Operator '<' cannot be applied to operands of type 'Point' and 'Point'",
+                $"{Binder.UndefinedBinaryOperator.Id} 9:7: Operator '+' cannot be applied to operands of type 'Point' and 'Point'",
+                $"{Binder.UndefinedBinaryOperator.Id} 10:13: Operator '===' cannot be applied to operands of type 'Point' and 'Point'",
+                $"{Binder.UndefinedUnaryOperator.Id} 11:6: Operator '++' cannot be applied to an operand of type 'Point'",
+            ]
+        },
         {
             "errors/struct-methods.silk",
             [

@@ -942,13 +942,7 @@ internal sealed partial class Binder
         if (IsEquality(kind))
         {
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
-            {
-                if (left.Type is not StructSymbol && right.Type is not StructSymbol)
-                    return equality;
-
-                ReportUnsupported(operatorSpan, $"Comparing structs with '{spelling}'");
-                return new BoundErrorExpression(syntax);
-            }
+                return equality;
 
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);
@@ -1166,13 +1160,15 @@ internal sealed partial class Binder
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 
-        // A method called by its name alone runs on the struct that the code around it is in.
-        if (call.Function is MethodSymbol { DeclaringType: var self })
-            receiver ??= new BoundSelfExpression(syntax.Callee, self);
-        if (call.Function is MethodSymbol { IsMutating: true } && receiver is not null
-            && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
+        if (call.Function is MethodSymbol method)
         {
-            return new BoundErrorExpression(syntax);
+            // A method called by its name alone runs on the struct that the code around it is in.
+            receiver ??= new BoundSelfExpression(syntax.Callee, method.DeclaringType);
+            if (method.IsMutating
+                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, method.DisplayName, syntax, receiver, context))
+            {
+                return new BoundErrorExpression(syntax);
+            }
         }
 
         ReportUsageNotices(call.Function, name);

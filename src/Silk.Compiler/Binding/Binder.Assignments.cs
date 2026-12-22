@@ -98,7 +98,7 @@ internal sealed partial class Binder
         switch (target)
         {
             case IdentifierExpression identifier:
-                return BindVariableTarget(identifier, context, isRead);
+                return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression member:
                 switch (ResolveMember(member, memberName: null, context))
                 {
@@ -175,7 +175,11 @@ internal sealed partial class Binder
             : null;
     }
 
-    private AssignmentTarget? BindVariableTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
+    /// <summary>
+    /// Binds the target that a name alone is: a local, or a property of the struct that the code is
+    /// in, or reports why it cannot be assigned.
+    /// </summary>
+    private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
         switch (context.Scope.LookupValue(identifier.Name))
         {
@@ -326,6 +330,7 @@ internal sealed partial class Binder
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
         BoundVariableExpression => null,
         BoundElementExpression => null,
+        BoundParameterExpression { Parameter.IsRef: true } => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",
         BoundSelfExpression => FindReasonNotToChangeSelf(context),
         BoundFieldExpression { Field: var field, Receiver: var receiver }

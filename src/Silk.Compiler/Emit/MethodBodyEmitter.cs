@@ -13,7 +13,7 @@ namespace Silk.Compiler.Emit;
 /// state: the IL with its stack tracking, the types and slots of its locals, and where
 /// <c>break</c> and <c>continue</c> go in each loop.
 /// </summary>
-internal sealed class MethodBodyEmitter : LoweredTreeVisitor
+internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 {
     /// <summary>
     /// The largest number of strings <c>String.Concat</c> takes as separate arguments.

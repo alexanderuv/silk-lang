@@ -162,9 +162,7 @@ public sealed class BinderStructMethodTests
 
     [Theory]
     [InlineData("ToString()")]
-    [InlineData("GetHashCode()")]
     [InlineData("GetType()")]
-    [InlineData("Equals(self)")]
     [InlineData("Copy()")]
     [InlineData("Copy(1)")]
     public void GeneratedMember_ComesBeforeATopLevelFunction(string call)
@@ -255,6 +253,7 @@ public sealed class BinderStructMethodTests
     [InlineData("self.F(b: 1)", "SILK2047 5:8: 'S.F' has no parameter named 'b'")]
     [InlineData("F(\"\")", "SILK2007 5:3: Argument for parameter 'a' of 'S.F': cannot convert type 'String' to 'Int'")]
     [InlineData("let f = F", "SILK2084 5:9: 'S.F' is a method and must be called")]
+    [InlineData("let f = Equals", "SILK2084 5:9: 'S.Equals' is a method and must be called")]
     [InlineData("let f = self.F", "SILK2084 5:14: 'S.F' is a method and must be called")]
     [InlineData("(F)()", "SILK2015 5:1: Calling a parenthesized expression is not yet supported by the compiler")]
     [InlineData("S.F(1)", "SILK2067 5:3: 'S.F' is not static; use it through a value of type 'S'")]

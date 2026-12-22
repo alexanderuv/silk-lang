@@ -246,6 +246,56 @@ public sealed class StructMutationTests
         """, "6 7\n5 7\n");
 
     [Fact]
+    public Task ChangedStruct_IsComparedByItsNewValue() => AssertRunsAsync($$"""
+        {{Counter}}
+        struct Span(let Start: Int, var End: Int) {
+            mutating func Move(by: Int): Bool {
+                let before = self
+                self = Span(Start + by, End + by)
+                return self == before
+            }
+        }
+        func Main() {
+            var c = Counter(0)
+            let before = c
+            Print("${c == before} ${c.GetHashCode() == before.GetHashCode()}")
+            c.Increment()
+            Print("${c == before} ${c != before} ${c.Equals(Counter(1))} ${c.GetHashCode() == Counter(1).GetHashCode()}")
+            c.Count--
+            Print(c == before)
+            var s = Span(1, 2)
+            Print("${s.Move(0)} ${s.Move(1)} ${s == Span(2, 3)}")
+        }
+        """, "true true\nfalse true true true\ntrue\ntrue false true\n");
+
+    [Fact]
+    public Task Box_KeepsTheValueFromBeforeAChange() => AssertRunsAsync($$"""
+        {{Counter}}
+        struct Holder(var Held: Any)
+        func Main() {
+            var c = Counter(1)
+            let box: Any = c
+            var h = Holder(c)
+            c.Increment()
+            Print("${box == Counter(1)} ${box == c} ${h.Held == box}")
+            h.Held = c
+            c.Count = 9
+            Print("${h.Held == Counter(2)} ${h.Held == box} ${c.Equals(h.Held)}")
+        }
+        """, "true false true\ntrue false false\n");
+
+    [Fact]
+    public Task Comparison_ReadsAStructBeforeALaterChange() => AssertRunsAsync("""
+        struct C(var N: Int) {
+            mutating func Bump(): C { N += 1; return self }
+        }
+        func Main() {
+            var c = C(1)
+            Print("${c == c.Bump()} ${c.Bump() == c} ${c.N}")
+        }
+        """, "false true 3\n");
+
+    [Fact]
     public void DotNet_ChangesAStructThroughItsSetterAndMethod()
         => WithLoadedProgram($$"""
             {{Counter}}

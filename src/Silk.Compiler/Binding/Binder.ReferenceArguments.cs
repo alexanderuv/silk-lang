@@ -124,7 +124,7 @@ internal sealed partial class Binder
         // Whether a 'let' is assigned already is a question of flow.
         (_, BoundVariableExpression { Variable.IsLoopVariable: false }) when parameter.IsOut => true,
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
-        (IdentifierExpression identifier, _) => BindVariableTarget(identifier, context, isRead: true) is not null,
+        (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: var field, Receiver: var receiver })
             => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context),
         _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,

@@ -65,10 +65,10 @@ public sealed class BinderStructMutationTests
     }
 
     [Theory]
-    [InlineData("v.Id = 1", "SILK2022 6:3: Cannot assign to 'Id' because it is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("v.Id += 1", "SILK2022 6:3: Cannot assign to 'Id' because it is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("--v.Id", "SILK2022 6:5: Cannot assign to 'Id' because it is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("vh.B = v", "SILK2022 6:4: Cannot assign to 'B' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("v.Id = 1", $"SILK2022 6:3: Cannot assign to 'Id' because it {LetReason}")]
+    [InlineData("v.Id += 1", $"SILK2022 6:3: Cannot assign to 'Id' because it {LetReason}")]
+    [InlineData("--v.Id", $"SILK2022 6:5: Cannot assign to 'Id' because it {LetReason}")]
+    [InlineData("vh.B = v", $"SILK2022 6:4: Cannot assign to 'B' because it {LetReason}")]
     [InlineData("vh.Q.X = 1", $"SILK2087 6:6: Cannot change 'X' because 'Q' {LetReason}")]
     [InlineData("lh.P.X++", $"SILK2087 6:6: Cannot change 'X' because 'lh' {LetReason}")]
     [InlineData("(v) = l", "SILK2024 6:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
@@ -151,6 +151,12 @@ public sealed class BinderStructMutationTests
                 error.Replace("COL", $"{column}", StringComparison.Ordinal));
         }
     }
+
+    [Fact]
+    public void RefParameter_MayChange_SoOnlyTheParameterIsReported()
+        => AssertErrors(
+            "struct S(var X: Int) { mutating func Up() { X++ } }\nfunc F(s: ref S) { s.X = 1; s.Up() }\nfunc Main() { }",
+            "SILK2015 2:11: A 'ref' parameter is not yet supported by the compiler");
 
     [Fact]
     public void DefaultValue_CanChangeItsOwnCopyOfSelf()

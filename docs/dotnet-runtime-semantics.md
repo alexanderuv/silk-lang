@@ -525,7 +525,7 @@ The compiler reads types only from the target framework's reference assemblies a
   - An object is tested for null first, then for a boxed `Bool` and for `IFormattable`, leaving out each test that its static type answers. `Convert.ToString(object)` is not used, because it prefers `IConvertible` to `IFormattable`.
   - A null `String` is replaced with `null`, and a null result of `ToString` with the empty string: `dup`, `brtrue`, `pop`, `ldstr`. A string that cannot be null, such as a literal, is not tested.
   - The argument of `Print` is not converted to `Any`, the type of the parameter, so a number is not boxed to become text. When the argument is a conditional whose branches have a common type, each branch is converted to that type first (spec rule 3.12.3). When they have none, each branch is turned into text on its own.
-- **Equality.** `==` on .NET values (spec rule 5.5.4) is `EqualityComparer<C>.Default.Equals(left, right)`, where `C` is the wider operand's type. The other operand is converted to `C` first, which boxes a value type that is compared as `Any` or an interface.
+- **Equality.** `==` on .NET values and Silk structs (spec rule 5.5.4) is `EqualityComparer<C>.Default.Equals(left, right)`, where `C` is the wider operand's type. The other operand is converted to `C` first, which boxes a value type that is compared as `Any` or an interface.
   - The comparer calls the `Equals` that the rule names, also when a type implements `IEquatable<C>` explicitly, and compares null without a call. A struct that implements `IEquatable<C>` is not boxed. `Object.Equals(left, right)` is not used, because it boxes structs, never uses `IEquatable<C>`, and does not call `Equals` when both operands are the same object.
   - The comparer is pushed before the operands, so they are evaluated in source order: `call get_Default`, the operands, `callvirt Equals`. The two methods are members of a `TypeSpec`, with the signatures of the generic definition.
   - Two values of an enum are compared with `ceq`, which gives what `Equals` does. `===` on two references is `ceq` too, without converting either.
@@ -627,7 +627,7 @@ let (x, y) = p1       // destructuring (V15)
 
 Primary-constructor parameters marked `let` or `var` become properties (spec 4.2), and the generated members work on their backing fields. In `struct Point(x: Int)` without `let`/`var`, `x` is a constructor parameter only.
 
-**Emit** (see [Appendix A](#struct-with-generated-members)): `IEquatable<T>`, `Equals(T)`, `Equals(object)`, `GetHashCode`, `op_Equality`, `op_Inequality`, `ToString`, `Copy`, and from V15 `Deconstruct` (C# deconstruction looks for `Deconstruct`). `GetHashCode` combines the backing fields with `System.HashCode`; its result may differ between runs. Every generated member is marked `[CompilerGenerated]`.
+**Emit** (see [Appendix A](#struct-with-generated-members)): `IEquatable<T>`, `Equals(T)`, `Equals(object)`, `GetHashCode`, `op_Equality`, `op_Inequality`, `ToString`, `Copy`, and from V15 `Deconstruct` (C# deconstruction looks for `Deconstruct`). `Equals(T)` compares the backing fields with the instructions of `==`, except that `Float` and `Double` are compared with `EqualityComparer<T>.Default` (spec rule 4.4.5). `Equals(object)` tests the type and then calls `Equals(T)`. `GetHashCode` combines the backing fields with `System.HashCode`; its result may differ between runs. Every generated member is marked `[CompilerGenerated]`.
 
 **Consequences:**
 

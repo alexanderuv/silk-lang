@@ -471,6 +471,14 @@ public sealed class MemberTests
     [InlineData("Traced().HiddenPlace.X += 1", "SILK2087 2:22: Cannot change 'X' because the setter of 'HiddenPlace' is private")]
     [InlineData("let l = Line(); l.To.X = 1", "SILK2087 2:22: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("Line().To.X = 1", "SILK2087 2:11: Cannot change 'X' because it belongs to a copy returned by a call")]
+    // Of two reasons, the first from the left is given.
+    [InlineData("let l = Line(); l.Fixed.X = 2", "SILK2087 2:25: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("Line().Fixed.X = 2", "SILK2087 2:14: Cannot change 'X' because it belongs to a copy returned by a call")]
+    [InlineData("var l = Line(); l.FixedTo.X = 1", "SILK2087 2:27: Cannot change 'X' because 'FixedTo' has no setter")]
+    [InlineData("let l = Line(); l.FixedTo.X = 1", "SILK2087 2:27: Cannot change 'X' because 'l' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("Line().FixedTo.X = 1", "SILK2087 2:16: Cannot change 'X' because it belongs to a copy returned by a call")]
+    // A setter that does not change its struct can be used on any, so the copy could be stored back.
+    [InlineData("let l = Line(); l.Shared.X = 1", "SILK2015 2:17: Changing a struct through a .NET property is not yet supported by the compiler")]
     public void StructThatMayNotChange_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]

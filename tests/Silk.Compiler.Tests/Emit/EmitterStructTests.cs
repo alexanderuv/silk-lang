@@ -56,7 +56,7 @@ public sealed class EmitterStructTests
                 ("get_Count", Accessor, "CompilerGeneratedAttribute", ""),
                 ("set_Count", Accessor, "CompilerGeneratedAttribute", "value"),
             ],
-            type.GetMethods().Select(reader.GetMethodDefinition).Select(method => (
+            type.GetMethods().Take(4).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
                 method.Attributes,
                 AttributesOf(reader, method.GetCustomAttributes()),
@@ -129,7 +129,7 @@ public sealed class EmitterStructTests
                 ("Pad$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "n, by, text, $mask0"),
                 ("Me", MethodAttributes.Public | MethodAttributes.HideBySig, "", ""),
             ],
-            FindType(reader, "S").GetMethods().Skip(2).Select(reader.GetMethodDefinition).Select(method => (
+            FindType(reader, "S").GetMethods().Skip(2).Take(4).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
                 method.Attributes,
                 AttributesOf(reader, method.GetCustomAttributes()),
@@ -193,6 +193,88 @@ public sealed class EmitterStructTests
     [Fact]
     public void AssignmentOfSelf_StoresTheStructAtItsAddress()
         => Assert.Equal(["ldarg.0", "ldc.i4.0", "ldc.i4.0", "newobj .ctor", "stobj S", "ret"], ILReader.Instructions(Mutations, "Clear"));
+
+    [Fact]
+    public void Struct_ImplementsIEquatableOfItself_AndHasTheMembersThatCompareIt() => Inspect(Counter, static reader =>
+    {
+        const MethodAttributes Override = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual;
+        const MethodAttributes Operator = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.Static;
+        var type = FindType(reader, "Holder");
+
+        Assert.Equal(
+            [
+                ("Equals", Override | MethodAttributes.NewSlot | MethodAttributes.Final, "CompilerGeneratedAttribute", "other"),
+                ("Equals", Override, "CompilerGeneratedAttribute", "obj"),
+                ("GetHashCode", Override, "CompilerGeneratedAttribute", ""),
+                ("op_Equality", Operator, "CompilerGeneratedAttribute", "left, right"),
+                ("op_Inequality", Operator, "CompilerGeneratedAttribute", "left, right"),
+            ],
+            type.GetMethods().Skip(2).Select(reader.GetMethodDefinition).Select(method => (
+                reader.GetString(method.Name),
+                method.Attributes,
+                AttributesOf(reader, method.GetCustomAttributes()),
+                string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name))))));
+
+        var implementation = reader.GetInterfaceImplementation(Assert.Single(type.GetInterfaceImplementations()));
+        Assert.Equal(HandleKind.TypeSpecification, implementation.Interface.Kind);
+        Assert.Empty(FindType(reader, "Program").GetInterfaceImplementations());
+    });
+
+    [Fact]
+    public void GeneratedEquals_ComparesTheFieldsWithoutBoxing()
+        => Assert.Equal(
+            [
+                "ldarg.0", "ldfld <N>k__BackingField", "ldarga.s 1", "ldfld <N>k__BackingField", "bne.un label",
+                "ldarg.0", "ldfld <T>k__BackingField", "ldarga.s 1", "ldfld <T>k__BackingField", "call String::op_Equality", "brfalse label",
+                "call EqualityComparer<Double>::get_Default",
+                "ldarg.0", "ldfld <D>k__BackingField", "ldarga.s 1", "ldfld <D>k__BackingField",
+                "callvirt EqualityComparer<Double>::Equals", "brfalse label",
+                "call EqualityComparer<Inner>::get_Default",
+                "ldarg.0", "ldfld <I>k__BackingField", "ldarga.s 1", "ldfld <I>k__BackingField",
+                "callvirt EqualityComparer<Inner>::Equals", "brfalse label",
+                "ldc.i4.1", "ret", "ldc.i4.0", "ret",
+            ],
+            InstructionsOf("struct S(let N: Int, let T: String, let D: Double, let I: Inner)\nstruct Inner\nfunc Main() { }", "S", "Equals", "other"));
+
+    [Fact]
+    public void GeneratedEqualsWithAnObject_CallsTheOtherOne()
+        => Assert.Equal(
+            ["ldarg.1", "isinst S", "brfalse label", "ldarg.0", "ldarg.1", "unbox.any S", "call Equals(other)", "ret", "ldc.i4.0", "ret"],
+            InstructionsOf("struct S(let N: Int)\nfunc Main() { }", "S", "Equals", "obj"));
+
+    [Fact]
+    public void GeneratedGetHashCode_AddsEachFieldInOrder()
+        => Assert.Equal(
+            [
+                "ldloca.s 0", "initobj HashCode",
+                "ldloca.s 0", "ldarg.0", "ldfld <N>k__BackingField", "call HashCode::Add<Int32>",
+                "ldloca.s 0", "ldarg.0", "ldfld <I>k__BackingField", "call HashCode::Add<Inner>",
+                "ldloca.s 0", "call HashCode::ToHashCode", "ret",
+            ],
+            InstructionsOf("struct S(let N: Int, let I: Inner)\nstruct Inner\nfunc Main() { }", "S", "GetHashCode", ""));
+
+    [Fact]
+    public void GeneratedOperators_CallEquals()
+    {
+        const string Source = "struct S(let N: Int)\nfunc Main() { }";
+
+        Assert.Equal(["ldarga.s 0", "ldarg.1", "call Equals(other)", "ret"], InstructionsOf(Source, "S", "op_Equality", "left, right"));
+        Assert.Equal(
+            ["ldarga.s 0", "ldarg.1", "call Equals(other)", "ldc.i4.0", "ceq", "ret"],
+            InstructionsOf(Source, "S", "op_Inequality", "left, right"));
+    }
+
+    [Fact]
+    public void Comparison_OfStructs_DoesNotBox()
+    {
+        var instructions = ILReader.Instructions("struct S(let N: Int)\nfunc F(a: S, b: S): Bool = a == b || a.Equals(b)\nfunc Main() { }", "F");
+
+        ILReader.AssertInOrder(instructions, "callvirt EqualityComparer<S>::Equals", "call Equals(other)");
+        Assert.DoesNotContain("box S", instructions);
+    }
+
+    private static IReadOnlyList<string> InstructionsOf(string source, string type, string method, string parameters)
+        => ILReader.Instructions(ILReader.CompileToBytes(source), type, method, parameters);
 
     private static void Inspect(string source, Action<MetadataReader> inspect)
     {
