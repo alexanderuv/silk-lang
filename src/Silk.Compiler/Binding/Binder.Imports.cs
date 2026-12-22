@@ -220,6 +220,9 @@ internal sealed partial class Binder
         /// </summary>
         Member,
 
+        /// <summary>The methods of <c>Any</c> that the struct inherits or overrides (rule 4.17.6).</summary>
+        MemberOfAny,
+
         /// <summary>What the program declares, and the types of the file's own namespace.</summary>
         Program,
 

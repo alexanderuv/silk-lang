@@ -86,8 +86,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
-    /// first: the methods of the struct that the code is in, the program's top-level functions, and
-    /// then the built-ins, without the levels that have none.
+    /// first: the methods of the struct that the code is in, those of <c>Any</c> that it has, the
+    /// program's top-level functions, and then the built-ins, without the levels that have none.
     /// </summary>
     /// <remarks>
     /// A local variable, parameter or property of the name is not a candidate, since no value can be
@@ -96,9 +96,11 @@ internal sealed partial class Binder
     /// </remarks>
     private List<FunctionLevel> LookupFunctionLevels(string name, BindingContext context)
     {
+        var members = context.EnclosingType is { } type ? FunctionsOf(_memberScopes[type]).ToLookup(type.IsMethodOfAny) : null;
         FunctionLevel[] levels =
         [
-            new(LookupLevel.Member, context.EnclosingType is { } type ? FunctionsOf(_memberScopes[type]) : []),
+            new(LookupLevel.Member, members?[false] ?? []),
+            new(LookupLevel.MemberOfAny, members?[true] ?? []),
             new(LookupLevel.Program, FunctionsOf(_topLevelScope)),
             new(LookupLevel.BuiltIn, FunctionsOf(_globalScope)),
         ];

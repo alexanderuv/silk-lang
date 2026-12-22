@@ -6,7 +6,7 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// The methods of the structs that a program declares: their symbols, what the names in them mean,
-/// and the errors about them (rules 4.4.7, 4.4.9, 4.15.2 and 4.17.7).
+/// and the errors about them (rules 4.4.7, 4.4.9, 4.15.2, 4.17.6 and 4.17.7).
 /// </summary>
 public sealed class BinderStructMethodTests
 {
@@ -49,6 +49,42 @@ public sealed class BinderStructMethodTests
         Assert.False(bound.NeedsReceiverCopy);
         Assert.Equal<TypeSymbol>(type, Assert.IsType<BoundSelfExpression>(bound.Receiver).Type);
     }
+
+    [Theory]
+    [InlineData("ToString()", 1)]
+    [InlineData("self.ToString()", 1)]
+    [InlineData("S().ToString()", 1)]
+    [InlineData("GetHashCode()", 0)]
+    [InlineData("self.GetHashCode()", 0)]
+    [InlineData("S().GetHashCode()", 0)]
+    public void OwnOverload_ComesBeforeTheMethodOfAny_WhereItFits(string call, int method)
+    {
+        var program = AssertNoDiagnostics($$"""
+            struct S {
+                override func GetHashCode(): Int = 1
+                func ToString(digits: Int = 2): String = ""
+                func GetHashCode(seed: Int): Int = seed
+                override func ToString(): String = ""
+                func Use() { let n = {{call}} }
+            }
+            func Main() { }
+            """);
+
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[4].Body.Statements));
+        Assert.Same(program.Structs[0].Methods[method], Assert.IsType<BoundCallExpression>(declaration.Initializer).Function);
+    }
+
+    [Theory]
+    [InlineData("ToString(1, 2)", "7")]
+    [InlineData("self.ToString(1, 2)", "12")]
+    public void CallThatNoOverloadFits_ListsThoseOfTheStructBeforeThatOfAny(string call, string column)
+        => AssertErrors(
+            $"struct S {{\noverride func ToString(): String = \"\"\nfunc ToString(digits: Int): String = \"\"\nfunc Use() {{\n      {call} }} }}\nfunc Main() {{ }}",
+            $"""
+            SILK2055 5:{column}: No overload of 'S.ToString' accepts these arguments
+            3:6: Candidate: S.ToString(digits: Int)
+            2:15: Candidate: S.ToString()
+            """);
 
     [Theory]
     [InlineData("func F(): Int = x", "2:17")]
