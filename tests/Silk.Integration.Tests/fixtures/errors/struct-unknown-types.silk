@@ -1,0 +1,22 @@
+struct Order(let Item: Product, var Count: Int) {
+    func First(): String = Item.Name
+    func SameAs(other: Order): Bool = other == self && other.Item == Item
+}
+struct Basket(var Only: Order, let Owner: Customer) {
+    override func ToString(): String = "$Owner: $Only"
+}
+
+func Main() {
+    // Nothing more is reported for the uses of a property whose type does not exist.
+    let order = Order(1, 2)
+    var basket = Basket(Order("a", 2), Owner: 'b')
+    Print(order == basket.Only)
+    Print(order.Item == basket.Only.Item)
+    Print(order)
+    Print("$basket ${order.Item} ${order.Item.Name}")
+    basket.Only.Count += order.Item
+    Print(order.Copy(Item: 3).Equals(order))
+    let item: Int = order.Item
+    let boxed: Any = basket
+    Print(order.GetHashCode() + basket.Owner.Age)
+}

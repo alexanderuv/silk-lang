@@ -32,3 +32,9 @@ func Main() {
     Print(side.Length)
     Print(Shape(1, "wrong").Width)
 }
+
+struct Modified(const let Fixed: Int, public plain: Int) {
+    final init(n: Int) { }
+    open subscript(i: Int): Int { get = i }
+    protected func Hidden() { }
+}

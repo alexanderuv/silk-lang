@@ -16,3 +16,9 @@ func Main() {
     Print(Named(1).Copy(Z: 5))
     Print(p)
 }
+
+struct Same(let N: Int) {
+    func Equals(other: Same): Bool = true
+    func Equals(other: Any): Bool = true
+    func GetType(): Int = 1
+}

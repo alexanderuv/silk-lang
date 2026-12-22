@@ -1,36 +1,52 @@
 // Struct declarations sample
 
-// Simple struct
+// Structs without a body, without parameters and without either
 struct Empty { }
+struct NoParameters()
+struct OnlyAName
 
-// Struct with primary constructor
-struct Point(let x: Int, let y: Int)
+// Struct with a primary constructor
+struct Point(let X: Int, let Y: Int)
 
-// Struct with computed properties
-struct Rectangle(let width: Int, let height: Int) {
-    var area: Int { get { width * height } }
+// Modifiers and defaults of parameters, and one that is not a property
+public struct Money(public let Cents: Long, private var Uses: Int = 0, vararg notes: String)
+
+// Struct with properties in its body
+struct Rectangle(let Width: Int, let Height: Int) {
+    let Area: Int = Width * Height
+    var Name: String = "rectangle"
 }
 
 // Local struct (inside a function)
 func Example() {
-    local struct TempData(let value: Int)
+    local struct TempData(let Value: Int)
     let data = TempData(42)
 }
 
 // Generic struct
-struct Pair<A, B>(let first: A, let second: B)
+struct Pair<A, B>(let First: A, let Second: B)
+    where A : IComparable, B : struct
 
-// Struct implementing interface
-struct Vector : Equatable {
-    let x: Double
-    let y: Double
+// Struct implementing interfaces
+struct Vector : Equatable, IComparable<Vector> {
+    let X: Double
+    let Y: Double
+
+    init(value: Double) {
+        X = value
+        Y = value
+    }
 }
 
 // Struct with methods
-struct Counter(var count: Int = 0) {
+struct Counter(var Count: Int = 0) {
     mutating func Increment() {
-        count += 1
+        Count += 1
     }
 
-    func Current(): Int = count
+    mutating func Reset() { self = Counter() }
+
+    override func ToString(): String = "$Count"
+
+    func Current(): Int = Count
 }

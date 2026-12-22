@@ -588,6 +588,43 @@ public sealed class ParserDeclarationTests
         Assert.Null(str.CloseBrace);
     }
 
+    [Fact]
+    public void Parse_Struct_WithEveryPartOfItsHeader()
+    {
+        var str = ParseStruct("public local struct S<T, U>(let a: T) : I, J<T> where T : K, U : struct { func F() { } }");
+
+        Assert.Equal([ModifierKind.Public, ModifierKind.Local], str.Modifiers.Select(static modifier => modifier.Kind));
+        Assert.Equal(2, str.TypeParameters?.Parameters.Count);
+        Assert.Single(str.PrimaryConstructor!.Parameters);
+        Assert.Equal(2, str.DelegationSpecifiers.Count);
+        Assert.Equal(2, Assert.Single(str.Constraints).Constraints.Count);
+        Assert.Single(str.Members);
+    }
+
+    [Fact]
+    public void Parse_Struct_WithEveryKindOfMember()
+    {
+        var str = ParseStruct("""
+            struct S {
+                public mutating func F(n: Int = 1): Int = n
+                func G<T>(x: T) { }
+                let P: Int = 1
+                var Q: String
+                subscript(i: Int): Int { get = i }
+                init(n: Int) { }
+            }
+            """);
+
+        Assert.Collection(
+            str.Members,
+            static member => Assert.Equal([ModifierKind.Public, ModifierKind.Mutating], Assert.IsType<FunctionDeclaration>(member).Modifiers.Select(static modifier => modifier.Kind)),
+            static member => Assert.IsType<BlockFunctionBody>(Assert.IsType<FunctionDeclaration>(member).Body),
+            static member => Assert.Equal("P", Assert.IsType<PropertyDeclaration>(member).Name.Value),
+            static member => Assert.Equal("Q", Assert.IsType<PropertyDeclaration>(member).Name.Value),
+            static member => Assert.IsType<SubscriptDeclaration>(member),
+            static member => Assert.IsType<InitializerDeclaration>(member));
+    }
+
     #endregion
 
     #region T130: Primary Constructor Tests
@@ -644,6 +681,15 @@ public sealed class ParserDeclarationTests
         Assert.NotNull(param.DefaultValue);
         var literal = Assert.IsType<LiteralExpression>(param.DefaultValue);
         Assert.Equal(10, literal.Value);
+    }
+
+    [Fact]
+    public void Parse_Struct_PrimaryConstructor_WithoutParameters()
+    {
+        var str = ParseStruct("struct Empty()");
+
+        Assert.NotNull(str.PrimaryConstructor);
+        Assert.Empty(str.PrimaryConstructor.Parameters);
     }
 
     [Fact]

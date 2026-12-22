@@ -81,7 +81,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `NInt` and `NUInt` are `System.IntPtr` and `System.UIntPtr`. They convert only through .NET's own members and have no operators but `==` and `!=` yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
-- **V5 (structs)** is in progress.
+- **V5 (structs)** is complete; its done-when program runs.
   - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration.
   - A constructor parameter can have a default, which sees the parameters before it but not `self`: `struct Box(let W: Int, let H: Int = W)`. .NET sees literal defaults as optional parameters, and a constructor without parameters when all have defaults. The constructor and the top-level functions of its name are overloads of each other.
   - A struct can have methods, `func Sum(): Int = X + Y`, with overloads, defaults and inferred return types. In them `self` is the struct, and a name without it means a local or parameter, then a member, then a top-level function, then a built-in one.
@@ -95,7 +95,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A form of a struct that is invalid or comes later is reported once, at the construct, and the uses of its name report nothing more: a struct that contains itself, a nested type, a modifier that does not apply, a generic or `local` struct, an interface, `init`, a subscript, and a struct in a function.
   - Every assembly is marked as one of Silk, and the members that do not change their struct as `readonly`. The structs of another Silk assembly therefore keep their `mutating` methods, with the same errors, and `Point()` does not create a zero value there. Changing a struct that a property of such a struct holds is not supported yet (V6).
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** the rest of V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** V6 (classes and properties). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 
