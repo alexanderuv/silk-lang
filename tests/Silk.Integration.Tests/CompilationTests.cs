@@ -151,6 +151,18 @@ public sealed class CompilationTests
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
+        {
+            "property-write-back.silk",
+            """
+            home 6
+            away 2
+            Score(Home=Counter(Count=6), Away=Counter(Count=2))
+            {X=0,Y=0,Width=120,Height=60}
+            120
+            true
+
+            """
+        },
         // An interpolation in a raw string may span lines.
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
@@ -456,7 +468,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeMember.Id} 12:7: Cannot change 'Y' because 'p' is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.CannotChangeMember.Id} 14:17: Cannot change 'X' because it belongs to a copy returned by a call",
                 $"{Binder.CannotChangeMember.Id} 15:17: Cannot change 'X' because 'Empty' is a read-only field",
-                $"{Binder.UnsupportedConstruct.Id} 18:5: Changing a struct through a .NET property is not yet supported by the compiler",
+                $"{Binder.CannotChangeMember.Id} 18:39: Cannot change 'X' because 'a' is a parameter; copy it into a 'var' first",
             ]
         },
         { "errors/duplicate-local.silk", [$"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'x' is already defined in this scope"] },
@@ -760,6 +772,19 @@ public sealed class CompilationTests
             [
                 $"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'",
                 $"{Parser.UnexpectedToken.Id} 7:1: Unexpected '}}'",
+            ]
+        },
+        {
+            "errors/property-write-back.silk",
+            [
+                $"{Binder.CannotChangeMember.Id} 19:16: Cannot change 'Count' because 'B' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 20:17: Cannot change 'Count' because 'Fixed' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotCallMutatingMethod.Id} 21:17: Cannot call 'mutating' method 'Counter.Increment' because 'Fixed' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 22:20: Cannot change 'Count' because property 'Computed' has no setter",
+                $"{Binder.CannotCallMutatingMethod.Id} 23:20: Cannot call 'mutating' method 'Counter.Increment' because property 'Computed' has no setter",
+                $"{Binder.CannotChangeMember.Id} 24:14: Cannot change 'Count' because it belongs to a copy returned by a call",
+                $"{Binder.CannotCallMutatingMethod.Id} 25:14: Cannot call 'mutating' method 'Counter.Increment' because it belongs to a copy returned by a call",
+                $"{Binder.CannotChangeMember.Id} 26:17: Cannot change 'X' because it belongs to a copy returned by a call",
             ]
         },
         // A bare 'return' ends at the end of its interpolation, but produces no value to insert.

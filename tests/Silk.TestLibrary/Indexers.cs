@@ -67,6 +67,9 @@ public static class Arrays
     /// <summary>Returns two structs.</summary>
     public static Spot[] Spots() => [new(1), new(2)];
 
+    /// <summary>Returns two structs with a property that holds a struct.</summary>
+    public static Frame[] Frames() => new Frame[2];
+
     /// <summary>Returns two structs with an indexer.</summary>
     public static Cells[] Cells() => new Cells[2];
 
@@ -330,6 +333,17 @@ public class SpotIndexer
 
     /// <summary>A field that holds a struct with an indexer.</summary>
     public Cells CellsField;
+}
+
+/// <summary>An indexer of a struct with a property that holds another.</summary>
+public class AreaIndexer
+{
+    /// <summary>Can be assigned.</summary>
+    public Area this[int index]
+    {
+        get => new() { X = index };
+        set => Console.WriteLine($"set {index} = {value}");
+    }
 }
 
 /// <summary>A class without an indexer.</summary>

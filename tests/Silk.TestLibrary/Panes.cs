@@ -1,0 +1,166 @@
+namespace System;
+
+/// <summary>A class with properties that hold structs and print when they are used.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class Pane(string name)
+{
+    private Area _area;
+    private static Area s_shared;
+
+    /// <summary>A struct.</summary>
+    public virtual Area Area
+    {
+        get
+        {
+            Console.WriteLine($"get {name}.Area");
+            return _area;
+        }
+
+        set
+        {
+            Console.WriteLine($"set {name}.Area {value}");
+            _area = value;
+        }
+    }
+
+    /// <summary>A struct in a static property.</summary>
+    public static Area Shared
+    {
+        get
+        {
+            Console.WriteLine("get Shared");
+            return s_shared;
+        }
+
+        set
+        {
+            Console.WriteLine($"set Shared {value}");
+            s_shared = value;
+        }
+    }
+
+    /// <summary>The object itself, which is not said to be the same one each time.</summary>
+    public Pane Self
+    {
+        get
+        {
+            Console.WriteLine($"get {name}.Self");
+            return this;
+        }
+    }
+
+    /// <summary>A struct whose setter is obsolete.</summary>
+    public Area Old
+    {
+        get;
+
+        [Obsolete("Do not set it.")]
+        set;
+    }
+
+    /// <summary>An obsolete struct.</summary>
+    [Obsolete("Use Area.")]
+    public Area Older { get; set; }
+
+    /// <summary>A struct that refers to the object and never changes, in a property without a setter.</summary>
+    public Handle Handle => new(this);
+
+    /// <summary>The area, without printing anything.</summary>
+    public override string ToString() => _area.ToString();
+}
+
+/// <summary>A class that overrides the property.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class SubPane(string name) : Pane(name)
+{
+    /// <inheritdoc/>
+    public override Area Area
+    {
+        get => base.Area;
+        set => base.Area = value;
+    }
+}
+
+/// <summary>A struct with fields, and with properties that hold a struct and print when they are used.</summary>
+public struct Area
+{
+    /// <summary>A field.</summary>
+    public int X;
+
+    /// <summary>Another field.</summary>
+    public int Y;
+
+    /// <summary>A field that holds a struct.</summary>
+    public Spot Center;
+
+    /// <summary>A field of a class type, which does not say that it may be null.</summary>
+#nullable disable
+    public Fields Owner;
+#nullable restore
+
+    private Spot _corner;
+    private int _reads;
+
+    /// <summary>A property that holds a struct.</summary>
+    public Spot Corner
+    {
+        readonly get
+        {
+            Console.WriteLine("get Corner");
+            return _corner;
+        }
+
+        set
+        {
+            Console.WriteLine($"set Corner {value.X}");
+            _corner = value;
+        }
+    }
+
+    /// <summary>Has a getter that changes the struct, which C# metadata does not say.</summary>
+    public int Counted
+    {
+        get => ++_reads;
+        set => _reads = value;
+    }
+
+    /// <summary>A property that holds a struct, whose getter changes this one, which C# metadata does not say.</summary>
+    public Spot CountedCorner
+    {
+        get
+        {
+            _reads++;
+            return _corner;
+        }
+
+        set => _corner = value;
+    }
+
+    /// <summary>How often a getter that counts has run.</summary>
+    public readonly int Reads => _reads;
+
+    /// <summary>Changes the struct, which C# metadata does not say.</summary>
+    public int Grow(int by) => X += by;
+
+    /// <summary>The fields and the corner.</summary>
+    public override readonly string ToString() => $"{X} {Y} {Center.X} {_corner.X}";
+}
+
+/// <summary>A struct that never changes. Its setters change the object that it refers to.</summary>
+/// <param name="pane">The object.</param>
+public readonly struct Handle(Pane pane)
+{
+    /// <summary>The area of the object.</summary>
+    public Area Area
+    {
+        get => pane.Area;
+        set => pane.Area = value;
+    }
+}
+
+/// <summary>A struct with a property that holds another.</summary>
+public struct Frame
+{
+    /// <summary>The other struct.</summary>
+    public Area Inner { get; set; }
+}

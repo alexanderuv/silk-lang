@@ -112,6 +112,8 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitFieldExpression(BoundFieldExpression node) { }
 
+        protected internal override void VisitArrayCreationExpression(BoundArrayCreationExpression node) { }
+
         protected internal override void VisitElementExpression(BoundElementExpression node) { }
 
         protected internal override void VisitConversionExpression(BoundConversionExpression node) { }

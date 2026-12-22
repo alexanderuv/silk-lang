@@ -171,7 +171,6 @@ public sealed class IndexerTests
     [InlineData("SpotIndexer()[1].X = 2", "SILK2015 2:1: Changing a struct through a .NET indexer is not yet supported by the compiler")]
     [InlineData("SpotIndexer()[1].Y++", "SILK2015 2:1: Changing a struct through a .NET indexer is not yet supported by the compiler")]
     [InlineData("SpotIndexer()[\"a\"].X = 2", "SILK2087 2:20: Cannot change 'X' because 'subscript' has no setter")]
-    [InlineData("SpotIndexer().Cells[0] = 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     public void IndexerThatCannotBeUsed_IsAnError(string statement, string expected)
         => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", expected);
 

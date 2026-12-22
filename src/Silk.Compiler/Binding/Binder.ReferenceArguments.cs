@@ -10,7 +10,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Arguments marked with <c>&amp;</c>, which pass a variable to a <c>ref</c> or <c>out</c>
-/// parameter (rules 4.19.1 to 4.19.3).
+/// parameter (rules 4.19.1 to 4.19.3). A field of a struct that a property holds is one of a copy,
+/// which the lowerer stores back after the call (rule 4.4.2).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -126,22 +127,9 @@ internal sealed partial class Binder
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
-            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context) && CheckIsNotInCopy(member, receiver),
+            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context),
         _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,
     };
-
-    /// <summary>
-    /// Checks that <paramref name="receiver"/>, whose field <paramref name="operand"/> is, is not a
-    /// copy that the call would have to store back, or reports that this is not yet supported.
-    /// </summary>
-    private bool CheckIsNotInCopy(MemberAccessExpression operand, BoundExpression? receiver)
-    {
-        if (receiver is null || !Places.IsCopyOfProperty(receiver))
-            return true;
-
-        ReportUnsupported(operand.Span, "Passing a field of a struct inside a struct by reference");
-        return false;
-    }
 
     /// <summary>
     /// Describes <paramref name="operand"/> if it is no variable, or returns <see langword="null"/> if it is one.

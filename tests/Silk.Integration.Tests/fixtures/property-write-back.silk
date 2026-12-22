@@ -1,0 +1,40 @@
+// Changing structs that the properties of objects hold, at any depth.
+import System.Drawing
+
+struct Counter(var Count: Int) {
+    mutating func Increment(): Int { Count += 1; return Count }
+}
+
+struct Score(var Home: Counter, var Away: Counter)
+
+class Game(var Score: Score, var Board: Rectangle) {
+    func HomeScores(): String = "home ${Score.Home.Increment()}"
+
+    func Widen(by: Int) {
+        Board.Width += by
+        self.Board.Location.X -= by / 2
+    }
+}
+
+func Main() {
+    let game = Game(Score(Counter(0), Counter(0)), Rectangle(10, 0, 100, 50))
+    game.Score.Home.Count = 5
+    game.Score.Away.Count++
+    Print(game.HomeScores())
+    Print("away ${game.Score.Away.Increment()}")
+    Print(game.Score)
+
+    game.Widen(20)
+    game.Board.Size.Height = 60
+    Print(game.Board)
+
+    // Nothing says that this method changes the rectangle, so it runs on a copy.
+    game.Board.Inflate(100, 100)
+    Print(game.Board.Width)
+
+    // The function's argument is changed and stored back.
+    Reset(game)
+    Print(game.Score == Score(Counter(0), Counter(2)))
+}
+
+func Reset(game: Game) { game.Score.Home.Count = 0 }

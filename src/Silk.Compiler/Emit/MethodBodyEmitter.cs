@@ -500,6 +500,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitArrayCreationExpression(BoundArrayCreationExpression node)
+    {
+        _il.LoadConstantI4(node.Length);
+        _il.OpCode(ILOpCode.Newarr);
+        _il.Token(_context.References.GetType(node.ElementType));
+    }
+
+    /// <inheritdoc/>
     protected internal override void VisitElementExpression(BoundElementExpression node)
     {
         Visit(node.Array);

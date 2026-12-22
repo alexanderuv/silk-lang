@@ -55,6 +55,21 @@ public sealed class UsageAttributeTests
         "Print(ByReference.Add(&ByReference().Old, 1))", "1\n", "SILK2076 2:38: 'Old' is obsolete: Use Field.");
 
     [Fact]
+    public Task SetterThatStoresAStructBack_IsReportedOncePerUse() => AssertWarnsAndRunsAsync("""
+        let p = Pane("p")
+        p.Old.X = 1
+        p.Old.X++
+        ByReference.Marshalled(&p.Old.X)
+        p.Older.X = 1
+        Print(p.Old.X + p.Older.X)
+        """, "4\n",
+        "SILK2076 3:3: 'Old' is obsolete: Do not set it.",
+        "SILK2076 4:3: 'Old' is obsolete: Do not set it.",
+        "SILK2076 5:27: 'Old' is obsolete: Do not set it.",
+        "SILK2076 6:3: 'Older' is obsolete: Use Area.",
+        "SILK2076 7:19: 'Older' is obsolete: Use Area.");
+
+    [Fact]
     public Task PropertyOrField_IsReportedOncePerUse_WithItsAccessors() => AssertWarnsAndRunsAsync("""
         let traced = Traced()
         traced.Old = Constants.Old

@@ -31,4 +31,11 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
 
     /// <inheritdoc/>
     public override bool IsMutablePlace { get; } = isMutable;
+
+    /// <summary>
+    /// Gets whether this is only compared with another reference, in code that the program does not
+    /// write (see <see cref="PropertyCopies"/>). It is then no use of the object, whose properties
+    /// need not all be assigned.
+    /// </summary>
+    public bool IsOnlyCompared { get; init; }
 }

@@ -1,0 +1,515 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Changing a struct that a property of a class or of a .NET type holds: a copy is changed and stored
+/// back through the setter (rules 4.4.2 to 4.4.3).
+/// </summary>
+public sealed class PropertyWriteBackTests
+{
+    /// <summary>
+    /// A class whose accessors print when they run, and functions that do.
+    /// </summary>
+    private const string Box = """
+
+        struct Counter(var Count: Int, var Other: Int) {
+            mutating func Increment() { Count += 1 }
+            mutating func Add(n: Int): Int { Count += n; return Count }
+            func Sum(n: Int): Int = Count + n
+        }
+        class Box {
+            var Item: Counter = Counter(1, 2)
+                get() { Print("get"); return field }
+                set(value) { Print("set ${value.Count} ${value.Other}"); field = value }
+        }
+        func Get(box: Box): Box { Print("object"); return box }
+        func F(): Int { Print("value"); return 7 }
+        """;
+
+    /// <summary>
+    /// Asserts that <paramref name="statements"/> print the lines of <paramref name="trace"/>, which commas separate.
+    /// </summary>
+    private static Task AssertTraceAsync(string statements, string trace)
+        => AssertRunsAsync($"func Main() {{\nlet box = Box()\n{statements}\n}}{Box}", Lines(trace));
+
+    /// <summary>
+    /// Asserts that <paramref name="statements"/>, which use a .NET <c>Pane</c> <c>w</c>, print the
+    /// lines of <paramref name="trace"/>, which commas separate.
+    /// </summary>
+    private static Task AssertPaneTraceAsync(string statements, string trace) => AssertRunsAsync($$"""
+        func Trace(n: Int): Int { Print("value $n"); return n }
+        func Get(w: Pane): Pane { Print("object"); return w }
+        func Main() {
+            var w = Pane("w")
+            {{statements}}
+        }
+        """, Lines(trace), WithLibrary);
+
+    private static string Lines(string trace) => $"{trace.Replace(", ", "\n", StringComparison.Ordinal)}\n";
+
+    // ---- Properties of the program's classes ----
+
+    [Fact]
+    public Task ExampleOfTheSpec_ChangesTheStructThatTheObjectHolds() => AssertRunsAsync("""
+        struct Counter(var Count: Int) { mutating func Increment() { Count += 1 } }
+        class Box(var Item: Counter) {
+            func Set() { Item.Count = 5; Item.Increment() }
+            func SetSelf() { self.Item.Count = 5; self.Item.Increment(); self.Item.Count++ }
+        }
+        func Main() {
+            let box = Box(Counter(0))
+            box.Item.Count = 5
+            Print(box.Item.Count)
+            box.Item.Increment()
+            Print(box.Item.Count)
+            let inside = Box(Counter(0))
+            inside.Set()
+            Print(inside.Item.Count)
+            inside.SetSelf()
+            Print(inside.Item.Count)
+        }
+        """, "5\n6\n6\n7\n");
+
+    [Theory]
+    [InlineData("Get(box).Item.Count = F()", "object, value, get, set 7 2")]
+    [InlineData("Get(box).Item.Count += F()", "object, get, value, set 8 2")]
+    [InlineData("Get(box).Item.Count++", "object, get, set 2 2")]
+    [InlineData("Get(box).Item.Increment()", "object, get, set 2 2")]
+    [InlineData("Get(box).Item.Add(F())", "object, value, get, set 8 2")]
+    // Neither a read nor a method that is not 'mutating' stores anything back.
+    [InlineData("Print(Get(box).Item.Count)", "object, get, 1")]
+    [InlineData("Print(Get(box).Item.Sum(F()))", "object, get, value, 8")]
+    public Task Change_RunsTheObjectAndEachAccessorOnce(string statement, string trace) => AssertTraceAsync(statement, trace);
+
+    [Theory]
+    [InlineData("Print(box.Item.Count++ * 10 + ++box.Item.Count)", "get, set 2 2, get, set 3 2, 13")]
+    [InlineData("Print(box.Item.Add(2) * 10 + box.Item.Add(3))", "get, set 3 2, get, set 6 2, 36")]
+    [InlineData("Print(box.Item.Add(box.Item.Count--))", "get, set 0 2, get, set 1 2, 1")]
+    [InlineData("if box.Item.Add(2) == 3 && box.Item.Count-- == 3 { Print(\"yes\") }", "get, set 3 2, get, set 2 2, yes")]
+    public Task ChangeInsideAnExpression_YieldsItsValueAfterTheWriteBack(string statement, string trace) => AssertTraceAsync(statement, trace);
+
+    [Theory]
+    // What the value stores is read, and its other properties survive, except when `+=` has read the struct before.
+    [InlineData("box.Item.Count = Replace(box)", "5 60")]
+    [InlineData("box.Item.Add(Replace(box))", "55 60")]
+    [InlineData("box.Item.Count += Replace(box)", "6 2")]
+    public Task ValueThatReplacesTheStruct_RunsBeforeTheCopyIsRead_ExceptForACompoundAssignment(string statement, string expected) => AssertRunsAsync($$"""
+        struct Counter(var Count: Int, var Other: Int) { mutating func Add(n: Int) { Count += n } }
+        class Box(var Item: Counter)
+        func Replace(box: Box): Int { box.Item = Counter(50, 60); return 5 }
+        func Main() {
+            let box = Box(Counter(1, 2))
+            {{statement}}
+            Print("${box.Item.Count} ${box.Item.Other}")
+        }
+        """, $"{expected}\n");
+
+    [Fact]
+    public Task PathOfStructs_IsStoredBackUpToTheObject_WhichEndsIt() => AssertRunsAsync("""
+        class C(var Count: Int)
+        struct Q(var Count: Int)
+        struct P(var Q: Q, let C: C)
+        class A {
+            var P: P = P(Q(1), C(2))
+                get() { Print("get"); return field }
+                set(value) { Print("set ${value.Q.Count}"); field = value }
+        }
+        class Outer(let A: A)
+        func Main() {
+            let a = A()
+            a.P.Q.Count = 5
+            a.P.Q.Count += 1
+            Outer(a).A.P.Q.Count++
+            a.P.C.Count = 5
+            a.P.C.Count++
+            Print("${a.P.Q.Count} ${a.P.C.Count}")
+        }
+        """, "get\nset 5\nget\nset 6\nget\nset 7\nget\nget\nget\nget\n7 6\n");
+
+    [Fact]
+    public Task StructThatDeclaresTheChange_IsChangedInAPropertyOfAnObjectToo() => AssertRunsAsync("""
+        struct Point(var X: Int, var Y: Int)
+        struct Line(var Start: Point, var End: Point) { mutating func Flip() { let s = Start; Start = End; End = s; End.X += 100 } }
+        class Shape(var Line: Line)
+        func Main() {
+            var line = Line(Point(1, 2), Point(3, 4))
+            line.Start.X = 5
+            line.Flip()
+            Print(line)
+            let shape = Shape(Line(Point(1, 2), Point(3, 4)))
+            shape.Line.Start.X = 5
+            shape.Line.Flip()
+            Print(shape.Line)
+        }
+        """, """
+        Line(Start=Point(X=3, Y=4), End=Point(X=105, Y=2))
+        Line(Start=Point(X=3, Y=4), End=Point(X=105, Y=2))
+
+        """);
+
+    [Theory]
+    [InlineData("box.Item.Count = Int.Parse(\"x\")", typeof(FormatException), "")]
+    [InlineData("box.Item.Count += Int.Parse(\"x\")", typeof(FormatException), "get\n")]
+    [InlineData("box.Item.Divide(Int.Parse(\"x\"))", typeof(FormatException), "")]
+    [InlineData("box.Item.Divide(0)", typeof(DivideByZeroException), "get\n")]
+    public async Task Exception_BeforeTheSetter_KeepsItFromRunning(string statement, Type exception, string output)
+    {
+        var result = await RunAsync($$"""
+            struct Counter(var Count: Int) { mutating func Divide(by: Int) { Count = 100; Count /= by } }
+            class Box {
+                var Item: Counter = Counter(1)
+                    get() { Print("get"); return field }
+                    set(value) { Print("set") }
+            }
+            func Main() {
+                let box = Box()
+                {{statement}}
+            }
+            """);
+
+        Assert.IsType(exception, result.Exception);
+        Assert.Equal(output, result.Output);
+    }
+
+    [Fact]
+    public void StepThatMayNotChange_IsAnErrorThatNamesItAndTheReason() => AssertDiagnostics("""
+        struct Q(var N: Int, let Fixed: Int) { mutating func Up() { N += 1 } }
+        struct P(var Q: Q, let L: Q)
+        class A(var P: P, let L: P) {
+            var Computed: P
+                get() = P
+        }
+        func Make(): P = P(Q(1, 2), Q(3, 4))
+        func Main() {
+            let a = A(Make(), Make())
+            a.L.Q.N = 1
+            a.P.L.N += 1
+            a.Computed.Q.N++
+            a.Computed.Q.Up()
+            a.P.Q.Fixed = 1
+            Make().Q.N = 1
+            Make().Q.Up()
+            Print("${a.Computed.Q.N} ${a.L.Q.N}")
+        }
+        """,
+        "SILK2087 10:11: Cannot change 'N' because 'L' is declared with 'let'; declare it with 'var' to allow changes",
+        "SILK2087 11:11: Cannot change 'N' because 'L' is declared with 'let'; declare it with 'var' to allow changes",
+        "SILK2087 12:18: Cannot change 'N' because property 'Computed' has no setter",
+        "SILK2105 13:18: Cannot call 'mutating' method 'Q.Up' because property 'Computed' has no setter",
+        "SILK2022 14:11: Cannot assign to 'Fixed' because it is declared with 'let'; declare it with 'var' to allow changes",
+        "SILK2087 15:14: Cannot change 'N' because it belongs to a copy returned by a call",
+        "SILK2105 16:14: Cannot call 'mutating' method 'Q.Up' because it belongs to a copy returned by a call");
+
+    // ---- .NET structs and properties ----
+
+    [Fact]
+    public Task DotNetStruct_ChangesInPropertiesOfTheProgramAndOfDotNet() => AssertRunsAsync("""
+        class Win(var Area: System.Drawing.Rectangle)
+        func Main() {
+            let win = Win(System.Drawing.Rectangle(1, 2, 3, 4))
+            win.Area.Location.X = 5
+            win.Area.Width += 10
+            win.Area.Size.Height++
+            Print(win.Area)
+            var area = System.Drawing.Rectangle(1, 2, 3, 4)
+            area.Location.X = 9
+            Print(area.X)
+            // This method is not marked, so it runs on a copy.
+            win.Area.Offset(100, 100)
+            Print(win.Area.X)
+        }
+        """, "{X=5,Y=2,Width=13,Height=5}\n9\n5\n");
+
+    [Theory]
+    [InlineData("Get(w).Area.X = Trace(5)", "object, value 5, get w.Area, set w.Area 5 0 0 0")]
+    [InlineData("Get(w).Area.X += Trace(5)", "object, get w.Area, value 5, set w.Area 5 0 0 0")]
+    [InlineData("Print(Get(w).Area.X++)", "object, get w.Area, set w.Area 1 0 0 0, 0")]
+    [InlineData("Print(++Get(w).Area.Center.X)", "object, get w.Area, set w.Area 0 0 1 0, 1")]
+    [InlineData("w.Area.Corner.X = Trace(5)", "value 5, get w.Area, get Corner, set Corner 5, set w.Area 0 0 0 5")]
+    [InlineData("w.Self.Area.Corner.Y++", "get w.Self, get w.Area, get Corner, set Corner 0, set w.Area 0 0 0 0")]
+    [InlineData("w.Area.Corner = Spot(Trace(5))", "value 5, get w.Area, set Corner 5, set w.Area 0 0 0 5")]
+    [InlineData("Pane.Shared = Area(); Pane.Shared.X = Trace(5)", "set Shared 0 0 0 0, value 5, get Shared, set Shared 5 0 0 0")]
+    [InlineData("w.Area.X = if Trace(1) == 1 { Trace(2) } else { 3 }", "value 1, value 2, get w.Area, set w.Area 2 0 0 0")]
+    public Task ChangeThroughADotNetProperty_RunsTheObjectAndEachAccessorOnce(string statement, string trace) => AssertPaneTraceAsync(statement, trace);
+
+    [Theory]
+    [InlineData("Print(w.Area.Grow(Trace(5)))", "get w.Area, value 5, 5")]
+    [InlineData("Print(w.Area.Counted)", "get w.Area, 1")]
+    [InlineData("Print(w.Area.Center.Move(3))", "get w.Area, 3")]
+    [InlineData("w.Area.Owner = Fields(); w.Area.Owner.Spot.X = 5", "get w.Area, set w.Area 0 0 0 0, get w.Area")]
+    public Task UseThatCannotTellAChange_StoresNothingBack(string statement, string trace) => AssertPaneTraceAsync(statement, trace);
+
+    [Fact]
+    public Task GetterThatChangesItsStruct_RunsOnACopyOfTheCopy() => AssertPaneTraceAsync("""
+        w.Area.Counted += 5
+        Print(w.Area.Reads)
+        w.Area.CountedCorner.X = 3
+        Print(w.Area.Reads)
+        var area = Area()
+        area.Counted += 5
+        area.CountedCorner.X = 3
+        Print("$area ${area.Reads}")
+        """, "get w.Area, set w.Area 0 0 0 0, get w.Area, 6, get w.Area, set w.Area 0 0 0 3, get w.Area, 6, 0 0 0 3 7");
+
+    [Theory]
+    // A handle never changes, so it needs no place to be stored back to.
+    [InlineData("w.Handle.Area.X = Trace(5)", "value 5, get w.Area, set w.Area 5 0 0 0")]
+    [InlineData("let h = Handle(w); h.Area.X += Trace(5)", "get w.Area, value 5, set w.Area 5 0 0 0")]
+    [InlineData("Handle(w).Area.X++", "get w.Area, set w.Area 1 0 0 0")]
+    [InlineData("Holder(Handle(w)).H.Area.Corner.X = 5", "get w.Area, get Corner, set Corner 5, set w.Area 0 0 0 5")]
+    public Task SetterThatDoesNotChangeItsStruct_EndsThePath(string statement, string trace) => AssertRunsAsync($$"""
+        func Trace(n: Int): Int { Print("value $n"); return n }
+        class Holder(let H: Handle)
+        func Main() {
+            let w = Pane("w")
+            {{statement}}
+        }
+        """, Lines(trace), WithLibrary);
+
+    [Fact]
+    public Task IndexerOfAStructInAProperty_ChangesIt() => AssertRunsAsync("""
+        class Holder(var Cells: Cells)
+        func Main() {
+            let s = SpotIndexer()
+            s.Cells[0] = 1
+            s.Cells[1] += 5
+            let old = s.Cells[1]++
+            let h = Holder(s.Cells)
+            h.Cells[0]--
+            Print("${s.Cells[0]} ${s.Cells[1]} $old ${h.Cells[0]} ${h.Cells[1]}")
+        }
+        """, "1 6 5 0 6\n", WithLibrary);
+
+    // ---- Passing a field with '&' ----
+
+    [Theory]
+    [InlineData("Print(ByReference.Add(&w.Area.X, Trace(5)))", "value 5, get w.Area, set w.Area 5 0 0 0, 5")]
+    [InlineData("ByReference.Marshalled(&w.Area.Center.X)", "get w.Area, set w.Area 0 0 1 0")]
+    [InlineData("ByReference.Marshalled(&w.Area.Corner.X)", "get w.Area, get Corner, set Corner 1, set w.Area 0 0 0 1")]
+    [InlineData("ByReference.Move(&w.Area.Center, 4)", "get w.Area, set w.Area 0 0 4 0")]
+    [InlineData("ByReference.Add(amount: Trace(5), value: &Get(w).Area.X)", "value 5, object, get w.Area, set w.Area 5 0 0 0")]
+    [InlineData("ByReference.Add(value: &Get(w).Area.X, amount: Trace(5))", "object, value 5, get w.Area, set w.Area 5 0 0 0")]
+    [InlineData("Print(Int.TryParse(\"5\", &w.Area.X))", "get w.Area, set w.Area 5 0 0 0, true")]
+    [InlineData("Pane.Shared = Area(); ByReference.Marshalled(&Pane.Shared.X)", "set Shared 0 0 0 0, get Shared, set Shared 1 0 0 0")]
+    [InlineData("var text = \"\"; ByReference(&w.Area.X, &text); Print(text)", "get w.Area, set w.Area 1 0 0 0, created")]
+    [InlineData("Print(ByReference().Pair(Trace(1), &w.Area.X))", "value 1, get w.Area, set w.Area 1 0 0 0, 1 0")]
+    // The object is changed in place.
+    [InlineData("w.Area.Owner = Fields(); ByReference.Marshalled(&w.Area.Owner.Spot.X)", "get w.Area, set w.Area 0 0 0 0, get w.Area")]
+    public Task FieldPassedByReference_IsStoredBackAfterTheCall(string statement, string trace) => AssertPaneTraceAsync(statement, trace);
+
+    [Theory]
+    [InlineData("&w.Area.X, &w.Area.Y", "get w.Area, set w.Area 1 2 0 0")]
+    [InlineData("&w.Area.Y, &w.Area.Center.X", "get w.Area, set w.Area 0 1 2 0")]
+    [InlineData("&w.Area.Corner.X, &w.Area.Y", "get w.Area, get Corner, set Corner 1, set w.Area 0 2 0 1")]
+    [InlineData("&w.Area.Y, &w.Area.Corner.X", "get w.Area, get Corner, set Corner 2, set w.Area 0 1 0 2")]
+    [InlineData("&w.Area.Corner.X, &w.Area.Corner.X", "get w.Area, get Corner, set Corner 2, set w.Area 0 0 0 2")]
+    [InlineData("&Pane.Shared.X, &Pane.Shared.Y", "get Shared, set Shared 1 2 0 0")]
+    [InlineData("second: &w.Area.X, first: &w.Area.Y", "get w.Area, set w.Area 2 1 0 0")]
+    // Whether these are one object is known only when the program runs.
+    [InlineData("&w.Self.Area.X, &w.Area.Y", "get w.Self, get w.Area, set w.Area 1 2 0 0")]
+    [InlineData("&w.Self.Area.X, &w.Self.Area.Y", "get w.Self, get w.Self, get w.Area, set w.Area 1 2 0 0")]
+    [InlineData("&w.Area.X, &v.Area.Y", "get w.Area, get v.Area, set v.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    [InlineData("&w.Area.X, &(if true { w = v; w } else { v }).Area.Y", "get w.Area, get v.Area, set v.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    [InlineData("&w.Self.Area.Corner.X, &w.Area.Center.X", "get w.Self, get w.Area, get Corner, set Corner 1, set w.Area 0 0 2 1")]
+    [InlineData("&w.Area.X, &w.Self.Area.Corner.X", "get w.Self, get w.Area, get Corner, set Corner 2, set w.Area 1 0 0 2")]
+    [InlineData("&w.Self.Area.Corner.X, &v.Area.Corner.X",
+        "get w.Self, get w.Area, get Corner, get v.Area, get Corner, set Corner 2, set v.Area 0 0 0 2, set Corner 1, set w.Area 0 0 0 1")]
+    // A handle is read from the property like any other struct, and never stored back.
+    [InlineData("&w.Handle.Area.X, &w.Handle.Area.Y", "get w.Area, set w.Area 1 2 0 0")]
+    [InlineData("&w.Handle.Area.X, &v.Handle.Area.Y", "get w.Area, get v.Area, set v.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    public Task TwoFieldsPassedByReference_KeepBothChanges(string arguments, string trace) => AssertPaneTraceAsync($"""
+        let v = Pane("v")
+        ByReference.GetBoth({arguments})
+        """, trace);
+
+    [Fact]
+    public Task FieldsOfAPropertyAndItsOverride_KeepBothChanges() => AssertRunsAsync("""
+        func Fill(pane: Pane, sub: SubPane) { ByReference.GetBoth(&pane.Area.X, &sub.Area.Y) }
+        func Main() {
+            let sub = SubPane("sub")
+            Fill(sub, sub)
+            Fill(Pane("other"), sub)
+        }
+        """, """
+        get sub.Area
+        set sub.Area 1 2 0 0
+        get other.Area
+        get sub.Area
+        set sub.Area 1 2 0 0
+        set other.Area 1 0 0 0
+
+        """, WithLibrary);
+
+    [Fact]
+    public Task ManyFieldsPassedByReference_KeepEveryChange() => AssertRunsAsync("""
+        func Main() {
+            var a = Pane("a")
+            var b = Pane("b")
+            let frames = Arrays.Frames()
+            ByReference.GetEight(
+                &a.Area.X, &b.Area.X, &a.Area.Y, &a.Self.Area.Center.X, &frames[1].Inner.X, &a.Area.Corner.X, &b.Self.Area.Y, &frames[a.ToString().Length - 6].Inner.Y)
+            Print("$a | $b | ${frames[1].Inner}")
+        }
+        """, """
+        get a.Self
+        get b.Self
+        get a.Area
+        get b.Area
+        get Corner
+        set Corner 6
+        set b.Area 2 7 0 0
+        set a.Area 1 3 4 6
+        1 3 4 6 | 2 7 0 0 | 5 8 0 0
+
+        """, WithLibrary);
+
+    [Fact]
+    public Task TwoFieldsOfElements_KeepBothChanges_WhetherOrNotTheElementIsTheSame() => AssertRunsAsync("""
+        class Holder(var Area: Area, var Other: Area)
+        func Main() {
+            let frames = Arrays.Frames()
+            var i = 0
+            ByReference.GetBoth(&frames[i].Inner.X, &frames[i++].Inner.Y)
+            ByReference.GetBoth(&frames[i].Inner.X, &frames[0].Inner.Center.X)
+            Print("${frames[0].Inner} | ${frames[1].Inner}")
+            let h = Holder(Area(), Area())
+            ByReference.GetBoth(&h.Area.X, &h.Other.Y)
+            ByReference.GetBoth(&h.Area.Y, &h.Area.Center.X)
+            Print("${h.Area} | ${h.Other}")
+        }
+        """, """
+        1 2 2 0 | 1 0 0 0
+        1 1 2 0 | 0 2 0 0
+
+        """, WithLibrary);
+
+    [Fact]
+    public Task CallThatChangesFields_YieldsItsValue_InsideAnExpressionAndAStruct() => AssertRunsAsync("""
+        struct H(var F: Frame, let N: Int) {
+            mutating func Fill(other: Frame): Int {
+                var own = other
+                ByReference.GetBoth(&F.Inner.X, &self.F.Inner.Y)
+                return ByReference.Three(&F.Inner.X, &own.Inner.X, &F.Inner.Center.X) * 10 + own.Inner.X
+            }
+        }
+        func Main() {
+            var h = H(Frame(), 0)
+            Print("${h.Fill(Frame())} ${h.F.Inner}")
+            let frames = Arrays.Frames()
+            var i = 1
+            let total = ByReference.Three(&frames[0].Inner.X, &frames[i--].Inner.X, &frames[i].Inner.X) + ByReference.Add(&h.F.Inner.X, i)
+            Print("$total ${frames[0].Inner} | ${frames[1].Inner}")
+            // The inner call is an argument, so it has stored its copy back when the outer one reads it.
+            Print(ByReference.Add(&h.F.Inner.X, ByReference.Add(&h.F.Inner.X, 10)))
+        }
+        """, "41 2 2 1 0\n6 2 0 0 0 | 1 0 0 0\n24\n", WithLibrary);
+
+    [Fact]
+    public Task FieldsOfPropertiesOfSelf_ArePassedByReference() => AssertRunsAsync("""
+        class A {
+            var Area: Area = Area()
+            init {
+                ByReference.GetBoth(&Area.X, &self.Area.Y)
+                Swap(self)
+            }
+            func Swap(other: A) { ByReference.Swap(&Area.X, &other.Area.Y) }
+        }
+        func Main() { Print(A().Area) }
+        """, "2 1 0 0\n", WithLibrary);
+
+    [Fact]
+    public Task FieldsOfSelfAndOfAnotherObject_ArePassedByReference_BeforeEveryPropertyIsAssigned() => AssertRunsAsync("""
+        class A {
+            var Area: Area = Area()
+            let N: Int
+            init() { N = 0 }
+            init(other: A) {
+                ByReference.GetBoth(&Area.X, &other.Area.Y)
+                N = 1
+            }
+        }
+        func Main() {
+            let a = A()
+            Print("${A(a).Area} | ${a.Area}")
+        }
+        """, "1 0 0 0 | 0 2 0 0\n", WithLibrary);
+
+    [Fact]
+    public void FieldOfAPropertyOfSelf_IsAnErrorBeforeThePropertyOrWhatItsAccessorsNeedIsAssigned() => AssertDiagnostics(WithLibrary, """
+        class A {
+            var Area: Area
+            init(other: A) { ByReference.GetBoth(&other.Area.X, &Area.Y); Area = Area() }
+        }
+        class B {
+            var Area: Area = Area()
+                get() { Print(N); return field }
+            let N: Int
+            init(other: B) { ByReference.GetBoth(&other.Area.X, &Area.Y); N = 1 }
+        }
+        func Main() { }
+        """,
+        "SILK2143 3:58: Property 'Area' must be assigned before it is used",
+        "SILK2144 9:58: 'Area' cannot be used until property 'N' is assigned");
+
+    [Fact]
+    public void PropertyThatIsNotAssigned_IsReportedOnce() => AssertDiagnostics(WithLibrary, """
+        class A {
+            var Area: Area
+            let Name: String
+            init { ByReference.GetBoth(&Area.X, &self.Area.Y); Name = ""; Area = Area() }
+        }
+        func Main() { }
+        """,
+        "SILK2143 4:33: Property 'Area' must be assigned before it is used");
+
+    [Fact]
+    public async Task ExceptionInTheCall_StoresNoFieldBack()
+    {
+        var result = await RunAsync("""
+            func Main() {
+                let w = Pane("w")
+                ByReference.Fail(&w.Area.X)
+            }
+            """, options: WithLibrary);
+
+        Assert.IsType<InvalidOperationException>(result.Exception);
+        Assert.Equal("get w.Area\n", result.Output);
+    }
+
+    // ---- What cannot change ----
+
+    [Theory]
+    [InlineData("Traced().FixedPlace.X = 1", "SILK2087 2:21: Cannot change 'X' because property 'FixedPlace' has no setter")]
+    [InlineData("Traced().InitPlace.X = 1", "SILK2087 2:20: Cannot change 'X' because property 'InitPlace' can only be set while the object is created")]
+    [InlineData("Traced().HiddenPlace.X = 1", "SILK2087 2:22: Cannot change 'X' because the setter of property 'HiddenPlace' is private")]
+    [InlineData("ByReference.Marshalled(&Traced().FixedPlace.X)", "SILK2087 2:45: Cannot change 'X' because property 'FixedPlace' has no setter")]
+    [InlineData("SpotIndexer()[1].X = 1", "SILK2015 2:1: Changing a struct through a .NET indexer is not yet supported by the compiler")]
+    [InlineData("ByReference.Marshalled(&SpotIndexer()[1].X)", "SILK2015 2:25: Changing a struct through a .NET indexer is not yet supported by the compiler")]
+    [InlineData("AreaIndexer()[1].Corner.X = 1", "SILK2015 2:1: Changing a struct through a .NET indexer is not yet supported by the compiler")]
+    public void DotNetStepThatMayNotChange_IsAnError(string statement, string error)
+        => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", error);
+
+    [Fact]
+    public void VariableThatIsNotAssigned_IsReportedOnce_WhenTheCallIsWrittenForEachCase() => AssertDiagnostics(WithLibrary, """
+        func Main() {
+            let v = Pane("v")
+            let w = Pane("w")
+            var n: Int
+            let fixed: Int
+            fixed = 1
+            var area: Area
+            ByReference.Three(&v.Area.X, &w.Area.Y, &n)
+            ByReference.GetThree(&v.Area.X, &w.Area.Y, &fixed)
+            ByReference.GetThree(&v.Area.X, &w.Area.Y, &area.X)
+            ByReference.GetThree(&v.Area.X, &w.Area.Y, &area.Corner.X)
+            var pane: Pane
+            ByReference.GetBoth(&pane.Area.X, &pane.Area.Y)
+        }
+        """,
+        "SILK2030 8:46: Variable 'n' must be assigned before it is used",
+        "SILK2031 9:49: Cannot assign to 'fixed' because it is declared with 'let' and may already have been assigned",
+        "SILK2030 10:49: Variable 'area' must be assigned before it is used",
+        "SILK2030 13:26: Variable 'pane' must be assigned before it is used");
+}

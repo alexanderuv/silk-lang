@@ -83,6 +83,20 @@ public class ByReference
     /// <summary>Assigns two numbers.</summary>
     public static void GetBoth(out int first, out int second) => (first, second) = (1, 2);
 
+    /// <summary>Changes a number and throws.</summary>
+    public static void Fail(ref int value) => throw new InvalidOperationException($"{++value}");
+
+    /// <summary>Assigns three numbers.</summary>
+    public static void GetThree(out int first, out int second, out int third) => (first, second, third) = (1, 2, 3);
+
+    /// <summary>Assigns eight numbers.</summary>
+    public static void GetEight(
+        out int first, out int second, out int third, out int fourth, out int fifth, out int sixth, out int seventh, out int eighth)
+        => (first, second, third, fourth, fifth, sixth, seventh, eighth) = (1, 2, 3, 4, 5, 6, 7, 8);
+
+    /// <summary>Changes three numbers.</summary>
+    public static int Three(ref int first, ref int second, ref int third) => ++first + ++second + ++third;
+
     /// <summary>Exchanges two numbers.</summary>
     public static void Swap(ref int first, ref int second) => (first, second) = (second, first);
 

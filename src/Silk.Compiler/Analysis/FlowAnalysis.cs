@@ -402,7 +402,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Checks a use of the whole object. A use of one of its members does not get here.
     /// </summary>
-    protected internal override void VisitSelfExpression(BoundSelfExpression node) => UseObject(node.Syntax);
+    protected internal override void VisitSelfExpression(BoundSelfExpression node)
+    {
+        if (!node.IsOnlyCompared)
+            UseObject(node.Syntax);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitFieldExpression(BoundFieldExpression node)
@@ -412,6 +416,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         else
             VisitOptional(node.Receiver);
     }
+
+    /// <inheritdoc/>
+    protected internal override void VisitArrayCreationExpression(BoundArrayCreationExpression node) { }
 
     /// <inheritdoc/>
     protected internal override void VisitElementExpression(BoundElementExpression node)

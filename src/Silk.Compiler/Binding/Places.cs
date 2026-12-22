@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -73,62 +74,108 @@ internal static class Places
         => argument.IsPlace && argument is not (BoundElementExpression { Type.IsValueType: false } or BoundFieldExpression { Field: BackingFieldSymbol });
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> is a struct read from a property of the program through
-    /// its getter, or a field of one, so that it is a copy that a change would be lost in unless
-    /// it is stored back.
+    /// Gets whether <paramref name="value"/> is a struct read from a property through its getter, or
+    /// a field of one, so that it is a copy that a change would be lost in unless it is stored back.
     /// </summary>
     public static bool IsCopyOfProperty(BoundExpression value) => value.Type.IsValueType && value switch
     {
-        BoundCallExpression { Function: AccessorSymbol } => true,
+        BoundCallExpression { Function: AccessorSymbol } or BoundCallExpression { Property.IsIndexer: false } => true,
         BoundFieldExpression { Receiver: { } receiver } => IsCopyOfProperty(receiver),
         _ => false,
     };
 
     /// <summary>
+    /// Gets whether <paramref name="argument"/>, whose address a call passes, is a field of a copy
+    /// for which <see cref="IsCopyOfProperty"/> holds.
+    /// </summary>
+    public static bool IsFieldOfCopy(BoundExpression argument) => argument is BoundFieldExpression { Receiver: { } receiver } && IsCopyOfProperty(receiver);
+
+    /// <summary>
+    /// Finds the reads of the properties and indexers that a change of <paramref name="value"/>, a
+    /// struct that may change, is stored back through, from the right (rule 4.4.2). The path stops
+    /// at an object, at a place, and at a struct that the setter of its property does not change.
+    /// </summary>
+    public static IEnumerable<BoundCallExpression> FindPropertiesToStore(BoundExpression value)
+    {
+        BoundExpression? changed = value;
+        while (changed is { Type.IsValueType: true })
+        {
+            if (changed is BoundCallExpression read && (read.Function is AccessorSymbol || read.Property is not null))
+            {
+                yield return read;
+                changed = SetterOf(read) is { } setter && ChangesOwner(setter) ? read.Receiver : null;
+            }
+            else
+            {
+                changed = (changed as BoundFieldExpression)?.Receiver;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets whether storing a copy back through <paramref name="setter"/> changes the struct whose
+    /// property it assigns, so that this one is stored back too if it is a copy itself (rule 4.4).
+    /// </summary>
+    public static bool ChangesOwner(FunctionSymbol setter) => setter is MetadataMethod method ? !method.IsReadOnly : setter.IsMutating;
+
+    /// <summary>
+    /// Gets the setter of the property that <paramref name="read"/> reads, or <see langword="null"/>
+    /// if it reads none that can be assigned.
+    /// </summary>
+    public static FunctionSymbol? SetterOf(BoundCallExpression read)
+        => read.Function is AccessorSymbol { Property: var property } ? property.Setter : read.Property?.Setter?.Method;
+
+    /// <summary>
     /// Stores the place that <paramref name="copy"/> is read from, through one property or more, as
     /// <see cref="StoreReceiver"/> does. The path stops at the first object from the right, which is
-    /// changed in place. The properties are not read before <see cref="ReadCopies"/> takes the
-    /// result, so what runs between the two may change them (rule 4.4.2.1).
+    /// changed in place. The properties are not read before <see cref="PropertyCopies"/> takes the
+    /// result, so what runs between the two may change them (rule 4.4.2.1). A parameter and a <c>let</c> with an
+    /// initializer always hold the same object, so they need no local, and two paths from one are
+    /// known to start at the same object.
     /// </summary>
     /// <param name="syntax">The syntax that the locals are needed for.</param>
     /// <param name="copy">A struct for which <see cref="IsCopyOfProperty"/> holds.</param>
     /// <param name="declarations">The statements that run first.</param>
     public static BoundExpression StoreOwner(SyntaxNode syntax, BoundExpression copy, List<BoundStatement> declarations) => copy switch
     {
-        BoundCallExpression { Type.IsValueType: true, Function: AccessorSymbol getter, Receiver: { } owner } read
-            => new BoundCallExpression(read.Syntax, getter, [], receiver: StoreOwner(syntax, owner, declarations)),
+        BoundCallExpression { Receiver: var owner } read when IsCopyOfProperty(read)
+            => Read(read, owner is null ? null : StoreOwner(syntax, owner, declarations)),
         BoundFieldExpression { Receiver: { } owner } field when IsCopyOfProperty(owner)
             => new BoundFieldExpression(field.Syntax, field.Field, StoreOwner(syntax, owner, declarations)),
+        BoundParameterExpression or BoundVariableExpression { Variable: { IsMutable: false, HasInitializer: true } } => copy,
         _ => StoreReceiver(syntax, copy, declarations),
     };
 
     /// <summary>
-    /// Reads the struct that each property on the way to <paramref name="copy"/> holds into a local,
-    /// from the left, and returns the place in the last one where <paramref name="copy"/> may change.
+    /// Returns a read like <paramref name="property"/> of <paramref name="owner"/>, or of a static property.
     /// </summary>
-    /// <param name="syntax">The syntax that the locals are needed for.</param>
-    /// <param name="copy">A result of <see cref="StoreOwner"/>, every property of which has a setter.</param>
-    /// <param name="reads">The declarations of the locals, which run before the change.</param>
-    /// <param name="stores">
-    /// The calls of the setters that store the locals back, which run after the change, in reverse order.
-    /// </param>
-    public static BoundExpression ReadCopies(SyntaxNode syntax, BoundExpression copy, List<BoundStatement> reads, List<BoundStatement> stores)
+    public static BoundCallExpression Read(BoundCallExpression property, BoundExpression? owner)
+        => new(property.Syntax, property.Function, [], receiver: owner) { Property = property.Property };
+
+    /// <summary>
+    /// Returns what <paramref name="getter"/> is called on to read a property of
+    /// <paramref name="copy"/>, a place in <see cref="PropertyCopies"/>: the place, or only its
+    /// value if the getter does not say that it leaves the struct unchanged. Such a getter runs on a
+    /// copy that is not stored back (rule 4.4.3).
+    /// </summary>
+    public static BoundExpression ReceiverOfGetter(BoundExpression copy, FunctionSymbol getter)
+        => getter is MetadataMethod { IsReadOnly: false } ? new BoundBlockExpression(copy.Syntax, [], copy) : copy;
+
+    /// <summary>
+    /// Gets whether two results of <see cref="StoreReceiver"/> or <see cref="StoreArgument"/> are the
+    /// same place or value, whatever the locals in them hold.
+    /// </summary>
+    public static bool AreSame(BoundExpression? left, BoundExpression? right) => (left, right) switch
     {
-        switch (copy)
-        {
-            case BoundCallExpression { Type.IsValueType: true, Function: AccessorSymbol { Property.Setter: { } setter } getter, Receiver: { } receiver } read:
-                var owner = ReadCopies(syntax, receiver, reads, stores);
-                var variable = new VariableSymbol("<copy>", copy.Type, isMutable: true);
-                reads.Add(new BoundVariableDeclaration(syntax, variable, new BoundCallExpression(read.Syntax, getter, [], receiver: owner)));
-                var changed = new BoundVariableExpression(syntax, variable);
-                stores.Insert(0, new BoundExpressionStatement(syntax, new BoundCallExpression(read.Syntax, setter, [changed], receiver: Copy(owner))));
-                return Copy(changed);
-            case BoundFieldExpression { Receiver: { } receiver } field when IsCopyOfProperty(receiver):
-                return new BoundFieldExpression(field.Syntax, field.Field, ReadCopies(syntax, receiver, reads, stores));
-            default:
-                return copy;
-        }
-    }
+        (null, null) => true,
+        (BoundVariableExpression a, BoundVariableExpression b) => a.Variable == b.Variable,
+        (BoundParameterExpression a, BoundParameterExpression b) => a.Parameter == b.Parameter,
+        (BoundSelfExpression, BoundSelfExpression) => true,
+        (BoundLiteralExpression a, BoundLiteralExpression b) => a.Value.Equals(b.Value),
+        (BoundFieldExpression a, BoundFieldExpression b) => a.Field == b.Field && AreSame(a.Receiver, b.Receiver),
+        (BoundElementExpression a, BoundElementExpression b) => AreSame(a.Array, b.Array) && AreSame(a.Index, b.Index),
+        _ => false,
+    };
 
     /// <summary>
     /// Stores <paramref name="variable"/>, a place whose address a call passes, as
@@ -179,8 +226,8 @@ internal static class Places
     }
 
     /// <summary>
-    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/>, <see cref="ReadCopies"/>,
-    /// <see cref="StoreReference"/> or <see cref="StoreArgument"/>, so that a tree that uses it twice shares no node.
+    /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/>, <see cref="StoreReference"/>
+    /// or <see cref="StoreArgument"/>, or a place in <see cref="PropertyCopies"/>, so that a tree that uses it twice shares no node.
     /// </summary>
     public static BoundExpression Copy(BoundExpression place) => place switch
     {

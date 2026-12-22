@@ -974,6 +974,75 @@ public sealed class LowererTests
         Assert.Same(declaration.Variable, VariableOf(call.Arguments[2]));
     }
 
+    [Theory]
+    // Fields of one struct are changed in one copy, and those of different ones each in its own.
+    [InlineData("frame.Inner.X", "frame.Inner.Y", 1)]
+    [InlineData("frame.Inner.X", "frame.Inner.Corner.X", 2)]
+    [InlineData("frame.Inner.X", "other.Inner.Y", 2)]
+    [InlineData("Pane.Shared.X", "Pane.Shared.Y", 1)]
+    [InlineData("frames[0].Inner.X", "frames[1].Inner.Y", 2)]
+    [InlineData("pane.Area.X", "pane.Area.Y", 1)]
+    [InlineData("pane.Area.X", "pane.Old.X", 2)]
+    public void FieldsOfPropertiesPassedByReference_AreInCopiesThatAreStoredBack(string first, string second, int copies)
+        => AssertCopies(copies, LowerCallThatAssigns(first, second));
+
+    [Theory]
+    [InlineData("pane.Area.X", "same.Area.Y")]
+    [InlineData("frames[0].Inner.X", "frames[n].Inner.Y")]
+    public void FieldsOfWhatMayBeOneStruct_AreInCopiesThatAreFoundWhenTheProgramRuns(string first, string second)
+    {
+        var block = LowerCallThatAssigns(first, second);
+
+        // The number of the owner of the second field is 0, that of the first, if they are the same.
+        var owner = Assert.Single(block.Statements.OfType<BoundVariableDeclaration>(), static s => s.Variable.Name == "<owner>");
+        Assert.Equal((0, 1), (IntOf(Assert.IsType<BoundIfExpression>(owner.Initializer).Then), IntOf(((BoundIfExpression)owner.Initializer).Else)));
+        var copies = Assert.Single(block.Statements.OfType<BoundVariableDeclaration>(), static s => s.Variable.Name == "<copies>");
+        Assert.Equal(2, Assert.IsType<BoundArrayCreationExpression>(copies.Initializer).Length);
+
+        var call = Assert.IsType<BoundCallExpression>(Assert.Single(
+            block.Statements.OfType<BoundExpressionStatement>(), static s => s.Expression is BoundCallExpression { Function.Name: "GetBoth" }).Expression);
+        var elements = call.Arguments.Select(static argument => Assert.IsType<BoundElementExpression>(Assert.IsType<BoundFieldExpression>(argument).Receiver)).ToList();
+        Assert.All(elements, element => Assert.Same(copies.Variable, VariableOf(element.Array)));
+        Assert.Equal(0, IntOf(elements[0].Index));
+        Assert.Same(owner.Variable, VariableOf(elements[1].Index));
+
+        static object? IntOf(BoundExpression? value) => Assert.IsType<BoundLiteralExpression>(value).Value.BoxedValue;
+    }
+
+    private static BoundBlockExpression LowerCallThatAssigns(string first, string second)
+    {
+        var (program, _) = Bind($$"""
+            func Main() {
+                var frame = Frame()
+                var other = Frame()
+                let frames = Arrays.Frames()
+                let pane = Pane("a")
+                let same = pane
+                let n = 0
+                ByReference.GetBoth(&{{first}}, &{{second}})
+            }
+            """, TestReferences.LoadCore(TestReferences.WithLibrary));
+        Assert.False(program.Diagnostics.HasErrors);
+        var lowered = Lowerer.Lower(program);
+        LoweredTree.AssertLowered(lowered);
+        return Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(lowered).Body.Statements[6]).Expression);
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="block"/> reads <paramref name="count"/> copies before a call of
+    /// <c>GetBoth</c>, and stores them back after it in reverse order.
+    /// </summary>
+    private static void AssertCopies(int count, BoundBlockExpression block)
+    {
+        var statements = block.Statements.ToList();
+        var call = statements.FindIndex(static s => s is BoundExpressionStatement { Expression: BoundCallExpression { Function.Name: "GetBoth" } });
+        var copies = statements[..call].OfType<BoundVariableDeclaration>().Select(static s => s.Variable).Where(static variable => variable.Name == "<copy>").ToList();
+        Assert.Equal(count, copies.Count);
+        Assert.Equal(
+            Enumerable.Reverse(copies),
+            statements[(call + 1)..].Select(static s => VariableOf(Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(s).Expression).Arguments[0])));
+    }
+
     // ---- named arguments that skip defaulted parameters ----
 
     private const string Defaulted = """

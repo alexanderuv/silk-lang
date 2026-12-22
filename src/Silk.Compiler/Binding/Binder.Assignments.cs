@@ -47,9 +47,10 @@ internal sealed partial class Binder
         }
         else
         {
+            var changesCopy = ChangesCopy(target);
             target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
             var value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
-                Read(syntax.Target, target), BindExpression(syntax.Value, context));
+                Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, context));
             statements.Add(Assign(syntax, target, BindConversion(value, target.Type)));
         }
 
@@ -79,8 +80,9 @@ internal sealed partial class Binder
 
         List<BoundStatement> statements = [];
         List<BoundStatement> stores = [];
+        var changesCopy = ChangesCopy(target);
         target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
-        var read = Read(syntax, target);
+        var read = Read(syntax, target, changesCopy);
         if (!use.IsValueUsed)
         {
             statements.Add(Assign(syntax, target, new BoundUnaryExpression(syntax, op, read)));
@@ -315,7 +317,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/>, a struct or <c>self</c>, may change where it is, or reports
-    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported.
+    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported. It also reports
+    /// what the setters that store a changed copy back tell a program that uses them.
     /// </summary>
     /// <param name="error">The error about what would change it, whose arguments are its name and the reason.</param>
     /// <param name="span">Where the error is reported.</param>
@@ -332,12 +335,33 @@ internal sealed partial class Binder
             return false;
         }
 
-        // The changed copy would have to be stored back (rule 4.4.2).
-        if (FindPropertyReadThrough(value) is not { } property)
-            return true;
+        BoundCallExpression[] reads = [.. Places.FindPropertiesToStore(value)];
+        if (reads.Any(static read => read.Property is { IsIndexer: true }))
+        {
+            ReportUnsupported(syntax.Span, "Changing a struct through a .NET indexer");
+            return false;
+        }
 
-        ReportUnsupported(syntax.Span, $"Changing a struct through a .NET {(property.IsIndexer ? "indexer" : "property")}");
-        return false;
+        foreach (var read in reads)
+        {
+            if (read is { Property.Setter.Method: { Obstacle: { } obstacle } blocked })
+            {
+                ReportObstacle(NameIn(read), blocked.DeclaringType, read.Property.MemberName, obstacle);
+                return false;
+            }
+        }
+
+        // What the property and its getter say has been reported where it is read.
+        foreach (var read in reads)
+        {
+            if (read.Property is { Setter.Method: { } setter } property)
+                ReportUsageNotices(setter.UsageNotices.Except(property.UsageNotices).Except(property.Getter?.Method?.UsageNotices ?? []), NameIn(read), property.MemberName);
+        }
+
+        return true;
+
+        static TextSpan NameIn(BoundCallExpression read)
+            => read.Syntax is MemberAccessExpression member ? member.MemberName.Span : throw new UnreachableException("A .NET property is named after a dot.");
     }
 
     /// <summary>
@@ -347,7 +371,7 @@ internal sealed partial class Binder
     /// <param name="isNamed">Whether the reason names the member, because the error is about another one.</param>
     private static string? FindReasonNotToAssign(MetadataValueMember member, bool isNamed = false)
     {
-        var subject = isNamed ? $"'{member.MemberName}'" : "it";
+        var subject = !isNamed ? "it" : member is MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
         return member switch
         {
             MetadataProperty { Setter: null } => $"{subject} has no setter",
@@ -359,17 +383,6 @@ internal sealed partial class Binder
             _ => null,
         };
     }
-
-    /// <summary>
-    /// Finds the .NET property or indexer that returned <paramref name="value"/>, a struct, or the
-    /// one it is a field of. A change to that copy would be lost unless it is stored back.
-    /// </summary>
-    private static MetadataProperty? FindPropertyReadThrough(BoundExpression value) => value switch
-    {
-        BoundCallExpression { Property: { } property } => property,
-        BoundFieldExpression { Receiver: { Type.IsValueType: true } receiver } => FindPropertyReadThrough(receiver),
-        _ => null,
-    };
 
     /// <summary>
     /// Gets why <paramref name="value"/>, a struct or <c>self</c>, cannot change, or <see langword="null"/> if it
@@ -485,22 +498,41 @@ internal sealed partial class Binder
         => target switch
         {
             _ when !ChangesCopy(target) => target,
-            MemberTarget { Receiver: { } receiver } member => member with { Receiver = Places.ReadCopies(syntax, receiver, statements, stores) },
-            IndexerTarget indexer => indexer with { Receiver = Places.ReadCopies(syntax, indexer.Receiver, statements, stores) },
+            MemberTarget { Receiver: { } receiver } member => member with { Receiver = ReadCopy(syntax, receiver, statements, stores) },
+            IndexerTarget indexer => indexer with { Receiver = ReadCopy(syntax, indexer.Receiver, statements, stores) },
             _ => throw new UnreachableException($"Unexpected target '{target}'."),
         };
+
+    private static BoundExpression ReadCopy(SyntaxNode syntax, BoundExpression path, List<BoundStatement> statements, List<BoundStatement> stores)
+    {
+        var copies = new PropertyCopies(syntax, path);
+        statements.AddRange(copies.Reads);
+        stores.AddRange(copies.Stores);
+        return copies.Targets[0];
+    }
 
     /// <summary>
     /// Reads <paramref name="target"/>, a result of <see cref="ReadCopies"/>.
     /// </summary>
-    private static BoundExpression Read(SyntaxNode syntax, AssignmentTarget target) => target switch
+    /// <param name="syntax">The syntax of the read.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="isInCopy">Whether the target is a member of a copy that is stored back.</param>
+    private static BoundExpression Read(SyntaxNode syntax, AssignmentTarget target, bool isInCopy) => target switch
     {
         VariableTarget { Variable: var variable } => new BoundVariableExpression(syntax, variable),
-        MemberTarget { Member: var member, Receiver: var receiver } => ReadMember(syntax, member, receiver is null ? null : Places.Copy(receiver)),
+        MemberTarget { Member: var member, Receiver: var receiver } => ReadMember(syntax, member, receiver is null ? null : CopyReceiver(receiver, member, isInCopy)),
         ElementTarget { Array: var array, Index: var index } => new BoundElementExpression(syntax, Places.Copy(array), Places.Copy(index)),
-        IndexerTarget indexer => ReadIndexer(syntax, indexer with { Receiver = Places.Copy(indexer.Receiver), Arguments = [.. indexer.Arguments.Select(Places.Copy)] }),
+        IndexerTarget indexer => ReadIndexer(syntax, indexer with { Receiver = CopyReceiver(indexer.Receiver, indexer.Property, isInCopy), Arguments = [.. indexer.Arguments.Select(Places.Copy)] }),
         _ => throw new UnreachableException($"Unexpected target '{target}'."),
     };
+
+    /// <summary>
+    /// Returns a copy of <paramref name="receiver"/>, the place of a target, to read <paramref name="member"/> of.
+    /// </summary>
+    private static BoundExpression CopyReceiver(BoundExpression receiver, ValueMemberSymbol member, bool isInCopy)
+        => isInCopy && member is MetadataProperty { Getter.Method: { } getter }
+            ? Places.ReceiverOfGetter(Places.Copy(receiver), getter)
+            : Places.Copy(receiver);
 
     /// <summary>
     /// Assigns <paramref name="value"/>, already of the target's type, to <paramref name="target"/>.
