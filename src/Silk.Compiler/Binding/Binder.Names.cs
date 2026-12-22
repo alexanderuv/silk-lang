@@ -82,7 +82,10 @@ internal sealed partial class Binder
     private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name)
     {
         if (type.Type is StructSymbol declared)
-            return [[.. declared.FindMethods(name)]];
+        {
+            var methods = declared.FindMethods(name).ToLookup(declared.IsMethodOfAny);
+            return [[.. methods[false]], [.. methods[true]]];
+        }
 
         List<ImmutableArray<FunctionSymbol>> levels = [.. type.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))];
         if (NumericConversion.Find(type.Type, name) is { } conversion)

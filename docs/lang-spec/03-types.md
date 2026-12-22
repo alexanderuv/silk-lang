@@ -35,7 +35,7 @@ PrintAnything(MyClass()) // Any class
 
 | Method | Description |
 |--------|-------------|
-| `Equals(other: Any?): Bool` | Instance equality |
+| `Equals(obj: Any?): Bool` | Instance equality |
 | `GetHashCode(): Int` | Hash code for collections |
 | `ToString(): String` | String representation |
 | `GetType(): System.Type` | The value's runtime type |

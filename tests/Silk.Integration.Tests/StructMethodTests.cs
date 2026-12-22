@@ -4,7 +4,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// Methods of the structs that the program declares: how they are called, what the names in them
-/// mean, and <c>self</c> (section 4.2 and rule 4.17.7).
+/// mean, and <c>self</c> (section 4.2 and rules 4.17.6 and 4.17.7).
 /// </summary>
 public sealed class StructMethodTests
 {
@@ -249,6 +249,76 @@ public sealed class StructMethodTests
         }
         func Main() { Print(S(100).Find(5)) }
         """, "205\n");
+
+    private const string OwnOverloads = """
+        struct M(let C: Int) {
+            func ToString(digits: Int = 2): String = "mine $digits"
+            func Equals(o: Any, strict: Bool = false): Bool = true
+            func GetHashCode(seed: Int = 7): Int = seed
+            func GetType(seed: Int = 7): Int = seed
+            func ByName(): String = "${ToString()} ${Equals(5)} ${GetHashCode()} ${GetType()}"
+            func OnSelf(): String = "${self.ToString()} ${self.Equals(5)} ${self.GetHashCode()} ${self.GetType()}"
+        }
+        """;
+
+    [Theory]
+    [InlineData("${m.ToString()} ${m.Equals(5)} ${m.GetHashCode()} ${m.GetType()}")]
+    [InlineData("${m.ByName()}")]
+    [InlineData("${m.OnSelf()}")]
+    public Task OwnOverload_ComesBeforeTheMethodsOfAny(string calls) => AssertRunsAsync($$"""
+        {{OwnOverloads}}
+        func Main() {
+            let m = M(1)
+            Print("{{calls}}")
+        }
+        """, "mine 2 true 7 7\n");
+
+    [Fact]
+    public Task OwnOverload_IsUsedOnlyByCallsOnTheStruct() => AssertRunsAsync($$"""
+        {{OwnOverloads}}
+        func Main() {
+            let m = M(1)
+            let a: Any = m
+            Print(m)
+            Print("$m ${a.ToString()} ${a.Equals(5)} ${a.GetHashCode() == 7} ${a.GetType()}")
+            Print("${m == M(1)} ${m == M(2)} ${m.Equals(M(2))}")
+        }
+        """, "M(C=1)\nM(C=1) M(C=1) false false M\ntrue false false\n");
+
+    [Fact]
+    public Task OwnOverload_ComesBeforeAnOverride_WhichTakesTheCallsItDoesNotFit() => AssertRunsAsync("""
+        struct Defaults {
+            override func ToString(): String = "override"
+            override func GetHashCode(): Int = 1
+            func ToString(digits: Int = 2): String = "own"
+            func GetHashCode(seed: Int = 7): Int = seed
+        }
+        struct Required {
+            func ToString(digits: Int): String = "own"
+            override func ToString(): String = "override"
+            func Equals(o: Int): Bool = true
+            func ByName(): String = "${ToString()} ${ToString(1)} ${Equals(1)} ${Equals("")}"
+        }
+        func Main() {
+            let d = Defaults()
+            Print("$d ${d.ToString()} ${d.GetHashCode()}")
+            let r = Required()
+            Print("${r.ToString()} ${r.ToString(1)} ${r.Equals(1)} ${r.Equals("")}")
+            Print(r.ByName())
+        }
+        """, "override own 7\noverride own true false\noverride own true false\n");
+
+    [Fact]
+    public Task OwnOverload_ThatFits_ComesBeforeABetterMatchOfAny() => AssertRunsAsync("""
+        struct S {
+            func Equals(o: Any, a: Int = 1): String = "own"
+            func ByName(o: Any): String = Equals(o)
+        }
+        func Main() {
+            let o: Any = 1
+            Print("${S().Equals(o)} ${S().ByName(o)} ${S().Equals(obj: o)} ${S().Equals(S())}")
+        }
+        """, "own own false true\n");
 
     [Fact]
     public void DotNet_CallsTheMethods() => WithLoadedProgram("""

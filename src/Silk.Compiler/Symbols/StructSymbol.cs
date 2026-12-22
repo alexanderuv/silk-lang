@@ -18,6 +18,7 @@ namespace Silk.Compiler.Symbols;
 internal sealed class StructSymbol : NamedTypeSymbol
 {
     private readonly List<MethodSymbol> _methods = [];
+    private readonly MetadataMethod _getTypeMethod;
     private ConstructorSymbol? _constructor;
     private MethodSymbol? _copyMethod;
 
@@ -36,6 +37,7 @@ internal sealed class StructSymbol : NamedTypeSymbol
         ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", TypeSymbol.Any)], TypeSymbol.Bool) { IsOverride = true };
         GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int) { IsOverride = true };
         ToStringMethod = new MethodSymbol(this, "ToString", [], TypeSymbol.String) { IsOverride = true };
+        _getTypeMethod = getTypeMethod;
         CommonMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod, ToStringMethod, getTypeMethod];
     }
 
@@ -164,6 +166,14 @@ internal sealed class StructSymbol : NamedTypeSymbol
     /// then those that every struct has.
     /// </summary>
     public IEnumerable<FunctionSymbol> FindMethods(string name) => _methods.Concat<FunctionSymbol>(CommonMethods).Where(method => method.Name == name);
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, which the struct has, is one of <c>Any</c>: inherited,
+    /// or overridden by the program or by a generated method. A call finds it at the level of
+    /// <c>Any</c>, after the other methods of the struct (rule 4.17.6).
+    /// </summary>
+    public bool IsMethodOfAny(FunctionSymbol method)
+        => method == ObjectEqualsMethod || method == GetHashCodeMethod || method == ToStringMethod || method == _getTypeMethod;
 
     private UnreachableException MembersNotDefined() => new($"The members of '{Name}' are not defined yet.");
 }
