@@ -21,4 +21,6 @@ struct Same(let N: Int) {
     func Equals(other: Same): Bool = true
     func Equals(other: Any): Bool = true
     func GetType(): Int = 1
+    func op_Equality(left: Same, right: Same): Bool = true
+    func op_Inequality(left: Same, right: Same): Bool = false
 }

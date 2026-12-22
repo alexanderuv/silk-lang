@@ -525,6 +525,8 @@ public sealed class CompilationTests
                 $"{Binder.CommonMemberDeclared.Id} 21:10: 'Equals(Same)' is defined for every struct and cannot be declared",
                 $"{Binder.CommonMemberDeclared.Id} 22:10: 'Equals(Any)' is defined for every struct and cannot be declared",
                 $"{Binder.CommonMemberDeclared.Id} 23:10: 'GetType()' is defined for every struct and cannot be declared",
+                $"{Binder.CommonMemberDeclared.Id} 24:10: 'op_Equality(Same, Same)' is defined for every struct and cannot be declared",
+                $"{Binder.CommonMemberDeclared.Id} 25:10: 'op_Inequality(Same, Same)' is defined for every struct and cannot be declared",
             ]
         },
         {
