@@ -254,7 +254,7 @@ Team(["Ann"]) == Team(["Ann"])    // true: the lists have the same contents
 
 > **Rule 4.4.6:** A struct may replace a generated member with `override func Equals(other: Any?): Bool`, `override func GetHashCode(): Int` or `override func ToString(): String`. The replacement is used everywhere, including by `==`, by the text form and by structs that hold the value. It cannot be `mutating`, because it is also called on values that may not change. A struct that overrides `Equals` must also override `GetHashCode`.
 >
-> Declaring one of these members without `override` is an error, and so is a method with the name and parameter types of another generated member, such as `func Equals(other: S)` or `func Copy(...)`, or of `GetType()`.
+> Declaring one of these members without `override` is an error, and so is a method with the name and parameter types of another generated member, such as `func Equals(other: S)` or `func Copy(...)`, or of `GetType()`. The generated `==` and `!=` count under their .NET names, `op_Equality` and `op_Inequality`.
 
 > **Rule 4.4.7:** The members of a type have different names, except that methods may be overloaded (Rule 4.17.1). A member cannot have the name of its type. A property cannot be named `Equals`, `GetHashCode`, `ToString` or `GetType`, nor, in a struct, `Copy` or `Deconstruct`. This includes nested types and the properties of the primary constructor. A method cannot have the .NET name and parameters of a generated accessor, such as `get_Name()`.
 
