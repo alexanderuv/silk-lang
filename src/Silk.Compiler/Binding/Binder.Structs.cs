@@ -278,7 +278,7 @@ internal sealed partial class Binder
     {
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
-        if (replaced is not null && replaced != type.ToStringMethod && replaced != type.GetHashCodeMethod)
+        if (IsGeneratedOperator(method) || replaced is not null && replaced != type.ToStringMethod && replaced != type.GetHashCodeMethod)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
         }
@@ -339,6 +339,17 @@ internal sealed partial class Binder
             expected);
         return false;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
+    /// <c>==</c> or <c>!=</c> of its struct (rule 4.4.6). Those are not among the
+    /// <see cref="StructSymbol.CommonMethods"/>, because no program can call them by these names.
+    /// </summary>
+    private static bool IsGeneratedOperator(MethodSymbol method)
+        => method.Name is "op_Equality" or "op_Inequality"
+            && method.Parameters.Count == 2
+            && method.Parameters.All(
+                parameter => parameter.Type == method.DeclaringType && parameter is { IsVararg: false, ReferenceKind: ReferenceKind.None });
 
     /// <summary>
     /// Finds the property of <paramref name="type"/> that has an accessor with the .NET name and

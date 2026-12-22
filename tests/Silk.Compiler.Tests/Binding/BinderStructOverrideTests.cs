@@ -21,6 +21,11 @@ public sealed class BinderStructOverrideTests
     [InlineData("override func GetHashCode() = \"\"", "SILK2126 2:15: 'GetHashCode' returns 'String', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("func GetType(): Int = 1", "SILK2123 2:6: 'GetType()' is defined for every struct and cannot be declared")]
     [InlineData("override func GetType(): Int = 1", "SILK2123 2:15: 'GetType()' is defined for every struct and cannot be declared")]
+    [InlineData("func op_Equality(left: S, right: S): Bool = true", "SILK2123 2:6: 'op_Equality(S, S)' is defined for every struct and cannot be declared")]
+    [InlineData("func op_Inequality(a: S, b: S): Int = 1", "SILK2123 2:6: 'op_Inequality(S, S)' is defined for every struct and cannot be declared")]
+    [InlineData("override func op_Equality(left: S, right: S): Bool = true", "SILK2123 2:15: 'op_Equality(S, S)' is defined for every struct and cannot be declared")]
+    [InlineData("func op_Equality(left: S, right: ref S): Bool = true", "SILK2015 2:34: A 'ref' parameter is not yet supported by the compiler")]
+    [InlineData("func op_Equality(left: S, vararg right: S): Bool = true", "SILK2015 2:27: A 'vararg' parameter is not yet supported by the compiler")]
     [InlineData("override func Foo(): Int = 1", "SILK2124 2:15: 'Foo' overrides nothing; no base type of 'S' has a member named 'Foo'")]
     [InlineData("override func Copy(): S = self", "SILK2124 2:15: 'Copy' overrides nothing; no base type of 'S' has a member named 'Copy'")]
     [InlineData("override func ToString(n: Int): String = \"\"", "SILK2125 2:15: 'ToString(Int)' overrides nothing; 'Any' declares 'ToString()'")]
@@ -116,6 +121,10 @@ public sealed class BinderStructOverrideTests
                 func GetType(n: Int): Int = n
                 func Copy(a: String): S = Copy()
                 func Deconstruct(n: Int): Int = n
+                func op_Equality(other: S): Bool = true
+                func op_Equality(left: S, right: Int): Bool = true
+                func op_Inequality(left: Int, right: S): Bool = op_Equality(right, left)
+                func op_Addition(left: S, right: S): S = left
             }
             func Main() { }
             """);
