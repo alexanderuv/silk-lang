@@ -50,7 +50,7 @@ internal sealed partial class Binder
         var callerInfo = value.CallerInfo switch
         {
             CallerInfo.LineNumber => ConstantValue.Create(_source.GetLineAndColumn(list.Open.Span.Start).Line),
-            CallerInfo.MemberName => ConstantValue.Create(context.Function.Name),
+            CallerInfo.MemberName => ConstantValue.Create(context.Function is ConstructorSymbol ? MetadataMethod.ConstructorName : context.Function.Name),
             CallerInfo.ArgumentExpression when FindArgument(list, function, value.ArgumentName, mapping) is { } argument
                 => ConstantValue.Create(_source.GetText(WithoutParentheses(argument).Span)),
             _ => null,

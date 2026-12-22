@@ -11,7 +11,7 @@ namespace Silk.Compiler.Emit;
 /// <param name="bodies">The module's IL stream.</param>
 /// <param name="references">The module's references to framework types and members.</param>
 /// <param name="functions">The method of each function, constructor and accessor.</param>
-/// <param name="defaultStubs">The <c>$default</c> stub of each function with defaults.</param>
+/// <param name="defaultStubs">The <c>$default</c> stub of each function, and the <c>init$default</c> of each constructor, with defaults.</param>
 internal sealed class MethodBodyContext(
     MetadataBuilder metadata,
     MethodBodyStreamEncoder bodies,
@@ -31,6 +31,6 @@ internal sealed class MethodBodyContext(
     /// <summary>The method of each function, constructor and accessor.</summary>
     public IReadOnlyDictionary<FunctionSymbol, CallTarget> Functions { get; } = functions;
 
-    /// <summary>The <c>$default</c> stub of each function with defaults.</summary>
+    /// <summary>The <c>$default</c> stub of each function, and the <c>init$default</c> of each constructor, with defaults.</summary>
     public IReadOnlyDictionary<FunctionSymbol, CallTarget> DefaultStubs { get; } = defaultStubs;
 }

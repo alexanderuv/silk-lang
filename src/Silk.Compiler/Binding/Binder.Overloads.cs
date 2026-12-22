@@ -20,9 +20,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Declares <paramref name="function"/> at the top level or as a member of its struct, beside
     /// earlier overloads of its name when their parameter types or modifiers differ. Reports and
-    /// returns false when the name is taken by an overload with the same ones. A built-in function's
-    /// name is free, since the built-in sits at an outer lookup level, and so is a type's,
-    /// since types live in their own namespace.
+    /// returns false when the name is taken by an overload with the same ones, which for a top-level
+    /// function may be the constructor of a struct (rule 6.26.2). A built-in function's name is free,
+    /// since the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
     {
@@ -35,7 +35,9 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DuplicateOverload,
             declaration.Name.Span,
-            notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
+            notes: [new DiagnosticNote(
+                DeclarationSpan(overload),
+                $"{(overload is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
             SignatureWithTypes(function));
         return false;
     }
@@ -45,7 +47,19 @@ internal sealed partial class Binder
     /// has the same name and signature.
     /// </summary>
     private FunctionSymbol? FindDuplicate(FunctionSymbol function)
-        => ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>().FirstOrDefault(other => HaveSameSignature(other, function));
+        => OverloadsOf(function).FirstOrDefault(other => HaveSameSignature(other, function));
+
+    /// <summary>
+    /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
+    /// declared. Those of a top-level function include the constructor of a struct (rule 6.26.2).
+    /// </summary>
+    private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
+    {
+        var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
+        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is StructSymbol { Constructor: var constructor }
+            ? declared.Prepend(constructor)
+            : declared;
+    }
 
     /// <summary>
     /// Gets whether two functions have the same CLR signature as far as overloading goes:
@@ -84,7 +98,7 @@ internal sealed partial class Binder
     {
         FunctionLevel[] levels =
         [
-            new(LookupLevel.Member, context.SelfType is { } type ? FunctionsOf(_memberScopes[type]) : []),
+            new(LookupLevel.Member, context.EnclosingType is { } type ? FunctionsOf(_memberScopes[type]) : []),
             new(LookupLevel.Program, FunctionsOf(_topLevelScope)),
             new(LookupLevel.BuiltIn, FunctionsOf(_globalScope)),
         ];

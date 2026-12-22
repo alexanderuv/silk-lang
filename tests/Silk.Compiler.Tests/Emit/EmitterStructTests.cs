@@ -111,6 +111,74 @@ public sealed class EmitterStructTests
             ILReader.Instructions("struct S(let A: Int)\nfunc F(s: S = S(1)): Int = s.A\nfunc Main() { F() }"),
             "ldloca.s 0", "initobj S", "ldloc.0", "ldc.i4.1", "call F$default");
 
+    private const string Defaults = """
+        struct S(n: Int, let A: Int = n, let B: Long = A)
+        struct T(let A: Int = 1, let B: S = S(A))
+        func Main() { S(5, B: 6L) }
+        """;
+
+    [Fact]
+    public void ConstructorWithDefaults_IsFollowedByAStaticMethodThatComputesThem_AndAConstructorThatAppliesThemAll() => Inspect(Defaults, static reader =>
+    {
+        const MethodAttributes Constructor = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+        const MethodAttributes Static = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static;
+
+        Assert.Equal(
+            [
+                (".ctor", Constructor, "", "n, A, B"),
+                ("init$default", Static, "CompilerGeneratedAttribute", "n, A, B, $mask0"),
+            ],
+            MethodsOf("S").Take(2));
+        Assert.Equal(
+            [
+                (".ctor", Constructor, "", "A, B"),
+                ("init$default", Static, "CompilerGeneratedAttribute", "A, B, $mask0"),
+                (".ctor", Constructor, "CompilerGeneratedAttribute", ""),
+            ],
+            MethodsOf("T").Take(3));
+        Assert.DoesNotContain(MethodsOf("S").Skip(2), static method => method.Name == ".ctor");
+
+        IEnumerable<(string Name, MethodAttributes Attributes, string Custom, string Parameters)> MethodsOf(string type)
+            => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition).Select(method => (
+                reader.GetString(method.Name),
+                method.Attributes,
+                AttributesOf(reader, method.GetCustomAttributes()),
+                string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name)))));
+    });
+
+    [Fact]
+    public void DefaultsOfAConstructor_AreStoredInTheVariablesOfTheCaller()
+        => Assert.Equal(
+            [
+                "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.1", "ldarg.0", "stobj Int32",
+                "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldarg.2", "ldarg.1", "ldobj Int32", "conv.i8", "stobj Int64",
+                "ret",
+            ],
+            InstructionsOf(Defaults, "S", "init$default", "n, A, B, $mask0"));
+
+    [Fact]
+    public void CreationOmittingADefault_KeepsTheArgumentsInLocals()
+        => ILReader.AssertContainsRun(
+            ILReader.Instructions(Defaults),
+            "ldc.i4.5", "stloc.0", "ldc.i8 6", "stloc.2",
+            "ldloc.0", "ldloca.s 1", "ldloca.s 2", "ldc.i4.2", "call init$default",
+            "ldloc.0", "ldloc.1", "ldloc.2", "newobj .ctor");
+
+    [Fact]
+    public void ParameterlessConstructor_CallsThePrimaryOneWithEveryDefault()
+        => Assert.Equal(
+            [
+                "ldarg.0", "ldloca.s 0", "ldloca.s 1", "ldc.i4.3", "call init$default",
+                "ldloc.0", "ldloc.1", "call .ctor(A, B)", "ret",
+            ],
+            InstructionsOf(Defaults, "T", ".ctor", ""));
+
+    [Fact]
+    public void CreationWithEveryArgument_CallsTheConstructorDirectly()
+        => ILReader.AssertContainsRun(
+            ILReader.Instructions("struct S(let A: Int, let B: Int = 1)\nfunc Main() { S(1, 2) }"),
+            "ldc.i4.1", "ldc.i4.2", "newobj .ctor");
+
     private const string Methods = """
         struct S(let A: Int) {
             func Add(n: Int): Int = A + n

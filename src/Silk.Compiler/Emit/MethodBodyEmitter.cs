@@ -42,9 +42,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     // address of the struct that it is called on
     private readonly int _firstParameter;
 
-    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, bool isInstance)
+    // Whether the parameters that have defaults are references to variables, as in `init$default`
+    private readonly bool _defaultsAreReferences;
+
+    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, bool isInstance, bool defaultsAreReferences = false)
     {
         _context = context;
+        _defaultsAreReferences = defaultsAreReferences;
         _firstParameter = isInstance ? 1 : 0;
         _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
     }
@@ -70,29 +74,86 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol is MethodSymbol);
         var il = emitter._il;
-        var count = function.Parameters.Count;
-        var first = emitter._firstParameter;
-        for (var i = 0; i < count; i++)
-        {
-            if (function.Defaults[i] is not { } value)
-                continue;
-
-            var given = il.DefineLabel();
-            il.LoadArgument(first + count + DefaultStub.MaskOf(i));
-            il.LoadConstantI4(DefaultStub.MaskBit(i));
-            il.OpCode(ILOpCode.And);
-            il.Branch(ILOpCode.Brfalse, given);
-            emitter.Visit(value);
-            il.StoreArgument(first + i);
-            il.MarkLabel(given);
-        }
-
-        for (var i = 0; i < first + count; i++)
+        emitter.EmitOmittedDefaults(function);
+        for (var i = 0; i < emitter._firstParameter + function.Parameters.Count; i++)
             il.LoadArgument(i);
         il.Call(context.Functions[function.Symbol]);
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
+
+    /// <summary>
+    /// Emits the body of the <c>init$default</c> of <paramref name="constructor"/> (see
+    /// <see cref="DefaultStub"/>): it computes the default of each omitted parameter, in parameter
+    /// order, into the variable that the parameter refers to.
+    /// </summary>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitConstructorDefaults(MethodBodyContext context, BoundConstructor constructor)
+    {
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: false, defaultsAreReferences: true);
+        emitter.EmitOmittedDefaults(constructor);
+        emitter._il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Emits the body of a constructor without parameters that calls <paramref name="constructor"/>
+    /// with the default of every parameter (rule 10.5.3).
+    /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="constructor">The primary constructor, whose parameters all have defaults.</param>
+    /// <param name="target">What a call of it on a struct that exists invokes.</param>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitParameterlessConstructor(MethodBodyContext context, ConstructorSymbol constructor, CallTarget target)
+    {
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
+        var il = emitter._il;
+        il.LoadArgument(0);
+        emitter.EmitConstructorArguments(constructor, new BoundExpression?[constructor.Parameters.Count]);
+        il.Call(target);
+        il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Computes the default of each parameter of <paramref name="callable"/> whose bit is set in the
+    /// masks, which are the arguments after the parameters, in parameter order, and stores it in that parameter.
+    /// </summary>
+    private void EmitOmittedDefaults(BoundCallable callable)
+    {
+        var parameters = callable.Parameters;
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            if (callable.Defaults[i] is not { } value)
+                continue;
+
+            var given = _il.DefineLabel();
+            _il.LoadArgument(_firstParameter + parameters.Count + DefaultStub.MaskOf(i));
+            _il.LoadConstantI4(DefaultStub.MaskBit(i));
+            _il.OpCode(ILOpCode.And);
+            _il.Branch(ILOpCode.Brfalse, given);
+            if (IsReference(parameters[i]))
+            {
+                _il.LoadArgument(_firstParameter + i);
+                Visit(value);
+                _il.OpCode(ILOpCode.Stobj);
+                _il.Token(_context.References.GetType(parameters[i].Type));
+            }
+            else
+            {
+                Visit(value);
+                _il.StoreArgument(_firstParameter + i);
+            }
+
+            _il.MarkLabel(given);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the argument of <paramref name="parameter"/> is a reference to a variable that
+    /// holds its value.
+    /// </summary>
+    private bool IsReference(ParameterSymbol parameter) => _defaultsAreReferences && parameter.HasDefault;
 
     /// <summary>
     /// Emits the body of a method of a struct that only stores its arguments in fields of the
@@ -308,7 +369,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node)
-        => _il.LoadArgument(_firstParameter + node.Parameter.Ordinal);
+    {
+        _il.LoadArgument(_firstParameter + node.Parameter.Ordinal);
+        if (IsReference(node.Parameter))
+        {
+            _il.OpCode(ILOpCode.Ldobj);
+            _il.Token(_context.References.GetType(node.Type));
+        }
+    }
 
     /// <summary>
     /// Pushes a copy of the struct that the method is called on, which argument 0 is the address of.
@@ -842,6 +910,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         if (call.UsesDefaults)
         {
+            if (call.Function is ConstructorSymbol constructor)
+            {
+                EmitConstructorArguments(constructor, ArgumentsByParameter(call));
+                _il.NewObject(_context.Functions[constructor]);
+                return;
+            }
+
             EmitCallThroughDefaultStub(call);
             return;
         }
@@ -939,6 +1014,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         switch (place)
         {
+            case BoundParameterExpression { Parameter: var reference } when IsReference(reference):
+                _il.LoadArgument(_firstParameter + reference.Ordinal);
+                break;
             case BoundParameterExpression parameter:
                 _il.LoadArgumentAddress(_firstParameter + parameter.Parameter.Ordinal);
                 break;
@@ -1027,27 +1105,85 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for function '{call.Function.Name}'.");
 
         EmitReceiver(call);
-        var parameters = call.Function.Parameters;
-        var arguments = call.Arguments;
-        var masks = new int[DefaultStub.MaskCount(parameters.Count)];
-        var next = 0;
-        for (var i = 0; i < parameters.Count; i++)
+        var arguments = ArgumentsByParameter(call);
+        for (var i = 0; i < arguments.Length; i++)
         {
-            // The arguments are in parameter order, so the next one fills this parameter or a later one.
-            if (next < arguments.Count && (call.ParameterForArgument?[next] ?? next) == i)
-            {
-                Visit(arguments[next++]);
-                continue;
-            }
+            if (arguments[i] is { } argument)
+                Visit(argument);
+            else
+                EmitZeroValue(call.Function.Parameters[i].Type);
+        }
 
-            EmitZeroValue(parameters[i].Type);
-            masks[DefaultStub.MaskOf(i)] |= DefaultStub.MaskBit(i);
+        EmitMasks(arguments);
+        _il.Call(stub);
+    }
+
+    /// <summary>
+    /// Pushes the arguments of a call of <paramref name="constructor"/> that leaves parameters to
+    /// their defaults. It evaluates the arguments there are, in parameter order, into locals, lets
+    /// <c>init$default</c> store the defaults of the others in theirs, and reads all of them.
+    /// </summary>
+    /// <param name="constructor">The constructor.</param>
+    /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
+    private void EmitConstructorArguments(ConstructorSymbol constructor, BoundExpression?[] arguments)
+    {
+        if (!_context.DefaultStubs.TryGetValue(constructor, out var stub))
+            throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for the constructor of '{constructor.Name}'.");
+
+        // The locals of this call are its own, since an argument can contain another call.
+        // What one of an omitted argument holds does not matter: it is always overwritten.
+        var parameters = constructor.Parameters;
+        var firstSlot = _locals.Count;
+        _locals.AddRange(parameters.Select(static parameter => (parameter.Type, IsReference: false)));
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (arguments[i] is not { } argument)
+                continue;
+
+            Visit(argument);
+            _il.StoreLocal(firstSlot + i);
+        }
+
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (parameters[i].HasDefault)
+                _il.LoadLocalAddress(firstSlot + i);
+            else
+                _il.LoadLocal(firstSlot + i);
+        }
+
+        EmitMasks(arguments);
+        _il.Call(stub);
+        for (var i = 0; i < arguments.Length; i++)
+            _il.LoadLocal(firstSlot + i);
+    }
+
+    /// <summary>
+    /// Gets, for each parameter of the function of <paramref name="call"/>, the argument that fills it,
+    /// or <see langword="null"/> if it is left to its default.
+    /// </summary>
+    private static BoundExpression?[] ArgumentsByParameter(BoundCallExpression call)
+    {
+        var arguments = new BoundExpression?[call.Function.Parameters.Count];
+        for (var i = 0; i < call.Arguments.Count; i++)
+            arguments[call.ParameterForArgument?[i] ?? i] = call.Arguments[i];
+        return arguments;
+    }
+
+    /// <summary>
+    /// Pushes the masks that mark the parameters without an argument in <paramref name="arguments"/>.
+    /// </summary>
+    private void EmitMasks(BoundExpression?[] arguments)
+    {
+        var masks = new int[DefaultStub.MaskCount(arguments.Length)];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            if (arguments[i] is null)
+                masks[DefaultStub.MaskOf(i)] |= DefaultStub.MaskBit(i);
         }
 
         foreach (var mask in masks)
             _il.LoadConstantI4(mask);
-
-        _il.Call(stub);
     }
 
     /// <summary>

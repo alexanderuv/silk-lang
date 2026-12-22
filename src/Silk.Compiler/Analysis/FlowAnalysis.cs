@@ -72,21 +72,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Analyzes the parameter defaults and the body of every function of
-    /// <paramref name="program"/>, and returns what it reports. The program may have
-    /// bound with errors: its flow diagnostics are reported with the binder's.
+    /// Analyzes the parameter defaults of every constructor and function of
+    /// <paramref name="program"/>, and the body of every function, and returns what it reports.
+    /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
     {
         var diagnostics = new DiagnosticBag();
+        foreach (var value in program.Constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Defaults))
+        {
+            if (value is not null)
+                new FlowAnalysis(diagnostics).Visit(value);
+        }
+
         foreach (var function in program.Functions)
         {
-            foreach (var value in function.Defaults)
-            {
-                if (value is not null)
-                    new FlowAnalysis(diagnostics).Visit(value);
-            }
-
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;

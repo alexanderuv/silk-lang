@@ -229,7 +229,7 @@ internal sealed class MetadataLayout
                 parameterTypes =>
                 {
                     foreach (var parameter in parameters)
-                        references.Encode(parameterTypes.AddParameter().Type(), parameter.Type);
+                        references.Encode(parameterTypes.AddParameter().Type(parameter.IsReference), parameter.Type);
                 });
 
         var handle = metadata.AddMethodDefinition(

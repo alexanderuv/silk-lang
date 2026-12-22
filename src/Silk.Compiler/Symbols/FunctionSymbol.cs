@@ -32,7 +32,8 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether any parameter declares a default value, so the function is emitted
-    /// with a <c>$default</c> stub that callers omitting arguments go through.
+    /// with a <c>$default</c> stub that callers omitting arguments go through, or the
+    /// constructor with an <c>init$default</c> that they call before it.
     /// </summary>
     public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
 

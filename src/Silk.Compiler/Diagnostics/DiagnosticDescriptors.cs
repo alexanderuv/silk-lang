@@ -1028,6 +1028,16 @@ internal static class DiagnosticDescriptors
             title: "Repeated modifier",
             messageFormat: "The modifier '{0}' is repeated",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// <c>self</c>, or a member called by its name alone, in the default value of a constructor
+        /// parameter, where the object does not exist yet (rule 4.16.4). Argument: the parameter's name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SelfInConstructorDefault = new(
+            id: "SILK2120",
+            title: "'self' in the default value of a constructor parameter",
+            messageFormat: "The default value of constructor parameter '{0}' cannot use 'self'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
