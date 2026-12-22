@@ -1100,7 +1100,7 @@ internal sealed partial class Binder
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
                 return ReadMember(syntax, StorageOf(property, context), SelfAt(syntax, property.DeclaringType, context));
-            case FunctionSymbol method when IsInstanceMethod(method):
+            case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
@@ -1265,10 +1265,17 @@ internal sealed partial class Binder
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
-            else if (resolution.Hider is MetadataMethod { IsStatic: true } staticHider)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, name, staticHider.DeclaringType.SilkName, staticHider.MemberName);
-            else if (resolution.Hider is { } instanceHider)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, name, instanceHider.DeclaringType.SilkName, instanceHider.MemberName);
+            else if (resolution.Hider is { } hider)
+            {
+                var (declaringType, member) = hider switch
+                {
+                    MetadataFunction inherited => (inherited.DeclaringType.SilkName, inherited.MemberName),
+                    MethodSymbol method => (method.DeclaringType.Name, method.Name),
+                    _ => throw new UnreachableException($"'{hider.Name}' is not a member of a type."),
+                };
+                _diagnostics.Report(
+                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic, name, declaringType, member);
+            }
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 

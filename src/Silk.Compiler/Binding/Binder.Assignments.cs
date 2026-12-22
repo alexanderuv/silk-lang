@@ -217,7 +217,8 @@ internal sealed partial class Binder
                 return null;
             case PropertySymbol property:
                 return BindPropertyTarget(identifier.Span, identifier, property, SelfAt(identifier, property.DeclaringType, context), context);
-            case null or (FunctionSymbol and not MethodSymbol) when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
+            case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
+            case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, identifier);

@@ -348,7 +348,7 @@ internal sealed partial class Binder
         // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
         // have the same parameter types, so the arguments are tried against those of the hidden
         // one as the names and defaults of the other place them.
-        MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
+        FunctionSymbol? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
             ? hiders.FirstOrDefault(hider => ArgumentMapping.Map(hider.Parameters, names) is { Succeeded: true } mapping
                 && AcceptsAll(fit with { Mapping = mapping }))
             : null;
@@ -388,7 +388,7 @@ internal sealed partial class Binder
             .Select(FittingHider)
             .FirstOrDefault(static hider => hider is not null);
         if (hider is not null)
-            return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
+            return new(null, [], Unusable: hider is MetadataFunction { Obstacle: not null } blockedHider ? blockedHider : null, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
             .Where(fit => Enumerable.Range(0, arguments.Count).All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
@@ -766,7 +766,7 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
         MetadataFunction? Unusable = null,
-        MetadataFunction? Hider = null,
+        FunctionSymbol? Hider = null,
         bool IsApplicable = true);
 
     /// <summary>
