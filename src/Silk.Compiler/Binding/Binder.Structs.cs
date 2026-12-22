@@ -105,7 +105,11 @@ internal sealed partial class Binder
         foreach (var member in declaration.Members.Where(static member => !IsMethod(member)))
         {
             if (DescribeUnsupportedMember(member) is var (span, description))
+            {
                 ReportUnsupported(span, description);
+                BindModifiers(member.Children.OfType<Modifier>());
+            }
+
             if (NameOf(member) is { } name)
                 DeclareFailedMember(@struct, name);
         }
@@ -192,13 +196,21 @@ internal sealed partial class Binder
     private static bool IsGeneratedMember(string name) => name is "Equals" or "GetHashCode" or "ToString" or "GetType" or "Copy";
 
     /// <summary>
-    /// Binds <c>self</c>, which <paramref name="syntax"/> writes, or uses by the name of a member
-    /// alone, or reports that there is none.
+    /// Binds <c>self</c>, which <paramref name="syntax"/> is, or uses by calling
+    /// <paramref name="calledByName"/>, or reports that there is none.
     /// </summary>
-    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context)
+    /// <param name="syntax">The <c>self</c>, or the name of the method.</param>
+    /// <param name="context">The context of the expression.</param>
+    /// <param name="calledByName">The method that is called by its name alone, or <see langword="null"/>.</param>
+    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, MethodSymbol? calledByName = null)
     {
         if (context.ConstructorDefaultOf is { } parameter)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, syntax.Span, parameter.Name);
+        {
+            if (calledByName is null)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, syntax.Span, parameter.Name);
+            else
+                ReportMethodInConstructorDefault(syntax.Span, parameter, calledByName.DisplayName, calledByName.DeclaredAt ?? syntax.Span);
+        }
         else if (context.EnclosingType is { } type)
             return new BoundSelfExpression(syntax, type);
         else
@@ -206,6 +218,18 @@ internal sealed partial class Binder
 
         return new BoundErrorExpression(syntax);
     }
+
+    /// <summary>
+    /// Reports a call, at <paramref name="span"/>, of a method by its name alone in the default value of
+    /// <paramref name="parameter"/> of a constructor, with a note at <paramref name="declaredAt"/> that
+    /// says why that uses <c>self</c>.
+    /// </summary>
+    private void ReportMethodInConstructorDefault(TextSpan span, ParameterSymbol parameter, string method, TextSpan declaredAt)
+        => _diagnostics.Report(
+            DiagnosticDescriptors.Binder.SelfInConstructorDefault,
+            span,
+            [new DiagnosticNote(declaredAt, $"'{method}' is a method, so calling it by its name alone uses 'self'")],
+            parameter.Name);
 
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
@@ -256,7 +280,7 @@ internal sealed partial class Binder
             return false;
 
         if (context.ConstructorDefaultOf is { } parameter)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, span, parameter.Name);
+            ReportMethodInConstructorDefault(span, parameter, $"{type.Name}.{name}", span);
         else
             ReportGeneratedMember(name, span);
         return true;
@@ -279,16 +303,17 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Reports the modifiers of a struct, a constructor parameter or a method that do nothing yet. A
-    /// declaration is <c>public</c> with and without that modifier until there is visibility.
+    /// Reports the modifiers of a struct, a constructor parameter or a method that it cannot have or
+    /// that do nothing yet. A declaration is <c>public</c> with and without that modifier until
+    /// there is visibility.
     /// </summary>
     private void CheckModifiers(ImmutableArray<Modifier> modifiers, bool isMethod = false)
     {
-        foreach (var modifier in modifiers)
+        foreach (var modifier in BindModifiers(modifiers))
         {
             if (modifier.Kind == ModifierKind.Mutating && isMethod)
-                ReportUnsupported(modifier.Span, "A 'mutating' method");
-            else if (modifier.Kind == ModifierKind.Mutating)
+                continue;
+            if (modifier.Kind == ModifierKind.Mutating)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
             else if (modifier.Kind != ModifierKind.Public)
                 ReportUnsupported(modifier.Span, $"The modifier '{_source.GetText(modifier.Span)}'");

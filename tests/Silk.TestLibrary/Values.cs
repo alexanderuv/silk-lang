@@ -202,6 +202,16 @@ public struct Line
 
     /// <summary>A property that holds a struct.</summary>
     public Spot To { get; set; }
+
+    /// <summary>A property without a setter that holds a struct.</summary>
+    public readonly Spot FixedTo => default;
+
+    /// <summary>A property that holds a struct, whose setter does not change the line.</summary>
+    public readonly Spot Shared
+    {
+        get => default;
+        set => Console.WriteLine($"share {value}");
+    }
 }
 
 /// <summary>A struct that never changes, and is marked so. Its setter changes what it refers to.</summary>

@@ -1,0 +1,46 @@
+// A struct in a 'var' changes through its 'var' properties and its 'mutating' methods.
+struct Account(let Owner: String, var Balance: Int) {
+    mutating func Deposit(amount: Int) { Balance += amount }
+
+    // Returns whether there was enough, and changes nothing if not.
+    mutating func Withdraw(amount: Int, fee: Int = Balance / 100): Bool {
+        if Balance < amount + fee { return false }
+        self.Balance -= amount + fee
+        return true
+    }
+
+    // Replaces the whole struct, the 'let' property included.
+    mutating func Transfer(owner: String) { self = Account(owner, Balance) }
+
+    func Doubled(): Account {
+        var copy = self
+        copy.Deposit(Balance)
+        return copy
+    }
+
+    func Text(): String = "$Owner: $Balance"
+}
+
+func Spend(account: Account): Int {
+    var own = account
+    own.Withdraw(100, fee: 0)
+    return own.Balance
+}
+
+func Main() {
+    var a = Account("Ann", 200)
+    a.Deposit(100)
+    Print(a.Text())
+    Print("${a.Withdraw(50)} ${a.Withdraw(500)} ${a.Balance}")
+    Print("${Spend(a)} ${a.Balance}")
+
+    let before = a.Balance++
+    a.Balance *= 2
+    (a).Deposit(1)
+    Print("$before ${a.Balance}")
+
+    var b = a
+    b.Transfer(owner: "Bob")
+    b.Balance = 5
+    Print("${a.Text()}, ${b.Text()}, ${b.Doubled().Text()}")
+}

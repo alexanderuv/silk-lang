@@ -43,11 +43,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     private readonly int _firstParameter;
 
     // Whether the parameters that have defaults are references to variables, as in `init$default`
-    private bool _defaultsAreReferences;
+    private readonly bool _defaultsAreReferences;
 
-    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, bool isInstance)
+    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, bool isInstance, bool defaultsAreReferences = false)
     {
         _context = context;
+        _defaultsAreReferences = defaultsAreReferences;
         _firstParameter = isInstance ? 1 : 0;
         _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
     }
@@ -89,7 +90,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitConstructorDefaults(MethodBodyContext context, BoundConstructor constructor)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: false) { _defaultsAreReferences = true };
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: false, defaultsAreReferences: true);
         emitter.EmitOmittedDefaults(constructor);
         emitter._il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
@@ -280,6 +281,17 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             EmitObjectOrAddress(node.Receiver);
         Visit(node.Value);
         EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
+    }
+
+    /// <summary>
+    /// Stores a struct at the address in argument 0, which is that of the struct that the method is called on.
+    /// </summary>
+    protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
+    {
+        _il.LoadArgument(0);
+        Visit(node.Value);
+        _il.OpCode(ILOpCode.Stobj);
+        _il.Token(_context.References.GetType(node.Type));
     }
 
     /// <inheritdoc/>

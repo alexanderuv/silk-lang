@@ -44,15 +44,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
-    /// has the same name and signature. Beside a top-level function there is also the constructor of
-    /// a struct of its name.
+    /// has the same name and signature.
     /// </summary>
     private FunctionSymbol? FindDuplicate(FunctionSymbol function)
+        => OverloadsOf(function).FirstOrDefault(other => HaveSameSignature(other, function));
+
+    /// <summary>
+    /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
+    /// declared. Those of a top-level function include the constructor of a struct (rule 6.26.2).
+    /// </summary>
+    private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
     {
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        if (function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is StructSymbol { Constructor: var constructor })
-            declared = declared.Prepend(constructor);
-        return declared.FirstOrDefault(other => HaveSameSignature(other, function));
+        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is StructSymbol { Constructor: var constructor }
+            ? declared.Prepend(constructor)
+            : declared;
     }
 
     /// <summary>

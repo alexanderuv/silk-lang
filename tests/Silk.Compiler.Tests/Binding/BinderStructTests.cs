@@ -93,7 +93,6 @@ public sealed class BinderStructTests
     [InlineData("struct Box<T>(let V: T)", "1:11: A generic struct")]
     [InlineData("struct Box : IDisposable", "1:14: An interface on a struct")]
     [InlineData("struct Box { func F<T>(x: T): T = x }", "1:20: A generic method")]
-    [InlineData("struct Box { mutating func F() { } }", "1:14: A 'mutating' method")]
     [InlineData("struct Box { private func F() { } }", "1:14: The modifier 'private'")]
     [InlineData("struct Box { func F(vararg n: Int) { } }", "1:21: A 'vararg' parameter")]
     [InlineData("struct Box { func F(n: ref Int) { } }", "1:24: A 'ref' parameter")]
@@ -225,9 +224,6 @@ public sealed class BinderStructTests
     [InlineData("let a: Any = 1; Print(true ? a : (false ? p : p))", "35: The text of a struct")]
     [InlineData("p.ToString()", "3: The member 'ToString' of a struct")]
     [InlineData("p.Copy()", "3: The member 'Copy' of a struct")]
-    [InlineData("p.Y = 1", "3: Assigning a property of a struct")]
-    [InlineData("p.Y += 1", "3: Assigning a property of a struct")]
-    [InlineData("p.Y++", "3: Assigning a property of a struct")]
     [InlineData("var h = MakeHolder(); h.P.X = 1", "23: Changing a struct inside a struct")]
     public void UseThatIsNotYetSupported_IsReported(string statement, string error)
         => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", $"SILK2015 5:{error} is not yet supported by the compiler");
@@ -311,15 +307,46 @@ public sealed class BinderStructTests
     [Theory]
     [InlineData("self.X", 1)]
     [InlineData("XOf(self)", 5)]
-    [InlineData("Get()", 1)]
     [InlineData("self.Get()", 1)]
-    [InlineData("GetHashCode()", 1)]
-    [InlineData("ToString().Length", 1)]
+    [InlineData("if true { self.X = 1; 1 } else { 2 }", 11)]
+    [InlineData("if true { self = S(1); 1 } else { 2 }", 11)]
+    [InlineData("self.Up()", 1)]
     [InlineData("if self == self { 1 } else { 2 }", 4, 12)]
     public void SelfInTheDefaultOfAConstructorParameter_IsAnError(string value, params int[] columns)
         => AssertErrors(
-            $"struct S(let X: Int, y: Int =\n{value}) {{ func Get(): Int = X }}\nfunc XOf(s: S): Int = s.X\nfunc Main() {{ S(1) }}",
+            $"struct S(let X: Int, y: Int =\n{value}) {{ func Get(): Int = X\nmutating func Up(): Int = 1 }}\nfunc XOf(s: S): Int = s.X\nfunc Main() {{ S(1) }}",
             [.. columns.Select(static column => $"SILK2120 2:{column}: The default value of constructor parameter 'y' cannot use 'self'")]);
+
+    [Theory]
+    [InlineData("Get()", "Get", "3:6")]
+    [InlineData("Up()", "Up", "4:15")]
+    [InlineData("GetHashCode()", "GetHashCode", "2:1")]
+    [InlineData("ToString().Length", "ToString", "2:1")]
+    public void MethodCalledByItsNameInTheDefaultOfAConstructorParameter_IsAnErrorThatSaysWhy(string value, string method, string declaredAt)
+        => AssertErrors(
+            $"struct S(let X: Int, y: Int =\n{value}) {{\nfunc Get(): Int = 1\nmutating func Up(): Int = 1 }}\nfunc Get(): Int = 1\nfunc Main() {{ S(1) }}",
+            $"""
+            SILK2120 2:1: The default value of constructor parameter 'y' cannot use 'self'
+            {declaredAt}: 'S.{method}' is a method, so calling it by its name alone uses 'self'
+            """);
+
+    [Fact]
+    public void CycleOfInferredTypes_NamesAFunctionBesideAConstructorByItsParameters()
+        => AssertErrors(
+            """
+            struct P(let X: Int)
+            func P(a: String) = H()
+            func H() = P("a")
+            func Main() { }
+            """,
+            """
+            SILK2028 2:6: The return type of 'P' cannot be inferred because its body depends on it; add a return type annotation
+            2:21: 'P(String)' calls 'H' here
+            """,
+            """
+            SILK2028 3:6: The return type of 'H' cannot be inferred because its body depends on it; add a return type annotation
+            3:12: 'H' calls 'P(String)' here
+            """);
 
     [Fact]
     public void DefaultOfAConstructorParameter_IsCheckedOnce_AsAnInitializerIs()

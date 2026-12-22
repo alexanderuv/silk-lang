@@ -26,9 +26,9 @@ internal abstract class BoundCallable
         IReadOnlyList<ParameterSymbol> parameters, IReadOnlyList<BoundExpression?> defaults, IReadOnlyList<ConstantValue?> defaultConstants)
     {
         if (defaults.Count != parameters.Count)
-            throw new ArgumentException("A function has one default entry per parameter.", nameof(defaults));
+            throw new ArgumentException("There is one default entry per parameter.", nameof(defaults));
         if (defaultConstants.Count != parameters.Count)
-            throw new ArgumentException("A function has one default constant entry per parameter.", nameof(defaultConstants));
+            throw new ArgumentException("There is one default constant entry per parameter.", nameof(defaultConstants));
         for (var i = 0; i < parameters.Count; i++)
         {
             if (defaultConstants[i] is not null && defaults[i] is null)

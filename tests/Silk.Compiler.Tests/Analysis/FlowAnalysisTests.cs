@@ -52,6 +52,16 @@ public sealed class FlowAnalysisTests
         Assert.Equal((id, (2, column)), (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start)));
     }
 
+    [Theory]
+    [InlineData("self = s", 18)]
+    [InlineData("s.X = 1", 11)]
+    [InlineData("s.X += 1", 11)]
+    [InlineData("s.F()", 11)]
+    public void ChangeOfAStruct_ReadsTheLocalsItUses(string statement, int column)
+        => AssertSingleError(
+            $"struct S(var X: Int) {{ mutating func F() {{\nvar s: S; {statement} }} }}\nfunc Main() {{ }}",
+            DiagnosticDescriptors.Binder.UnassignedVariable, 2, column);
+
     [Fact]
     public void FunctionWithoutABody_IsNotReportedForAMissingReturn()
         => AssertSingleError("func F(): Int\nfunc Main() { }", DiagnosticDescriptors.Binder.MissingBody, 1, 6);
