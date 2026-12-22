@@ -7,14 +7,26 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The definitions of a struct that the program declares (runtime semantics, appendix A): its
-/// primary constructor, for each property a private backing field and its accessors, and its methods.
+/// primary constructor, for each property a private backing field and its accessors, its methods, and
+/// the generated members that compare it.
 /// </summary>
 internal sealed class EmittedStruct
 {
     private const MethodAttributes AccessorAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
 
+    private const MethodAttributes OverrideAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual;
+    private const MethodAttributes OperatorAttributes = AccessorAttributes | MethodAttributes.Static;
+
     private readonly EmittedMethod _constructor;
     private readonly ImmutableArray<StoredProperty> _properties;
+    private readonly EmittedMethod _equals;
+    private readonly EmittedMethod _objectEquals;
+    private readonly EmittedMethod _getHashCode;
+    private readonly EmittedMethod _equalityOperator;
+    private readonly EmittedMethod _inequalityOperator;
+
+    // The five methods above, in definition order.
+    private readonly ImmutableArray<EmittedMethod> _comparisonMethods;
 
     /// <summary>
     /// Creates the definitions of <paramref name="symbol"/>.
@@ -31,12 +43,21 @@ internal sealed class EmittedStruct
         _constructor = new EmittedMethod(
             ".ctor", AccessorAttributes | MethodAttributes.RTSpecialName, DefineParameters(symbol.Constructor), TypeSymbol.Unit);
         _properties = [.. symbol.Properties.Select(DefineProperty)];
+
+        // It implements IEquatable<T>, by its name and signature.
+        _equals = DefineGenerated(symbol.EqualsMethod, OverrideAttributes | MethodAttributes.NewSlot | MethodAttributes.Final);
+        _objectEquals = DefineGenerated(symbol.ObjectEqualsMethod, OverrideAttributes);
+        _getHashCode = DefineGenerated(symbol.GetHashCodeMethod, OverrideAttributes);
+        ImmutableArray<EmittedParameter> operands = [new("left", symbol), new("right", symbol)];
+        _equalityOperator = new EmittedMethod("op_Equality", OperatorAttributes, operands, TypeSymbol.Bool);
+        _inequalityOperator = new EmittedMethod("op_Inequality", OperatorAttributes, operands, TypeSymbol.Bool);
+        _comparisonMethods = [_equals, _objectEquals, _getHashCode, _equalityOperator, _inequalityOperator];
         Type = new EmittedType(
             symbol.Namespace,
             symbol.Name,
             TypeAttributes.Public | TypeAttributes.SequentialLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             [.. _properties.Select(static property => property.Field)],
-            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method), .. methods],
+            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method), .. methods, .. _comparisonMethods],
             [.. _properties.Select(static property => property.Definition)],
             valueType);
     }
@@ -48,16 +69,19 @@ internal sealed class EmittedStruct
     public EmittedType Type { get; }
 
     /// <summary>
-    /// Gets what a call of the constructor and of each accessor invokes.
+    /// Gets what a call of the constructor, of each accessor and of each generated method invokes.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
         => GetAccessors()
             .Select(accessor => KeyValuePair.Create<FunctionSymbol, CallTarget>(accessor.Symbol, layout.GetCallTarget(accessor.Method)))
-            .Append(new(Symbol.Constructor, layout.GetCreationTarget(_constructor)));
+            .Append(new(Symbol.Constructor, layout.GetCreationTarget(_constructor)))
+            .Append(new(Symbol.EqualsMethod, layout.GetCallTarget(_equals)))
+            .Append(new(Symbol.ObjectEqualsMethod, layout.GetCallTarget(_objectEquals)))
+            .Append(new(Symbol.GetHashCodeMethod, layout.GetCallTarget(_getHashCode)));
 
     /// <summary>
-    /// Emits the bodies of the constructor and the accessors.
+    /// Emits the bodies of the constructor, the accessors and the methods that compare the struct.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
@@ -74,14 +98,25 @@ internal sealed class EmittedStruct
                 ? MethodBodyEmitter.EmitReturnOfField(context, symbol.ReturnType, layout.GetHandle(field))
                 : MethodBodyEmitter.EmitStoresToFields(context, [layout.GetHandle(field)]));
         }
+
+        (TypeSymbol Type, FieldDefinitionHandle Field)[] properties = [.. Symbol.Properties.Select(property => (property.Type, fields[property]))];
+        yield return (_equals, MethodBodyEmitter.EmitEquals(context, properties));
+        yield return (_objectEquals, MethodBodyEmitter.EmitEqualsWithObject(context, Symbol));
+        yield return (_getHashCode, MethodBodyEmitter.EmitGetHashCode(context, properties));
+        yield return (_equalityOperator, MethodBodyEmitter.EmitEqualityOperator(context, Symbol, isEqual: true));
+        yield return (_inequalityOperator, MethodBodyEmitter.EmitEqualityOperator(context, Symbol, isEqual: false));
     }
 
     /// <summary>
-    /// Gets the fields and methods that the compiler generates for the properties.
+    /// Gets the fields and methods that the compiler generates.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public IEnumerable<EntityHandle> GetGeneratedMembers(MetadataLayout layout)
-        => [.. _properties.Select(property => (EntityHandle)layout.GetHandle(property.Field)), .. GetAccessors().Select(accessor => (EntityHandle)layout.GetHandle(accessor.Method))];
+        =>
+        [
+            .. _properties.Select(property => layout.GetHandle(property.Field)),
+            .. GetAccessors().Select(static accessor => accessor.Method).Concat(_comparisonMethods).Select(method => layout.GetHandle(method)),
+        ];
 
     /// <summary>
     /// Gets the accessors of every property, in definition order, each with the field it uses.
@@ -107,8 +142,10 @@ internal sealed class EmittedStruct
         return new StoredProperty(property, field, definition);
     }
 
-    private static EmittedMethod DefineAccessor(AccessorSymbol accessor)
-        => new(accessor.Name, AccessorAttributes, DefineParameters(accessor), accessor.ReturnType);
+    private static EmittedMethod DefineAccessor(AccessorSymbol accessor) => DefineGenerated(accessor, AccessorAttributes);
+
+    private static EmittedMethod DefineGenerated(FunctionSymbol method, MethodAttributes attributes)
+        => new(method.Name, attributes, DefineParameters(method), method.ReturnType);
 
     private static ImmutableArray<EmittedParameter> DefineParameters(FunctionSymbol function)
         => [.. function.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type))];

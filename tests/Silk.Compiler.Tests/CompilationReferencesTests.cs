@@ -467,6 +467,8 @@ public sealed class CompilationReferencesTests : IDisposable
             [
                 .. types,
                 ("System", "Convert"),
+                ("System", "HashCode"),
+                ("System", "IEquatable`1"),
                 ("System", "IFormatProvider"),
                 ("System", "IFormattable"),
                 ("System", "ValueType"),

@@ -82,8 +82,9 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
 - **V5 (structs)** is in progress.
-  - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration. The rest is still an error: changing a property, `mutating` methods, default values of constructor parameters, equality, and conversion to text or `Any`.
+  - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration. The rest is still an error: changing a property, `mutating` methods, default values of constructor parameters, `Copy`, and conversion to text.
   - A struct can have methods, `func Sum(): Int = X + Y`, with overloads, defaults and inferred return types. In them `self` is the struct, and a name without it means a local or parameter, then a member, then a top-level function, then a built-in one.
+  - `==`, `!=`, `Equals` and `GetHashCode` compare structs by their properties, also when they are boxed: `Point(1, 2) == Point(1, 2)`. A struct converts to `Any`. The text of one held as `Any` is only its type's name until `ToString` is generated.
   - A struct is a sealed .NET value type whose properties have private backing fields.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).

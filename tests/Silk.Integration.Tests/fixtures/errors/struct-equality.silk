@@ -1,0 +1,12 @@
+struct Point(let X: Int, let Y: Int)
+struct Other(let X: Int, let Y: Int)
+
+func Main() {
+    var p = Point(1, 2)
+    Print(p == Other(1, 2))
+    Print(p != 1)
+    Print(p < p)
+    p + p
+    Print(p === p)
+    p++
+}

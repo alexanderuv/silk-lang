@@ -74,7 +74,7 @@ internal static class OperatorTable
 
     /// <summary>
     /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c> to two bound operands whose types
-    /// <see cref="ApplyBinary"/> has no operator for, because a .NET type is among them.
+    /// <see cref="ApplyBinary"/> has no operator for, because a .NET type or a struct is among them.
     /// </summary>
     /// <returns>
     /// The comparison, or <see langword="null"/> if <paramref name="kind"/> is another operator,
@@ -128,7 +128,7 @@ internal static class OperatorTable
             : null;
 
     /// <summary>
-    /// Makes <c>==</c> or <c>!=</c> for two values of <paramref name="type"/>, a .NET type. The
+    /// Makes <c>==</c> or <c>!=</c> for two values of <paramref name="type"/>, by <c>Equals</c>. The
     /// default comparer of the type calls the <c>Equals</c> that rule 5.5.4 names, and handles
     /// null. The values of an enum are equal when their numbers are, so they need no call.
     /// </summary>
@@ -141,6 +141,16 @@ internal static class OperatorTable
             : new(kind, isEqual ? BoundBinaryOperatorKind.ObjectEqual : BoundBinaryOperatorKind.ObjectNotEqual, type, type, TypeSymbol.Bool,
                 new() { ComparedType = type, NegatesResult = !isEqual });
     }
+
+    /// <summary>
+    /// Gets the IL that compares two values of a property of type <paramref name="type"/> for the
+    /// generated equality of its struct (rule 4.4.5): that of <c>==</c>, except that <c>Float</c>
+    /// and <c>Double</c> are compared by <c>Equals</c>, so that a <c>NaN</c> equals a <c>NaN</c>.
+    /// </summary>
+    public static OperatorIL PropertyEquality(TypeSymbol type)
+        => type.NumericKind != NumericKind.FloatingPoint && LookupBinary(BinaryOperatorKind.Equals, type, type) is { } equals
+            ? equals.IL
+            : ValueEquality(BinaryOperatorKind.Equals, type).IL;
 
     /// <summary>
     /// Gets whether an object can have both of two reference types: one is a subtype of the
