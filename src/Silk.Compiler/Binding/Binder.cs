@@ -1070,7 +1070,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
-                return ReadMember(syntax, property, new BoundSelfExpression(syntax, property.DeclaringType));
+                return ReadMember(syntax, StorageOf(property, context), SelfAt(syntax, property.DeclaringType, context));
             case MethodSymbol method:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);

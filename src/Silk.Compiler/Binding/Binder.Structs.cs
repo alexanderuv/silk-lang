@@ -212,12 +212,27 @@ internal sealed partial class Binder
                 ReportMethodInConstructorDefault(syntax.Span, parameter, calledByName.DisplayName, calledByName.DeclaredAt ?? syntax.Span);
         }
         else if (context.EnclosingType is { } type)
-            return new BoundSelfExpression(syntax, type);
+            return SelfAt(syntax, type, context);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
 
         return new BoundErrorExpression(syntax);
     }
+
+    /// <summary>
+    /// Gets the struct <paramref name="type"/> that the code at <paramref name="context"/> runs on,
+    /// for <paramref name="syntax"/>, which is <c>self</c> or the name of a member.
+    /// </summary>
+    private static BoundSelfExpression SelfAt(SyntaxNode syntax, StructSymbol type, BindingContext context)
+        => new(syntax, type, isMutable: FindReasonNotToChangeSelf(context) is null);
+
+    /// <summary>
+    /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
+    /// its backing field in the body of the struct that declares it, on any value of the struct,
+    /// and elsewhere the property itself, whose accessors are called (rule 4.4.2.2).
+    /// </summary>
+    private static ValueMemberSymbol StorageOf(PropertySymbol property, BindingContext context)
+        => context.EnclosingType == property.DeclaringType ? property.BackingField : property;
 
     /// <summary>
     /// Reports a call, at <paramref name="span"/>, of a method by its name alone in the default value of
@@ -362,15 +377,4 @@ internal sealed partial class Binder
         ReportUnsupported(syntax.Span, "The text of a struct");
         return false;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="value"/> is a struct read from a property of a struct that the
-    /// program declares, or a field of one, so that it is a copy that a change would be lost in.
-    /// </summary>
-    private static bool IsReadFromStruct(BoundExpression value) => value switch
-    {
-        BoundCallExpression { Function: AccessorSymbol } => true,
-        BoundFieldExpression { Receiver: { Type.IsValueType: true } receiver } => IsReadFromStruct(receiver),
-        _ => false,
-    };
 }

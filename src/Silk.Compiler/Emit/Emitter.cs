@@ -79,7 +79,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             stubs
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
                 .Concat(structs.SelectMany(type => type.GetDefaultStubTargets(layout)))
-                .ToDictionary());
+                .ToDictionary(),
+            structs.SelectMany(type => type.GetBackingFields(layout)).ToDictionary());
 
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)

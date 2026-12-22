@@ -224,7 +224,6 @@ public sealed class BinderStructTests
     [InlineData("let a: Any = 1; Print(true ? a : (false ? p : p))", "35: The text of a struct")]
     [InlineData("p.ToString()", "3: The member 'ToString' of a struct")]
     [InlineData("p.Copy()", "3: The member 'Copy' of a struct")]
-    [InlineData("var h = MakeHolder(); h.P.X = 1", "23: Changing a struct inside a struct")]
     public void UseThatIsNotYetSupported_IsReported(string statement, string error)
         => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", $"SILK2015 5:{error} is not yet supported by the compiler");
 

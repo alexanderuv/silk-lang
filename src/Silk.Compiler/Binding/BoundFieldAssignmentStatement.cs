@@ -1,10 +1,11 @@
-using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Stores a value in a .NET field. An assignment of a property is a call of its setter.
+/// Stores a value in a field. An assignment of a property is a call of its setter, or, in the body
+/// of the struct that declares it, one of its backing field (rule 4.4.2.2).
 /// </summary>
 /// <param name="syntax">The syntax of the assignment.</param>
 /// <param name="field">The field.</param>
@@ -15,7 +16,7 @@ namespace Silk.Compiler.Binding;
 /// <param name="value">The value being stored, already of the field's type.</param>
 internal sealed class BoundFieldAssignmentStatement(
     SyntaxNode syntax,
-    MetadataField field,
+    IFieldSymbol field,
     BoundExpression? receiver,
     BoundExpression value) : BoundStatement, ILoweredNode
 {
@@ -30,7 +31,7 @@ internal sealed class BoundFieldAssignmentStatement(
     /// <summary>
     /// Gets the field being assigned.
     /// </summary>
-    public MetadataField Field { get; } = field;
+    public IFieldSymbol Field { get; } = field;
 
     /// <summary>
     /// Gets the object or struct whose field is assigned, which is evaluated before the value,
