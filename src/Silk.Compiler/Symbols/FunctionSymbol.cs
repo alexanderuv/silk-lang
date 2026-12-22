@@ -37,6 +37,13 @@ internal class FunctionSymbol(
     /// </summary>
     public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
 
+    /// <summary>
+    /// Gets whether this is a <c>mutating</c> method of a struct, or a setter that counts as one, so
+    /// that it is called only on a struct that may change (rule 4.4). It is <see langword="false"/>
+    /// for a method of any other .NET struct, which may change it without saying so (rule 4.4.3).
+    /// </summary>
+    public virtual bool IsMutating => false;
+
     // _returnType is null exactly while an inferred return type is pending; _inference
     // holds the binder's callbacks for that time and is cleared once it is inferred.
     private TypeSymbol? _returnType = returnType;

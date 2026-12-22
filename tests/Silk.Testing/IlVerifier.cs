@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
@@ -8,7 +9,8 @@ namespace Silk.Testing;
 
 /// <summary>
 /// Verifies emitted assemblies with ILVerify, resolving their references against the
-/// reference assemblies of the runtime the tests run on, and then the libraries of the tests.
+/// reference assemblies of the runtime the tests run on, then the libraries of the tests, and
+/// then the assemblies that a test references by their paths.
 /// </summary>
 internal static class IlVerifier
 {
@@ -18,13 +20,13 @@ internal static class IlVerifier
     /// Verifies the assembly in <paramref name="assembly"/> and returns one message per
     /// verification error, each naming the method or type it was found in.
     /// </summary>
-    public static IReadOnlyList<string> Verify(byte[] assembly)
+    public static IReadOnlyList<string> Verify(byte[] assembly, params ImmutableArray<string> referencePaths)
     {
         using var peReader = new PEReader(new MemoryStream(assembly));
         var metadata = peReader.GetMetadataReader();
         var name = metadata.GetString(metadata.GetAssemblyDefinition().Name);
 
-        using var resolver = new ReferenceResolver(ReferenceDirectory.Value, name, peReader);
+        using var resolver = new ReferenceResolver(ReferenceDirectory.Value, referencePaths, name, peReader);
         var verifier = new Verifier(resolver, new VerifierOptions { SanityChecks = true });
         verifier.SetSystemModuleName(new AssemblyNameInfo("System.Runtime"));
 
@@ -34,9 +36,9 @@ internal static class IlVerifier
     /// <summary>
     /// Fails the test if the assembly in <paramref name="assembly"/> does not pass ILVerify.
     /// </summary>
-    public static void AssertVerifies(byte[] assembly)
+    public static void AssertVerifies(byte[] assembly, params ImmutableArray<string> referencePaths)
     {
-        var errors = Verify(assembly);
+        var errors = Verify(assembly, referencePaths);
         Assert.True(errors.Count == 0, $"ILVerify reported errors:\n{string.Join("\n", errors)}");
     }
 
@@ -110,14 +112,14 @@ internal static class IlVerifier
 
     /// <summary>
     /// Resolves the verified assembly to itself and every other assembly to the reference pack
-    /// or, if it is not there, to the folder of the running tests.
+    /// or, if it is not there, to the folder of the running tests or one of the given paths.
     /// </summary>
     /// <remarks>
     /// ILVerify identifies a module by its <see cref="PEReader"/>, so each name resolves to the
     /// same reader for the life of the resolver; otherwise one assembly would load as two
     /// modules with distinct, incompatible types.
     /// </remarks>
-    private sealed class ReferenceResolver(string referenceDirectory, string selfName, PEReader self) : IResolver, IDisposable
+    private sealed class ReferenceResolver(string referenceDirectory, ImmutableArray<string> referencePaths, string selfName, PEReader self) : IResolver, IDisposable
     {
         private static readonly ConcurrentDictionary<string, byte[]?> Images = new(StringComparer.OrdinalIgnoreCase);
 
@@ -131,7 +133,7 @@ internal static class IlVerifier
             if (_readers.TryGetValue(assemblyName.Name, out var reader))
                 return reader;
 
-            var image = ReadImage(referenceDirectory, assemblyName) ?? ReadImage(AppContext.BaseDirectory, assemblyName);
+            var image = ReadImage(referenceDirectory, assemblyName) ?? ReadImage(AppContext.BaseDirectory, assemblyName) ?? ReadReferencedImage(assemblyName);
             reader = image is null ? null : new PEReader(new MemoryStream(image));
             _readers.Add(assemblyName.Name, reader);
             return reader;
@@ -139,6 +141,11 @@ internal static class IlVerifier
 
         private static byte[]? ReadImage(string directory, AssemblyNameInfo assemblyName)
             => Images.GetOrAdd(Path.Combine(directory, $"{assemblyName.Name}.dll"), static path => File.Exists(path) ? File.ReadAllBytes(path) : null);
+
+        private byte[]? ReadReferencedImage(AssemblyNameInfo assemblyName)
+            => referencePaths.FirstOrDefault(path => string.Equals(Path.GetFileNameWithoutExtension(path), assemblyName.Name, StringComparison.OrdinalIgnoreCase)) is { } path
+                ? File.ReadAllBytes(path)
+                : null;
 
         public PEReader? ResolveModule(AssemblyNameInfo referencingAssembly, string fileName) => null;
 

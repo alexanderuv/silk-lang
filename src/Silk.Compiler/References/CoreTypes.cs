@@ -23,7 +23,9 @@ internal sealed class CoreTypes
         ("System", "ValueType"),
         ("System.Collections.Generic", "EqualityComparer`1"),
         ("System.Globalization", "CultureInfo"),
+        ("System.Reflection", "AssemblyMetadataAttribute"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
+        ("System.Runtime.CompilerServices", "IsReadOnlyAttribute"),
         ("System.Runtime.InteropServices", "InAttribute"),
     ];
 
@@ -75,8 +77,14 @@ internal sealed class CoreTypes
     /// <summary>Gets <c>System.Globalization.CultureInfo</c>.</summary>
     public MetadataTypeSymbol CultureInfo => _types[("System.Globalization", "CultureInfo")];
 
+    /// <summary>Gets <c>System.Reflection.AssemblyMetadataAttribute</c>.</summary>
+    public MetadataTypeSymbol AssemblyMetadataAttribute => _types[("System.Reflection", "AssemblyMetadataAttribute")];
+
     /// <summary>Gets <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.</summary>
     public MetadataTypeSymbol CompilerGeneratedAttribute => _types[("System.Runtime.CompilerServices", "CompilerGeneratedAttribute")];
+
+    /// <summary>Gets <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.</summary>
+    public MetadataTypeSymbol IsReadOnlyAttribute => _types[("System.Runtime.CompilerServices", "IsReadOnlyAttribute")];
 
     /// <summary>Gets <c>System.Runtime.InteropServices.InAttribute</c>.</summary>
     public MetadataTypeSymbol InAttribute => _types[("System.Runtime.InteropServices", "InAttribute")];

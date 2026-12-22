@@ -369,7 +369,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
         }
 
-        if (node is { Function: MethodSymbol { IsMutating: true }, Receiver: { } receiver } && Places.IsCopyOfProperty(receiver))
+        if (node is { Function.IsMutating: true, Receiver: { } receiver } && Places.IsCopyOfProperty(receiver))
             return Visit(CallOnCopy(node, receiver));
 
         var call = (BoundCallExpression)base.VisitCallExpression(node);

@@ -10,6 +10,12 @@ namespace Silk.Compiler.References;
 /// </summary>
 internal static class MetadataAttributes
 {
+    /// <summary>
+    /// The key of the <c>[AssemblyMetadata]</c> that every assembly of Silk has, whose value is the
+    /// version of what Silk's metadata means (runtime semantics 11.4).
+    /// </summary>
+    public const string SilkVersionKey = "Silk.MetadataVersion";
+
     private const string CompilerServices = "System.Runtime.CompilerServices";
 
     // The feature that the constructors of a type with required members require.
@@ -24,6 +30,15 @@ internal static class MetadataAttributes
     /// </summary>
     public static bool Has(MetadataReader reader, CustomAttributeHandleCollection attributes, string @namespace, string name)
         => Find(reader, attributes, @namespace, name) is not null;
+
+    /// <summary>
+    /// Gets whether <paramref name="attributes"/>, those of an assembly, says that Silk emitted it,
+    /// with an <c>[AssemblyMetadata]</c> whose key is <see cref="SilkVersionKey"/>.
+    /// </summary>
+    public static bool HasSilkVersion(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => attributes.Select(reader.GetCustomAttribute).Any(attribute =>
+            IsOfType(reader, attribute, "System.Reflection", "AssemblyMetadataAttribute")
+            && ReadArguments(reader, attribute).ReadSerializedString() == SilkVersionKey);
 
     /// <summary>
     /// Gets whether <paramref name="attributes"/> marks a C# <c>params</c> parameter.

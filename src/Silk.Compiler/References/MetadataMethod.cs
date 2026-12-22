@@ -89,6 +89,13 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool IsReadOnly { get; }
 
     /// <summary>
+    /// Gets whether the method changes the struct it is called on. Only an assembly of Silk says so,
+    /// by not marking it (runtime semantics 11.4).
+    /// </summary>
+    public override bool IsMutating
+        => DeclaringType is { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: true } && !IsReadOnly && !IsStatic && !IsConstructor;
+
+    /// <summary>
     /// Gets whether this is a constructor. Its <see cref="FunctionSymbol.ReturnType"/> is the
     /// type it creates.
     /// </summary>

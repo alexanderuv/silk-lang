@@ -52,6 +52,26 @@ public sealed class EmitterTests
         Assert.Equal(("Com.Example", "Program"), (reader.GetString(program.Namespace), reader.GetString(program.Name)));
     }
 
+    // Runtime semantics 11.4: the mark tells a Silk assembly from any other .NET one.
+    [Theory]
+    [InlineData("func Main() { }")]
+    [InlineData("namespace A\nstruct S(let N: Int)\nfunc Main() { }")]
+    public void Assembly_IsMarkedAsOneOfSilk(string source)
+    {
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));
+        var reader = pe.GetMetadataReader();
+
+        var attribute = reader.GetCustomAttribute(Assert.Single(reader.GetAssemblyDefinition().GetCustomAttributes()));
+        var type = reader.GetTypeReference((TypeReferenceHandle)reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent);
+        Assert.Equal(("System.Reflection", "AssemblyMetadataAttribute"), (reader.GetString(type.Namespace), reader.GetString(type.Name)));
+
+        var value = reader.GetBlobReader(attribute.Value);
+        Assert.Equal(1, value.ReadUInt16()); // The prolog
+        Assert.Equal(("Silk.MetadataVersion", "1"), (value.ReadSerializedString(), value.ReadSerializedString()));
+        Assert.Equal(0, value.ReadUInt16()); // No named arguments
+        Assert.Equal(0, value.RemainingBytes);
+    }
+
     [Fact]
     public void Emitter_RejectsAStringConcatenation()
     {

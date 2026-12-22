@@ -20,11 +20,8 @@ internal sealed class MethodSymbol(
     /// <summary>Gets the struct that has the method.</summary>
     public StructSymbol DeclaringType { get; } = declaringType;
 
-    /// <summary>
-    /// Gets whether the method is declared <c>mutating</c>, so that it may change <c>self</c> and is
-    /// called only on a struct that may change (rule 4.4).
-    /// </summary>
-    public bool IsMutating { get; } = HasModifier(declaration, ModifierKind.Mutating);
+    /// <inheritdoc/>
+    public override bool IsMutating { get; } = HasModifier(declaration, ModifierKind.Mutating);
 
     /// <summary>
     /// Gets whether the method overrides one of <c>Any</c>: it is declared <c>override</c>, or

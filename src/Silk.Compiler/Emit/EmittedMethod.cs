@@ -33,4 +33,10 @@ internal sealed class EmittedMethod(
 
     /// <summary>The method's return type; <c>Unit</c> is <c>void</c>.</summary>
     public TypeSymbol ReturnType { get; } = returnType;
+
+    /// <summary>
+    /// Whether this is an instance method of a struct that does not change it, a <c>readonly</c>
+    /// member in C# (runtime semantics 11.4).
+    /// </summary>
+    public bool IsReadOnly { get; init; }
 }

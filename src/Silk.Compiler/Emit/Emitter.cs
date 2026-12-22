@@ -24,6 +24,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.HideBySig;
 
     /// <summary>
+    /// The version of what the metadata of the assembly means, which says that it is one of Silk.
+    /// </summary>
+    private const string MetadataVersion = "1";
+
+    /// <summary>
     /// The value blob of a custom attribute without arguments: the prolog and a count of
     /// zero named arguments.
     /// </summary>
@@ -102,6 +107,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 bodyOffsets[method] = bodyOffset;
             foreach (var member in type.GetGeneratedMembers(layout))
                 MarkAsGenerated(member);
+
+            if (type.Symbol.IsReadOnly)
+                MarkAsReadOnly(layout.GetHandle(type.Type));
+            foreach (var method in type.Type.Methods.Where(static method => method.IsReadOnly))
+                MarkAsReadOnly(layout.GetHandle(method));
         }
 
         var structOfType = structs.ToDictionary(static type => type.Type, static type => type.Symbol);
@@ -113,7 +123,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
 
         // The MVID is a placeholder until the image is serialized; it is then
         // patched with an ID derived from the image's content.
-        var mvid = DefineAssemblyAndModule(metadata);
+        var mvid = DefineAssemblyAndModule(metadata, references);
 
         var entryPoint = _program.MainFunction is { } main ? layout.GetHandle(methods[main.Symbol]) : default;
         return PEImageWriter.Write(metadata, context.Bodies.Builder, mvid, entryPoint);
@@ -132,22 +142,37 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             return defined.DrainToImmutable();
         }
 
-        void MarkAsGenerated(EntityHandle definition) => metadata.AddCustomAttribute(
-            definition, references.GetCompilerGeneratedConstructor(), metadata.GetOrAddBlob(AttributeValueWithoutArguments));
+        void MarkAsGenerated(EntityHandle definition) => Mark(definition, references.GetCompilerGeneratedConstructor());
+
+        void MarkAsReadOnly(EntityHandle definition) => Mark(definition, references.GetIsReadOnlyConstructor());
+
+        void Mark(EntityHandle definition, EntityHandle attribute)
+            => metadata.AddCustomAttribute(definition, attribute, metadata.GetOrAddBlob(AttributeValueWithoutArguments));
     }
 
     /// <summary>
-    /// Adds the Assembly and Module rows, and reserves the module version ID.
+    /// Adds the Assembly row, with the mark that says that Silk emitted it (runtime semantics 11.4),
+    /// and the Module row, and reserves the module version ID.
     /// </summary>
-    private ReservedBlob<GuidHandle> DefineAssemblyAndModule(MetadataBuilder metadata)
+    private ReservedBlob<GuidHandle> DefineAssemblyAndModule(MetadataBuilder metadata, MetadataReferences references)
     {
-        metadata.AddAssembly(
+        var assembly = metadata.AddAssembly(
             metadata.GetOrAddString(_moduleName),
             version: new Version(1, 0, 0, 0),
             culture: default,
             publicKey: default,
             flags: default,
             hashAlgorithm: AssemblyHashAlgorithm.None);
+
+        var mark = new BlobBuilder();
+        new BlobEncoder(mark).CustomAttributeSignature(
+            static arguments =>
+            {
+                arguments.AddArgument().Scalar().Constant(MetadataAttributes.SilkVersionKey);
+                arguments.AddArgument().Scalar().Constant(MetadataVersion);
+            },
+            static namedArguments => namedArguments.Count(0));
+        metadata.AddCustomAttribute(assembly, references.GetAssemblyMetadataConstructor(), metadata.GetOrAddBlob(mark));
 
         var mvid = metadata.ReserveGuid();
         metadata.AddModule(
@@ -172,5 +197,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 _ => FunctionAttributes | MethodAttributes.Static,
             },
             EmittedParameter.Of(function),
-            function.Symbol.ReturnType);
+            function.Symbol.ReturnType)
+        {
+            IsReadOnly = function.Symbol is MethodSymbol { IsMutating: false },
+        };
 }
