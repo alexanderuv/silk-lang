@@ -203,6 +203,8 @@ public sealed class ReferenceConversionTests
     [Theory]
     [InlineData("true ? 1 : \"a\"", "SILK2034 2:14: The branches of '? :' have incompatible types 'Int' and 'String'")]
     [InlineData("true ? Pawn() : Queen()", "SILK2034 2:14: The branches of '? :' have incompatible types 'Pawn' and 'Queen'")]
+    [InlineData("true ? (true ? Pawn() : Piece()) : \"a\"", "SILK2034 2:14: The branches of '? :' have incompatible types 'Piece' and 'String'")]
+    [InlineData("true ? (true ? 'a' : 2.GetHashCode()) : 1.5", "SILK2034 2:14: The branches of '? :' have incompatible types 'Char' and 'Double'")]
     public void Branches_WithoutACommonType_AreAnError(string value, string expected) => AssertErrors($"let x = {value}", expected);
 
     [Fact]

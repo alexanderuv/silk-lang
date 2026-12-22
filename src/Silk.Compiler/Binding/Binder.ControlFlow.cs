@@ -182,8 +182,8 @@ internal sealed partial class Binder
         if (use.AllowsMixedBranches)
             return TypeSymbol.Any;
 
-        var first = values[0].Type;
-        var (firstName, otherName) = TypeNames.Of(first, values.First(v => !CanSettle(v, first)).Type);
+        var (first, other) = IncompatibleTypes(values);
+        var (firstName, otherName) = TypeNames.Of(first, other);
         _diagnostics.Report(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, keywordSpan, construct, firstName, otherName);
         return TypeSymbol.Error;
     }
@@ -205,6 +205,46 @@ internal sealed partial class Binder
             .Select(static v => v.Type)
             .Distinct()
             .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
+
+    /// <summary>
+    /// Finds two types to name in the error about <paramref name="values"/> that have no common
+    /// type (see <see cref="CommonType"/>), in source order. Neither converts to the other: of a
+    /// <c>Char</c>, an <c>Int</c> and a <c>Double</c>, these are <c>Char</c> and <c>Double</c>, also
+    /// where the first two are the branches of a nested conditional, whose own type is <c>Int</c>.
+    /// </summary>
+    private (TypeSymbol First, TypeSymbol Other) IncompatibleTypes(IReadOnlyList<FlexibleValue> values)
+    {
+        // A value that converts to the type of another, whose type does not convert back, is not
+        // the one to compare with: the other is closer to what the common type would be.
+        var widest = values.First(v => !values.Any(other => CanSettle(v, other.Type) && !IsImplicitConversion(other.Type, v.Type)));
+        var misfit = values.First(v => !CanSettle(v, widest.Type));
+        var widestType = TypeThatCannotSettle(widest, misfit.Type);
+        var misfitType = TypeThatCannotSettle(misfit, widest.Type);
+        return values.First(v => v == widest || v == misfit) == widest ? (widestType, misfitType) : (misfitType, widestType);
+    }
+
+    /// <summary>
+    /// Gets the type that keeps <paramref name="value"/> from settling on <paramref name="type"/>:
+    /// its own type if a branch of that type does not convert, and otherwise the type of the first
+    /// nested branch that does not. When everything converts, as between arrays that convert to
+    /// each other, it is the value's own type.
+    /// </summary>
+    private TypeSymbol TypeThatCannotSettle(FlexibleValue value, TypeSymbol type)
+    {
+        List<TypeSymbol> misfits = [.. TypesThatCannotSettle(value, type)];
+        return misfits.Count == 0 || misfits.Contains(value.Type) ? value.Type : misfits[0];
+    }
+
+    /// <summary>
+    /// Gets the types of the expressions that <paramref name="value"/> ends in and that do not
+    /// convert to <paramref name="type"/>, in source order.
+    /// </summary>
+    private IEnumerable<TypeSymbol> TypesThatCannotSettle(FlexibleValue value, TypeSymbol type) => value switch
+    {
+        SettledValue settled => CanConvert(settled.Expression, type) ? [] : [settled.Type],
+        FlexibleBlock { Value: { } blockValue } => TypesThatCannotSettle(blockValue, type),
+        _ => Branches(value).SelectMany(branch => TypesThatCannotSettle(branch, type)),
+    };
 
     /// <summary>
     /// Gets the place of <paramref name="array"/> among the types that branches may have in common, the first being 0.
