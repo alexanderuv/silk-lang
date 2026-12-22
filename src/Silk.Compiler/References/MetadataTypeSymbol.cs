@@ -167,6 +167,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public Supertypes Supertypes => _supertypes ??= FindSupertypes();
 
     /// <summary>
+    /// Gets each type <c>T</c> whose <c>IComparable&lt;T&gt;</c> this type itself implements or
+    /// extends, as <see cref="SignatureType.Type"/> gives it.
+    /// </summary>
+    public ImmutableArray<TypeSymbol> ComparedTypes
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(ReadComparedTypes);
+            return field;
+        }
+    }
+
+    /// <summary>
     /// Creates the symbol of a type. <see cref="ReferenceSet.GetSymbol"/> calls this once per type.
     /// </summary>
     public static MetadataTypeSymbol Create(ReferenceSet references, ReferenceAssembly assembly, TypeDefinitionHandle handle)
@@ -452,6 +466,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private List<(MetadataTypeSymbol? Type, MemberObstacle? Missing)> ResolveInterfaces(MetadataReader reader)
         => [.. reader.GetTypeDefinition(_handle).GetInterfaceImplementations()
             .Select(handle => Resolve(reader, reader.GetInterfaceImplementation(handle).Interface))];
+
+    private ImmutableArray<TypeSymbol> ReadComparedTypes(MetadataReader reader)
+    {
+        var provider = new SignatureTypeProvider(_references, Assembly);
+        return [.. reader.GetTypeDefinition(_handle).GetInterfaceImplementations()
+            .Select(handle => reader.GetInterfaceImplementation(handle).Interface)
+            .Where(type => Resolve(reader, type).Type is { Namespace: "System", MetadataName: "IComparable`1", DeclaringType: null })
+            .SelectMany(type => TypeIdentityProvider.ReadTypeArguments(provider, reader, type, context: null))
+            .Select(static argument => argument.Type)];
+    }
 
     /// <summary>
     /// Finds the type <paramref name="type"/> refers to, or says why the references do not have it.

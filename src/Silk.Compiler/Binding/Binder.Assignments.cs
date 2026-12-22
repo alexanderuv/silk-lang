@@ -55,14 +55,7 @@ internal sealed partial class Binder
         var op = OperatorTable.LookupUnary(syntax.Kind, target.Type);
         if (op is null)
         {
-            if (UnsupportedUnaryOperator(syntax.Kind, target.Type) is { } unsupported)
-            {
-                ReportUnsupported(SpanOf(syntax.OperatorTokens), unsupported);
-                return new BoundErrorExpression(syntax);
-            }
-
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, SpanOf(syntax.OperatorTokens),
-                UnaryOperatorTable.ByKind[syntax.Kind].Spelling, target.Type.Name);
+            ReportUnaryOperator(syntax.Kind, SpanOf(syntax.OperatorTokens), target.Type);
             return new BoundErrorExpression(syntax);
         }
 
@@ -161,7 +154,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, identifier);
                 return null;
             case null:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name);
                 return null;
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);

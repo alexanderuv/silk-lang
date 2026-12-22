@@ -821,11 +821,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type name '{0}' is ambiguous between '{1}' and '{2}'; write the full name",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A method used as a value. Arguments: its type and its name.</summary>
-        public static readonly DiagnosticDescriptor MemberIsMethod = new(
+        /// <summary>A function or a method used as a value. Arguments: its name, for a method after its type, and "function" or "method".</summary>
+        public static readonly DiagnosticDescriptor FunctionUsedAsValue = new(
             id: "SILK2084",
-            title: "Method used as a value",
-            messageFormat: "'{0}' is a method and must be called",
+            title: "Function used as a value",
+            messageFormat: "'{0}' is a {1} and must be called",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

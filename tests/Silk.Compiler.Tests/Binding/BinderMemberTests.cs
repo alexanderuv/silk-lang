@@ -137,7 +137,7 @@ public sealed class BinderMemberTests
     [Fact]
     public void Diagnostics_OfMembers_AreAtTheirNames()
     {
-        AssertSingleError("func Main() { Print(Math.Max) }", DiagnosticDescriptors.Binder.MemberIsMethod, 1, 26);
+        AssertSingleError("func Main() { Print(Math.Max) }", DiagnosticDescriptors.Binder.FunctionUsedAsValue, 1, 26);
         AssertSingleError("func Main() { \"abc\".Length = 1 }", DiagnosticDescriptors.Binder.CannotAssignToMember, 1, 21);
         AssertSingleError("func Main() { let v = System.Numerics.Vector2(); v.X = 1f }", DiagnosticDescriptors.Binder.CannotChangeMember, 1, 52);
         AssertSingleError("func Main() { Math.PI() }", DiagnosticDescriptors.Binder.NotCallable, 1, 20);

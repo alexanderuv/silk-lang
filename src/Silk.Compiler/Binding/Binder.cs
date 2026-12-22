@@ -810,14 +810,7 @@ internal sealed partial class Binder
         if (OperatorTable.ApplyUnary(syntax, syntax.Kind, operand) is { } unary)
             return unary;
 
-        if (UnsupportedUnaryOperator(syntax.Kind, operand.Type) is { } unsupported)
-        {
-            ReportUnsupported(syntax.OperatorTokens[0].Span, unsupported);
-            return new BoundErrorExpression(syntax);
-        }
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedUnaryOperator, syntax.OperatorTokens[0].Span,
-            UnaryOperatorTable.ByKind[syntax.Kind].Spelling, operand.Type.Name);
+        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type);
         return new BoundErrorExpression(syntax);
     }
 
@@ -859,11 +852,8 @@ internal sealed partial class Binder
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);
         }
-        // A .NET type can define any other operator but the logical ones and `?:`.
-        else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.Elvis)
-            && (IsDotNetType(left.Type) || IsDotNetType(right.Type)))
+        else if (ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
         {
-            ReportUnsupported(operatorSpan, DotNetOperator);
             return new BoundErrorExpression(syntax);
         }
 
@@ -967,11 +957,14 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
+            case FunctionSymbol:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, syntax.Span, name, "function");
+                return new BoundErrorExpression(syntax);
             case null when FindTypeOrNamespace(name) is { } meaning:
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             default:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -1013,11 +1006,11 @@ internal sealed partial class Binder
                 break;
             case VariableSymbol or ParameterSymbol:
                 break;
+            case null when HasNamespace(name):
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, identifier.Span, name);
+                break;
             default:
-                _diagnostics.Report(
-                    HasNamespace(name) ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.UndefinedFunction,
-                    identifier.Span,
-                    name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, name);
                 break;
         }
 

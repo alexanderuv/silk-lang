@@ -142,8 +142,8 @@ public sealed class ReferenceConversionTests
     [InlineData("a.Finalize()", "SILK2066 3:3: 'Finalize' is protected and cannot be used here")]
     [InlineData("a.Length", "SILK2065 3:3: The type 'Any' has no member named 'Length'")]
     [InlineData("a.ReferenceEquals(a, a)", "SILK2072 3:3: 'Any.ReferenceEquals' is static; use it through the type 'Any'")]
-    [InlineData("Print(a < a)", "SILK2015 3:9: An operator of a .NET type is not yet supported by the compiler")]
-    [InlineData("Print(5 + a)", "SILK2015 3:9: An operator of a .NET type is not yet supported by the compiler")]
+    [InlineData("Print(a < a)", "SILK2020 3:9: Operator '<' cannot be applied to operands of type 'Any' and 'Any'")]
+    [InlineData("Print(5 + a)", "SILK2020 3:9: Operator '+' cannot be applied to operands of type 'Int' and 'Any'")]
     public void OtherUseOfAny_IsAnError(string statement, string expected)
         => AssertDiagnostics($"func Main() {{\nlet a: Any = 1\n{statement}\n}}", expected);
 
