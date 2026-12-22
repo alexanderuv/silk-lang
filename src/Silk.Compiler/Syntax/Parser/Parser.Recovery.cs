@@ -144,13 +144,12 @@ internal sealed partial class Parser
     /// <paramref name="start"/>. Brackets, strings and interpolations opened while skipping
     /// are skipped whole, and so are the strings and interpolations the construct opened
     /// before its error, the brackets a statement did, and the parentheses of a primary
-    /// constructor (<see cref="FindOpenConstructor"/>), unless a declaration after them shows
-    /// that their <c>)</c> is missing; a closer that nothing open awaits
-    /// is skipped as a stray. Outside them, skipping stops at the <paramref name="scope"/>'s
-    /// recovery point, never at the construct's first token, and stops before a <c>}</c>
-    /// that closes the enclosing block or type body, or the end of the interpolation the
-    /// construct is in. A declaration that opened its body stops just after the <c>}</c>
-    /// that closes it.
+    /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
+    /// (<see cref="IsConstructorUnclosed"/>); a closer that nothing open awaits is skipped as a
+    /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
+    /// never at the construct's first token, and stops before a <c>}</c> that closes the
+    /// enclosing block or type body, or the end of the interpolation the construct is in. A
+    /// declaration that opened its body stops just after the <c>}</c> that closes it.
     /// </summary>
     private void SkipAbandoned(int start, RecoveryScope scope)
     {
@@ -171,10 +170,8 @@ internal sealed partial class Parser
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
-            var canStop = inConstructor
-                ? !awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd) && IsAtDeclarationOtherThanParameter()
-                : awaited.Count == 0;
-            if (canStop && _position > start && IsAtRecoveryPoint(start, scope))
+            if ((inConstructor || awaited.Count == 0) && _position > start && IsAtRecoveryPoint(start, scope)
+                && (!inConstructor || IsConstructorUnclosed(awaited)))
                 return;
             if (!awaited.Contains(TokenKind.InterpolationEnd)
                 && (kind == TokenKind.InterpolationEnd
@@ -222,15 +219,20 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token, a keyword that can start a declaration, or modifiers before one,
-    /// starts one that is not a parameter of the primary constructor it is found in. A <c>let</c>
-    /// or <c>var</c> there starts a parameter, and any other keyword needs a name after it:
-    /// without one it stands where a name is due, or starts an <c>object</c> expression.
+    /// Whether the declaration that the current token starts shows that the <c>)</c> of the primary
+    /// constructor before it is missing. It does when it has a name, starts a line and is in no
+    /// braces or string opened in the constructor. A <c>let</c> or <c>var</c> does not, because it
+    /// may be a parameter. A keyword with no name after it stands where a parameter's name is due,
+    /// or starts an <c>object</c> expression.
     /// </summary>
-    private bool IsAtDeclarationOtherThanParameter()
+    private bool IsConstructorUnclosed(AwaitedClosers awaited)
     {
-        var offset = OffsetPastModifiers();
-        return Peek(offset).Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword) && IsIdentifier(Peek(offset + 1).Kind);
+        var keyword = OffsetPastModifiers();
+        return IsAtStartOfLine()
+            && Peek(keyword).Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword)
+            && IsIdentifier(Peek(keyword + 1).Kind)
+            && !awaited.Contains(TokenKind.CloseBrace)
+            && !awaited.Contains(TokenKind.StringEnd);
     }
 
     /// <summary>

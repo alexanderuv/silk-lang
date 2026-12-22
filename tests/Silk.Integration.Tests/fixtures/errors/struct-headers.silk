@@ -12,10 +12,13 @@ struct Lines(
 )
 struct Main
 
-func Main() {
+func Main() { }
+
+func Use() {
     Bare()
     Print(Trailing(1).F())
     let colon: Colon = Colon(1, 2, 3)
     Print(colon.Z + Reference(1, 2).B)
     Lines(1, 2)
+    Print(missing)
 }
