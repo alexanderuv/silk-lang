@@ -69,7 +69,7 @@ public sealed class FlowAnalysisTests
     [InlineData("o.In.X += 1", 1)]
     [InlineData("let old = o.In.X++", 11)]
     [InlineData("o.In.F()", 1)]
-    public void ChangeOfAStructInsideAStruct_ReadsTheLocalsItUsesOnce(string statement, int column)
+    public void ChangeOfAStructInsideAStruct_ReportsAnUnassignedLocalOnce(string statement, int column)
         => AssertSingleError(
             $"struct S(var X: Int) {{ mutating func F() {{ }} }}\nstruct Outer(var In: S)\nfunc G(n: Int) {{ var o: Outer\n{statement} }}\nfunc Main() {{ }}",
             DiagnosticDescriptors.Binder.UnassignedVariable, 4, column);

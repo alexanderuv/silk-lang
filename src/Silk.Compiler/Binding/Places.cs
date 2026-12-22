@@ -90,8 +90,8 @@ internal static class Places
     /// <param name="declarations">The statements that run first.</param>
     public static BoundExpression StoreOwner(SyntaxNode syntax, BoundExpression copy, List<BoundStatement> declarations) => copy switch
     {
-        BoundCallExpression { Function: AccessorSymbol getter, Receiver: { } owner }
-            => new BoundCallExpression(copy.Syntax ?? syntax, getter, [], receiver: StoreOwner(syntax, owner, declarations)),
+        BoundCallExpression { Function: AccessorSymbol getter, Receiver: { } owner } read
+            => new BoundCallExpression(read.Syntax, getter, [], receiver: StoreOwner(syntax, owner, declarations)),
         BoundFieldExpression { Receiver: { } owner } field when IsCopyOfProperty(owner)
             => new BoundFieldExpression(field.Syntax, field.Field, StoreOwner(syntax, owner, declarations)),
         _ => StoreReceiver(syntax, copy, declarations),
@@ -111,10 +111,10 @@ internal static class Places
     {
         switch (copy)
         {
-            case BoundCallExpression { Function: AccessorSymbol { Property.Setter: { } setter } getter, Receiver: { } receiver }:
+            case BoundCallExpression { Function: AccessorSymbol { Property.Setter: { } setter } getter, Receiver: { } receiver } read:
                 var owner = ReadCopies(syntax, receiver, reads, stores);
                 var variable = new VariableSymbol("<copy>", copy.Type, isMutable: true);
-                reads.Add(new BoundVariableDeclaration(syntax, variable, new BoundCallExpression(copy.Syntax ?? syntax, getter, [], receiver: owner)));
+                reads.Add(new BoundVariableDeclaration(syntax, variable, new BoundCallExpression(read.Syntax, getter, [], receiver: owner)));
                 var changed = new BoundVariableExpression(syntax, variable);
                 stores.Insert(0, new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [changed], receiver: Copy(owner))));
                 return Copy(changed);

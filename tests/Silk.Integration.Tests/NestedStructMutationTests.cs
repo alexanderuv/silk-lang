@@ -342,6 +342,30 @@ public sealed class NestedStructMutationTests
         """, "true false\n1 41 1\n100 100 2 41\n");
 
     [Fact]
+    public Task OwnFieldsOfAStructInAPropertyOfAnother_AreChangedInACopyThatIsStoredBack() => AssertRunsAsync("""
+        struct C(var N: Int, var In: Part) {
+            mutating func Up() { N += 1 }
+            func Changed(b: Box): Box {
+                var q = b
+                q.A.N = 5
+                q.A.N += N
+                q.A.N++
+                q.A.Up()
+                q.A.In.X = q.A.N
+                q.A.In.X += 1
+                return q
+            }
+        }
+        struct Part(var X: Int)
+        struct Box(var A: C, let Id: Int)
+        func Main() {
+            let b = Box(C(1, Part(0)), 7)
+            let q = C(10, Part(0)).Changed(b)
+            Print("${q.A.N} ${q.A.In.X} ${q.Id} ${b.A.N} ${b.A.In.X}")
+        }
+        """, "17 18 7 1 0\n");
+
+    [Fact]
     public Task DefaultsInsideAStruct_UseItsPropertiesInPlace() => AssertRunsAsync("""
         struct C(var N: Int) { mutating func Up(): Int { N += 1; return N } }
         struct Box(var A: C, let B: Int = if true { var made = Box(A, 7); made.A.Up() + made.B } else { 0 }) {

@@ -126,17 +126,17 @@ internal sealed partial class Binder
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
-            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context) && CheckIsNotInCopy(member, variable),
+            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context) && CheckIsNotInCopy(member, receiver),
         _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,
     };
 
     /// <summary>
-    /// Checks that <paramref name="variable"/>, a field that may change, is not in a copy that the
-    /// call would have to store back, or reports that this is not yet supported.
+    /// Checks that <paramref name="receiver"/>, whose field <paramref name="operand"/> is, is not a
+    /// copy that the call would have to store back, or reports that this is not yet supported.
     /// </summary>
-    private bool CheckIsNotInCopy(Expression operand, BoundExpression variable)
+    private bool CheckIsNotInCopy(MemberAccessExpression operand, BoundExpression? receiver)
     {
-        if (variable is not BoundFieldExpression { Receiver: { } receiver } || !Places.IsCopyOfProperty(receiver))
+        if (receiver is null || !Places.IsCopyOfProperty(receiver))
             return true;
 
         ReportUnsupported(operand.Span, "Passing a field of a struct inside a struct by reference");

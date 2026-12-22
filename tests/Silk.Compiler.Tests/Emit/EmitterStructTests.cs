@@ -267,6 +267,7 @@ public sealed class EmitterStructTests
             mutating func Up(by: Int) { Count += by }
             mutating func Next(): Int { Count = Count + 1; return Count }
             func Get(): Int = self.Count
+            func Other(p: Pair) { var v = p; v.A.Count = 5 }
         }
         struct Pair(var A: Counter, let B: Counter) {
             mutating func Reset() { A.Count = 0 }
@@ -296,6 +297,15 @@ public sealed class EmitterStructTests
         "ldloca.s 1", "ldloc.2", "call set_A", "ldloca.s 0", "ldloc.1", "call set_P", "ret")]
     public void StructInsideAStruct_ChangesInACopyThatIsStoredBackOnce(string function, params string[] instructions)
         => Assert.Equal(["ldarg.0", "stloc.0", .. instructions], ILReader.Instructions(Nested, function));
+
+    [Fact]
+    public void OwnPropertyOfAStructInsideAnother_IsStoredInTheFieldOfTheCopy()
+        => Assert.Equal(
+            [
+                "ldarg.1", "stloc.0", "ldloca.s 0", "call get_A", "stloc.1",
+                "ldloca.s 1", "ldc.i4.5", "stfld <Count>k__BackingField", "ldloca.s 0", "ldloc.1", "call set_A", "ret",
+            ],
+            ILReader.Instructions(Nested, "Other"));
 
     [Theory]
     [InlineData("Up", "ldarg.0", "ldarg.0", "ldfld <Count>k__BackingField", "ldarg.1", "add", "stfld <Count>k__BackingField", "ret")]

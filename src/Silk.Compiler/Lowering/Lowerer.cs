@@ -398,9 +398,14 @@ internal sealed class Lowerer : BoundTreeRewriter
         var stored = node.Arguments.Count;
         while (stored > 0 && node.Arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
             stored--;
-        var arguments = node.Arguments.Select((argument, i) => (
-            Parameter: node.ParameterForArgument?[i] ?? i,
-            Value: i < stored ? Places.StoreArgument(syntax, argument, node.ParameterOf(i).Type, statements) : argument));
+        var arguments = new (int Parameter, BoundExpression Value)[node.Arguments.Count];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var argument = node.Arguments[i];
+            arguments[i] = (
+                node.ParameterForArgument?[i] ?? i,
+                i < stored ? Places.StoreArgument(syntax, argument, node.ParameterOf(i).Type, statements) : argument);
+        }
 
         // The sort is stable, so the arguments of a vararg parameter keep their order.
         (int Parameter, BoundExpression Value)[] ordered = [.. arguments.OrderBy(static argument => argument.Parameter)];

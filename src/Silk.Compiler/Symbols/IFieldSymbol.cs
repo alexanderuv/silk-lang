@@ -1,7 +1,7 @@
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A field that code reads and assigns, and that a struct in it changes in: a .NET one
+/// A field that code can read and assign, and in which a struct can change in place: a .NET one
 /// (<see cref="References.MetadataField"/>), or the backing field of a property that the program
 /// declares (<see cref="BackingFieldSymbol"/>).
 /// </summary>
