@@ -194,13 +194,6 @@ public sealed class StaticCallTests
     }
 
     [Theory]
-    [InlineData("let sum = TimeSpan.FromHours(1) + TimeSpan.FromHours(2)", 33)]
-    [InlineData("Print(TimeSpan.FromHours(1) < TimeSpan.FromHours(2))", 29)]
-    [InlineData("Print(-TimeSpan.FromHours(1))", 7)]
-    public void OperatorOfADotNetType_IsNotYetSupported(string statement, int column)
-        => AssertError(statement, $"SILK2015 2:{column}: An operator of a .NET type is not yet supported by the compiler");
-
-    [Theory]
     [InlineData("Print(Int.self)", 7, "self")]
     [InlineData("Math.self()", 1, "self")]
     [InlineData("Guid.init()", 1, "init")]

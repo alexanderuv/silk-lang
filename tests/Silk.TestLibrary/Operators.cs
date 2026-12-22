@@ -37,6 +37,9 @@ public class Quantity<T> : IComparable<Quantity<T>>
     /// <summary>Adds two quantities.</summary>
     public static Quantity<T> operator +(Quantity<T> left, Quantity<T> right) => left;
 
+    /// <summary>Multiplies a quantity by a number of its unit.</summary>
+    public static Quantity<T> operator *(Quantity<T> left, T right) => left;
+
     /// <inheritdoc/>
     public int CompareTo(Quantity<T>? other) => 0;
 }
@@ -57,7 +60,7 @@ public sealed class Odometer
     public void operator ++() => Count++;
 }
 
-/// <summary>An interface with an operator that can be used, and one that each implementation defines.</summary>
+/// <summary>An interface with an operator that each implementation defines.</summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 public interface IJoined<TSelf>
     where TSelf : IJoined<TSelf>

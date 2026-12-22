@@ -184,6 +184,10 @@ public sealed class ImportTests
     [InlineData("", "let s: Lib.Concealed.Nope", "SILK2014 3:8: The type 'Lib.Concealed.Nope' could not be found")]
     [InlineData("", "let s: Lib.Item.Nope", "SILK2014 3:8: The type 'Lib.Item.Nope' could not be found")]
     [InlineData("", "AllHidden.Nope()", "SILK2001 3:1: The name 'AllHidden' does not exist in the current context")]
+    [InlineData("", "AllHidden.Deep.Nope()", "SILK2001 3:1: The name 'AllHidden' does not exist in the current context")]
+    [InlineData("", "let a = AllHidden.Deep", "SILK2001 3:9: The name 'AllHidden' does not exist in the current context")]
+    [InlineData("", "Lib.Concealed.Nope.More = 1", "SILK2073 3:5: The namespace 'Lib' has no type named 'Concealed'")]
+    [InlineData("", "let s: Lib.Pair.Side.Nope", "SILK2014 3:8: The type 'Lib.Pair.Side.Nope' could not be found")]
     [InlineData("", "let a = AllHidden", "SILK2001 3:9: The name 'AllHidden' does not exist in the current context")]
     public void NameThatNoTypeHas_IsNotBlamedOnATypeThatIsNotPublic(string imports, string statement, string expected)
         => AssertErrors(imports, statement, expected);

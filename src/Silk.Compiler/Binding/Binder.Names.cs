@@ -159,8 +159,11 @@ internal sealed partial class Binder
         if (valueType is null && lookup is { } withoutMember)
             return UseOnlyType(withoutMember);
 
-        return (valueType is null && isNamespace) || (value is null && !IsInternalType(name) && LeadsToInternalType(name, memberName))
-            ? new NamespaceMeaning(name)
+        if (valueType is null && isNamespace)
+            return new NamespaceMeaning(name);
+
+        return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
+            ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
             : AsMeaning(BindIdentifierExpression(syntax, context));
 
         NamedType? UseOnlyType(TypeLookup found) => GetOnlyType(found, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
@@ -218,12 +221,14 @@ internal sealed partial class Binder
         if (isNamespace)
             return new NamespaceMeaning(fullName);
 
+        var reportUndefined = @namespace.ReportUndefined ?? (() => _diagnostics.Report(
+            DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name));
         if (_core.References.HasInternalType(@namespace.Name, syntax.Name))
             ReportInternalType(syntax.MemberName.Span, syntax.Name);
-        else if (memberName is not null && LeadsToInternalType(fullName, memberName))
-            return new NamespaceMeaning(fullName);
+        else if (memberName is not null && _core.References.HasInternalNamespace(fullName))
+            return new NamespaceMeaning(fullName) { ReportUndefined = reportUndefined };
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name);
+            reportUndefined();
         return null;
     }
 
@@ -271,14 +276,6 @@ internal sealed partial class Binder
 
         return null;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="memberName"/>, the name after <paramref name="namespace"/>, is
-    /// that of a type that is not public or of a namespace around one. A namespace without public
-    /// types is not one that a program can name, but an error is then about the type.
-    /// </summary>
-    private bool LeadsToInternalType(string @namespace, string memberName)
-        => _core.References.HasInternalType(@namespace, memberName) || _core.References.HasInternalNamespace($"{@namespace}.{memberName}");
 
     /// <summary>
     /// Gets whether <paramref name="namespace"/> has a type or namespace named <paramref name="name"/>.
@@ -343,7 +340,7 @@ internal sealed partial class Binder
             var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
             if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
-            else if (member is { Kind: MetadataMemberKind.GenericNestedType })
+            else if (member is { Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
                 ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);
@@ -483,7 +480,15 @@ internal sealed partial class Binder
 
     /// <summary>A namespace.</summary>
     /// <param name="Name">Its full name.</param>
-    private sealed record NamespaceMeaning(string Name) : Meaning;
+    private sealed record NamespaceMeaning(string Name) : Meaning
+    {
+        /// <summary>
+        /// Gets what reports the first name that means nothing, if none of the types in the
+        /// namespace is public. A program cannot name such a namespace, but when the names after it
+        /// lead to one of the types, the error is about that type instead.
+        /// </summary>
+        public Action? ReportUndefined { get; init; }
+    }
 
     /// <summary>A property, field or constant, which is not a value before it is read.</summary>
     /// <param name="Member">The member.</param>

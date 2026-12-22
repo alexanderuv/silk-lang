@@ -32,6 +32,9 @@ public sealed class DotNetOperatorTests
     [InlineData("Mass() + Mass()", 8)]
     [InlineData("Mass() <= Mass()", 8)]
     [InlineData("Joint.Make() + Joint()", 14)]
+    // What the type parameter of a generic base class stands for is not known until generic types are supported.
+    [InlineData("Mass() * 2", 8)]
+    [InlineData("Mass() * \"a\"", 8)]
     public void OperatorThatADotNetTypeDefines_IsNotYetSupported(string expression, int column)
         => AssertError("", expression, $"SILK2015 3:{column}: {NotYetSupported}");
 

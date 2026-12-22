@@ -97,7 +97,9 @@ internal sealed partial class Binder
             ? definition.LookupLevels.Types
                 .SelectMany(static level => level)
                 .SelectMany(static declaring => declaring.Methods)
-                .Where(static method => method.IsSpecialName && !(method.IsStatic && method.IsVirtual))
+                .Where(static method => method.IsSpecialName
+                    && method.Name.StartsWith("op_", StringComparison.Ordinal)
+                    && !(method.IsStatic && method.IsVirtual))
             : [];
 
     /// <summary>
@@ -111,7 +113,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a parameter of type <paramref name="parameter"/>, in a member of
     /// <paramref name="declaring"/>, accepts <paramref name="operand"/>. In a generic type, a
-    /// parameter that no program can write yet is taken for one of the type itself, which most are.
+    /// parameter that no program can write yet is taken for one of the type itself, which most are,
+    /// and one whose type is a type parameter accepts anything, since type arguments are not known yet.
     /// </summary>
     private bool Accepts(MetadataTypeSymbol declaring, TypeSymbol parameter, BoundExpression operand)
         => CanConvert(operand, parameter)
