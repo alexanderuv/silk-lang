@@ -22,6 +22,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
 
     private readonly Dictionary<ReferenceAssembly, AssemblyReferenceHandle> _assemblies = [];
     private readonly Dictionary<MetadataTypeSymbol, TypeReferenceHandle> _types = [];
+    private readonly Dictionary<BlobHandle, TypeSpecificationHandle> _typeSpecifications = [];
     private readonly Dictionary<(ReferenceAssembly Assembly, MethodDefinitionHandle Method), CallTarget> _methods = [];
     private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
     private readonly Dictionary<TypeSymbol, (CallTarget GetDefault, CallTarget Compare)> _equalityComparers = [];
@@ -37,15 +38,25 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     public TypeReferenceHandle GetString() => GetTypeReference(_core.String);
 
     /// <summary>
-    /// The .NET type of the values of <paramref name="type"/>, a primitive type or a .NET one,
-    /// as the operand of an instruction.
+    /// The .NET type of the values of <paramref name="type"/>, a primitive type, a .NET one or an
+    /// array, as the operand of an instruction.
     /// </summary>
-    public TypeReferenceHandle GetType(TypeSymbol type) => GetTypeReference(type switch
+    public EntityHandle GetType(TypeSymbol type)
     {
-        MetadataTypeSymbol metadataType => metadataType,
-        PrimitiveTypeSymbol primitive => _core.GetPrimitive(primitive),
-        _ => throw new ArgumentException($"Type '{type.Name}' is not one .NET type.", nameof(type)),
-    });
+        switch (type)
+        {
+            case MetadataTypeSymbol metadataType:
+                return GetTypeReference(metadataType);
+            case PrimitiveTypeSymbol primitive:
+                return GetTypeReference(_core.GetPrimitive(primitive));
+            case ArrayTypeSymbol:
+                var signature = new BlobBuilder();
+                Encode(new BlobEncoder(signature).TypeSpecificationSignature(), type);
+                return GetTypeSpecification(signature);
+            default:
+                throw new ArgumentException($"Type '{type.Name}' is not one .NET type.", nameof(type));
+        }
+    }
 
     /// <summary>
     /// <c>String.Concat(String[])</c>.
@@ -82,7 +93,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
             var definition = GetTypeReference(_core.EqualityComparer);
             var constructedType = new BlobBuilder();
             Encode(new BlobEncoder(constructedType).TypeSpecificationSignature().GenericInstantiation(definition, 1, isValueType: false).AddArgument(), type);
-            var parent = _metadata.AddTypeSpecification(_metadata.GetOrAddBlob(constructedType));
+            var parent = GetTypeSpecification(constructedType);
 
             // The signatures are those of the definition, so T is its first type parameter.
             var getDefault = new BlobBuilder();
@@ -150,6 +161,22 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
                 @namespace: type.DeclaringType is null ? _metadata.GetOrAddString(type.Namespace) : default,
                 name: _metadata.GetOrAddString(type.MetadataName));
             _types.Add(type, handle);
+        }
+
+        return handle;
+    }
+
+    /// <summary>
+    /// Returns the type that <paramref name="signature"/> describes, adding the TypeSpec row on
+    /// first use. Types that differ only in what they say about null have the same signature.
+    /// </summary>
+    private TypeSpecificationHandle GetTypeSpecification(BlobBuilder signature)
+    {
+        var blob = _metadata.GetOrAddBlob(signature);
+        if (!_typeSpecifications.TryGetValue(blob, out var handle))
+        {
+            handle = _metadata.AddTypeSpecification(blob);
+            _typeSpecifications.Add(blob, handle);
         }
 
         return handle;

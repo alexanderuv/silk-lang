@@ -138,6 +138,30 @@ public sealed class MetadataReferencesTests
     }
 
     [Fact]
+    public void ArrayType_IsATypeSpecification_AddedOnceWhateverItSaysAboutNull()
+    {
+        var core = TestReferences.LoadCore(CompilationOptions.Default);
+        var dayOfWeek = core.References.FindType("System", "DayOfWeek");
+        Assert.NotNull(dayOfWeek);
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, core);
+
+        var strings = references.GetType(new ArrayTypeSymbol(TypeSymbol.String));
+        var days = references.GetType(new ArrayTypeSymbol(new ArrayTypeSymbol(dayOfWeek)));
+
+        Assert.Equal(strings, references.GetType(new ArrayTypeSymbol(TypeSymbol.String, ElementNullability.Nullable)));
+        Assert.Equal(2, metadata.GetRowCount(TableIndex.TypeSpec));
+        Read(metadata, reader =>
+        {
+            Assert.Equal("1D-0E", SignatureOf(strings)); // string[]
+            Assert.Equal("1D-1D-11-05", SignatureOf(days)); // valuetype DayOfWeek[][], whose TypeRef is row 1
+
+            string SignatureOf(EntityHandle type)
+                => BitConverter.ToString(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature));
+        });
+    }
+
+    [Fact]
     public void EqualityComparer_HasTheSignaturesOfItsDefinition_AndIsAddedOnce()
     {
         var core = TestReferences.LoadCore(CompilationOptions.Default);
@@ -167,12 +191,24 @@ public sealed class MetadataReferencesTests
     /// </summary>
     private static string SignatureOf(MetadataBuilder metadata, EntityHandle method, Action<MetadataReader>? inspect = null)
     {
+        var signature = "";
+        Read(metadata, reader =>
+        {
+            inspect?.Invoke(reader);
+            signature = BitConverter.ToString(reader.GetBlobBytes(reader.GetMemberReference((MemberReferenceHandle)method).Signature));
+        });
+        return signature;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="metadata"/> as that of a module and gives it to <paramref name="inspect"/>.
+    /// </summary>
+    private static void Read(MetadataBuilder metadata, Action<MetadataReader> inspect)
+    {
         metadata.AddModule(0, metadata.GetOrAddString("test"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
         var image = new BlobBuilder();
         new MetadataRootBuilder(metadata).Serialize(image, methodBodyStreamRva: 0, mappedFieldDataStreamRva: 0);
         using var provider = MetadataReaderProvider.FromMetadataImage(image.ToImmutableArray());
-        var reader = provider.GetMetadataReader();
-        inspect?.Invoke(reader);
-        return BitConverter.ToString(reader.GetBlobBytes(reader.GetMemberReference((MemberReferenceHandle)method).Signature));
+        inspect(provider.GetMetadataReader());
     }
 }
