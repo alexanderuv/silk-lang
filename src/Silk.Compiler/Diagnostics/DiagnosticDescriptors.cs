@@ -1273,7 +1273,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The getter of '{0}' must return a value of type '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property read in an initializer that runs before it is assigned (rule 4.6.3). Argument: the property's name.</summary>
+        /// <summary>A property read, while its object is created, where it may not be assigned yet (rule 4.6.3). Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor PropertyUsedBeforeAssigned = new(
             id: "SILK2143",
             title: "Property used before it is assigned",

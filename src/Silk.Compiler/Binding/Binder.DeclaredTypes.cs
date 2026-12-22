@@ -126,9 +126,9 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Binds the primary constructor of <paramref name="type"/>, whose <c>let</c> and
-    /// <c>var</c> parameters are its properties, declares the properties and methods of its body, and
-    /// reports what is not yet supported in the declaration.
+    /// Declares the members of <paramref name="type"/>: its primary constructor, if it has one, whose
+    /// <c>let</c> and <c>var</c> parameters are properties, and the properties, methods and additional
+    /// constructors of its body. Reports what is not yet supported in the declaration.
     /// </summary>
     private void BindTypeMembers(DeclaredTypeSymbol type)
     {

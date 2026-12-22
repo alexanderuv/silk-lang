@@ -548,10 +548,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Takes every local that is an argument in <paramref name="syntax"/>, code that did not bind,
-    /// as assigned from here on: a call might have assigned it if it is marked with <c>&amp;</c> or
-    /// lacks the mark, or else would itself have been reported for reading it. Only its name is
-    /// known, so a local of the same name that it hides counts too, and so does a property.
+    /// Takes every local and every property of <c>self</c> that is an argument in
+    /// <paramref name="syntax"/>, code that did not bind, as assigned from here on: a call might have
+    /// assigned it if it is marked with <c>&amp;</c> or lacks the mark, or else would itself have been
+    /// reported for reading it. Only the name in <c>a</c> is known, so everything of that name counts,
+    /// also what a local hides. In <c>self.a</c> it can only be a property.
     /// </summary>
     private void AssumeArgumentsAssigned(SyntaxNode? syntax)
     {
@@ -560,8 +561,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (syntax is Argument { Expression: IdentifierExpression { Name: var name } })
             _state.Assigned.UnionWith(_tracked.Where(value => value.Name == name));
+        else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && IsSelf(target))
+            _state.Assigned.UnionWith(_properties.Where(property => property.Name == member));
+
         foreach (var child in syntax.Children)
             AssumeArgumentsAssigned(child);
+
+        static bool IsSelf(Expression expression)
+            => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
     }
 
     /// <inheritdoc/>

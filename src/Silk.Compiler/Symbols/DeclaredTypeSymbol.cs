@@ -11,8 +11,8 @@ namespace Silk.Compiler.Symbols;
 /// <remarks>
 /// The members refer to types, and any type may be declared later in the file, so a type exists
 /// before its members do: <see cref="DefinePrimaryConstructor"/>, <see cref="AddConstructor"/>,
-/// <see cref="AddProperty"/> and <see cref="AddMethod"/> add them once every type name is known. Only the methods that every type of the kind has with the same types are
-/// there from the start.
+/// <see cref="AddProperty"/> and <see cref="AddMethod"/> add them once every type name is known.
+/// Only the methods that every type of the kind has with the same types are there from the start.
 /// </remarks>
 internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 {

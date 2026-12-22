@@ -95,6 +95,30 @@ public sealed class FlowAnalysisTests
             """, errors);
 
     /// <summary>
+    /// A change of a struct in a property calls the getter and the setter, and is one use.
+    /// </summary>
+    [Theory]
+    [InlineData("I.N = 5", 1)]
+    [InlineData("I.N += 5", 1)]
+    [InlineData("I.N++", 1)]
+    [InlineData("I.Add()", 1)]
+    [InlineData("self.I.N = 5", 6)]
+    public void ChangeOfAStructThroughACustomSetter_IsReportedOnce(string statement, int column)
+        => AssertErrors(
+            $"struct S(var N: Int) {{ mutating func Add() {{ N++ }} }}\nclass C {{\nvar I: S = S(1) set(v) {{ field = v }}\nlet A: Int\ninit {{\n{statement}\nA = 1 }} }}\nfunc Main() {{ }}",
+            $"SILK2144 6:{column}: 'I' cannot be used until property 'A' is assigned");
+
+    /// <summary>
+    /// A call uses the object when it runs, after its arguments, in whatever order they are evaluated.
+    /// </summary>
+    [Theory]
+    [InlineData("Show(1, if n > 0 { A = 1; 1 } else { A = 2; 2 })")]
+    [InlineData("self.Show(1, if n > 0 { A = 1; 1 } else { A = 2; 2 })")]
+    [InlineData("Show(b: if n > 0 { A = 1; 1 } else { A = 2; 2 }, a: G())")]
+    public void ArgumentsOfACall_MayAssignTheLastProperty(string statement)
+        => AssertErrors($"class C {{\nlet A: Int\ninit(n: Int) {{ {statement} }}\nfunc Show(a: Int, b: Int) {{ }} }}\nfunc G(): Int = 1\nfunc Main() {{ }}");
+
+    /// <summary>
     /// The property that is named is the first that is not assigned, those of the constructor first.
     /// </summary>
     [Fact]
@@ -148,6 +172,10 @@ public sealed class FlowAnalysisTests
     [InlineData("let A: Int get() { let field = 1; return field }\ninit { F() }", "SILK2140 2:24: 'field' is a keyword inside a property accessor and cannot be declared")]
     [InlineData("let A: Int\ninit { A = Missing; F() }", "SILK2001 3:12: The name 'Missing' does not exist in the current context")]
     [InlineData("let A: Int\ninit { Missing(A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
+    [InlineData("let A: Int\ninit { Missing(self.A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
+    [InlineData("let A: Int\ninit { Missing((self).A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
+    [InlineData("var A: Int\ninit { Int.TryParse(\"5\", &A); F() }", "SILK2093 3:27: '&' needs a variable, and a property is not one")]
+    [InlineData("var A: Int\ninit { Int.TryParse(\"5\", &self.A); F() }", "SILK2093 3:27: '&' needs a variable, and a property is not one")]
     public void PropertyWithAnError_CountsAsAssigned(string members, string error)
         => AssertErrors($"class C {{\n{members}\nfunc F() {{ }} }}\nfunc Main() {{ }}", error);
 

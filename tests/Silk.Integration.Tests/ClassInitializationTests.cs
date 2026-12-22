@@ -299,4 +299,20 @@ public sealed class ClassInitializationTests
         Assert.IsType<FormatException>(result.Exception);
         Assert.Equal(output, result.Output);
     }
+
+    [Fact]
+    public async Task ExceptionInAConstructor_ReachesTheCaller_AndTheRestDoesNotRun()
+    {
+        var result = await RunAsync("""
+            class A {
+                let N: Int
+                init { Print("block") }
+                init(text: String) { Print("body"); N = Int.Parse(text); Print("later") }
+            }
+            func Main() { A("x"); Print("after") }
+            """);
+
+        Assert.IsType<FormatException>(result.Exception);
+        Assert.Equal("block\nbody\n", result.Output);
+    }
 }
