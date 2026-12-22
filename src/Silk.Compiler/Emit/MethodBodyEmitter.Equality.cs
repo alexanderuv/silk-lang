@@ -27,7 +27,7 @@ internal sealed partial class MethodBodyEmitter
             var equality = OperatorTable.PropertyEquality(type);
             if (equality.ComparedType is { } compared)
                 il.Call(context.References.GetEqualityComparer(compared).GetDefault);
-            il.LoadArgument(0);
+            il.LoadSelfAddress();
             il.OpCode(ILOpCode.Ldfld);
             il.Token(field);
             il.LoadArgumentAddress(1);
@@ -72,7 +72,7 @@ internal sealed partial class MethodBodyEmitter
         il.OpCode(ILOpCode.Isinst);
         il.Token(context.References.GetType(type));
         il.Branch(ILOpCode.Brfalse, different);
-        il.LoadArgument(0);
+        il.LoadSelfAddress();
         il.LoadArgument(1);
         il.OpCode(ILOpCode.Unbox_any);
         il.Token(context.References.GetType(type));
@@ -104,7 +104,7 @@ internal sealed partial class MethodBodyEmitter
         foreach (var (type, field) in properties)
         {
             il.LoadLocalAddress(HashCodeSlot);
-            il.LoadArgument(0);
+            il.LoadSelfAddress();
             il.OpCode(ILOpCode.Ldfld);
             il.Token(field);
             il.Call(context.References.GetHashCodeAdd(type));

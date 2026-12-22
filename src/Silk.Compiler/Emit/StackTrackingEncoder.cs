@@ -25,6 +25,10 @@ namespace Silk.Compiler.Emit;
 /// return value, and branches that reach a label at different depths are emitter bugs
 /// that would make the method invalid, so they throw.
 /// </para>
+/// <para>
+/// So does a branch while the address of a variable, a field or an element is on the stack. That is
+/// valid IL, but the JIT of .NET 10 can compile it wrongly (runtime semantics 11.5).
+/// </para>
 /// </remarks>
 /// <param name="returnsValue">
 /// Whether the method's <c>ret</c> leaves a return value on the stack.
@@ -35,6 +39,10 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     private readonly Dictionary<LabelHandle, int> _labelDepths = new();
     private readonly Dictionary<LabelHandle, int> _unreachableLabelDepths = new();
     private readonly HashSet<LabelHandle> _markedLabels = [];
+
+    // How many values are below each address on the stack, from the bottom
+    private readonly Stack<int> _addresses = [];
+
     private readonly InstructionEncoder _encoder = new(new BlobBuilder(), new ControlFlowBuilder());
 
     /// <summary>
@@ -76,8 +84,17 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
                 Adjust(pop: 1, push: 0);
                 EndReachability();
                 break;
-            case ILOpCode.Ldnull or ILOpCode.Ldsfld or ILOpCode.Ldsflda:
+            case ILOpCode.Ldnull or ILOpCode.Ldsfld:
                 Adjust(pop: 0, push: 1);
+                break;
+            case ILOpCode.Ldsflda:
+                PushAddress(pop: 0);
+                break;
+            case ILOpCode.Ldflda:
+                PushAddress(pop: 1);
+                break;
+            case ILOpCode.Ldelema:
+                PushAddress(pop: 2);
                 break;
             case ILOpCode.Dup:
                 Adjust(pop: 1, push: 2);
@@ -91,14 +108,14 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Volatile:
                 break;
             case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box or ILOpCode.Unbox_any or ILOpCode.Isinst or ILOpCode.Castclass
-                or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Ldobj
+                or ILOpCode.Ldfld or ILOpCode.Ldobj
                 or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_i1 or ILOpCode.Conv_u1 or ILOpCode.Conv_i2 or ILOpCode.Conv_u2
                 or ILOpCode.Conv_i4 or ILOpCode.Conv_u4 or ILOpCode.Conv_i8 or ILOpCode.Conv_u8 or ILOpCode.Conv_r4 or ILOpCode.Conv_r8 or ILOpCode.Conv_r_un:
                 Adjust(pop: 1, push: 1);
                 break;
             case ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.And
                 or ILOpCode.Div or ILOpCode.Div_un or ILOpCode.Rem or ILOpCode.Rem_un
-                or (>= ILOpCode.Ldelema and <= ILOpCode.Ldelem_ref) or ILOpCode.Ldelem
+                or (>= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_ref) or ILOpCode.Ldelem
                 or ILOpCode.Ceq or ILOpCode.Clt or ILOpCode.Clt_un or ILOpCode.Cgt or ILOpCode.Cgt_un:
                 Adjust(pop: 2, push: 1);
                 break;
@@ -163,11 +180,15 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     }
 
     /// <summary>
-    /// Pushes the local in <paramref name="slot"/>.
+    /// Pushes the local in <paramref name="slot"/>, which <paramref name="isAddress"/> says holds
+    /// the address of a variable.
     /// </summary>
-    public void LoadLocal(int slot)
+    public void LoadLocal(int slot, bool isAddress = false)
     {
-        Adjust(pop: 0, push: 1);
+        if (isAddress)
+            PushAddress(pop: 0);
+        else
+            Adjust(pop: 0, push: 1);
         _encoder.LoadLocal(slot);
     }
 
@@ -181,13 +202,22 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     }
 
     /// <summary>
-    /// Pushes the argument at <paramref name="index"/>.
+    /// Pushes the argument at <paramref name="index"/>, which <paramref name="isAddress"/> says is
+    /// the address of a variable. That of the struct that a method is called on is <see cref="LoadSelfAddress"/>.
     /// </summary>
-    public void LoadArgument(int index)
+    public void LoadArgument(int index, bool isAddress = false)
     {
-        Adjust(pop: 0, push: 1);
+        if (isAddress)
+            PushAddress(pop: 0);
+        else
+            Adjust(pop: 0, push: 1);
         _encoder.LoadArgument(index);
     }
+
+    /// <summary>
+    /// Pushes argument 0 of a method of a struct, the address of the struct that it is called on.
+    /// </summary>
+    public void LoadSelfAddress() => LoadArgument(0, isAddress: true);
 
     /// <summary>
     /// Pops a value into the argument at <paramref name="index"/>.
@@ -203,7 +233,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadLocalAddress(int slot)
     {
-        Adjust(pop: 0, push: 1);
+        PushAddress(pop: 0);
         _encoder.LoadLocalAddress(slot);
     }
 
@@ -212,7 +242,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     /// </summary>
     public void LoadArgumentAddress(int index)
     {
-        Adjust(pop: 0, push: 1);
+        PushAddress(pop: 0);
         _encoder.LoadArgumentAddress(index);
     }
 
@@ -275,9 +305,15 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
 
         Adjust(pop, push: 0);
         if (IsReachable)
+        {
+            Check(_addresses.Count == 0, $"The branch at IL offset {Offset} leaves the address of a variable on the stack.");
             RecordLabelDepth(label);
+        }
         else
+        {
             _unreachableLabelDepths[label] = Math.Max(Depth, _unreachableLabelDepths.GetValueOrDefault(label));
+        }
+
         if (unconditional)
             EndReachability();
 
@@ -297,6 +333,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
         else if (_labelDepths.TryGetValue(label, out var depth))
         {
             Depth = depth;
+            _addresses.Clear();
             IsReachable = true;
         }
         else if (_unreachableLabelDepths.TryGetValue(label, out var unreachableDepth))
@@ -345,6 +382,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
     {
         IsReachable = false;
         Depth = 0;
+        _addresses.Clear();
     }
 
     private void Adjust(int pop, int push)
@@ -360,8 +398,20 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             Depth = Math.Max(Depth - pop, 0);
         }
 
+        while (_addresses.TryPeek(out var below) && below >= Depth)
+            _addresses.Pop();
+
         Depth += push;
         MaxDepth = Math.Max(MaxDepth, Depth);
+    }
+
+    /// <summary>
+    /// Records that the next instruction pops <paramref name="pop"/> values and pushes an address.
+    /// </summary>
+    private void PushAddress(int pop)
+    {
+        Adjust(pop, push: 1);
+        _addresses.Push(Depth - 1);
     }
 
     private static void Check(bool condition, string message)

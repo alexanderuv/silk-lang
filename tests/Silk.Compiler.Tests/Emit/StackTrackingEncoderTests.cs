@@ -244,6 +244,59 @@ public sealed class StackTrackingEncoderTests
         Assert.Equal("'ret' at IL offset 1 leaves 1 value(s) on the stack, but the method returns none.", error.Message);
     }
 
+    public static TheoryData<string> AddressSources => [.. AddressInstructions.Keys];
+
+    private static readonly Dictionary<string, Action<StackTrackingEncoder>> AddressInstructions = new()
+    {
+        ["local"] = static il => il.LoadLocalAddress(0),
+        ["argument"] = static il => il.LoadArgumentAddress(0),
+        ["reference in a local"] = static il => il.LoadLocal(0, isAddress: true),
+        ["reference in an argument"] = static il => il.LoadArgument(1, isAddress: true),
+        ["self"] = static il => il.LoadSelfAddress(),
+        ["static field"] = static il => il.OpCode(ILOpCode.Ldsflda),
+        ["field"] = static il =>
+        {
+            il.LoadLocal(0);
+            il.OpCode(ILOpCode.Ldflda);
+        },
+        ["element"] = static il =>
+        {
+            il.LoadLocal(0);
+            il.LoadConstantI4(0);
+            il.OpCode(ILOpCode.Ldelema);
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(AddressSources))]
+    public void BranchWithAnAddressOnTheStack_Throws(string source)
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        AddressInstructions[source](il);
+        il.LoadConstantI4(1);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.Branch(ILOpCode.Brtrue, il.DefineLabel()));
+        Assert.EndsWith(" leaves the address of a variable on the stack.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BranchAfterAnAddressIsUsed_IsAllowed()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var end = il.DefineLabel();
+        il.LoadConstantI4(1);
+        il.LoadArgument(0, isAddress: true);
+        il.OpCode(ILOpCode.Ldfld);
+        il.Branch(ILOpCode.Beq, end);
+        il.LoadLocal(0, isAddress: true);
+        il.OpCode(ILOpCode.Pop);
+        il.LoadConstantI4(1);
+        il.Branch(ILOpCode.Brtrue, end);
+        il.MarkLabel(end);
+
+        Assert.Equal(0, il.Depth);
+    }
+
     [Fact]
     public void PathsReachingALabelAtDifferentDepths_Throw()
     {

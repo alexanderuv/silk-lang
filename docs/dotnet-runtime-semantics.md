@@ -495,6 +495,7 @@ IL passes arguments in parameter order, but Silk evaluates them in source order 
 - The receiver of a method runs before every argument. When arguments are stored, a receiver that is passed as a reference or boxed is stored before them. One passed by its address is a variable already, or a temporary written before them. For a field of an object or an element of an array, the object, or the array and the index, are stored before the arguments. The struct is then read once and dropped, so that a null object or a bad index throws before the arguments run.
 - A `mutating` method called on a struct read from a property is the exception. What holds the property is evaluated first, then the arguments, and only then is the property read ([11.5](#115-struct-property-mutability)). So the arguments are stored also when they are in parameter order, except a constant, and a local or parameter that no stored argument follows.
 - A parameter that no argument fills is passed as a zero value with its mask bit set (section 10.10), as its default value when the function is a .NET one, or as an empty array when it is `vararg`, between the arguments around it. It runs no code at the call site, so it does not change which arguments stay in place.
+- An argument that branches does not stay in place if the call would push an address before it ([11.5](#115-struct-property-mutability)). This also applies to a call whose arguments are in parameter order. The receiver and the arguments before it are then stored as 11.5 describes, not as above.
 
 `Pair(second: X(), first: Y())` stores `X()` and passes `Y()` in place:
 
@@ -744,6 +745,17 @@ C# rejects this line (CS1612), and a mutating method call there compiles but los
 - A `mutating` method that throws keeps the changes it had made. Outside, the copy is then not stored back.
 
 **IL:** the backing field of a `let` property is `initonly`. Accessors and methods are called on the struct's address: `ldloca` (local), `ldarga` (parameter), `ldflda` (backing field, inside the struct, or a public .NET field), or `ldelema` (array element). When the struct comes from a getter there is no address, so the copy goes into a temporary local, is changed through `ldloca`, and is passed to the setter ([Appendix A](#changing-a-struct-inside-a-struct)).
+
+**No branch while an address is on the stack.** `s.N = c ? 1 : 2` could push the address of `s`, then branch, and then store. That IL is valid, but the JIT of .NET 10 can compile it wrongly when it optimizes: with `DOTNET_TieredCompilation=0`, .NET 10.0.2 loses a change such as `A.X.N += true ? A.Y.Next() : 2`. Equivalent C# has the same problem. Silk therefore evaluates a value or an argument that branches into a local first, and pushes the address after it:
+
+```
+tmp = c ? 1 : 2; s.N = tmp
+```
+
+- This applies to every address that waits for a later operand: that of a struct whose property or field is assigned or whose method is called, of `self` in `self = ...`, and of a `ref`, `out` or `in` argument.
+- Conditionals, `when`, `&&`, `||`, loops, conversions of floating-point numbers to 8- and 16-bit integers, and conversions of some values to text branch.
+- The order of evaluation does not change. The receiver and the arguments before the one that branches go into locals too, except constants. The address of a local, a parameter or `self`, or of a field of a struct in one, never changes, so it is pushed when it is needed. Any other address goes into a local of type `T&` when its turn comes, so a null object, a bad index and a static constructor take effect when they would have.
+- The compiler does this after flow analysis, which still sees the operands in source order.
 
 ### 11.6 Automatic Pass-by-Reference for Large Structs
 

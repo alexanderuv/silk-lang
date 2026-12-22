@@ -34,7 +34,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     /// </summary>
     private static readonly byte[] AttributeValueWithoutArguments = [0x01, 0x00, 0x00, 0x00];
 
-    private readonly LoweredProgram _program = program;
+    private readonly LoweredProgram _program = BranchHoister.Rewrite(program);
     private readonly string _moduleName = moduleName;
     private readonly CoreTypes _core = core;
 
