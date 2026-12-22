@@ -60,7 +60,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
 
         var programType = new EmittedType(
             _program.Namespace,
-            name: "Program",
+            BoundProgram.ClassName,
             TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             fields: [],
             programMethods.DrainToImmutable(),

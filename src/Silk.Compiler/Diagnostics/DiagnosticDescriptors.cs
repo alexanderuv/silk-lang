@@ -353,7 +353,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor MainInvalidReturnType = new(
             id: "SILK2019",
             title: "Main has an invalid return type",
-            messageFormat: "The entry point 'Main' must return 'Unit' or 'Int', not '{0}'",
+            messageFormat: "The entry point 'Main' must return '{0}' or '{1}', not '{2}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Undefined binary operator.</summary>
@@ -416,7 +416,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ConditionMustBeBool = new(
             id: "SILK2029",
             title: "Condition must be Bool",
-            messageFormat: "A condition must be of type 'Bool', not '{0}'",
+            messageFormat: "A condition must be of type '{0}', not '{1}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Use of unassigned variable.</summary>

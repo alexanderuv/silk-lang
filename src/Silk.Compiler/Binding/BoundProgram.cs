@@ -17,6 +17,11 @@ internal sealed class BoundProgram(
     CoreTypes core)
 {
     /// <summary>
+    /// The name of the .NET class that holds the top-level functions (rule 4.3.6).
+    /// </summary>
+    public const string ClassName = "Program";
+
+    /// <summary>
     /// Gets the structs that the program declares, in source order.
     /// </summary>
     public IReadOnlyList<StructSymbol> Structs { get; } = structs;

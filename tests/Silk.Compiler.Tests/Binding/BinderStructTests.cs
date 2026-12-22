@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
@@ -136,6 +137,51 @@ public sealed class BinderStructTests
             "SILK2015 3:19: A struct that contains itself is not yet supported by the compiler");
 
     [Fact]
+    public void StructsInAndAroundACycle_AreReportedOnlyWhereTheyAreOnIt()
+        => AssertErrors(
+            """
+            struct A(let B1: B, let Leaf1: Leaf, let D1: D)
+            struct B(let C1: C, let Again: C)
+            struct C(let A1: A, let Leaf2: Leaf)
+            struct D(let E1: E)
+            struct E(let D2: D, let E2: E)
+            struct Leaf(let N: Int)
+            func Main() { }
+            """,
+            [.. new[] { "1:14", "2:14", "2:25", "3:14", "4:14", "5:14", "5:25" }
+                .Select(static position => $"SILK2015 {position}: A struct that contains itself is not yet supported by the compiler")]);
+
+    [Fact]
+    public void LongChainOfStructs_IsCheckedInLinearTime()
+    {
+        // A search from each struct would take minutes for this many.
+        const int Count = 50_000;
+        var source = string.Join('\n', Enumerable.Range(0, Count).Select(static i => $"struct S{i}(let N: S{i + 1})"));
+        var stopwatch = Stopwatch.StartNew();
+
+        AssertNoDiagnostics($"{source}\nstruct S{Count}\nfunc Main() {{ }}");
+
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    [Theory]
+    [InlineData("struct G<T>(let X: T)\nstruct G(let X: Int)", "1:9")]
+    [InlineData("struct G(let X: Int)\nstruct G<T>(let X: T)", "2:9")]
+    [InlineData("struct G<T>(let X: T)\nstruct G<T, U>(let X: T)", "1:9", "2:9")]
+    public void StructsWithDifferentNumbersOfTypeParameters_DoNotClash(string declarations, params string[] positions)
+        => AssertErrors(
+            $"{declarations}\nfunc Main() {{ Print(G(1).X) }}",
+            [.. positions.Select(static position => $"SILK2015 {position}: A generic struct is not yet supported by the compiler")]);
+
+    [Fact]
+    public void GenericStructDeclaredTwice_IsReported()
+        => AssertErrors(
+            "struct G<T>\nstruct G<U>\nfunc Main() { }",
+            "SILK2015 1:9: A generic struct is not yet supported by the compiler",
+            "SILK2015 2:9: A generic struct is not yet supported by the compiler",
+            "SILK2003 2:8: A symbol named 'G' is already defined in this scope");
+
+    [Fact]
     public void PublicModifier_IsAccepted() => AssertNoDiagnostics("public struct S(public let X: Int)\nfunc Main() { }");
 
     [Fact]
@@ -167,6 +213,8 @@ public sealed class BinderStructTests
     [InlineData("let s = \"\" + p", "14: The text of a struct")]
     [InlineData("var s = \"\"; s += p", "18: The text of a struct")]
     [InlineData("let a: Any = p", "14: Converting a struct to 'Any'")]
+    [InlineData("let v: System.ValueType = p", "27: Converting a struct to 'ValueType'")]
+    [InlineData("let v: System.ValueType = Guid(); let e = p == v", "45: Comparing structs with '=='")]
     [InlineData("Print(true ? p : 1)", "14: Converting a struct to 'Any'")]
     [InlineData("p == p", "3: Comparing structs with '=='")]
     [InlineData("p != p", "3: Comparing structs with '!='")]

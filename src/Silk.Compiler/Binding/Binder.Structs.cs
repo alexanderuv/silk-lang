@@ -15,11 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    /// <summary>
-    /// The .NET class that holds the top-level functions (rule 4.3.6).
-    /// </summary>
-    private const string ProgramClassName = "Program";
-
     // The types that the program declares, by name. The name of one whose declaration failed, or
     // that is declared twice, is here as an erroneous type, so that its uses report nothing more.
     private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
@@ -27,14 +22,16 @@ internal sealed partial class Binder
     private readonly List<StructSymbol> _structs = [];
 
     /// <summary>
-    /// Declares the names of the structs of <paramref name="unit"/>.
+    /// Declares the names of the structs of <paramref name="unit"/>. Structs with the same name and
+    /// a different number of type parameters are different types (rule 8.0.2).
     /// </summary>
     private void DeclareStructNames(CompilationUnit unit)
     {
+        HashSet<(string Name, int Arity)> seen = [];
         foreach (var declaration in unit.Declarations.OfType<StructDeclaration>())
         {
             var name = declaration.Name.Value as string ?? "";
-            if (name == ProgramClassName)
+            if (name == BoundProgram.ClassName)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, declaration.Name.Span);
 
             TypeSymbol type = TypeSymbol.Error;
@@ -49,12 +46,13 @@ internal sealed partial class Binder
                 type = @struct;
             }
 
-            // Which of two declarations a use of their name means is not known.
-            if (!_declaredTypes.TryAdd(name, type))
-            {
+            if (!seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0)))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, declaration.Name.Span, name);
+
+            // Which of several declarations a use of their name means is not known: they are
+            // duplicates, or one of them is generic, which is not supported.
+            if (!_declaredTypes.TryAdd(name, type))
                 _declaredTypes[name] = TypeSymbol.Error;
-            }
         }
     }
 
@@ -108,37 +106,6 @@ internal sealed partial class Binder
         SubscriptDeclaration => "A subscript",
         _ => $"{Capitalize(member.DescriptionWithArticle)} in a struct",
     };
-
-    /// <summary>
-    /// Reports each property that makes a struct contain itself, which .NET cannot lay out.
-    /// </summary>
-    private void ReportStructsThatContainThemselves()
-    {
-        foreach (var property in _structs.SelectMany(static type => type.Properties))
-        {
-            if (property.Type is StructSymbol type && Contains(type, property.DeclaringType))
-                ReportUnsupported(property.DeclaredAt, "A struct that contains itself");
-        }
-
-        static bool Contains(StructSymbol outer, StructSymbol inner)
-        {
-            HashSet<StructSymbol> seen = [outer];
-            Stack<StructSymbol> pending = new([outer]);
-            while (pending.TryPop(out var type))
-            {
-                if (type == inner)
-                    return true;
-
-                foreach (var part in type.Properties.Select(static property => property.Type).OfType<StructSymbol>())
-                {
-                    if (seen.Add(part))
-                        pending.Push(part);
-                }
-            }
-
-            return false;
-        }
-    }
 
     /// <summary>
     /// Reports the modifiers of a struct or a constructor parameter that do nothing yet. A

@@ -117,7 +117,8 @@ internal sealed class CoreTypes
     public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
     {
         PrimitiveTypeSymbol => type.HasValue && (type == supertype || supertype == TypeSymbol.Any),
-        MetadataTypeSymbol target => FindDefinition(type)?.Supertypes.Types.Contains(target) ?? false,
+        // A struct of the program has the base class that it is emitted with.
+        MetadataTypeSymbol target => (type is StructSymbol ? ValueType : FindDefinition(type))?.Supertypes.Types.Contains(target) ?? false,
         _ => type == supertype,
     };
 

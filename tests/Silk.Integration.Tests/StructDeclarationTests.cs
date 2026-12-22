@@ -100,6 +100,19 @@ public sealed class StructDeclarationTests
         "SILK2007 4:12: Argument for parameter 'N' of 'String': cannot convert type 'System.String' to 'Int'");
 
     [Fact]
+    public void ErrorAboutTheTypeThatAPlaceNeeds_NamesAStructLikeItInFull() => AssertDiagnostics("""
+        namespace A
+        struct Bool(let N: Int)
+        struct Int(let N: Long)
+        func Main(): Int {
+            if Bool(Int(1)) { }
+            return Int(1)
+        }
+        """,
+        "SILK2019 4:14: The entry point 'Main' must return 'Unit' or 'System.Int32', not 'A.Int'",
+        "SILK2029 5:8: A condition must be of type 'System.Boolean', not 'A.Bool'");
+
+    [Fact]
     public Task Struct_HidesTheTypesOfImportedNamespaces() => AssertRunsAsync("""
         import System.Text
         struct StringBuilder(let N: Int)
@@ -126,6 +139,18 @@ public sealed class StructDeclarationTests
         struct StringBuilder(let N: Int)
         func Main() { Print(StringBuilder(1).N) }
         """, $"SILK2003 {position}: A symbol named 'StringBuilder' is already defined in this scope");
+
+    [Fact]
+    public Task ImportOfAStructOfTheFile_IsNoClash() => AssertRunsAsync("""
+        namespace A.B
+        import A.B.Point
+        import A.B.Point as Alias
+        struct Point(let X: Int)
+        func Main() {
+            let p: Point = Alias(1)
+            Print(p.X)
+        }
+        """, "1\n");
 
     [Fact]
     public Task EscapedName_IsTheNameOfAProperty() => AssertRunsAsync("""

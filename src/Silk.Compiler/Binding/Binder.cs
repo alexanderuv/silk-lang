@@ -98,7 +98,8 @@ internal sealed partial class Binder
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
         foreach (var @struct in _structs)
             BindStructMembers(@struct);
-        ReportStructsThatContainThemselves();
+        foreach (var property in StructCycles.Find(_structs))
+            ReportUnsupported(property.DeclaredAt, "A struct that contains itself");
 
         foreach (var declaration in unit.Declarations)
         {
@@ -292,7 +293,9 @@ internal sealed partial class Binder
         if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Int && returnType != TypeSymbol.Error)
         {
             var span = declaration.ReturnType?.Span ?? declaration.Name.Span;
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MainInvalidReturnType, span, returnType.Name);
+            var typeNames = new TypeNames([TypeSymbol.Unit, TypeSymbol.Int, returnType]);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MainInvalidReturnType, span,
+                typeNames.Of(TypeSymbol.Unit), typeNames.Of(TypeSymbol.Int), typeNames.Of(returnType));
         }
     }
 

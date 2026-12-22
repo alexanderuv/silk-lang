@@ -21,7 +21,10 @@ internal sealed partial class Binder
     {
         var condition = BindExpression(syntax, context);
         return BindConversion(condition, TypeSymbol.Bool, () =>
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span, condition.Type.Name));
+        {
+            var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConditionMustBeBool, syntax.Span, needed, actual);
+        });
     }
 
     /// <summary>
