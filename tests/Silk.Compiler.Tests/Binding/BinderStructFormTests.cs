@@ -115,6 +115,7 @@ public sealed class BinderStructFormTests
     [InlineData("struct", "Inner(let N: Int)")]
     [InlineData("interface", "Inner { }")]
     [InlineData("enum", "Inner { A }")]
+    [InlineData("object", "Inner { }")]
     public void TypeInAStruct_IsReportedOnce_AndNotAtItsUses(string keyword, string declaration)
         => AssertErrors(
             $$"""

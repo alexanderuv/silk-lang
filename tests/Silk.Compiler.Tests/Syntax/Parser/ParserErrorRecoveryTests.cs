@@ -611,6 +611,36 @@ public sealed class ParserErrorRecoveryTests
             member => Assert.IsType<FunctionDeclaration>(member));
     }
 
+    [Theory]
+    [InlineData("object O { }")]
+    [InlineData("public object O { }")]
+    [InlineData("extension Int { }")]
+    [InlineData("extension\n    Int { }")]
+    public void FailedMember_SkipsToANestedObjectOrExtension(string next)
+    {
+        var source = $"class C {{\n    func f(a) {{ }}\n    {next}\n}}";
+
+        var unit = ParseWithOneError(source, "SILK1012", "Expected ':' after parameter name", ")");
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
+        Assert.Collection(type.Members,
+            member => Assert.IsType<ErrorNode>(member),
+            member => Assert.True(member is ObjectDeclaration or ExtensionDeclaration));
+    }
+
+    [Theory]
+    [InlineData("object : I { func g() { } }")]
+    [InlineData("object { func g() { } }")]
+    [InlineData("extension + 1")]
+    public void ObjectExpressionOrNameInAFailedMember_StartsNoMember(string expression)
+    {
+        var source = $"class C {{\n    let P: Int = 1 2 {expression}\n    func h() {{ }}\n}}";
+
+        var unit = ParseWithOneError(source, "SILK1014", "Expected member declaration", $"2 {expression}");
+
+        Assert.Equal(3, Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members.Length);
+    }
+
     [Fact]
     public void FailedMember_SkipsToTheNextMember()
     {

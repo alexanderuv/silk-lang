@@ -164,8 +164,22 @@ internal sealed partial class Binder
     {
         foreach (var modifier in BindModifiers(declaration.Modifiers))
         {
-            if (modifier.Kind == ModifierKind.Mutating)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
+            var text = _source.GetText(modifier.Span);
+            switch (modifier.Kind)
+            {
+                // A function is 'public' with and without one of these until there is visibility.
+                case ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected:
+                    break;
+                case ModifierKind.Mutating:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
+                    break;
+                case ModifierKind.Operator or ModifierKind.Infix:
+                    ReportUnsupported(modifier.Span, $"An '{text}' function");
+                    break;
+                default:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, "a function");
+                    break;
+            }
         }
 
         var function = BindSignature(declaration, declaringType: null);
@@ -653,8 +667,12 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpressionStatement BindDeclarationStatement(DeclarationStatement syntax)
     {
-        ReportUnsupported(
-            syntax.Span, syntax.Declaration is StructDeclaration ? "A struct declared in a function" : $"A local {syntax.Declaration.Description}");
+        ReportUnsupported(syntax.Span, syntax.Declaration switch
+        {
+            ClassDeclaration => "A class declared in a function",
+            StructDeclaration => "A struct declared in a function",
+            _ => $"A local {syntax.Declaration.Description}",
+        });
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 

@@ -398,7 +398,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
     /// of tokens that starts no member is one error node with one diagnostic. The body of a
-    /// struct cannot have a <c>deinit</c>.
+    /// struct cannot have an extension block.
     /// </summary>
     private ImmutableArray<SyntaxNode> ParseTypeMembers(bool ofStruct = false)
     {
@@ -427,11 +427,12 @@ internal sealed partial class Parser
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
             TokenKind.InitKeyword => ParseInitializerDeclaration(modifiers),
-            TokenKind.DeinitKeyword when !ofStruct => ParseDeinitializerDeclaration(modifiers),
             TokenKind.SubscriptKeyword => ParseSubscriptDeclaration(modifiers),
             TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
+            TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
+            TokenKind.ExtensionKeyword when !ofStruct => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             _ => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
@@ -450,19 +451,9 @@ internal sealed partial class Parser
         InitializerDelegation? delegation = null;
         // TODO: Parse delegation if needed
 
-        Block? body = null;
-        if (Check(TokenKind.OpenBrace))
-            body = ParseBlock();
-
-        return new InitializerDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, delegation, body);
-    }
-
-    private DeinitializerDeclaration ParseDeinitializerDeclaration(ImmutableArray<Modifier> modifiers)
-    {
-        var deinitKeyword = Advance(); // deinit
         var body = ParseBlock();
 
-        return new DeinitializerDeclaration(deinitKeyword, body);
+        return new InitializerDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, delegation, body);
     }
 
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)

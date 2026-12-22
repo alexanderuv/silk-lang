@@ -45,7 +45,6 @@ internal static class TokenSpelling
         TokenKind.ClassKeyword => "'class'",
         TokenKind.ConstKeyword => "'const'",
         TokenKind.ContinueKeyword => "'continue'",
-        TokenKind.DeinitKeyword => "'deinit'",
         TokenKind.DoKeyword => "'do'",
         TokenKind.ElseKeyword => "'else'",
         TokenKind.EnumKeyword => "'enum'",

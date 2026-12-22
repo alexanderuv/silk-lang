@@ -1,0 +1,22 @@
+class Account(var Balance: Int) {
+    func Deposit(amount Int) { Balance += amount }
+    func Withdraw(amount: Int): Int
+    deinit { Balance = 0 }
+    func Report(): Int = "report"
+    class Entry(let Amount Int)
+    func Last(): Entry = Entry(Balance)
+}
+class Ledger {
+    init(size: Int)
+    func Count(): Int = "count"
+}
+
+func Main() {
+    let account = Account(10)
+    account.Deposit(5)
+    Print(account.Withdraw(3) + account.Report())
+    let entry: Account.Entry = Account.Entry("a")
+    Print(entry.Amount)
+    let ledger = Ledger(3)
+    Print(ledger.Count())
+}

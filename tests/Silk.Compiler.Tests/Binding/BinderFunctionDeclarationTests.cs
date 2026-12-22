@@ -390,6 +390,32 @@ public sealed class BinderFunctionDeclarationTests
         Assert.Equal("'mutating' applies only to struct members", d.Message);
     }
 
+    [Theory]
+    [InlineData("operator", "An 'operator' function")]
+    [InlineData("infix", "An 'infix' function")]
+    public void OperatorAndInfixFunctions_AreNotYetSupported_AndAreStillDeclared(string modifier, string description)
+    {
+        var d = AssertSingleError(
+            $"{modifier} func Plus(a: Int, b: Int): Int = a + b\nfunc Main() {{ let sum: Int = Plus(1, 2) }}",
+            DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 1);
+        Assert.Equal($"{description} is not yet supported by the compiler", d.Message);
+    }
+
+    [Theory]
+    [InlineData("sealed")]
+    [InlineData("open")]
+    [InlineData("final")]
+    [InlineData("abstract")]
+    [InlineData("override")]
+    [InlineData("const")]
+    [InlineData("local")]
+    public void ModifierThatDoesNotApplyToATopLevelFunction_IsAnError(string modifier)
+    {
+        var d = AssertSingleError(
+            $"public {modifier} func F(): Int = 1\nfunc Main() {{ Print(F()) }}", DiagnosticDescriptors.Binder.ModifierDoesNotApply, 1, 8);
+        Assert.Equal($"'{modifier}' does not apply to a function", d.Message);
+    }
+
     // ---- Parameter types ----
 
     [Fact]

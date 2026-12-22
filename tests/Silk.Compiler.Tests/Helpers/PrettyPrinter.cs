@@ -1067,11 +1067,8 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append(": ");
             node.Delegation.Accept(this);
         }
-        if (node.Body is not null)
-        {
-            Append(" ");
-            node.Body.Accept(this);
-        }
+        Append(" ");
+        node.Body.Accept(this);
 
         return null;
     }
@@ -1081,14 +1078,6 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         Append(node.IsSelf ? "self(" : "super(");
         PrintSeparatedList(node.Arguments, ", ");
         Append(")");
-
-        return null;
-    }
-
-    public override object? VisitDeinitializerDeclaration(DeinitializerDeclaration node)
-    {
-        Append("deinit ");
-        node.Body.Accept(this);
 
         return null;
     }

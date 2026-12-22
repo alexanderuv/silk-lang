@@ -35,7 +35,6 @@ internal enum TokenKind
     ClassKeyword,
     ConstKeyword,
     ContinueKeyword,
-    DeinitKeyword,
     DoKeyword,
     ElseKeyword,
     EnumKeyword,

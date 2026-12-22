@@ -1,0 +1,46 @@
+open class Shape(let Name: String, vararg let Sides: Int) {
+    abstract func Area(): Double
+    open func Describe(): String = Name
+    func Wrong(): Int = "member"
+}
+abstract class Base
+sealed class Circle(let Radius: Double) : Base(), Drawable, Named by Radius {
+    override func ToString(): String = "circle"
+    operator func Plus(other: Circle): Circle = other
+    infix func And(other: Circle): Circle = other
+    subscript(i: Int): Int { get = i }
+}
+class Holder<T>(let Value: T) where T : Any {
+    func Wrong(): Int = "generic"
+}
+class Tools {
+    func Convert<T>(value: T): T = value
+    func Limited(n: Int): Int where Int : Any = n
+    interface Drawable { func Draw() }
+    enum Kind { Small, Large }
+    object Settings { let Size: Int = 1 }
+    extension Int { func Twice(): Int = self * 2 }
+    func Wrong(): Int = "tools"
+}
+operator func Join(a: Int, b: Int): Int = a + b
+infix func Times(a: Int, b: Int): Int = a * b
+
+func Main() {
+    let shape = Shape("square", 4, 4)
+    Print(shape.Area())
+    Print(shape.Describe())
+    let circle = Circle(1.5)
+    Print(circle + circle)
+    Print(circle[0])
+    circle.Draw()
+    let holder: Holder<Int> = Holder(1)
+    Print(holder.Value)
+    let tools = Tools()
+    Print(tools.Convert(1) + tools.Limited(2))
+    let kind: Tools.Kind = Tools.Kind.Small
+    Tools.Settings.Size
+    Print(Join(1, 2) + Times(3, 4))
+    class Local(let N: Int)
+    let made: Local = Local(1)
+    Print(made.N)
+}
