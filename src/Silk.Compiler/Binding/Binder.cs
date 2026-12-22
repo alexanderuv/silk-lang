@@ -1100,7 +1100,7 @@ internal sealed partial class Binder
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
                 return ReadMember(syntax, StorageOf(property, context), SelfAt(syntax, property.DeclaringType, context));
-            case FunctionSymbol method when IsInstanceMethod(method):
+            case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
@@ -1267,8 +1267,10 @@ internal sealed partial class Binder
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (resolution.Hider is MetadataMethod { IsStatic: true } staticHider)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, name, staticHider.DeclaringType.SilkName, staticHider.MemberName);
-            else if (resolution.Hider is { } instanceHider)
+            else if (resolution.Hider is MetadataFunction instanceHider)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, name, instanceHider.DeclaringType.SilkName, instanceHider.MemberName);
+            else if (resolution.Hider is MethodSymbol declaredHider)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, name, declaredHider.DeclaringType.Name, declaredHider.Name);
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 

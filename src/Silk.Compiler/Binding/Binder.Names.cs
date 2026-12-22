@@ -84,13 +84,33 @@ internal sealed partial class Binder
         if (type.Type is StructSymbol declared)
         {
             var methods = declared.FindMethods(name).ToLookup(declared.IsMethodOfAny);
-            return [[.. methods[false]], [.. methods[true]]];
+            return [[.. methods[false]], [.. methods[true].Select(ofAny => HiddenBy(methods[false], ofAny))]];
         }
 
         List<ImmutableArray<FunctionSymbol>> levels = [.. type.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))];
         if (NumericConversion.Find(type.Type, name) is { } conversion)
             levels.Insert(0, [conversion]);
         return levels;
+
+        // A method that the struct declares hides a static one with the same parameters, as in LookupLevels.
+        static FunctionSymbol HiddenBy(IEnumerable<FunctionSymbol> own, FunctionSymbol ofAny)
+            => ofAny is MetadataMethod inherited && own.Where(method => HaveSameSignature(method, inherited)).ToImmutableArray() is { IsEmpty: false } hiders
+                ? inherited.HiddenBy(hiders)
+                : ofAny;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="name"/>, of which a struct of the program has no member that can be
+    /// used, is that of a member of <c>Any</c> that is not public (rule 4.5.7).
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportInaccessibleMemberOfAny(string name, TextSpan span)
+    {
+        if (FindMember(NamedTypeOf(_core.ValueType), name) is not (_, { IsPublic: false } member))
+            return false;
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, member.Name, member.Visibility);
+        return true;
     }
 
     /// <summary>
@@ -306,13 +326,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
-    /// <paramref name="undefined"/> says of a name, or that it is that of a type that is not public.
+    /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a struct, of a
+    /// member of <c>Any</c> that is not public (rule 4.5.7).
     /// Nothing is reported in a struct that may inherit a member of the name (rule 4.10.3).
     /// </summary>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {
         // The default value of a constructor parameter has no 'self' to use such a member of.
         if (context is { EnclosingType: { } type, ConstructorDefaultOf: null } && ListsTypes(type))
+            return;
+
+        if (context.EnclosingType is not null && ReportInaccessibleMemberOfAny(name, span))
             return;
 
         if (IsInternalType(name))

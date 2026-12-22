@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -34,6 +35,15 @@ internal sealed partial class Binder
     /// </summary>
     private void DeclareStructNames(CompilationUnit unit)
     {
+        // The base class that a struct is emitted with has the members of `Any`. The virtual ones, as
+        // `ToString`, are those that every struct overrides.
+        ImmutableArray<MetadataMethod> inheritedMethods =
+        [
+            .. _core.ValueType.LookupLevels.Types
+                .SelectMany(static level => level)
+                .SelectMany(static type => type.Methods)
+                .Where(static method => method is { IsSpecialName: false, IsVirtual: false }),
+        ];
         HashSet<(string Name, int Arity)> seen = [];
         foreach (var syntax in unit.Declarations)
         {
@@ -48,8 +58,7 @@ internal sealed partial class Binder
             if (name == BoundProgram.ClassName)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, declaration.Name.Span);
 
-            var @struct = new StructSymbol(
-                _namespace, name, declaration, _core.Object.GetRequiredMethod("GetType", isStatic: false));
+            var @struct = new StructSymbol(_namespace, name, declaration, inheritedMethods);
             var scope = new TypeScope(_topLevelScope);
             _structs.Add(@struct);
             _memberScopes.Add(@struct, scope);
@@ -204,6 +213,8 @@ internal sealed partial class Binder
 
         // A property of the name, which has been reported, hides the methods that every struct has.
         foreach (var method in @struct.CommonMethods.Where(method => @struct.FindProperty(method.Name) is null))
+            scope.AddValueCandidate(method);
+        foreach (var method in @struct.StaticMethodsOfAny)
             scope.AddValueCandidate(method);
 
         static bool IsMethod(SyntaxNode member) => member is FunctionDeclaration && DescribeUnsupportedMember(member) is null;
@@ -559,7 +570,8 @@ internal sealed partial class Binder
             return property;
 
         // A value may inherit it from an interface (rule 4.10.3), and the interface has been reported.
-        if (isStatic || !ListsTypes(type))
+        var mayInherit = !isStatic && ListsTypes(type);
+        if (!mayInherit && !ReportInaccessibleMemberOfAny(name, span))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }

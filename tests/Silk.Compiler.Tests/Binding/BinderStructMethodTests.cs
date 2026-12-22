@@ -75,6 +75,57 @@ public sealed class BinderStructMethodTests
     }
 
     [Theory]
+    [InlineData("ReferenceEquals(1, 2)", "ReferenceEquals")]
+    [InlineData("S.ReferenceEquals(1, 2)", "ReferenceEquals")]
+    [InlineData("Equals(1, 2)", "Equals")]
+    [InlineData("S.Equals(1, 2)", "Equals")]
+    public void StaticMethodOfAny_IsCalledWithoutAReceiver(string call, string name)
+    {
+        var program = AssertNoDiagnostics($$"""
+            struct S { func Use() { let n = {{call}} } }
+            func Main() { }
+            """);
+
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[0].Body.Statements));
+        var bound = Assert.IsType<BoundCallExpression>(declaration.Initializer);
+        Assert.Equal($"Any.{name}", bound.Function.DisplayName);
+        Assert.Null(bound.Receiver);
+    }
+
+    [Theory]
+    [InlineData("MemberwiseClone()", "SILK2066 2:1: 'MemberwiseClone' is protected and cannot be used here")]
+    [InlineData("self.MemberwiseClone()", "SILK2066 2:6: 'MemberwiseClone' is protected and cannot be used here")]
+    [InlineData("let f = Finalize", "SILK2066 2:9: 'Finalize' is protected and cannot be used here")]
+    [InlineData("Finalize = 1", "SILK2066 2:1: 'Finalize' is protected and cannot be used here")]
+    [InlineData("Finalise()", "SILK2002 2:1: The function 'Finalise' does not exist")]
+    [InlineData("self.ReferenceEquals(1, 1)", "SILK2072 2:6: 'S.ReferenceEquals' is static; use it through the type 'S'")]
+    [InlineData("let f = ReferenceEquals", "SILK2084 2:9: 'Any.ReferenceEquals' is a method and must be called")]
+    [InlineData("ReferenceEquals(1)", "SILK2050 2:18: No argument for parameter 'objB' of 'Any.ReferenceEquals'")]
+    public void OtherUseOfAMemberOfAny_IsAnError(string statement, string expected)
+        => AssertErrors($"struct S {{ func Use() {{\n{statement}\n}} }}\nfunc Main() {{ }}", expected);
+
+    [Fact]
+    public void ProtectedMemberOfAny_HidesNoFunction_AndIsNoneOfTheProgram()
+    {
+        AssertNoDiagnostics("""
+            func Finalize() { }
+            struct S { func Use() { Finalize() } }
+            struct Own { func Finalize() { }
+                func Use() { Finalize(); self.Finalize() } }
+            func Main() { }
+            """);
+        AssertErrors("func Main() { Finalize() }", "SILK2002 1:15: The function 'Finalize' does not exist");
+    }
+
+    [Fact]
+    public void MemberOfAny_ThatAnInterfaceOfTheStructMayHave_IsNotReported() => AssertErrors("""
+        struct S : I {
+            func Use() { self.ReferenceEquals(1); self.Finalize(); Finalize() }
+        }
+        func Main() { S().ReferenceEquals(1); S().Finalize() }
+        """, "SILK2015 1:12: An interface on a struct is not yet supported by the compiler");
+
+    [Theory]
     [InlineData("ToString(1, 2)", "7")]
     [InlineData("self.ToString(1, 2)", "12")]
     public void CallThatNoOverloadFits_ListsThoseOfTheStructBeforeThatOfAny(string call, string column)

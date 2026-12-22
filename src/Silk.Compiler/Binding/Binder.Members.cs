@@ -179,12 +179,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that a member is static but used through a value, or the other way around (rule 5.5.11).
+    /// Nothing is reported for a value that may inherit one of its own from an interface (rule 4.10.3).
     /// </summary>
     private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, syntax.MemberName.Span, type.Name, syntax.Name);
-        else
+        else if (type.Type is not StructSymbol declared || !ListsTypes(declared))
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, syntax.MemberName.Span, NameBeforeDot(type, context), syntax.Name);
     }
 
@@ -531,9 +532,14 @@ internal sealed partial class Binder
     private static bool IsStatic(FunctionSymbol method) => method is MetadataMethod { IsStatic: true };
 
     /// <summary>
+    /// Gets whether <paramref name="function"/> is a method of a type.
+    /// </summary>
+    private static bool IsMethod(FunctionSymbol function) => function is MethodSymbol or MetadataMethod { IsConstructor: false };
+
+    /// <summary>
     /// Gets whether <paramref name="function"/> is a method that is called on a value.
     /// </summary>
-    private static bool IsInstanceMethod(FunctionSymbol function) => function is MethodSymbol or MetadataMethod { IsStatic: false, IsConstructor: false };
+    private static bool IsInstanceMethod(FunctionSymbol function) => IsMethod(function) && !IsStatic(function);
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has type parameters.
