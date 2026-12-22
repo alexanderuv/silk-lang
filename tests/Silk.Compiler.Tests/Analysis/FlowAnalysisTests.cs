@@ -552,6 +552,63 @@ public sealed class FlowAnalysisTests
             """);
     }
 
+    [Theory]
+    [InlineData("for i in 0..<1 {\n", "}\n")]
+    [InlineData("while c {\n", "}\n")]
+    [InlineData("do {\n", "} while c\n")]
+    public async Task DeferredLet_AssignedInDeeplyNestedLoops_IsReportedWithoutANoticeableWait(string open, string close)
+    {
+        const int Depth = 30;
+        var source = $"func F(c: Bool) {{\nlet x: Int\n{string.Concat(Enumerable.Repeat(open, Depth))}x = 1\n{string.Concat(Enumerable.Repeat(close, Depth))}}}\nfunc Main() {{ }}";
+
+        // The limit is far above what this takes, and far below the hours that a time doubling with each loop would.
+        await Task.Run(() => AssertSingleError(source, DiagnosticDescriptors.Binder.LetAlreadyAssigned, Depth + 3, 1))
+            .WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public void DeferredLet_AssignedInAnInnerLoopThatThenBreaks_IsAnError()
+    {
+        // Only the next iteration of the outer loop reaches the inner one with x assigned.
+        AssertSingleError("""
+            func F(a: Bool, b: Bool) {
+                let x: Int
+                while a {
+                    while b {
+                        x = 1
+                        break
+                    }
+                }
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.LetAlreadyAssigned, 5, 13);
+    }
+
+    [Fact]
+    public void DeferredLet_AssignedBeforeAnInnerLoopThatContinuesTheOuterOne_IsAnError()
+    {
+        // Only `continue@outer` leaves the inner loop, after an iteration of it has assigned x.
+        var (_, diagnostics, text) = Analyze("""
+            func F(a: Bool, b: Bool) {
+                let x: Int
+                outer@ while a {
+                    if b {
+                        x = 1
+                        break
+                    }
+                    while true {
+                        if b { continue@outer }
+                        x = 2
+                    }
+                }
+            }
+            func Main() { }
+            """);
+
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.LetAlreadyAssigned.Id, diagnostic.Descriptor.Id));
+        Assert.Equal([5, 10], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start).Line));
+    }
+
     [Fact]
     public void LetWithInitializer_StillCannotBeAssigned()
     {
