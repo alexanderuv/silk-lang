@@ -11,6 +11,18 @@ public class Person
     /// <summary>A field that is not null.</summary>
     public string Title = "Dr";
 
+    /// <summary>A field whose type does not say that it may be null.</summary>
+    [MaybeNull]
+    public string Motto;
+
+    /// <summary>A field whose type says that it may be null, but that is not.</summary>
+    [NotNull]
+    public string? Country = "UK";
+
+    /// <summary>A field of a value type, which is never null.</summary>
+    [MaybeNull]
+    public int Score = 7;
+
     /// <summary>A constant that may be null, although it is not.</summary>
     public const string? Species = "human";
 

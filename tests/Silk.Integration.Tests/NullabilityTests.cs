@@ -41,6 +41,7 @@ public sealed class NullabilityTests
         (if false { person.Find("Hal") } else { person.Find("Ida") })
         person.Nickname
         person.Alias
+        person.Motto
         Person.Species
         Person.Current
         Print("done")
@@ -51,6 +52,7 @@ public sealed class NullabilityTests
         let person = Person()
         person.Nickname = "Countess"
         person.Alias = person.Name
+        person.Motto = person.Name
         Person.Current = person
         person.Name = "Grace"
         Print(person.Name)
@@ -74,6 +76,7 @@ public sealed class NullabilityTests
     [InlineData("Print(person.Email)", "2:14", "Person.Email")]
     [InlineData("Print(person.Friend())", "2:14", "Person.Friend")]
     [InlineData("Print(Person.Species)", "2:14", "Person.Species")]
+    [InlineData("Print(person.Motto)", "2:14", "Person.Motto")]
     [InlineData("Print(person.Lines())", "2:14", "Person.Lines")]
     [InlineData("Print(Legacy.Marked())", "2:14", "Legacy.Marked")]
     [InlineData("Print(Legacy.Inner.Maybe())", "2:20", "Inner.Maybe")]
@@ -248,9 +251,11 @@ public sealed class NullabilityTests
         let person = Person()
         Print(person.Name.Length)
         Print(person.Phone.Length)
+        Print(person.Country.Length)
+        Print(person.Score)
         Print(person.Self().Title)
         Print(person.Parts().Length)
-        """, "3\n3\nDr\n2\n");
+        """, "3\n3\n2\n7\nDr\n2\n");
 
     [Fact]
     public Task MemberOfAny_HasItsSignature_WhateverItsTypeSays() => AssertBodyRunsAsync("""

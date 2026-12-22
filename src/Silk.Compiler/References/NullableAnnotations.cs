@@ -27,12 +27,7 @@ internal static class NullableAnnotations
         if (FindParameter(reader, definition, sequenceNumber: 0) is { } returnValue)
         {
             var attributes = returnValue.GetCustomAttributes();
-            if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute"))
-                return true;
-            if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "NotNullAttribute"))
-                return false;
-
-            annotation = OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
+            annotation = OfValueRead(reader, attributes);
         }
 
         return (annotation ?? FindContext(reader, definition)) == Nullable;
@@ -65,7 +60,7 @@ internal static class NullableAnnotations
     /// Gets whether <paramref name="field"/>, which is of a reference type, says that it may be null.
     /// </summary>
     public static bool MayBeNull(MetadataReader reader, FieldDefinition field)
-        => (OfOutermost(MetadataAttributes.ReadNullable(reader, field.GetCustomAttributes())) ?? FindContext(reader, field.GetDeclaringType())) == Nullable;
+        => (OfValueRead(reader, field.GetCustomAttributes()) ?? FindContext(reader, field.GetDeclaringType())) == Nullable;
 
     /// <summary>
     /// Adds to <paramref name="type"/>, if it is an array, what it says about null for its
@@ -112,6 +107,21 @@ internal static class NullableAnnotations
     /// </summary>
     public static byte? FindContext(MetadataReader reader, MethodDefinition method)
         => MetadataAttributes.ReadNullableContext(reader, method.GetCustomAttributes()) ?? FindContext(reader, method.GetDeclaringType());
+
+    /// <summary>
+    /// Finds the annotation of the value that a field or a return value with
+    /// <paramref name="attributes"/> gives, where <c>[MaybeNull]</c> and <c>[NotNull]</c> come
+    /// before what its type says (rule 10.1.1).
+    /// </summary>
+    private static byte? OfValueRead(MetadataReader reader, CustomAttributeHandleCollection attributes)
+    {
+        if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "MaybeNullAttribute"))
+            return Nullable;
+        if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "NotNullAttribute"))
+            return NotNull;
+
+        return OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
+    }
 
     private static byte? OfOutermost(ImmutableArray<byte> annotations) => annotations is [var annotation, ..] ? annotation : null;
 
