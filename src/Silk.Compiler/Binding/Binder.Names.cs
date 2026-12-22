@@ -84,19 +84,13 @@ internal sealed partial class Binder
         if (type.Type is DeclaredTypeSymbol declared)
         {
             var methods = declared.FindMethods(name).ToLookup(declared.IsMethodOfAny);
-            return [[.. methods[false]], [.. methods[true].Select(ofAny => HiddenBy(methods[false], ofAny))]];
+            return [[.. methods[false]], [.. methods[true]]];
         }
 
         List<ImmutableArray<FunctionSymbol>> levels = [.. type.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))];
         if (NumericConversion.Find(type.Type, name) is { } conversion)
             levels.Insert(0, [conversion]);
         return levels;
-
-        // A method that the type declares hides a static one with the same parameters, as in LookupLevels.
-        static FunctionSymbol HiddenBy(IEnumerable<FunctionSymbol> own, FunctionSymbol ofAny)
-            => ofAny is MetadataMethod inherited && own.Where(method => HaveSameSignature(method, inherited)).ToImmutableArray() is { IsEmpty: false } hiders
-                ? inherited.HiddenBy(hiders)
-                : ofAny;
     }
 
     /// <summary>

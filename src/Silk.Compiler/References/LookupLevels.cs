@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 
@@ -76,7 +75,7 @@ internal sealed record LookupLevels(
             .Select((entry, i) => (entry.Level, Member: found
                 .Select((other, j) => (Other: other, Member: members[j]))
                 .Where(hiding => HaveSameSignature(hiding.Other, entry) && IsMoreDerived(hiding.Other, entry))
-                .Select(static hiding => (FunctionSymbol)hiding.Member)
+                .Select(static hiding => (MetadataFunction)hiding.Member)
                 .ToImmutableArray() is { IsEmpty: false } hiders ? (TMember)members[i].HiddenBy(hiders) : members[i]))
             .ToLookup(static entry => entry.Level, static entry => entry.Member);
         return [.. Enumerable.Range(0, Types.Length).Select(level => levels[level].ToImmutableArray())];

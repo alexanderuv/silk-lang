@@ -88,12 +88,12 @@ internal abstract class MetadataFunction(
     /// A call leaves this one out where one of them fits, also one that is static when this one is
     /// not, or the reverse, and one that no program can use (rule 4.17.6).
     /// </summary>
-    public ImmutableArray<FunctionSymbol> Hiders { get; private set; } = [];
+    public ImmutableArray<MetadataFunction> Hiders { get; private set; } = [];
 
     /// <summary>
     /// Gets this member as one that <paramref name="hiders"/> hide.
     /// </summary>
-    public MetadataFunction HiddenBy(ImmutableArray<FunctionSymbol> hiders)
+    public MetadataFunction HiddenBy(ImmutableArray<MetadataFunction> hiders)
     {
         var hidden = (MetadataFunction)MemberwiseClone();
         hidden.Hiders = hiders;

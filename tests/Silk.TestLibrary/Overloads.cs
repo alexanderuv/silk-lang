@@ -693,6 +693,9 @@ public class Meter
 
     /// <summary>Is hidden in a generic class.</summary>
     public string Measure(int x = 1) => $"Meter measure {x}";
+
+    /// <summary>Is hidden by a static one whose parameters have other names.</summary>
+    public string Scale(int first, int second) => $"Meter scale {first} {second}";
 }
 
 /// <summary>Hides with members of the other kind.</summary>
@@ -703,6 +706,9 @@ public sealed class StaticMeter : Meter
 
     /// <summary>Hides one that is static.</summary>
     public new string Count(int x) => $"StaticMeter count {x}";
+
+    /// <summary>Hides one whose parameters have other names.</summary>
+    public static new string Scale(int first, int other) => $"StaticMeter scale {first} {other}";
 }
 
 /// <summary>Hides with a member that no program can use yet.</summary>

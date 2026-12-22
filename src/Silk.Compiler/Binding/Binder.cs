@@ -1270,14 +1270,11 @@ internal sealed partial class Binder
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                var (declaringType, member) = hider switch
-                {
-                    MetadataFunction inherited => (inherited.DeclaringType.SilkName, inherited.MemberName),
-                    MethodSymbol method => (method.DeclaringType.Name, method.Name),
-                    _ => throw new UnreachableException($"'{hider.Name}' is not a member of a type."),
-                };
                 _diagnostics.Report(
-                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic, name, declaringType, member);
+                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic,
+                    name,
+                    hider.DeclaringType.SilkName,
+                    hider.MemberName);
             }
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
