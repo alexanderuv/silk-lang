@@ -389,10 +389,14 @@ public sealed class BinderNestedTypeTests
     [InlineData("N.D.Body", "2:12", "D")]
     [InlineData("N.D.F", "2:12", "D")]
     [InlineData("N.D.ToString", "2:12", "D")]
+    [InlineData("N.D.Finalize", "2:12", "D")]
+    [InlineData("N.S.T", "2:12", "S")]
+    [InlineData("N.S.Copy", "2:12", "S")]
+    [InlineData("N.S.Equals", "2:12", "S")]
     [InlineData("N.D.Inner.Q", "2:18", "Inner")]
     public void ImportOfAMemberThatIsNoType_IsAnError(string name, string position, string type)
         => AssertErrors(
-            $"namespace N\nimport {name}\nclass D(let P: Int) : Base() {{\nlet Body: Int = 1\nfunc F() {{ }}\nclass Inner(let Q: Int) }}\nclass Base\nfunc Main() {{ }}",
+            $"namespace N\nimport {name}\nclass D(let P: Int) : Base() {{\nlet Body: Int = 1\nfunc F() {{ }}\nclass Inner(let Q: Int) }}\nclass Base\nstruct S(let T: Int)\nfunc Main() {{ }}",
             $"SILK2080 {position}: Cannot import '{name}': it is a member of the type '{type}', and only types and namespaces can be imported",
             "SILK2015 3:23: A base type of a class is not yet supported by the compiler");
 
@@ -400,8 +404,16 @@ public sealed class BinderNestedTypeTests
     [InlineData("N.D.P.Q", "2:14: Cannot import 'N.D.P.Q': 'N.D.P.Q' does not exist")]
     [InlineData("N.D.X", "2:12: Cannot import 'N.D.X': 'N.D.X' does not exist")]
     [InlineData("N.D.X.Y", "2:12: Cannot import 'N.D.X.Y': 'N.D.X' does not exist")]
+    [InlineData("N.D.Copy", "2:12: Cannot import 'N.D.Copy': 'N.D.Copy' does not exist")]
     public void ImportOfWhatAClassDoesNotHave_IsAnErrorAtTheFirstUnknownName(string name, string error)
         => AssertErrors($"namespace N\nimport {name}\nclass D(let P: Int)\nfunc Main() {{ }}", $"SILK2079 {error}");
+
+    [Fact]
+    public void ImportOfAnUnknownTypeOfAStructWithAnInterface_IsAnError_BecauseItInheritsNoTypes()
+        => AssertErrors(
+            "namespace N\nimport N.S.Node\nstruct S : I\nfunc Main() { }",
+            "SILK2079 2:12: Cannot import 'N.S.Node': 'N.S.Node' does not exist",
+            "SILK2015 3:12: An interface on a struct is not yet supported by the compiler");
 
     [Fact]
     public void NestedTypeWithASyntaxError_LeavesTheOthersBound()
