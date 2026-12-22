@@ -137,8 +137,9 @@ internal sealed partial class Binder
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
     /// only implicit conversions apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, a class and
     /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error, or give
-    /// <c>Any</c> where the use allows mixed branches. Branches without a value give <c>Unit</c>,
-    /// and mixing them with values is an error.
+    /// <c>Any</c> where the use allows mixed branches. There, a nested conditional without a
+    /// common type gives <c>Any</c> as well, whatever the other branches are. Branches without a
+    /// value give <c>Unit</c>, and mixing them with values is an error.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
