@@ -1,0 +1,360 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Types declared in the body of a class (rule 4.6.6): their symbols, what names mean in and around
+/// them (rules 4.17.5 and 4.17.7), and the errors about both.
+/// </summary>
+public sealed class BinderNestedTypeTests
+{
+    [Fact]
+    public void NestedTypes_AreMembersOfTheirClass()
+    {
+        var program = AssertNoDiagnostics("""
+            namespace N.M
+            class Outer {
+                class Inner { struct Deep(let N: Int) }
+                struct Value(let I: Inner)
+            }
+            class After
+            func Main() { }
+            """);
+
+        var types = program.Constructors.Select(static constructor => constructor.Symbol.DeclaringType).ToList();
+        Assert.Equal(
+            ["N.M.Outer", "N.M.Outer.Inner", "N.M.Outer.Inner.Deep", "N.M.Outer.Value", "N.M.After"], types.Select(static type => type.FullName));
+        Assert.Equal([null, types[0], types[1], types[0], null], types.Select(static type => type.DeclaringType));
+        Assert.Equal([types[1], types[3]], Assert.IsType<ClassSymbol>(types[0]).NestedTypes);
+        Assert.Same(types[1], types[3].Properties[0].Type);
+    }
+
+    /// <summary>
+    /// In the body of <c>Outer</c>, <c>A</c> is nested in <c>Outer</c>, <c>B</c> in <c>Middle</c>, and
+    /// <c>C</c> only at the top level. Each has a property that says where it is.
+    /// </summary>
+    [Theory]
+    [InlineData("A", "N.Outer.A")]
+    [InlineData("B", "N.Outer.Middle.B")]
+    [InlineData("C", "N.C")]
+    [InlineData("Middle", "N.Outer.Middle")]
+    [InlineData("Outer.B", "N.Outer.B")]
+    [InlineData("Outer.Middle.B", "N.Outer.Middle.B")]
+    [InlineData("Middle.B", "N.Outer.Middle.B")]
+    [InlineData("N.A", "N.A")]
+    [InlineData("N.Outer.Middle.B", "N.Outer.Middle.B")]
+    public void TypeName_InANestedClass_IsLookedUpFromTheInsideOut(string name, string fullName)
+    {
+        var program = AssertNoDiagnostics($$"""
+            namespace N
+            class A
+            class B
+            class C
+            class Outer {
+                class A
+                class B
+                class Middle {
+                    class B
+                    func Take(value: {{name}}): Any = {{name}}()
+                    func Local() { let value: {{name}} = {{name}}() }
+                    let Property: {{name}} = {{name}}()
+                }
+            }
+            func Main() { }
+            """);
+
+        var middle = program.Constructors.Select(static constructor => constructor.Symbol.DeclaringType).Single(static type => type.Name == "Middle");
+        Assert.Equal(fullName, Assert.IsType<ClassSymbol>(middle.Methods[0].Parameters[0].Type).FullName);
+        Assert.Equal(fullName, Assert.IsType<ClassSymbol>(middle.Properties[0].Type).FullName);
+    }
+
+    [Fact]
+    public void Header_IsOutsideTheBody()
+        => AssertErrors(
+            """
+            class Outer(a: Inner, b: Any = Inner(1), let C: Outer.Inner = Outer.Inner(1)) {
+                class Inner(let N: Int, let Next: Any = Other(), let Down: Deep = Deep()) { class Deep }
+                class Other
+            }
+            func Main() { }
+            """,
+            "SILK2014 1:16: The type 'Inner' could not be found",
+            "SILK2002 1:32: The function 'Inner' does not exist",
+            "SILK2014 2:64: The type 'Deep' could not be found",
+            "SILK2002 2:71: The function 'Deep' does not exist");
+
+    [Theory]
+    [InlineData("Inner(1)", "SILK2002 3:15: The function 'Inner' does not exist")]
+    [InlineData("let a: Inner = Outer.Inner(1)", "SILK2014 3:22: The type 'Inner' could not be found")]
+    [InlineData("Outer.Missing(1)", "SILK2065 3:21: The type 'Outer' has no member named 'Missing'")]
+    [InlineData("Outer.Inner.Missing", "SILK2065 3:27: The type 'Inner' has no member named 'Missing'")]
+    [InlineData("let a: Outer.Missing = 1", "SILK2014 3:22: The type 'Outer.Missing' could not be found")]
+    [InlineData("Outer.Inner", "SILK2064 3:15: 'Outer.Inner' is a type and cannot be used as a value")]
+    [InlineData("Outer", "SILK2064 3:15: 'Outer' is a type and cannot be used as a value")]
+    [InlineData("Outer.Inner.N", "SILK2067 3:27: 'Inner.N' is not static; use it through a value of type 'Inner'")]
+    [InlineData("Outer.Inner(\"\")", "SILK2007 3:27: Argument for parameter 'N' of 'Inner': cannot convert type 'String' to 'Int'")]
+    [InlineData("Outer(1).Inner", "SILK2072 3:24: 'Outer.Inner' is static; use it through the type 'Outer'")]
+    [InlineData("Outer(1).Inner(1)", "SILK2072 3:24: 'Outer.Inner' is static; use it through the type 'Outer'")]
+    [InlineData("let a: Inner.Outer = 1", "SILK2014 3:22: The type 'Inner.Outer' could not be found")]
+    public void UseThatNamesNoMember_IsAnError(string statement, string error)
+        => AssertErrors($"class Outer(let P: Int) {{\nclass Inner(let N: Int) }}\nfunc Main() {{ {statement} }}", error);
+
+    [Theory]
+    [InlineData("Count", "Count")]
+    [InlineData("Count = 1", "Count")]
+    [InlineData("Count++", "Count")]
+    [InlineData("Count.ToString()", "Count")]
+    [InlineData("Body", "Body")]
+    [InlineData("Show()", "Show")]
+    [InlineData("Show", "Show")]
+    public void InstanceMemberOfAClassAround_NeedsAnObject(string use, string member)
+        => AssertErrors(
+            $$"""
+            class Outer(var Count: Int) {
+                let Body: Int = 1
+                func Show() { }
+                class Middle { class Inner { func F() {
+            {{use}} } } }
+            }
+            func Main() { }
+            """,
+            $"SILK2067 5:1: 'Outer.{member}' is not static; use it through a value of type 'Outer'");
+
+    [Fact]
+    public void MembersOfAClassAround_HideNothing()
+    {
+        var program = AssertNoDiagnostics("""
+            func Show(): Int = 1
+            func Size(): Int = 1
+            class Outer(let Size: Int, outer: Outer) {
+                func Show(): String = ""
+                func Print(text: String): String = ""
+                class Inner(let Around: Outer) {
+                    func F(): Int = Show() + Size() + Around.Size
+                    func G() { Print("") }
+                }
+            }
+            func Main() { }
+            """);
+
+        Assert.Same(TypeSymbol.Int, Assert.Single(program.Functions, static function => function.Symbol.Name == "F").Symbol.ReturnType);
+    }
+
+    [Fact]
+    public void ConstructorParameterOfAClassAround_IsUnknown()
+        => AssertErrors(
+            "class Outer(p: Int) { class Inner { func F(): Int = p } }\nfunc Main() { }",
+            "SILK2001 1:53: The name 'p' does not exist in the current context");
+
+    /// <summary>
+    /// The call is in <c>Inner</c>, which is in <c>Outer</c>. The result says which candidate it is.
+    /// </summary>
+    [Theory]
+    [InlineData("Make(1)", "Int8")]
+    [InlineData("Make(\"\")", "Bool")]
+    [InlineData("Item(1)", "Item")]
+    [InlineData("Item(\"\")", "Bool")]
+    [InlineData("Own(1)", "Own")]
+    [InlineData("Own(\"\")", "Bool")]
+    [InlineData("Print(1)", "Int8")]
+    [InlineData("Print(\"\")", "Unit")]
+    [InlineData("ToString()", "String")]
+    [InlineData("ToString(1)", "Bool")]
+    public void UnqualifiedCall_TakesTheFirstLevelWithAFittingCandidate(string call, string result)
+    {
+        var program = AssertNoDiagnostics($$"""
+            func Make(value: Any): Bool = true
+            func Item(value: Any): Bool = true
+            func Own(value: Any): Bool = true
+            func ToString(value: Any): Bool = true
+            class Outer {
+                class Item(let N: Int)
+                class Own(let Text: String)
+                class Inner {
+                    class Own(let N: Int)
+                    func Make(value: Int): Int8 = 1
+                    func Print(value: Int): Int8 = 1
+                    func Call() = {{call}}
+                }
+            }
+            func Main() { }
+            """);
+
+        Assert.Equal(result, Assert.Single(program.Functions, static function => function.Symbol.Name == "Call").Symbol.ReturnType.Name);
+    }
+
+    [Fact]
+    public void CallThatFitsNoCandidate_ListsThoseOfEveryLevel()
+        => AssertErrors(
+            """
+            func Item(text: String) { }
+            class Item(let A: Int, let B: Int)
+            class Outer {
+                class Item(let N: Int)
+                class Inner { func F() { Item(true) } }
+            }
+            func Main() { }
+            """,
+            """
+            SILK2055 5:30: No overload of 'Item' accepts these arguments
+            4:11: Candidate: Item(N: Int)
+            1:6: Candidate: Item(text: String)
+            """);
+
+    [Theory]
+    [InlineData("class X\nstruct X", "SILK2003 3:8")]
+    [InlineData("class X\nclass X", "SILK2003 3:7")]
+    [InlineData("let X: Int = 1\nclass X", "SILK2003 3:7")]
+    [InlineData("class X\nlet X: Int = 1", "SILK2003 3:5")]
+    [InlineData("func X() { }\nstruct X", "SILK2003 3:8")]
+    [InlineData("struct X\nfunc X() { }", "SILK2003 3:6")]
+    [InlineData("func X() { }\nfunc X(n: Int) { }\nclass X", "SILK2003 4:7")]
+    [InlineData("let X: Int = 1\nclass X\nlet X: Int = 2", "SILK2003 3:7", "SILK2003 4:5")]
+    [InlineData("class X\nlet X: Int = 1\nclass X", "SILK2003 3:5", "SILK2003 4:7")]
+    public void NameThatTwoMembersHave_IsReportedAtTheSecond_AndNotAtItsUses(string members, params string[] errors)
+        => AssertErrors(
+            $$"""
+            class C(let P: Int) {
+            {{members}}
+            func Use(o: C, x: X) { X; X(); X(1); self.X; o.X = 1; C.X(1, 2); let y: C.X = X(3); y.Z }
+            class Other { func Use() { X; X(1); let x: X = X() } }
+            }
+            func Main() { let c = C(1); c.X; c.X(1); C.X; C.X(); let x: C.X = c.X }
+            """,
+            [.. errors.Select(static error => $"{error}: A symbol named 'X' is already defined in this scope")]);
+
+    [Fact]
+    public void NestedTypeNamedLikeAPropertyOfTheConstructor_IsAnError()
+        => AssertErrors(
+            "class C(let X: Int) {\nstruct X\nfunc F(x: X): X = X(X) }\nfunc Main() { C(1).X; C.X(1).Y }",
+            "SILK2003 2:8: A symbol named 'X' is already defined in this scope");
+
+    [Theory]
+    [InlineData("class C", "SILK2102 2:7: A member cannot have the name of its type, 'C'")]
+    [InlineData("struct C(let N: Int)", "SILK2102 2:8: A member cannot have the name of its type, 'C'")]
+    [InlineData("class ToString", "SILK2129 2:7: 'ToString' would hide the inherited method 'Any.ToString'")]
+    [InlineData("struct Finalize", "SILK2129 2:8: 'Finalize' would hide the inherited method 'Any.Finalize'")]
+    public void NameThatNoNestedTypeCanHave_IsAnError(string type, string error)
+        => AssertErrors($"class C {{\n{type}\nfunc F(): C = C() }}\nfunc Main() {{ C().ToString(); C().F() }}", error);
+
+    [Fact]
+    public void NamesThatOnlyTypesFurtherOutHave_AreFree()
+        => AssertNoDiagnostics("class A { class B { class A { class Program }\nfunc F(): A.Program = A.Program() } }\nclass B\nfunc Main() { A.B.A() }");
+
+    [Theory]
+    [InlineData("private")]
+    [InlineData("internal")]
+    [InlineData("protected")]
+    public void VisibilityOfANestedType_IsNotYetSupported(string modifier)
+        => AssertErrors(
+            $"class C {{\n{modifier} class A\n{modifier} struct B }}\nfunc Main() {{ C.A(); C.B() }}",
+            $"SILK2015 2:1: The modifier '{modifier}' is not yet supported by the compiler",
+            $"SILK2015 3:1: The modifier '{modifier}' is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("const class A", "SILK2109 2:1: 'const' does not apply to a class")]
+    [InlineData("mutating struct A", "SILK2061 2:1: 'mutating' applies only to struct members")]
+    [InlineData("class A<T>(let N: T)", "SILK2015 2:8: A generic class is not yet supported by the compiler")]
+    [InlineData("class A : B()", "SILK2015 2:11: A base type of a class is not yet supported by the compiler")]
+    [InlineData("struct A { class D }", "SILK2110 2:18: A struct cannot contain the type 'D'; only classes can have nested types")]
+    public void WhatIsWrongWithANestedType_IsReportedOnce_AndItsMembersAreBound(string type, string error)
+        => AssertErrors(
+            $$"""
+            class C {
+            {{type}}
+            class B { func F(): Int = "" }
+            }
+            func Main() { let a: C.A = C.A(); a.ToString(); C.B().F() + 1 }
+            """,
+            error,
+            "SILK2009 3:27: Cannot convert type 'String' to 'Int'");
+
+    [Fact]
+    public void TypeThatAClassMayInherit_IsNotReported()
+        => AssertErrors(
+            """
+            class Base { class Node }
+            class D : Base() {
+                func F(n: Node): Node = Node()
+                class Inner(let N: Node) { func F(n: Node): Any { Node.X; Help(1); return Node(1) } }
+            }
+            class Other { class Inner : Base() }
+            func Help(text: String) { }
+            func Main() { let n: D.Node = D.Node(); let m: Other.Inner.Node = n }
+            """,
+            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
+            "SILK2015 6:29: A base type of a class is not yet supported by the compiler");
+
+    [Fact]
+    public void TypeThatNoClassInherits_IsReported()
+        => AssertErrors(
+            "class Base\nclass C(n: Node) : Base()\nclass D { class E : Base()\nfunc F(n: Node) { Missing() } }\nfunc Main() { }",
+            "SILK2015 2:20: A base type of a class is not yet supported by the compiler",
+            "SILK2015 3:21: A base type of a class is not yet supported by the compiler",
+            "SILK2014 2:12: The type 'Node' could not be found",
+            "SILK2014 4:11: The type 'Node' could not be found",
+            "SILK2002 4:19: The function 'Missing' does not exist");
+
+    [Fact]
+    public void Variable_ComesBeforeATypeWithTheMember()
+        => AssertErrors(
+            """
+            class Outer { class Inner }
+            class Holder(let Outer: Outer, let Inner: Int) {
+                func F() { Outer.Inner(); let Holder = 1; Holder.Inner }
+            }
+            func Main() { let Outer = 1; Outer.Inner() }
+            """,
+            "SILK2072 3:22: 'Outer.Inner' is static; use it through the type 'Outer'",
+            "SILK2067 3:54: 'Holder.Inner' is not static; use it through a value of type 'Holder'");
+
+    [Fact]
+    public void MessageAboutTypesOfOneName_GivesTheirFullNames()
+        => AssertErrors(
+            """
+            class S
+            class A { struct S(let N: B.S) }
+            class B { struct S(let N: A.S) }
+            func F(s: A.S) { let a: S = s }
+            func Main() { }
+            """,
+            "SILK2108 2:24: Struct 'A.S' contains itself: A.S -> B.S -> A.S; use a class for a recursive structure",
+            "SILK2108 3:24: Struct 'B.S' contains itself: B.S -> A.S -> B.S; use a class for a recursive structure",
+            "SILK2009 4:29: Cannot convert type 'A.S' to 'S'");
+
+    [Fact]
+    public void ImportOfANestedType_MakesItsNameAvailable()
+        => AssertErrors(
+            """
+            namespace N
+            import N.Outer.Inner
+            import N.Outer.Inner.Deep as D
+            import N.Outer.Missing
+            import N.Outer.Failed
+            class Outer { class Inner { class Deep }
+            interface Failed }
+            func F(i: Inner, d: D, f: Failed): Outer.Inner = Inner()
+            func Main() { F(Inner(), D(), 1); let i: D = Inner() }
+            """,
+            "SILK2079 4:16: Cannot import 'N.Outer.Missing': 'N.Outer.Missing' does not exist",
+            "SILK2015 7:1: A nested interface is not yet supported by the compiler",
+            "SILK2009 9:46: Cannot convert type 'Inner' to 'Deep'");
+
+    [Fact]
+    public void NestedTypeWithASyntaxError_LeavesTheOthersBound()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class C {
+                class Broken(let X Int)
+                class Inner { func Broken2(x Int) { }
+                    func Wrong(): Int = ""
+                    func Use(b: Broken) { b.X; Broken2(1); Broken(2) } }
+            }
+            func Main() { C.Inner().Wrong() + 1; C.Broken(1).X }
+            """);
+
+        Assert.Equal(["Cannot convert type 'String' to 'Int'"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+}

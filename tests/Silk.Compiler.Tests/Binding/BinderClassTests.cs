@@ -118,8 +118,6 @@ public sealed class BinderClassTests
             "SILK2009 3:17: Cannot convert type 'String' to 'Int'");
 
     [Theory]
-    [InlineData("class Inner(let N: Int)", "A nested class")]
-    [InlineData("struct Inner(let N: Int)", "A nested struct")]
     [InlineData("interface Inner { }", "A nested interface")]
     [InlineData("enum Inner { A }", "A nested enum")]
     [InlineData("object Inner { }", "A nested object")]

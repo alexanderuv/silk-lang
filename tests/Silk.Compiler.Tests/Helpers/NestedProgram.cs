@@ -64,7 +64,7 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
 
         // Declarations and types
         ["local functions"] = InMain("", "func F() {\n", "", "}\n", 2, "SILK2015"),
-        ["classes"] = new("", "class A {\n", "", "}\n", "func Main() { }", 1, "SILK2015"),
+        ["classes"] = new("", "class A { class B {\n", "", "} }\n", "func Main() { }", 2),
         ["types in parentheses"] = new("func F(a: ", "(", "Int", ")", ") { }\nfunc Main() { }", 1, "SILK2015"),
         ["function types"] = new("func F(a: ", "(Int) -> ", "Int", "", ") { }\nfunc Main() { }", 1, "SILK2015"),
         ["type arguments"] = new("func F(a: ", "List<", "Int", ">", ") { }\nfunc Main() { }", 1, "SILK2015"),

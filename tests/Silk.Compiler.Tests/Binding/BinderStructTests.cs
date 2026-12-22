@@ -299,14 +299,16 @@ public sealed class BinderStructTests
             """);
 
     [Theory]
-    [InlineData("struct P(let A: Int, let B: Int)\nfunc P(a: Int, b: Int): Int = 1", "2:6", "1:8", "B")]
-    [InlineData("func P(a: Int, b: Int): Int = 1\nstruct P(let A: Int, b: Int = A)", "1:6", "2:8", "b")]
-    public void FunctionWithTheParameterTypesOfTheConstructorOfItsName_IsADuplicate(string declarations, string function, string constructor, string second)
+    [InlineData("struct P(let A: Int, let B: Int)\nfunc P(a: Int, b: Int): Int = 1", "2:6", "1:8: Constructor 'P(A: Int, B: Int)'")]
+    [InlineData("class P(let A: Int, let B: Int)\nfunc P(a: Int, b: Int): Int = 1", "2:6", "1:7: Constructor 'P(A: Int, B: Int)'")]
+    [InlineData("func P(a: Int, b: Int): Int = 1\nstruct P(let A: Int, b: Int = A)", "2:8", "1:6: Previous declaration of 'P(a: Int, b: Int)'")]
+    [InlineData("func P(a: Int, b: Int): Int = 1\nclass P(let A: Int, b: Int = A)", "2:7", "1:6: Previous declaration of 'P(a: Int, b: Int)'")]
+    public void FunctionAndConstructorOfItsNameWithTheSameParameterTypes_AreDuplicates(string declarations, string second, string first)
         => AssertErrors(
             $"{declarations}\nfunc Main() {{ let p: P = P(1, 2) }}",
             $"""
-            SILK2054 {function}: Function 'P(Int, Int)' is already declared; overloads must differ in parameter types
-            {constructor}: Constructor 'P(A: Int, {second}: Int)'
+            SILK2054 {second}: Function 'P(Int, Int)' is already declared; overloads must differ in parameter types
+            {first}
             """);
 
     [Fact]

@@ -440,7 +440,15 @@ internal sealed partial class Binder
     {
         var name = syntax.MemberName.Span;
         if (type.Type is DeclaredTypeSymbol declared)
-            return FindProperty(declared, syntax.Name, name, isStatic);
+        {
+            if (FindNestedType(type, syntax.Name) is not { } nested)
+                return FindProperty(declared, syntax.Name, name, isStatic);
+
+            // A nested type is used through its type, like a static member. One that failed has been reported.
+            if (nested.Type != TypeSymbol.Error)
+                ReportWrongKind(syntax, type, isStatic: false, context);
+            return null;
+        }
 
         if (FindMember(type, syntax.Name) is (var declaring, { } found))
         {

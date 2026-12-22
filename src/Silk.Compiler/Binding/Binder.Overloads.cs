@@ -19,9 +19,9 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
-    /// earlier overloads of its name when their parameter types or modifiers differ. Reports and
-    /// returns false when the name is taken by an overload with the same ones, which for a top-level
-    /// function may be the constructor of a type (rule 6.26.2). A built-in function's name is free,
+    /// earlier overloads of its name when their parameter types or modifiers differ. When the name is
+    /// taken by an overload with the same ones, which for a top-level function may be the constructor of
+    /// a type (rule 6.26.2), reports the second of the two and returns false. A built-in function's name is free,
     /// since the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
@@ -32,13 +32,15 @@ internal sealed partial class Binder
             return true;
         }
 
+        // The type of a constructor may be declared after the function.
+        var (first, second) = DeclarationSpan(overload).Start < declaration.Name.Span.Start ? (overload, function) : (function, overload);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DuplicateOverload,
-            declaration.Name.Span,
+            DeclarationSpan(second),
             notes: [new DiagnosticNote(
-                DeclarationSpan(overload),
-                $"{(overload is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
-            SignatureWithTypes(function));
+                DeclarationSpan(first),
+                $"{(first is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(first, new TypeNames(TypesIn(first)))}'")],
+            SignatureWithTypes(second));
         return false;
     }
 

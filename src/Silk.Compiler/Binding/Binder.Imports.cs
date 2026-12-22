@@ -103,7 +103,7 @@ internal sealed partial class Binder
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
-        => IsFailedNestedType(outer, name) ? ImportedType.From(FindNestedType(outer, name), null)
+        => outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name), null)
             : FindMember(outer, name) is var (declaring, member)
             && member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: true }
                 ? ImportedType.From(FindNestedType(outer, name), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
@@ -159,9 +159,26 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="scope">The scope that the name is used in.</param>
     private TypeLookup? LookUpType(string name, Scope scope)
-        => IsFailedType(name, scope)
-            ? new TypeLookup(name, LookupLevel.Member, [new NamedType(TypeSymbol.Error, null)])
-            : LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true);
+        => LookUpNestedType(name, scope) ?? LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true);
+
+    /// <summary>
+    /// Finds the innermost type <paramref name="name"/> that is not a top-level one: a type nested in a
+    /// class around <paramref name="scope"/> (rule 4.6.6), or an erroneous one that a function, or a
+    /// type as a type parameter, declares.
+    /// </summary>
+    private TypeLookup? LookUpNestedType(string name, Scope scope)
+    {
+        var level = LookupLevel.Member;
+        for (var current = scope; current is not (null or TopLevelScope); current = current.Parent)
+        {
+            if (current.LookupLocalType(name) is { } type)
+                return new TypeLookup(name, level, [NamedTypeOf(type)]);
+            if (current is TypeScope)
+                level = LookupLevel.EnclosingType;
+        }
+
+        return null;
+    }
 
     private TypeLookup? LookUpType(string name, bool isGeneric)
     {
@@ -215,13 +232,16 @@ internal sealed partial class Binder
     private enum LookupLevel
     {
         /// <summary>
-        /// The members of the class or struct that the code is in (rule 4.17.7), and the types and type parameters
-        /// declared in it or in a function, which are all erroneous.
+        /// The members of the class or struct that the code is in, nested types included (rule 4.17.7), and
+        /// the types declared in a function and type parameters, which are all erroneous.
         /// </summary>
         Member,
 
         /// <summary>The methods of <c>Any</c> that the class or struct inherits or overrides (rule 4.17.6).</summary>
         MemberOfAny,
+
+        /// <summary>The types nested in the classes around the class or struct that the code is in (rule 4.17.7).</summary>
+        EnclosingType,
 
         /// <summary>What the program declares, and the types of the file's own namespace.</summary>
         Program,
