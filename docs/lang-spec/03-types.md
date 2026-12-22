@@ -112,7 +112,7 @@ let x: Int = if condition { 42 } else { Fail("error") }
 
 ### Unit
 
-`Unit` represents the absence of a meaningful value, like `void` in C#. It is the result type of a function that returns nothing. It cannot be the type of a parameter (rule 4.16) or a property (rule 4.22.9), nor a type argument (rule 8.3.3).
+`Unit` represents the absence of a meaningful value, like `void` in C#. It is the result type of a function that returns nothing. It cannot be the type of a parameter (rule 4.16), a local variable (rule 6.2.1) or a property (rule 4.22.9), nor a type argument (rule 8.3.3).
 
 ```silk
 func PrintHello(): Unit {
