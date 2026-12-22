@@ -141,16 +141,17 @@ internal abstract class EmittedDeclaredType
     /// <summary>
     /// Creates the type with the definitions, and with the ones that only its kind of type has.
     /// </summary>
-    /// <param name="attributes">The type's attributes.</param>
+    /// <param name="attributes">The type's attributes, without its visibility.</param>
     /// <param name="constructors">The generated constructors that only its kind of type has.</param>
     /// <param name="methods">The methods after the accessors.</param>
     /// <param name="baseType">The type it derives from.</param>
     protected EmittedType DefineType(
         TypeAttributes attributes, IEnumerable<EmittedMethod> constructors, IEnumerable<EmittedMethod> methods, EntityHandle baseType)
         => new(
-            Symbol.Namespace,
+            // Only the type around a nested one has a namespace (II.22.37).
+            Symbol.DeclaringType is null ? Symbol.Namespace : "",
             Symbol.Name,
-            attributes,
+            attributes | (Symbol.DeclaringType is null ? TypeAttributes.Public : TypeAttributes.NestedPublic),
             [.. GetFields()],
             [
                 .. _constructors.SelectMany(static constructor => (IEnumerable<EmittedMethod>)[constructor.Method, .. constructor.GetDefaultMethods()]),

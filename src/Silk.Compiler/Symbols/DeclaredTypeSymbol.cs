@@ -23,17 +23,25 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Creates a type without its members.
     /// </summary>
     /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
+    /// <param name="declaringType">The class whose body declares it, or <see langword="null"/> at the top level.</param>
     /// <param name="name">The type's name.</param>
     /// <param name="declaration">The declaration.</param>
     /// <param name="inheritedMethods">The public methods of <c>Any</c> that the compiler does not override for the type.</param>
     protected DeclaredTypeSymbol(
-        string @namespace, string name, ClassOrStructDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
+        string @namespace, ClassSymbol? declaringType, string name, ClassOrStructDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
         : base(@namespace, name)
     {
+        DeclaringType = declaringType;
         Declaration = declaration;
         CommonMethods = [.. inheritedMethods.Where(static method => !method.IsStatic)];
         StaticMethodsOfAny = [.. inheritedMethods.Where(static method => method.IsStatic)];
     }
+
+    /// <summary>Gets the class that declares the type in its body (rule 4.6.6), or <see langword="null"/> for a top-level type.</summary>
+    public ClassSymbol? DeclaringType { get; }
+
+    /// <inheritdoc/>
+    public override string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : base.FullName;
 
     /// <summary>Gets the syntax of the declaration.</summary>
     public ClassOrStructDeclaration Declaration { get; }

@@ -95,6 +95,7 @@ public sealed class BinderConstructionTests
     [InlineData("class C(let A: Int) {\ninit(b: Int) { } }", "SILK2054 2:1: Function 'C(Int)' is already declared; overloads must differ in parameter types\n1:7: Constructor 'C(A: Int)'")]
     [InlineData("class C {\ninit(a: Int, b: String) { }\ninit(b: Int, a: String = \"\") { } }", "SILK2054 3:1: Function 'C(Int, String)' is already declared; overloads must differ in parameter types\n2:1: Constructor 'C(a: Int, b: String)'")]
     [InlineData("class C {\ninit(s: String) { }\ninit(a: Int) { } }\nfunc C(b: Int): Int = b", "SILK2054 4:6: Function 'C(Int)' is already declared; overloads must differ in parameter types\n3:1: Constructor 'C(a: Int)'")]
+    [InlineData("func C(b: Int): Int = b\nclass C {\ninit(s: String) { }\ninit(a: Int) { } }", "SILK2054 4:1: Function 'C(Int)' is already declared; overloads must differ in parameter types\n1:6: Previous declaration of 'C(b: Int)'")]
     public void ConstructorWithTheParameterTypesOfAnother_IsAnErrorAtTheSecond(string source, string error)
         => AssertErrors($"{source}\nfunc Main() {{ }}", error);
 
@@ -111,6 +112,13 @@ public sealed class BinderConstructionTests
         var creation = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements)).Expression);
         Assert.Same(Assert.Single(program.Types).Constructors[expected].Symbol, creation.Function);
     }
+
+    [Fact]
+    public void MemberOfAClassAroundTheType_NeedsAnObject()
+        => AssertErrors(
+            "class C {\nvar A: Int = 1\nfunc F() { }\nclass Inner {\ninit { F() }\ninit(n: Int) { A = n } } }\nfunc Main() { }",
+            "SILK2067 5:8: 'C.F' is not static; use it through a value of type 'C'",
+            "SILK2067 6:16: 'C.A' is not static; use it through a value of type 'C'");
 
     [Fact]
     public void ClassWithOnlyAConstructorWithParameters_IsNotCreatedWithoutArguments()

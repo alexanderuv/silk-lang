@@ -76,8 +76,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var layout = MetadataLayout.Create([programType, .. types.Select(static type => type.Type)]);
 
         // Signatures and bodies refer to types and methods by the handles the layout gave them.
-        foreach (var type in types)
-            references.AddDefinition(type.Symbol, layout.GetHandle(type.Type));
+        var typeHandles = types.ToDictionary(static type => type.Symbol, type => layout.GetHandle(type.Type));
+        foreach (var (type, handle) in typeHandles)
+            references.AddDefinition(type, handle);
         var context = new MethodBodyContext(
             metadata,
             new MethodBodyStreamEncoder(new BlobBuilder()),
@@ -125,6 +126,13 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             references,
             interfaces: type => structOfType.TryGetValue(type, out var symbol) ? [references.GetEquatable(symbol)] : [],
             method => bodyOffsets[method]);
+
+        // The table is sorted by the nested type (II.22.32), and so are the types.
+        foreach (var symbol in types.Select(static type => type.Symbol))
+        {
+            if (symbol.DeclaringType is { } enclosing)
+                metadata.AddNestedType(typeHandles[symbol], typeHandles[enclosing]);
+        }
 
         // The MVID is a placeholder until the image is serialized; it is then
         // patched with an ID derived from the image's content.

@@ -26,6 +26,12 @@ internal abstract class Scope(Scope? parent = null)
     public Scope? Parent { get; } = parent;
 
     /// <summary>
+    /// Gets the scope where a value that this one does not declare is looked up next, which can be
+    /// further out than <see cref="Parent"/>.
+    /// </summary>
+    protected virtual Scope? ParentOfValues => Parent;
+
+    /// <summary>
     /// Gets the type named <paramref name="name"/> in the innermost scope, starting from
     /// this one and moving outward, that declares it, or null when no scope does.
     /// </summary>
@@ -39,6 +45,12 @@ internal abstract class Scope(Scope? parent = null)
 
         return null;
     }
+
+    /// <summary>
+    /// Gets the type that this scope only (not parent scopes) declares under <paramref name="name"/>, or
+    /// null when it declares none.
+    /// </summary>
+    public TypeSymbol? LookupLocalType(string name) => _types.GetValueOrDefault(name);
 
     /// <summary>
     /// Attempts to declare <paramref name="type"/> under its own name in this scope's type
@@ -69,7 +81,7 @@ internal abstract class Scope(Scope? parent = null)
     /// </summary>
     public ImmutableArray<ValueSymbol> LookupValueCandidates(string name)
     {
-        for (var scope = this; scope is not null; scope = scope.Parent)
+        for (var scope = this; scope is not null; scope = scope.ParentOfValues)
         {
             if (scope._values.TryGetValue(name, out var candidates))
                 return candidates;

@@ -16,11 +16,13 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Creates a struct without its members.
     /// </summary>
     /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
+    /// <param name="declaringType">The class whose body declares it, or <see langword="null"/> at the top level.</param>
     /// <param name="name">The struct's name.</param>
     /// <param name="declaration">The declaration.</param>
     /// <param name="inheritedMethods">The public methods of <c>Any</c> that a struct does not override.</param>
-    public StructSymbol(string @namespace, string name, StructDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
-        : base(@namespace, name, declaration, inheritedMethods)
+    public StructSymbol(
+        string @namespace, ClassSymbol? declaringType, string name, StructDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
+        : base(@namespace, declaringType, name, declaration, inheritedMethods)
     {
         EqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("other", this)], TypeSymbol.Bool);
         ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", TypeSymbol.Any)], TypeSymbol.Bool) { IsOverride = true };

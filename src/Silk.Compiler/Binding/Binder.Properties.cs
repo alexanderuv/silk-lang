@@ -62,7 +62,7 @@ internal sealed partial class Binder
         if (!_bodyProperties.TryGetValue(type, out var properties))
             _bodyProperties.Add(type, properties = []);
         properties.Add(property);
-        if (type.FindProperty(property.Name) is not null)
+        if (type.FindProperty(property.Name) is not null || IsNameOfEarlierType(syntax.Name, type))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.DeclaredAt, property.Name);
             return;
@@ -83,7 +83,7 @@ internal sealed partial class Binder
             return new PropertySymbol(type, syntax, shape, InferPropertyType, RecordInferenceCycle);
 
         var name = syntax.Name.Value as string ?? "";
-        var propertyType = BindType(syntax.Type, _memberScopes[type]);
+        var propertyType = BindType(syntax.Type, _bodyScopes[type]);
         if (syntax.Type is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
@@ -317,7 +317,7 @@ internal sealed partial class Binder
 
     private BoundFunction BindAccessor(AccessorSymbol accessor, PropertyAccessor syntax)
     {
-        var context = BindingContext.ForFunction(accessor, new FunctionScope(ScopeOf(accessor)));
+        var context = BindingContext.ForFunction(accessor, new FunctionScope(CodeScopeOf(accessor)));
         if (syntax.Parameter is { } parameter)
         {
             TryDeclareLocal(parameter.Name, accessor.Parameters[0], context);
@@ -338,7 +338,7 @@ internal sealed partial class Binder
         if (parameter.Type is null)
             return;
 
-        var type = BindType(parameter.Type, _memberScopes[property.DeclaringType]);
+        var type = BindType(parameter.Type, _bodyScopes[property.DeclaringType]);
         if (type == property.Type || type == TypeSymbol.Error || property.Type == TypeSymbol.Error)
             return;
 

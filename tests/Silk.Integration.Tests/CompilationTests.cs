@@ -136,6 +136,17 @@ public sealed class CompilationTests
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
         { "nested-structs.silk", "3 9 (6, 3) to (4, 10)\nedge: (-100, 3) to (107, 113)\n(6, 3) to (4, 10), then (4, 10) to (14, 20)\n" },
+        {
+            "nested-types.silk",
+            """
+            lunch starts with water
+            2x soup: Price(Cents=900)
+            soup is on no menu of its own
+            dish of the day: true
+            Price(Text=free) Cafe.Orders.Menu+Dish+Portion
+
+            """
+        },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
@@ -278,6 +289,27 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedTokenAfter.Id} 6:28: Expected ':' after parameter name",
                 $"{Parser.ExpectedToken.Id} 11:5: Expected '{{', got 'func'",
                 $"{Binder.TypeMismatch.Id} 11:25: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // Two members of a class with one name are reported at the second, and so are the names that no member can have.
+        {
+            "errors/class-taken-names.silk",
+            [
+                $"{Binder.TypeNamedProgram.Id} 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'Owner' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 5:9: A symbol named 'Limit' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 6:10: A symbol named 'Balance' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 8:9: A symbol named 'Close' is already defined in this scope",
+                $"{Binder.DuplicateOverload.Id} 10:10: Function 'Account.Add(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.MethodClashesWithAccessor.Id} 12:10: Method 'get_Limit' has the same signature as an accessor of property 'Limit'",
+                $"{Binder.MethodClashesWithAccessor.Id} 13:10: Method 'set_Limit' has the same signature as an accessor of property 'Limit'",
+                $"{Binder.MemberNamedLikeItsType.Id} 14:10: A member cannot have the name of its type, 'Account'",
+                $"{Binder.PropertyNamedLikeCommonMember.Id} 15:9: A property cannot be named 'ToString', because every class has a member with that name",
+                $"{Binder.DuplicateSymbol.Id} 16:11: A symbol named 'Limit' is already defined in this scope",
+                $"{Binder.MemberNamedLikeItsType.Id} 18:17: A member cannot have the name of its type, 'Entry'",
+                $"{Binder.PropertyNamedLikeCommonMember.Id} 18:33: A property cannot be named 'GetHashCode', because every class has a member with that name",
+                $"{Binder.DuplicateOverload.Id} 21:6: Function 'Transfer(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.DuplicateOverload.Id} 22:7: Function 'Transfer(Int)' is already declared; overloads must differ in parameter types",
             ]
         },
         // The other members of a class with a form that comes later are still checked. Uses of the form report nothing,
@@ -504,6 +536,32 @@ public sealed class CompilationTests
             [
                 $"{Binder.UnsupportedConstruct.Id} 1:14: A 'ref' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 2:10: A 'vararg' parameter is not yet supported by the compiler",
+            ]
+        },
+        // The members of a class around a nested one need an object, and uses of a name that two members have report nothing.
+        {
+            "errors/nested-types.silk",
+            [
+                $"{Binder.UndefinedType.Id} 1:39: The type 'Badge' could not be found",
+                $"{Binder.MemberIsNotStatic.Id} 3:32: 'Person.Name' is not static; use it through a value of type 'Person'",
+                $"{Binder.DuplicateSymbol.Id} 7:10: A symbol named 'Greet' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 8:9: A symbol named 'Badge' is already defined in this scope",
+                $"{Binder.MemberNamedLikeItsType.Id} 9:11: A member cannot have the name of its type, 'Person'",
+                $"{Binder.TypeInStruct.Id} 11:15: A struct cannot contain the type 'Line'; only classes can have nested types",
+                $"{Binder.MemberIsNotStatic.Id} 14:35: 'Person.Name' is not static; use it through a value of type 'Person'",
+                $"{Binder.MemberIsNotStatic.Id} 15:23: 'Person.Sleep' is not static; use it through a value of type 'Person'",
+                $"{Binder.ArgumentTypeMismatch.Id} 17:24: Argument for parameter 'Kind' of 'Pet': cannot convert type 'Int' to 'String'",
+                $"{Binder.DuplicateOverload.Id} 20:7: Function 'Total(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.UndefinedType.Id} 23:14: The type 'Pet' could not be found",
+                $"{Binder.UnknownMember.Id} 25:13: The type 'Address' has no member named 'City'",
+                $"{Binder.NotCallable.Id} 26:13: 'Street' is a property of type 'String' and cannot be called",
+                $"{Binder.FunctionUsedAsValue.Id} 27:23: 'Pet.Wake' is a method and must be called",
+                $"{Binder.MemberIsNotStatic.Id} 28:16: 'Pet.Kind' is not static; use it through a value of type 'Pet'",
+                $"{Binder.TypeUsedAsValue.Id} 29:5: 'Person.Pet' is a type and cannot be used as a value",
+                $"{Binder.TypeUsedAsValue.Id} 30:16: 'Person' is a type and cannot be used as a value",
+                $"{Binder.UndefinedType.Id} 31:14: The type 'Person.Dog' could not be found",
+                $"{Binder.UnknownMember.Id} 31:34: The type 'Person' has no member named 'Dog'",
+                $"{Binder.TypeMismatch.Id} 33:12: Cannot convert type 'String' to 'Int'",
             ]
         },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },

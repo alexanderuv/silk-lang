@@ -254,6 +254,35 @@ public sealed class ClassInitializationTests
         }
         """, "5 11\n");
 
+    [Fact]
+    public Task NestedClasses_AreCreatedByTheirNamesInBlocksAndConstructors() => AssertRunsAsync("""
+        class Tree {
+            let Root: Node
+            var Count: Int = 0
+            init { Root = Node("root"); Count = Root.Size }
+            init(extra: Node, kind: Node.Kind = Node.Kind(7), by: Int = Node("abc").Size) {
+                extra.Show(kind)
+                let copy: Node.Kind = kind
+                Count += copy.N + by
+            }
+            init() { }
+            class Node {
+                let Name: String
+                let Size: Int
+                let Of: Kind
+                init { Of = Kind(1) }
+                init(name: String) { Name = name; Size = name.Length }
+                init(size: Int) { Name = "sized"; Size = size }
+                func Show(k: Kind) { Print("$Name $Size ${k.N} ${Of.N}") }
+                struct Kind(let N: Int)
+            }
+        }
+        func Main() {
+            Print(Tree().Count)
+            Print(Tree(Tree.Node(5)).Count)
+        }
+        """, "4\nsized 5 7 1\n14\n");
+
     /// <summary>
     /// The arguments before one that branches are stored, but <c>self</c> need not be.
     /// </summary>
