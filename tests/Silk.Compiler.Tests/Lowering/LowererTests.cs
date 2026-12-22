@@ -50,6 +50,24 @@ public sealed class LowererTests
     }
 
     [Fact]
+    public void DefaultsOfAConstructor_AreLowered_AndKeepTheirConstants()
+    {
+        var bound = AssertNoDiagnostics("""
+            struct S(n: Int = when { true -> 1; else -> 2 }, let T: String = "${"t"}", let L: Long = 1)
+            func Main() { }
+            """);
+        Assert.NotEmpty(LoweredTree.HighLevelNodes(bound));
+
+        var lowered = Lowerer.Lower(bound);
+
+        LoweredTree.AssertLowered(lowered);
+        var constructor = Assert.Single(lowered.Constructors);
+        Assert.Same(bound.Constructors[0].Symbol, constructor.Symbol);
+        Assert.Equal("t", Assert.IsType<BoundLiteralExpression>(constructor.Defaults[1]).Value.BoxedValue);
+        Assert.Equal([null, null, 1L], constructor.DefaultConstants.Select(static constant => constant?.BoxedValue));
+    }
+
+    [Fact]
     public void LoweredTree_SharesNoNode()
     {
         var lowered = Lowerer.Lower(AssertNoDiagnostics(InMain("""

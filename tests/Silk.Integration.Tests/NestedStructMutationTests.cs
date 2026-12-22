@@ -342,6 +342,18 @@ public sealed class NestedStructMutationTests
         """, "true false\n1 41 1\n100 100 2 41\n");
 
     [Fact]
+    public Task DefaultsInsideAStruct_UseItsPropertiesInPlace() => AssertRunsAsync("""
+        struct C(var N: Int) { mutating func Up(): Int { N += 1; return N } }
+        struct Box(var A: C, let B: Int = if true { var made = Box(A, 7); made.A.Up() + made.B } else { 0 }) {
+            func F(n: Int = A.N, m: Int = if true { var me = self; me.A.Up() } else { 0 }): Int = n * 10 + m
+        }
+        func Main() {
+            let b = Box(C(1))
+            Print("${b.B} ${b.F()} ${b.A.N}")
+        }
+        """, "9 12 1\n");
+
+    [Fact]
     public Task DotNetStructOutside_IsStoredBackAfterAnAssignment_ButNotAfterACall() => AssertRunsAsync("""
         struct H(var P: System.Drawing.Point, let Q: System.Drawing.Point)
         func Main() {
@@ -476,4 +488,27 @@ public sealed class NestedStructMutationTests
             Print("${h.Same(h)} ${h.Same(H(Inner(4, Spot(7)), Spot(1), 3, "ab", h.D))}")
         }
         """, "21 1 1 4 4 6 3 0 2 2024\ntrue false\n", WithLibrary);
+
+    [Theory]
+    [InlineData("&h.S.X", "SILK2015 4:25: Passing a field of a struct inside a struct by reference is not yet supported by the compiler")]
+    [InlineData("&h.L.From.X", "SILK2015 4:25: Passing a field of a struct inside a struct by reference is not yet supported by the compiler")]
+    [InlineData("&h.F.X", "SILK2087 4:29: Cannot change 'X' because 'F' is declared with 'let'; declare it with 'var' to allow changes")]
+    public void FieldOfACopy_CannotBePassedByReference(string argument, string error) => AssertDiagnostics(WithLibrary, $$"""
+        struct H(var S: Spot, var L: Line, let F: Spot)
+        func Main() {
+        var h = H(Spot(1), Line(), Spot(2))
+        ByReference.Marshalled({{argument}})
+        }
+        """, error);
+
+    [Fact]
+    public void ReferenceToAFieldThatMayNotChange_IsAnErrorInside() => AssertDiagnostics(WithLibrary, """
+        struct H(var S: Spot, let F: Spot) {
+            func Keep() { ByReference.Marshalled(&S.X) }
+            mutating func Change() { ByReference.Marshalled(&F.X) }
+        }
+        func Main() { }
+        """,
+        "SILK2087 2:45: Cannot change 'X' because 'H.Keep' is not 'mutating'; mark it 'mutating' to allow changes",
+        "SILK2087 3:56: Cannot change 'X' because 'F' is declared with 'let'; declare it with 'var' to allow changes");
 }

@@ -130,6 +130,7 @@ public sealed class CompilationTests
         { "line-continuation.silk", "42\n7\nstatement\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
+        { "nested-structs.silk", "3 9 (6, 3) to (4, 10)\nedge: (-100, 3) to (107, 113)\n(6, 3) to (4, 10), then (4, 10) to (14, 20)\n" },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
@@ -140,6 +141,7 @@ public sealed class CompilationTests
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
+        { "struct-constructors.silk", "3\n3\n9\n2\n4\n30\n9\n3\ntrue\n" },
         {
             "struct-equality.silk",
             "true true false\ntrue\nfalse\ntrue\ntrue false\ntrue false false\na point, an object equal to it\n"
@@ -397,6 +399,16 @@ public sealed class CompilationTests
             ]
         },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
+        {
+            "errors/struct-constructors.silk",
+            [
+                $"{Binder.DefaultRefersToLaterParameter.Id} 1:25: The default value of 'W' can refer only to parameters declared before it, not to 'H'",
+                $"{Binder.SelfInConstructorDefault.Id} 2:38: The default value of constructor parameter 'H' cannot use 'self'",
+                $"{Binder.SelfInConstructorDefault.Id} 2:62: The default value of constructor parameter 'Size' cannot use 'self'",
+                $"{Binder.DefaultValueTypeMismatch.Id} 5:32: Default value of parameter 'Text' of 'Name': cannot convert type 'Int' to 'String'",
+                $"{Binder.DuplicateOverload.Id} 8:6: Function 'Point(Int, Int)' is already declared; overloads must differ in parameter types",
+            ]
+        },
         {
             "errors/struct-equality.silk",
             [

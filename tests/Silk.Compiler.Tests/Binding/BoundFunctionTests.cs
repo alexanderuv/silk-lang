@@ -20,8 +20,8 @@ public sealed class BoundFunctionTests
     }
 
     [Theory]
-    [InlineData(1, 2, "defaults", "A function has one default entry per parameter.")]
-    [InlineData(2, 1, "defaultConstants", "A function has one default constant entry per parameter.")]
+    [InlineData(1, 2, "defaults", "There is one default entry per parameter.")]
+    [InlineData(2, 1, "defaultConstants", "There is one default constant entry per parameter.")]
     public void Function_WithoutOneEntryPerParameter_Throws(int defaults, int constants, string parameterName, string message)
     {
         var function = AssertNoDiagnostics("""

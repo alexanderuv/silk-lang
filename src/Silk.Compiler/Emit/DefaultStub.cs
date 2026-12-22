@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Reflection;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -7,7 +7,8 @@ namespace Silk.Compiler.Emit;
 /// The shape of <c>F$default</c>, the stub of a function <c>F</c> with defaults: it
 /// takes <c>F</c>'s parameters and then one <c>Int</c> mask per 32 parameters, where
 /// bit <c>i % 32</c> of mask <c>i / 32</c> is set when parameter <c>i</c> was omitted.
-/// Callers that omit an argument pass the type's zero value for it.
+/// Callers that omit an argument pass the type's zero value for it. A constructor has
+/// <c>init$default</c> instead, which only computes the defaults (runtime semantics 10.10).
 /// </summary>
 internal static class DefaultStub
 {
@@ -27,14 +28,31 @@ internal static class DefaultStub
     /// parameters, which carry no constant default since every caller passes them.
     /// </summary>
     public static EmittedMethod Define(EmittedMethod method)
-    {
-        var parameters = ImmutableArray.CreateBuilder<EmittedParameter>();
-        parameters.AddRange(method.Parameters.Select(static parameter => parameter with { Constant = null }));
-        for (var mask = 0; mask < MaskCount(method.Parameters.Length); mask++)
-            parameters.Add(new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
+        => new(
+            method.Name + Suffix,
+            method.Attributes,
+            [.. method.Parameters.Select(static parameter => parameter with { Constant = null }), .. DefineMasks(method.Parameters.Length)],
+            method.ReturnType);
 
-        return new EmittedMethod(method.Name + Suffix, method.Attributes, parameters.DrainToImmutable(), method.ReturnType);
-    }
+    /// <summary>
+    /// The <c>init$default</c> of <paramref name="constructor"/>, a static method that takes its
+    /// parameters, those with a default by reference, and the masks. It stores the default of
+    /// each omitted parameter in the variable that the reference is to, and creates nothing.
+    /// </summary>
+    /// <param name="constructor">The constructor.</param>
+    /// <param name="accessibility">The accessibility of the constructor.</param>
+    public static EmittedMethod Define(ConstructorSymbol constructor, MethodAttributes accessibility)
+        => new(
+            "init" + Suffix,
+            accessibility | MethodAttributes.HideBySig | MethodAttributes.Static,
+            [
+                .. constructor.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type, IsReference: parameter.HasDefault)),
+                .. DefineMasks(constructor.Parameters.Count),
+            ],
+            TypeSymbol.Unit);
+
+    private static IEnumerable<EmittedParameter> DefineMasks(int parameterCount)
+        => Enumerable.Range(0, MaskCount(parameterCount)).Select(static mask => new EmittedParameter($"$mask{mask}", TypeSymbol.Int));
 
     /// <summary>
     /// The number of masks the stub takes for <paramref name="parameterCount"/> parameters.

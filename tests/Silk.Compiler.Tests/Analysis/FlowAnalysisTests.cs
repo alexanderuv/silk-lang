@@ -62,6 +62,28 @@ public sealed class FlowAnalysisTests
             $"struct S(var X: Int) {{ mutating func F() {{\nvar s: S; {statement} }} }}\nfunc Main() {{ }}",
             DiagnosticDescriptors.Binder.UnassignedVariable, 2, column);
 
+    // Changing a struct inside a struct uses the outer one twice, and is still one error.
+    [Theory]
+    [InlineData("o.In.X = 1", 1)]
+    [InlineData("o.In.X = n", 1)]
+    [InlineData("o.In.X += 1", 1)]
+    [InlineData("let old = o.In.X++", 11)]
+    [InlineData("o.In.F()", 1)]
+    public void ChangeOfAStructInsideAStruct_ReadsTheLocalsItUsesOnce(string statement, int column)
+        => AssertSingleError(
+            $"struct S(var X: Int) {{ mutating func F() {{ }} }}\nstruct Outer(var In: S)\nfunc G(n: Int) {{ var o: Outer\n{statement} }}\nfunc Main() {{ }}",
+            DiagnosticDescriptors.Binder.UnassignedVariable, 4, column);
+
+    [Fact]
+    public void JumpInTheValueOfANestedChange_MakesOnlyTheCodeAfterItUnreachable()
+    {
+        var (_, diagnostics, text) = Analyze(
+            "struct S(var X: Int) { mutating func F(n: Int) { } }\nstruct Outer(var In: S)\nfunc G(o: Outer) { var v = o; v.In.X = return }\nfunc H(o: Outer) { var v = o; v.In.F(return)\nv.In.X = 1 }\nfunc Main() { }");
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(("SILK2032", (5, 1)), (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start)));
+    }
+
     [Fact]
     public void FunctionWithoutABody_IsNotReportedForAMissingReturn()
         => AssertSingleError("func F(): Int\nfunc Main() { }", DiagnosticDescriptors.Binder.MissingBody, 1, 6);

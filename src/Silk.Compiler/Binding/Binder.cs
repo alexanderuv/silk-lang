@@ -121,8 +121,9 @@ internal sealed partial class Binder
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
-        // Pass 3: Bind function bodies, in declaration order. A body may already have
-        // been bound to infer its return type for an earlier caller.
+        // Pass 3: Bind the defaults of constructors and the function bodies, in declaration order.
+        // A body may already have been bound to infer its return type for an earlier caller.
+        var constructors = _structs.ConvertAll(BindConstructor);
         List<BoundFunction> boundFunctions = [];
         BoundFunction? mainFunction = null;
 
@@ -153,7 +154,7 @@ internal sealed partial class Binder
         }
 
         return new BoundProgram(
-            structs: _structs,
+            constructors: constructors,
             functions: boundFunctions,
             mainFunction: mainFunction,
             diagnostics: _programDiagnostics,
@@ -448,7 +449,7 @@ internal sealed partial class Binder
     /// </summary>
     private string NameInCycle(FunctionSymbol function)
     {
-        var isOverloaded = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>().Skip(1).Any();
+        var isOverloaded = OverloadsOf(function).Skip(1).Any();
         return isOverloaded ? SignatureWithTypes(function) : function.DisplayName;
     }
 
@@ -502,12 +503,24 @@ internal sealed partial class Binder
         // A body can be bound from inside another body (to infer a return type), so it
         // starts from a context of its own, not the caller's.
         var declaration = DeclarationOf(symbol);
-        var defaults = BindDefaultValues(symbol, declaration);
+        var defaults = BindDefaultValues(symbol, [.. declaration.Parameters.Select(static parameter => parameter.DefaultValue)]);
         var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
-        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults,
-            [.. defaults.Select(static value => value?.ConstantValue)]);
+        return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults));
     }
+
+    /// <summary>
+    /// Binds the default values of the primary constructor of <paramref name="type"/>.
+    /// </summary>
+    private BoundConstructor BindConstructor(StructSymbol type)
+    {
+        var parameters = type.Declaration.PrimaryConstructor?.Parameters ?? [];
+        var defaults = BindDefaultValues(type.Constructor, [.. parameters.Select(static parameter => parameter.DefaultValue)]);
+        return new BoundConstructor(type.Constructor, defaults, ConstantsOf(defaults));
+    }
+
+    private static ImmutableArray<ConstantValue?> ConstantsOf(BoundExpression?[] defaults)
+        => [.. defaults.Select(static value => value?.ConstantValue)];
 
     /// <summary>
     /// Returns a new function scope holding the parameters of <paramref name="symbol"/>
@@ -515,7 +528,8 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
-        var scope = new FunctionScope(ScopeOf(symbol));
+        // A constructor is declared beside its struct, but its defaults are inside it (rule 4.4.9).
+        var scope = new FunctionScope(symbol is ConstructorSymbol constructor ? _memberScopes[constructor.DeclaringType] : ScopeOf(symbol));
         foreach (var parameter in symbol.Parameters)
             scope.TryDeclareValue(parameter);
         return scope;
@@ -526,13 +540,15 @@ internal sealed partial class Binder
     /// parameter type. A default is bound once, with its function, and evaluated on
     /// each call that omits its argument.
     /// </summary>
-    private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, FunctionDeclaration declaration)
+    /// <param name="symbol">The function or constructor.</param>
+    /// <param name="syntaxes">For each parameter, its default value, or <see langword="null"/>.</param>
+    private BoundExpression?[] BindDefaultValues(FunctionSymbol symbol, ImmutableArray<Expression?> syntaxes)
     {
         var defaults = new BoundExpression?[symbol.Parameters.Count];
         _defaultsBeingBound.Add(symbol);
         for (var i = 0; i < defaults.Length; i++)
         {
-            if (declaration.Parameters[i].DefaultValue is not { } syntax)
+            if (syntaxes[i] is not { } syntax)
                 continue;
 
             // Each default gets a scope of its own, so nothing one declares reaches another.
@@ -1082,7 +1098,7 @@ internal sealed partial class Binder
 
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
-        if (context.SelfType is { } self && ReportUnknownMethod(self, name, nameSpan, syntax.Arguments.Count))
+        if (context.EnclosingType is { } enclosing && ReportUnknownMethod(enclosing, name, nameSpan, syntax.Arguments.Count, context))
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
@@ -1163,8 +1179,9 @@ internal sealed partial class Binder
         if (call.Function is MethodSymbol method)
         {
             // A method called by its name alone runs on the struct that the code around it is in.
-            receiver ??= SelfAt(syntax.Callee, method.DeclaringType, context);
-            if (method.IsMutating
+            receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: method);
+            if (receiver is BoundErrorExpression
+                || method.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, method.DisplayName, syntax, receiver, context))
             {
                 return new BoundErrorExpression(syntax);

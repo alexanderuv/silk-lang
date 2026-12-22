@@ -1,5 +1,4 @@
 using Silk.Compiler.Binding;
-using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Lowering;
 
@@ -12,17 +11,18 @@ namespace Silk.Compiler.Lowering;
 /// its nodes: a node of a kind the lowerer rewrites fails when a
 /// <see cref="LoweredTreeVisitor"/> visits it.
 /// </remarks>
-/// <param name="structs">The structs that the program declares, in source order.</param>
+/// <param name="constructors">The primary constructor of each struct that the program declares, with its defaults lowered, in source order.</param>
 /// <param name="functions">Every function, with its body and defaults lowered.</param>
 /// <param name="mainFunction">The lowered Main function, if the program has one.</param>
 /// <param name="namespace">The namespace of the program, or an empty string for the root one.</param>
 internal sealed class LoweredProgram(
-    IReadOnlyList<StructSymbol> structs, IReadOnlyList<BoundFunction> functions, BoundFunction? mainFunction, string @namespace)
+    IReadOnlyList<BoundConstructor> constructors, IReadOnlyList<BoundFunction> functions, BoundFunction? mainFunction, string @namespace)
 {
     /// <summary>
-    /// Gets the structs that the program declares, in source order.
+    /// Gets the primary constructor of each struct that the program declares, in source order, with
+    /// its parameter defaults lowered.
     /// </summary>
-    public IReadOnlyList<StructSymbol> Structs { get; } = structs;
+    public IReadOnlyList<BoundConstructor> Constructors { get; } = constructors;
 
     /// <summary>
     /// Gets every function, with its body and parameter defaults lowered.

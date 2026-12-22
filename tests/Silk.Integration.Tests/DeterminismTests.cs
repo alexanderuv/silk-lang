@@ -27,12 +27,15 @@ public sealed class DeterminismTests
 
     private const string Structs = """
         struct Line(var A: Point, let B: Point)
-        struct Point(let X: Int, var Y: Int) {
+        struct Point(let X: Int, var Y: Int = X) {
             func Sum(scale: Int = X): Int = (X + Y) * scale
             mutating func Flip() { self = Point(Y, X) }
         }
         func Main() {
-            Print(Line(Point(1, 2), Point(3, 4)).B.Sum())
+            var line = Line(Point(1, 2), Point(3))
+            line.A.Y = 5
+            line.A.Flip()
+            Print(Line(Point(1, 2), Point(3)).B.Sum())
         }
         """;
 

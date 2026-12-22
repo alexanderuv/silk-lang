@@ -14,10 +14,21 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
-    /// Gets the struct that <c>self</c> is at this position, or <see langword="null"/> outside a
-    /// member of a type.
+    /// Gets the struct whose members have a meaning by their names alone at this position, or
+    /// <see langword="null"/> outside a type.
     /// </summary>
-    public StructSymbol? SelfType => (Function as MethodSymbol)?.DeclaringType;
+    public StructSymbol? EnclosingType => Function switch
+    {
+        MethodSymbol method => method.DeclaringType,
+        ConstructorSymbol constructor => constructor.DeclaringType,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Gets the parameter of a constructor whose default value this position is inside, where
+    /// there is no <c>self</c> yet (rule 4.16.4), or <see langword="null"/> anywhere else.
+    /// </summary>
+    public ParameterSymbol? ConstructorDefaultOf => Function is ConstructorSymbol ? DefaultOf : null;
 
     /// <summary>
     /// Gets the parameter whose default value this position is inside, or

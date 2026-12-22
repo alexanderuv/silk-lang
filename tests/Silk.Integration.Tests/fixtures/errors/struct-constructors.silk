@@ -1,0 +1,16 @@
+struct Box(let W: Int = H, let H: Int = W)
+struct Area(let W: Int, let H: Int = self.W, let Size: Int = Get()) {
+    func Get(): Int = W * H
+}
+struct Name(let Text: String = 1)
+
+struct Point(let X: Int, let Y: Int)
+func Point(a: Int, b: Int): Point = Point(a, b)
+
+func Main() {
+    // Nothing more is reported for calls.
+    Box()
+    Area(1)
+    Name()
+    Point(1, 2)
+}

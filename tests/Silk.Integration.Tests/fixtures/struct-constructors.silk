@@ -1,0 +1,24 @@
+// A constructor fills in the arguments that a call leaves out, and shares its name with functions.
+struct Box(let W: Int, let H: Int = W, let Label: String = "${W}x$H")
+
+// Not a property: only the defaults after it can use it.
+struct Range(start: Int = 0, let End: Int = start + 10, let Step: Int = (End - start) / 5)
+
+struct Point(let X: Int, let Y: Int)
+func Point(n: Int): Point = Point(n, n)
+
+// Print("a") creates the struct, and Print of anything else prints.
+struct Print(let X: String)
+
+func Main() {
+    let box = Box(3)
+    Print(box.H)
+    Print(box.Label.Length)
+    Print(Box(3, 4).H + Box(Label: "", W: 5).H)
+    Print(Range().Step)
+    Print(Range(End: 20).Step)
+    Print(Range(20, Step: 1).End)
+    Print(Point(7).Y + Point(1, 2).Y)
+    Print(Print("abc").X.Length)
+    Print(Box(1) == Box(1, 1, "1x1"))
+}

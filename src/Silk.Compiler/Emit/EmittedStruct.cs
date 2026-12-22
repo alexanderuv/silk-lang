@@ -1,23 +1,33 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
+using Silk.Compiler.Binding;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The definitions of a struct that the program declares (runtime semantics, appendix A): its
-/// primary constructor, for each property a private backing field and its accessors, its methods, and
-/// the generated members that compare it.
+/// primary constructor, with what fills in the defaults of its parameters, for each property a private
+/// backing field and its accessors, its methods, and the generated members that compare it.
 /// </summary>
 internal sealed class EmittedStruct
 {
     private const MethodAttributes AccessorAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
 
+    private const MethodAttributes ConstructorAttributes = AccessorAttributes | MethodAttributes.RTSpecialName;
     private const MethodAttributes OverrideAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual;
     private const MethodAttributes OperatorAttributes = AccessorAttributes | MethodAttributes.Static;
 
+    private readonly BoundConstructor _bound;
     private readonly EmittedMethod _constructor;
+
+    // Computes the defaults that a call of the constructor omits, if it has any.
+    private readonly EmittedMethod? _defaultStub;
+
+    // The constructor without parameters that .NET sees when every parameter has a default (rule 10.5.3).
+    private readonly EmittedMethod? _parameterlessConstructor;
     private readonly ImmutableArray<StoredProperty> _properties;
     private readonly EmittedMethod _equals;
     private readonly EmittedMethod _objectEquals;
@@ -29,19 +39,27 @@ internal sealed class EmittedStruct
     private readonly ImmutableArray<EmittedMethod> _comparisonMethods;
 
     /// <summary>
-    /// Creates the definitions of <paramref name="symbol"/>.
+    /// Creates the definitions of a struct.
     /// </summary>
-    /// <param name="symbol">The struct.</param>
+    /// <param name="constructor">Its primary constructor.</param>
     /// <param name="methods">
     /// The methods that the program declares and their stubs, whose bodies are emitted with those of
     /// the functions.
     /// </param>
     /// <param name="valueType"><c>System.ValueType</c>.</param>
-    public EmittedStruct(StructSymbol symbol, ImmutableArray<EmittedMethod> methods, EntityHandle valueType)
+    public EmittedStruct(BoundConstructor constructor, ImmutableArray<EmittedMethod> methods, EntityHandle valueType)
     {
+        var symbol = constructor.Symbol.DeclaringType;
         Symbol = symbol;
-        _constructor = new EmittedMethod(
-            ".ctor", AccessorAttributes | MethodAttributes.RTSpecialName, DefineParameters(symbol.Constructor), TypeSymbol.Unit);
+        _bound = constructor;
+        _constructor = DefineConstructor(EmittedParameter.Of(constructor));
+        if (constructor.Symbol.HasDefaults)
+        {
+            _defaultStub = DefaultStub.Define(constructor.Symbol, MethodAttributes.Public);
+            if (constructor.Parameters.All(static parameter => parameter.HasDefault))
+                _parameterlessConstructor = DefineConstructor([]);
+        }
+
         _properties = [.. symbol.Properties.Select(DefineProperty)];
 
         // It implements IEquatable<T>, by its name and signature.
@@ -57,7 +75,7 @@ internal sealed class EmittedStruct
             symbol.Name,
             TypeAttributes.Public | TypeAttributes.SequentialLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             [.. _properties.Select(static property => property.Field)],
-            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method), .. methods, .. _comparisonMethods],
+            [_constructor, .. GetGeneratedConstructionMethods(), .. GetAccessors().Select(static accessor => accessor.Method), .. methods, .. _comparisonMethods],
             [.. _properties.Select(static property => property.Definition)],
             valueType);
     }
@@ -88,7 +106,14 @@ internal sealed class EmittedStruct
         => _properties.Select(property => KeyValuePair.Create(property.Symbol.BackingField, layout.GetHandle(property.Field)));
 
     /// <summary>
-    /// Emits the bodies of the constructor, the accessors and the methods that compare the struct.
+    /// Gets what a call of the constructor that omits arguments invokes to compute them, if it has defaults.
+    /// </summary>
+    /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
+    public IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetDefaultStubTargets(MetadataLayout layout)
+        => _defaultStub is null ? [] : [new(Symbol.Constructor, layout.GetCallTarget(_defaultStub))];
+
+    /// <summary>
+    /// Emits the bodies of the constructors, the accessors and the methods that compare the struct.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
@@ -97,6 +122,11 @@ internal sealed class EmittedStruct
     {
         yield return (_constructor, MethodBodyEmitter.EmitStoresToFields(
             context, [.. Symbol.Constructor.Properties.Select(property => property is null ? default : context.BackingFields[property.BackingField])]));
+
+        if (_defaultStub is not null)
+            yield return (_defaultStub, MethodBodyEmitter.EmitConstructorDefaults(context, _bound));
+        if (_parameterlessConstructor is not null)
+            yield return (_parameterlessConstructor, MethodBodyEmitter.EmitParameterlessConstructor(context, _bound.Symbol, layout.GetCallTarget(_constructor)));
 
         foreach (var (symbol, method, field) in GetAccessors())
         {
@@ -121,8 +151,19 @@ internal sealed class EmittedStruct
         =>
         [
             .. _properties.Select(property => layout.GetHandle(property.Field)),
-            .. GetAccessors().Select(static accessor => accessor.Method).Concat(_comparisonMethods).Select(method => layout.GetHandle(method)),
+            .. GetGeneratedConstructionMethods().Concat(GetAccessors().Select(static accessor => accessor.Method)).Concat(_comparisonMethods).Select(method => layout.GetHandle(method)),
         ];
+
+    /// <summary>
+    /// Gets what the compiler generates beside the constructor for its defaults, in definition order.
+    /// </summary>
+    private IEnumerable<EmittedMethod> GetGeneratedConstructionMethods()
+    {
+        if (_defaultStub is not null)
+            yield return _defaultStub;
+        if (_parameterlessConstructor is not null)
+            yield return _parameterlessConstructor;
+    }
 
     /// <summary>
     /// Gets the accessors of every property, in definition order, each with the field it uses.
@@ -147,6 +188,9 @@ internal sealed class EmittedStruct
             property.Name, property.Type, DefineAccessor(property.Getter), property.Setter is { } setter ? DefineAccessor(setter) : null);
         return new StoredProperty(property, field, definition);
     }
+
+    private static EmittedMethod DefineConstructor(ImmutableArray<EmittedParameter> parameters)
+        => new(MetadataMethod.ConstructorName, ConstructorAttributes, parameters, TypeSymbol.Unit);
 
     private static EmittedMethod DefineAccessor(AccessorSymbol accessor) => DefineGenerated(accessor, AccessorAttributes);
 
