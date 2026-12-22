@@ -170,9 +170,8 @@ public sealed class BinderConstructionTests
     [Theory]
     [InlineData("s: String", "")]
     [InlineData("s: String", "A = 1; Print(B)")]
-    // The method is called, also by its name without backticks where no constructor can be.
+    // The name in backticks is that of the method.
     [InlineData("s: String", "self.`init`(1)")]
-    [InlineData("s: String", "Print(s); self.init(1)")]
     [InlineData("", "", "; for code that always runs, write 'init { ... }'", "SILK2149")]
     [InlineData("", "B = 2; return", "; for code that always runs, write 'init { ... }'", "SILK2149")]
     public void ConstructorBesideAPrimaryOne_MustDelegate(string parameters, string body, string hint = "", string id = "SILK2148")
@@ -187,7 +186,10 @@ public sealed class BinderConstructionTests
     [Theory]
     [InlineData("init(s: String) { Print(s); self.init(1) }", 34)]
     [InlineData("init(s: String) { if s == \"\" { self.init(1) } else { self.init(2) } }", 37, 59)]
+    [InlineData("init(s: String) { if s == \"\" { self.init(1) } }", 37)]
+    [InlineData("init(s: String) { F(s); self.init(1) }\nfunc F(s: String) { }", 30)]
     [InlineData("init(s: String) { self.init(1); self.init(2) }", 38)]
+    [InlineData("init(s: String) { self.init(1); self.init(2) }\nfunc `init`(n: Int) { }", 38)]
     [InlineData("init(s: String) { (self.init(1)) }", 25)]
     [InlineData("init(s: String) { let n = self.init(1) }", 32)]
     [InlineData("init(s: String) { self.init(1); let c = C(1); c.init(1) }", 49)]
@@ -200,6 +202,18 @@ public sealed class BinderConstructionTests
         string[] errors = [.. columns.Select(static column => $"SILK2150 2:{column}: 'self.init(...)' must be the first statement of an 'init(...)' constructor")];
         AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
         AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// Any keyword can be the name of a member (rule 5.5.8), but <c>self.init(...)</c> means a constructor.
+    /// </summary>
+    [Fact]
+    public void MemberNamedInit_IsUsedOnAnyOtherValue_AndInBackticksOnSelf()
+    {
+        AssertNoDiagnostics("class C(let A: Int) {\ninit(c: C) { self.init(1); self.`init`(2); c.init(3) }\nfunc `init`(n: Int) { } }\nfunc Main() { C(1).init(2) }");
+        AssertErrors(
+            "class C(let `init`: Int)\nfunc Main() { C(1).init(2) }",
+            "SILK2058 2:20: 'init' is a property of type 'Int' and cannot be called");
     }
 
     [Theory]
@@ -259,6 +273,8 @@ public sealed class BinderConstructionTests
     [InlineData("init(s: String) { self.init( }")]
     [InlineData("init(s: String) { self.init(1, }")]
     [InlineData("init(s: String) { self.init(1 2) }")]
+    [InlineData("init(s: String) { Print(s); self.init( }")]
+    [InlineData("init(s: String) { if s == \"\" { self.init( } }")]
     public void DelegationWithASyntaxError_ReportsNothingElse(string member)
         => AssertOnlySyntaxErrors($"class C(let A: Int) {{\n{member}\nfunc F(): Int = A }}\nfunc Main() {{ C(1).F() }}");
 

@@ -34,7 +34,7 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        if (type.PrimaryConstructor is not null && FindDelegation(syntax) is null && !HasReportedDelegation(syntax, type))
+        if (type.PrimaryConstructor is not null && FindDelegation(syntax) is null && !MisplacesDelegation(syntax))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -81,7 +81,11 @@ internal sealed partial class Binder
         var delegation = FindDelegation(syntax);
         var body = BindBlockOf(syntax.Body, BindingContext.ForConstructor(constructor, DeclareParameters(constructor), delegation));
         return new BoundConstructor(
-            constructor, defaults, ConstantsOf(defaults), body, delegates: type.PrimaryConstructor is not null || delegation is not null);
+            constructor,
+            defaults,
+            ConstantsOf(defaults),
+            body,
+            delegates: type.PrimaryConstructor is not null || delegation is not null || MisplacesDelegation(syntax));
     }
 
     /// <summary>
@@ -93,25 +97,23 @@ internal sealed partial class Binder
             && IsDelegation(call) ? call : null;
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is written as a call of a constructor on <c>self</c>. The
-    /// name in backticks is that of a method.
+    /// Gets whether <paramref name="syntax"/> is written <c>self.init(...)</c>, which always means a
+    /// constructor (rule 4.6). With the name in backticks, it is a call of a method.
     /// </summary>
     private static bool IsDelegation(SyntaxNode syntax)
         => syntax is CallExpression { Callee: MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } }
             && WithoutParentheses(target) is SelfExpression;
 
     /// <summary>
-    /// Gets whether another error says what is wrong with how <paramref name="constructor"/>, which does
-    /// not start with <c>self.init(...)</c>, delegates: the call is somewhere else in it, or its first
-    /// statement has a syntax error.
+    /// Gets whether <paramref name="constructor"/>, which does not start with <c>self.init(...)</c>, has
+    /// the call somewhere else, or has code that the parser abandoned and that may have been the call.
+    /// Either has an error of its own.
     /// </summary>
-    private static bool HasReportedDelegation(ConstructorDeclaration constructor, DeclaredTypeSymbol type)
+    private static bool MisplacesDelegation(ConstructorDeclaration constructor)
     {
-        return constructor.Body.Statements is [ExpressionStatement { Expression: ErrorExpression }, ..]
-            // With a method of the name, the call is one of the method.
-            || !type.FindMethods("init").Any() && Contains(constructor.Body);
+        return Contains(constructor.Body);
 
-        static bool Contains(SyntaxNode syntax) => IsDelegation(syntax) || syntax.Children.Any(Contains);
+        static bool Contains(SyntaxNode syntax) => syntax is ErrorExpression || IsDelegation(syntax) || syntax.Children.Any(Contains);
     }
 
     /// <summary>
@@ -151,8 +153,11 @@ internal sealed partial class Binder
             var next = delegation;
             for (var steps = 1; next is not null && next.Function != constructor && steps < delegations.Count; steps++)
                 next = delegations.GetValueOrDefault(next.Function);
-            if (next?.Function == constructor && delegation.Syntax is CallExpression { Callee: MemberAccessExpression callee })
+            if (next?.Function == constructor)
+            {
+                var callee = (MemberAccessExpression)((CallExpression)delegation.Syntax).Callee;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationCycle, callee.MemberName.Span, type.Name);
+            }
         }
     }
 

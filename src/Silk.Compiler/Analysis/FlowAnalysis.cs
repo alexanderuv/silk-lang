@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.Lexer;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -164,8 +163,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             if (constructor.Delegates)
             {
-                // A missing or failed 'self.init(...)' has been reported, so nothing more is about it. Only
-                // the call itself makes a second assignment of a 'let' an error.
+                // Every property counts as assigned from the start, so a 'self.init(...)' that is missing,
+                // misplaced or failed causes no further errors. A 'let' counts as already assigned only
+                // once the call has run.
                 var delegating = new FlowAnalysis(diagnostics, type.PropertiesToAssign);
                 delegating._state.Assigned.UnionWith(type.PropertiesToAssign);
                 delegating.Visit(constructor.Body);
@@ -567,8 +567,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <paramref name="syntax"/>, code that did not bind, as assigned from here on: a call might have
     /// assigned it if it is marked with <c>&amp;</c> or lacks the mark, or else would itself have been
     /// reported for reading it. Only the name in <c>a</c> is known, so everything of that name counts,
-    /// also what a local hides. In <c>self.a</c> it can only be a property. A <c>self.init(...)</c>
-    /// where it is not allowed would have assigned every property.
+    /// also what a local hides. In <c>self.a</c> it can only be a property.
     /// </summary>
     private void AssumeArgumentsAssigned(SyntaxNode? syntax)
     {
@@ -579,8 +578,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state.Assigned.UnionWith(_tracked.Where(value => value.Name == name));
         else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && IsSelf(target))
             _state.Assigned.UnionWith(_properties.Where(property => property.Name == member));
-        else if (syntax is CallExpression { Callee: MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var created } } && IsSelf(created))
-            _state.Assigned.UnionWith(_properties);
 
         foreach (var child in syntax.Children)
             AssumeArgumentsAssigned(child);

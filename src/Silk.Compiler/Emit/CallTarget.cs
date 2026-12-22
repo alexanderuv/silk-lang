@@ -11,8 +11,8 @@ namespace Silk.Compiler.Emit;
 internal readonly record struct CallTarget(EntityHandle Method, int ParameterCount, bool ReturnsValue)
 {
     /// <summary>
-    /// Gets, for the target of the <c>newobj</c> that creates an object with a constructor, that of the
-    /// <c>call</c> of the constructor on an object that exists, which returns nothing.
+    /// Converts the target of a <c>newobj</c> into that of a <c>call</c> of the same constructor. The
+    /// <c>call</c> also pops the object that the constructor initializes, and pushes nothing.
     /// </summary>
     public CallTarget OnExistingObject() => new(Method, ParameterCount + 1, ReturnsValue: false);
 }

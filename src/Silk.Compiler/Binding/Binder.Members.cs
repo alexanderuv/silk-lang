@@ -275,6 +275,13 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, callee.Name))
             return new BoundErrorExpression(syntax);
 
+        // On another value than 'self', it may be a member of that name (rule 5.5.8).
+        if (callee.MemberName.Kind == TokenKind.InitKeyword && type.Type is DeclaredTypeSymbol && (IsDelegation(syntax) || !HasPublicMember(type, callee.Name)))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
+            return new BoundErrorExpression(syntax);
+        }
+
         var methods = MethodsOf(type, callee.Name);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
@@ -282,9 +289,7 @@ internal sealed partial class Binder
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 
-        if (callee.MemberName.Kind == TokenKind.InitKeyword && type.Type is DeclaredTypeSymbol && !HasMethod(type, callee.Name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
-        else if (!candidates.Unusable.IsEmpty)
+        if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (ofKind.Exists(static level => level.Any()))
             ReportUnsupported(callee.MemberName.Span, "A generic method");

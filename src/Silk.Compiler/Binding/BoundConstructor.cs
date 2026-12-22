@@ -3,9 +3,9 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// A constructor of a class or struct with the default values of its parameters. It gives each
-/// property that it declares the value of its parameter, runs the
-/// <see cref="BoundDeclaredType.Initializers"/> of the type, and then its <see cref="Body"/>.
+/// A constructor of a class or struct with the default values of its parameters. Unless it
+/// <see cref="Delegates"/>, it gives each property that it declares the value of its parameter and runs
+/// the <see cref="BoundDeclaredType.Initializers"/> of the type. Then it runs its <see cref="Body"/>.
 /// </summary>
 /// <param name="symbol">The constructor.</param>
 /// <param name="defaults">For each parameter, its default value, or <see langword="null"/>.</param>
@@ -30,8 +30,9 @@ internal sealed class BoundConstructor(
     public BoundBlockStatement Body { get; } = body;
 
     /// <summary>
-    /// Gets whether the constructor must start with <c>self.init(...)</c>, and so leaves it to another
-    /// one to run the initializers and assign the properties (rule 4.6).
+    /// Gets whether the constructor starts with <c>self.init(...)</c>, and so leaves it to another one to
+    /// run the initializers and assign the properties (rule 4.6). It is also <see langword="true"/> for
+    /// one that should start with the call but does not, which has been reported.
     /// </summary>
     public bool Delegates { get; } = delegates;
 }
