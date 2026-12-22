@@ -158,7 +158,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds <c>in range</c> or <c>!in range</c> on the subject. The bounds and the
     /// subject are compared in the subject's type if the bounds settle on it (literals
-    /// adapt), otherwise in the range's element type if the subject converts to it.
+    /// adapt), otherwise in the range's element type if the subject converts to it, as a
+    /// <c>Char</c> does to <c>Int</c> and <c>Long</c>.
     /// </summary>
     private BoundExpression BindRangeTest(InWhenCondition condition, BoundExpression subject, RangeExpression range, BindingContext context)
     {
@@ -179,7 +180,7 @@ internal sealed partial class Binder
             if (elementType == TypeSymbol.Error)
                 return new BoundErrorExpression(condition);
 
-            if (!subjectType.IsInteger || !Conversions.IsImplicit(subjectType, elementType))
+            if (!Conversions.IsImplicit(subjectType, elementType))
             {
                 var (subjectName, elementName) = TypeNames.Of(subjectType, elementType);
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, subjectName, elementName);

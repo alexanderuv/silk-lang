@@ -47,7 +47,10 @@ internal static class OperatorTable
     /// <item>an unsuffixed integer literal adopts the other operand's numeric type when it fits exactly;</item>
     /// <item>signed and unsigned integer operands are left as they are: they never mix;</item>
     /// <item>two 8- or 16-bit integer operands (or one and an <c>Int</c> literal) are both promoted to <c>Int</c>, as in Kotlin and C#;</item>
-    /// <item>otherwise, if one operand's type converts implicitly to the other's, it is widened to it.</item>
+    /// <item>
+    /// otherwise, if one operand's type converts implicitly to the other's, it is widened to it.
+    /// A <c>Char</c> is widened to an <c>Int</c> or <c>Long</c> only to compare them: it has no arithmetic.
+    /// </item>
     /// </list>
     /// </summary>
     public static BinaryOperatorApplication ApplyBinary(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
@@ -59,7 +62,7 @@ internal static class OperatorTable
         // narrow arithmetic: `b * 1000` is an Int whatever b's signedness.
         var leftIsNarrow = left.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(left, right);
         var rightIsNarrow = right.Type.IsNarrowInteger || IsIntLiteralNextToNarrow(right, left);
-        var (leftType, rightType) = OperandTypes(left.Type, leftIsNarrow, right.Type, rightIsNarrow);
+        var (leftType, rightType) = OperandTypes(kind, left.Type, leftIsNarrow, right.Type, rightIsNarrow);
 
         if (Find(kind, leftType, rightType) is { } op)
             return new(new BoundBinaryExpression(syntax, ConvertTo(left, op.LeftType), op, ConvertTo(right, op.RightType)), null);
@@ -190,7 +193,7 @@ internal static class OperatorTable
     /// </remarks>
     public static BoundBinaryOperator? LookupBinary(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
     {
-        var (leftType, rightType) = OperandTypes(left, left.IsNarrowInteger, right, right.IsNarrowInteger);
+        var (leftType, rightType) = OperandTypes(kind, left, left.IsNarrowInteger, right, right.IsNarrowInteger);
         return Find(kind, leftType, rightType);
     }
 
@@ -222,11 +225,12 @@ internal static class OperatorTable
     private static TypeSymbol Promote(TypeSymbol type) => type.IsNarrowInteger ? TypeSymbol.Int : type;
 
     /// <summary>
-    /// The types two operands convert to before the operator applies (steps 2 to 4 of
+    /// The types two operands convert to before operator <paramref name="kind"/> applies (steps 2 to 4 of
     /// <see cref="ApplyBinary"/>). An operand counts as narrow when its type is an 8- or
     /// 16-bit integer, or when it is an <c>Int</c> literal next to one.
     /// </summary>
-    private static (TypeSymbol Left, TypeSymbol Right) OperandTypes(TypeSymbol left, bool leftIsNarrow, TypeSymbol right, bool rightIsNarrow)
+    private static (TypeSymbol Left, TypeSymbol Right) OperandTypes(
+        BinaryOperatorKind kind, TypeSymbol left, bool leftIsNarrow, TypeSymbol right, bool rightIsNarrow)
     {
         var literalJoinsNarrow = leftIsNarrow != left.IsNarrowInteger || rightIsNarrow != right.IsNarrowInteger;
         if (Conversions.IsSignedUnsignedMix(left, right) && !literalJoinsNarrow)
@@ -235,7 +239,7 @@ internal static class OperatorTable
         if (leftIsNarrow && rightIsNarrow)
             return (Promote(left), Promote(right));
 
-        if (left.IsNumeric && right.IsNumeric && left != right)
+        if (CanWiden(left) && CanWiden(right) && left != right)
         {
             if (Conversions.IsImplicit(left, right))
                 return (right, right);
@@ -244,6 +248,8 @@ internal static class OperatorTable
         }
 
         return (left, right);
+
+        bool CanWiden(TypeSymbol type) => type.IsNumeric || (type == TypeSymbol.Char && IsComparison(kind));
     }
 
     /// <summary>
@@ -269,6 +275,15 @@ internal static class OperatorTable
 
     private static BoundExpression ConvertTo(BoundExpression operand, TypeSymbol type)
         => operand.Type == type ? operand : new BoundConversionExpression(operand, type);
+
+    /// <summary>
+    /// Gets whether <paramref name="kind"/> compares the values of its operands, by order or for
+    /// equality, which <c>===</c> and <c>!==</c> do not.
+    /// </summary>
+    private static bool IsComparison(BinaryOperatorKind kind)
+        => kind is BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual
+            or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual
+            or BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals;
 
     private static bool IsIncrement(UnaryOperatorKind kind)
         => kind is UnaryOperatorKind.PrefixIncrement or UnaryOperatorKind.PostfixIncrement

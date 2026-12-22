@@ -234,6 +234,19 @@ let unicode: Char = '\u0041'
 
 `Char` is a UTF-16 code unit. It supports comparison (by code unit) and equality, but it is not a numeric type: arithmetic such as `'a' + 1` is a compile-time error.
 
+> **Rule 3.1.7:** A `Char` can be compared with an `Int` or a `Long`. The `Char` converts to the integer's type, so its code unit is compared, as in C#. Comparing it with a value of any other numeric type is a compile-time error, because `Char` does not convert to that type (section [3.3](#33-type-compatibility)).
+>
+> - In `==`, `!=`, `<`, `<=`, `>` and `>=`, the `Char` can be on either side.
+> - In a value condition of a `when` ([rule 5.10.5](05-expressions.md#when-conditions)), the `Char` can be the subject or the value.
+> - In a range condition, only the subject can be a `Char`. The bounds of a range must be integers ([rule 6.16.2](06-statements.md#for-loop)), so `in 'a'...'z'` is an error.
+
+```silk
+let c = 'c'
+c == 99                  // true
+c < 98                   // false
+c + 1                    // Error: Char has no arithmetic
+```
+
 ### String Type
 
 `String` maps to `System.String` and is immutable:
@@ -307,7 +320,7 @@ For a binary operator, the operands are converted as follows:
 1. An unsuffixed integer literal adopts the other operand's numeric type when its value is represented exactly in it.
 2. Signed and unsigned integers never mix (rule 3.1.3).
 3. Two 8- or 16-bit integers are both promoted to `Int` (rule 3.1.2). An `Int` literal that did not fit the other operand's narrow type counts as narrow here.
-4. Otherwise, if one operand's type converts implicitly to the other's, it is converted, and the operator applies to the wider type.
+4. Otherwise, if one operand's type converts implicitly to the other's, it is converted, and the operator applies to the wider type. A `Char` is converted only for a comparison (rule 3.1.7).
 
 If the types still differ, the expression is an error.
 

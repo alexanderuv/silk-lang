@@ -73,15 +73,33 @@ public sealed class BinderFloatAndCharTests
             d.Message);
     }
 
-    [Fact]
-    public void CharArithmetic_ReportsUndefinedOperator()
+    [Theory]
+    [InlineData("'a' + 1", "+", "Char", "Int")]
+    [InlineData("'a' - 1L", "-", "Char", "Long")]
+    public void CharArithmetic_ReportsUndefinedOperator(string expression, string op, string left, string right)
     {
-        var d = AssertSingleError("""
+        var d = AssertSingleError($$"""
             func Main() {
-                let c = 'a' + 1
+                let c = {{expression}}
             }
             """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 2, 17);
-        Assert.Equal("Operator '+' cannot be applied to operands of type 'Char' and 'Int'", d.Message);
+        Assert.Equal($"Operator '{op}' cannot be applied to operands of type '{left}' and '{right}'", d.Message);
+    }
+
+    [Theory]
+    [InlineData("UInt16", "==")]
+    [InlineData("UInt8", "<")]
+    [InlineData("Int16", ">=")]
+    [InlineData("Double", "!=")]
+    public void CharComparedWithATypeItDoesNotConvertTo_ReportsUndefinedOperator(string type, string op)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                let n: {{type}} = 97
+                let c = 'a' {{op}} n
+            }
+            """, DiagnosticDescriptors.Binder.UndefinedBinaryOperator, 3, 17);
+        Assert.Equal($"Operator '{op}' cannot be applied to operands of type 'Char' and '{type}'", d.Message);
     }
 
     [Fact]

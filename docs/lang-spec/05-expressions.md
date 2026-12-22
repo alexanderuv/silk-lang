@@ -316,6 +316,8 @@ value is String // Type check
 | `a <= b` | Less or equal | `a.CompareTo(b) <= 0` |
 | `a >= b` | Greater or equal | `a.CompareTo(b) >= 0` |
 
+> **Rule 5.5.3.3:** Two operands of different numeric types are compared after the numeric conversions in [3.3](03-types.md#33-type-compatibility). A `Char` next to an `Int` or a `Long` is compared by its code unit, for these operators as for `==` and `!=` ([rule 3.1.7](03-types.md#character-type)): `'c' < 98` is `false`.
+
 ### Equality Operators (Precedence 5)
 
 | Operator | Name | Description |
@@ -332,7 +334,7 @@ a == b     // true (same contents)
 a === b    // false (different instances)
 ```
 
-> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility)), or the type of one must be a subtype of the other's. Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
+> **Rule 5.5.4:** Both operands of `==` and `!=` must have the same type (after the numeric conversions in [3.3](03-types.md#33-type-compatibility), which also let a `Char` equal an `Int` or a `Long`), or the type of one must be a subtype of the other's. Comparing values of unrelated types, such as `1 == "1"`, is a compile-time error rather than `false`.
 >
 > - `==` calls `Equals`, also on a .NET type; a `==` operator that a .NET type defines is not used. When the wider operand's type `C` implements `IEquatable<C>`, it calls that `Equals`, and otherwise `Equals(other: Any?)`. This is what .NET's `EqualityComparer<C>.Default` does. Two operands of type `Float` or `Double` are compared as rule 5.5.3.1 says, and collections as rule 5.5.5.1 says.
 > - Either operand may be nullable: the types are then compared without their `?`. Null equals null and nothing else.
@@ -496,9 +498,9 @@ when {
 
 > **Rule 5.10.5:** With a subject (`when x { ... }`), the subject is evaluated exactly once, before any condition.
 >
-> - A value condition matches when the subject equals it by the rules of `==` (rule 5.5.4): `String` subjects compare contents, exact widenings apply (an `Int` subject matches `5L`), and a value whose type can't be compared with the subject is an error.
+> - A value condition matches when the subject equals it by the rules of `==` (rule 5.5.4): `String` subjects compare contents, exact widenings apply (an `Int` subject matches `5L`, and a `Char` subject matches `97`), and a value whose type can't be compared with the subject is an error.
 > - `null` is a value condition for a nullable subject. In the entries after it the subject counts as non-null, whatever expression it is.
-> - `in range` and `!in range` test whether the subject lies in an integer range written in place (`in 4..<10`); the bounds are compared in the subject's type when they convert to it, with literals adapting, and otherwise in the range's type if the subject widens to it. A range condition needs a subject that is not nullable at that point.
+> - `in range` and `!in range` test whether the subject lies in an integer range written in place (`in 4..<10`); the bounds are compared in the subject's type when they convert to it, with literals adapting, and otherwise in the range's type if the subject widens to it, as a `Char` does for `in 97...122`. A range condition needs a subject that is not nullable at that point.
 > - `is T` and `!is T` test the subject as `x is T` and `x !is T` do ([3.7](03-types.md#37-type-checking-and-casting)).
 
 > **Rule 5.10.6:** A `when` on a `Bool` subject whose value conditions include both `true` and `false` is exhaustive without `else`, both as an expression and for flow analysis: it satisfies a non-`Unit` return and assigns a variable that every entry assigns. A `Bool?` subject is exhaustive when `null` is covered too. A subject of any other type needs `else` to be exhaustive, except a sealed class (rule 5.11). Comparing a `Bool` subject with `true` or `false` a second time is a warning, since that entry can never match. Covering `null` a second time is the same warning, for a subject of any nullable type.
