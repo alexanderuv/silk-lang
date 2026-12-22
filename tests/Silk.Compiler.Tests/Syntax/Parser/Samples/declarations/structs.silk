@@ -25,7 +25,7 @@ func Example() {
 
 // Generic struct
 struct Pair<A, B>(let First: A, let Second: B)
-    where A : IComparable, B : struct
+    where A : IComparable, B : Equatable & IDisposable
 
 // Struct implementing interfaces
 struct Vector : Equatable, IComparable<Vector> {

@@ -42,8 +42,8 @@ internal static class ProcessRunner
     }
 
     /// <summary>
-    /// Asserts that the assembly at <paramref name="assemblyPath"/> passes ILVerify, runs it
-    /// with <c>dotnet</c> and returns how it ended.
+    /// Asserts that the assembly at <paramref name="assemblyPath"/> passes
+    /// <see cref="IlVerifier"/>, runs it with <c>dotnet</c> and returns how it ended.
     /// </summary>
     public static Task<Result> RunAssemblyAsync(string assemblyPath, IReadOnlyDictionary<string, string>? environment = null)
     {

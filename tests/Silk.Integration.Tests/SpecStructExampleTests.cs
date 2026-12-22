@@ -3,8 +3,9 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples of structs in section 4.2 of the language specification, with calls that show
-/// what their comments say. The lines marked <c>ERROR</c> are in tests of their own.
+/// The examples <c>Point</c>, <c>Counter</c>, <c>Pair</c> and <c>Range</c> in section 4.2 of the
+/// language specification, with calls that show what their comments say. The lines marked
+/// <c>ERROR</c> are in tests of their own. The other examples there need features that come later.
 /// </summary>
 public sealed class SpecStructExampleTests
 {

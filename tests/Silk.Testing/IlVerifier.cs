@@ -11,7 +11,8 @@ namespace Silk.Testing;
 /// <summary>
 /// Verifies emitted assemblies with ILVerify, resolving their references against the
 /// reference assemblies of the runtime the tests run on, then the libraries of the tests, and
-/// then the assemblies that a test references by their paths.
+/// then the assemblies that a test references by their paths. <see cref="AssertVerifies(byte[], ImmutableArray{string})"/>
+/// also checks that .NET can load their types.
 /// </summary>
 internal static class IlVerifier
 {

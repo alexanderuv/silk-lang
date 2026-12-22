@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Text;
+using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Helpers;
 
@@ -102,8 +103,18 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
         .Append(After)
         .ToString();
 
-    public static DiagnosticBag Compile(string source)
-        => new Compilation(SourceText.From(source), "program").Compile(new InMemoryAssemblyOutput());
+    /// <summary>
+    /// Compiles <paramref name="source"/> to <paramref name="output"/>, if one is given, and
+    /// asserts that the assembly verifies if there is one.
+    /// </summary>
+    public static DiagnosticBag Compile(string source, InMemoryAssemblyOutput? output = null)
+    {
+        output ??= new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(SourceText.From(source), "program").Compile(output);
+        if (output.IsWritten)
+            IlVerifier.AssertVerifies([.. output.Image]);
+        return diagnostics;
+    }
 
     public static IEnumerable<string> IdsOf(DiagnosticBag diagnostics)
         => diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id);

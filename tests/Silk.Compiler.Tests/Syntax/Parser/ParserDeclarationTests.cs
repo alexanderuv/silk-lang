@@ -591,14 +591,18 @@ public sealed class ParserDeclarationTests
     [Fact]
     public void Parse_Struct_WithEveryPartOfItsHeader()
     {
-        var str = ParseStruct("public local struct S<T, U>(let a: T) : I, J<T> where T : K, U : struct { func F() { } }");
+        var str = ParseStruct("public local struct S<T, U>(let a: T) : I, J<T> where T : K, U : L & M { func F() { } }");
 
         Assert.Equal([ModifierKind.Public, ModifierKind.Local], str.Modifiers.Select(static modifier => modifier.Kind));
-        Assert.Equal(2, str.TypeParameters?.Parameters.Count);
-        Assert.Single(str.PrimaryConstructor!.Parameters);
-        Assert.Equal(2, str.DelegationSpecifiers.Count);
-        Assert.Equal(2, Assert.Single(str.Constraints).Constraints.Count);
-        Assert.Single(str.Members);
+        Assert.Equal(["T", "U"], str.TypeParameters!.Parameters.Select(static parameter => parameter.Name.Value));
+        Assert.Equal("a", Assert.Single(str.PrimaryConstructor!.Parameters).Name.Value);
+        Assert.Equal(["I", "J"], str.DelegationSpecifiers.Select(static specifier =>
+            Assert.IsType<SimpleTypeSyntax>(Assert.IsType<InterfaceDelegation>(specifier).Type).Name.Value));
+        Assert.Equal(
+            ["T : K", "U : L & M"],
+            Assert.Single(str.Constraints).Constraints.Select(static constraint =>
+                $"{constraint.TypeParameter.Value} : {string.Join(" & ", constraint.TypeBounds.Select(static bound => Assert.IsType<SimpleTypeSyntax>(bound).Name.Value))}"));
+        Assert.Equal("F", Assert.IsType<FunctionDeclaration>(Assert.Single(str.Members)).Name.Value);
     }
 
     [Fact]

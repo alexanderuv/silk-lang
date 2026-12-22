@@ -324,6 +324,7 @@ public sealed class CompilationReferencesTests : IDisposable
             Methods = [("M", [0x00, 0x00, 0x12, 0x08]), ("Many", [0x00, 0x00, 0x1D, 0x12, 0x08])], // static Thing M(), static Thing[] Many()
         }.Build());
 
+        // The programs without an error cannot be verified, because 'Other' does not exist.
         var diagnostics = new Compilation(SourceText.From($"func Main() {{ {statement} }}"), "program", CompilationOptions.Default with { ReferencePaths = [path] })
             .Compile(new InMemoryAssemblyOutput());
 
@@ -439,10 +440,12 @@ public sealed class CompilationReferencesTests : IDisposable
         var path = Path.Combine(_directory.FullPath, "Lib.dll");
         File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("", "Thing")], Methods = [("M", [0x00, 0x00, 0x01])] }.Build());
 
-        var diagnostics = new Compilation(SourceText.From(source), "program", CompilationOptions.Default with { ReferencePaths = [path] })
-            .Compile(new InMemoryAssemblyOutput());
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(SourceText.From(source), "program", CompilationOptions.Default with { ReferencePaths = [path] }).Compile(output);
 
         Assert.Equal(expected, diagnostics.Select(diagnostic => $"{diagnostic.Descriptor.Id} {diagnostic.Span.Start}: {diagnostic.Message}"));
+        if (output.IsWritten)
+            IlVerifier.AssertVerifies([.. output.Image], path);
     }
 
     [Fact]
