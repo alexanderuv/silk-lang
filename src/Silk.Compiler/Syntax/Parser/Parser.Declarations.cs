@@ -205,6 +205,7 @@ internal sealed partial class Parser
 
     private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
     {
+        var outer = EnterNested("function");
         var funcKeyword = Advance(); // func
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "function");
 
@@ -239,6 +240,8 @@ internal sealed partial class Parser
             body = ParseExpressionFunctionBody();
         }
 
+        var depth = _nesting.Deepest - outer.Current;
+        LeaveNested(outer);
         return new FunctionDeclaration(
             modifiers,
             funcKeyword,
@@ -250,7 +253,10 @@ internal sealed partial class Parser
             colon,
             returnType,
             constraints,
-            body);
+            body)
+        {
+            NestingDepth = depth,
+        };
     }
 
     private TypeParameterList ParseTypeParameterList()

@@ -23,7 +23,16 @@ internal sealed partial class Parser
         {
             elseKeyword = Advance();
             // else if ...
-            elseBranch = Check(TokenKind.IfKeyword) ? ParseIfExpression() : ParseBlock();
+            if (Check(TokenKind.IfKeyword))
+            {
+                var outer = EnterNested("expression");
+                elseBranch = ParseIfExpression();
+                LeaveNested(outer);
+            }
+            else
+            {
+                elseBranch = ParseBlock();
+            }
         }
 
         return new IfExpression(ifKeyword, condition, thenBranch, elseKeyword, elseBranch);
@@ -44,9 +53,13 @@ internal sealed partial class Parser
         var entries = ImmutableArray.CreateBuilder<WhenEntry>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
 
+        // Each entry is lowered to an 'if' in the 'else' of the one before it.
+        var outer = _nesting;
         while (!IsAtBodyEnd)
         {
+            var previous = EnterNested("expression");
             entries.Add(ParseWhenEntry());
+            _nesting = _nesting with { Deepest = Math.Max(previous.Deepest, _nesting.Deepest) };
 
             // Entries are terminated like statements: ';', a newline, or the closing brace.
             if (Check(TokenKind.Semicolon))
@@ -55,6 +68,7 @@ internal sealed partial class Parser
                 throw Error(DiagnosticDescriptors.Parser.MissingSeparator, "'when' entries");
         }
 
+        LeaveNested(outer);
         var closeBrace = ExpectCloseBrace();
 
         return new WhenExpression(whenKeyword, subject, openBrace, entries.ToImmutable(), semicolons.ToImmutable(), closeBrace);
@@ -74,10 +88,13 @@ internal sealed partial class Parser
         // Parse conditions (comma-separated)
         var conditions = ImmutableArray.CreateBuilder<WhenCondition>();
         var commas = ImmutableArray.CreateBuilder<Token>();
+        var start = _position;
         conditions.Add(ParseWhenCondition());
 
         while (Check(TokenKind.Comma) && !IsArrowNext())
         {
+            // The conditions are lowered to 'a || b || c'.
+            NestParsed("expression", start);
             commas.Add(Advance());
             conditions.Add(ParseWhenCondition());
         }

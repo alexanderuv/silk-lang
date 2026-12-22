@@ -37,6 +37,26 @@ public sealed class ProcessTests
         Assert.Equal("bye\n", result.Output);
     }
 
+    /// <summary>
+    /// .NET compiles a method on the stack of the thread that calls it, and the main thread of a
+    /// process has more of it than the thread the harness runs a program on.
+    /// </summary>
+    [Fact]
+    public async Task ChainOfThousandsOfCalls_Runs()
+    {
+        var chain = string.Concat(Enumerable.Repeat(".Append(1)", 8_000));
+
+        var result = await ProcessRunner.RunAsync($$"""
+            func Main() {
+                Print(System.Text.StringBuilder(){{chain}}.Length)
+            }
+            """);
+
+        Assert.Empty(result.Error);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("8000\n", result.Output);
+    }
+
     [Fact]
     public async Task UnhandledException_EndsTheProcessWithAFailureAndReportsTheException()
     {

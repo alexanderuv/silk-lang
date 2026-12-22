@@ -1,0 +1,67 @@
+using System.Globalization;
+using Silk.Compiler.Tests.Helpers;
+using static Silk.Compiler.Tests.Helpers.NestedProgram;
+
+namespace Silk.Compiler.Tests;
+
+/// <summary>
+/// Functions whose return types are inferred from one another, which nest in the binder but not in the
+/// source: the body of each is bound inside the one that calls it.
+/// </summary>
+[Collection(DeepStackCollection.Name)]
+public sealed class NestingInferenceTests
+{
+    /// <summary>
+    /// A program of <paramref name="count"/> functions, each of which returns what the next one does,
+    /// in <paramref name="depth"/> parentheses.
+    /// </summary>
+    private static string ChainOfInferredFunctions(int count, int depth)
+    {
+        var (open, close) = (new string('(', depth), new string(')', depth));
+        var functions = Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"func F{i}() = {open}F{i + 1}(){close}\n"));
+        return string.Create(CultureInfo.InvariantCulture, $"{string.Concat(functions)}func F{count}() = 1\nfunc Main() {{ Print(F0()) }}\n");
+    }
+
+    [Fact]
+    public void Compile_ReturnTypesInferredFromOneAnother_Compile()
+        => Assert.Empty(Compile(ChainOfInferredFunctions(count: 3_000, depth: 0)));
+
+    [Fact]
+    public void Compile_TooManyReturnTypesInferredFromOneAnother_ReportsWhereToAnnotate()
+    {
+        var only = Assert.Single(Compile(ChainOfInferredFunctions(count: 60, depth: Nesting.MaxDepth / 50)));
+
+        Assert.Equal("SILK2097", only.Descriptor.Id);
+        Assert.Matches("^The return type of 'F[0-9]+' cannot be inferred because the functions that are inferred from one another nest too deeply together; add a return type annotation$", only.Message);
+    }
+
+    /// <summary>
+    /// The binder counts no more than the parser does, so a call as deep as it can be is not too deep.
+    /// </summary>
+    [Theory]
+    [InlineData("'if's", "Inferred()")]
+    [InlineData("'else if's", " else { Inferred() }")]
+    [InlineData("'when's", "Inferred()")]
+    [InlineData("parentheses", "Inferred()")]
+    [InlineData("additions in parentheses", "Inferred()")]
+    public void Compile_CallOfAnInferredFunctionAlmostTooDeep_InfersItsReturnType(string name, string middle)
+    {
+        var program = All[name];
+
+        Assert.Empty(Compile((program with { Middle = middle, After = $"{program.After}func Inferred() = 1\n" }).AlmostTooDeep));
+    }
+
+    /// <summary>
+    /// Three bodies as deep as a third of the limit allows are too deep together, and two are not.
+    /// </summary>
+    [Fact]
+    public void Compile_DeepBodiesInferredFromOneAnother_AddUp()
+    {
+        const int depth = Nesting.MaxDepth / 3;
+
+        Assert.Empty(Compile(ChainOfInferredFunctions(count: 2, depth)));
+        Assert.Equal(
+            ["SILK2097 3:6: The return type of 'F2' cannot be inferred because the functions that are inferred from one another nest too deeply together; add a return type annotation"],
+            ErrorsOf(ChainOfInferredFunctions(count: 3, depth)));
+    }
+}

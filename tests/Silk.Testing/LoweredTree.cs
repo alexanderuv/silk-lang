@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Reflection;
+using Silk.Compiler;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
@@ -77,7 +78,7 @@ internal static class LoweredTree
     /// Asserts that <paramref name="program"/> holds no node the lowerer rewrites.
     /// </summary>
     public static void AssertLowered(LoweredProgram program)
-        => Assert.Empty(HighLevelNodes(program).Select(node => node.GetType().Name));
+        => Assert.Empty(Nesting.RunWithEnoughStack(() => HighLevelNodes(program)).Select(node => node.GetType().Name));
 
     private sealed class Collector : BoundTreeWalker
     {

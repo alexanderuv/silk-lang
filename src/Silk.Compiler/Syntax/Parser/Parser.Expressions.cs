@@ -20,13 +20,14 @@ internal sealed partial class Parser
     public Expression ParseExpression(int minPrecedence = 0)
     {
         EnsureTokensInitialized();
-        var start = _position;
+        var (start, nesting) = (_position, _nesting);
         try
         {
             return ParseExpressionCore(minPrecedence, ExpressionContext.Default);
         }
         catch (AbandonedSyntaxException abandoned)
         {
+            _nesting = nesting;
             return new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
@@ -37,15 +38,19 @@ internal sealed partial class Parser
     /// </summary>
     private Expression ParseExpressionCore(int minPrecedence, in ExpressionContext ctx)
     {
+        var outer = EnterNested("expression");
+        var start = _position;
         var left = ParsePrefixExpression(ctx);
 
         while (NextInfixOperator(ctx) is { Parse: { } parse } op && (int)op.Precedence > minPrecedence)
         {
-            var start = _position;
+            NestParsed("expression", start);
+            var operatorStart = _position;
             left = parse(this, left, op, ctx);
-            Debug.Assert(_position > start, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
+            Debug.Assert(_position > operatorStart, $"The infix form at {string.Join(" ", op.Tokens)} consumed no token.");
         }
 
+        LeaveNested(outer);
         return left;
     }
 

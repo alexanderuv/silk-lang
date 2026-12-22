@@ -53,6 +53,14 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatement()
     {
+        var outer = EnterNested("statement");
+        var statement = ParseStatementCore();
+        LeaveNested(outer);
+        return statement;
+    }
+
+    private Statement ParseStatementCore()
+    {
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 

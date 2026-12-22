@@ -114,7 +114,9 @@ internal sealed partial class Binder
                 return ResolveIdentifier(identifier, syntax.Name, context);
 
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
+                _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);
+                _nestingDepth--;
                 return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(CheckNotNull(BindMemberRead(member, meaning), ExpressionUse.Value));
 
             default:
