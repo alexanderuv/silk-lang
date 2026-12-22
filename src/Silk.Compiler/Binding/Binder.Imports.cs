@@ -23,12 +23,11 @@ internal sealed partial class Binder
     private string _namespace = "";
 
     /// <summary>
-    /// Reads the namespace and the imports of <paramref name="unit"/>, which decide what the
-    /// type names in it refer to.
+    /// Reads the imports of <paramref name="unit"/>, which decide, with its namespace and the types
+    /// it declares, what the type names in it refer to.
     /// </summary>
-    private void BindDirectives(CompilationUnit unit)
+    private void BindImports(CompilationUnit unit)
     {
-        _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
         foreach (var import in unit.Imports)
             BindImport(import);
     }
@@ -45,6 +44,12 @@ internal sealed partial class Binder
 
         if (FindTypeToImport(names) is { } type)
         {
+            if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared)
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
+                return;
+            }
+
             // An import that failed leaves its name to one that does not.
             if (!_importedTypes.TryGetValue(name, out var earlier) || earlier.Type?.Type == TypeSymbol.Error)
                 _importedTypes[name] = type;

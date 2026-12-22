@@ -353,7 +353,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor MainInvalidReturnType = new(
             id: "SILK2019",
             title: "Main has an invalid return type",
-            messageFormat: "The entry point 'Main' must return 'Unit' or 'Int', not '{0}'",
+            messageFormat: "The entry point 'Main' must return '{0}' or '{1}', not '{2}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Undefined binary operator.</summary>
@@ -416,7 +416,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ConditionMustBeBool = new(
             id: "SILK2029",
             title: "Condition must be Bool",
-            messageFormat: "A condition must be of type 'Bool', not '{0}'",
+            messageFormat: "A condition must be of type '{0}', not '{1}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>Use of unassigned variable.</summary>
@@ -955,6 +955,13 @@ internal static class DiagnosticDescriptors
             id: "SILK2098",
             title: "Variable of type Unit",
             messageFormat: "Variable '{0}' cannot have type 'Unit'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A top-level type with the name of the .NET class that holds top-level functions (rule 4.3.6).</summary>
+        public static readonly DiagnosticDescriptor TypeNamedProgram = new(
+            id: "SILK2099",
+            title: "Type named 'Program'",
+            messageFormat: "A type cannot be named 'Program', which is the .NET class that holds top-level functions",
             severity: DiagnosticSeverity.Error);
     }
 

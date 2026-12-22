@@ -16,14 +16,16 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds the public type <paramref name="name"/> of <paramref name="namespace"/>, whatever
-    /// number of type parameters it has.
+    /// Finds the type <paramref name="name"/> of <paramref name="namespace"/>, whatever number of
+    /// type parameters it has: one that the program declares, or else a public one of the
+    /// references. It is erroneous if its declaration in the program failed.
     /// </summary>
     private NamedType? FindType(string @namespace, string name)
         => FindType(@namespace, name, isGeneric: false) ?? FindType(@namespace, name, isGeneric: true);
 
     private NamedType? FindType(string @namespace, string name, bool isGeneric)
-        => (isGeneric ? _core.References.FindGenericType(@namespace, name) : _core.References.FindType(@namespace, name)) is { } type
+        => !isGeneric && @namespace == _namespace && _declaredTypes.TryGetValue(name, out var declared) ? NamedTypeOf(declared)
+            : (isGeneric ? _core.References.FindGenericType(@namespace, name) : _core.References.FindType(@namespace, name)) is { } type
             ? NamedTypeOf(type)
             : null;
 
@@ -88,7 +90,9 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
     /// </summary>
     private static bool HasPublicMember(NamedType type, string name)
-        => FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
+        => type.Type is StructSymbol declared
+            ? declared.FindProperty(name) is not null
+            : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
 
     /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
@@ -259,7 +263,8 @@ internal sealed partial class Binder
         if (FindType(@namespace.Name, syntax.Name) is { } type
             && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
-            return !CheckTypeIsNotGeneric(syntax) ? null
+            // A declaration that failed has been reported.
+            return type.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
                 : memberName is null ? type
                 : UseType(type, syntax.MemberName.Span);
         }
@@ -552,7 +557,7 @@ internal sealed partial class Binder
     /// <summary>A property, field or constant, which is not a value before it is read.</summary>
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
-    private sealed record ValueMemberMeaning(MetadataValueMember Member, BoundExpression? Receiver) : Meaning;
+    private sealed record ValueMemberMeaning(ValueMemberSymbol Member, BoundExpression? Receiver) : Meaning;
 
     /// <summary>The methods of a name, which can only be called.</summary>
     /// <param name="Method">The first of them.</param>
@@ -564,7 +569,7 @@ internal sealed partial class Binder
     /// <param name="Type">The type in Silk.</param>
     /// <param name="Definition">
     /// The .NET type that has its members, or <see langword="null"/> for a type without any,
-    /// such as <c>Unit</c>.
+    /// such as <c>Unit</c>, and for one that the program declares.
     /// </param>
     private sealed record NamedType(TypeSymbol Type, MetadataTypeSymbol? Definition) : Meaning
     {
@@ -572,7 +577,7 @@ internal sealed partial class Binder
         public string Name => Type.Name;
 
         /// <summary>Gets the name with the namespace and the types around it.</summary>
-        public string FullName => Definition?.FullName ?? Name;
+        public string FullName => (Definition ?? Type as NamedTypeSymbol)?.FullName ?? Name;
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];

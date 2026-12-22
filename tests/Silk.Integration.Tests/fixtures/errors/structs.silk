@@ -1,0 +1,26 @@
+struct Point(let X: Int, let Y: Int)
+struct Twice(let A: Int)
+struct Twice(let A: Int, let B: Int)
+struct Program(let X: Int)
+struct Plain(x: Int)
+
+func Main() {
+    // Nothing more is reported for the uses of a name that is declared twice.
+    let twice: Twice = Twice(1, 2, 3)
+    Print(twice.C)
+    Print(Program(1).X)
+
+    Point(1)
+    Point(1, 2, 3)
+    Point(1, Z: 2)
+    Point(1, X: 2)
+    Point("a", 2)
+
+    let p = Point(1, 2)
+    Print(p.x)
+    Print(Plain(1).x)
+    p.X()
+
+    let type = Point
+    Print(Point.X)
+}

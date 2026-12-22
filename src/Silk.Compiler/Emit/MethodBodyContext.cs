@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// <param name="metadata">The module's metadata, which holds user strings and locals signatures.</param>
 /// <param name="bodies">The module's IL stream.</param>
 /// <param name="references">The module's references to framework types and members.</param>
-/// <param name="functions">The method of each function.</param>
+/// <param name="functions">The method of each function, constructor and accessor.</param>
 /// <param name="defaultStubs">The <c>$default</c> stub of each function with defaults.</param>
 internal sealed class MethodBodyContext(
     MetadataBuilder metadata,
@@ -28,7 +28,7 @@ internal sealed class MethodBodyContext(
     /// <summary>The module's references to framework types and members.</summary>
     public MetadataReferences References { get; } = references;
 
-    /// <summary>The method of each function.</summary>
+    /// <summary>The method of each function, constructor and accessor.</summary>
     public IReadOnlyDictionary<FunctionSymbol, CallTarget> Functions { get; } = functions;
 
     /// <summary>The <c>$default</c> stub of each function with defaults.</summary>

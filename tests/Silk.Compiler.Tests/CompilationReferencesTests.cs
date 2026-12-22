@@ -469,6 +469,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System", "Convert"),
                 ("System", "IFormatProvider"),
                 ("System", "IFormattable"),
+                ("System", "ValueType"),
                 ("System.Globalization", "CultureInfo"),
                 ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
             ],

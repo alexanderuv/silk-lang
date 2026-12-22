@@ -37,7 +37,7 @@ internal sealed partial class Binder
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = [];
-    // The bodies bound to infer return types, kept for pass 2.
+    // The bodies bound to infer return types, kept for pass 3.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
     // The functions whose return types are being inferred, innermost last: when one is
     // needed again, it and those after it form a cycle.
@@ -88,14 +88,25 @@ internal sealed partial class Binder
     public BoundProgram Bind(CompilationUnit unit)
     {
         _source = unit.Source;
-        BindDirectives(unit);
+        _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
-        // Pass 1: Collect function declarations. A construct the parser abandoned was
-        // already reported; it is declared after them (see DeclareAbandoned).
+        // Pass 1: Collect the names of types, which imports and signatures may refer to.
+        DeclareStructNames(unit);
+        BindImports(unit);
+
+        // Pass 2: Collect the members of types and the function declarations. A construct the
+        // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
+        foreach (var @struct in _structs)
+            BindStructMembers(@struct);
+        foreach (var property in StructCycles.Find(_structs))
+            ReportUnsupported(property.DeclaredAt, "A struct that contains itself");
+
         foreach (var declaration in unit.Declarations)
         {
             switch (declaration)
             {
+                case StructDeclaration:
+                    break;
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
                     break;
@@ -110,7 +121,7 @@ internal sealed partial class Binder
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
-        // Pass 2: Bind function bodies, in declaration order. A body may already have
+        // Pass 3: Bind function bodies, in declaration order. A body may already have
         // been bound to infer its return type for an earlier caller.
         List<BoundFunction> boundFunctions = [];
         BoundFunction? mainFunction = null;
@@ -141,6 +152,7 @@ internal sealed partial class Binder
         }
 
         return new BoundProgram(
+            structs: _structs,
             functions: boundFunctions,
             mainFunction: mainFunction,
             diagnostics: _programDiagnostics,
@@ -188,30 +200,41 @@ internal sealed partial class Binder
         var ordinal = 0;
 
         foreach (var param in parameters)
-        {
-            if (param.VarargModifier is { } vararg)
-                ReportUnsupported(vararg.Span, "A 'vararg' parameter");
-
-            var name = param.Name.Value as string ?? "";
-            if (!seen.Add(name))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, param.Name.Span, name);
-            }
-
-            if (param.RefModifier is { } @ref)
-                ReportUnsupported(@ref.Span, "A 'ref' parameter");
-
-            var type = BindParameterOrVariableType(param.Type, name, DiagnosticDescriptors.Binder.UnitParameter);
-            result.Add(new ParameterSymbol(
-                name,
-                type,
-                ordinal++,
-                hasDefault: param.DefaultValue is not null,
-                isVararg: param.VarargModifier is not null,
-                referenceKind: param.RefModifier is not null ? ReferenceKind.Ref : ReferenceKind.None));
-        }
+            result.Add(BindParameter(param.Name, param.Type, param.VarargModifier, param.RefModifier, param.DefaultValue is not null, ordinal++, seen));
 
         return result;
+    }
+
+    /// <summary>
+    /// Binds a parameter of a function or a constructor, as <see cref="BindParameters"/> does.
+    /// </summary>
+    /// <param name="nameToken">The parameter's name.</param>
+    /// <param name="typeSyntax">Its type.</param>
+    /// <param name="varargModifier">Its <c>vararg</c>, or <see langword="null"/>.</param>
+    /// <param name="refModifier">Its <c>ref</c>, or <see langword="null"/>.</param>
+    /// <param name="hasDefault">Whether it has a default value.</param>
+    /// <param name="ordinal">Its position in the list.</param>
+    /// <param name="seen">The names of the parameters before it, to which its own is added.</param>
+    private ParameterSymbol BindParameter(
+        Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, HashSet<string> seen)
+    {
+        if (varargModifier is not null)
+            ReportUnsupported(varargModifier.Span, "A 'vararg' parameter");
+
+        var name = nameToken.Value as string ?? "";
+        if (!seen.Add(name))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
+
+        if (refModifier is not null)
+            ReportUnsupported(refModifier.Span, "A 'ref' parameter");
+
+        return new ParameterSymbol(
+            name,
+            BindParameterOrVariableType(typeSyntax, name, DiagnosticDescriptors.Binder.UnitParameter),
+            ordinal,
+            hasDefault,
+            isVararg: varargModifier is not null,
+            referenceKind: refModifier is not null ? ReferenceKind.Ref : ReferenceKind.None);
     }
 
     /// <summary>
@@ -270,7 +293,9 @@ internal sealed partial class Binder
         if (returnType != TypeSymbol.Unit && returnType != TypeSymbol.Int && returnType != TypeSymbol.Error)
         {
             var span = declaration.ReturnType?.Span ?? declaration.Name.Span;
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MainInvalidReturnType, span, returnType.Name);
+            var typeNames = new TypeNames([TypeSymbol.Unit, TypeSymbol.Int, returnType]);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MainInvalidReturnType, span,
+                typeNames.Of(TypeSymbol.Unit), typeNames.Of(TypeSymbol.Int), typeNames.Of(returnType));
         }
     }
 
@@ -870,12 +895,19 @@ internal sealed partial class Binder
 
         var (binary, whyNoCommonType) = OperatorTable.ApplyBinary(syntax, kind, left, right);
         if (binary is not null)
-            return binary;
+            return kind == BinaryOperatorKind.Add && !CheckHasText(right) ? new BoundErrorExpression(syntax) : binary;
 
         if (IsEquality(kind))
         {
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
-                return equality;
+            {
+                if (left.Type is not StructSymbol && right.Type is not StructSymbol)
+                    return equality;
+
+                ReportUnsupported(operatorSpan, $"Comparing structs with '{spelling}'");
+                return new BoundErrorExpression(syntax);
+            }
+
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);
         }
@@ -959,7 +991,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
-                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value) || !CheckHasText(value);
                     parts.Add(value);
                     break;
             }
@@ -1147,7 +1179,7 @@ internal sealed partial class Binder
             else if (function.Intrinsic == Intrinsic.Print)
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
-                argumentsOk &= CheckHasValue(boundArguments[i]);
+                argumentsOk &= CheckHasValue(boundArguments[i]) && CheckHasText(boundArguments[i]);
                 continue;
             }
             else
@@ -1304,8 +1336,7 @@ internal sealed partial class Binder
 
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
-            var typeNames = new TypeNames(
-                function is MetadataFunction dotNet ? [argument.Type, parameter.Type, dotNet.DeclaringType.SilkType] : [argument.Type, parameter.Type]);
+            var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(function)]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
                 parameter.Name, NameOf(function, typeNames), typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
         });

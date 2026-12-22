@@ -140,6 +140,7 @@ public sealed class CompilationTests
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
+        { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
         { "variables.silk", "Silk\n" },
     };
 
@@ -390,6 +391,23 @@ public sealed class CompilationTests
             ]
         },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
+        {
+            "errors/structs.silk",
+            [
+                $"{Binder.DuplicateSymbol.Id} 3:8: A symbol named 'Twice' is already defined in this scope",
+                $"{Binder.TypeNamedProgram.Id} 4:8: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.MissingArgument.Id} 13:12: No argument for parameter 'Y' of 'Point'",
+                $"{Binder.TooManyArguments.Id} 14:17: Too many arguments for 'Point': it takes 2",
+                $"{Binder.UnknownArgumentName.Id} 15:14: 'Point' has no parameter named 'Z'",
+                $"{Binder.ParameterAlreadyGiven.Id} 16:14: Parameter 'X' of 'Point' is given more than one argument",
+                $"{Binder.ArgumentTypeMismatch.Id} 17:11: Argument for parameter 'X' of 'Point': cannot convert type 'String' to 'Int'",
+                $"{Binder.UnknownMember.Id} 20:13: The type 'Point' has no member named 'x'",
+                $"{Binder.UnknownMember.Id} 21:20: The type 'Plain' has no member named 'x'",
+                $"{Binder.NotCallable.Id} 22:7: 'X' is a property of type 'Int' and cannot be called",
+                $"{Binder.TypeUsedAsValue.Id} 24:16: 'Point' is a type and cannot be used as a value",
+                $"{Binder.MemberIsNotStatic.Id} 25:17: 'Point.X' is not static; use it through a value of type 'Point'",
+            ]
+        },
         // A syntax error does not hide a type error: both are reported, in source order.
         {
             "errors/syntax-and-type-error.silk",

@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// Represents a function in the symbol table: one declared in the program or built in, or, as
-/// a <see cref="References.MetadataMethod"/>, a .NET method.
+/// a <see cref="References.MetadataMethod"/>, a .NET method. The primary constructor of a struct and the
+/// accessors of its properties are a <see cref="ConstructorSymbol"/> and <see cref="AccessorSymbol"/>s.
 /// </summary>
 internal class FunctionSymbol(
     string name,
@@ -111,4 +113,10 @@ internal class FunctionSymbol(
     /// Gets the syntax node for this function's declaration, if the program declares it.
     /// </summary>
     public FunctionDeclaration? Declaration { get; } = declaration;
+
+    /// <summary>
+    /// Gets where the program names what it declares, or <see langword="null"/> for a function that
+    /// is built in, generated or a .NET one.
+    /// </summary>
+    public virtual TextSpan? DeclaredAt => Declaration?.Name.Span;
 }

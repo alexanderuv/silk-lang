@@ -11,7 +11,8 @@ namespace Silk.Compiler.Symbols;
 /// <remarks>
 /// A named type is equal only to itself: two declarations with the same name are
 /// different types, so each declaration must have exactly one symbol. A type from metadata is a
-/// <see cref="References.MetadataTypeSymbol"/>.
+/// <see cref="References.MetadataTypeSymbol"/>, and a struct that the program declares a
+/// <see cref="StructSymbol"/>.
 /// </remarks>
 internal class NamedTypeSymbol : TypeSymbol
 {
@@ -34,6 +35,11 @@ internal class NamedTypeSymbol : TypeSymbol
 
     /// <inheritdoc/>
     public sealed override string Name { get; }
+
+    /// <summary>
+    /// Gets the name of the type with its namespace, as a program writes it.
+    /// </summary>
+    public virtual string FullName => Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
 
     /// <summary>
     /// Gets the number of type parameters (0 for a non-generic type).

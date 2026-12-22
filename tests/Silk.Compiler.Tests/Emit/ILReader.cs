@@ -183,6 +183,8 @@ internal static class ILReader
         HandleKind.MethodDefinition => MethodDefinitionName(reader, (MethodDefinitionHandle)handle),
         HandleKind.MemberReference => MemberReferenceName(reader, reader.GetMemberReference((MemberReferenceHandle)handle)),
         HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Name),
+        HandleKind.TypeDefinition => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)handle).Name),
+        HandleKind.FieldDefinition => reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name),
         _ => handle.Kind.ToString(),
     };
 

@@ -76,7 +76,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 main = lowered;
         }
 
-        return new LoweredProgram(functions, main, program.Namespace);
+        return new LoweredProgram(program.Structs, functions, main, program.Namespace);
     }
 
     /// <summary>

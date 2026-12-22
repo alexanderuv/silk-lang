@@ -227,7 +227,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets the name of the type with its namespace and the types around it, as a program writes it.
     /// </summary>
-    public string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
+    public override string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : base.FullName;
 
     /// <summary>
     /// Finds the type <paramref name="name"/> declared inside this one, public or not. A

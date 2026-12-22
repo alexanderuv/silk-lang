@@ -10,7 +10,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Members of .NET types and values: reads of their properties, fields and constants, calls of
+/// Members of types and values: reads of their properties, fields and constants, calls of
 /// their methods and constructors, and why any other member cannot be used.
 /// </summary>
 internal sealed partial class Binder
@@ -39,7 +39,9 @@ internal sealed partial class Binder
     {
         switch (meaning)
         {
-            case ValueMemberMeaning { Member: var member, Receiver: var receiver }:
+            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var receiver }:
+                return ReadMember(syntax, property, receiver);
+            case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
                 if (!CheckCanRead(syntax.MemberName.Span, member))
                     return new BoundErrorExpression(syntax);
 
@@ -125,8 +127,9 @@ internal sealed partial class Binder
     /// Reads <paramref name="member"/>, which can be read, of <paramref name="receiver"/>. A
     /// property is read by a call of its getter.
     /// </summary>
-    private static BoundExpression ReadMember(SyntaxNode syntax, MetadataValueMember member, BoundExpression? receiver) => member switch
+    private static BoundExpression ReadMember(SyntaxNode syntax, ValueMemberSymbol member, BoundExpression? receiver) => member switch
     {
+        PropertySymbol property => new BoundCallExpression(syntax, property.Getter, [], receiver: receiver),
         MetadataField field => new BoundFieldExpression(syntax, field, receiver),
         MetadataProperty { Getter.Method: { } getter } property => new BoundCallExpression(syntax, getter, [], receiver: receiver) { Property = property },
         _ => throw new UnreachableException($"'{member.Name}' cannot be read."),
@@ -279,7 +282,7 @@ internal sealed partial class Binder
             ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
-        else if (FindValueMember(type, callee, context) is { } member)
+        else if (FindValueMember(type, callee, context) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
@@ -332,6 +335,9 @@ internal sealed partial class Binder
     /// </summary>
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
+        if (type.Type is StructSymbol @struct)
+            return [@struct.Constructor];
+
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
 
@@ -351,7 +357,7 @@ internal sealed partial class Binder
     /// Gets whether a call with <paramref name="argumentCount"/> arguments may create <paramref name="type"/>.
     /// </summary>
     private static bool CanCreate(NamedType type, int argumentCount)
-        => type.Definition is { Obstacle: null } && FindReasonNotToCreate(type, argumentCount) is null;
+        => type is { Type: StructSymbol } or { Definition: { Obstacle: null } } && FindReasonNotToCreate(type, argumentCount) is null;
 
     /// <summary>
     /// Gets why <paramref name="type"/> cannot be created with <paramref name="argumentCount"/>
@@ -360,6 +366,9 @@ internal sealed partial class Binder
     private static string? FindReasonNotToCreate(NamedType type, int argumentCount)
     {
         const string NoConstructor = "it has no public constructor";
+        if (type.Type is StructSymbol)
+            return null;
+
         if (type.Definition is not { } definition)
             return NoConstructor;
 
@@ -425,9 +434,12 @@ internal sealed partial class Binder
     /// method of the name, that <paramref name="syntax"/> names, or reports why no program can
     /// use what has the name.
     /// </summary>
-    private MetadataValueMember? FindValueMember(NamedType type, MemberAccessExpression syntax, BindingContext context)
+    private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, BindingContext context)
     {
         var name = syntax.MemberName.Span;
+        if (type.Type is StructSymbol @struct)
+            return FindProperty(@struct, syntax.Name, name);
+
         if (FindMember(type, syntax.Name) is (var declaring, { } found))
         {
             switch (found)
@@ -524,7 +536,7 @@ internal sealed partial class Binder
     private static bool IsGeneric(FunctionSymbol method) => method is MetadataMethod { Arity: > 0 };
 
     /// <summary>
-    /// Gets whether <paramref name="function"/> creates a value of a .NET type.
+    /// Gets whether <paramref name="function"/> creates a value of a type.
     /// </summary>
-    private static bool IsConstructor(FunctionSymbol function) => function is ZeroValueConstructor or MetadataMethod { IsConstructor: true };
+    private static bool IsConstructor(FunctionSymbol function) => function is ConstructorSymbol or ZeroValueConstructor or MetadataMethod { IsConstructor: true };
 }

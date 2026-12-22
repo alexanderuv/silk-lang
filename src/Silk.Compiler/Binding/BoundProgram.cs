@@ -8,6 +8,7 @@ namespace Silk.Compiler.Binding;
 /// Represents the result of binding an entire compilation unit.
 /// </summary>
 internal sealed class BoundProgram(
+    IReadOnlyList<StructSymbol> structs,
     IReadOnlyList<BoundFunction> functions,
     BoundFunction? mainFunction,
     DiagnosticBag diagnostics,
@@ -15,6 +16,16 @@ internal sealed class BoundProgram(
     string @namespace,
     CoreTypes core)
 {
+    /// <summary>
+    /// The name of the .NET class that holds the top-level functions (rule 4.3.6).
+    /// </summary>
+    public const string ClassName = "Program";
+
+    /// <summary>
+    /// Gets the structs that the program declares, in source order.
+    /// </summary>
+    public IReadOnlyList<StructSymbol> Structs { get; } = structs;
+
     /// <summary>
     /// Gets all bound functions.
     /// </summary>

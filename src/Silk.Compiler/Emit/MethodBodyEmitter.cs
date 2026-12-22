@@ -31,7 +31,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     private readonly List<(TypeSymbol Type, bool IsReference)> _locals = [];
     private readonly Dictionary<VariableSymbol, int> _localSlots = new();
 
-    // The slot that the zero value of each .NET struct is made in
+    // The slot that the zero value of each struct is made in
     private readonly Dictionary<TypeSymbol, int> _zeroValueSlots = [];
 
     // Where break and continue go for each loop, and the stack depth at the loop, which
@@ -84,6 +84,51 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         for (var i = 0; i < count; i++)
             il.LoadArgument(i);
         il.Call(context.Functions[function.Symbol]);
+        il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Emits the body of a method of a struct that only stores its arguments in fields of the
+    /// struct: the primary constructor, or a setter.
+    /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="fields">For each parameter, the field that takes it, or a nil handle.</param>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitStoresToFields(MethodBodyContext context, ReadOnlySpan<FieldDefinitionHandle> fields)
+    {
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit);
+        var il = emitter._il;
+        for (var i = 0; i < fields.Length; i++)
+        {
+            if (fields[i].IsNil)
+                continue;
+
+            // Argument 0 is the address of the struct.
+            il.LoadArgument(0);
+            il.LoadArgument(i + 1);
+            il.OpCode(ILOpCode.Stfld);
+            il.Token(fields[i]);
+        }
+
+        il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
+    /// Emits the body of a getter of a struct, which returns <paramref name="field"/> of it.
+    /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="type">The type of the field.</param>
+    /// <param name="field">The field.</param>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitReturnOfField(MethodBodyContext context, TypeSymbol type, FieldDefinitionHandle field)
+    {
+        var emitter = new MethodBodyEmitter(context, type);
+        var il = emitter._il;
+        il.LoadArgument(0);
+        il.OpCode(ILOpCode.Ldfld);
+        il.Token(field);
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
@@ -800,7 +845,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
 
         switch (call.ReceiverPassing)
         {
-            case ReceiverPassing.None when call.Function is MetadataMethod { IsConstructor: true }:
+            case ReceiverPassing.None when call.Function is ConstructorSymbol or MetadataMethod { IsConstructor: true }:
                 _il.NewObject(method);
                 break;
             case ReceiverPassing.None or ReceiverPassing.Address:
@@ -983,7 +1028,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private void EmitZeroValue(TypeSymbol type)
     {
-        if (type is MetadataTypeSymbol { IsValueType: true })
+        if (type is NamedTypeSymbol { IsValueType: true })
         {
             // The slot is written and read at once, so every zero value of the type can use the same one.
             if (!_zeroValueSlots.TryGetValue(type, out var slot))

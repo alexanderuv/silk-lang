@@ -20,7 +20,8 @@ namespace Silk.Compiler.Emit;
 /// </para>
 /// <para>
 /// <see cref="Write"/> adds the rows in that same order, so each row lands at the
-/// handle the layout gave it.
+/// handle the layout gave it. It also adds the properties and interfaces of each type, which no
+/// method body refers to, so they have no handles here.
 /// </para>
 /// </remarks>
 internal sealed class MetadataLayout
@@ -84,6 +85,12 @@ internal sealed class MetadataLayout
     public ParameterHandle GetFirstParameter(EmittedMethod method) => _firstParameters[method];
 
     /// <summary>
+    /// A <c>newobj</c> of <paramref name="constructor"/>: it pops the arguments and pushes the new value.
+    /// </summary>
+    public CallTarget GetCreationTarget(EmittedMethod constructor)
+        => new(GetHandle(constructor), constructor.Parameters.Length, ReturnsValue: true);
+
+    /// <summary>
     /// A call of <paramref name="method"/>: it pops the arguments (and, for an instance
     /// method, the instance) and pushes the result unless the method returns <c>void</c>.
     /// </summary>
@@ -95,13 +102,22 @@ internal sealed class MetadataLayout
 
     /// <summary>
     /// Adds the TypeDef, Field, MethodDef, Param and Constant rows of the layout to
-    /// <paramref name="metadata"/>, each at its handle.
+    /// <paramref name="metadata"/>, each at its handle, and the InterfaceImpl, PropertyMap, Property
+    /// and MethodSemantics rows of its types.
     /// </summary>
     /// <param name="metadata">The builder, which must have no TypeDef, Field, MethodDef or Param rows yet.</param>
     /// <param name="references">The module's references, to which the types in signatures are added.</param>
+    /// <param name="interfaces">
+    /// The interfaces that a type implements, each once and in any order. They can be constructed from
+    /// the types of the layout, so they are known only once those have handles.
+    /// </param>
     /// <param name="bodyOffset">The offset of a method's body in the IL stream, or -1 for a method without one.</param>
     /// <exception cref="InvalidOperationException"><paramref name="metadata"/> already has definition rows.</exception>
-    public void Write(MetadataBuilder metadata, MetadataReferences references, Func<EmittedMethod, int> bodyOffset)
+    public void Write(
+        MetadataBuilder metadata,
+        MetadataReferences references,
+        Func<EmittedType, IEnumerable<EntityHandle>> interfaces,
+        Func<EmittedMethod, int> bodyOffset)
     {
         if (metadata.GetRowCount(TableIndex.TypeDef) != 0
             || metadata.GetRowCount(TableIndex.Field) != 0
@@ -135,6 +151,12 @@ internal sealed class MetadataLayout
 
             foreach (var field in type.Fields)
                 WriteField(metadata, references, field);
+
+            // The table is sorted by the type and then by the interface (II.22.23).
+            foreach (var @interface in interfaces(type).OrderBy(CodedIndex.TypeDefOrRefOrSpec))
+                metadata.AddInterfaceImplementation(handle, @interface);
+
+            WriteProperties(metadata, references, type);
         }
 
         foreach (var method in _types.SelectMany(static type => type.Methods))
@@ -151,6 +173,30 @@ internal sealed class MetadataLayout
             metadata.GetOrAddString(field.Name),
             metadata.GetOrAddBlob(signature));
         Debug.Assert(handle == GetHandle(field), "Fields are added in layout order.");
+    }
+
+    /// <summary>
+    /// Adds the Property rows of <paramref name="type"/>, with the row that says they are its own
+    /// and those that name their accessors.
+    /// </summary>
+    private void WriteProperties(MetadataBuilder metadata, MetadataReferences references, EmittedType type)
+    {
+        for (var i = 0; i < type.Properties.Length; i++)
+        {
+            var property = type.Properties[i];
+            var signature = new BlobBuilder();
+            new BlobEncoder(signature)
+                .PropertySignature(isInstanceProperty: !property.Getter.Attributes.HasFlag(MethodAttributes.Static))
+                .Parameters(0, returnType => references.EncodeReturn(returnType, property.Type), static _ => { });
+
+            var handle = metadata.AddProperty(PropertyAttributes.None, metadata.GetOrAddString(property.Name), metadata.GetOrAddBlob(signature));
+            if (i == 0)
+                metadata.AddPropertyMap(GetHandle(type), handle);
+
+            metadata.AddMethodSemantics(handle, MethodSemanticsAttributes.Getter, GetHandle(property.Getter));
+            if (property.Setter is { } setter)
+                metadata.AddMethodSemantics(handle, MethodSemanticsAttributes.Setter, GetHandle(setter));
+        }
     }
 
     /// <summary>
