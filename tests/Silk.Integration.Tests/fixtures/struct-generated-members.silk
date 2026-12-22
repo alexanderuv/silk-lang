@@ -1,0 +1,32 @@
+// A struct prints its name and properties, and Copy returns a copy with some of them replaced.
+func Main() {
+    let p = Point(1, 2)
+    Print(p)
+    Print(p.Copy(Y: 5))
+    Print("$p is unchanged, and ${p.Copy() == p}")
+
+    // Nested structs, null, Bool and numbers have the text that they have on their own.
+    let line = Line("a b", p, p.Copy(X: 1 + 2), true, 1.5)
+    Print(line)
+    Print(line.Copy(End: line.Start, Dashed: false))
+
+    // An override is used everywhere, also by the struct that holds the value.
+    let price = Price(1250, "EUR")
+    Print(price)
+    Print(Item("book", price).Copy(Name: "pen"))
+    Print("${price.ToString(3)}, ${price.GetHashCode()}")
+
+    let nothing: Any = Empty()
+    Print("$nothing ${Empty() == nothing}")
+}
+
+struct Point(let X: Int, let Y: Int)
+struct Line(let Name: String, let Start: Point, let End: Point, let Dashed: Any, let Width: Double)
+struct Item(let Name: String, let Price: Price)
+struct Empty
+
+struct Price(let Cents: Int, let Currency: String) {
+    override func ToString(): String = "${Cents / 100} $Currency"
+    override func GetHashCode(): Int = Cents
+    func ToString(times: Int): String = "$times x ${self}"
+}

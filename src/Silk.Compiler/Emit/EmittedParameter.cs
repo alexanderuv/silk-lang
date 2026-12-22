@@ -7,11 +7,16 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// A parameter of an emitted method: its <paramref name="Name"/>, its <paramref name="Type"/>
 /// and, when its default value is a constant, that <paramref name="Constant"/>, which
-/// makes the parameter optional in metadata. With <paramref name="IsReference"/> it takes a
-/// reference to a variable of the type.
+/// makes the parameter optional in metadata. Unless <paramref name="ReferenceKind"/> is
+/// <see cref="ReferenceKind.None"/>, it takes a reference to a variable of the type.
 /// </summary>
-internal readonly record struct EmittedParameter(string Name, TypeSymbol Type, ConstantValue? Constant = null, bool IsReference = false)
+internal readonly record struct EmittedParameter(
+    string Name, TypeSymbol Type, ConstantValue? Constant = null, ReferenceKind ReferenceKind = ReferenceKind.None)
 {
+    /// <summary>Gets the parameters of <paramref name="function"/>, none of them optional in metadata.</summary>
+    public static ImmutableArray<EmittedParameter> Of(FunctionSymbol function)
+        => [.. function.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type, ReferenceKind: parameter.ReferenceKind))];
+
     /// <summary>
     /// Gets the parameters of <paramref name="callable"/>. One whose default is a constant is
     /// optional in metadata and carries that constant, so C# callers can omit it.

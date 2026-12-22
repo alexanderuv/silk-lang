@@ -12,7 +12,7 @@ namespace Silk.Compiler.Lowering;
 /// <see cref="LoweredTreeVisitor"/> visits it.
 /// </remarks>
 /// <param name="constructors">The primary constructor of each struct that the program declares, with its defaults lowered, in source order.</param>
-/// <param name="functions">Every function, with its body and defaults lowered.</param>
+/// <param name="functions">Every function and generated method, with its body and defaults lowered.</param>
 /// <param name="mainFunction">The lowered Main function, if the program has one.</param>
 /// <param name="namespace">The namespace of the program, or an empty string for the root one.</param>
 internal sealed class LoweredProgram(
@@ -25,7 +25,8 @@ internal sealed class LoweredProgram(
     public IReadOnlyList<BoundConstructor> Constructors { get; } = constructors;
 
     /// <summary>
-    /// Gets every function, with its body and parameter defaults lowered.
+    /// Gets every function, with its body and parameter defaults lowered: those that the program
+    /// declares, in source order, and then the <see cref="GeneratedMethods"/> of its structs.
     /// </summary>
     public IReadOnlyList<BoundFunction> Functions { get; } = functions;
 

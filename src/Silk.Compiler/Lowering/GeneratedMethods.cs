@@ -1,0 +1,82 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+
+namespace Silk.Compiler.Lowering;
+
+/// <summary>
+/// The bodies of the generated methods of a struct that Silk code could express: its text form and
+/// <c>Copy</c>. They are lowered and emitted like the methods that the program declares.
+/// </summary>
+internal static class GeneratedMethods
+{
+    /// <summary>
+    /// Creates the methods of <paramref name="type"/>, without <c>ToString</c> if the program declares it.
+    /// </summary>
+    public static IEnumerable<BoundFunction> Of(StructSymbol type)
+    {
+        if (type.ToStringMethod.IsGenerated)
+            yield return CreateToString(type);
+        yield return CreateCopy(type);
+    }
+
+    /// <summary>
+    /// Creates <c>ToString</c>, which returns <c>"Point(X=$X, Y=$Y)"</c> (rule 3.12.2). It is
+    /// erroneous, as such a template is, if the type of a property is.
+    /// </summary>
+    private static BoundFunction CreateToString(StructSymbol type)
+    {
+        var syntax = type.Declaration;
+        List<BoundExpression> parts = [];
+        var before = $"{type.Name}(";
+        foreach (var property in type.Properties)
+        {
+            parts.Add(Text($"{before}{property.Name}="));
+            parts.Add(Read(property, syntax));
+            before = ", ";
+        }
+
+        parts.Add(Text(type.Properties.IsEmpty ? $"{before})" : ")"));
+        BoundExpression text = type.Properties.Any(static property => property.Type == TypeSymbol.Error)
+            ? new BoundErrorExpression(syntax)
+            : new BoundStringTemplateExpression(syntax, parts);
+        return Create(type.ToStringMethod, syntax, text, defaults: []);
+
+        BoundLiteralExpression Text(string text) => new(syntax, ConstantValue.Create(text));
+    }
+
+    /// <summary>
+    /// Creates <c>Copy</c> (rule 4.4.8). The fields of a <c>let</c> can be assigned only in a
+    /// constructor, so one that starts from <c>self</c> creates the copy. Without properties, a copy
+    /// is just <c>self</c>.
+    /// </summary>
+    private static BoundFunction CreateCopy(StructSymbol type)
+    {
+        var syntax = type.Declaration;
+        var method = type.CopyMethod;
+        BoundExpression copy = Self(type);
+        if (type.CopyConstructor is { } constructor)
+        {
+            copy = new BoundCallExpression(
+                syntax, constructor, [copy, .. method.Parameters.Select(parameter => new BoundParameterExpression(syntax, parameter))]);
+        }
+
+        return Create(method, syntax, copy, [.. type.Properties.Select(property => Read(property, syntax))]);
+    }
+
+    private static BoundFunction Create(MethodSymbol method, SyntaxNode syntax, BoundExpression result, IReadOnlyList<BoundExpression> defaults)
+        => new(
+            method,
+            method.Parameters,
+            new BoundBlockStatement(syntax, [new BoundExpressionStatement(syntax, new BoundReturnExpression(syntax, result))]),
+            defaults,
+            new ConstantValue?[defaults.Count]);
+
+    /// <summary>
+    /// Reads the backing field of <paramref name="property"/> of <c>self</c>.
+    /// </summary>
+    private static BoundFieldExpression Read(PropertySymbol property, SyntaxNode syntax)
+        => new(syntax, property.BackingField, Self(property.DeclaringType));
+
+    private static BoundSelfExpression Self(StructSymbol type) => new(type.Declaration, type, isMutable: false);
+}
