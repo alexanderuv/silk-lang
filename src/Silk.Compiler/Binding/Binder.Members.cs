@@ -163,7 +163,11 @@ internal sealed partial class Binder
         }
         else if (member.IsStatic == isStatic)
         {
-            return new ValueMemberMeaning(member, receiver);
+            if (syntax.TypeArguments is null)
+                return new ValueMemberMeaning(member, receiver);
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, syntax.MemberName.Span, syntax.Name, member.KindName);
+            return null;
         }
 
         ReportWrongKind(syntax, type, isStatic, context);
@@ -228,10 +232,12 @@ internal sealed partial class Binder
                 }
 
                 break;
+            case NamedType type when FindNestedType(type, callee.Name) is { } nested:
+                if (CheckTypeIsNotGeneric(callee))
+                    return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
+                break;
             case NamedType type:
-                return FindNestedType(type, callee.Name) is { } nested
-                    ? BindConstructorCall(syntax, callee.MemberName.Span, nested, context)
-                    : BindMethodCall(syntax, callee, type, receiver: null, context);
+                return BindMethodCall(syntax, callee, type, receiver: null, context);
             // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
             case ValueMeaning when callee.IsSafeNavigation:
                 ReportUnsupported(callee.Span, "Calling a member");
@@ -246,7 +252,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a call of the method that <paramref name="callee"/> names, of
     /// <paramref name="receiver"/> or of the type itself. The candidates are the methods of the
-    /// name in the lookup levels of the type, without those of the wrong kind (rules 4.17.6 and 5.5.11).
+    /// name in the lookup levels of the type, without those of the wrong kind (rules 4.17.6 and
+    /// 5.5.11), and, if the call has type arguments, without those that have no type parameters.
     /// </summary>
     /// <param name="syntax">The call.</param>
     /// <param name="callee">The method and what is before its dot.</param>
@@ -261,12 +268,15 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name);
-        var candidates = SplitCandidates(methods.Select(level => level.Where(method => IsStatic(method) == isStatic)));
+        var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
+        var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context);
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
+        else if (ofKind.Exists(static level => level.Any()))
+            ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
         else if (FindValueMember(type, callee, context) is { } member)
@@ -507,6 +517,11 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="method"/>, a method of a type, is called on the type and not on a value.
     /// </summary>
     private static bool IsStatic(FunctionSymbol method) => method is MetadataMethod { IsStatic: true };
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/> has type parameters.
+    /// </summary>
+    private static bool IsGeneric(FunctionSymbol method) => method is MetadataMethod { Arity: > 0 };
 
     /// <summary>
     /// Gets whether <paramref name="function"/> creates a value of a .NET type.

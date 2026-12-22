@@ -925,6 +925,16 @@ internal static class DiagnosticDescriptors
             title: "Unsupported null in a variable",
             messageFormat: "'{0}' may become null because of parameter '{1}' of '{2}', and nullable values are not yet supported by the compiler",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// Type arguments after the name of a value. Arguments: the name, and what kind of value it
+        /// is, such as <c>variable</c> or <c>property</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnexpectedTypeArguments = new(
+            id: "SILK2096",
+            title: "Type arguments of a value",
+            messageFormat: "'{0}' is a {1} and cannot have type arguments",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

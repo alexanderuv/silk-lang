@@ -66,11 +66,11 @@ internal sealed partial class Parser
         !ctx.IsSoftTerminatorSuppressed && IsAtStartOfLine();
 
     /// <summary>
-    /// True if the current token is written against the previous one, with no
-    /// whitespace or comment between them.
+    /// True if the token <paramref name="offset"/> places after the current one is written
+    /// against the token before it, with no whitespace or comment between them.
     /// </summary>
-    private bool IsAttachedToPrevious() =>
-        _position > 0 && _tokens[_position - 1].IsJoinedTo(Current);
+    private bool IsAttachedToPrevious(int offset = 0) =>
+        _position + offset > 0 && Peek(offset - 1).IsJoinedTo(Peek(offset));
 
     /// <summary>
     /// True if the tokens from the one <paramref name="offset"/> places after the current

@@ -946,6 +946,7 @@ internal sealed partial class Binder
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
     {
         var name = syntax.Name;
+        var nameSpan = syntax.Identifier.Span;
 
         switch (context.Scope.LookupValue(name))
         {
@@ -953,18 +954,18 @@ internal sealed partial class Binder
                 return new BoundVariableExpression(syntax, variable);
             // A default is computed in parameter order, so only earlier parameters hold their values.
             case ParameterSymbol parameter when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, syntax.Span, owner.Name, parameter.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, nameSpan, owner.Name, parameter.Name);
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
             case FunctionSymbol:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, syntax.Span, name, "function");
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
             case null when FindTypeOrNamespace(name) is { } meaning:
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name);
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -978,19 +979,23 @@ internal sealed partial class Binder
             return BindCallOfValue(syntax, context);
 
         var name = identifier.Name;
+        var nameSpan = identifier.Identifier.Span;
         var functions = LookupFunctionLevels(name);
         var lookup = LookUpType(name);
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
+            return new BoundErrorExpression(syntax);
+
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName) : SplitCandidates(functions.Select(static level => level.Functions));
-            return BindCallOfCandidates(syntax, identifier.Span, candidates, receiver: null, context);
+            return BindCallOfCandidates(syntax, nameSpan, candidates, receiver: null, context);
         }
 
         var value = context.Scope.LookupValue(name);
         if (lookup is { } types && (value is null || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
-            return GetOnlyType(types, identifier.Span) is { } type
-                ? BindConstructorCall(syntax, identifier.Span, type, context)
+            return GetOnlyType(types, nameSpan) is { } type
+                ? BindConstructorCall(syntax, nameSpan, type, context)
                 : new BoundErrorExpression(syntax);
         }
 
@@ -999,18 +1004,18 @@ internal sealed partial class Binder
         switch (value)
         {
             case VariableSymbol variable when variable.Type != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, name, "variable", variable.Type.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", variable.Type.Name);
                 break;
             case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, name, "parameter", parameter.Type.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
                 break;
             case VariableSymbol or ParameterSymbol:
                 break;
             case null when HasNamespace(name):
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, identifier.Span, name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
                 break;
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier.Span, name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, nameSpan, name);
                 break;
         }
 

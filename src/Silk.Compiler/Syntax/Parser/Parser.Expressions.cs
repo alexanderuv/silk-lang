@@ -155,7 +155,7 @@ internal sealed partial class Parser
             TokenKind.OpenBrace => ParseLambdaOrBlockExpression(),
 
             // Identifier
-            _ when IsAtIdentifier() => ParseIdentifierExpression(),
+            _ when IsAtIdentifier() => ParseIdentifierExpression(ctx),
 
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
@@ -211,7 +211,7 @@ internal sealed partial class Parser
                 case TokenKind.InterpolatedIdentifier:
                     // Simple $identifier interpolation
                     var identToken = Advance();
-                    var identExpr = new IdentifierExpression(identToken);
+                    var identExpr = new IdentifierExpression(identToken, typeArguments: null);
                     parts.Add(new InterpolatedStringInterpolation(null, identExpr, null));
                     break;
 
@@ -305,7 +305,8 @@ internal sealed partial class Parser
     {
         var operatorToken = Advance(); // . or ?.
         var memberName = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedName, "member");
-        var result = new MemberAccessExpression(target, operatorToken, memberName);
+        var typeArguments = IsAtTypeArguments(ctx) ? ParseTypeArgumentList() : null;
+        var result = new MemberAccessExpression(target, operatorToken, memberName, typeArguments);
 
         // Check for trailing lambda: obj.method { ... } or obj?.method { ... }
         // Suppressed where a top-level '{' opens a body (see ExpressionContext).
@@ -476,10 +477,18 @@ internal sealed partial class Parser
         return new LiteralExpression(token, kind, value);
     }
 
-    private Expression ParseIdentifierExpression()
+    /// <summary>
+    /// Parses a name, with its type arguments if it has any. The call with only a trailing
+    /// lambda that may follow type arguments, <c>Apply&lt;Int&gt; { it }</c>, is parsed here too.
+    /// </summary>
+    private Expression ParseIdentifierExpression(in ExpressionContext ctx)
     {
         var token = Advance();
-        return new IdentifierExpression(token);
+        if (!IsAtTypeArguments(ctx))
+            return new IdentifierExpression(token, typeArguments: null);
+
+        var generic = new IdentifierExpression(token, ParseTypeArgumentList());
+        return Check(TokenKind.OpenBrace) ? ParseTrailingLambdaCall(generic) : generic;
     }
 
     private Expression ParseParenthesizedOrGroupedExpression(in ExpressionContext ctx)

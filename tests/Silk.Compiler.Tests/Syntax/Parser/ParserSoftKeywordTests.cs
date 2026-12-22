@@ -383,19 +383,16 @@ public sealed class ParserSoftKeywordTests
         Assert.Equal("Expected type, got '<'", Assert.Single(diagnostics).Message);
     }
 
-    // Type arguments are not parsed in expressions yet (V10), so these are not calls, but no declarations either.
     [Theory]
     [InlineData("extension<Int>(2)")]
     [InlineData("extension<Int, List<Int>>(2)")]
     [InlineData("extension<Int, (Int) -> Int>(2)")]
     public void Extension_BeforeTypeArguments_IsAName(string source)
     {
-        var block = ParseBlock(source, out _);
+        var call = Assert.IsType<CallExpression>(ParseOnlyExpression(source));
 
-        var expression = Assert.IsType<ExpressionStatement>(block.Statements[0]).Expression;
-        while (expression is BinaryExpression comparison)
-            expression = comparison.Left;
-        AssertName("extension", expression);
+        Assert.NotNull(Assert.IsType<IdentifierExpression>(call.Callee).TypeArguments);
+        AssertName("extension", call.Callee);
     }
 
     [Fact]
