@@ -206,6 +206,52 @@ public sealed class ClassMethodTests
         }
         """, "A\nAA\ntrue\ntrue true false\nA\ntrue\n");
 
+    [Theory]
+    [InlineData("h.Held.P.Q.X = h.Replace(b, 50)", "50 2")]
+    [InlineData("h.Held.P.Q.X += h.Replace(b, 50)", "51 2")]
+    [InlineData("h.Held.P.Q.Add(h.Replace(b, 50))", "51 2")]
+    [InlineData("h.Held.P = P(Q(h.Replace(b, 50)))", "50 2")]
+    public Task ChangeOfAStructInAnObject_StaysInTheObjectThatWasRead(string change, string values) => AssertRunsAsync($$"""
+        struct Q(var X: Int) { mutating func Add(n: Int) { X += n } }
+        struct P(var Q: Q)
+        class C(var P: P)
+        class H(var Held: C) { func Replace(c: C, n: Int): Int { Held = c; return n } }
+        func Main() {
+            let a = C(P(Q(1)))
+            let b = C(P(Q(2)))
+            let h = H(a)
+            {{change}}
+            Print("${a.P.Q.X} ${b.P.Q.X} ${h.Held.Equals(b)}")
+        }
+        """, $"{values} true\n");
+
+    [Fact]
+    public Task DefaultOfAMethod_CanChangeOtherObjects_AndCallMethodsThatChangeSelf() => AssertRunsAsync("""
+        class Cell(var X: Int)
+        class A(var N: Int, let Other: Cell) {
+            func Next(): Int { N++; return N }
+            func Set(n: Int = if true { Other.X = 5; 1 } else { 2 }): Int = n + Other.X
+            func Take(n: Int = Next()): Int = n * 10
+        }
+        func Main() {
+            let a = A(1, Cell(0))
+            Print("${a.Set()} ${a.Take()} ${a.Take()} ${a.N}")
+        }
+        """, "6 20 30 3\n");
+
+    [Theory]
+    [InlineData("if true { S.V = 2; 1 } else { 2 }", "SILK2087 3:33: Cannot change 'V' because a default value cannot change 'self'")]
+    [InlineData("S.V++", "SILK2087 3:23: Cannot change 'V' because a default value cannot change 'self'")]
+    [InlineData("self.S.V++", "SILK2087 3:28: Cannot change 'V' because a default value cannot change 'self'")]
+    [InlineData("S.Inc()", "SILK2105 3:23: Cannot call 'mutating' method 'St.Inc' because a default value cannot change 'self'")]
+    public void DefaultOfAMethod_CannotChangeAStructInSelf(string value, string error) => AssertDiagnostics($$"""
+        struct St(var V: Int) { mutating func Inc(): Int { V++; return V } }
+        class A(var S: St) {
+            func F(n: Int = {{value}}) { }
+        }
+        func Main() { }
+        """, error);
+
     [Fact]
     public Task MutatingMethod_OfAStructInAProperty_ChangesTheProperty() => AssertRunsAsync("""
         struct Money(var Cents: Int) { mutating func Add(n: Int) { Cents += n } }

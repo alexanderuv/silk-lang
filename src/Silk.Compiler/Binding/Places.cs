@@ -83,8 +83,9 @@ internal static class Places
 
     /// <summary>
     /// Stores the place that <paramref name="copy"/> is read from, through one property or more, as
-    /// <see cref="StoreReceiver"/> does. An object ends the way, since it is changed in place. The properties are not read before <see cref="ReadCopies"/>
-    /// takes the result, so what runs between the two may change them (rule 4.4.2.1).
+    /// <see cref="StoreReceiver"/> does. The path stops at the first object from the right, which is
+    /// changed in place. The properties are not read before <see cref="ReadCopies"/> takes the
+    /// result, so what runs between the two may change them (rule 4.4.2.1).
     /// </summary>
     /// <param name="syntax">The syntax that the locals are needed for.</param>
     /// <param name="copy">A struct for which <see cref="IsCopyOfProperty"/> holds.</param>

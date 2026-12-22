@@ -142,8 +142,8 @@ internal sealed partial class Binder
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
-        // the name of a type whose constructors are not known.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null && only is not MetadataFunction { Hiders.IsEmpty: false }
+        // the name of a type whose constructors are not known, or may be that of an inherited method.
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissInherited: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
@@ -427,7 +427,7 @@ internal sealed partial class Binder
             foreach (var (i, argument) in boundArguments.Index())
             {
                 if (chosen?.ParameterTypeFor(i) != argument.Type
-                    && fits.Exists(fit => MayImplement(argument.Type, fit.ParameterTypeFor(i))
+                    && fits.Exists(fit => MayDeriveFrom(argument.Type, fit.ParameterTypeFor(i))
                         && boundArguments.Index().All(other => CanConvert(other.Item, fit.ParameterTypeFor(other.Index)))))
                 {
                     return true;
@@ -730,6 +730,13 @@ internal sealed partial class Binder
         /// candidates only to tell that. It is <see langword="null"/> for any other name.
         /// </summary>
         public TypeLookup? UnresolvedType { get; init; }
+
+        /// <summary>
+        /// Gets whether the name may also be that of a method that a class inherits from a type that it
+        /// lists, which is not known. That no candidate fits is then not reported. A struct inherits
+        /// only the default members of interfaces, so its calls are still checked.
+        /// </summary>
+        public bool MayMissInherited { get; init; }
     }
 
     /// <summary>

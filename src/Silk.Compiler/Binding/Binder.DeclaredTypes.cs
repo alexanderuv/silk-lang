@@ -469,6 +469,21 @@ internal sealed partial class Binder
     private static bool ListsTypes(DeclaredTypeSymbol type) => type.Declaration.DelegationSpecifiers.Count > 0;
 
     /// <summary>
+    /// Gets whether <paramref name="type"/> may inherit members that are not known: a value from any
+    /// type that is listed (rule 4.10.3), and a class also static ones from its base class.
+    /// </summary>
+    private static bool MayInheritMembers(DeclaredTypeSymbol type, bool isStatic)
+        => ListsTypes(type) && (!isStatic || type is ClassSymbol);
+
+    /// <summary>
+    /// Gets whether a simple name at <paramref name="context"/> may mean a member that the type
+    /// around it inherits and that is not known. The default value of a constructor parameter has no
+    /// <c>self</c> to use such a member of.
+    /// </summary>
+    private static bool MayInheritMembers(BindingContext context)
+        => context is { EnclosingType: { } type, ConstructorDefaultOf: null } && ListsTypes(type);
+
+    /// <summary>
     /// Gets whether <paramref name="type"/> declares an <c>init</c>, which has been reported, so that
     /// which arguments create it is not known.
     /// </summary>
@@ -483,15 +498,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a class or struct of the program that declares an
-    /// <c>operator</c> method, which has been reported.
+    /// <c>operator</c> method, or a class that may inherit one. The method, or the type that is
+    /// listed, has been reported.
     /// </summary>
-    private static bool DeclaresOperators(TypeSymbol type)
-        => type is DeclaredTypeSymbol declared && declared.Declaration.Members.Any(static member => member switch
-        {
-            FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
-            ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
-            _ => false,
-        });
+    private static bool MayHaveOperators(TypeSymbol type)
+        => type is DeclaredTypeSymbol declared
+            && (type is ClassSymbol && ListsTypes(declared) || declared.Declaration.Members.Any(static member => member switch
+            {
+                FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
+                ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
+                _ => false,
+            }));
 
     /// <summary>
     /// Describes a member in the body of <paramref name="type"/> that is not supported yet, what its
@@ -548,7 +565,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Const, ModifierTarget.Property):
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when !isInClass && ListsTypes(type):
-                // It is the default (rule 4.7).
+                // It is the default (rules 4.7 and 4.8).
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;
                 case (ModifierKind.Mutating, _) when isInClass:
@@ -627,10 +644,8 @@ internal sealed partial class Binder
         if (type.FindProperty(name) is { } property)
             return property;
 
-        // A value may inherit it from an interface (rule 4.10.3), and a class also a static one from its
-        // base class. The types that are listed have been reported.
-        var mayInherit = ListsTypes(type) && (!isStatic || type is ClassSymbol);
-        if (!mayInherit && !ReportInaccessibleMemberOfAny(name, span))
+        // The types that are listed have been reported.
+        if (!MayInheritMembers(type, isStatic) && !ReportInaccessibleMemberOfAny(name, span))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }

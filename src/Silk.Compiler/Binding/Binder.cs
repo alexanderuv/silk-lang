@@ -985,13 +985,16 @@ internal sealed partial class Binder
                 return equality;
 
             // The types that a class or struct lists have been reported.
-            if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals && (MayImplement(left.Type, right.Type) || MayImplement(right.Type, left.Type)))
+            if ((kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || !left.Type.IsValueType && !right.Type.IsValueType)
+                && (MayDeriveFrom(left.Type, right.Type) || MayDeriveFrom(right.Type, left.Type)))
+            {
                 return new BoundErrorExpression(syntax);
+            }
 
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);
         }
-        else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or) && (DeclaresOperators(left.Type) || DeclaresOperators(right.Type))
+        else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or) && (MayHaveOperators(left.Type) || MayHaveOperators(right.Type))
             || ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
         {
             return new BoundErrorExpression(syntax);
@@ -1138,7 +1141,8 @@ internal sealed partial class Binder
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName) : SplitCandidates(functions.Select(static level => level.Functions));
-            return BindCallOfCandidates(syntax, nameSpan, candidates, receiver: null, context);
+            var mayMissInherited = context.EnclosingType is ClassSymbol && MayInheritMembers(context);
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
         var value = context.Scope.LookupValue(name);
@@ -1240,9 +1244,9 @@ internal sealed partial class Binder
             return null;
         }
 
-        // An 'init' has been reported, and may accept the arguments.
+        // The base type of a class, or an 'init', has been reported, and may have what accepts the arguments.
         if (resolution is { Function: null } or { IsApplicable: false }
-            && candidates.Levels.Any(static level => level.Any(static function => function is ConstructorSymbol { DeclaringType: var created } && DeclaresInitializer(created))))
+            && (candidates.MayMissInherited || candidates.Levels.Any(static level => level.Any(static function => function is ConstructorSymbol { DeclaringType: var created } && DeclaresInitializer(created)))))
         {
             return null;
         }

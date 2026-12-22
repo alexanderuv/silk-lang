@@ -23,7 +23,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportUnaryOperator(UnaryOperatorKind kind, TextSpan operatorSpan, TypeSymbol type)
     {
-        if (DeclaresOperators(type))
+        if (MayHaveOperators(type))
             return;
 
         if (IsNativeInteger(type) && kind != UnaryOperatorKind.Not)

@@ -172,6 +172,35 @@ public sealed class BinderClassTests
             "SILK2009 11:18: Cannot convert type 'C' to 'Int'");
 
     [Theory]
+    [InlineData("C() === Base()")]
+    [InlineData("Base() !== C()")]
+    [InlineData("C() == Base()")]
+    [InlineData("C() + C()")]
+    [InlineData("C() < 1")]
+    [InlineData("-C()")]
+    [InlineData("C().Own(\"\")")]
+    [InlineData("C().Own()")]
+    [InlineData("C.Own(1)")]
+    [InlineData("C().Equals(1, 2)")]
+    public void ExpressionThatMayUseABaseType_IsNotReported(string expression)
+        => AssertErrors(
+            $$"""
+            class Base
+            class C : Base() { func Own(n: Int) { Own("a"); self.Own(1, 2); Help(1) } }
+            func Help(s: String) { }
+            func Main() { {{expression}} }
+            """,
+            "SILK2015 2:11: A base type of a class is not yet supported by the compiler");
+
+    [Fact]
+    public void CallThatDoesNotFit_InAClassWithoutBaseTypes_IsReported()
+        => AssertErrors(
+            "class C { func Own(n: Int) { Help(1); Own(\"\") } }\nfunc Help(s: String) { }\nfunc Main() { C() === \"\" }",
+            "SILK2007 1:35: Argument for parameter 's' of 'Help': cannot convert type 'Int' to 'String'",
+            "SILK2007 1:43: Argument for parameter 'n' of 'C.Own': cannot convert type 'String' to 'Int'",
+            "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'String'");
+
+    [Theory]
     [InlineData("func ToString(): String = \"\"", "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
     [InlineData("func GetHashCode(): Int = 1", "SILK2122 2:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
     [InlineData("func Equals(other: Any): Bool = true", "SILK2122 2:6: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]

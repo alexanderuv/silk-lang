@@ -854,11 +854,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An assignment of <c>self</c>, or of a member of a struct, that may not change where it is
-        /// (rule 4.4). Arguments: the member, or <c>self</c>, and the reason.
+        /// (rule 4.4), or of a member of <c>self</c> in a default value (rule 4.16.4). Arguments: the
+        /// member, or <c>self</c>, and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeMember = new(
             id: "SILK2087",
-            title: "Cannot change a struct",
+            title: "Cannot change a value",
             messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
@@ -1086,13 +1087,13 @@ internal static class DiagnosticDescriptors
         /// </summary>
         public static readonly DiagnosticDescriptor PropertyNamedLikeCommonMember = new(
             id: "SILK2121",
-            title: "Property with the name of a generated member",
+            title: "Property with the name of a common member",
             messageFormat: "A property cannot be named '{0}', because every {1} has a member with that name",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A method that overrides another without saying so (rule 4.4.6). Arguments: the method's
-        /// name and the type that declares the other.
+        /// A method that overrides another without saying so (rules 4.4.6 and 4.9.6). Arguments: the
+        /// method's name and the type that declares the other.
         /// </summary>
         public static readonly DiagnosticDescriptor MissingOverride = new(
             id: "SILK2122",

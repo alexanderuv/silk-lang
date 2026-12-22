@@ -114,13 +114,13 @@ internal sealed partial class Binder
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
         => Conversions.IsImplicit(from, to)
             || _core.IsSubtype(from, to)
-            || MayImplement(from, to);
+            || MayDeriveFrom(from, to);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a class or struct that lists types, which are not known,
     /// and <paramref name="supertype"/> may be one of them: an interface or, for a class, another class.
     /// </summary>
-    private static bool MayImplement(TypeSymbol type, TypeSymbol supertype)
+    private static bool MayDeriveFrom(TypeSymbol type, TypeSymbol supertype)
         => type is DeclaredTypeSymbol declared && ListsTypes(declared)
             && (supertype is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface }
                 || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false });

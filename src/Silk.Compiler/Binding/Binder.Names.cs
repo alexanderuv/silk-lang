@@ -326,14 +326,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
-    /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a type, of a
-    /// member of <c>Any</c> that is not public (rule 4.5.7).
-    /// Nothing is reported in a type that may inherit a member of the name (rule 4.10.3).
+    /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a class or
+    /// struct, of a member of <c>Any</c> that is not public (rule 4.5.7). Nothing is reported in a class
+    /// or struct that may inherit a member of the name (rule 4.10.3).
     /// </summary>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {
-        // The default value of a constructor parameter has no 'self' to use such a member of.
-        if (context is { EnclosingType: { } type, ConstructorDefaultOf: null } && ListsTypes(type))
+        if (MayInheritMembers(context))
             return;
 
         if (context.EnclosingType is not null && ReportInaccessibleMemberOfAny(name, span))

@@ -179,13 +179,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that a member is static but used through a value, or the other way around (rule 5.5.11).
-    /// Nothing is reported for a value that may inherit one of its own from an interface (rule 4.10.3).
+    /// Nothing is reported where the type may inherit one of the other kind (see <see cref="MayInheritMembers(DeclaredTypeSymbol, bool)"/>).
     /// </summary>
     private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
     {
+        if (type.Type is DeclaredTypeSymbol declared && MayInheritMembers(declared, isStatic))
+            return;
+
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, syntax.MemberName.Span, type.Name, syntax.Name);
-        else if (type.Type is not DeclaredTypeSymbol declared || !ListsTypes(declared))
+        else
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, syntax.MemberName.Span, NameBeforeDot(type, context), syntax.Name);
     }
 
@@ -275,7 +278,10 @@ internal sealed partial class Binder
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context);
+        {
+            var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
+        }
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
