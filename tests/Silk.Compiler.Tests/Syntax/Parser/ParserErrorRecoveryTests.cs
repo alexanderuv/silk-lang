@@ -624,6 +624,31 @@ public sealed class ParserErrorRecoveryTests
             member => Assert.IsType<FunctionDeclaration>(member));
     }
 
+    [Theory]
+    [InlineData("struct S : { func F() { } }", "{", 11)]
+    [InlineData("struct S(let X: Int) : A, { func F() { } }", "{", 26)]
+    [InlineData("struct S : A, , B { }", ",", 14)]
+    [InlineData("struct S<T> : where T : A { }", "where", 14)]
+    [InlineData("struct S : A, where T : A { }", "where", 14)]
+    [InlineData("class C : { func F() { } }", "{", 10)]
+    [InlineData("class C : A(1), { func F() { } }", "{", 16)]
+    [InlineData("object O : { }", "{", 11)]
+    [InlineData("object O : A, { }", "{", 14)]
+    public void MissingBaseType_IsOneError(string declaration, string at, int atOffset)
+    {
+        var unit = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1003", $"Expected type, got '{at}'", at, atOffset);
+
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<FunctionDeclaration>(declaration));
+    }
+
+    [Theory]
+    [InlineData("struct S :")]
+    [InlineData("struct S : A,")]
+    public void MissingBaseType_AtTheEndOfTheFile_IsOneError(string source)
+        => ParseWithOneError(source, "SILK1003", "Expected type, got end of file", "");
+
     // ========== T191: Namespace/Import Directive Tests ==========
 
     [Fact]
