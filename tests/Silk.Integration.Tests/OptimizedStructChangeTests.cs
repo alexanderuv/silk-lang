@@ -101,6 +101,32 @@ public sealed class OptimizedStructChangeTests
         }
         """, "11\n", WithLibrary);
 
+    [Theory]
+    [InlineData("b.M.X.N += true ? A.Y.Next() : 2; return b.M.X.N")]
+    [InlineData("b.M.X.N = 10 + (true ? A.Y.Next() : 2); return b.M.X.N")]
+    [InlineData("b.M.X.Add(true ? A.Y.Next() : 2); return b.M.X.N")]
+    [InlineData("b.M.X.Put(k: true ? A.Y.Next() : 2, j: 1); return b.M.X.N")]
+    [InlineData("b.R.X += true ? A.Y.Next() : 2; return b.R.X")]
+    [InlineData("b.R.Location.X += true ? A.Y.Next() : 2; return b.R.X")]
+    [InlineData("b.R.Location.X = 10 + (true ? A.Y.Next() : 2); return b.R.X")]
+    [InlineData("p.Older.X = 10; p.Older.X += true ? A.Y.Next() : 2; return p.Older.X")]
+    [InlineData("p.Older.X = 10; ByReference.Add(&p.Older.X, true ? A.Y.Next() : 2); return p.Older.X")]
+    [InlineData("p.Older.X = 10; ByReference.Three(&p.Older.X, &p.Older.Y, &(true ? p : p).Older.Center.X); return p.Older.X")]
+    public Task ChangeThroughAPropertyOfAnObject_IsKept_WhenTheValueBranches(string body) => AssertRunsAsync($$"""
+        import System.Drawing
+        {{Structs}}
+        class B(var M: M, var R: Rectangle)
+        struct O(var A: M) {
+            mutating func In(b: B, p: Pane): Int {
+                {{body}}
+            }
+        }
+        func Main() {
+            var o = O(M(C(10), C(0)))
+            Print(o.In(B(M(C(10), C(0)), Rectangle(10, 0, 1, 1)), Pane("p")))
+        }
+        """, "11\n", WithLibrary);
+
     [Fact]
     public Task Operands_AreEvaluatedInSourceOrder_WhenOneBranches() => AssertRunsAsync($$"""
         {{Structs}}

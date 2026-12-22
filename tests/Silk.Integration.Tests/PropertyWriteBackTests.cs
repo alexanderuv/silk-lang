@@ -339,6 +339,51 @@ public sealed class PropertyWriteBackTests
         """, WithLibrary);
 
     [Fact]
+    public Task CallThatChangesFields_YieldsItsValue_InsideAnExpressionAndAStruct() => AssertRunsAsync("""
+        struct H(var F: Frame, let N: Int) {
+            mutating func Fill(other: Frame): Int {
+                var own = other
+                ByReference.GetBoth(&F.Inner.X, &self.F.Inner.Y)
+                return ByReference.Three(&F.Inner.X, &own.Inner.X, &F.Inner.Center.X) * 10 + own.Inner.X
+            }
+        }
+        func Main() {
+            var h = H(Frame(), 0)
+            Print("${h.Fill(Frame())} ${h.F.Inner}")
+            let frames = Arrays.Frames()
+            var i = 1
+            let total = ByReference.Three(&frames[0].Inner.X, &frames[i--].Inner.X, &frames[i].Inner.X) + ByReference.Add(&h.F.Inner.X, i)
+            Print("$total ${frames[0].Inner} | ${frames[1].Inner}")
+            // The inner call is an argument, so it has stored its copy back when the outer one reads it.
+            Print(ByReference.Add(&h.F.Inner.X, ByReference.Add(&h.F.Inner.X, 10)))
+        }
+        """, "41 2 2 1 0\n6 2 0 0 0 | 1 0 0 0\n24\n", WithLibrary);
+
+    [Fact]
+    public Task FieldsOfPropertiesOfSelf_ArePassedByReference() => AssertRunsAsync("""
+        class A {
+            var Area: Area = Area()
+            init {
+                ByReference.GetBoth(&Area.X, &self.Area.Y)
+                Swap(self)
+            }
+            func Swap(other: A) { ByReference.Swap(&Area.X, &other.Area.Y) }
+        }
+        func Main() { Print(A().Area) }
+        """, "2 1 0 0\n", WithLibrary);
+
+    [Fact]
+    public void PropertyThatIsNotAssigned_IsReportedOnce() => AssertDiagnostics(WithLibrary, """
+        class A {
+            var Area: Area
+            let Name: String
+            init { ByReference.GetBoth(&Area.X, &self.Area.Y); Name = ""; Area = Area() }
+        }
+        func Main() { }
+        """,
+        "SILK2143 4:33: Property 'Area' must be assigned before it is used");
+
+    [Fact]
     public async Task ExceptionInTheCall_StoresNoFieldBack()
     {
         var result = await RunAsync("""
@@ -364,4 +409,26 @@ public sealed class PropertyWriteBackTests
     [InlineData("AreaIndexer()[1].Corner.X = 1", "SILK2015 2:1: Changing a struct through a .NET indexer is not yet supported by the compiler")]
     public void DotNetStepThatMayNotChange_IsAnError(string statement, string error)
         => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", error);
+
+    [Fact]
+    public void VariableThatIsNotAssigned_IsReportedOnce_WhenTheCallIsWrittenForEachCase() => AssertDiagnostics(WithLibrary, """
+        func Main() {
+            let v = Pane("v")
+            let w = Pane("w")
+            var n: Int
+            let fixed: Int
+            fixed = 1
+            var area: Area
+            ByReference.Three(&v.Area.X, &w.Area.Y, &n)
+            ByReference.GetThree(&v.Area.X, &w.Area.Y, &fixed)
+            ByReference.GetThree(&v.Area.X, &w.Area.Y, &area.X)
+            ByReference.GetThree(&v.Area.X, &w.Area.Y, &area.Corner.X)
+            var pane: Pane
+            ByReference.GetBoth(&pane.Area.X, &pane.Area.Y)
+        }
+        """,
+        "SILK2030 8:46: Variable 'n' must be assigned before it is used",
+        "SILK2031 9:49: Cannot assign to 'fixed' because it is declared with 'let' and may already have been assigned",
+        "SILK2030 10:49: Variable 'area' must be assigned before it is used",
+        "SILK2030 13:26: Variable 'pane' must be assigned before it is used");
 }

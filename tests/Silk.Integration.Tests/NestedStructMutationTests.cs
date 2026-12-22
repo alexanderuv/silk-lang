@@ -513,14 +513,29 @@ public sealed class NestedStructMutationTests
         }
         """, "21 1 1 4 4 6 3 0 2 2024\ntrue false\n", WithLibrary);
 
-    [Theory]
-    [InlineData("&h.S.X", "SILK2015 4:25: Passing a field of a struct inside a struct by reference is not yet supported by the compiler")]
-    [InlineData("&h.L.From.X", "SILK2015 4:25: Passing a field of a struct inside a struct by reference is not yet supported by the compiler")]
-    [InlineData("&h.F.X", "SILK2087 4:29: Cannot change 'X' because 'F' is declared with 'let'; declare it with 'var' to allow changes")]
-    public void FieldOfACopy_CannotBePassedByReference(string argument, string error) => AssertDiagnostics(WithLibrary, $$"""
-        struct H(var S: Spot, var L: Line, let F: Spot)
+    [Fact]
+    public Task FieldOfADotNetStructInAProperty_IsPassedByReferenceOutside() => AssertRunsAsync("""
+        struct H(var S: Spot, var L: Line)
+        struct Outer(var H: H)
         func Main() {
-        var h = H(Spot(1), Line(), Spot(2))
+            var h = H(Spot(1), Line())
+            ByReference.Marshalled(&h.S.X)
+            ByReference.GetBoth(&h.L.From.X, &h.L.To.X)
+            Print("${h.S.X} ${h.L.From.X} ${h.L.To.X}")
+            ByReference.Swap(&h.S.X, &h.L.From.X)
+            var o = Outer(h)
+            ByReference.Swap(&o.H.L.To.X, &o.H.S.X)
+            Print("${h.S.X} ${h.L.From.X} ${o.H.S.X} ${o.H.L.To.X}")
+        }
+        """, "2 1 2\n1 2 2 1\n", WithLibrary);
+
+    [Theory]
+    [InlineData("&h.F.X", "SILK2087 4:29: Cannot change 'X' because 'F' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("&k.S.X", "SILK2087 4:29: Cannot change 'X' because 'k' is declared with 'let'; declare it with 'var' to allow changes")]
+    public void FieldOfACopyThatMayNotChange_CannotBePassedByReference(string argument, string error) => AssertDiagnostics(WithLibrary, $$"""
+        struct H(var S: Spot, let F: Spot)
+        func Main() {
+        var h = H(Spot(1), Spot(2)); let k = h
         ByReference.Marshalled({{argument}})
         }
         """, error);

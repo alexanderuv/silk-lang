@@ -1,0 +1,65 @@
+// A schedule checks what it is given while it is created, and a time span can be made in several ways.
+func Main() {
+    let day = Schedule("Monday", -2)
+    Print(day.Title)
+    Print("${day.Hours} hours, busy: ${day.IsBusy}")
+    Print(Schedule(Hours: 9, Day: "Friday").Title)
+
+    Show(Duration(90))
+    Show(Duration(1, 5))
+    Show(Duration("45"))
+    Show(Duration(text: "2", unit: 3600))
+    Print(Counter().Text())
+}
+
+class Schedule(let Day: String, var Hours: Int, limit: Int = 8) {
+    init {
+        if Hours < 0 { Hours = 0 }
+    }
+
+    let IsBusy: Bool = Hours > limit
+
+    let Title: String
+    init {
+        when {
+            IsBusy -> Title = "$Day is busy"
+            else -> Title = "$Day is free"
+        }
+        Announce()
+    }
+
+    func Announce() { Print("planned $Day") }
+}
+
+class Duration {
+    let Seconds: Int
+    let Source: String
+
+    init(seconds: Int) {
+        Seconds = seconds
+        Source = "seconds"
+    }
+
+    init(minutes: Int, seconds: Int) {
+        Seconds = minutes * 60 + seconds
+        Source = "minutes"
+    }
+
+    init(text: String, unit: Int = 1) {
+        Source = "text"
+        if unit == 1 {
+            Seconds = Int.Parse(text)
+            return
+        }
+        Seconds = Int.Parse(text) * unit
+    }
+}
+
+class Counter {
+    var Count: Int = 1
+    init { Count += 1 }
+    init { Count *= 10 }
+    func Text(): String = "counted $Count"
+}
+
+func Show(d: Duration) { Print("${d.Seconds} from ${d.Source}") }

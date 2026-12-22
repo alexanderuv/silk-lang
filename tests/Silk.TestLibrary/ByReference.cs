@@ -86,6 +86,12 @@ public class ByReference
     /// <summary>Changes a number and throws.</summary>
     public static void Fail(ref int value) => throw new InvalidOperationException($"{++value}");
 
+    /// <summary>Assigns three numbers.</summary>
+    public static void GetThree(out int first, out int second, out int third) => (first, second, third) = (1, 2, 3);
+
+    /// <summary>Changes three numbers.</summary>
+    public static int Three(ref int first, ref int second, ref int third) => ++first + ++second + ++third;
+
     /// <summary>Exchanges two numbers.</summary>
     public static void Swap(ref int first, ref int second) => (first, second) = (second, first);
 

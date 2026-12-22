@@ -485,7 +485,7 @@ internal sealed partial class Parser
         {
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
-            TokenKind.InitKeyword => ParseInitializerDeclaration(modifiers),
+            TokenKind.InitKeyword => ParseInitializer(modifiers),
             TokenKind.SubscriptKeyword => ParseSubscriptDeclaration(modifiers),
             TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
@@ -499,20 +499,19 @@ internal sealed partial class Parser
         return member;
     }
 
-    private InitializerDeclaration ParseInitializerDeclaration(ImmutableArray<Modifier> modifiers)
+    /// <summary>
+    /// Parses: "init" block | modifiers "init" "(" [ parameters ] ")" block
+    /// </summary>
+    private Declaration ParseInitializer(ImmutableArray<Modifier> modifiers)
     {
         var initKeyword = Advance(); // init
+        if (Check(TokenKind.OpenBrace))
+            return new InitializerBlock(modifiers, initKeyword, ParseBlock());
+
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
-
-        // Optional delegation (: self(...) or : super(...))
-        InitializerDelegation? delegation = null;
-        // TODO: Parse delegation if needed
-
-        var body = ParseBlock();
-
-        return new InitializerDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, delegation, body);
+        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, ParseBlock());
     }
 
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)

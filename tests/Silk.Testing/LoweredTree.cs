@@ -25,8 +25,8 @@ internal static class LoweredTree
         .ToFrozenSet();
 
     /// <summary>
-    /// Every node of <paramref name="program"/>'s function bodies and of the parameter defaults
-    /// of its constructors and functions that the lowerer rewrites.
+    /// Every node of <paramref name="program"/>'s function and constructor bodies, of the initializers
+    /// of its types and of the parameter defaults of both that the lowerer rewrites.
     /// </summary>
     /// <remarks>
     /// Some nodes of lowered types also count: a call whose arguments are out of parameter
@@ -36,14 +36,14 @@ internal static class LoweredTree
     /// intrinsic, which it replaces.
     /// </remarks>
     public static IReadOnlyList<BoundNode> HighLevelNodes(BoundProgram program)
-        => HighLevelNodes(program.Constructors, program.Functions);
+        => HighLevelNodes(program.Types, program.Functions);
 
     /// <inheritdoc cref="HighLevelNodes(BoundProgram)"/>
     public static IReadOnlyList<BoundNode> HighLevelNodes(LoweredProgram program)
-        => HighLevelNodes(program.Constructors, program.Functions);
+        => HighLevelNodes(program.Types, program.Functions);
 
-    private static List<BoundNode> HighLevelNodes(IEnumerable<BoundConstructor> constructors, IEnumerable<BoundFunction> functions)
-        => Nodes(constructors, functions).Where(IsHighLevel).ToList();
+    private static List<BoundNode> HighLevelNodes(IEnumerable<BoundDeclaredType> types, IEnumerable<BoundFunction> functions)
+        => Nodes(types, functions).Where(IsHighLevel).ToList();
 
     private static bool IsHighLevel(BoundNode node)
         => !LoweredNodeTypes.Contains(node.GetType())
@@ -52,15 +52,27 @@ internal static class LoweredTree
             || node is BoundCallExpression { Function.CallKind: CallKind.Intrinsic };
 
     /// <summary>
-    /// Every node of <paramref name="program"/>'s function bodies and of the parameter defaults of
-    /// its constructors and functions, in the order a walker visits them.
+    /// Every node of <paramref name="program"/>'s function and constructor bodies, of the initializers
+    /// of its types and of the parameter defaults of both, in the order a walker visits them.
     /// </summary>
-    public static IReadOnlyList<BoundNode> Nodes(LoweredProgram program) => Nodes(program.Constructors, program.Functions);
+    public static IReadOnlyList<BoundNode> Nodes(LoweredProgram program) => Nodes(program.Types, program.Functions);
 
-    private static List<BoundNode> Nodes(IEnumerable<BoundConstructor> constructors, IEnumerable<BoundFunction> functions)
+    private static List<BoundNode> Nodes(IEnumerable<BoundDeclaredType> types, IEnumerable<BoundFunction> functions)
     {
         var walker = new Collector();
-        foreach (var callable in constructors.Concat<BoundCallable>(functions))
+        foreach (var type in types)
+        {
+            foreach (var constructor in type.Constructors)
+                VisitCallable(constructor, constructor.Body);
+            walker.Visit(type.Initializers);
+        }
+
+        foreach (var function in functions)
+            VisitCallable(function, function.Body);
+
+        return walker.Nodes;
+
+        void VisitCallable(BoundCallable callable, BoundBlockStatement body)
         {
             foreach (var value in callable.Defaults)
             {
@@ -68,11 +80,8 @@ internal static class LoweredTree
                     walker.Visit(value);
             }
 
-            if (callable is BoundFunction function)
-                walker.Visit(function.Body);
+            walker.Visit(body);
         }
-
-        return walker.Nodes;
     }
 
     /// <summary>

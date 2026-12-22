@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
@@ -12,10 +13,13 @@ namespace Silk.Compiler.Analysis;
 
 /// <summary>
 /// Follows every path through a lowered function body to find out which code is
-/// reachable and which locals are assigned at each point. It reports:
+/// reachable and which locals are assigned at each point, and through the code that creates an
+/// object which of its properties are. It reports:
 /// <list type="bullet">
 /// <item>reading a local, or passing it to a <c>ref</c> parameter, where it is not assigned on every path (rules 6.3, 6.7);</item>
 /// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned (rule 6.2);</item>
+/// <item>reading a property of an object that is being created, or using the object in any other way,
+/// before the property, or every one, is assigned, and constructors that leave one unassigned (rule 4.6.3);</item>
 /// <item>unreachable statements, as a warning (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
@@ -50,8 +54,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // Whether the point the lowerer marked unreachable can be reached.
     private bool _reachesUnreachable;
 
-    // The locals declared in the code walked so far, the only variables tracked.
-    private readonly HashSet<VariableSymbol> _locals = [];
+    // The locals declared in the code walked so far, and the properties below: all that is tracked.
+    private readonly HashSet<ValueSymbol> _tracked;
+
+    // The properties that must be assigned before the object that the code creates can be used, in
+    // source order. There are none in code that creates no object.
+    private readonly ImmutableArray<PropertySymbol> _properties;
+
+    // What has been reported about a use, and where. The lowered code may contain a use twice: a
+    // compound assignment calls the getter and the setter of a property that it names once, and a
+    // call that changes fields of two structs is written once for the case that they are the same.
+    private readonly HashSet<(DiagnosticDescriptor Descriptor, TextSpan Span)> _reportedUses = [];
+
+    // The constructor whose body is walked, or null anywhere else.
+    private ConstructorSymbol? _constructor;
 
     // Off while a loop body is walked to find the state at the loop's head.
     private bool _reporting = true;
@@ -66,27 +82,30 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The loops whose bodies enclose the code being walked, innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
 
-    private FlowAnalysis(DiagnosticBag diagnostics)
+    private FlowAnalysis(DiagnosticBag diagnostics, ImmutableArray<PropertySymbol> properties)
     {
         _diagnostics = diagnostics;
+        _properties = properties;
+        _tracked = [.. properties];
     }
 
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
-    /// <paramref name="program"/>, and returns what it reports.
+    /// <paramref name="program"/>, and the initializers of its types, and returns what it reports.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
     {
         var diagnostics = new DiagnosticBag();
-        foreach (var value in program.Constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Defaults))
+        var constructors = program.Types.SelectMany(static type => type.Constructors);
+        foreach (var value in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Defaults))
         {
             if (value is not null)
-                new FlowAnalysis(diagnostics).Visit(value);
+                new FlowAnalysis(diagnostics, properties: []).Visit(value);
         }
 
-        foreach (var constructor in program.Constructors)
-            Analyze(constructor.Body, diagnostics);
+        foreach (var type in program.Types)
+            AnalyzeConstruction(type, diagnostics);
 
         foreach (var function in program.Functions)
         {
@@ -119,9 +138,40 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     private static bool Analyze(BoundBlockStatement body, DiagnosticBag diagnostics)
     {
-        var analysis = new FlowAnalysis(diagnostics);
+        var analysis = new FlowAnalysis(diagnostics, properties: []);
         analysis.Visit(body);
         return analysis._reachesUnreachable || analysis._state.IsReachable;
+    }
+
+    /// <summary>
+    /// Analyzes the code that creates the objects of <paramref name="type"/>. The initializers run in
+    /// every constructor that does not delegate, so they are walked once, and the body of each of these
+    /// constructors goes on from where they end.
+    /// </summary>
+    private static void AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
+    {
+        var analysis = new FlowAnalysis(diagnostics, type.PropertiesToAssign);
+        foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
+        {
+            if (property is not null)
+                analysis._state.Declare(property, assigned: true);
+        }
+
+        analysis.Visit(type.Initializers);
+        var initialized = analysis._state;
+        foreach (var constructor in type.Constructors)
+        {
+            if (constructor.Delegates)
+            {
+                Analyze(constructor.Body, diagnostics);
+                continue;
+            }
+
+            analysis._constructor = constructor.Symbol;
+            analysis._state = initialized.Clone();
+            analysis.Visit(constructor.Body);
+            analysis.CheckEveryPropertyIsAssigned(end: null);
+        }
     }
 
     // ---- Statements ----
@@ -182,7 +232,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         VisitOptional(node.Initializer);
         _state.Declare(node.Variable, assigned: node.Initializer is not null);
-        _locals.Add(node.Variable);
+        _tracked.Add(node.Variable);
     }
 
     /// <inheritdoc/>
@@ -195,6 +245,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
     {
+        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
+        {
+            Visit(node.Value);
+            Assign(property, node.Syntax is AssignmentStatement assignment ? NameOf(assignment).Span : node.Syntax.Span);
+            return;
+        }
+
         // The field of an unassigned struct does not assign the struct, so its variable is read.
         VisitOptional(node.Receiver);
         Visit(node.Value);
@@ -343,11 +400,19 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
 
-    /// <inheritdoc/>
-    protected internal override void VisitSelfExpression(BoundSelfExpression node) { }
+    /// <summary>
+    /// Checks a use of the whole object. A use of one of its members does not get here.
+    /// </summary>
+    protected internal override void VisitSelfExpression(BoundSelfExpression node) => UseObject(node.Syntax);
 
     /// <inheritdoc/>
-    protected internal override void VisitFieldExpression(BoundFieldExpression node) => VisitOptional(node.Receiver);
+    protected internal override void VisitFieldExpression(BoundFieldExpression node)
+    {
+        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
+            Read(property, NameOf(node.Syntax).Span);
+        else
+            VisitOptional(node.Receiver);
+    }
 
     /// <inheritdoc/>
     protected internal override void VisitElementExpression(BoundElementExpression node)
@@ -359,7 +424,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitCallExpression(BoundCallExpression node)
     {
-        VisitOptional(node.Receiver);
+        // What a member of 'self' needs is checked when the call runs, after the arguments.
+        if (node.Receiver is not BoundSelfExpression)
+            VisitOptional(node.Receiver);
 
         // Of a local passed to a `ref` or `out` parameter, an argument takes only the address. The
         // call itself, which runs after every argument, reads the first kind and overwrites the
@@ -373,13 +440,34 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 Visit(node.Arguments[i]);
         }
 
-        if (references is null)
-            return;
-
-        foreach (var (local, _) in references.Where(static reference => reference.IsRead))
+        foreach (var (local, _) in references?.Where(static reference => reference.IsRead) ?? [])
             Read(local.Variable, local.Syntax.Span);
-        foreach (var (local, _) in references.Where(static reference => !reference.IsRead))
+        foreach (var (local, _) in references?.Where(static reference => !reference.IsRead) ?? [])
             Assign(local.Variable, local.Syntax.Span);
+
+        if (node.Receiver is BoundSelfExpression)
+            CallMemberOfObject(node.Function, node.Syntax);
+    }
+
+    /// <summary>
+    /// Follows a call of <paramref name="function"/> on <c>self</c>, written as <paramref name="syntax"/>.
+    /// A generated setter only assigns its property, and a getter only reads it unless the program
+    /// writes one of the accessors. Any other member may use the whole object (rule 4.6.3).
+    /// </summary>
+    private void CallMemberOfObject(FunctionSymbol function, SyntaxNode syntax)
+    {
+        if (function is AccessorSymbol { IsGenerated: true, Property: var property }
+            && (function == property.Setter || !property.HasCustomAccessor))
+        {
+            if (function == property.Setter)
+                Assign(property, NameOf(syntax).Span);
+            else
+                Read(property, NameOf(syntax).Span);
+        }
+        else
+        {
+            UseObject(syntax);
+        }
     }
 
     /// <inheritdoc/>
@@ -426,6 +514,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitReturnExpression(BoundReturnExpression node)
     {
         VisitOptional(node.Value);
+        if (_constructor is not null)
+            CheckEveryPropertyIsAssigned(end: node.Syntax);
         _state = State.Unreachable();
     }
 
@@ -459,10 +549,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Takes every local that is an argument in <paramref name="syntax"/>, code that did not bind,
-    /// as assigned from here on: a call might have assigned it if it is marked with <c>&amp;</c> or
-    /// lacks the mark, or else would itself have been reported for reading it. Only its name is
-    /// known, so a local of the same name that it hides counts too.
+    /// Takes every local and every property of <c>self</c> that is an argument in
+    /// <paramref name="syntax"/>, code that did not bind, as assigned from here on: a call might have
+    /// assigned it if it is marked with <c>&amp;</c> or lacks the mark, or else would itself have been
+    /// reported for reading it. Only the name in <c>a</c> is known, so everything of that name counts,
+    /// also what a local hides. In <c>self.a</c> it can only be a property.
     /// </summary>
     private void AssumeArgumentsAssigned(SyntaxNode? syntax)
     {
@@ -470,9 +561,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
 
         if (syntax is Argument { Expression: IdentifierExpression { Name: var name } })
-            _state.Assigned.UnionWith(_locals.Where(local => local.Name == name));
+            _state.Assigned.UnionWith(_tracked.Where(value => value.Name == name));
+        else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && IsSelf(target))
+            _state.Assigned.UnionWith(_properties.Where(property => property.Name == member));
+
         foreach (var child in syntax.Children)
             AssumeArgumentsAssigned(child);
+
+        static bool IsSelf(Expression expression)
+            => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
     }
 
     /// <inheritdoc/>
@@ -513,29 +610,87 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             Visit(node);
     }
 
-    // ---- Variables ----
+    // ---- Locals and properties ----
 
-    private void Read(VariableSymbol variable, TextSpan span)
+    /// <summary>
+    /// Checks that <paramref name="value"/>, a local, or a property of the object that the code
+    /// creates, is assigned where it is read.
+    /// </summary>
+    private void Read(ValueSymbol value, TextSpan span)
     {
-        // Only the locals the code walked declares are tracked; a variable declared
-        // elsewhere, such as an abandoned top-level declaration, is not.
-        if (!_state.IsReachable || !_locals.Contains(variable) || _state.Assigned.Contains(variable))
+        // A variable declared outside the code walked, such as an abandoned top-level declaration,
+        // is not tracked, and neither is a property of an object that exists.
+        if (!_state.IsReachable || !_tracked.Contains(value) || _state.Assigned.Contains(value))
             return;
 
-        Report(DiagnosticDescriptors.Binder.UnassignedVariable, span, variable.Name);
+        ReportUse(
+            value is PropertySymbol ? DiagnosticDescriptors.Binder.PropertyUsedBeforeAssigned : DiagnosticDescriptors.Binder.UnassignedVariable,
+            span,
+            value.Name);
 
-        // Report each variable once per path.
-        _state.Assigned.Add(variable);
+        // Report each one once per path.
+        _state.Assigned.Add(value);
     }
 
-    private void Assign(VariableSymbol variable, TextSpan span)
+    /// <summary>
+    /// Records that <paramref name="value"/>, a local, or a property of the object that the code
+    /// creates, is assigned, and checks that a <c>let</c> is not assigned again.
+    /// </summary>
+    private void Assign(ValueSymbol value, TextSpan span)
     {
-        if (_state.IsReachable && !variable.IsMutable && _state.MaybeAssigned.Contains(variable))
-            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, variable.Name);
+        var isMutable = value is VariableSymbol { IsMutable: true } or PropertySymbol { IsMutable: true };
+        if (_state.IsReachable && !isMutable && _state.MaybeAssigned.Contains(value))
+            ReportUse(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name);
 
-        _state.Assigned.Add(variable);
-        _state.MaybeAssigned.Add(variable);
+        _state.Assigned.Add(value);
+        _state.MaybeAssigned.Add(value);
     }
+
+    /// <summary>
+    /// Checks that every property of <c>self</c> is assigned where <paramref name="syntax"/> uses it in
+    /// a way that may need all of them, or reports the first one that is not.
+    /// </summary>
+    private void UseObject(SyntaxNode syntax)
+    {
+        if (UnassignedProperties().FirstOrDefault() is not { } property)
+            return;
+
+        var (name, span) = NameOf(syntax);
+        ReportUse(DiagnosticDescriptors.Binder.UsedBeforeObjectAssigned, span, name, property.Name);
+    }
+
+    /// <summary>
+    /// Checks that every property is assigned where a constructor ends.
+    /// </summary>
+    /// <param name="end">The <c>return</c>, or <see langword="null"/> at the end of the body.</param>
+    private void CheckEveryPropertyIsAssigned(SyntaxNode? end)
+    {
+        foreach (var property in UnassignedProperties())
+        {
+            if (_constructor?.Syntax is { } constructor)
+                Report(DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned, end?.Span ?? constructor.InitKeyword.Span, property.Name);
+            else
+                Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.DeclaredAt, property.Name);
+        }
+    }
+
+    private IEnumerable<PropertySymbol> UnassignedProperties()
+        => _state.IsReachable ? _properties.Where(property => !_state.Assigned.Contains(property)) : [];
+
+    /// <summary>
+    /// Gets the member of <c>self</c>, or the <c>self</c>, that <paramref name="syntax"/> uses, and
+    /// where it is named.
+    /// </summary>
+    private static (string Name, TextSpan Span) NameOf(SyntaxNode syntax) => syntax switch
+    {
+        AssignmentStatement assignment => NameOf(assignment.Target),
+        UnaryExpression increment => NameOf(increment.Operand),
+        CallExpression call => NameOf(call.Callee),
+        ParenthesizedExpression parenthesized => NameOf(parenthesized.Expression),
+        MemberAccessExpression member => (member.Name, member.MemberName.Span),
+        IdentifierExpression identifier => (identifier.Name, identifier.Identifier.Span),
+        _ => ("self", syntax.Span),
+    };
 
     private void Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> arguments)
     {
@@ -544,18 +699,28 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
+    /// Reports an error about the use of a local, a property or an object, unless the same one was
+    /// reported at <paramref name="span"/> already.
+    /// </summary>
+    private void ReportUse(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> arguments)
+    {
+        if (_reporting && _reportedUses.Add((descriptor, span)))
+            Report(descriptor, span, arguments);
+    }
+
+    /// <summary>
     /// What is known at one point of the body: whether it can be reached, and which
-    /// locals are assigned on every path to it (<see cref="Assigned"/>) or on at
+    /// locals and properties are assigned on every path to it (<see cref="Assigned"/>) or on at
     /// least one (<see cref="MaybeAssigned"/>). A point no path reaches may be past an
     /// abandoned statement on every path to it (<see cref="IsUnknown"/>).
     /// </summary>
-    private sealed class State(bool isReachable, HashSet<VariableSymbol> assigned, HashSet<VariableSymbol> maybeAssigned, bool isUnknown = false)
+    private sealed class State(bool isReachable, HashSet<ValueSymbol> assigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false)
     {
         public bool IsReachable { get; } = isReachable;
 
-        public HashSet<VariableSymbol> Assigned { get; } = assigned;
+        public HashSet<ValueSymbol> Assigned { get; } = assigned;
 
-        public HashSet<VariableSymbol> MaybeAssigned { get; } = maybeAssigned;
+        public HashSet<ValueSymbol> MaybeAssigned { get; } = maybeAssigned;
 
         /// <summary>
         /// Gets whether no path reaches this point because a path ended at an abandoned
@@ -591,18 +756,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (!b.IsReachable)
                 return a.Clone();
 
-            var assigned = new HashSet<VariableSymbol>(a.Assigned);
+            var assigned = new HashSet<ValueSymbol>(a.Assigned);
             assigned.IntersectWith(b.Assigned);
-            var maybeAssigned = new HashSet<VariableSymbol>(a.MaybeAssigned);
+            var maybeAssigned = new HashSet<ValueSymbol>(a.MaybeAssigned);
             maybeAssigned.UnionWith(b.MaybeAssigned);
             return new State(true, assigned, maybeAssigned);
         }
 
         /// <summary>
-        /// Starts tracking a local at its declaration. A declaration inside a loop
+        /// Starts tracking a local at its declaration, or a property. A declaration inside a loop
         /// runs again on each iteration, so any earlier assignment is forgotten.
         /// </summary>
-        public void Declare(VariableSymbol variable, bool assigned)
+        public void Declare(ValueSymbol variable, bool assigned)
         {
             if (assigned)
             {

@@ -8,7 +8,7 @@ namespace Silk.Compiler.Binding;
 /// Represents the result of binding an entire compilation unit.
 /// </summary>
 internal sealed class BoundProgram(
-    IReadOnlyList<BoundConstructor> constructors,
+    IReadOnlyList<BoundDeclaredType> types,
     IReadOnlyList<BoundFunction> functions,
     BoundFunction? mainFunction,
     DiagnosticBag diagnostics,
@@ -24,12 +24,12 @@ internal sealed class BoundProgram(
     /// <summary>
     /// Gets the structs that the program declares, in source order.
     /// </summary>
-    public IReadOnlyList<StructSymbol> Structs { get; } = [.. constructors.Select(static constructor => constructor.Symbol.DeclaringType).OfType<StructSymbol>()];
+    public IReadOnlyList<StructSymbol> Structs { get; } = [.. types.Select(static type => type.Symbol).OfType<StructSymbol>()];
 
     /// <summary>
-    /// Gets the primary constructor of each class and struct that the program declares, in source order.
+    /// Gets each class and struct that the program declares, in source order.
     /// </summary>
-    public IReadOnlyList<BoundConstructor> Constructors { get; } = constructors;
+    public IReadOnlyList<BoundDeclaredType> Types { get; } = types;
 
     /// <summary>
     /// Gets all bound functions.

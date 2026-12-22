@@ -14,8 +14,7 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The properties that the body of a class declares (section 4.8): their types, their initializers,
-/// which run in the constructor, and the accessors that the program writes, where <c>field</c> is the
-/// backing field.
+/// and the accessors that the program writes, where <c>field</c> is the backing field.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -24,6 +23,8 @@ internal sealed partial class Binder
     // The properties that the body of each class declares, in source order, also those whose name is
     // taken, whose initializers and accessors are still bound for their own errors.
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
+    // The properties without an initializer that have an error which hides how they get their value.
+    private readonly HashSet<PropertySymbol> _propertiesWithUnknownValues = [];
     // The initializers bound to infer the types of properties, kept for the constructors.
     private readonly Dictionary<PropertySymbol, BoundExpression> _boundInitializers = [];
     // The methods named like the setter of a property whose type is inferred, which is known only once
@@ -55,8 +56,8 @@ internal sealed partial class Binder
         var property = CreateProperty(syntax, type, shape);
 
         // What a declared 'field' would have been meant for is not known.
-        if (!fieldInGetter.IsDeclared && !fieldInSetter.IsDeclared)
-            CheckInitializer(syntax, property, type);
+        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || !CheckInitializer(syntax, property))
+            _propertiesWithUnknownValues.Add(property);
 
         if (!_bodyProperties.TryGetValue(type, out var properties))
             _bodyProperties.Add(type, properties = []);
@@ -120,33 +121,35 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="property"/> has an initializer exactly when it needs one: not
     /// without a backing field (rule 4.22.3), and always with one and a custom setter (rule 4.22.4).
-    /// Any other property may be assigned by an <c>init</c> block instead (rule 4.6.3).
+    /// Any other property may be assigned by an <c>init</c> block or a constructor instead, which flow
+    /// analysis checks (rule 4.6.3).
     /// </summary>
-    private void CheckInitializer(PropertyDeclaration syntax, PropertySymbol property, DeclaredTypeSymbol type)
+    /// <returns>Whether it is known how the property gets its value; if not, an error has been reported.</returns>
+    private bool CheckInitializer(PropertyDeclaration syntax, PropertySymbol property)
     {
         if (syntax.Initializer is { } initializer)
         {
             if (!property.HasBackingField)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InitializerWithoutBackingField, initializer.Span, property.Name);
-            return;
+            return true;
         }
 
         if (!property.HasBackingField)
-            return;
+            return true;
 
-        // Nothing is known about how one of these gets its value. Each has been reported.
+        // Each of these has been reported.
         if (syntax.Type is null
             || syntax.ByKeyword is not null
             || syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract))
         {
-            return;
+            return false;
         }
 
-        if (syntax.Accessors?.Setter is { Body: not null })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CustomSetterWithoutInitializer, property.DeclaredAt, property.Name);
-        // Whether an 'init' assigns it is not known until they are supported.
-        else if (!DeclaresInitializer(type))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.DeclaredAt, property.Name);
+        if (syntax.Accessors?.Setter is not { Body: not null })
+            return true;
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.CustomSetterWithoutInitializer, property.DeclaredAt, property.Name);
+        return false;
     }
 
     /// <summary>
@@ -281,21 +284,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the initializer of <paramref name="property"/>. It sees the constructor parameters that are
-    /// not properties, which hide the members of their names (rule 4.4.9).
+    /// Binds the initializer of <paramref name="property"/>.
     /// </summary>
     private BoundExpression BindInitializer(PropertySymbol property)
     {
-        var constructor = property.DeclaringType.Constructor;
-        var scope = new FunctionScope(_bodyScopes[property.DeclaringType]);
-        foreach (var (parameter, declared) in constructor.Parameters.Zip(constructor.Properties))
-        {
-            if (declared is null)
-                scope.TryDeclareValue(parameter);
-        }
-
         var syntax = DeclarationOf(property).Initializer ?? throw new UnreachableException($"Property '{property.Name}' has no initializer.");
-        var context = BindingContext.ForInitializer(property, scope);
+        var context = CreateInitializerContext(property.DeclaringType, "a property initializer");
         return property.IsTypeInferred
             ? BindExpression(syntax, context)
             : BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
@@ -303,31 +297,6 @@ internal sealed partial class Binder
 
     private static PropertyDeclaration DeclarationOf(PropertySymbol property)
         => property.Declaration ?? throw new UnreachableException($"Property '{property.Name}' is a constructor parameter.");
-
-    /// <summary>
-    /// Binds what the constructor of <paramref name="type"/> does after it has given the properties
-    /// that it declares their values: it stores the initializer of each property of the body in its
-    /// backing field, in source order (rules 4.6.2 and 4.22.4).
-    /// </summary>
-    private BoundBlockStatement BindInitializers(DeclaredTypeSymbol type)
-    {
-        List<BoundStatement> statements = [];
-        foreach (var property in _bodyProperties.GetValueOrDefault(type, []))
-        {
-            if (DeclarationOf(property).Initializer is not { } initializer)
-                continue;
-
-            // Inferring the type, if no use of the property has yet, binds the initializer, unless that nested too deeply.
-            var propertyType = property.Type;
-            ReportHeldInferenceDiagnostics(property);
-            var value = _boundInitializers.GetValueOrDefault(property) ?? BindInitializer(property);
-            statements.Add(property.HasBackingField && propertyType != TypeSymbol.Error
-                ? new BoundFieldAssignmentStatement(initializer, property.BackingField, new BoundSelfExpression(initializer, type, isMutable: false), value)
-                : new BoundExpressionStatement(initializer, value));
-        }
-
-        return new BoundBlockStatement(null, statements);
-    }
 
     /// <summary>
     /// Binds the accessors that the program writes for the properties of <paramref name="type"/>.
@@ -378,51 +347,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reads <paramref name="property"/> of <paramref name="receiver"/>, or reports that an initializer
-    /// cannot use it yet.
+    /// Reads <paramref name="property"/>, whose type is known, of <paramref name="receiver"/>. Flow
+    /// analysis checks that it is assigned before (rule 4.6.3).
     /// </summary>
-    /// <param name="syntax">The use of the property.</param>
-    /// <param name="name">Where the property is named.</param>
-    /// <param name="property">The property, whose type is known.</param>
-    /// <param name="receiver">The object or struct whose property it is.</param>
-    /// <param name="context">The context of the use.</param>
-    private BoundExpression BindPropertyRead(
-        Expression syntax, TextSpan name, PropertySymbol property, BoundExpression receiver, BindingContext context)
-        => property.Type == TypeSymbol.Error || !CheckIsAssigned(name, property, receiver, isRead: true, context)
-            ? new BoundErrorExpression(syntax)
-            : ReadMember(syntax, StorageOf(property, context), receiver);
-
-    /// <summary>
-    /// Checks that <paramref name="property"/> of <paramref name="receiver"/> can be used where the
-    /// initializers of the object may not all have run, or reports why not (rule 4.6.3): it has a
-    /// custom accessor, which may use any property, or its own initializer comes later.
-    /// </summary>
-    private bool CheckIsAssigned(TextSpan name, PropertySymbol property, BoundExpression receiver, bool isRead, BindingContext context)
-    {
-        if (context.InitializerOf is not { } initialized || receiver is not BoundSelfExpression)
-            return true;
-        if (property.HasCustomAccessor)
-            return CheckObjectIsAssigned(name, property.Name, context);
-
-        // One without an initializer is assigned by the constructor, or has been reported.
-        if (!isRead || property.Declaration?.Initializer is null || property.DeclaredAt.Start < initialized.DeclaredAt.Start)
-            return true;
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyUsedBeforeAssigned, name, property.Name);
-        return false;
-    }
-
-    /// <summary>
-    /// Checks that every property of <c>self</c> is assigned, so that code may use
-    /// <paramref name="member"/> of it, or <c>self</c> itself, in any way. In a property initializer
-    /// at least that property is not (rule 4.6.3).
-    /// </summary>
-    private bool CheckObjectIsAssigned(TextSpan span, string member, BindingContext context)
-    {
-        if (context.InitializerOf is not { } initialized)
-            return true;
-
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UsedBeforeObjectAssigned, span, member, initialized.Name);
-        return false;
-    }
+    private static BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression receiver, BindingContext context)
+        => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : ReadMember(syntax, StorageOf(property, context), receiver);
 }

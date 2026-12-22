@@ -53,3 +53,29 @@ sealed class Singleton {
 open class Extensible {
     open func Hook() { }
 }
+
+// Initializer blocks and additional constructors
+class Account(let Owner: String, balance: Int) {
+    let Label: String
+    var Balance: Int = balance
+
+    init {
+        Label = "$Owner's account"
+        if Balance < 0 { Balance = 0 }
+    }
+}
+
+class Range {
+    let Start: Int
+    let End: Int
+
+    init() {
+        Start = 0
+        End = 0
+    }
+
+    private init(start: Int, end: Int = 10) {
+        self.Start = start
+        self.End = end
+    }
+}

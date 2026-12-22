@@ -287,7 +287,6 @@ public sealed class ReferenceArgumentTests
     [InlineData("ByReference.Get(&ByReference.Constant)", "SILK2085 2:30: Cannot assign to 'ByReference.Constant' because it is a constant")]
     [InlineData("let s = Spot(1); ByReference.Marshalled(&s.X)", "SILK2087 2:44: Cannot change 'X' because 's' is declared with 'let'; declare it with 'var' to allow changes")]
     [InlineData("ByReference.Marshalled(&Fields.Origin.X)", "SILK2087 2:39: Cannot change 'X' because 'Origin' is a read-only field")]
-    [InlineData("ByReference.Marshalled(&Traced().Place.X)", "SILK2015 2:25: Changing a struct through a .NET property is not yet supported by the compiler")]
     // A variable that may become null, or be null already.
     [InlineData("var t = \"\"; ByReference.Find(\"a\", &t); Print(t)", "SILK2095 2:35: 't' may become null because of parameter 'found' of 'ByReference.Find', and nullable values are not yet supported by the compiler")]
     [InlineData("var t: String; ByReference.FindMaybe(found: &t); Print(t)", "SILK2095 2:45: 't' may become null because of parameter 'found' of 'ByReference.FindMaybe', and nullable values are not yet supported by the compiler")]

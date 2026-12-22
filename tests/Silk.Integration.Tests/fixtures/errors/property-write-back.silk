@@ -1,0 +1,27 @@
+// Structs in properties that cannot change, because a property on the way to them cannot be assigned.
+import System.Drawing
+
+struct Counter(var Count: Int) {
+    mutating func Increment() { Count += 1 }
+}
+
+struct Pair(var A: Counter, let B: Counter)
+
+class Box(var Item: Pair, let Fixed: Pair) {
+    var Computed: Pair
+        get() = Item
+}
+
+func Make(): Pair = Pair(Counter(0), Counter(0))
+
+func Main() {
+    let box = Box(Make(), Make())
+    box.Item.B.Count = 5
+    box.Fixed.A.Count += 5
+    box.Fixed.A.Increment()
+    box.Computed.A.Count++
+    box.Computed.A.Increment()
+    Make().A.Count = 5
+    Make().A.Increment()
+    Point(1, 2).X = 5
+}

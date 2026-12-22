@@ -61,8 +61,8 @@ public sealed class LowererTests
         var lowered = Lowerer.Lower(bound);
 
         LoweredTree.AssertLowered(lowered);
-        var constructor = Assert.Single(lowered.Constructors);
-        Assert.Same(bound.Constructors[0].Symbol, constructor.Symbol);
+        var constructor = Assert.Single(Assert.Single(lowered.Types).Constructors);
+        Assert.Same(bound.Types[0].Constructors[0].Symbol, constructor.Symbol);
         Assert.Equal("t", Assert.IsType<BoundLiteralExpression>(constructor.Defaults[1]).Value.BoxedValue);
         Assert.Equal([null, null, 1L], constructor.DefaultConstants.Select(static constant => constant?.BoxedValue));
     }
@@ -972,6 +972,64 @@ public sealed class LowererTests
         var call = Assert.IsType<BoundCallExpression>(block.Value);
         Assert.Equal("Field", Assert.IsType<BoundFieldExpression>(call.Arguments[0]).Field.Name);
         Assert.Same(declaration.Variable, VariableOf(call.Arguments[2]));
+    }
+
+    [Theory]
+    // Fields of one struct are changed in one copy, and those of different ones each in its own.
+    [InlineData("frame.Inner.X", "frame.Inner.Y", 1)]
+    [InlineData("frame.Inner.X", "frame.Inner.Corner.X", 2)]
+    [InlineData("frame.Inner.X", "other.Inner.Y", 2)]
+    [InlineData("Pane.Shared.X", "Pane.Shared.Y", 1)]
+    [InlineData("frames[0].Inner.X", "frames[1].Inner.Y", 2)]
+    [InlineData("pane.Area.X", "pane.Area.Y", 1)]
+    [InlineData("pane.Area.X", "pane.Old.X", 2)]
+    public void FieldsOfPropertiesPassedByReference_AreInCopiesThatAreStoredBack(string first, string second, int copies)
+        => AssertCopies(copies, LowerCallThatAssigns(first, second));
+
+    [Theory]
+    [InlineData("pane.Area.X", "same.Area.Y")]
+    [InlineData("frames[0].Inner.X", "frames[n].Inner.Y")]
+    public void FieldsOfWhatMayBeOneStruct_ShareACopyIfItIsWhenTheProgramRuns(string first, string second)
+    {
+        var block = LowerCallThatAssigns(first, second);
+
+        var choice = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[^1]).Expression);
+        AssertCopies(1, Assert.IsType<BoundBlockExpression>(choice.Then));
+        AssertCopies(2, Assert.IsType<BoundBlockExpression>(choice.Else));
+    }
+
+    private static BoundBlockExpression LowerCallThatAssigns(string first, string second)
+    {
+        var (program, _) = Bind($$"""
+            func Main() {
+                var frame = Frame()
+                var other = Frame()
+                let frames = Arrays.Frames()
+                let pane = Pane("a")
+                let same = pane
+                let n = 0
+                ByReference.GetBoth(&{{first}}, &{{second}})
+            }
+            """, TestReferences.LoadCore(TestReferences.WithLibrary));
+        Assert.False(program.Diagnostics.HasErrors);
+        var lowered = Lowerer.Lower(program);
+        LoweredTree.AssertLowered(lowered);
+        return Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(lowered).Body.Statements[6]).Expression);
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="block"/> reads <paramref name="count"/> copies before a call of
+    /// <c>GetBoth</c>, and stores them back after it in reverse order.
+    /// </summary>
+    private static void AssertCopies(int count, BoundBlockExpression block)
+    {
+        var statements = block.Statements.ToList();
+        var call = statements.FindIndex(static s => s is BoundExpressionStatement { Expression: BoundCallExpression { Function.Name: "GetBoth" } });
+        var copies = statements[..call].OfType<BoundVariableDeclaration>().Select(static s => s.Variable).Where(static variable => variable.Name == "<copy>").ToList();
+        Assert.Equal(count, copies.Count);
+        Assert.Equal(
+            Enumerable.Reverse(copies),
+            statements[(call + 1)..].Select(static s => VariableOf(Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(s).Expression).Arguments[0])));
     }
 
     // ---- named arguments that skip defaulted parameters ----

@@ -17,7 +17,8 @@ internal static class Places
     /// <summary>
     /// Returns <paramref name="receiver"/> with whatever it evaluates stored in locals, whose
     /// declarations are added to <paramref name="declarations"/>: the object it is or whose field
-    /// it is, or the array and the index whose element it is. A struct in a place stays there, and
+    /// it is, or the array and the index whose element it is. The <c>self</c> of a class is always the
+    /// same object, so it needs no local. A struct in a place stays there, and
     /// one that is in none, such as the result of a call, is a copy that a local holds. The result
     /// can be evaluated any number of times (with <see cref="Copy"/>) after the declarations. It
     /// changes nothing, but it fails if there is no such element, or no object with the field.
@@ -29,6 +30,8 @@ internal static class Places
     {
         if (receiver is { IsPlace: true, Type.IsValueType: true })
             return StorePlace(syntax, receiver, declarations);
+        if (receiver is BoundSelfExpression)
+            return receiver;
 
         var variable = new VariableSymbol("<receiver>", receiver.Type);
         declarations.Add(new BoundVariableDeclaration(syntax, variable, receiver));
@@ -128,7 +131,9 @@ internal static class Places
     /// <see cref="StoreReceiver"/> does. The path stops at the first object from the right, which is
     /// changed in place, or at a struct that the setter of its property does not change. The
     /// properties are not read before <see cref="ReadCopies"/> takes the result, so what runs
-    /// between the two may change them (rule 4.4.2.1).
+    /// between the two may change them (rule 4.4.2.1). A parameter and a <c>let</c> with an
+    /// initializer always hold the same object, so they need no local, and two paths from one are
+    /// known to start at the same object.
     /// </summary>
     /// <param name="syntax">The syntax that the locals are needed for.</param>
     /// <param name="copy">A struct for which <see cref="IsCopyOfProperty"/> holds.</param>
@@ -141,6 +146,7 @@ internal static class Places
                 : StoreReceiver(syntax, owner, declarations)),
         BoundFieldExpression { Receiver: { } owner } field when IsCopyOfProperty(owner)
             => new BoundFieldExpression(field.Syntax, field.Field, StoreOwner(syntax, owner, declarations)),
+        BoundParameterExpression or BoundVariableExpression { Variable: { IsMutable: false, HasInitializer: true } } => copy,
         _ => StoreReceiver(syntax, copy, declarations),
     };
 
@@ -170,19 +176,18 @@ internal static class Places
     {
         switch (copy)
         {
-            case BoundCallExpression property when IsCopyOfProperty(property):
+            case BoundCallExpression { Receiver: var receiver } property when IsCopyOfProperty(property):
                 if (read?.Find(known => AreSame(known.Property, property)).Copy is { } known)
                     return new BoundVariableExpression(syntax, known);
 
                 var setter = SetterOf(property) ?? throw new UnreachableException($"The property of '{property.Function.Name}' has no setter.");
-                var receiver = property.Receiver;
                 var owner = receiver is null ? null : ReadCopies(syntax, receiver, reads, stores, read);
                 var variable = new VariableSymbol("<copy>", property.Type, isMutable: true);
-                var isOwnerCopy = receiver is not null && IsCopyOfProperty(receiver);
-                reads.Add(new BoundVariableDeclaration(syntax, variable, Read(property, isOwnerCopy && owner is not null ? ReceiverOfGetter(owner, property.Function) : owner)));
+                var readFrom = receiver is not null && owner is not null && IsCopyOfProperty(receiver) ? ReceiverOfGetter(owner, property.Function) : owner;
+                reads.Add(new BoundVariableDeclaration(syntax, variable, Read(property, readFrom)));
                 read?.Add((property, variable));
                 stores.Insert(0, new BoundExpressionStatement(syntax, new BoundCallExpression(
-                    syntax, setter, [new BoundVariableExpression(syntax, variable)], receiver: owner is null ? null : Copy(owner))));
+                    property.Syntax, setter, [new BoundVariableExpression(syntax, variable)], receiver: owner is null ? null : Copy(owner))));
                 return new BoundVariableExpression(syntax, variable);
             case BoundFieldExpression { Receiver: { } outer } field when IsCopyOfProperty(outer):
                 return new BoundFieldExpression(field.Syntax, field.Field, ReadCopies(syntax, outer, reads, stores, read));

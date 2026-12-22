@@ -13,11 +13,11 @@ internal sealed class EmittedClass : EmittedDeclaredType
     /// <summary>
     /// Creates the definitions of a class.
     /// </summary>
-    /// <param name="constructor">Its primary constructor.</param>
+    /// <param name="type">The class.</param>
     /// <param name="methods">The methods that the program declares, and their stubs, whose bodies are emitted with those of the functions.</param>
     /// <param name="baseType">Its base class.</param>
-    public EmittedClass(BoundConstructor constructor, ImmutableArray<EmittedMethod> methods, EntityHandle baseType)
-        : base(constructor)
+    public EmittedClass(BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, EntityHandle baseType)
+        : base(type)
     {
         Type = DefineType(
             TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,

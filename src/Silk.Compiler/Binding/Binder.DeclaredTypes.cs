@@ -231,9 +231,9 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Binds the primary constructor of <paramref name="type"/>, whose <c>let</c> and
-    /// <c>var</c> parameters are its properties, declares the properties and methods of its body, and
-    /// reports what is not yet supported in the declaration.
+    /// Declares the members of <paramref name="type"/>: its primary constructor, if it has one, whose
+    /// <c>let</c> and <c>var</c> parameters are properties, and the properties, methods and additional
+    /// constructors of its body. Reports what is not yet supported in the declaration.
     /// </summary>
     private void BindTypeMembers(DeclaredTypeSymbol type)
     {
@@ -263,7 +263,9 @@ internal sealed partial class Binder
             scope.TryDeclareValue(property);
         }
 
-        type.DefineMembers(parameters, properties.DrainToImmutable());
+        // Without any constructor, a type has one without parameters (rule 4.4.10). Those that a struct declares are not supported yet.
+        if (type is StructSymbol || declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration))
+            type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
 
         foreach (var baseType in declaration.DelegationSpecifiers)
         {
@@ -329,6 +331,10 @@ internal sealed partial class Binder
             BindPropertyDeclaration(property, type);
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
             BindMethodDeclaration(method, type);
+        foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
+            BindConstructorDeclaration(constructor, type);
+        foreach (var block in declaration.Members.Where(IsSupported).OfType<InitializerBlock>())
+            CheckModifiers(block.Modifiers, ModifierTarget.InitializerBlock, type);
 
         // A property named like a common member has been reported, and hides the methods of the name. One
         // named like a static method, `ReferenceEquals`, has been reported too, but hides no function in
@@ -340,7 +346,8 @@ internal sealed partial class Binder
         }
 
         bool IsSupported(SyntaxNode member)
-            => member is FunctionDeclaration or PropertyDeclaration && DescribeUnsupportedMember(member, type) is null;
+            => member is FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock
+                && DescribeUnsupportedMember(member, type) is null;
     }
 
     /// <summary>
@@ -570,18 +577,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds <c>self</c>, which <paramref name="syntax"/> is, or uses by naming
-    /// <paramref name="usedByName"/>, or reports that there is none, or that not all of its properties
-    /// are assigned yet.
+    /// <paramref name="usedByName"/>, or reports that there is none.
     /// </summary>
     /// <param name="syntax">The <c>self</c>, or the name of the member.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="usedByName">The method or property that is used by its name alone, or <see langword="null"/>.</param>
-    /// <param name="isReceiver">
-    /// Whether only a member of <c>self</c> is used or <c>self</c> is assigned, so that what is wrong
-    /// with that is reported instead of the use of an unassigned object.
-    /// </param>
-    private BoundExpression BindSelfExpression(
-        Expression syntax, BindingContext context, ValueSymbol? usedByName = null, bool isReceiver = false)
+    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, ValueSymbol? usedByName = null)
     {
         if (syntax is SelfExpression { Label: not null })
         {
@@ -604,7 +605,7 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
         }
-        else if (isReceiver || usedByName is not null || CheckObjectIsAssigned(syntax.Span, "self", context))
+        else
         {
             return SelfAt(syntax, type, context);
         }
@@ -639,7 +640,7 @@ internal sealed partial class Binder
         if (context.EnclosingType is not { } type)
             return false;
 
-        if (type.Constructor.Parameters.Any(parameter => parameter.Name == name))
+        if (type.PrimaryConstructor?.Parameters.Any(parameter => parameter.Name == name) is true)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
             return true;
@@ -700,13 +701,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> declares an <c>init</c>, which has been reported, so that
-    /// which arguments create it is not known.
-    /// </summary>
-    private static bool DeclaresInitializer(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is InitializerDeclaration or ErrorNode { Declaration: { Keyword: TokenKind.InitKeyword } });
-
-    /// <summary>
     /// Gets whether <paramref name="type"/> declares a subscript, which has been reported.
     /// </summary>
     private static bool DeclaresSubscript(DeclaredTypeSymbol type)
@@ -741,7 +735,9 @@ internal sealed partial class Binder
         FunctionDeclaration => null,
         PropertyDeclaration when type is ClassSymbol => null,
         PropertyDeclaration => (ModifierTarget.Property, member.Span, "A property in a struct body"),
-        InitializerDeclaration => (ModifierTarget.Initializer, member.Span, $"An 'init' in a {type.KindName}"),
+        ConstructorDeclaration or InitializerBlock when type is ClassSymbol => null,
+        ConstructorDeclaration => (ModifierTarget.Constructor, member.Span, "An 'init' in a struct"),
+        InitializerBlock => (ModifierTarget.InitializerBlock, member.Span, "An 'init' in a struct"),
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),
     };
@@ -781,7 +777,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected, ModifierTarget.Setter):
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
-                case (ModifierKind.Public, not (ModifierTarget.PlainParameter or ModifierTarget.Getter)):
+                case (ModifierKind.Public, not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method) when !isInClass:
                 case (ModifierKind.Const, ModifierTarget.Property) when !isInClass:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
@@ -802,7 +798,8 @@ internal sealed partial class Binder
                 case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type.DeclaringType is null : !isInClass:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
-                case (ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected, not (ModifierTarget.PlainParameter or ModifierTarget.Getter)):
+                case (ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
+                    not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
                 case (ModifierKind.Local, ModifierTarget.Type) when !isInClass:
@@ -822,7 +819,8 @@ internal sealed partial class Binder
                         ModifierTarget.Getter => "a getter",
                         ModifierTarget.Setter => "a setter",
                         ModifierTarget.PlainParameter => "a constructor parameter without 'let' or 'var'",
-                        ModifierTarget.Initializer => "an 'init'",
+                        ModifierTarget.Constructor => "a constructor",
+                        ModifierTarget.InitializerBlock => "an 'init' block",
                         ModifierTarget.Subscript => "a subscript",
                         _ => throw new UnreachableException($"Unexpected declaration '{target}'."),
                     });
@@ -857,8 +855,11 @@ internal sealed partial class Binder
         /// <summary>A constructor parameter without <c>let</c> and <c>var</c>.</summary>
         PlainParameter,
 
-        /// <summary>An <c>init</c>.</summary>
-        Initializer,
+        /// <summary>An additional constructor, <c>init(...)</c>.</summary>
+        Constructor,
+
+        /// <summary>An initializer block, <c>init { }</c>.</summary>
+        InitializerBlock,
 
         /// <summary>A subscript.</summary>
         Subscript,

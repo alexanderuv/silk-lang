@@ -5,8 +5,8 @@ namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// Represents a function in the symbol table: one declared in the program or built in, or, as
-/// a <see cref="References.MetadataMethod"/>, a .NET method. The primary constructor of a class
-/// or struct, its methods and the accessors of its properties are a <see cref="ConstructorSymbol"/>,
+/// a <see cref="References.MetadataMethod"/>, a .NET method. The constructors of a class or
+/// struct, its methods and the accessors of its properties are <see cref="ConstructorSymbol"/>s,
 /// <see cref="MethodSymbol"/>s and <see cref="AccessorSymbol"/>s.
 /// </summary>
 internal class FunctionSymbol(
