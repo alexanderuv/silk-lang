@@ -62,7 +62,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         : this(declaringType, declaration.Name.Value as string ?? "", shape, Visibility.Of(declaration.Modifiers, declaringType), declaration.Name.Span)
     {
         Declaration = declaration;
-        if (Visibility.FindWritten(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType) is { } ofSetter && ofSetter.IsLessThan(Visibility))
+        if (Visibility.FindModifier(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType)?.Kind.Visibility is { } ofSetter && ofSetter.IsLessThan(Visibility))
             SetterVisibility = ofSetter;
     }
 

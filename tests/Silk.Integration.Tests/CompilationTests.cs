@@ -872,7 +872,6 @@ public sealed class CompilationTests
                 $"{Binder.ProtectedOutsideClass.Id} 21:5: 'protected' applies only to members of a class",
                 $"{Binder.OverrideVisibilityMismatch.Id} 22:5: 'ToString' must be 'public' like 'Any.ToString'",
                 $"{Binder.ProtectedOutsideClass.Id} 24:1: 'protected' applies only to members of a class",
-                $"{Binder.ShowsLessVisibleType.Id} 24:27: 'Outside' is 'internal' but shows the type 'Secret', which is 'private'",
                 $"{Binder.ModifiersCannotBeCombined.Id} 25:8: 'public' and 'private' cannot be combined",
                 $"{Binder.ModifierDoesNotApply.Id} 28:5: 'private' does not apply to a local variable",
                 $"{Binder.InaccessibleMember.Id} 29:10: 'Code' is private and cannot be used here",

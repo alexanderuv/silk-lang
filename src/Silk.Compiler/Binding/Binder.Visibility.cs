@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
@@ -79,38 +80,49 @@ internal sealed partial class Binder
     /// in its signature. An inferred return type is checked when it is inferred.
     /// </summary>
     /// <param name="function">The function, method or constructor.</param>
+    /// <param name="modifiers">Its modifiers, of which the primary constructor has none.</param>
     /// <param name="parameterTypes">The type of each parameter.</param>
     /// <param name="returnType">The return type, or <see langword="null"/> if it is not written.</param>
-    private void CheckShownTypes(FunctionSymbol function, IEnumerable<TypeSyntax> parameterTypes, TypeSyntax? returnType)
+    private void CheckShownTypes(FunctionSymbol function, IReadOnlyList<Modifier> modifiers, IEnumerable<TypeSyntax> parameterTypes, TypeSyntax? returnType)
     {
         foreach (var (parameter, syntax) in function.Parameters.Zip(parameterTypes))
-            CheckShownType(_diagnostics, function.Name, function.Visibility, function.EnclosingType, parameter.Type, syntax.Span);
+            CheckShownType(_diagnostics, function.Name, modifiers, function.EnclosingType, parameter.Type, syntax.Span);
         if (returnType is not null)
-            CheckShownType(_diagnostics, function.Name, function.Visibility, function.EnclosingType, function.ReturnType, returnType.Span);
+            CheckShownType(_diagnostics, function.Name, modifiers, function.EnclosingType, function.ReturnType, returnType.Span);
     }
 
     /// <summary>
-    /// Checks that a declaration is not used where <paramref name="shown"/>, a type that it shows, is
-    /// not visible, or reports to <paramref name="diagnostics"/> that it is (rule 4.5.3). Every type of
-    /// .NET that a program can name is <c>public</c>.
+    /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
+    /// declaration can be used, or reports to <paramref name="diagnostics"/> that it is not (rule 4.5.3).
+    /// Every type of .NET that a program can name is <c>public</c>. Nothing is reported for a visibility
+    /// that is not known, because its modifiers are errors.
     /// </summary>
     /// <param name="diagnostics">Where the error is reported.</param>
     /// <param name="name">The name of the declaration.</param>
-    /// <param name="visibility">Its visibility.</param>
+    /// <param name="modifiers">Its modifiers.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
     /// <param name="shown">The type.</param>
     /// <param name="span">Where the type is written, or the name of the declaration if the type is inferred.</param>
     private static void CheckShownType(
-        DiagnosticBag diagnostics, string name, Visibility visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
+        DiagnosticBag diagnostics, string name, IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
     {
-        // A nested type is visible only where the types around it are too.
-        for (var limit = shown as DeclaredTypeSymbol; limit is not null; limit = limit.DeclaringType)
+        if (shown is not DeclaredTypeSymbol { IsVisibilityKnown: true } type
+            || declaringType is { IsVisibilityKnown: false }
+            || Visibility.IsUnknown(modifiers, declaringType))
+        {
+            return;
+        }
+
+        var visibility = Visibility.Of(modifiers, declaringType);
+
+        // A nested type is visible only where the types around it are too, so the error names the one that is not.
+        for (var limit = type; limit is not null; limit = limit.DeclaringType)
         {
             if (IsLimitedBy(limit, visibility, declaringType))
                 continue;
 
             diagnostics.Report(
-                DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, visibility.Keyword, shown.Name, limit.Visibility.Keyword);
+                DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, visibility.Keyword, limit.Name, limit.Visibility.Keyword);
             return;
         }
     }
@@ -159,17 +171,14 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckSetterVisibility(PropertySymbol property, PropertyAccessor? setter)
     {
-        // Several modifiers, and one that no member of the type can have, have been reported. The visibility of
-        // a property with such modifiers is not known.
-        var ofProperty = property.Declaration?.Modifiers ?? [];
-        if (Visibility.FindWritten(setter?.Modifiers ?? [], property.DeclaringType) is not { } written
-            || written.IsLessThan(property.Visibility)
-            || ofProperty.Any(static modifier => modifier.Kind.Visibility is not null) && Visibility.FindWritten(ofProperty, property.DeclaringType) is null)
-        {
+        // Modifiers that give no visibility that a member of the type can have have been reported.
+        if (Visibility.IsUnknown(property.Declaration?.Modifiers ?? [], property.DeclaringType))
             return;
-        }
 
-        var modifier = setter!.Modifiers.First(modifier => modifier.Kind.Visibility == written);
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+        if (Visibility.FindModifier(setter?.Modifiers ?? [], property.DeclaringType) is { Kind.Visibility: { } visibility } modifier
+            && !visibility.IsLessThan(property.Visibility))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+        }
     }
 }

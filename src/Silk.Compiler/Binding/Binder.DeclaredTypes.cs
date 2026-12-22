@@ -268,7 +268,7 @@ internal sealed partial class Binder
         if (type is StructSymbol || declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration))
         {
             type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
-            CheckShownTypes(type.Constructors[0], (declaration.PrimaryConstructor?.Parameters ?? []).Select(static parameter => parameter.Type), returnType: null);
+            CheckShownTypes(type.Constructors[0], modifiers: [], (declaration.PrimaryConstructor?.Parameters ?? []).Select(static parameter => parameter.Type), returnType: null);
         }
 
         foreach (var baseType in declaration.DelegationSpecifiers)
@@ -462,9 +462,9 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
 
             // What a type can override now is public. Several modifiers, and 'protected', have been reported.
-            var hidden = Visibility.FindWritten(declaration.Modifiers, type) is { } written && written != replaced.Visibility
-                ? declaration.Modifiers.First(modifier => modifier.Kind.Visibility == written)
-                : null;
+            var hidden = Visibility.FindModifier(declaration.Modifiers, type);
+            if (hidden?.Kind.Visibility == replaced.Visibility)
+                hidden = null;
             if (hidden is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideVisibilityMismatch, hidden.Span, method.Name, replaced.Visibility.Keyword, TypeSymbol.Any.Name);
 

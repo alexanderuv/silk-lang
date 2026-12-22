@@ -242,7 +242,7 @@ internal sealed partial class Binder
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
         }
 
-        CheckShownTypes(function, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
+        CheckShownTypes(function, declaration.Modifiers, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
         return function;
     }
 
@@ -397,7 +397,7 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
-        CheckShownType(_programDiagnostics, symbol.Name, symbol.Visibility, symbol.EnclosingType, bodyType, declaration.Name.Span);
+        CheckShownType(_programDiagnostics, symbol.Name, declaration.Modifiers, symbol.EnclosingType, bodyType, declaration.Name.Span);
         return _overrides.TryGetValue(symbol, out var overridden) && !CheckOverrideReturnType(declaration, bodyType, overridden, _programDiagnostics)
             ? TypeSymbol.Error
             : bodyType;

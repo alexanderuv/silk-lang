@@ -178,10 +178,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
-    /// cannot be assigned: it is a <c>let</c>, it has no setter that is visible, the struct may not change (rule 4.4),
-    /// or a default value would change <c>self</c> (rule 4.16.4). The code that creates an object
-    /// assigns the <c>let</c> properties of <c>self</c> through their backing fields, and flow analysis
-    /// checks that it does so only once (rule 4.6.3).
+    /// cannot be assigned: it is a <c>let</c>, it has no setter that is visible, the struct may not
+    /// change (rule 4.4), or a default value would change <c>self</c> (rule 4.16.4). The code that
+    /// creates an object assigns the <c>let</c> properties of <c>self</c> through their backing fields,
+    /// and flow analysis checks that it does so only once (rule 4.6.3).
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>

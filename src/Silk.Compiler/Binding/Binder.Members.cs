@@ -364,9 +364,10 @@ internal sealed partial class Binder
         => ConstructorsOf(type).Where(constructor => IsVisible(constructor, scope));
 
     /// <summary>
-    /// Gets the constructors of <paramref name="type"/>, those that no program can use
-    /// included, and of a .NET type only the public ones, or none if the type cannot be created. A struct that declares none without
-    /// parameters has one that gives its zero value (rule 10.12.1), unless it is one of Silk.
+    /// Gets the constructors of <paramref name="type"/>, visible or not. Those of a .NET type are its
+    /// public ones, also those that no program can use, or none if the type cannot be created. A .NET
+    /// struct that declares none without parameters has one that gives its zero value (rule 10.12.1),
+    /// unless it is one of Silk.
     /// </summary>
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
@@ -465,7 +466,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the property, field or constant of <paramref name="type"/>, which has no public
+    /// Finds the property, field or constant of <paramref name="type"/>, which has no visible
     /// method of the name, that <paramref name="syntax"/> names, or reports why the program cannot
     /// use what has the name. It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>

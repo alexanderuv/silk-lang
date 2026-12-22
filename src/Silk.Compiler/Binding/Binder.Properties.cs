@@ -97,7 +97,7 @@ internal sealed partial class Binder
 
         var property = new PropertySymbol(type, syntax, shape, propertyType);
         if (syntax.Type is not null)
-            CheckShownType(_diagnostics, name, property.Visibility, type, propertyType, syntax.Type.Span);
+            CheckShownType(_diagnostics, name, syntax.Modifiers, type, propertyType, syntax.Type.Span);
         return property;
     }
 
@@ -282,7 +282,7 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         if (value.Type != TypeSymbol.Unit)
         {
-            CheckShownType(_programDiagnostics, property.Name, property.Visibility, property.DeclaringType, value.Type, property.DeclaredAt);
+            CheckShownType(_programDiagnostics, property.Name, property.Declaration?.Modifiers ?? [], property.DeclaringType, value.Type, property.DeclaredAt);
             return value.Type;
         }
 

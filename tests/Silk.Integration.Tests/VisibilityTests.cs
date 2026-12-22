@@ -58,11 +58,12 @@ public sealed class VisibilityTests
         """, "double double, int int\n");
 
     [Theory]
-    [InlineData("", "Main")]
-    [InlineData("internal ", "Main")]
-    [InlineData("private ", "Main")]
-    public async Task Main_RunsWhateverItsVisibility(string modifier, string expected)
-        => await AssertRunsAsync($"{modifier}func Main() {{ Print(\"{expected}\") }}", $"{expected}\n");
+    [InlineData("")]
+    [InlineData("public ")]
+    [InlineData("internal ")]
+    [InlineData("private ")]
+    public Task Main_RunsWhateverItsVisibility(string modifier)
+        => AssertRunsAsync($"{modifier}func Main() {{ Print(1) }}", "1\n");
 
     [Fact]
     public void Program_IsHiddenWithoutAPublicFunction() => WithLoadedProgram("""

@@ -34,6 +34,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         DeclaringType = declaringType;
         Declaration = declaration;
         Visibility = Visibility.Of(declaration.Modifiers, declaringType);
+        IsVisibilityKnown = !Visibility.IsUnknown(declaration.Modifiers, declaringType) && declaringType is not { IsVisibilityKnown: false };
         CommonMethods = [.. inheritedMethods.Where(static method => !method.IsStatic)];
         StaticMethodsOfAny = [.. inheritedMethods.Where(static method => method.IsStatic)];
     }
@@ -49,6 +50,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>Gets where the type can be used, as far as the types around it can be.</summary>
     public Visibility Visibility { get; }
+
+    /// <summary>
+    /// Gets whether the modifiers of the type, and of those around it, say where it can be used. If not,
+    /// they are errors, and the <see cref="Visibility"/> of the type that has them is the default.
+    /// </summary>
+    public bool IsVisibilityKnown { get; }
 
     /// <summary>Gets what kind of type it is in messages, such as <c>struct</c>.</summary>
     public abstract string KindName { get; }

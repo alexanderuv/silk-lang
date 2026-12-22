@@ -697,7 +697,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type '{0}' has no member named '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A member that is not public. Arguments: the member and its visibility.</summary>
+        /// <summary>A member, constructor or type that is not visible where it is used. Arguments: its name and its visibility.</summary>
         public static readonly DiagnosticDescriptor InaccessibleMember = new(
             id: "SILK2066",
             title: "Inaccessible member",

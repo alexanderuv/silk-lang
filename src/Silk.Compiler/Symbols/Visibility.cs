@@ -56,20 +56,29 @@ internal static class VisibilityExtensions
         /// <param name="modifiers">The modifiers of the declaration.</param>
         /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
         public static Visibility Of(IEnumerable<Modifier> modifiers, DeclaredTypeSymbol? declaringType)
-            => Visibility.FindWritten(modifiers, declaringType) ?? (declaringType is null ? Visibility.Internal : Visibility.Public);
+            => Visibility.FindModifier(modifiers, declaringType)?.Kind.Visibility ?? (declaringType is null ? Visibility.Internal : Visibility.Public);
 
         /// <summary>
-        /// Gets the visibility that <paramref name="modifiers"/> give a declaration, or
-        /// <see langword="null"/> if they give none: also when there are several, or it is one that the
-        /// declaration cannot have, which are errors.
+        /// Finds the one of <paramref name="modifiers"/> that gives a declaration its visibility, or
+        /// <see langword="null"/> if none does: also when they give several, or one that the declaration
+        /// cannot have, which are errors.
         /// </summary>
         /// <param name="modifiers">The modifiers of the declaration.</param>
         /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
-        public static Visibility? FindWritten(IEnumerable<Modifier> modifiers, DeclaredTypeSymbol? declaringType)
-            => modifiers.Select(static modifier => modifier.Kind.Visibility).OfType<Visibility>().Distinct().ToList() is [var only]
-                && (only != Visibility.Protected || declaringType is ClassSymbol)
+        public static Modifier? FindModifier(IEnumerable<Modifier> modifiers, DeclaredTypeSymbol? declaringType)
+            => modifiers.Where(static modifier => modifier.Kind.Visibility is not null).DistinctBy(static modifier => modifier.Kind).ToList() is [var only]
+                && (only.Kind != ModifierKind.Protected || declaringType is ClassSymbol)
                 ? only
                 : null;
+
+        /// <summary>
+        /// Gets whether <paramref name="modifiers"/> give a declaration several visibilities, or one that
+        /// it cannot have. These are errors, and which visibility was meant is not known.
+        /// </summary>
+        /// <param name="modifiers">The modifiers of the declaration.</param>
+        /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
+        public static bool IsUnknown(IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol? declaringType)
+            => modifiers.Any(static modifier => modifier.Kind.Visibility is not null) && Visibility.FindModifier(modifiers, declaringType) is null;
     }
 
     extension(ModifierKind kind)

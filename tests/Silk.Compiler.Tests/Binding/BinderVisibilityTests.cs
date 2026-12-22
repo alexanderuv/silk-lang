@@ -109,6 +109,19 @@ public sealed class BinderVisibilityTests
     public void VisibilityThatADeclarationCannotHave_IsReportedOnce(string declarations, params string[] expected)
         => AssertErrors($"{declarations}\nfunc Main() {{ F() }}", expected);
 
+    /// <summary>Which visibility was meant is not known, so nothing is said about what is shown.</summary>
+    [Theory]
+    [InlineData("public private class A\npublic func F(): A = A()", "SILK2162 1:8: 'public' and 'private' cannot be combined")]
+    [InlineData("protected class A { class B }\npublic func F(b: A.B) { }", "SILK2112 1:1: 'protected' applies only to members of a class")]
+    [InlineData("private class A\npublic private func F(): A = A()", "SILK2162 2:8: 'public' and 'private' cannot be combined")]
+    [InlineData("private class A\npublic private func F() = A()", "SILK2162 2:8: 'public' and 'private' cannot be combined")]
+    [InlineData("private class A\nclass C { public private init(a: A) { } }", "SILK2162 2:18: 'public' and 'private' cannot be combined")]
+    [InlineData("private class A\nclass C { public private let P: A = A() }", "SILK2162 2:18: 'public' and 'private' cannot be combined")]
+    [InlineData("private class A\nclass C { public private let P = A() }", "SILK2162 2:18: 'public' and 'private' cannot be combined")]
+    [InlineData("private class A\npublic private class C(let P: A) { class D { func F(): A = A() } }", "SILK2162 2:8: 'public' and 'private' cannot be combined")]
+    public void TypeShownWithAnUnknownVisibility_IsNotReported(string declarations, string expected)
+        => AssertErrors($"{declarations}\nfunc Main() {{ }}", expected);
+
     [Theory]
     [InlineData("private let", "SILK2109 1:15: 'private' does not apply to a local variable")]
     [InlineData("protected var", "SILK2109 1:15: 'protected' does not apply to a local variable")]
@@ -351,8 +364,11 @@ public sealed class BinderVisibilityTests
     [InlineData("", "class C { private class N\nprotected func F(): N = N() }", "2:21: 'F' is 'protected' but shows the type 'N', which is 'private'")]
     [InlineData("", "class C(let P: C.N) { private class N }", "1:16: 'C' is 'public' but shows the type 'N', which is 'private'")]
     // What limits a nested type may be a type around it.
-    [InlineData("class A { class B }", "public func F(b: A.B) { }", "1:18: 'F' is 'public' but shows the type 'B', which is 'internal'")]
+    [InlineData("class A { class B }", "public func F(b: A.B) { }", "1:18: 'F' is 'public' but shows the type 'A', which is 'internal'")]
     [InlineData("", "class C { class M { private class N\nclass K { func F(): N = N() } } }", "2:21: 'F' is 'public' but shows the type 'N', which is 'private'")]
+    [InlineData("", "public class A { private class N { class M }\nfunc F(): A.N.M = A.N.M() }", "2:11: 'F' is 'public' but shows the type 'N', which is 'private'")]
+    // A subclass of W, which may be anywhere, sees Z but not P.
+    [InlineData("", "public class A { protected class P\nclass W { protected func Z(): P = P() } }", "2:31: 'Z' is 'protected' but shows the type 'P', which is 'protected'")]
     public void TypeThatIsLessVisible_IsAnError(string type, string declaration, string expected)
         => AssertErrors($"{declaration}\n{type}\nfunc Main() {{ }}", $"SILK2160 {expected}");
 
