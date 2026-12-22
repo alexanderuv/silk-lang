@@ -315,6 +315,7 @@ public sealed class BinderStructFormTests
     [Theory]
     [InlineData("func F(s: S): Int = 1", "func F(d: IDisposable): String = \"\"", "S()")]
     [InlineData("func F(a: Any, n: Int): Int = 1", "func F(d: IDisposable, s: String): String = \"\"", "S(), 1")]
+    [InlineData("func F(d: IDisposable, n: Int = 1): Int = 1", "func F(s: S): String = \"\"", "S(), 2")]
     public void OverloadThatDoesNotDependOnAListedInterface_IsChosen(string first, string second, string arguments)
         => AssertErrors(
             $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
