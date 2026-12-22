@@ -209,6 +209,39 @@ public sealed class BinderClassPropertyTests
             $"class C {{\nvar P: Int = 1 get() {{\n{call}; return field }}\nvar Q: Int = 1 }}\nfunc Main() {{ }}",
             $"SILK2093 3:{call.IndexOf('&', StringComparison.Ordinal) + 2}: '&' needs a variable, and {description} is not one");
 
+    /// <summary>
+    /// The value is converted before the call, as one assigned to a local is (rule 6.9.2), and a
+    /// conditional takes the property's type, so its branches convert.
+    /// </summary>
+    [Theory]
+    [InlineData("c.P = 1", "BoundLiteralExpression")]
+    [InlineData("c.P = n", "BoundConversionExpression")]
+    [InlineData("c.P = if true { n } else { 1 }", "BoundIfExpression")]
+    public void Assignment_CallsTheSetter_WithAValueOfThePropertysType(string statement, string value)
+    {
+        var program = AssertNoDiagnostics($"class C {{ var P: Long = 0 }}\nfunc Main() {{ let c = C(); let n = 1; {statement} }}");
+
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[^1]).Expression);
+        Assert.Same(Assert.Single(Assert.Single(program.Constructors).Symbol.DeclaringType.Properties).Setter, call.Function);
+        Assert.Equal("c", Assert.IsType<BoundVariableExpression>(call.Receiver).Variable.Name);
+        var assigned = Assert.Single(call.Arguments);
+        Assert.Equal((value, TypeSymbol.Long), (assigned.GetType().Name, assigned.Type));
+    }
+
+    [Theory]
+    [InlineData("c.L = 1", "SILK2022 5:3: Cannot assign to 'L' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("c.L += 1", "SILK2022 5:3: Cannot assign to 'L' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("c.L--", "SILK2022 5:3: Cannot assign to 'L' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("c.R = 1", "SILK2085 5:3: Cannot assign to 'C.R' because it has no setter")]
+    [InlineData("c.R += 1", "SILK2085 5:3: Cannot assign to 'C.R' because it has no setter")]
+    [InlineData("++c.R", "SILK2085 5:5: Cannot assign to 'C.R' because it has no setter")]
+    [InlineData("c.R = Missing", "SILK2085 5:3: Cannot assign to 'C.R' because it has no setter", "SILK2001 5:7: The name 'Missing' does not exist in the current context")]
+    [InlineData("c.B += 1", "SILK2026 5:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
+    public void AssignmentThatAPropertyDoesNotAllow_IsAnError(string statement, params string[] errors)
+        => AssertErrors(
+            $"class C(let L: Int, var B: Byte) {{\nvar R: Int get() = 1 }}\nfunc Main() {{\nlet c = C(1, 2)\n{statement}\n}}",
+            errors);
+
     [Fact]
     public void Accessors_AreFollowedByFlowAnalysis()
         => AssertErrors(

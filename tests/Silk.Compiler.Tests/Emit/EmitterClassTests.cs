@@ -178,6 +178,32 @@ public sealed class EmitterClassTests
     public void Members_AreCalledVirtually_AlsoOnSelf(string method, params string[] expected)
         => Assert.Equal(expected, ILReader.Instructions(Members, method));
 
+    /// <summary>
+    /// The object, and the value of an increment that is used, are held in locals, so nothing is
+    /// evaluated or read twice (rule 6.9.5).
+    /// </summary>
+    [Theory]
+    [InlineData("Assign", "call Get", "ldarg.0", "callvirt set_A", "ret")]
+    [InlineData("Add", "call Get", "stloc.0", "ldloc.0", "ldloc.0", "callvirt get_A", "ldarg.0", "add", "callvirt set_A", "ret")]
+    [InlineData("Step", "call Get", "stloc.0", "ldloc.0", "ldloc.0", "callvirt get_A", "ldc.i4.1", "add", "callvirt set_A", "ret")]
+    [InlineData(
+        "Old",
+        "call Get", "stloc.0", "ldloc.0", "callvirt get_A", "stloc.1", "ldloc.0", "ldloc.1", "ldc.i4.1", "add", "callvirt set_A", "ldloc.1", "ret")]
+    [InlineData(
+        "New",
+        "call Get", "stloc.0", "ldloc.0", "callvirt get_A", "ldc.i4.1", "add", "stloc.1", "ldloc.0", "ldloc.1", "callvirt set_A", "ldloc.1", "ret")]
+    public void AssignmentOfAProperty_EvaluatesTheObjectOnce_AndCallsEachAccessorOnce(string method, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions("""
+            class C(var A: Int)
+            func Get(): C = C(1)
+            func Assign(n: Int) { Get().A = n }
+            func Add(n: Int) { Get().A += n }
+            func Step() { Get().A++ }
+            func Old(): Int = Get().A++
+            func New(): Int = ++Get().A
+            func Main() { }
+            """, method));
+
     [Theory]
     [InlineData("Same", "ldarg.0", "ldarg.1", "ceq", "ret")]
     [InlineData("Equal", "call EqualityComparer<C>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<C>::Equals", "ret")]
