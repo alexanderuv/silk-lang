@@ -1,0 +1,40 @@
+// Structs as the subject, conditions and values of conditionals, and as arguments of .NET methods.
+import System.Text.StringBuilder
+
+struct Point(let X: Int, let Y: Int)
+
+struct Price(let Amount: Int) {
+    override func ToString(): String = "$Amount EUR"
+}
+
+func Describe(p: Point): String = when p {
+    Point(0, 0) -> "origin"
+    Point(p.X, 0), Point(0, p.Y) -> "on an axis"
+    else -> "elsewhere"
+}
+
+func Line(to: Point, from: Point = Point(0, 0)): String = "$from to $to"
+
+func SumOrStop(stop: Bool): Int {
+    let p = Point(3, stop ? return -1 : 4)
+    return p.X + p.Y
+}
+
+func Main() {
+    let p = Point(1, 2)
+    Print(Describe(Point(0, 0)))
+    Print(Describe(Point(0, 5)))
+    Print(Describe(p))
+
+    let largest = p.X > 5 ? p : Point(9, 9)
+    let same = if p == Point(1, 2) { p } else { largest }
+    let none = when same { largest -> p; else -> Point(0, 0) }
+    Print("$largest $same $none")
+
+    Print(Line(Point(3, 4)))
+    Print(Line(from: p, to: Point(3, 4)))
+    Print("${SumOrStop(true)} ${SumOrStop(false)}")
+
+    Print("${Object.Equals(p, Point(1, 2))} ${Object.Equals(p, Price(1))}")
+    Print(StringBuilder().Append(p).Append(String.Format(", {0}", Price(5))).ToString())
+}

@@ -331,7 +331,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the public constructors of <paramref name="type"/>, those that no program can use
     /// included, or none if the type cannot be created. A struct that declares none without
-    /// parameters has one that gives its zero value (rule 10.12.1).
+    /// parameters has one that gives its zero value (rule 10.12.1), unless it is one of Silk.
     /// </summary>
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
@@ -346,11 +346,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a struct, but not a primitive type, that declares
-    /// no constructor without parameters.
+    /// Gets whether <paramref name="type"/> is a struct that declares no constructor without
+    /// parameters, but neither a primitive type nor one of a Silk assembly.
     /// </summary>
     private static bool HasZeroValueConstructor(NamedType type)
-        => type is { Type: MetadataTypeSymbol, Definition: { Kind: MetadataTypeKind.Struct } definition }
+        => type is { Type: MetadataTypeSymbol, Definition: { Kind: MetadataTypeKind.Struct, Assembly.IsSilk: false } definition }
             && !definition.Methods.Any(static method => method is { IsConstructor: true, Parameters: [] });
 
     /// <summary>

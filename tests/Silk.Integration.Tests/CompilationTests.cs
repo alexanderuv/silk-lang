@@ -141,6 +141,21 @@ public sealed class CompilationTests
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
+        {
+            "struct-conditionals.silk",
+            """
+            origin
+            on an axis
+            elsewhere
+            Point(X=9, Y=9) Point(X=1, Y=2) Point(X=0, Y=0)
+            Point(X=0, Y=0) to Point(X=3, Y=4)
+            Point(X=1, Y=2) to Point(X=3, Y=4)
+            -1 7
+            true false
+            Point(X=1, Y=2), 5 EUR
+
+            """
+        },
         { "struct-constructors.silk", "3\n3\n9\n2\n4\n30\n9\n3\ntrue\n" },
         {
             "struct-equality.silk",
@@ -422,6 +437,16 @@ public sealed class CompilationTests
                 $"{Binder.SelfInConstructorDefault.Id} 2:62: The default value of constructor parameter 'Size' cannot use 'self'",
                 $"{Binder.DefaultValueTypeMismatch.Id} 5:32: Default value of parameter 'Text' of 'Name': cannot convert type 'Int' to 'String'",
                 $"{Binder.DuplicateOverload.Id} 8:6: Function 'Point(Int, Int)' is already declared; overloads must differ in parameter types",
+            ]
+        },
+        {
+            "errors/struct-conditionals.silk",
+            [
+                $"{Binder.IncompatibleBranchTypes.Id} 5:21: The branches of '? :' have incompatible types 'Point' and 'Size'",
+                $"{Binder.IncompatibleBranchTypes.Id} 6:18: The branches of 'if' have incompatible types 'Point' and 'Size'",
+                $"{Binder.IncompatibleBranchTypes.Id} 7:18: The branches of 'when' have incompatible types 'Point' and 'Size'",
+                $"{Binder.UndefinedBinaryOperator.Id} 12:9: Operator '==' cannot be applied to operands of type 'Point' and 'Size'",
+                $"{Binder.SubjectNotInRangeType.Id} 13:9: A subject of type 'Point' cannot be tested against a range of 'Int'",
             ]
         },
         {

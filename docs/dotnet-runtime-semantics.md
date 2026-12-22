@@ -700,7 +700,7 @@ Enforcing `mutating` on classes was rejected because .NET metadata does not say 
 
 Inside a struct, a `mutating` member (a method or a setter, including the generated setter of a `var` property), an initializer block or a constructor may assign properties and call `mutating` methods on `self`. Any other member may do neither. The compiler can check this completely for Silk-defined structs.
 
-**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method, getter and setter with `[IsReadOnly]` (a C# `readonly` member). A struct with no `mutating` member also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
+**`mutating` must be written into metadata.** Otherwise neither other Silk assemblies nor C# can see it. Emit every non-`mutating` method, getter and setter with `[IsReadOnly]` (a C# `readonly` member), generated ones included. As in C#, constructors and static methods, such as the operators, are not marked. A struct with no `mutating` member also gets `[IsReadOnly]` on the type (`readonly struct`, rule 4.5). This is the exact C# equivalent: C# callers then skip defensive copies, and a Silk compiler reading a Silk assembly recovers `mutating` as "a struct member without `[IsReadOnly]`".
 
 That reading is wrong for a C# assembly, where an unmarked member may not mutate at all (11.11). Every assembly Silk emits therefore has `[assembly: AssemblyMetadata("Silk.MetadataVersion", "1")]`. In an assembly with that marker, a struct member without `[IsReadOnly]` is `mutating`.
 

@@ -25,14 +25,18 @@ internal static class DefaultStub
     /// <summary>
     /// The stub of the function whose method is <paramref name="method"/>. The stub shares
     /// the method's attributes, so it has the accessibility of its function, and its
-    /// parameters, which carry no constant default since every caller passes them.
+    /// parameters, which carry no constant default since every caller passes them. It changes the
+    /// struct exactly when the method may.
     /// </summary>
     public static EmittedMethod Define(EmittedMethod method)
         => new(
             method.Name + Suffix,
             method.Attributes,
             [.. method.Parameters.Select(static parameter => parameter with { Constant = null }), .. DefineMasks(method.Parameters.Length)],
-            method.ReturnType);
+            method.ReturnType)
+        {
+            IsReadOnly = method.IsReadOnly,
+        };
 
     /// <summary>
     /// The <c>init$default</c> of <paramref name="constructor"/>, a static method that takes its
