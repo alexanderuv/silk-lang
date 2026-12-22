@@ -66,7 +66,10 @@ public sealed class Compilation
 
         try
         {
-            return CompilePhases(output);
+            var (diagnostics, image) = Nesting.RunWithEnoughStack(CompileToImage);
+            if (!image.IsDefault)
+                output.Write(image, _options.TargetFramework);
+            return diagnostics;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -76,7 +79,11 @@ public sealed class Compilation
         }
     }
 
-    private DiagnosticBag CompilePhases(IAssemblyOutput output)
+    /// <summary>
+    /// Runs the phases, and returns their diagnostics with the PE image of the assembly, which is
+    /// <see langword="default"/> if there are errors.
+    /// </summary>
+    private (DiagnosticBag Diagnostics, ImmutableArray<byte> Image) CompileToImage()
     {
         // Phase 1: Lexing + Parsing
         var lexer = new Lexer.Lexer(_source);
@@ -87,12 +94,10 @@ public sealed class Compilation
         // syntax errors are all that can be reported with certainty.
         var referenceDiagnostics = new DiagnosticBag();
         if (LoadCoreTypes(referenceDiagnostics) is not { } core)
-            return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics);
+            return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, parser.Diagnostics), default);
 
         var binder = new Binder(core);
         var semanticDiagnostics = binder.Diagnostics;
-        DiagnosticBag diagnostics;
-        ImmutableArray<byte> image;
         try
         {
             // Phase 2: Binding, even after syntax errors, so one syntax error does not hide the
@@ -108,24 +113,20 @@ public sealed class Compilation
             semanticDiagnostics.AddRange(boundProgram.Diagnostics);
             semanticDiagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
 
-            diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
+            var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
             if (diagnostics.HasErrors)
-                return diagnostics;
+                return (diagnostics, default);
 
-            // Phase 5: Emission, to memory, then the one write of the output
-            image = _emit(loweredProgram, core);
+            // Phase 5: Emission, to memory
+            return (diagnostics, _emit(loweredProgram, core));
         }
         catch (UnreadableReferenceException exception)
         {
             // The members of a type are read when they are first used, in binding, lowering or
             // emission, so corrupt ones are found only here, and reported with everything found until then.
             exception.ReportTo(referenceDiagnostics);
-            return DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics));
+            return (DiagnosticBag.MergeInSourceOrder(referenceDiagnostics, DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics)), default);
         }
-
-        output.Write(image, _options.TargetFramework);
-
-        return diagnostics;
     }
 
     /// <summary>

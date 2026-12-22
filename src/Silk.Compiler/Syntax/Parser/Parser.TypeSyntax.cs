@@ -11,11 +11,14 @@ internal sealed partial class Parser
 {
     private TypeSyntax ParseFullTypeSyntax()
     {
+        var outer = EnterNested("type");
+        var start = _position;
         var type = ParsePrimaryTypeSyntax();
 
         // Handle qualified types (A.B.C)
         while (IsAtDotAndIdentifier())
         {
+            NestParsed("type", start);
             var dot = Advance();
             var rightName = Advance();
             var typeArgs = Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null;
@@ -30,6 +33,7 @@ internal sealed partial class Parser
             type = new NullableTypeSyntax(type, questionToken);
         }
 
+        LeaveNested(outer);
         return type;
     }
 
@@ -149,13 +153,28 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// The position of the token after the type arguments that start at each <c>&lt;</c> looked at
+    /// so far, or <see langword="null"/> where none do.
+    /// </summary>
+    private readonly Dictionary<int, int?> _typeArgumentEnds = [];
+
+    /// <summary>
     /// The offset of the token after the type arguments whose <c>&lt;</c> is at
     /// <paramref name="offset"/>, or <see langword="null"/> when no complete list of types is
     /// there. It and the methods it uses accept the types of the grammar (<c>type</c> in
     /// <c>silk.ebnf</c>), all of which <see cref="ParseFullTypeSyntax"/> parses.
     /// </summary>
     private int? PeekPastTypeArguments(int offset)
-        => PeekPastTypes(offset + 1) is { } end && Peek(end).Kind == TokenKind.GreaterThan ? end + 1 : null;
+    {
+        // Each '<' of 'a<b<c<d' starts a look through all that follow it, so what was found is kept.
+        if (!_typeArgumentEnds.TryGetValue(_position + offset, out var end))
+        {
+            end = PeekPastTypes(offset + 1) is { } close && Peek(close).Kind == TokenKind.GreaterThan ? _position + close + 1 : null;
+            _typeArgumentEnds.Add(_position + offset, end);
+        }
+
+        return end - _position;
+    }
 
     /// <summary>
     /// The offset of the token after one or more types separated by commas, the first of which
@@ -170,6 +189,15 @@ internal sealed partial class Parser
     }
 
     private int? PeekPastType(int offset)
+    {
+        // Nothing is parsed here, so only a type that nests too deeply counts.
+        var outer = EnterNested("type");
+        var end = PeekPastTypeCore(offset);
+        _nesting = outer;
+        return end;
+    }
+
+    private int? PeekPastTypeCore(int offset)
     {
         if (Peek(offset).Kind == TokenKind.OpenParen)
             return PeekPastNullableMark(PeekPastTypeInParentheses(offset, hasReceiver: false));
@@ -232,10 +260,16 @@ internal sealed partial class Parser
     /// </summary>
     private TypeSyntax ParseTypeSyntax()
     {
+        var outer = EnterNested("type");
+        var start = _position;
         TypeSyntax type = ParseSimpleTypeName();
         while (IsAtDotAndIdentifier())
+        {
+            NestParsed("type", start);
             type = new QualifiedTypeSyntax(type, Advance(), ParseSimpleTypeName());
+        }
 
+        LeaveNested(outer);
         return type;
     }
 

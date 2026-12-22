@@ -42,6 +42,9 @@ internal sealed partial class Binder
     // The functions whose return types are being inferred, innermost last: when one is
     // needed again, it and those after it form a cycle.
     private readonly List<FunctionSymbol> _returnTypesBeingInferred = [];
+    // How many statements and expressions enclose the binding in progress, those around the call
+    // that a return type is being inferred for included.
+    private int _nestingDepth;
     // The functions found in a cycle of return-type inference, reported once every body
     // is bound (see ReportReturnTypeCycles).
     private readonly HashSet<FunctionSymbol> _functionsInCycles = [];
@@ -282,9 +285,9 @@ internal sealed partial class Binder
         if (!symbol.IsReturnTypeInferred)
             return BindFunction(symbol, out _);
 
-        // Inferring the return type, if no caller has yet, binds the body.
+        // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
         _ = symbol.ReturnType;
-        return _boundFunctions[symbol];
+        return _boundFunctions.TryGetValue(symbol, out var bound) ? bound : BindFunction(symbol, out _);
     }
 
     /// <summary>
@@ -294,6 +297,16 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol InferReturnType(FunctionSymbol symbol)
     {
+        // The parser limits how deeply one body nests, but not a chain of functions whose bodies
+        // are each bound inside the one before. The type is inferred only once, so the error is
+        // reported for good even from a trial.
+        var declaration = DeclarationOf(symbol);
+        if (_nestingDepth + declaration.NestingDepth > Nesting.MaxDepth)
+        {
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, declaration.Name.Span, symbol.Name);
+            return TypeSymbol.Error;
+        }
+
         // The body is bound once, outside any trial. When a trial reads the return type
         // first, the body's diagnostics are held until a binding that is not a trial calls
         // the function, where they would have been reported without the trial.
@@ -513,17 +526,23 @@ internal sealed partial class Binder
     private List<BoundStatement> BindStatements(IEnumerable<Statement> statements, BindingContext context)
         => statements.Select(statement => BindStatement(statement, context)).ToList();
 
-    private BoundStatement BindStatement(Statement syntax, BindingContext context) => syntax switch
+    private BoundStatement BindStatement(Statement syntax, BindingContext context)
     {
-        AssignmentStatement assignment => BindAssignmentStatement(assignment, context),
-        ExpressionStatement exprStmt => BindExpressionStatement(exprStmt, context),
-        LocalDeclarationStatement local => BindVariableDeclaration(local, context),
-        WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
-        DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
-        ForStatement forStatement => BindForStatement(forStatement, context),
-        DeclarationStatement declaration => BindDeclarationStatement(declaration),
-        _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
-    };
+        _nestingDepth++;
+        BoundStatement statement = syntax switch
+        {
+            AssignmentStatement assignment => BindAssignmentStatement(assignment, context),
+            ExpressionStatement exprStmt => BindExpressionStatement(exprStmt, context),
+            LocalDeclarationStatement local => BindVariableDeclaration(local, context),
+            WhileStatement whileStatement => BindWhileStatement(whileStatement, context),
+            DoWhileStatement doWhileStatement => BindDoWhileStatement(doWhileStatement, context),
+            ForStatement forStatement => BindForStatement(forStatement, context),
+            DeclarationStatement declaration => BindDeclarationStatement(declaration),
+            _ => throw new UnreachableException($"Unbound statement kind '{syntax.GetType().Name}'."),
+        };
+        _nestingDepth--;
+        return statement;
+    }
 
     /// <summary>
     /// Reports a function or type declared in a block, which is not yet supported.
@@ -674,15 +693,21 @@ internal sealed partial class Binder
     /// Binds an expression without settling its type, so the literals a conditional's
     /// branches end in can still adapt to the type its use settles.
     /// </summary>
-    private FlexibleValue BindFlexible(Expression syntax, BindingContext context, ExpressionUse use) => syntax switch
+    private FlexibleValue BindFlexible(Expression syntax, BindingContext context, ExpressionUse use)
     {
-        // What parentheses hold is a value, even in an expression statement.
-        ParenthesizedExpression parenthesized => BindFlexible(parenthesized.Expression, context, use with { IsValueUsed = true }),
-        IfExpression ifExpression => BindIf(ifExpression, context, use),
-        TernaryExpression ternary => BindTernary(ternary, context, use),
-        WhenExpression whenExpression => BindWhen(whenExpression, context, use),
-        _ => new SettledValue(BindSettledExpression(syntax, context, use)),
-    };
+        _nestingDepth++;
+        var value = syntax switch
+        {
+            // What parentheses hold is a value, even in an expression statement.
+            ParenthesizedExpression parenthesized => BindFlexible(parenthesized.Expression, context, use with { IsValueUsed = true }),
+            IfExpression ifExpression => BindIf(ifExpression, context, use),
+            TernaryExpression ternary => BindTernary(ternary, context, use),
+            WhenExpression whenExpression => BindWhen(whenExpression, context, use),
+            _ => new SettledValue(BindSettledExpression(syntax, context, use)),
+        };
+        _nestingDepth--;
+        return value;
+    }
 
     /// <summary>
     /// Binds an expression that is not a conditional, whose type is settled as it is bound.

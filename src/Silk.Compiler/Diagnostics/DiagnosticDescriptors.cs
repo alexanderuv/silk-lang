@@ -229,6 +229,13 @@ internal static class DiagnosticDescriptors
             title: "Second namespace",
             messageFormat: "A file can have only one 'namespace'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>The program nests too deeply for the compiler. Argument: the kind of construct.</summary>
+        public static readonly DiagnosticDescriptor NestingTooDeep = new(
+            id: "SILK1021",
+            title: "Nested too deeply",
+            messageFormat: "The {0} is too long or nested too deeply to compile",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
@@ -934,6 +941,13 @@ internal static class DiagnosticDescriptors
             id: "SILK2096",
             title: "Type arguments of a value",
             messageFormat: "'{0}' is a {1} and cannot have type arguments",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A return type is inferred from a function that infers its own from another, and so on for too long. Argument: function name.</summary>
+        public static readonly DiagnosticDescriptor ReturnTypeInferenceTooDeep = new(
+            id: "SILK2097",
+            title: "Return type cannot be inferred",
+            messageFormat: "The return type of '{0}' cannot be inferred because too many functions are inferred from one another; add a return type annotation",
             severity: DiagnosticSeverity.Error);
     }
 

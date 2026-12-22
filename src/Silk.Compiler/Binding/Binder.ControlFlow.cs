@@ -39,7 +39,7 @@ internal sealed partial class Binder
         FlexibleValue? @else = syntax.ElseBranch switch
         {
             null => null,
-            IfExpression elseIf => BindIf(elseIf, context, use),
+            IfExpression elseIf => BindElseIf(elseIf, context, use),
             var branch => BindBranch(branch, context, use),
         };
 
@@ -57,6 +57,14 @@ internal sealed partial class Binder
 
         var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use.ExpectedType);
         return new FlexibleIf(syntax, condition, then, @else, type);
+    }
+
+    private FlexibleValue BindElseIf(IfExpression syntax, BindingContext context, ExpressionUse use)
+    {
+        _nestingDepth++;
+        var value = BindIf(syntax, context, use);
+        _nestingDepth--;
+        return value;
     }
 
     /// <summary>

@@ -14,6 +14,7 @@ namespace Silk.Compiler.Syntax;
 /// or a string, is reported once and abandons the statement or declaration it is in
 /// (<see cref="Error"/>). The abandoned construct becomes one error node holding the
 /// tokens it consumed and the tokens skipped after them (<see cref="SkipAbandoned"/>).
+/// One error is an exception: code that nests too deeply abandons the whole top-level declaration.
 /// </summary>
 internal sealed partial class Parser
 {
@@ -35,7 +36,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Abandons the statement or declaration being parsed, after its one error is reported.
     /// </summary>
-    private sealed class AbandonedSyntaxException(string message) : Exception(message);
+    private class AbandonedSyntaxException(string message) : Exception(message);
 
     /// <summary>
     /// The start of the last error the parser reported, or left to the lexer's own error
@@ -71,13 +72,14 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatementOrRecover()
     {
-        var start = _position;
+        var (start, nesting) = (_position, _nesting);
         try
         {
             return ParseStatement();
         }
-        catch (AbandonedSyntaxException abandoned)
+        catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
         {
+            _nesting = nesting;
             SkipAbandoned(start, RecoveryScope.Statement);
             return new ExpressionStatement(
                 new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start)), null);
@@ -90,17 +92,26 @@ internal sealed partial class Parser
     /// </summary>
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
     {
-        var start = _position;
+        var (start, nesting) = (_position, _nesting);
         try
         {
             return parse();
         }
-        catch (AbandonedSyntaxException abandoned)
+        catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
         {
+            _nesting = nesting;
             SkipAbandoned(start, scope);
             return new ErrorNode(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
+
+    /// <summary>
+    /// Whether the recovery point of a construct in <paramref name="scope"/> takes
+    /// <paramref name="abandoned"/>. A statement or member leaves an error at the end of the file
+    /// to the top-level declaration, because the body it is in has no <c>}</c> either.
+    /// </summary>
+    private bool RecoversFrom(AbandonedSyntaxException abandoned, RecoveryScope scope)
+        => scope == RecoveryScope.TopLevel || (!IsAtEnd && abandoned is not NestingTooDeepException);
 
     /// <summary>
     /// Skips a run of tokens that starts no declaration or member, as one error node with
@@ -139,14 +150,14 @@ internal sealed partial class Parser
     /// </summary>
     private void SkipAbandoned(int start, RecoveryScope scope)
     {
-        var awaited = new Stack<TokenKind>();
+        var awaited = new AwaitedClosers();
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
             if (scope == RecoveryScope.Statement || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
                     or TokenKind.StringStart or TokenKind.StringEnd
                     or TokenKind.InterpolationStart or TokenKind.InterpolationEnd)
-                Track(awaited, consumed);
+                awaited.Track(consumed);
         }
 
         var bodyOpened = scope != RecoveryScope.Statement && awaited.Contains(TokenKind.CloseBrace);
@@ -162,7 +173,7 @@ internal sealed partial class Parser
                         && !awaited.Contains(TokenKind.CloseBrace))))
                 return;
 
-            Track(awaited, kind);
+            awaited.Track(kind);
             Advance();
 
             if (bodyOpened && kind == TokenKind.CloseBrace && awaited.Count == 0)
@@ -208,20 +219,40 @@ internal sealed partial class Parser
         TokenKind.Colon or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword;
 
     /// <summary>
-    /// Pushes the closer an opening token awaits, or pops back to the opener a closing
-    /// token closes. A closer nothing open awaits leaves the stack as it is, and so does one
-    /// inside an interpolation for an opener outside it.
+    /// The closers that the brackets, strings and interpolations open at some token await,
+    /// innermost on top. Each kind is counted, so that looking for one takes no walk through a
+    /// stack that is as deep as the program nests.
     /// </summary>
-    private static void Track(Stack<TokenKind> awaited, TokenKind kind)
+    private sealed class AwaitedClosers
     {
-        if (CloserOf(kind) is { } closer)
+        private readonly Stack<TokenKind> _closers = new();
+        private readonly Dictionary<TokenKind, int> _counts = [];
+
+        public int Count => _closers.Count;
+
+        public bool Contains(TokenKind closer) => _counts.GetValueOrDefault(closer) > 0;
+
+        /// <summary>
+        /// Pushes the closer an opening token awaits, or pops back to the opener a closing
+        /// token closes. A closer nothing open awaits leaves the stack as it is, and so does one
+        /// inside an interpolation for an opener outside it.
+        /// </summary>
+        public void Track(TokenKind kind)
         {
-            awaited.Push(closer);
-        }
-        else if (awaited.TakeWhile(closer => closer != TokenKind.InterpolationEnd || kind == closer).Contains(kind))
-        {
-            while (awaited.Pop() != kind)
+            if (CloserOf(kind) is { } closer)
             {
+                _closers.Push(closer);
+                _counts[closer] = _counts.GetValueOrDefault(closer) + 1;
+            }
+            else if (Contains(kind) && _closers.TakeWhile(closer => closer != TokenKind.InterpolationEnd || kind == closer).Contains(kind))
+            {
+                TokenKind popped;
+                do
+                {
+                    popped = _closers.Pop();
+                    _counts[popped]--;
+                }
+                while (popped != kind);
             }
         }
     }

@@ -417,9 +417,10 @@ internal sealed partial class Parser
     /// </summary>
     private SyntaxNode ParseTypeMember()
     {
+        var outer = EnterNested("type member");
         var modifiers = ParseModifiers();
 
-        return Current.Kind switch
+        SyntaxNode member = Current.Kind switch
         {
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
@@ -432,6 +433,8 @@ internal sealed partial class Parser
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             _ => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
+        LeaveNested(outer);
+        return member;
     }
 
     private InitializerDeclaration ParseInitializerDeclaration(ImmutableArray<Modifier> modifiers)

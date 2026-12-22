@@ -127,6 +127,8 @@ public sealed class ParserDiagnosticTests
         var covered = cases
             .Select(name => typeof(ParserDiagnosticTests).GetMethod(name) ?? throw new UnreachableException())
             .SelectMany(method => method.GetCustomAttributes<InlineDataAttribute>().Select(a => Assert.IsType<string>(a.GetData(method).Single()[1])))
+            // Its source is too long to write out, so NestingTests covers it.
+            .Append(DiagnosticDescriptors.Parser.NestingTooDeep.Id)
             .ToHashSet();
 
         Assert.All(AllDescriptors(), d => Assert.Contains(d.Id, covered));
