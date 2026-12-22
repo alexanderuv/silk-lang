@@ -27,8 +27,8 @@ namespace Silk.Compiler.Lowering;
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the receiver of a method that takes its address, unless it is a variable or field that
 /// the method may run on, into a local;</item>
-/// <item>a call of a <c>mutating</c> method on a struct read from a property
-/// into one on a copy, which is then stored back;</item>
+/// <item>a call that changes a struct read from a property, because the method is <c>mutating</c>
+/// or takes a field of it by reference, into one that uses a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
@@ -369,8 +369,8 @@ internal sealed class Lowerer : BoundTreeRewriter
                 throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
         }
 
-        if (node is { Function.IsMutating: true, Receiver: { } receiver } && Places.IsCopyOfProperty(receiver))
-            return Visit(CallOnCopy(node, receiver));
+        if (ChangesCopyOfReceiver(node) || node.Arguments.Where((_, i) => PassesFieldOfCopy(node, i)).Any())
+            return Visit(CallOnCopies(node));
 
         var call = (BoundCallExpression)base.VisitCallExpression(node);
         var declarations = new List<BoundStatement>();
@@ -385,47 +385,123 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns a block that calls the <c>mutating</c> method of <paramref name="node"/>, not lowered
-    /// yet, on a copy of <paramref name="receiver"/>, which one property or more hold, and
-    /// stores the copy back: <c>p.A.F(x())</c> becomes
-    /// <c>{ let n = x(); var copy = p.A; let value = copy.F(n); p.A = copy; value }</c>. The
-    /// arguments run before the copy is read (rule 4.4.2.1).
+    /// Gets whether <paramref name="call"/> is one of a <c>mutating</c> method on a struct read from a property.
     /// </summary>
-    private static BoundBlockExpression CallOnCopy(BoundCallExpression node, BoundExpression receiver)
+    private static bool ChangesCopyOfReceiver(BoundCallExpression call)
+        => call is { Function.IsMutating: true, Receiver: { } receiver } && Places.IsCopyOfProperty(receiver);
+
+    /// <summary>
+    /// Gets whether the argument at <paramref name="index"/> of <paramref name="call"/> passes a
+    /// field of a struct read from a property by reference.
+    /// </summary>
+    private static bool PassesFieldOfCopy(BoundCallExpression call, int index)
+        => call.ParameterOf(index).TakesVariable && Places.IsFieldOfCopy(call.Arguments[index]);
+
+    /// <summary>
+    /// Returns a block that calls the function of <paramref name="node"/>, not lowered yet, with
+    /// copies of the structs that it changes and that one property or more hold, and stores
+    /// the copies back: <c>p.A.F(x())</c> becomes
+    /// <c>{ let n = x(); var copy = p.A; let value = copy.F(n); p.A = copy; value }</c>, and
+    /// <c>F(&amp;p.A.X)</c> becomes <c>{ var copy = p.A; let value = F(&amp;copy.X); p.A = copy; value }</c>.
+    /// The arguments run before a copy is read (rule 4.4.2.1).
+    /// </summary>
+    private BoundExpression CallOnCopies(BoundCallExpression node)
     {
         var syntax = node.Syntax;
         List<BoundStatement> statements = [];
-        List<BoundStatement> stores = [];
-        receiver = Places.StoreOwner(syntax, receiver, statements);
+        var receiver = node.Receiver is not { } owner ? null
+            : ChangesCopyOfReceiver(node) ? Places.StoreOwner(syntax, owner, statements)
+            : Places.StoreReceiver(syntax, owner, statements);
 
         // A variable stays in place if no argument that could change it runs after it.
         var stored = node.Arguments.Count;
         while (stored > 0 && node.Arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
             stored--;
         var arguments = new (int Parameter, BoundExpression Value)[node.Arguments.Count];
+        List<int> changed = [];
         for (var i = 0; i < arguments.Length; i++)
         {
             var argument = node.Arguments[i];
-            arguments[i] = (
-                node.ParameterForArgument?[i] ?? i,
-                i < stored ? Places.StoreArgument(syntax, argument, node.ParameterOf(i).Type, statements) : argument);
+            var parameter = node.ParameterOf(i);
+            if (PassesFieldOfCopy(node, i))
+            {
+                changed.Add(i);
+                argument = Places.StoreOwner(syntax, argument, statements);
+            }
+            else if (parameter.TakesVariable || parameter.IsIn && Places.HasAddress(argument))
+            {
+                argument = Places.StoreReference(syntax, argument, statements);
+            }
+            else if (i < stored)
+            {
+                argument = Places.StoreArgument(syntax, argument, parameter.Type, statements);
+            }
+
+            arguments[i] = (node.ParameterForArgument?[i] ?? i, argument);
         }
 
+        var call = CallWhereOwnersAreKnown(node, receiver, arguments, [.. from second in changed from first in changed where first < second select (first, second)]);
+        return new BoundBlockExpression(syntax, [.. statements, .. call.Statements], call.Value);
+    }
+
+    /// <summary>
+    /// Returns the call of <see cref="CallOnCopies"/>, once what it uses is stored. Two arguments
+    /// that pass fields of one struct must share a copy, or the one stored back last would overwrite
+    /// the change of the other. Whether two objects are the same is known only when the program
+    /// runs, so the call is written once for each case.
+    /// </summary>
+    /// <param name="node">The call.</param>
+    /// <param name="receiver">What it is called on, stored.</param>
+    /// <param name="arguments">The arguments, stored, and the indexes of their parameters.</param>
+    /// <param name="pairs">The indexes of the arguments that may pass fields of one struct, as far as is not known yet.</param>
+    private BoundBlockExpression CallWhereOwnersAreKnown(
+        BoundCallExpression node, BoundExpression? receiver, (int Parameter, BoundExpression Value)[] arguments, ReadOnlySpan<(int First, int Second)> pairs)
+    {
+        var syntax = node.Syntax;
+        for (var i = 0; i < pairs.Length; i++)
+        {
+            var (first, second) = pairs[i];
+            if (Places.CompareOwners(syntax, arguments[first].Value, arguments[second].Value, _core) is not { } areSame)
+                continue;
+
+            (int Parameter, BoundExpression Value)[] same = [.. arguments];
+            same[second].Value = Places.WithOwnerOf(arguments[second].Value, arguments[first].Value);
+            var rest = pairs[(i + 1)..];
+            var choice = new BoundIfExpression(
+                syntax,
+                areSame,
+                CallWhereOwnersAreKnown(node, receiver, same, rest),
+                CallWhereOwnersAreKnown(node, receiver, arguments, rest),
+                node.Type);
+            return node.Type == TypeSymbol.Unit
+                ? new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, choice)], value: null)
+                : new BoundBlockExpression(syntax, [], choice);
+        }
+
+        List<BoundStatement> reads = [];
+        List<BoundStatement> stores = [];
+        List<(BoundExpression, VariableSymbol)> read = [];
+        var target = receiver is null ? null : Places.ReadCopies(syntax, receiver, reads, stores, read);
+
         // The sort is stable, so the arguments of a vararg parameter keep their order.
-        (int Parameter, BoundExpression Value)[] ordered = [.. arguments.OrderBy(static argument => argument.Parameter)];
-        var copy = Places.ReadCopies(syntax, receiver, statements, stores);
+        (int Parameter, BoundExpression Value)[] ordered =
+        [
+            .. arguments
+                .Select(argument => argument with { Value = Places.ReadCopies(syntax, argument.Value, reads, stores, read) })
+                .OrderBy(static argument => argument.Parameter),
+        ];
         var call = new BoundCallExpression(
             syntax,
             node.Function,
             [.. ordered.Select(static argument => argument.Value)],
             [.. ordered.Select(static argument => argument.Parameter)],
-            copy);
+            target);
         if (call.Type == TypeSymbol.Unit)
-            return new BoundBlockExpression(syntax, [.. statements, new BoundExpressionStatement(syntax, call), .. stores], value: null);
+            return new BoundBlockExpression(syntax, [.. reads, new BoundExpressionStatement(syntax, call), .. stores], value: null);
 
         var value = new VariableSymbol("<value>", call.Type);
         return new BoundBlockExpression(
-            syntax, [.. statements, new BoundVariableDeclaration(syntax, value, call), .. stores], new BoundVariableExpression(syntax, value));
+            syntax, [.. reads, new BoundVariableDeclaration(syntax, value, call), .. stores], new BoundVariableExpression(syntax, value));
     }
 
     /// <summary>
