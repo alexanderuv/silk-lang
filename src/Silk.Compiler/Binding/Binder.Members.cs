@@ -151,7 +151,7 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(syntax))
+        if (isStatic && ReportTypeKeyword(syntax) || type.Type is StructSymbol declared && HasFailedMember(declared, syntax.Name))
             return null;
 
         if (HasMethod(type, syntax.Name))

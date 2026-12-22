@@ -103,16 +103,20 @@ internal sealed partial class Binder
             ReportUnsupported(baseType.Span, "An interface on a struct");
         foreach (var constraint in declaration.Constraints)
             ReportUnsupported(constraint.Span, "A constraint on a struct");
-        foreach (var member in declaration.Members)
+
+        // Members that failed are declared first, so that their names mean them before any method.
+        foreach (var member in declaration.Members.Where(static member => !IsMethod(member)))
         {
             if (DescribeUnsupportedMember(member) is var (span, description))
                 ReportUnsupported(span, description);
-
-            if (member is FunctionDeclaration { TypeParameters: null } method)
-                BindMethodDeclaration(method, @struct);
-            else if (NameOf(member) is { } name)
+            if (NameOf(member) is { } name)
                 DeclareFailedMember(@struct, name);
         }
+
+        foreach (var method in declaration.Members.Where(IsMethod))
+            BindMethodDeclaration((FunctionDeclaration)method, @struct);
+
+        static bool IsMethod(SyntaxNode member) => member is FunctionDeclaration { TypeParameters: null };
     }
 
     /// <summary>
@@ -148,7 +152,11 @@ internal sealed partial class Binder
 
         var isNameFree = false;
         if (IsGeneratedMember(method.Name))
+        {
+            // Whether a call means this method or the generated one is not known.
             ReportUnsupported(span, $"A method named '{method.Name}' in a struct");
+            DeclareFailedMember(type, method.Name);
+        }
         else if (type.FindProperty(method.Name) is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
         else if (FindPropertyWithAccessor(type, method) is { } property)
@@ -239,7 +247,7 @@ internal sealed partial class Binder
             "Copy" => argumentCount <= type.Properties.Length,
             _ => false,
         };
-        if (!fitsGeneratedMember || type.FindMethods(name).Any())
+        if (!fitsGeneratedMember)
             return false;
 
         ReportGeneratedMember(name, span);
@@ -250,13 +258,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Describes a member in the body of a struct that is not supported yet, and where that is
-    /// reported, or returns <see langword="null"/> for any other and for one that the parser has reported.
+    /// reported, or returns <see langword="null"/> for one that the parser has reported.
     /// </summary>
     private static (TextSpan Span, string Description)? DescribeUnsupportedMember(SyntaxNode member) => member switch
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (typeParameters.Span, "A generic method"),
-        FunctionDeclaration => null,
         PropertyDeclaration => (member.Span, "A property in a struct body"),
         InitializerDeclaration => (member.Span, "An 'init' in a struct"),
         SubscriptDeclaration => (member.Span, "A subscript"),

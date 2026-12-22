@@ -176,6 +176,39 @@ public sealed class BinderStructMethodTests
     }
 
     [Theory]
+    [InlineData("ToString", "radix: Int", "")]
+    [InlineData("Equals", "a: Int, b: Int", "self")]
+    [InlineData("Copy", "a: Int, b: Int", "X: 2")]
+    public void OverloadOfAGeneratedMember_IsNotReportedAgainAtCallsOfEither(string name, string parameters, string arguments)
+        => AssertErrors(
+            $$"""
+            struct S(let X: Int) {
+                func {{name}}({{parameters}}): String = ""
+                func F(): Int = {{name}}({{arguments}})
+                func G() { self.{{name}}({{arguments}}); self.{{name}}; {{name}}(1, 2, 3) }
+            }
+            func {{name}}(): String = ""
+            func Main() { S(1).{{name}}() }
+            """,
+            $"SILK2015 2:10: A method named '{name}' in a struct is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("func P(): Int = 1", "let P: Int = 1", 3, 1, "A property in a struct body")]
+    [InlineData("let P: Int = 1", "func P(): Int = 1", 2, 1, "A property in a struct body")]
+    [InlineData("func P(): Int = 1", "func P<T>(x: T) { }", 3, 7, "A generic method")]
+    public void FailedMemberWithTheNameOfAMethod_IsNotReportedAgainAtItsUses(string first, string second, int line, int column, string description)
+        => AssertErrors(
+            $$"""
+            struct S {
+            {{first}}
+            {{second}}
+            func F(): Int { P = 1; self.P = 2; self.P++; P(1); self.P(1); return P + self.P }
+            }
+            func Main() { S().P; S().P(1) }
+            """,
+            $"SILK2015 {line}:{column}: {description} is not yet supported by the compiler");
+
+    [Theory]
     [InlineData("ToString(1)")]
     [InlineData("Equals()")]
     [InlineData("Copy(1, 2)")]
