@@ -949,6 +949,13 @@ internal static class DiagnosticDescriptors
             title: "Return type cannot be inferred",
             messageFormat: "The return type of '{0}' cannot be inferred because the functions that are inferred from one another nest too deeply together; add a return type annotation",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A local variable declared with type <c>Unit</c>. Argument: the variable's name.</summary>
+        public static readonly DiagnosticDescriptor UnitVariable = new(
+            id: "SILK2098",
+            title: "Variable of type Unit",
+            messageFormat: "Variable '{0}' cannot have type 'Unit'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

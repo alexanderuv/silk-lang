@@ -27,6 +27,8 @@ z = Compute()              // Must initialize before use
 
 > **Rule 6.2:** `let` bindings cannot be reassigned after initialization.
 
+> **Rule 6.2.1:** A local variable, `let` or `var`, cannot have type `Unit`.
+
 > **Rule 6.3:** `let` bindings must be initialized before first use.
 
 > **Rule 6.3.1:** A `let` declared without an initializer may be assigned with `=` exactly once on every path: assigning it where it may already have been assigned, such as a second time, after an `if` that assigned it on one branch, or inside a loop that could run again, is an error. Compound assignment and `++`/`--` are always errors on a `let`.

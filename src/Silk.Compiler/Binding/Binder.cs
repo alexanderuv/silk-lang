@@ -200,7 +200,7 @@ internal sealed partial class Binder
             if (param.RefModifier is { } @ref)
                 ReportUnsupported(@ref.Span, "A 'ref' parameter");
 
-            var type = BindParameterType(name, param.Type);
+            var type = BindParameterOrVariableType(param.Type, name, DiagnosticDescriptors.Binder.UnitParameter);
             result.Add(new ParameterSymbol(
                 name,
                 type,
@@ -214,20 +214,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a parameter's type annotation. Rejects <c>Unit</c>, which is emitted as <c>void</c>
-    /// and so can appear in a CLR signature only as a return type; the parameter then takes
-    /// <see cref="TypeSymbol.Error"/>, so an argument passed for it is not checked against it and
-    /// neither its uses nor calls report a further error caused by it. Other errors in a call,
-    /// such as a wrong argument count or an ambiguity between overloads, are still reported.
+    /// Binds the type annotation of a parameter or variable. Reports <c>Unit</c> as
+    /// <paramref name="unitDescriptor"/>, because it is emitted as <c>void</c>, which .NET allows
+    /// only as a return type. The symbol then takes <see cref="TypeSymbol.Error"/>, so neither the
+    /// values given to it nor its uses report a further error caused by it. Other errors, such as
+    /// a wrong argument count in a call, are still reported.
     /// </summary>
-    private TypeSymbol BindParameterType(string name, Syntax.Nodes.Types.TypeSyntax? typeSyntax)
+    private TypeSymbol BindParameterOrVariableType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, string name, DiagnosticDescriptor unitDescriptor)
     {
         var type = BindType(typeSyntax);
         // A missing annotation binds to Error, never Unit.
         if (typeSyntax is null || type != TypeSymbol.Unit)
             return type;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnitParameter, typeSyntax.Span, name);
+        _diagnostics.Report(unitDescriptor, typeSyntax.Span, name);
         return TypeSymbol.Error;
     }
 
@@ -598,7 +598,9 @@ internal sealed partial class Binder
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
 
-        var declaredType = syntax.Type is not null ? BindType(syntax.Type) : null;
+        var declaredType = syntax.Type is not null
+            ? BindParameterOrVariableType(syntax.Type, name, DiagnosticDescriptors.Binder.UnitVariable)
+            : null;
 
         BoundExpression? boundInitializer = null;
         TypeSymbol type;

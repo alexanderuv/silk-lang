@@ -121,6 +121,20 @@ public sealed class FunctionDeclarationTests
     }
 
     [Fact]
+    public void UnitVariables_ReportOneErrorEach_AndNoInternalError()
+    {
+        AssertDiagnostics("""
+            func Main() {
+                let a: Unit
+                let b: Unit = Print(1)
+                Print(b)
+            }
+            """,
+            $"{DiagnosticDescriptors.Binder.UnitVariable.Id} 2:12: Variable 'a' cannot have type 'Unit'",
+            $"{DiagnosticDescriptors.Binder.UnitVariable.Id} 3:12: Variable 'b' cannot have type 'Unit'");
+    }
+
+    [Fact]
     public async Task UnitReturnTypes_ExplicitAndInferred_Run()
     {
         await AssertRunsAsync("""
