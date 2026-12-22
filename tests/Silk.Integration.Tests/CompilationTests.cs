@@ -351,12 +351,15 @@ public sealed class CompilationTests
                 $"{Lexer.UnterminatedString.Id} 3:19: Unterminated string literal",
             ]
         },
-        // A line starting with '?.' continues the expression, and one starting with '...' does not.
+        // A line starting with '?.' continues the expression, and one starting with '...' or an
+        // assignment operator does not.
         {
             "errors/line-continuation.silk",
             [
                 $"{Binder.UnsupportedExpression.Id} 3:18: A member access is not yet supported by the compiler",
                 $"{Parser.UnexpectedToken.Id} 7:5: Unexpected '.'",
+                $"{Parser.UnexpectedToken.Id} 11:5: Unexpected '='",
+                $"{Parser.UnexpectedToken.Id} 13:6: Unexpected '='",
             ]
         },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },

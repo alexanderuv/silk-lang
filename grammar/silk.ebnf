@@ -333,9 +333,9 @@ block
    these tokens: a line starting with '.', '?.' or '??' continues the expression, a
    lone '?' continues it as a ternary, ':' continues an open ternary, and 'else',
    'catch' and 'finally' continue the 'if' or 'try' before them. A line starting with
-   '...' or '..<' continues nothing. An 'else' followed by '->' starts a when entry
-   instead. NEWLINEs inside '(' or '[' are suppressed so multi-line argument lists /
-   array literals work.
+   '...', '..<' or an assignment operator continues nothing. An 'else' followed by '->'
+   starts a when entry instead. NEWLINEs inside '(' or '[' are suppressed so multi-line
+   argument lists / array literals work.
    The header of a declaration continues over NEWLINEs until its body opens or the
    declaration is complete: ':', ',', 'where', 'by', '=' and the '{' of the body may each
    start a line or end one (rule 4.3.7).

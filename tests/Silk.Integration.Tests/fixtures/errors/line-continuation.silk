@@ -6,4 +6,10 @@ func Main() {
     let one = 1
     ...5
     Print(one)
+    var x = 1
+    x
+    = 2
+    x
+    -= 1
+    Print(x)
 }

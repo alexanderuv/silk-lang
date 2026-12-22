@@ -205,6 +205,38 @@ public sealed class ParserTerminatorTests
         Assert.IsType<LiteralExpression>(Assert.IsType<LocalDeclarationStatement>(block.Statements[0]).Initializer);
     }
 
+    [Theory]
+    [InlineData("=", "=")]
+    [InlineData("+=", "=")]
+    [InlineData("-=", "=")]
+    [InlineData("*=", "*")]
+    [InlineData("/=", "/")]
+    [InlineData("%=", "%")]
+    public void LineStartingWithAnAssignmentOperator_DoesNotContinueTheStatement(string op, string unexpected)
+    {
+        // '+' and '-' start a unary operand, so the error is at the '=' after them.
+        var parser = ParserFor($"func F() {{\n    x.Y\n    {op} 2\n    G()\n}}");
+
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(parser.Parse().Declarations));
+
+        Assert.Equal($"Unexpected '{unexpected}'", Assert.Single(parser.Diagnostics).Message);
+        var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
+        Assert.Equal(3, block.Statements.Length);
+        Assert.IsType<MemberAccessExpression>(Assert.IsType<ExpressionStatement>(block.Statements[0]).Expression);
+        Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(block.Statements[1]).Expression);
+        Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(block.Statements[2]).Expression);
+    }
+
+    [Theory]
+    [InlineData("=")]
+    [InlineData("+=")]
+    public void LineEndingWithAnAssignmentOperator_ContinuesOntoTheNextLine(string op)
+    {
+        var block = ParseWithoutErrors($"x {op}\n    2");
+
+        Assert.IsType<AssignmentStatement>(Assert.Single(block.Statements));
+    }
+
     /// <summary>
     /// Parses a function with <paramref name="statements"/> as its body, without any error.
     /// </summary>
