@@ -1,5 +1,6 @@
 using Silk.Compiler.Tests.Helpers;
 using Silk.Compiler.Text;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Helpers.NestedProgram;
 
 namespace Silk.Compiler.Tests;
@@ -22,6 +23,8 @@ public sealed class NestingTests
 
         Assert.Equal(shape.Errors, IdsOf(diagnostics));
         Assert.Equal(shape.Errors.Length == 0, output.IsWritten);
+        if (output.IsWritten)
+            IlVerifier.AssertVerifies([.. output.Image]);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
@@ -34,18 +35,38 @@ internal static class IlVerifier
     }
 
     /// <summary>
-    /// Fails the test if the assembly in <paramref name="assembly"/> does not pass ILVerify.
+    /// Fails the test if the assembly in <paramref name="assembly"/> does not pass ILVerify, or
+    /// has a type that .NET cannot load, which ILVerify does not always report.
     /// </summary>
     public static void AssertVerifies(byte[] assembly, params ImmutableArray<string> referencePaths)
     {
         var errors = Verify(assembly, referencePaths);
         Assert.True(errors.Count == 0, $"ILVerify reported errors:\n{string.Join("\n", errors)}");
+        AssertTypesLoad(assembly, referencePaths);
     }
 
     /// <summary>
-    /// Fails the test if the assembly at <paramref name="assemblyPath"/> does not pass ILVerify.
+    /// Fails the test if the assembly at <paramref name="assemblyPath"/> does not pass the checks
+    /// of <see cref="AssertVerifies(byte[], ImmutableArray{string})"/>.
     /// </summary>
     public static void AssertVerifies(string assemblyPath) => AssertVerifies(File.ReadAllBytes(assemblyPath));
+
+    private static void AssertTypesLoad(byte[] assembly, ImmutableArray<string> referencePaths)
+    {
+        var context = new ProgramLoadContext(referencePaths);
+        try
+        {
+            context.LoadImage(assembly).GetTypes();
+        }
+        catch (ReflectionTypeLoadException exception)
+        {
+            Assert.Fail($"Types that .NET cannot load:\n{string.Join("\n", exception.LoaderExceptions.Select(static error => error?.Message))}");
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
 
     private static string Describe(MetadataReader metadata, VerificationResult result)
     {

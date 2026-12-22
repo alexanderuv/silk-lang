@@ -9,7 +9,8 @@ using Silk.Testing;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The ILVerify check that the harness runs on every program it compiles.
+/// The checks that the harness runs on every program it compiles: ILVerify, and whether .NET can
+/// load each type.
 /// </summary>
 public sealed class IlVerifierTests
 {
@@ -52,6 +53,17 @@ public sealed class IlVerifierTests
         Assert.Contains("Broken.Program.Main", failure.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AssertVerifies_FailsOnATypeThatDoesNotLoad()
+    {
+        // ILVerify checks the bodies of the methods and accepts a class that extends a sealed one.
+        var assembly = BuildAssemblyWithBody(il => il.OpCode(ILOpCode.Ret), baseType: "String");
+        Assert.Empty(IlVerifier.Verify(assembly));
+
+        var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => IlVerifier.AssertVerifies(assembly));
+        Assert.Contains("Broken.Program", failure.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Compiles <paramref name="source"/>, asserting there are no errors, and returns the
     /// emitted assembly without verifying it, so the test's own verification decides the outcome.
@@ -68,8 +80,9 @@ public sealed class IlVerifierTests
     /// <summary>
     /// Builds an assembly named <c>broken</c> whose only method,
     /// <c>static void Broken.Program.Main()</c>, has the body <paramref name="emitBody"/> writes.
+    /// Its class extends the type <paramref name="baseType"/> of the namespace <c>System</c>.
     /// </summary>
-    private static byte[] BuildAssemblyWithBody(Action<InstructionEncoder> emitBody)
+    private static byte[] BuildAssemblyWithBody(Action<InstructionEncoder> emitBody, string baseType = "Object")
     {
         var metadata = new MetadataBuilder();
         metadata.AddModule(0, metadata.GetOrAddString("broken.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
@@ -82,7 +95,7 @@ public sealed class IlVerifierTests
             metadata.GetOrAddBlob((byte[])[0xB0, 0x3F, 0x5F, 0x7F, 0x11, 0xD5, 0x0A, 0x3A]),
             default,
             default);
-        var objectType = metadata.AddTypeReference(systemRuntime, metadata.GetOrAddString("System"), metadata.GetOrAddString("Object"));
+        var baseTypeReference = metadata.AddTypeReference(systemRuntime, metadata.GetOrAddString("System"), metadata.GetOrAddString(baseType));
 
         var signature = new BlobBuilder();
         new BlobEncoder(signature).MethodSignature().Parameters(0, returnType => returnType.Void(), _ => { });
@@ -98,7 +111,7 @@ public sealed class IlVerifierTests
             TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
             metadata.GetOrAddString("Broken"),
             metadata.GetOrAddString("Program"),
-            objectType,
+            baseTypeReference,
             MetadataTokens.FieldDefinitionHandle(1),
             MetadataTokens.MethodDefinitionHandle(1));
         metadata.AddMethodDefinition(

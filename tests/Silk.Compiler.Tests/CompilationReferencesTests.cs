@@ -426,6 +426,7 @@ public sealed class CompilationReferencesTests : IDisposable
         var diagnostics = new Compilation(source, "program", CompilationOptions.Default with { ReferencePaths = [user, facade, lib] }).Compile(output);
 
         Assert.Empty(diagnostics);
+        IlVerifier.AssertVerifies([.. output.Image], user, facade, lib);
         Assert.Equal(["System.Runtime", "Lib", "User"], AssemblyReferences(output.Image).Select(name => name.Split(',')[0]));
     }
 

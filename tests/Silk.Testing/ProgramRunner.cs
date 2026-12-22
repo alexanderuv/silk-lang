@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.Loader;
 using Silk.Compiler;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Emit;
@@ -17,9 +16,10 @@ namespace Silk.Testing;
 /// <remarks>
 /// Every compilation that succeeds is checked twice on the way: the program reaching the emitter
 /// holds only the lowered node set (<see cref="LoweredTree.AssertLowered"/>), and the assembly it
-/// emits passes ILVerify (<see cref="IlVerifier.AssertVerifies(byte[])"/>). A program runs in a
-/// collectible <see cref="AssemblyLoadContext"/> on a thread of its own, with what it writes to <see cref="Console.Out"/>
-/// captured for that run alone. <see cref="ProcessRunner"/> runs programs as processes instead.
+/// emits passes ILVerify and has only types that .NET can load
+/// (<see cref="IlVerifier.AssertVerifies(byte[], ImmutableArray{string})"/>). A program runs in a
+/// <see cref="ProgramLoadContext"/> on a thread of its own, with what it writes to
+/// <see cref="Console.Out"/> captured for that run alone. <see cref="ProcessRunner"/> runs programs as processes instead.
 /// </remarks>
 internal static class ProgramRunner
 {
@@ -59,10 +59,10 @@ internal static class ProgramRunner
     /// </summary>
     public static void WithLoadedProgram(string source, Action<Type> inspect)
     {
-        var context = new AssemblyLoadContext("silk-program", isCollectible: true);
+        var context = new ProgramLoadContext(referencePaths: []);
         try
         {
-            var assembly = context.LoadFromStream(new MemoryStream(CompileToBytes(source)));
+            var assembly = context.LoadImage(CompileToBytes(source));
             inspect(assembly.GetType("Program", throwOnError: true)!);
         }
         finally
@@ -187,9 +187,9 @@ internal static class ProgramRunner
     }
 
     /// <summary>
-    /// Loads <paramref name="assembly"/>, which has passed ILVerify, into a collectible load
-    /// context, runs its entry point on a thread of its own and unloads the context. An assembly
-    /// that the tests do not have themselves is loaded from <paramref name="referencePaths"/>.
+    /// Loads <paramref name="assembly"/>, which has passed ILVerify, into a
+    /// <see cref="ProgramLoadContext"/>, runs its entry point on a thread of its own and unloads
+    /// the context.
     /// </summary>
     /// <remarks>
     /// A program that does not finish within <see cref="Timeout"/> fails the test and is
@@ -197,13 +197,10 @@ internal static class ProgramRunner
     /// </remarks>
     private static async Task<RunResult> RunVerifiedAsync(byte[] assembly, CultureInfo? culture, ImmutableArray<string> referencePaths)
     {
-        var context = new AssemblyLoadContext("silk-program", isCollectible: true);
-        context.Resolving += (loading, name) => referencePaths.FirstOrDefault(path => Path.GetFileNameWithoutExtension(path) == name.Name) is { } path
-            ? loading.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)))
-            : null;
+        var context = new ProgramLoadContext(referencePaths);
         try
         {
-            var entryPoint = context.LoadFromStream(new MemoryStream(assembly)).EntryPoint;
+            var entryPoint = context.LoadImage(assembly).EntryPoint;
             Assert.NotNull(entryPoint);
 
             var run = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
