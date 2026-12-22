@@ -270,11 +270,6 @@ public sealed class BinderStructMethodTests
         => AssertErrors($"struct S(var X: Int) {{\nfunc F(a: Int) {{ }}\nfunc G() {{ }}\nfunc Use() {{\n{statement}\n}} }}\nfunc Main() {{ }}", error);
 
     [Theory]
-    [InlineData("X = 1", "1: Assigning a property of a struct")]
-    [InlineData("self.X += 1", "6: Assigning a property of a struct")]
-    [InlineData("X++", "1: Assigning a property of a struct")]
-    [InlineData("self = S(1)", "1: Assigning 'self'")]
-    [InlineData("self++", "1: Assigning 'self'")]
     [InlineData("Print(self)", "7: The text of a struct")]
     [InlineData("ToString()", "1: The member 'ToString' of a struct")]
     [InlineData("self.Copy()", "6: The member 'Copy' of a struct")]

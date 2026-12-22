@@ -23,6 +23,7 @@ public sealed class BoundTreeVisitorTests
     private const string EveryNodeProgram = """
         struct Counter(let Count: Int) {
             func Next(step: Int): Int = Count + step
+            mutating func Reset() { self = Counter(0) }
         }
         func Twice(n: Int): Int {
             return -(n * 2)

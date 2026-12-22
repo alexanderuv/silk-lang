@@ -1,0 +1,34 @@
+struct Counter(let Id: Int, public public var Count: Int) {
+    mutating func Increment() { Count += 1 }
+    func Next(): Int {
+        Increment()
+        return Count++
+    }
+    func Reset() { self = Counter(0, 0) }
+    mutating mutating func Renumber(id: Int = Count++) { Id = id }
+    mutating func Next(): Int = 1
+    mutating func Grow() { self += 1 }
+}
+
+mutating struct Box(let Held: Counter)
+
+func Change(c: Counter, box: Box) {
+    c.Count = 1
+    c.Increment()
+}
+
+func Main() {
+    let fixed = Counter(1, 0)
+    fixed.Count += 1
+    fixed.Increment()
+    fixed.Id = 2
+
+    var box = Box(fixed)
+    box.Held.Count = 1
+    Counter(1, 2).Increment()
+    (true ? fixed : Counter(1, 2)).Count++
+
+    var later: Counter
+    later.Increment()
+    (later) = fixed
+}

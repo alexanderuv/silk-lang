@@ -93,7 +93,6 @@ public sealed class BinderStructTests
     [InlineData("struct Box<T>(let V: T)", "1:11: A generic struct")]
     [InlineData("struct Box : IDisposable", "1:14: An interface on a struct")]
     [InlineData("struct Box { func F<T>(x: T): T = x }", "1:20: A generic method")]
-    [InlineData("struct Box { mutating func F() { } }", "1:14: A 'mutating' method")]
     [InlineData("struct Box { private func F() { } }", "1:14: The modifier 'private'")]
     [InlineData("struct Box { func F(vararg n: Int) { } }", "1:21: A 'vararg' parameter")]
     [InlineData("struct Box { func F(n: ref Int) { } }", "1:24: A 'ref' parameter")]
@@ -226,9 +225,6 @@ public sealed class BinderStructTests
     [InlineData("let a: Any = 1; Print(true ? a : (false ? p : p))", "35: The text of a struct")]
     [InlineData("p.ToString()", "3: The member 'ToString' of a struct")]
     [InlineData("p.Copy()", "3: The member 'Copy' of a struct")]
-    [InlineData("p.Y = 1", "3: Assigning a property of a struct")]
-    [InlineData("p.Y += 1", "3: Assigning a property of a struct")]
-    [InlineData("p.Y++", "3: Assigning a property of a struct")]
     [InlineData("var h = MakeHolder(); h.P.X = 1", "23: Changing a struct inside a struct")]
     public void UseThatIsNotYetSupported_IsReported(string statement, string error)
         => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", $"SILK2015 5:{error} is not yet supported by the compiler");

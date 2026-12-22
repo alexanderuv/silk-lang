@@ -82,6 +82,8 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node) { }
 
+        protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node) { }
+
         protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node) { }
 
         protected internal override void VisitWhileStatement(BoundWhileStatement node) { }

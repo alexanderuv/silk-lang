@@ -104,6 +104,17 @@ public sealed class StackTrackingEncoderTests
         Assert.Equal(2, il.MaxDepth);
     }
 
+    [Fact]
+    public void StoreOfAStruct_TakesTheAddressAndTheValue()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        il.LoadArgument(0);
+        il.LoadArgument(1);
+        il.OpCode(ILOpCode.Stobj);
+
+        Assert.Equal(0, il.Depth);
+    }
+
     [Theory]
     [InlineData(ILOpCode.Isinst)]
     [InlineData(ILOpCode.Castclass)]

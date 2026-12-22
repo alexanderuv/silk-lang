@@ -192,6 +192,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
+        => Visit(node.Value);
+
+    /// <inheritdoc/>
     protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {
         Visit(node.Array);

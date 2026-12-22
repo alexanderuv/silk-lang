@@ -39,6 +39,9 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits an assignment to a .NET field.</summary>
     protected internal abstract void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node);
 
+    /// <summary>Visits an assignment of <c>self</c>.</summary>
+    protected internal abstract void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node);
+
     /// <summary>Visits an assignment of an array element.</summary>
     protected internal abstract void VisitElementAssignmentStatement(BoundElementAssignmentStatement node);
 

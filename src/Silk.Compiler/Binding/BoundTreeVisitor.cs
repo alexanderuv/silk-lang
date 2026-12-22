@@ -35,6 +35,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits an assignment to a .NET field.</summary>
     protected internal abstract TResult VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node);
 
+    /// <summary>Visits an assignment of <c>self</c>.</summary>
+    protected internal abstract TResult VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node);
+
     /// <summary>Visits an assignment of an array element.</summary>
     protected internal abstract TResult VisitElementAssignmentStatement(BoundElementAssignmentStatement node);
 
