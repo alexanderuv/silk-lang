@@ -3,8 +3,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// The errors about members of a struct that stand in for the generated ones, or have their names
-/// (rules 4.4.6 and 4.4.7).
+/// The errors about members of a struct that stand in for the generated ones, have their names, or
+/// hide a member of <c>Any</c> (rules 4.4.6, 4.4.7 and 4.9.4).
 /// </summary>
 public sealed class BinderStructOverrideTests
 {
@@ -112,7 +112,7 @@ public sealed class BinderStructOverrideTests
             """);
 
     [Fact]
-    public void OverloadsOfTheGeneratedMembers_AreAllowed()
+    public void OverloadsOfTheMembersOfEveryStruct_AreAllowed()
         => AssertNoDiagnostics("""
             struct S(let A: Int) {
                 func ToString(radix: Int): String = ToString()
@@ -121,6 +121,10 @@ public sealed class BinderStructOverrideTests
                 func GetType(n: Int): Int = n
                 func Copy(a: String): S = Copy()
                 func Deconstruct(n: Int): Int = n
+                func Finalize(n: Int): Int = n
+                func MemberwiseClone(deep: Bool): S = self
+                func ReferenceEquals(a: S, b: S): Bool = ReferenceEquals(a, 1)
+                func Equals(a: S, b: S): Bool = Equals(a, 1)
                 func op_Equality(other: S): Bool = true
                 func op_Equality(left: S, right: Int): Bool = true
                 func op_Inequality(left: Int, right: S): Bool = op_Equality(right, left)
@@ -128,6 +132,35 @@ public sealed class BinderStructOverrideTests
             }
             func Main() { }
             """);
+
+    [Theory]
+    [InlineData("func Finalize() { }", "SILK2129 2:6: 'Finalize' would hide the inherited method 'Any.Finalize'")]
+    [InlineData("mutating func Finalize() { }", "SILK2129 2:15: 'Finalize' would hide the inherited method 'Any.Finalize'")]
+    [InlineData("func MemberwiseClone(): Any = self", "SILK2129 2:6: 'MemberwiseClone' would hide the inherited method 'Any.MemberwiseClone'")]
+    [InlineData("func ReferenceEquals(a: Any, b: Any): Bool = true", "SILK2129 2:6: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'")]
+    [InlineData("func Equals(a: Any, b: Any): Bool = true", "SILK2129 2:6: 'Equals' would hide the inherited method 'Any.Equals'")]
+    public void MethodThatHidesOneOfAny_IsAnError(string method, string error)
+        => AssertErrors($"struct S {{\n{method} }}\nfunc Main() {{ S().ToString() }}", error);
+
+    [Fact]
+    public void MethodThatHidesOneOfAny_IsNotReportedAtItsUses() => AssertErrors("""
+        struct S {
+            func Finalize() { }
+            func ReferenceEquals(a: Any, b: Any): Int = 1
+            func Use(): Int { Finalize(); self.Finalize(); return ReferenceEquals(1, 2) }
+        }
+        func Main() { S().Finalize(); S().ReferenceEquals(1, 2) + 1; S.ReferenceEquals(1, 2) }
+        """,
+        "SILK2129 2:10: 'Finalize' would hide the inherited method 'Any.Finalize'",
+        "SILK2129 3:10: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'");
+
+    [Theory]
+    [InlineData("Finalize")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    public void PropertyWithTheNameOfAnotherMethodOfAny_IsAnError(string name) => AssertErrors(
+        $"struct S(let {name}: Int) {{ func Use(): Int = {name} + self.{name} }}\nfunc Main() {{ S(1).{name} + 1 }}",
+        $"SILK2129 1:14: '{name}' would hide the inherited method 'Any.{name}'");
 
     [Theory]
     [InlineData("p.Copy(Z: 1)", "SILK2047 3:8: 'Point.Copy' has no parameter named 'Z'")]

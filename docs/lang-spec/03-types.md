@@ -51,7 +51,7 @@ At runtime, `Any` maps to `System.Object`. Its static methods `Equals(objA: Any?
 | `MemberwiseClone()` | Protected; shallow copy rarely needed |
 | `Finalize()` | Protected; discouraged in modern .NET |
 
-A class still inherits these two, so it cannot declare a member that hides one ([rule 4.9.4](04-declarations.md#overriding-members)).
+A class or struct still inherits these two, so it cannot declare a member that hides one ([rule 4.9.4](04-declarations.md#overriding-members)).
 
 #### Boxing of Value Types
 

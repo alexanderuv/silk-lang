@@ -6,23 +6,17 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The members of <c>Any</c> used through a struct: the static ones, those of the instance and the
-/// protected ones (rules 4.5.7, 4.17.6, 4.17.7 and 5.5.11). A struct that the program declares has the
-/// same ones as a struct of another assembly.
+/// protected ones (rules 4.5.7, 4.9.4, 4.17.6, 4.17.7 and 5.5.11). A struct that the program declares
+/// has the same ones as a struct of another assembly.
 /// </summary>
 public sealed class StructMembersOfAnyTests : IDisposable
 {
-    // `Hider` declares methods with the parameters of the static ones of `Any`.
     private const string Structs = """
         public struct P(let X: Int)
-        public struct Hider {
-            func Equals(a: Any, b: Any): Bool = true
-            func ReferenceEquals(objA: Any, other: Any): Bool = true
-        }
         public struct Overloads {
             func Equals(a: Int, b: Int): String = "own"
             func ReferenceEquals(a: Int): String = "own"
         }
-        public struct Named(let ReferenceEquals: Int)
         """;
 
     private readonly SilkLibrary _library = new("Shapes", $"namespace Shapes\n{Structs}\nfunc Main() {{ }}");
@@ -71,11 +65,30 @@ public sealed class StructMembersOfAnyTests : IDisposable
     [InlineData("P.Finalise()", "SILK2065 3:3: The type 'P' has no member named 'Finalise'")]
     public void OtherUse_IsAnError(string statement, string expected) => AssertBothFail(statement, expected);
 
-    [Theory]
-    [InlineData("Hider.Equals(1, 1)", "SILK2067 3:7: 'Hider.Equals' is not static; use it through a value of type 'Hider'")]
-    [InlineData("Hider.ReferenceEquals(1, 1)", "SILK2067 3:7: 'Hider.ReferenceEquals' is not static; use it through a value of type 'Hider'")]
-    [InlineData("Hider.Equals(1, true ? 1 : 2)", "SILK2067 3:7: 'Hider.Equals' is not static; use it through a value of type 'Hider'")]
-    public void MethodOfTheStruct_WithTheSameParameters_HidesTheStaticOne(string statement, string expected) => AssertBothFail(statement, expected);
+    [Fact]
+    public void MemberThatHidesOneOfAny_IsAnError_AndNotReportedAtItsUses() => AssertDiagnostics("""
+        struct S(let ReferenceEquals: Int, let Finalize: Int) {
+            func MemberwiseClone(): S = self
+            func Equals(a: Any, b: Any): Int = 1
+            func Use(): Int { ReferenceEquals(1, 1); return ReferenceEquals + Finalize + Equals(1, 1) }
+        }
+        struct T {
+            func Finalize() { }
+            func ReferenceEquals(a: Any, b: Any): Bool = true
+        }
+        func Main() {
+            S(1, 2).MemberwiseClone().Use()
+            T().Finalize()
+            T().ReferenceEquals(1, 1)
+            T.ReferenceEquals(1, 1)
+        }
+        """,
+        "SILK2129 1:14: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'",
+        "SILK2129 1:40: 'Finalize' would hide the inherited method 'Any.Finalize'",
+        "SILK2129 2:10: 'MemberwiseClone' would hide the inherited method 'Any.MemberwiseClone'",
+        "SILK2129 3:10: 'Equals' would hide the inherited method 'Any.Equals'",
+        "SILK2129 7:10: 'Finalize' would hide the inherited method 'Any.Finalize'",
+        "SILK2129 8:10: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'");
 
     [Fact]
     public Task InTheStruct_StaticMember_IsCalledByItsNameAlone() => AssertRunsAsync("""
@@ -84,24 +97,19 @@ public sealed class StructMembersOfAnyTests : IDisposable
             func ThroughTheType(): String = "${P.ReferenceEquals(self, self)} ${P.Equals(self, self)}"
         }
         struct Overloads {
-            func Equals(a: Any, b: Any): String = "own"
+            func Equals(a: Int, b: Int): String = "own"
             func ReferenceEquals(a: Int, b: Int): String = "own"
             func ByName(): String = "${Equals(1, 1)} ${ReferenceEquals(1, 1)} ${ReferenceEquals("a", 1)}"
-        }
-        struct Named(let ReferenceEquals: Int) {
-            func ByName(): String = "$ReferenceEquals ${ReferenceEquals(1, 1)}"
         }
         func ReferenceEquals(a: P, b: P): String = "function"
         func Main() {
             Print("${P(1).ByName()} ${P(1).ThroughTheType()} ${P(1).Same}")
-            Print("${Overloads().ByName()} ${Named(5).ByName()} ${ReferenceEquals(P(1), P(1))}")
+            Print("${Overloads().ByName()} ${ReferenceEquals(P(1), P(1))}")
         }
-        """, "false true false true false true false\nown own false 5 false function\n");
+        """, "false true false true false true false\nown own false function\n");
 
     [Fact]
     public Task MemberOfTheStruct_ThatDoesNotFit_LeavesTheStaticOne() => AssertBothRunAsync("""
-        Print("${Hider.ReferenceEquals(objA: 1, objB: 1)} ${Hider().ReferenceEquals(1, 1)} ${Hider().Equals(1, 2)}")
         Print("${Overloads.Equals(1, 1)} ${Overloads().Equals(1, 1)} ${Overloads.ReferenceEquals(1, 1)} ${Overloads().ReferenceEquals(1)}")
-        Print("${Named.ReferenceEquals(1, 1)} ${Named(5).ReferenceEquals}")
-        """, "false true true\ntrue own false own\nfalse 5\n");
+        """, "true own false own\n");
 }
