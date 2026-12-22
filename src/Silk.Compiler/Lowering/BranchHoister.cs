@@ -114,7 +114,10 @@ internal sealed class BranchHoister : BoundTreeRewriter
                 : StoreValue(syntax, arguments[i], call.ParameterOf(i).Type, statements);
         }
 
-        return new BoundBlockExpression(syntax, statements, new BoundCallExpression(syntax, call.Function, arguments, call.ParameterForArgument, receiver));
+        return new BoundBlockExpression(syntax, statements, new BoundCallExpression(syntax, call.Function, arguments, call.ParameterForArgument, receiver)
+        {
+            Property = call.Property,
+        });
 
         bool PassesAddress(int index) => call.ParameterOf(index).ReferenceKind != ReferenceKind.None;
     }
@@ -163,6 +166,11 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// Gets whether <paramref name="place"/> is a variable, a parameter or <c>self</c>, or a field of
     /// a struct in one, so that getting its address has no effect and always gives the same one.
     /// </summary>
+    /// <remarks>
+    /// Such an address is taken after the branch and not stored in a local before it. The local would
+    /// still hold the address of a variable of the method across the branch, and what exactly makes the
+    /// JIT lose the change is not known.
+    /// </remarks>
     private static bool IsInVariable(BoundExpression place) => place switch
     {
         BoundVariableExpression or BoundParameterExpression or BoundSelfExpression => true,
