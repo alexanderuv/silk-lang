@@ -35,6 +35,7 @@ internal sealed class NodeReplacer : BoundTreeRewriter
             function.Symbol, function.Parameters, replacer.RewriteBlock(function.Body), function.Defaults, function.DefaultConstants));
         var replaced = new LoweredProgram(
             lowered.Types,
+            lowered.Properties,
             [.. lowered.Functions.Select(function => functions[function])],
             lowered.MainFunction is { } main ? functions[main] : null,
             lowered.Namespace);

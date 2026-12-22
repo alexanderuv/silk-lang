@@ -854,12 +854,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An assignment of a property, field or constant that no program can assign (rule 6.9.2).
-        /// Arguments: its type, its name and the reason.
+        /// Arguments: its name, after that of its type if it is a member of one, and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotAssignToMember = new(
             id: "SILK2085",
             title: "Cannot assign to a member",
-            messageFormat: "Cannot assign to '{0}.{1}' because {2}",
+            messageFormat: "Cannot assign to '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A read of a property without a getter that can be used. Arguments: its type, its name and the reason.</summary>
@@ -1007,13 +1007,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A method with the .NET name and parameters of a generated accessor (rule 4.4.7).
-        /// Arguments: the method's name and the property's name.
+        /// A method or function with the .NET name and parameters of an accessor beside it (rule 4.4.7).
+        /// Arguments: "Method" or "Function", its name and the property's name.
         /// </summary>
         public static readonly DiagnosticDescriptor MethodClashesWithAccessor = new(
             id: "SILK2103",
             title: "Method with the signature of an accessor",
-            messageFormat: "Method '{0}' has the same signature as an accessor of property '{1}'",
+            messageFormat: "{0} '{1}' has the same signature as an accessor of property '{2}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A function or method without a body (rule 4.15.2). Argument: its name.</summary>
@@ -1384,6 +1384,23 @@ internal static class DiagnosticDescriptors
             id: "SILK2163",
             title: "Override has another visibility",
             messageFormat: "'{0}' must be '{1}' like '{2}.{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A top-level property with a backing field and no initializer (rule 4.22.7). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor TopLevelPropertyWithoutInitializer = new(
+            id: "SILK2175",
+            title: "Top-level property has no initializer",
+            messageFormat: "Top-level property '{0}' must have an initializer",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A top-level property that the initializer of itself or of an earlier one names, which runs
+        /// before it has its value (rule 4.22.7). Argument: its name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TopLevelPropertyUsedBeforeInitialized = new(
+            id: "SILK2176",
+            title: "Top-level property used before it is initialized",
+            messageFormat: "'{0}' cannot be used in this initializer because it is not initialized yet",
             severity: DiagnosticSeverity.Error);
     }
 

@@ -1354,7 +1354,7 @@ func Main() {
 }
 ```
 
-> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before `Main` and before any function or property at the top level of the file is used. An initializer cannot name its own property or a property with a backing field declared later in the file; a function that it calls reads such a later property as zero or `null`. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function.
+> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before `Main` and before any function or property at the top level of the file is used. An initializer cannot name its own property or a property with a backing field declared later in the file; a function that it calls reads such a later property as zero or `null`. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function, and a function cannot have the .NET name and parameters of one of its accessors, such as `get_Version()`.
 
 ### Delegated Properties
 

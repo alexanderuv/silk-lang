@@ -13,8 +13,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that the body of a class declares (section 4.8): their types, their initializers,
-/// and the accessors that the program writes, where <c>field</c> is the backing field.
+/// The properties that the body of a class or the top level declares (section 4.8): their types, their
+/// initializers, and the accessors that the program writes, where <c>field</c> is the backing field.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -23,20 +23,22 @@ internal sealed partial class Binder
     // The properties that the body of each class declares, in source order, also those whose name is
     // taken, whose initializers and accessors are still bound for their own errors.
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
+    // Those that the top level declares.
+    private readonly List<PropertySymbol> _topLevelProperties = [];
     // The properties without an initializer that have an error which hides how they get their value.
     private readonly HashSet<PropertySymbol> _propertiesWithUnknownValues = [];
     // The initializers bound to infer the types of properties, kept for the constructors.
     private readonly Dictionary<PropertySymbol, BoundExpression> _boundInitializers = [];
-    // The methods named like the setter of a property whose type is inferred, which is known only once
-    // every declaration is.
-    private readonly List<(MethodSymbol Method, PropertySymbol Property)> _possibleSetterClashes = [];
+    // The methods and functions named like the setter of a property whose type is inferred, which is
+    // known only once every declaration is.
+    private readonly List<(FunctionSymbol Function, PropertySymbol Property)> _possibleSetterClashes = [];
 
     /// <summary>
-    /// Declares the property <paramref name="syntax"/> in the body of <paramref name="type"/>, and
-    /// reports what is wrong with its parts (rules 4.22.1 to 4.22.9). Its initializer and accessors
-    /// are bound later, once every declaration is known.
+    /// Declares the property <paramref name="syntax"/> in the body of <paramref name="type"/>, or at the
+    /// top level if it is <see langword="null"/>, and reports what is wrong with its parts (rules 4.22.1
+    /// to 4.22.9). Its initializer and accessors are bound later, once every declaration is known.
     /// </summary>
-    private void BindPropertyDeclaration(PropertyDeclaration syntax, DeclaredTypeSymbol type)
+    private void BindPropertyDeclaration(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
     {
         var (getter, setter) = (syntax.Accessors?.Getter, syntax.Accessors?.Setter);
         CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type);
@@ -60,31 +62,56 @@ internal sealed partial class Binder
         if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
-        if (!_bodyProperties.TryGetValue(type, out var properties))
-            _bodyProperties.Add(type, properties = []);
-        properties.Add(property);
-        if (type.FindProperty(property.Name) is not null || IsNameOfEarlierType(syntax.Name, type))
+        BodyPropertiesOf(type).Add(property);
+        if (FindDeclaredProperty(type, property.Name) is not null || IsNameOfEarlierType(syntax.Name, type))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.DeclaredAt, property.Name);
             return;
         }
 
-        CheckPropertyName(property);
+        if (type is null)
+        {
+            _topLevelScope.AddValueCandidate(property);
+            return;
+        }
+
+        CheckPropertyName(property, type);
         type.AddProperty(property);
         _memberScopes[type].AddValueCandidate(property);
     }
 
     /// <summary>
+    /// Gets the properties that the body of <paramref name="type"/> declares, or the top level if it is
+    /// <see langword="null"/>, to which others can be added.
+    /// </summary>
+    private List<PropertySymbol> BodyPropertiesOf(DeclaredTypeSymbol? type)
+    {
+        if (type is null)
+            return _topLevelProperties;
+
+        if (!_bodyProperties.TryGetValue(type, out var properties))
+            _bodyProperties.Add(type, properties = []);
+        return properties;
+    }
+
+    /// <summary>
+    /// Finds the property <paramref name="name"/> that <paramref name="type"/> has declared so far, or
+    /// the top level if it is <see langword="null"/>.
+    /// </summary>
+    private PropertySymbol? FindDeclaredProperty(DeclaredTypeSymbol? type, string name)
+        => type is null ? _topLevelScope.LookupLocalValueCandidates(name).OfType<PropertySymbol>().FirstOrDefault() : type.FindProperty(name);
+
+    /// <summary>
     /// Creates the symbol of the property <paramref name="syntax"/>, whose type is written or inferred
     /// from its initializer, or reports that there is neither (rule 4.22.9).
     /// </summary>
-    private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol type, PropertyShape shape)
+    private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape)
     {
         if (syntax is { Type: null, Initializer: not null })
             return new PropertySymbol(type, syntax, shape, InferPropertyType, RecordInferenceCycle);
 
         var name = syntax.Name.Value as string ?? "";
-        var propertyType = BindType(syntax.Type, _bodyScopes[type]);
+        var propertyType = BindType(syntax.Type, BodyScopeOf(type));
         if (syntax.Type is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
@@ -124,9 +151,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="property"/> has an initializer exactly when it needs one: not
-    /// without a backing field (rule 4.22.3), and always with one and a custom setter (rule 4.22.4).
-    /// Any other property may be assigned by an <c>init</c> block or a constructor instead, which flow
-    /// analysis checks (rule 4.6.3).
+    /// without a backing field (rule 4.22.3), and always with one and a custom setter (rule 4.22.4) or at
+    /// the top level (rule 4.22.7). Any other property may be assigned by an <c>init</c> block or a
+    /// constructor instead, which flow analysis checks (rule 4.6.3).
     /// </summary>
     /// <returns>Whether it is known how the property gets its value; if not, an error has been reported.</returns>
     private bool CheckInitializer(PropertyDeclaration syntax, PropertySymbol property)
@@ -149,6 +176,12 @@ internal sealed partial class Binder
             return false;
         }
 
+        if (property.DeclaringType is null)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyWithoutInitializer, property.DeclaredAt, property.Name);
+            return false;
+        }
+
         if (syntax.Accessors?.Setter is not { Body: not null })
             return true;
 
@@ -157,12 +190,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="property"/> has a name that no property of its type can have: that of
-    /// the type, or of a member that every type of the kind has (rules 4.4.7 and 4.9.4).
+    /// Reports that <paramref name="property"/> has a name that no property of <paramref name="type"/> can
+    /// have: that of the type, or of a member that every type of the kind has (rules 4.4.7 and 4.9.4).
     /// </summary>
-    private void CheckPropertyName(PropertySymbol property)
+    private void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
     {
-        var type = property.DeclaringType;
         if (property.Name == type.Name)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
         if (IsNameOfCommonMember(property.Name, type))
@@ -296,7 +328,10 @@ internal sealed partial class Binder
     private BoundExpression BindInitializer(PropertySymbol property)
     {
         var syntax = DeclarationOf(property).Initializer ?? throw new UnreachableException($"Property '{property.Name}' has no initializer.");
-        var context = CreateInitializerContext(property.DeclaringType, "a property initializer");
+        const string place = "a property initializer";
+        var context = property.DeclaringType is { } type
+            ? CreateInitializerContext(type, place)
+            : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), place);
         return property.IsTypeInferred
             ? BindExpression(syntax, context)
             : BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
@@ -306,11 +341,12 @@ internal sealed partial class Binder
         => property.Declaration ?? throw new UnreachableException($"Property '{property.Name}' is a constructor parameter.");
 
     /// <summary>
-    /// Binds the accessors that the program writes for the properties of <paramref name="type"/>.
+    /// Binds the accessors that the program writes for the properties of <paramref name="type"/>, or for
+    /// those at the top level if it is <see langword="null"/>.
     /// </summary>
-    private IEnumerable<BoundFunction> BindAccessors(DeclaredTypeSymbol type)
+    private IEnumerable<BoundFunction> BindAccessors(DeclaredTypeSymbol? type)
     {
-        foreach (var property in _bodyProperties.GetValueOrDefault(type, []).Where(static property => property.HasCustomAccessor))
+        foreach (var property in BodyPropertiesOf(type).Where(static property => property.HasCustomAccessor))
         {
             // The accessors have the type of the property.
             _ = property.Type;
@@ -345,7 +381,7 @@ internal sealed partial class Binder
         if (parameter.Type is null)
             return;
 
-        var type = BindType(parameter.Type, _bodyScopes[property.DeclaringType]);
+        var type = BindType(parameter.Type, BodyScopeOf(property.DeclaringType));
         if (type == property.Type || type == TypeSymbol.Error || property.Type == TypeSymbol.Error)
             return;
 
@@ -354,9 +390,46 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reads <paramref name="property"/>, whose type is known, of <paramref name="receiver"/>. Flow
-    /// analysis checks that it is assigned before (rule 4.6.3).
+    /// Binds what <paramref name="property"/>, whose type is known, belongs to where
+    /// <paramref name="syntax"/> uses it by its name alone: <c>self</c>, or nothing if it is one at the
+    /// top level. Reports why it cannot be used there: there is no <c>self</c>, or an initializer names
+    /// itself or a stored property after it (rule 4.22.7).
     /// </summary>
-    private static BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression receiver, BindingContext context)
+    /// <returns>Whether the property can be used.</returns>
+    private bool TryBindOwner(PropertySymbol property, IdentifierExpression syntax, BindingContext context, out BoundSelfExpression? owner)
+    {
+        if (property.DeclaringType is not null)
+        {
+            owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
+            return owner is not null;
+        }
+
+        // Nothing more is reported about a property that has an error itself.
+        owner = null;
+        if (context.InitializerOf is not { } initialized
+            || !property.HasBackingField
+            || property.Type == TypeSymbol.Error
+            || property.DeclaredAt.Start < initialized.DeclaredAt.Start)
+        {
+            return true;
+        }
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.TopLevelPropertyUsedBeforeInitialized, syntax.Identifier.Span, property.Name);
+        return false;
+    }
+
+    /// <summary>
+    /// Gets what the backing field of <paramref name="property"/> belongs to in one of its accessors,
+    /// where <paramref name="syntax"/> names it: <c>self</c>, or nothing at the top level.
+    /// </summary>
+    private static BoundSelfExpression? OwnerOfField(PropertySymbol property, SyntaxNode syntax, BindingContext context)
+        => property.DeclaringType is { } type ? SelfAt(syntax, type, context) : null;
+
+    /// <summary>
+    /// Reads <paramref name="property"/>, whose type is known, of <paramref name="receiver"/>, which is
+    /// <see langword="null"/> for one at the top level. Flow analysis checks that one of an object is
+    /// assigned before (rule 4.6.3).
+    /// </summary>
+    private static BoundExpression BindPropertyRead(Expression syntax, PropertySymbol property, BoundExpression? receiver, BindingContext context)
         => property.Type == TypeSymbol.Error ? new BoundErrorExpression(syntax) : ReadMember(syntax, StorageOf(property, context), receiver);
 }

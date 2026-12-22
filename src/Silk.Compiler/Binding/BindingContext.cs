@@ -34,11 +34,17 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public ParameterSymbol? DefaultOf { get; private init; }
 
     /// <summary>
-    /// Gets what this position is inside that runs in a constructor and cannot <c>return</c> from it
-    /// (rule 4.6.4), as a message names it: a property initializer, an initializer block or the
-    /// arguments of <c>self.init(...)</c>. It is <see langword="null"/> anywhere else.
+    /// Gets what this position is inside that runs in a constructor, or before <c>Main</c>, and cannot
+    /// <c>return</c> from it (rule 4.6.4), as a message names it: a property initializer, an initializer
+    /// block or the arguments of <c>self.init(...)</c>. It is <see langword="null"/> anywhere else.
     /// </summary>
     public string? PlaceWithoutReturn { get; private init; }
+
+    /// <summary>
+    /// Gets the top-level property whose initializer this position is inside, or <see langword="null"/>
+    /// anywhere else. The code there cannot name a property that is initialized later (rule 4.22.7).
+    /// </summary>
+    public PropertySymbol? InitializerOf { get; private init; }
 
     /// <summary>
     /// Gets the <c>self.init(...)</c> that the constructor whose body is bound starts with, or
@@ -106,6 +112,20 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <param name="place">What it is, as a message names it.</param>
     public static BindingContext ForInitializer(DeclaredTypeSymbol type, FunctionScope scope, string place)
         => new(scope, type.Constructors[0], ImmutableStack<LoopTarget>.Empty) { PlaceWithoutReturn = place };
+
+    /// <summary>
+    /// Creates the context of the initializer of <paramref name="property"/>, one at the top level. It
+    /// runs in the static constructor of the class that holds the property in .NET.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    /// <param name="scope">The scope that the initializer is bound in, inside the top level.</param>
+    /// <param name="place">What it is, as a message names it.</param>
+    public static BindingContext ForTopLevelInitializer(PropertySymbol property, FunctionScope scope, string place)
+        => new(scope, new FunctionSymbol(property.Name, [], TypeSymbol.Unit), ImmutableStack<LoopTarget>.Empty)
+        {
+            InitializerOf = property,
+            PlaceWithoutReturn = place,
+        };
 
     /// <summary>
     /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.
