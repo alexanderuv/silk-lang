@@ -151,11 +151,38 @@ public sealed class EmitterStructTests
     public void DefaultsOfAConstructor_AreStoredInTheVariablesOfTheCaller()
         => Assert.Equal(
             [
-                "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.1", "ldarg.0", "stobj Int32",
-                "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldarg.2", "ldarg.1", "ldobj Int32", "conv.i8", "stobj Int64",
+                "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "stloc.0", "ldarg.1", "ldloc.0", "stobj Int32",
+                "ldarg.3", "ldc.i4.4", "and", "brfalse label", "ldarg.1", "ldobj Int32", "conv.i8", "stloc.1", "ldarg.2", "ldloc.1", "stobj Int64",
                 "ret",
             ],
             InstructionsOf(Defaults, "S", "init$default", "n, A, B, $mask0"));
+
+    // The JIT of .NET 10 can lose a change of a struct whose address is on the stack across a branch.
+    private const string Changes = """
+        struct S(var A: Int) {
+            mutating func Add(n: Int, m: Int) { A = m }
+            mutating func Assign(b: Bool) { A = b ? 1 : 2 }
+            mutating func AssignPlain(n: Int) { A = n }
+            mutating func Replace(b: Bool) { self = b ? S(1) : S(2) }
+            mutating func Call(b: Bool) { Add(A, b ? 1 : 2) }
+            mutating func CallPlain(b: Bool) { Add(A, 2) }
+            mutating func Narrow(d: Double) { Add(d.ToInt16(), 2) }
+        }
+        func Main() { }
+        """;
+
+    [Theory]
+    [InlineData("Assign", "ldarg.1", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.0", "ldarg.0", "ldloc.0", "stfld <A>k__BackingField", "ret")]
+    [InlineData("AssignPlain", "ldarg.0", "ldarg.1", "stfld <A>k__BackingField", "ret")]
+    [InlineData("Replace", "ldarg.1", "brfalse label", "ldc.i4.1", "newobj .ctor(A)", "br label", "ldc.i4.2", "newobj .ctor(A)", "stloc.0", "ldarg.0", "ldloc.0", "stobj S", "ret")]
+    [InlineData("Call", "ldarg.0", "ldfld <A>k__BackingField", "stloc.0", "ldarg.1", "brfalse label", "ldc.i4.1", "br label", "ldc.i4.2", "stloc.1", "ldarg.0", "ldloc.0", "ldloc.1", "call Add", "ret")]
+    [InlineData("CallPlain", "ldarg.0", "ldarg.0", "ldfld <A>k__BackingField", "ldc.i4.2", "call Add", "ret")]
+    public void ValueThatBranches_IsEvaluatedBeforeTheAddressOfTheStructIsPushed(string method, params string[] expected)
+        => Assert.Equal(expected, InstructionsOf(Changes, "S", method, method == "AssignPlain" ? "n" : "b"));
+
+    [Fact]
+    public void ConversionThatBranches_IsEvaluatedBeforeTheAddressOfTheStructIsPushed()
+        => Assert.Equal(["stloc.0", "ldarg.0", "ldloc.0", "ldc.i4.2", "call Add", "ret"], InstructionsOf(Changes, "S", "Narrow", "d").TakeLast(6));
 
     [Fact]
     public void CreationOmittingADefault_KeepsTheArgumentsInLocals()

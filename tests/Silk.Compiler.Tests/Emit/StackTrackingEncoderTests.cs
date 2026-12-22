@@ -244,6 +244,49 @@ public sealed class StackTrackingEncoderTests
         Assert.Equal("'ret' at IL offset 1 leaves 1 value(s) on the stack, but the method returns none.", error.Message);
     }
 
+    [Theory]
+    [InlineData(ILOpCode.Ldloca)]
+    [InlineData(ILOpCode.Ldflda)]
+    [InlineData(ILOpCode.Ldelema)]
+    [InlineData(ILOpCode.Ldsflda)]
+    public void BranchWithAnAddressOnTheStack_Throws(ILOpCode address)
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        if (address == ILOpCode.Ldloca)
+        {
+            il.LoadLocalAddress(0);
+        }
+        else
+        {
+            for (var operands = address switch { ILOpCode.Ldelema => 2, ILOpCode.Ldflda => 1, _ => 0 }; operands > 0; operands--)
+                il.LoadLocal(0);
+            il.OpCode(address);
+        }
+
+        il.LoadConstantI4(1);
+
+        var error = Assert.Throws<InvalidOperationException>(() => il.Branch(ILOpCode.Brtrue, il.DefineLabel()));
+        Assert.EndsWith(" leaves the address of a variable on the stack.", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BranchAfterAnAddressIsUsed_IsAllowed()
+    {
+        var il = new StackTrackingEncoder(returnsValue: false);
+        var end = il.DefineLabel();
+        il.LoadConstantI4(1);
+        il.LoadArgument(0, isAddress: true);
+        il.OpCode(ILOpCode.Ldfld);
+        il.Branch(ILOpCode.Beq, end);
+        il.LoadLocal(0, isAddress: true);
+        il.OpCode(ILOpCode.Pop);
+        il.LoadConstantI4(1);
+        il.Branch(ILOpCode.Brtrue, end);
+        il.MarkLabel(end);
+
+        Assert.Equal(0, il.Depth);
+    }
+
     [Fact]
     public void PathsReachingALabelAtDifferentDepths_Throw()
     {

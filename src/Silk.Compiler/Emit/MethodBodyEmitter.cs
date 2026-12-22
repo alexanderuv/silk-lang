@@ -108,7 +108,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
         var il = emitter._il;
-        il.LoadArgument(0);
+        il.LoadArgument(0, isAddress: true);
         emitter.EmitConstructorArguments(constructor, new BoundExpression?[constructor.Parameters.Count]);
         il.Call(target);
         il.OpCode(ILOpCode.Ret);
@@ -134,8 +134,13 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.Branch(ILOpCode.Brfalse, given);
             if (IsReference(parameters[i]))
             {
-                _il.LoadArgument(_firstParameter + i);
+                // The value may branch, so the address is pushed after it (runtime semantics 11.5).
+                var slot = _locals.Count;
+                _locals.Add((parameters[i].Type, IsReference: false));
                 Visit(value);
+                _il.StoreLocal(slot);
+                _il.LoadArgument(_firstParameter + i, isAddress: true);
+                _il.LoadLocal(slot);
                 _il.OpCode(ILOpCode.Stobj);
                 _il.Token(_context.References.GetType(parameters[i].Type));
             }
@@ -302,7 +307,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
     {
-        _il.LoadArgument(0);
+        _il.LoadArgument(0, isAddress: true);
         Visit(node.Value);
         _il.OpCode(ILOpCode.Stobj);
         _il.Token(_context.References.GetType(node.Type));
@@ -1029,17 +1034,17 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         switch (place)
         {
             case BoundParameterExpression { Parameter: var reference } when IsReference(reference):
-                _il.LoadArgument(_firstParameter + reference.Ordinal);
+                _il.LoadArgument(_firstParameter + reference.Ordinal, isAddress: true);
                 break;
             case BoundParameterExpression parameter:
                 _il.LoadArgumentAddress(_firstParameter + parameter.Parameter.Ordinal);
                 break;
             case BoundSelfExpression:
-                _il.LoadArgument(0);
+                _il.LoadArgument(0, isAddress: true);
                 break;
             case BoundVariableExpression variable:
                 if (variable.Variable.IsReference)
-                    _il.LoadLocal(SlotOf(variable.Variable));
+                    _il.LoadLocal(SlotOf(variable.Variable), isAddress: true);
                 else
                     _il.LoadLocalAddress(SlotOf(variable.Variable));
                 break;
