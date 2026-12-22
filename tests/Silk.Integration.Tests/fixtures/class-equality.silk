@@ -1,0 +1,35 @@
+// Two class objects are equal only if they are the same object, whatever their properties hold.
+namespace Shop
+
+import System.Text
+
+func Main() {
+    let cart = Cart("Ann", StringBuilder())
+    let other = Cart("Ann", StringBuilder())
+    let same = cart
+    Print("${cart === same} ${cart === other} ${cart == same} ${cart != other}")
+
+    // The text of an object is the full name of its class, unless a method of its own is called.
+    Print(cart)
+    Print("$cart, " + other)
+    Print(cart.ToString())
+
+    // An Any holds the object itself, so it shows a change.
+    let notes: Any = cart.Notes
+    cart.Notes.Append("two apples")
+    Print("${notes.ToString()} ${notes == cart.Notes}")
+
+    Print("${Find(cart, same, other)} ${Find(other, same, other)} ${Find(Cart("Ann", cart.Notes), same, other)}")
+    Print("${Cart.ReferenceEquals(cart, other)} ${cart.IsFirst(same)} ${cart.IsFirst("Ann")}")
+}
+
+func Find(cart: Cart, first: Cart, second: Cart): String = when cart {
+    first -> "first"
+    second -> "second"
+    else -> "none"
+}
+
+class Cart(let Owner: String, let Notes: StringBuilder) {
+    func ToString(prefix: String): String = "$prefix $Owner"
+    func IsFirst(value: Any): Bool = ReferenceEquals(self, value) && GetHashCode() == value.GetHashCode()
+}

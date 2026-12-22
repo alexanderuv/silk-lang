@@ -156,6 +156,8 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
             if (IsNameOfCommonMember(property.Name, type))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
+            else if (type is ClassSymbol && IsNameOfMethodOfAny(property.Name))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, property.DeclaredAt, property.Name, "method", TypeSymbol.Any.Name);
 
             // A second one of the name has been reported with the parameters.
             scope.TryDeclareValue(property);
@@ -279,7 +281,7 @@ internal sealed partial class Binder
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         _declaredFunctions.Add(method);
         var isValid = isNameFree && CheckOverride(method, declaration, replaced);
-        if (!isValid && replaced is not null)
+        if (!isValid && (replaced is not null || HidesMethodOfAny(method)))
         {
             // Whether a call means this method or the one that every type of the kind has is not known.
             DeclareFailedMember(type, method.Name);
@@ -313,10 +315,10 @@ internal sealed partial class Binder
         }
         else if (!method.IsOverride)
         {
-            if (replaced is null)
-                return true;
-            if (replaced is MetadataMethod { IsVirtual: false })
+            if (HidesMethodOfAny(method))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
+            else if (replaced is null)
+                return true;
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
         }
@@ -348,6 +350,26 @@ internal sealed partial class Binder
 
         return false;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, of a class, has the name and parameters of a method that
+    /// the class inherits from <c>Any</c> and cannot override (rules 4.9.4 and 4.9.6). It is one that
+    /// is not virtual, or a protected one, which no program can use. Those have no parameters.
+    /// </summary>
+    private bool HidesMethodOfAny(MethodSymbol method)
+        => method.DeclaringType is ClassSymbol
+            && (_core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && HaveSameSignature(inherited, method))
+                || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name));
+
+    /// <summary>
+    /// Gets whether a class inherits a method <paramref name="name"/> from <c>Any</c>, a static or a
+    /// protected one included.
+    /// </summary>
+    private bool IsNameOfMethodOfAny(string name)
+        => _core.MethodsOfAny.Any(method => method.Name == name) || IsProtectedMethodOfAny(name);
+
+    private bool IsProtectedMethodOfAny(string name)
+        => FindMember(NamedTypeOf(_core.Object), name) is (_, { Kind: MetadataMemberKind.Method, Visibility: "protected" });
 
     /// <summary>
     /// Checks that <paramref name="returnType"/>, written in <paramref name="declaration"/> or inferred

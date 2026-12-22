@@ -74,7 +74,7 @@ internal static class OperatorTable
 
     /// <summary>
     /// Applies <c>==</c>, <c>!=</c>, <c>===</c> or <c>!==</c> to two bound operands whose types
-    /// <see cref="ApplyBinary"/> has no operator for, because a .NET type or a struct is among them.
+    /// <see cref="ApplyBinary"/> has no operator for, because a .NET type, a struct or a class is among them.
     /// </summary>
     /// <returns>
     /// The comparison, or <see langword="null"/> if <paramref name="kind"/> is another operator,
