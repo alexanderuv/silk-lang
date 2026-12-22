@@ -199,6 +199,21 @@ public sealed class BinderWhenSubjectTests
     }
 
     [Theory]
+    [InlineData("'c'", "'a'...'z'", 12)]
+    [InlineData("99", "97...'z'", 17)]
+    public void CharRangeBound_IsAnError(string subject, string range, int column)
+    {
+        var d = AssertSingleError($$"""
+            func Main() {
+                when {{subject}} {
+                    in {{range}} -> Print(2)
+                }
+            }
+            """, DiagnosticDescriptors.Binder.RangeBoundsMustBeIntegers, 3, column);
+        Assert.Equal("The bounds of a range must be integers, not 'Char'", d.Message);
+    }
+
+    [Theory]
     [InlineData("97...122", "Int")]
     [InlineData("97L..<123", "Long")]
     public void RangeNextToACharSubject_ComparesInTheRangesType(string range, string type)

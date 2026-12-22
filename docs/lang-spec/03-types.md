@@ -234,7 +234,11 @@ let unicode: Char = '\u0041'
 
 `Char` is a UTF-16 code unit. It supports comparison (by code unit) and equality, but it is not a numeric type: arithmetic such as `'a' + 1` is a compile-time error.
 
-> **Rule 3.1.7:** A `Char` can be compared with an `Int` or a `Long`, on either side of `==`, `!=`, `<`, `<=`, `>` and `>=` and in the value and range conditions of a `when` ([rule 5.10.5](05-expressions.md#when-conditions)). It converts to the integer's type, so its code unit is compared, as in C#. Comparing it with a value of any other numeric type is a compile-time error, because `Char` does not convert to that type (section [3.3](#33-type-compatibility)).
+> **Rule 3.1.7:** A `Char` can be compared with an `Int` or a `Long`. The `Char` converts to the integer's type, so its code unit is compared, as in C#. Comparing it with a value of any other numeric type is a compile-time error, because `Char` does not convert to that type (section [3.3](#33-type-compatibility)).
+>
+> - In `==`, `!=`, `<`, `<=`, `>` and `>=`, the `Char` can be on either side.
+> - In a value condition of a `when` ([rule 5.10.5](05-expressions.md#when-conditions)), the `Char` can be the subject or the value.
+> - In a range condition, only the subject can be a `Char`. The bounds of a range must be integers ([rule 6.16.2](06-statements.md#for-loop)), so `in 'a'...'z'` is an error.
 
 ```silk
 let c = 'c'

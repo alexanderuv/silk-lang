@@ -208,7 +208,7 @@ public sealed class OperatorTableTests
     {
         var integer = TypeNamed(integerName);
 
-        foreach (var (left, right) in new (TypeSymbol, TypeSymbol)[] { (TypeSymbol.Char, integer), (integer, TypeSymbol.Char) })
+        foreach (var (left, right) in (ReadOnlySpan<(TypeSymbol, TypeSymbol)>)[(TypeSymbol.Char, integer), (integer, TypeSymbol.Char)])
         {
             foreach (var kind in Enum.GetValues<BinaryOperatorKind>())
             {
