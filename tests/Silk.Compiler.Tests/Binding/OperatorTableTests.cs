@@ -202,6 +202,48 @@ public sealed class OperatorTableTests
     }
 
     [Theory]
+    [InlineData("Int")]
+    [InlineData("Long")]
+    public void CharNextToAnInteger_IsComparedAsThatIntegerButHasNoOtherOperator(string integerName)
+    {
+        var integer = TypeNamed(integerName);
+
+        foreach (var (left, right) in new (TypeSymbol, TypeSymbol)[] { (TypeSymbol.Char, integer), (integer, TypeSymbol.Char) })
+        {
+            foreach (var kind in Enum.GetValues<BinaryOperatorKind>())
+            {
+                var op = OperatorTable.LookupBinary(kind, left, right);
+                if (Comparisons.Contains(kind))
+                    Assert.Equal((integer, integer, TypeSymbol.Bool), (op?.LeftType, op?.RightType, op?.ResultType));
+                else
+                    Assert.Null(op);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("Int8")]
+    [InlineData("Int16")]
+    [InlineData("UInt8")]
+    [InlineData("UInt16")]
+    [InlineData("UInt32")]
+    [InlineData("UInt64")]
+    [InlineData("Float")]
+    [InlineData("Double")]
+    [InlineData("String")]
+    [InlineData("Nothing")]
+    public void CharNextToATypeItDoesNotConvertTo_HasNoComparison(string otherName)
+    {
+        var other = TypeSymbol.BuiltInTypes.Append(TypeSymbol.Nothing).First(type => type.Name == otherName);
+
+        foreach (var kind in Comparisons)
+        {
+            Assert.Null(OperatorTable.LookupBinary(kind, TypeSymbol.Char, other));
+            Assert.Null(OperatorTable.LookupBinary(kind, other, TypeSymbol.Char));
+        }
+    }
+
+    [Theory]
     [InlineData("UInt8", "Int8")]
     [InlineData("Int", "UInt32")]
     [InlineData("Long", "UInt64")]

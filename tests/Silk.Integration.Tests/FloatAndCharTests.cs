@@ -113,4 +113,62 @@ public sealed class FloatAndCharTests
             }
             """, "A\nA\nHi\ntrue\nfalse\ntrue\nc=Z\nc=Z\nHi\n");
     }
+
+    [Theory]
+    [InlineData("c == 97", "false")]
+    [InlineData("c != 97", "true")]
+    [InlineData("c < 98", "false")]
+    [InlineData("c <= 99", "true")]
+    [InlineData("c > 98", "true")]
+    [InlineData("c >= 100", "false")]
+    [InlineData("99 == c", "true")]
+    [InlineData("98 < c", "true")]
+    [InlineData("99L == c", "true")]
+    [InlineData("c < 5000000000L", "true")]
+    [InlineData("-1 < c", "true")]
+    [InlineData("n == c", "true")]
+    [InlineData("c >= n", "true")]
+    // The code unit is not negative, however high it is.
+    [InlineData("high > 0", "true")]
+    [InlineData("high == 65535", "true")]
+    [InlineData("high == 65535L", "true")]
+    [InlineData("high > -1L", "true")]
+    public async Task CharNextToAnInteger_ComparesItsCodeUnit(string expression, string expected)
+    {
+        // The comparison is a value in the first use and a branch in the second.
+        await AssertRunsAsync($$"""
+            func Main() {
+                let c = 'c'
+                let n = 99
+                let high = '\uFFFF'
+                Print({{expression}})
+                if {{expression}} { Print("then") } else { Print("else") }
+            }
+            """, $"{expected}\n{(expected == "true" ? "then" : "else")}\n");
+    }
+
+    [Theory]
+    [InlineData("'c'", "in 97...122", true)]
+    [InlineData("'z'", "in 97..<122", false)]
+    [InlineData("'C'", "!in 97...122", true)]
+    [InlineData("'c'", "in 97L...122L", true)]
+    [InlineData("'\\uFFFF'", "in 0...65535", true)]
+    [InlineData("'c'", "99", true)]
+    [InlineData("'c'", "1, 99L", true)]
+    [InlineData("'c'", "100", false)]
+    [InlineData("99", "'c'", true)]
+    [InlineData("99L", "'c'", true)]
+    [InlineData("98", "'c'", false)]
+    public async Task WhenOnACharOrAnInteger_ComparesTheCodeUnit(string subject, string condition, bool matches)
+    {
+        await AssertRunsAsync($$"""
+            func Main() {
+                let subject = {{subject}}
+                when subject {
+                    {{condition}} -> Print("match")
+                    else -> Print("other")
+                }
+            }
+            """, matches ? "match\n" : "other\n");
+    }
 }

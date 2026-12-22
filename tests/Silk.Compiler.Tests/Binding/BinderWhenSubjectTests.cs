@@ -185,6 +185,37 @@ public sealed class BinderWhenSubjectTests
     }
 
     [Fact]
+    public void RangeACharDoesNotConvertTo_IsAnError()
+    {
+        var d = AssertSingleError("""
+            func Main() {
+                let first: UInt16 = 97
+                when 'c' {
+                    in first...122 -> Print(2)
+                }
+            }
+            """, DiagnosticDescriptors.Binder.SubjectNotInRangeType, 4, 9);
+        Assert.Equal("A subject of type 'Char' cannot be tested against a range of 'UInt16'", d.Message);
+    }
+
+    [Theory]
+    [InlineData("97...122", "Int")]
+    [InlineData("97L..<123", "Long")]
+    public void RangeNextToACharSubject_ComparesInTheRangesType(string range, string type)
+    {
+        var when = Assert.IsType<BoundWhenExpression>(BindLastInitializer($$"""
+            let c = 'c'
+            let v = when c {
+                in {{range}} -> "lower"
+                else -> "other"
+            }
+            """));
+        var test = Assert.IsType<BoundRangeTestExpression>(Assert.Single(Assert.Single(when.Entries).Conditions));
+
+        Assert.Equal([type, type, type], [test.Value.Type.Name, test.Lower.Type.Name, test.Upper.Type.Name]);
+    }
+
+    [Fact]
     public void InOverANonRange_IsNotYetSupported()
     {
         AssertSingleError("""
