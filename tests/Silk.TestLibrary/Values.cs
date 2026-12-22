@@ -235,6 +235,21 @@ public static class Announced
     static Announced() => Console.WriteLine("announced");
 }
 
+/// <summary>A class whose static constructor fails, so every use of its static fields does.</summary>
+public static class Unready
+{
+    /// <summary>A static field of a struct type.</summary>
+    public static Spot Spot;
+
+    /// <summary>A static field of a struct type that holds other structs.</summary>
+    public static Line Line;
+
+    /// <summary>A static field of a struct type with an indexer.</summary>
+    public static Cells Cells;
+
+    static Unready() => throw new InvalidOperationException("unready");
+}
+
 /// <summary>A class with fields.</summary>
 public class Fields
 {
