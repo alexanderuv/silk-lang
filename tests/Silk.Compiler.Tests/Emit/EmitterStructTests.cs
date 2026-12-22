@@ -52,11 +52,12 @@ public sealed class EmitterStructTests
         Assert.Equal(
             [
                 (".ctor", Accessor | MethodAttributes.RTSpecialName, "", "Name, Count, unused"),
+                (".ctor", MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, "CompilerGeneratedAttribute", "source, Name, Count"),
                 ("get_Name", Accessor, "CompilerGeneratedAttribute", ""),
                 ("get_Count", Accessor, "CompilerGeneratedAttribute", ""),
                 ("set_Count", Accessor, "CompilerGeneratedAttribute", "value"),
             ],
-            type.GetMethods().Take(4).Select(reader.GetMethodDefinition).Select(method => (
+            type.GetMethods().Take(5).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
                 method.Attributes,
                 AttributesOf(reader, method.GetCustomAttributes()),
@@ -74,7 +75,7 @@ public sealed class EmitterStructTests
     public void Constructor_StoresTheArgumentsOfTheProperties()
         => Assert.Equal(
             ["ldarg.0", "ldarg.1", "stfld <A>k__BackingField", "ldarg.0", "ldarg.3", "stfld <B>k__BackingField", "ret"],
-            ILReader.Instructions("struct S(let A: Int, unused: Int, var B: Int)\nfunc Main() { }", ".ctor"));
+            InstructionsOf("struct S(let A: Int, unused: Int, var B: Int)\nfunc Main() { }", "S", ".ctor", "A, unused, B"));
 
     [Fact]
     public void Accessors_UseTheBackingField()
@@ -103,7 +104,7 @@ public sealed class EmitterStructTests
     public void Property_OfANewStruct_IsReadThroughATemporary()
         => ILReader.AssertContainsRun(
             ILReader.Instructions("struct S(let A: Int)\nfunc Main() { let a = S(1).A }"),
-            "ldc.i4.1", "newobj .ctor", "stloc.1", "ldloca.s 1", "call get_A");
+            "ldc.i4.1", "newobj .ctor(A)", "stloc.1", "ldloca.s 1", "call get_A");
 
     [Fact]
     public void OmittedStructArgument_IsPassedAsItsZeroValue()
@@ -136,7 +137,7 @@ public sealed class EmitterStructTests
                 (".ctor", Constructor, "CompilerGeneratedAttribute", ""),
             ],
             MethodsOf("T").Take(3));
-        Assert.DoesNotContain(MethodsOf("S").Skip(2), static method => method.Name == ".ctor");
+        Assert.DoesNotContain(MethodsOf("S").Skip(2), static method => method.Name == ".ctor" && method.Parameters.Length == 0);
 
         IEnumerable<(string Name, MethodAttributes Attributes, string Custom, string Parameters)> MethodsOf(string type)
             => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition).Select(method => (
@@ -162,7 +163,7 @@ public sealed class EmitterStructTests
             ILReader.Instructions(Defaults),
             "ldc.i4.5", "stloc.0", "ldc.i8 6", "stloc.2",
             "ldloc.0", "ldloca.s 1", "ldloca.s 2", "ldc.i4.2", "call init$default",
-            "ldloc.0", "ldloc.1", "ldloc.2", "newobj .ctor");
+            "ldloc.0", "ldloc.1", "ldloc.2", "newobj .ctor(n, A, B)");
 
     [Fact]
     public void ParameterlessConstructor_CallsThePrimaryOneWithEveryDefault()
@@ -177,7 +178,7 @@ public sealed class EmitterStructTests
     public void CreationWithEveryArgument_CallsTheConstructorDirectly()
         => ILReader.AssertContainsRun(
             ILReader.Instructions("struct S(let A: Int, let B: Int = 1)\nfunc Main() { S(1, 2) }"),
-            "ldc.i4.1", "ldc.i4.2", "newobj .ctor");
+            "ldc.i4.1", "ldc.i4.2", "newobj .ctor(A, B)");
 
     private const string Methods = """
         struct S(let A: Int) {
@@ -197,7 +198,7 @@ public sealed class EmitterStructTests
                 ("Pad$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "n, by, text, $mask0"),
                 ("Me", MethodAttributes.Public | MethodAttributes.HideBySig, "", ""),
             ],
-            FindType(reader, "S").GetMethods().Skip(2).Take(4).Select(reader.GetMethodDefinition).Select(method => (
+            FindType(reader, "S").GetMethods().Skip(3).Take(4).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
                 method.Attributes,
                 AttributesOf(reader, method.GetCustomAttributes()),
@@ -256,11 +257,11 @@ public sealed class EmitterStructTests
 
     [Fact]
     public void ValueWithoutAnAddress_IsStoredInATemporary()
-        => ILReader.AssertContainsRun(ILReader.Instructions(Mutations), "newobj .ctor", "stloc.0", "ldloca.s 0", "call Get");
+        => ILReader.AssertContainsRun(ILReader.Instructions(Mutations), "newobj .ctor(A, B)", "stloc.0", "ldloca.s 0", "call Get");
 
     [Fact]
     public void AssignmentOfSelf_StoresTheStructAtItsAddress()
-        => Assert.Equal(["ldarg.0", "ldc.i4.0", "ldc.i4.0", "newobj .ctor", "stobj S", "ret"], ILReader.Instructions(Mutations, "Clear"));
+        => Assert.Equal(["ldarg.0", "ldc.i4.0", "ldc.i4.0", "newobj .ctor(A, B)", "stobj S", "ret"], ILReader.Instructions(Mutations, "Clear"));
 
     [Fact]
     public void Struct_ImplementsIEquatableOfItself_AndHasTheMembersThatCompareIt() => Inspect(Counter, static reader =>
@@ -277,7 +278,7 @@ public sealed class EmitterStructTests
                 ("op_Equality", Operator, "CompilerGeneratedAttribute", "left, right"),
                 ("op_Inequality", Operator, "CompilerGeneratedAttribute", "left, right"),
             ],
-            type.GetMethods().Skip(2).Select(reader.GetMethodDefinition).Select(method => (
+            type.GetMethods().TakeLast(5).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
                 method.Attributes,
                 AttributesOf(reader, method.GetCustomAttributes()),
@@ -331,6 +332,97 @@ public sealed class EmitterStructTests
             ["ldarga.s 0", "ldarg.1", "call Equals(other)", "ldc.i4.0", "ceq", "ret"],
             InstructionsOf(Source, "S", "op_Inequality", "left, right"));
     }
+
+    [Fact]
+    public void GeneratedToStringAndCopy_FollowTheDeclaredMethods() => Inspect(Counter, static reader =>
+        Assert.Equal(
+            [
+                ("ToString", MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual, "CompilerGeneratedAttribute", ""),
+                ("Copy", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "Name, Count"),
+                ("Copy$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "Name, Count, $mask0"),
+            ],
+            FindType(reader, "Counter").GetMethods().Skip(5).Take(3).Select(reader.GetMethodDefinition).Select(method => (
+                reader.GetString(method.Name),
+                method.Attributes,
+                AttributesOf(reader, method.GetCustomAttributes()),
+                string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name)))))));
+
+    [Fact]
+    public void Overrides_AreVirtual_AndNothingIsGeneratedForThem() => Inspect(
+        "struct S {\noverride func ToString(): String = \"\"\noverride func GetHashCode(): Int = 1\nfunc Get(): Int = 1 }\nfunc Main() { }",
+        static reader =>
+        {
+            const MethodAttributes Method = MethodAttributes.Public | MethodAttributes.HideBySig;
+            Assert.Equal(
+                [
+                    ("ToString", Method | MethodAttributes.Virtual, ""),
+                    ("GetHashCode", Method | MethodAttributes.Virtual, ""),
+                    ("Get", Method, ""),
+                ],
+                FindType(reader, "S").GetMethods().Select(reader.GetMethodDefinition)
+                    .Select(method => (reader.GetString(method.Name), method.Attributes, AttributesOf(reader, method.GetCustomAttributes())))
+                    .Where(static method => method.Item1 is "ToString" or "GetHashCode" or "Get"));
+        });
+
+    private const string Copied = "struct S(let N: Int, var T: String, unused: Int)\nstruct Empty\nfunc F(s: S) { s.Copy(T: \"a\") }\nfunc Main() { }";
+
+    [Fact]
+    public void Copy_CreatesTheCopyWithAConstructorThatStartsFromTheStruct()
+    {
+        Assert.Equal(["ldarg.0", "ldarg.1", "ldarg.2", "newobj .ctor(source, N, T)", "ret"], InstructionsOf(Copied, "S", "Copy", "N, T"));
+        Assert.Equal(
+            [
+                "ldarg.0", "ldarg.1", "ldobj S", "stobj S",
+                "ldarg.0", "ldarg.2", "stfld <N>k__BackingField", "ldarg.0", "ldarg.3", "stfld <T>k__BackingField", "ret",
+            ],
+            InstructionsOf(Copied, "S", ".ctor", "source, N, T"));
+        Assert.Equal(["ldarg.0", "ldobj Empty", "ret"], InstructionsOf(Copied, "Empty", "Copy", ""));
+    }
+
+    [Fact]
+    public void StubOfCopy_ReadsEachOmittedPropertyFromTheStruct()
+    {
+        Assert.Equal(["ldarga.s 0", "ldc.i4.0", "ldstr \"a\"", "ldc.i4.1", "call Copy$default", "pop", "ret"], ILReader.Instructions(Copied, "F"));
+        Assert.Equal(
+            [
+                "ldarg.3", "ldc.i4.1", "and", "brfalse label", "ldarg.0", "call get_N", "starg.s 1",
+                "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "call get_T", "starg.s 2",
+                "ldarg.0", "ldarg.1", "ldarg.2", "call Copy", "ret",
+            ],
+            ILReader.Instructions(Copied, "Copy$default"));
+    }
+
+    [Fact]
+    public void CopyConstructor_TakesTheStructAsAnInParameter() => Inspect(Copied, static reader =>
+    {
+        var constructor = FindType(reader, "S").GetMethods().Select(reader.GetMethodDefinition).Single(static method => (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Private);
+        Assert.Equal(
+            [("source", ParameterAttributes.In), ("N", ParameterAttributes.None), ("T", ParameterAttributes.None)],
+            constructor.GetParameters().Select(reader.GetParameter).Select(parameter => (reader.GetString(parameter.Name), parameter.Attributes)));
+
+        var signature = reader.GetBlobReader(constructor.Signature);
+        Assert.True(signature.ReadSignatureHeader().IsInstance);
+        Assert.Equal(3, signature.ReadCompressedInteger());
+        Assert.Equal(SignatureTypeCode.Void, signature.ReadSignatureTypeCode());
+        Assert.Equal(SignatureTypeCode.RequiredModifier, signature.ReadSignatureTypeCode());
+        Assert.Equal("InAttribute", reader.GetString(reader.GetTypeReference((TypeReferenceHandle)signature.ReadTypeHandle()).Name));
+        Assert.Equal(SignatureTypeCode.ByReference, signature.ReadSignatureTypeCode());
+    });
+
+    [Fact]
+    public void ToString_OfAStructInAPlace_IsCalledOnItsAddress_WithoutBoxing()
+        => Assert.Equal(["ldarga.s 0", "call ToString", "call Console::WriteLine", "ret"],
+            ILReader.Instructions("struct S(let N: Int)\nfunc F(s: S) { Print(s) }\nfunc Main() { }", "F"));
+
+    [Theory]
+    [InlineData("ToString")]
+    [InlineData("Copy")]
+    [InlineData("Copy$default")]
+    public void GeneratedMethods_DoNotBoxPrimitivesStringsAndStructs(string method)
+        => Assert.DoesNotContain(
+            InstructionsOf("struct S(let N: Int, let D: Double, let B: Bool, let T: String, let I: Inner)\nstruct Inner\nfunc Main() { }",
+                "S", method, method switch { "ToString" => "", "Copy" => "N, D, B, T, I", _ => "N, D, B, T, I, $mask0" }),
+            static instruction => instruction.StartsWith("box", StringComparison.Ordinal));
 
     [Fact]
     public void Comparison_OfStructs_DoesNotBox()

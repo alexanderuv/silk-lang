@@ -24,6 +24,7 @@ internal sealed class CoreTypes
         ("System.Collections.Generic", "EqualityComparer`1"),
         ("System.Globalization", "CultureInfo"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
+        ("System.Runtime.InteropServices", "InAttribute"),
     ];
 
     // The primitive type each of those that represent one stands for.
@@ -76,6 +77,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.</summary>
     public MetadataTypeSymbol CompilerGeneratedAttribute => _types[("System.Runtime.CompilerServices", "CompilerGeneratedAttribute")];
+
+    /// <summary>Gets <c>System.Runtime.InteropServices.InAttribute</c>.</summary>
+    public MetadataTypeSymbol InAttribute => _types[("System.Runtime.InteropServices", "InAttribute")];
 
     /// <summary>
     /// Finds the types in <paramref name="references"/>.

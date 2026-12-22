@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Text;
 
@@ -11,12 +12,15 @@ namespace Silk.Compiler.Symbols;
 /// <remarks>
 /// The members refer to types, and any type may be declared later in the file, so a struct exists
 /// before its members do: <see cref="DefineMembers"/> and <see cref="AddMethod"/> add them once
-/// every type name is known. Only the generated methods, whose types are known, are there from the start.
+/// every type name is known. Only the methods that every struct has with the same types are there from
+/// the start.
 /// </remarks>
 internal sealed class StructSymbol : NamedTypeSymbol
 {
     private readonly List<MethodSymbol> _methods = [];
+    private readonly HashSet<MethodSymbol> _replacements = [];
     private ConstructorSymbol? _constructor;
+    private MethodSymbol? _copyMethod;
 
     /// <summary>
     /// Creates a struct without its members.
@@ -24,14 +28,16 @@ internal sealed class StructSymbol : NamedTypeSymbol
     /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
     /// <param name="name">The struct's name.</param>
     /// <param name="declaration">The declaration.</param>
-    public StructSymbol(string @namespace, string name, StructDeclaration declaration)
+    /// <param name="getTypeMethod"><c>GetType()</c> of <c>Any</c>.</param>
+    public StructSymbol(string @namespace, string name, StructDeclaration declaration, MetadataMethod getTypeMethod)
         : base(@namespace, name)
     {
         Declaration = declaration;
         EqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("other", this)], TypeSymbol.Bool);
-        ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", TypeSymbol.Any)], TypeSymbol.Bool);
-        GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int);
-        GeneratedMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod];
+        ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", TypeSymbol.Any)], TypeSymbol.Bool) { IsOverride = true };
+        GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int) { IsOverride = true };
+        ToStringMethod = new MethodSymbol(this, "ToString", [], TypeSymbol.String) { IsOverride = true };
+        CommonMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod, ToStringMethod, getTypeMethod];
     }
 
     /// <summary>Gets the syntax of the declaration.</summary>
@@ -49,20 +55,41 @@ internal sealed class StructSymbol : NamedTypeSymbol
     public MethodSymbol ObjectEqualsMethod { get; }
 
     /// <summary>
-    /// Gets the generated method that returns the hash code, which is the same for equal values.
+    /// Gets the method that returns the hash code, which is the same for equal values: the generated
+    /// one, or the one that the program declares instead (rule 4.4.6).
     /// </summary>
-    public MethodSymbol GetHashCodeMethod { get; }
+    public MethodSymbol GetHashCodeMethod { get; private set; }
 
     /// <summary>
-    /// Gets the methods that the compiler generates.
+    /// Gets the method that returns the text form (rule 3.12.2): the generated one, or the one that
+    /// the program declares instead (rule 4.4.6).
     /// </summary>
-    public ImmutableArray<MethodSymbol> GeneratedMethods { get; }
+    public MethodSymbol ToStringMethod { get; private set; }
+
+    /// <summary>
+    /// Gets the generated method that returns a copy with some properties replaced (rule 4.4.8). It has
+    /// a parameter for each of <see cref="Properties"/>, whose default is the value of the property.
+    /// </summary>
+    public MethodSymbol CopyMethod => _copyMethod ?? throw MembersNotDefined();
+
+    /// <summary>
+    /// Gets the constructor that <see cref="CopyMethod"/> calls, which no program can: it takes a value
+    /// to copy and then the new value of each property. It is <see langword="null"/> for a struct
+    /// without properties.
+    /// </summary>
+    public ConstructorSymbol? CopyConstructor { get; private set; }
+
+    /// <summary>
+    /// Gets the methods that every struct has, without those that the program declares instead: the
+    /// generated ones and <c>GetType()</c>, which it inherits.
+    /// </summary>
+    public ImmutableArray<FunctionSymbol> CommonMethods { get; private set; }
 
     /// <inheritdoc/>
     public override bool IsValueType => true;
 
     /// <summary>Gets the primary constructor, which a struct without a parameter list has too (rule 4.4.10).</summary>
-    public ConstructorSymbol Constructor => _constructor ?? throw new UnreachableException($"The members of '{Name}' are not defined yet.");
+    public ConstructorSymbol Constructor => _constructor ?? throw MembersNotDefined();
 
     /// <summary>
     /// Gets the properties, in source order. Each is a <c>let</c> or <c>var</c> parameter of the
@@ -80,6 +107,20 @@ internal sealed class StructSymbol : NamedTypeSymbol
         Debug.Assert(_constructor is null, $"The members of '{Name}' are already defined.");
         _constructor = new ConstructorSymbol(this, parameters, properties);
         Properties = [.. properties.OfType<PropertySymbol>()];
+
+        _copyMethod = new MethodSymbol(
+            this, "Copy", [.. Properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i, hasDefault: true))], this);
+        CommonMethods = CommonMethods.Add(_copyMethod);
+        if (Properties.IsEmpty)
+            return;
+
+        CopyConstructor = new ConstructorSymbol(
+            this,
+            [
+                new ParameterSymbol("source", this, referenceKind: ReferenceKind.In),
+                .. Properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i + 1)),
+            ],
+            [null, .. Properties]);
     }
 
     /// <summary>
@@ -90,7 +131,30 @@ internal sealed class StructSymbol : NamedTypeSymbol
     /// <summary>
     /// Adds <paramref name="method"/> to the methods.
     /// </summary>
-    public void AddMethod(MethodSymbol method) => _methods.Add(method);
+    /// <param name="method">The method.</param>
+    /// <param name="replaced">
+    /// The one of <see cref="CommonMethods"/> with the same signature, which the struct then no longer
+    /// has, or <see langword="null"/>.
+    /// </param>
+    public void AddMethod(MethodSymbol method, FunctionSymbol? replaced)
+    {
+        _methods.Add(method);
+        if (replaced is null)
+            return;
+
+        _replacements.Add(method);
+        CommonMethods = CommonMethods.Remove(replaced);
+        if (replaced == ToStringMethod)
+            ToStringMethod = method;
+        else if (replaced == GetHashCodeMethod)
+            GetHashCodeMethod = method;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/> has the signature of a method that every struct has and
+    /// takes its place. One that may not has been reported.
+    /// </summary>
+    public bool IsReplacement(MethodSymbol method) => _replacements.Contains(method);
 
     /// <summary>
     /// Finds the property <paramref name="name"/>.
@@ -99,14 +163,17 @@ internal sealed class StructSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the methods <paramref name="name"/>: those that the body declares, in source order, and
-    /// then the generated ones.
+    /// then those that every struct has.
     /// </summary>
-    public IEnumerable<MethodSymbol> FindMethods(string name) => _methods.Concat(GeneratedMethods).Where(method => method.Name == name);
+    public IEnumerable<FunctionSymbol> FindMethods(string name) => _methods.Concat<FunctionSymbol>(CommonMethods).Where(method => method.Name == name);
+
+    private UnreachableException MembersNotDefined() => new($"The members of '{Name}' are not defined yet.");
 }
 
 /// <summary>
-/// The primary constructor of a <see cref="StructSymbol"/>. It is called by the name of the
-/// struct, and its <see cref="FunctionSymbol.ReturnType"/> is the struct.
+/// The primary constructor of a <see cref="StructSymbol"/>, which is called by the name of the
+/// struct, or its <see cref="StructSymbol.CopyConstructor"/>. The <see cref="FunctionSymbol.ReturnType"/>
+/// is the struct.
 /// </summary>
 /// <param name="declaringType">The struct.</param>
 /// <param name="parameters">The parameters.</param>

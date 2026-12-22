@@ -58,7 +58,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Returns the constructors, functions and Main of <paramref name="program"/>, with every body and
-    /// parameter default lowered; its diagnostics and global scope, which flow analysis
+    /// parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs; its diagnostics and global scope, which flow analysis
     /// and emitting do not use, are not carried over.
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
@@ -68,19 +68,22 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundFunction? main = null;
         foreach (var function in program.Functions)
         {
-            var lowered = new BoundFunction(
-                function.Symbol, function.Parameters, lowerer.LowerBody(function), lowerer.LowerDefaults(function), function.DefaultConstants);
+            var lowered = lowerer.LowerFunction(function);
             functions.Add(lowered);
             if (function == program.MainFunction)
                 main = lowered;
         }
 
+        functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
         return new LoweredProgram(
             [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, lowerer.LowerDefaults(constructor), constructor.DefaultConstants))],
             functions,
             main,
             program.Namespace);
     }
+
+    private BoundFunction LowerFunction(BoundFunction function)
+        => new(function.Symbol, function.Parameters, LowerBody(function), LowerDefaults(function), function.DefaultConstants);
 
     private IReadOnlyList<BoundExpression?> LowerDefaults(BoundCallable callable)
         => [.. callable.Defaults.Select(value => value is null ? null : RewriteExpression(value))];

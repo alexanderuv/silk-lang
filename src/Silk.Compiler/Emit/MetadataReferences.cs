@@ -88,6 +88,11 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(".ctor", isStatic: false)).Method;
 
     /// <summary>
+    /// <c>System.Runtime.InteropServices.InAttribute</c>.
+    /// </summary>
+    public TypeReferenceHandle GetInAttribute() => GetTypeReference(_core.InAttribute);
+
+    /// <summary>
     /// <c>String.Concat</c> of <paramref name="count"/> strings, each a separate argument.
     /// </summary>
     public CallTarget GetStringConcat(int count)

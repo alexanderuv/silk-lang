@@ -1,0 +1,109 @@
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// The errors about members of a struct that stand in for the generated ones, or have their names
+/// (rules 4.4.6 and 4.4.7).
+/// </summary>
+public sealed class BinderStructOverrideTests
+{
+    [Theory]
+    [InlineData("func ToString(): String = \"\"", "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
+    [InlineData("func GetHashCode(): Int = 1", "SILK2122 2:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
+    [InlineData("mutating func ToString(): Int = 1", "SILK2122 2:15: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
+    [InlineData("func Equals(other: S): Bool = true", "SILK2123 2:6: 'Equals(S)' is defined for every struct and cannot be declared")]
+    [InlineData("func Equals(other: Any): Bool = true", "SILK2123 2:6: 'Equals(Any)' is defined for every struct and cannot be declared")]
+    [InlineData("func Copy(a: Int, b: String): S = self", "SILK2123 2:6: 'Copy(Int, String)' is defined for every struct and cannot be declared")]
+    [InlineData("override func Copy(a: Int, b: String): S = self", "SILK2123 2:15: 'Copy(Int, String)' is defined for every struct and cannot be declared")]
+    [InlineData("mutating func Equals(other: S): Bool = true", "SILK2123 2:15: 'Equals(S)' is defined for every struct and cannot be declared")]
+    [InlineData("func GetType(): Int = 1", "SILK2123 2:6: 'GetType()' is defined for every struct and cannot be declared")]
+    [InlineData("override func GetType(): Int = 1", "SILK2123 2:15: 'GetType()' is defined for every struct and cannot be declared")]
+    [InlineData("override func Foo(): Int = 1", "SILK2124 2:15: 'Foo' overrides nothing; no base type of 'S' has a member named 'Foo'")]
+    [InlineData("override func Copy(): S = self", "SILK2124 2:15: 'Copy' overrides nothing; no base type of 'S' has a member named 'Copy'")]
+    [InlineData("override func ToString(n: Int): String = \"\"", "SILK2125 2:15: 'ToString(Int)' overrides nothing; 'Any' declares 'ToString()'")]
+    [InlineData("override func GetType(n: Int): Int = 1", "SILK2125 2:15: 'GetType(Int)' overrides nothing; 'Any' declares 'GetType()'")]
+    [InlineData("override func GetHashCode(): Long = 1L", "SILK2126 2:30: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override func ToString(): Any = \"\"", "SILK2126 2:27: 'ToString' returns 'Any', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override func ToString() = Get()", "SILK2126 2:15: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override func ToString() { }", "SILK2126 2:15: 'ToString' returns 'Unit', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override mutating func ToString(): String = \"\"", "SILK2127 2:10: 'ToString' cannot be 'mutating', because it is also called on values that may not change")]
+    [InlineData("mutating override func GetHashCode(): Int { A = 1; return A }", "SILK2127 2:1: 'GetHashCode' cannot be 'mutating', because it is also called on values that may not change")]
+    [InlineData("override func Equals(other: Any): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
+    [InlineData("override override func ToString(): String = \"\"", "SILK2107 2:10: The modifier 'override' is repeated")]
+    [InlineData("override func ToString(): Missing = \"\"", "SILK2014 2:27: The type 'Missing' could not be found")]
+    [InlineData("override func ToString(n: Missing): String = \"\"", "SILK2014 2:27: The type 'Missing' could not be found")]
+    [InlineData("func Copy(a: Missing, b: String): S = self", "SILK2014 2:14: The type 'Missing' could not be found")]
+    public void InvalidMember_IsReportedOnce_AndNotAtItsUses(string member, string error)
+        => AssertErrors(
+            $$"""
+            struct S(var A: Int, let B: String) {
+            {{member}}
+            func Get(): Int = 1 }
+            func Main() {
+                let s = S(1, "b")
+                Print(s)
+                Print("$s ${s.Get()} ${s == s}")
+                s.ToString()
+                s.GetHashCode()
+                s.Equals(s)
+                s.GetType()
+                s.Copy(2, "c")
+            }
+            """,
+            error);
+
+    [Theory]
+    [InlineData("Equals")]
+    [InlineData("GetHashCode")]
+    [InlineData("ToString")]
+    [InlineData("GetType")]
+    [InlineData("Copy")]
+    [InlineData("Deconstruct")]
+    public void PropertyWithTheNameOfAMemberOfEveryStruct_IsAnError(string name)
+        => AssertErrors(
+            $"struct S({name}: Int, let A: Int)\nstruct T(let A: Int, var {name}: Int)\nfunc Main() {{ T(1, 2).{name}\nPrint(T(1, 2)) }}",
+            $"SILK2121 2:26: A property cannot be named '{name}', because every struct has a member with that name");
+
+    [Fact]
+    public void SecondOverride_IsADuplicate()
+        => AssertErrors(
+            "struct S {\noverride func ToString(): String = \"\"\noverride func ToString(): String = \"\" }\nfunc Main() { Print(S()) }",
+            """
+            SILK2054 3:15: Function 'S.ToString()' is already declared; overloads must differ in parameter types
+            2:15: Previous declaration of 'S.ToString()'
+            """);
+
+    [Fact]
+    public void OverloadsOfTheGeneratedMembers_AreAllowed()
+        => AssertNoDiagnostics("""
+            struct S(let A: Int) {
+                func ToString(radix: Int): String = ToString()
+                func Equals(other: Int): Bool = Equals(self)
+                func GetHashCode(seed: Int): Int = GetHashCode()
+                func GetType(n: Int): Int = n
+                func Copy(a: String): S = Copy()
+                func Deconstruct(n: Int): Int = n
+            }
+            func Main() { }
+            """);
+
+    [Theory]
+    [InlineData("p.Copy(Z: 1)", "SILK2047 3:8: 'Point.Copy' has no parameter named 'Z'")]
+    [InlineData("p.Copy(1, X: 2)", "SILK2048 3:11: Parameter 'X' of 'Point.Copy' is given more than one argument")]
+    [InlineData("p.Copy(1, 2, 3)", "SILK2006 3:14: Too many arguments for 'Point.Copy': it takes 2")]
+    [InlineData("p.Copy(\"a\")", "SILK2007 3:8: Argument for parameter 'X' of 'Point.Copy': cannot convert type 'String' to 'Int'")]
+    [InlineData("Point.Copy()", "SILK2067 3:7: 'Point.Copy' is not static; use it through a value of type 'Point'")]
+    [InlineData("let c = p.Copy", "SILK2084 3:11: 'Point.Copy' is a method and must be called")]
+    [InlineData("let t = p.GetType", "SILK2084 3:11: 'Any.GetType' is a method and must be called")]
+    public void InvalidUseOfAGeneratedMember_IsReported(string statement, string error)
+        => AssertErrors($"struct Point(let X: Int, let Y: Int)\nfunc Main() {{ let p = Point(1, 2)\n{statement} }}", error);
+
+    [Fact]
+    public void MemberOfEveryStruct_UsedAsAValueByItsName_IsAMethod()
+        => AssertErrors(
+            "struct S {\nfunc F() { let t = GetType\nlet c = Copy } }\nfunc Main() { }",
+            "SILK2084 2:20: 'Any.GetType' is a method and must be called",
+            "SILK2084 3:9: 'S.Copy' is a method and must be called");
+}

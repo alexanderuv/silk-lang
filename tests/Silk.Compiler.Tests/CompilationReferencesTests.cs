@@ -474,6 +474,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System", "ValueType"),
                 ("System.Globalization", "CultureInfo"),
                 ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
+                ("System.Runtime.InteropServices", "InAttribute"),
             ],
         }.Build());
 

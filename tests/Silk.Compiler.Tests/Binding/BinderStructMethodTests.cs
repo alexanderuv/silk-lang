@@ -161,34 +161,16 @@ public sealed class BinderStructMethodTests
         => AssertErrors("struct S { abstract func F(): Int }\nfunc Main() { }", "SILK2015 1:12: The modifier 'abstract' is not yet supported by the compiler");
 
     [Theory]
-    [InlineData("ToString()")]
-    [InlineData("GetType()")]
-    [InlineData("Copy()")]
-    [InlineData("Copy(1)")]
-    public void GeneratedMember_ComesBeforeATopLevelFunction(string call)
+    [InlineData("ToString()", "String")]
+    [InlineData("GetType()", "Type")]
+    [InlineData("Copy()", "S")]
+    [InlineData("Copy(1)", "S")]
+    public void GeneratedMember_ComesBeforeATopLevelFunction(string call, string type)
     {
         var name = call[..call.IndexOf('(', StringComparison.Ordinal)];
-        AssertErrors(
-            $"struct S(let X: Int) {{\nfunc F() {{ {call} }} }}\nfunc {name}() {{ }}\nfunc {name}(n: Any) {{ }}\nfunc Main() {{ }}",
-            $"SILK2015 2:12: The member '{name}' of a struct is not yet supported by the compiler");
+        AssertNoDiagnostics(
+            $"struct S(let X: Int) {{\nfunc F(): {type} = {call} }}\nfunc {name}() {{ }}\nfunc {name}(n: Any) {{ }}\nfunc Main() {{ }}");
     }
-
-    [Theory]
-    [InlineData("ToString", "radix: Int", "")]
-    [InlineData("Equals", "a: Int, b: Int", "self")]
-    [InlineData("Copy", "a: Int, b: Int", "X: 2")]
-    public void OverloadOfAGeneratedMember_IsNotReportedAgainAtCallsOfEither(string name, string parameters, string arguments)
-        => AssertErrors(
-            $$"""
-            struct S(let X: Int) {
-                func {{name}}({{parameters}}): String = ""
-                func F(): Int = {{name}}({{arguments}})
-                func G() { self.{{name}}({{arguments}}); self.{{name}}; {{name}}(1, 2, 3) }
-            }
-            func {{name}}(): String = ""
-            func Main() { S(1).{{name}}() }
-            """,
-            $"SILK2015 2:10: A method named '{name}' in a struct is not yet supported by the compiler");
 
     [Theory]
     [InlineData("func P(): Int = 1", "let P: Int = 1", 3, 1, "A property in a struct body")]
@@ -268,15 +250,6 @@ public sealed class BinderStructMethodTests
     [InlineData("F = 1", "SILK2024 5:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
     public void InvalidUseInAMethod_IsReported(string statement, string error)
         => AssertErrors($"struct S(var X: Int) {{\nfunc F(a: Int) {{ }}\nfunc G() {{ }}\nfunc Use() {{\n{statement}\n}} }}\nfunc Main() {{ }}", error);
-
-    [Theory]
-    [InlineData("Print(self)", "7: The text of a struct")]
-    [InlineData("ToString()", "1: The member 'ToString' of a struct")]
-    [InlineData("self.Copy()", "6: The member 'Copy' of a struct")]
-    public void UseThatIsNotYetSupportedInAMethod_IsReported(string statement, string error)
-        => AssertErrors(
-            $"struct S(var X: Int) {{ func Use() {{\n{statement}\n}} }}\nfunc Main() {{ }}",
-            $"SILK2015 2:{error} is not yet supported by the compiler");
 
     [Fact]
     public void ErrorAboutATypeWithTheNameOfAProperty_NamesTheTypeInFull()

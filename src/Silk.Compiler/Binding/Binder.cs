@@ -142,6 +142,7 @@ internal sealed partial class Binder
         }
 
         ReportReturnTypeCycles();
+        CheckOverrideReturnTypes();
 
         // A Main the parser abandoned is declared, typed Error, so it is not missing.
         if (mainFunction is not null)
@@ -953,7 +954,7 @@ internal sealed partial class Binder
 
         var (binary, whyNoCommonType) = OperatorTable.ApplyBinary(syntax, kind, left, right);
         if (binary is not null)
-            return kind == BinaryOperatorKind.Add && !CheckHasText(right) ? new BoundErrorExpression(syntax) : binary;
+            return binary;
 
         if (IsEquality(kind))
         {
@@ -1043,7 +1044,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
-                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value) || !CheckHasText(value);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
                     parts.Add(value);
                     break;
             }
@@ -1071,7 +1072,7 @@ internal sealed partial class Binder
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
                 return ReadMember(syntax, property, new BoundSelfExpression(syntax, property.DeclaringType));
-            case MethodSymbol method:
+            case FunctionSymbol method when IsInstanceMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
@@ -1098,7 +1099,7 @@ internal sealed partial class Binder
 
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
-        if (context.EnclosingType is { } enclosing && ReportUnknownMethod(enclosing, name, nameSpan, syntax.Arguments.Count, context))
+        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name))
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
@@ -1176,12 +1177,14 @@ internal sealed partial class Binder
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 
-        if (call.Function is MethodSymbol method)
+        if (IsInstanceMethod(call.Function))
         {
-            // A method called by its name alone runs on the struct that the code around it is in.
-            receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: method);
+            // A method called by its name alone runs on the struct that the code around it is in. A
+            // mutating method in place of one that every struct has was reported where it is declared.
+            receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: call.Function);
             if (receiver is BoundErrorExpression
-                || method.IsMutating
+                || call.Function is MethodSymbol { IsMutating: true } method
+                && !method.DeclaringType.IsReplacement(method)
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, method.DisplayName, syntax, receiver, context))
             {
                 return new BoundErrorExpression(syntax);
@@ -1258,7 +1261,7 @@ internal sealed partial class Binder
             else if (function.Intrinsic == Intrinsic.Print)
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
-                argumentsOk &= CheckHasValue(boundArguments[i]) && CheckHasText(boundArguments[i]);
+                argumentsOk &= CheckHasValue(boundArguments[i]);
                 continue;
             }
             else

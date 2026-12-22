@@ -46,7 +46,8 @@ internal static class DefaultStub
             "init" + Suffix,
             accessibility | MethodAttributes.HideBySig | MethodAttributes.Static,
             [
-                .. constructor.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type, IsReference: parameter.HasDefault)),
+                .. constructor.Parameters.Select(static parameter => new EmittedParameter(
+                    parameter.Name, parameter.Type, ReferenceKind: parameter.HasDefault ? ReferenceKind.Ref : ReferenceKind.None)),
                 .. DefineMasks(constructor.Parameters.Count),
             ],
             TypeSymbol.Unit);

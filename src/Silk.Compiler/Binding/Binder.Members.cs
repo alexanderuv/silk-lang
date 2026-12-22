@@ -531,6 +531,11 @@ internal sealed partial class Binder
     private static bool IsStatic(FunctionSymbol method) => method is MetadataMethod { IsStatic: true };
 
     /// <summary>
+    /// Gets whether <paramref name="function"/> is a method that is called on a value.
+    /// </summary>
+    private static bool IsInstanceMethod(FunctionSymbol function) => function is MethodSymbol or MetadataMethod { IsStatic: false, IsConstructor: false };
+
+    /// <summary>
     /// Gets whether <paramref name="method"/> has type parameters.
     /// </summary>
     private static bool IsGeneric(FunctionSymbol method) => method is MetadataMethod { Arity: > 0 };

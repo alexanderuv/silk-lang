@@ -46,6 +46,9 @@ internal sealed class TextConversion(CoreTypes core)
                 return new BoundBlockExpression(syntax, block.Statements, ToText(last, syntax));
         }
 
+        if (value.Type is StructSymbol type)
+            return TextOfDeclaredStruct(value, type, syntax);
+
         return value.Type.ToStringConversion switch
         {
             ToStringConversion.Identity => MayBeNull(value) ? new BoundCoalesceExpression(syntax, value, Literal("null", syntax)) : value,
@@ -78,6 +81,8 @@ internal sealed class TextConversion(CoreTypes core)
     {
         BoundLiteralExpression or BoundConcatenationExpression or BoundCoalesceExpression => false,
         BoundCallExpression { Function: MetadataMethod method } => !IsConvertToString(method),
+        // The generated ToString.
+        BoundCallExpression { Function: MethodSymbol { IsGenerated: true } } => false,
         BoundIfExpression { Else: { } @else } conditional => MayBeNull(conditional.Then) || MayBeNull(@else),
         BoundBlockExpression { Value: { } last } => MayBeNull(last),
         _ => text.Type.HasValue,
@@ -109,6 +114,31 @@ internal sealed class TextConversion(CoreTypes core)
         }
 
         return new BoundCallExpression(syntax, method, [value, InvariantCulture(syntax)]);
+    }
+
+    /// <summary>
+    /// Returns the text of <paramref name="value"/>, of the struct <paramref name="type"/> that the
+    /// program declares: what its <c>ToString</c> returns, or nothing if that is null. The method
+    /// changes nothing, so it needs no copy of a struct that has an address.
+    /// </summary>
+    private BoundExpression TextOfDeclaredStruct(BoundExpression value, StructSymbol type, SyntaxNode syntax)
+    {
+        // An override with another return type has been reported, so the text does not matter.
+        if (type.ToStringMethod.ReturnType != TypeSymbol.String)
+            return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("", syntax));
+
+        if (value.IsPlace)
+            return Call(value);
+
+        var variable = new VariableSymbol("<value>", type);
+        return new BoundBlockExpression(
+            syntax, [new BoundVariableDeclaration(syntax, variable, value)], Call(new BoundVariableExpression(syntax, variable)));
+
+        BoundExpression Call(BoundExpression receiver)
+        {
+            var text = new BoundCallExpression(syntax, type.ToStringMethod, [], receiver: receiver);
+            return MayBeNull(text) ? new BoundCoalesceExpression(syntax, text, Literal("", syntax)) : text;
+        }
     }
 
     /// <summary>

@@ -1038,6 +1038,73 @@ internal static class DiagnosticDescriptors
             title: "'self' in the default value of a constructor parameter",
             messageFormat: "The default value of constructor parameter '{0}' cannot use 'self'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A property with the name of a member that every type of its kind has (rule 4.4.7).
+        /// Arguments: the name, and the kind of type, such as <c>struct</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor PropertyNamedLikeCommonMember = new(
+            id: "SILK2121",
+            title: "Property with the name of a generated member",
+            messageFormat: "A property cannot be named '{0}', because every {1} has a member with that name",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A method that overrides another without saying so (rule 4.4.6). Arguments: the method's
+        /// name and the type that declares the other.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MissingOverride = new(
+            id: "SILK2122",
+            title: "Missing 'override'",
+            messageFormat: "'{0}' must be marked 'override' because it overrides '{1}.{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A method with the signature of a member that every struct has and that cannot be replaced
+        /// (rule 4.4.6). Argument: the signature.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CommonMemberDeclared = new(
+            id: "SILK2123",
+            title: "Declaration of a generated member",
+            messageFormat: "'{0}' is defined for every struct and cannot be declared",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> of a name that no base type has. Arguments: the member's name and the
+        /// type that declares it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridesNoMember = new(
+            id: "SILK2124",
+            title: "'override' of nothing",
+            messageFormat: "'{0}' overrides nothing; no base type of '{1}' has a member named '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> with other parameters than the member of its name. Arguments: its
+        /// signature, the type that declares the member, and the signature there.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridesNoSignature = new(
+            id: "SILK2125",
+            title: "'override' with other parameters",
+            messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> with another return type than the member it overrides. Arguments: the
+        /// name, its return type, the type that declares the member, and the return type there.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverrideReturnTypeMismatch = new(
+            id: "SILK2126",
+            title: "'override' with another return type",
+            messageFormat: "'{0}' returns '{1}', but '{2}.{0}' returns '{3}'; an override returns the same type or a reference type that is a subtype of it",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>mutating</c> method that overrides one of <c>Any</c> (rule 4.4.6). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor MutatingOverride = new(
+            id: "SILK2127",
+            title: "'mutating' override",
+            messageFormat: "'{0}' cannot be 'mutating', because it is also called on values that may not change",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

@@ -82,11 +82,13 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
 - **V5 (structs)** is in progress.
-  - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration. The rest is still an error: changing a struct inside a struct, `Copy`, and conversion to text.
+  - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration. Changing a struct inside a struct is still an error.
   - A constructor parameter can have a default, which sees the parameters before it but not `self`: `struct Box(let W: Int, let H: Int = W)`. .NET sees literal defaults as optional parameters, and a constructor without parameters when all have defaults. The constructor and the top-level functions of its name are overloads of each other.
   - A struct can have methods, `func Sum(): Int = X + Y`, with overloads, defaults and inferred return types. In them `self` is the struct, and a name without it means a local or parameter, then a member, then a top-level function, then a built-in one.
   - A struct in a `var` changes through its `var` properties and its `mutating` methods: `c.Count += 1`, `c.Increment()`. Inside, only a `mutating` method can change `self`, also with `self = Counter(0)`. Any other change is an error that says why the struct cannot change there.
-  - `==`, `!=`, `Equals` and `GetHashCode` compare structs by their properties, also when they are boxed: `Point(1, 2) == Point(1, 2)`. A struct converts to `Any`. The text of one held as `Any` is only its type's name until `ToString` is generated.
+  - `==`, `!=`, `Equals` and `GetHashCode` compare structs by their properties, also when they are boxed: `Point(1, 2) == Point(1, 2)`. A struct converts to `Any`.
+  - A struct prints its name and properties, also inside another struct or as `Any`: `Print(p)` shows `Point(X=1, Y=2)`. `override func ToString(): String` and `override func GetHashCode(): Int` replace the generated members everywhere.
+  - `p.Copy(Y: 5)` returns a copy with some properties replaced, without running the constructor.
   - A struct is a sealed .NET value type whose properties have private backing fields.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).

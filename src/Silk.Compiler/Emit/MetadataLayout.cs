@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
@@ -210,8 +211,11 @@ internal sealed class MetadataLayout
         for (var i = 0; i < parameters.Length; i++)
         {
             var constant = parameters[i].Constant;
+            var attributes = parameters[i].ReferenceKind == ReferenceKind.In ? ParameterAttributes.In : ParameterAttributes.None;
+            if (constant is not null)
+                attributes |= ParameterAttributes.Optional | ParameterAttributes.HasDefault;
             var parameter = metadata.AddParameter(
-                attributes: constant is null ? ParameterAttributes.None : ParameterAttributes.Optional | ParameterAttributes.HasDefault,
+                attributes,
                 name: metadata.GetOrAddString(parameters[i].Name),
                 sequenceNumber: i + 1);
             Debug.Assert(
@@ -229,7 +233,13 @@ internal sealed class MetadataLayout
                 parameterTypes =>
                 {
                     foreach (var parameter in parameters)
-                        references.Encode(parameterTypes.AddParameter().Type(parameter.IsReference), parameter.Type);
+                    {
+                        // The modifier tells an `in` parameter from a `ref` one, also where only the signature is compared.
+                        var encoder = parameterTypes.AddParameter();
+                        if (parameter.ReferenceKind == ReferenceKind.In)
+                            encoder.CustomModifiers().AddModifier(references.GetInAttribute(), isOptional: false);
+                        references.Encode(encoder.Type(isByRef: parameter.ReferenceKind != ReferenceKind.None), parameter.Type);
+                    }
                 });
 
         var handle = metadata.AddMethodDefinition(

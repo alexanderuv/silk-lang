@@ -84,7 +84,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)
         {
-            bodyOffsets[methods[function.Symbol]] = MethodBodyEmitter.EmitFunction(context, function);
+            var method = methods[function.Symbol];
+            bodyOffsets[method] = MethodBodyEmitter.EmitFunction(context, function);
+            if (function.Symbol is MethodSymbol { IsGenerated: true })
+                MarkAsGenerated(layout.GetHandle(method));
             if (stubs.TryGetValue(function.Symbol, out var stub))
             {
                 bodyOffsets[stub] = MethodBodyEmitter.EmitDefaultStub(context, function);
@@ -161,7 +164,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     private static EmittedMethod DefineMethod(BoundFunction function)
         => new(
             function.Symbol.Name,
-            function.Symbol is MethodSymbol ? FunctionAttributes : FunctionAttributes | MethodAttributes.Static,
+            function.Symbol switch
+            {
+                MethodSymbol { IsOverride: true } => FunctionAttributes | MethodAttributes.Virtual,
+                MethodSymbol => FunctionAttributes,
+                _ => FunctionAttributes | MethodAttributes.Static,
+            },
             EmittedParameter.Of(function),
             function.Symbol.ReturnType);
 }

@@ -145,6 +145,21 @@ public sealed class CompilationTests
             "struct-equality.silk",
             "true true false\ntrue\nfalse\ntrue\ntrue false\ntrue false false\na point, an object equal to it\n"
         },
+        {
+            "struct-generated-members.silk",
+            """
+            Point(X=1, Y=2)
+            Point(X=1, Y=5)
+            Point(X=1, Y=2) is unchanged, and true
+            Line(Name=a b, Start=Point(X=1, Y=2), End=Point(X=3, Y=2), Dashed=true, Width=1.5)
+            Line(Name=a b, Start=Point(X=1, Y=2), End=Point(X=1, Y=2), Dashed=false, Width=1.5)
+            12 EUR
+            Item(Name=pen, Price=12 EUR)
+            3 x 12 EUR, 1250
+            Empty() true
+
+            """
+        },
         { "struct-methods.silk", "3\n30\n4\n5\n6\n17\nfits 3\ntoo long\n" },
         { "struct-mutation.silk", "Ann: 300\ntrue false 247\n147 247\n247 497\nAnn: 497, Bob: 5, Bob: 10\n" },
         { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
@@ -417,6 +432,20 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedBinaryOperator.Id} 9:7: Operator '+' cannot be applied to operands of type 'Point' and 'Point'",
                 $"{Binder.UndefinedBinaryOperator.Id} 10:13: Operator '===' cannot be applied to operands of type 'Point' and 'Point'",
                 $"{Binder.UndefinedUnaryOperator.Id} 11:6: Operator '++' cannot be applied to an operand of type 'Point'",
+            ]
+        },
+        {
+            "errors/struct-generated-members.silk",
+            [
+                $"{Binder.MissingOverride.Id} 2:10: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 3:34: 'GetHashCode' returns 'Long', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.UnsupportedConstruct.Id} 4:19: Overriding 'Equals' is not yet supported by the compiler",
+                $"{Binder.CommonMemberDeclared.Id} 5:10: 'Copy(Int, Int)' is defined for every struct and cannot be declared",
+                $"{Binder.OverridesNoMember.Id} 6:19: 'Move' overrides nothing; no base type of 'Point' has a member named 'Move'",
+                $"{Binder.PropertyNamedLikeCommonMember.Id} 9:18: A property cannot be named 'ToString', because every struct has a member with that name",
+                $"{Binder.MutatingOverride.Id} 10:14: 'GetHashCode' cannot be 'mutating', because it is also called on values that may not change",
+                $"{Binder.OverridesNoSignature.Id} 11:19: 'GetType(Int)' overrides nothing; 'Any' declares 'GetType()'",
+                $"{Binder.UnknownArgumentName.Id} 16:18: 'Point.Copy' has no parameter named 'Z'",
             ]
         },
         {
