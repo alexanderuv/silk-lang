@@ -30,9 +30,10 @@ namespace Silk.Compiler.Analysis;
 /// join it again afterwards. A loop can be left through its condition or a <c>break</c>,
 /// and its head is reached from its entry, the end of its body, or a <c>continue</c>; it
 /// is walked repeatedly, without reporting, until the state at its head stops changing,
-/// and then once more to report. The walks of an outer loop reach an inner one with a state
-/// that only grows, so the inner loop goes on from the head it had, and is not walked to
-/// find its head again if nothing changed: the time does not double with each nested loop.
+/// and then once more to report. Each walk of an outer loop reaches an inner one with the
+/// state of the walk before, joined with that of more paths. So the inner loop goes on from
+/// the head it had, and is not walked to find its head again if no path added anything:
+/// the time does not double with each nested loop.
 /// </para>
 /// <para>
 /// A statement the parser abandoned ends its path with an unknown outcome: no path goes

@@ -567,6 +567,24 @@ public sealed class FlowAnalysisTests
     }
 
     [Fact]
+    public void DeferredLet_AssignedInAnInnerLoopThatThenBreaks_IsAnError()
+    {
+        // Only the next iteration of the outer loop reaches the inner one with x assigned.
+        AssertSingleError("""
+            func F(a: Bool, b: Bool) {
+                let x: Int
+                while a {
+                    while b {
+                        x = 1
+                        break
+                    }
+                }
+            }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.LetAlreadyAssigned, 5, 13);
+    }
+
+    [Fact]
     public void DeferredLet_AssignedBeforeAnInnerLoopThatContinuesTheOuterOne_IsAnError()
     {
         // Only `continue@outer` leaves the inner loop, after an iteration of it has assigned x.
