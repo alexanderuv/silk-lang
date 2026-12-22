@@ -59,9 +59,9 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The infix operator that may continue the expression at the current token, or the
-    /// assignment operator that may continue its statement, or <see langword="null"/> when
-    /// none does.
+    /// The infix operator table's entry at the current token, or <see langword="null"/> when
+    /// there is none or the token starts a line that does not continue the one before it.
+    /// The entry may be one that ends the expression: an assignment operator or <c>-&gt;</c>.
     /// </summary>
     /// <remarks>
     /// Line continuation is asymmetric, as in Swift: an operator at the end of a line
