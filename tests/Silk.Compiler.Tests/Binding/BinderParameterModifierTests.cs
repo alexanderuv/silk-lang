@@ -78,6 +78,16 @@ public sealed class BinderParameterModifierTests
         AssertReportsOnlyModifiers($"{function}\nfunc Main() {{ }}", message, "Cannot convert type 'Int' to 'String'");
     }
 
+    // The function may assign its 'ref' parameter (rule 6.9.2), unlike any other.
+    [Theory]
+    [InlineData("a = 1")]
+    [InlineData("a = 3000000000")]
+    [InlineData("a += 1")]
+    [InlineData("a++")]
+    [InlineData("Print(--a)")]
+    public void AssignmentOfARefParameter_ReportsNothingMore(string statement)
+        => AssertReportsOnlyModifiers($"func F(a: ref Long) {{ {statement} }}\nstruct S {{ func G(a: ref Long) {{ {statement} }} }}\nfunc Main() {{ }}", RefMessage, RefMessage);
+
     // ---- Calls ----
 
     [Theory]
