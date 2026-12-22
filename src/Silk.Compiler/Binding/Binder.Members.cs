@@ -275,11 +275,17 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
-        // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed.
+        // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
+        // or that the class inherits from a type that is not known.
+        var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
         if (IsDelegation(syntax)
-            || callee.MemberName.Kind == TokenKind.InitKeyword && declared is not null && !isFailedMember && !HasPublicMember(type, callee.Name))
+            || callee.MemberName.Kind == TokenKind.InitKeyword
+            && declared is not null
+            && !isFailedMember
+            && !mayMissInherited
+            && !HasPublicMember(type, callee.Name))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
@@ -291,7 +297,6 @@ internal sealed partial class Binder
         var methods = MethodsOf(type, callee.Name);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
-        var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 

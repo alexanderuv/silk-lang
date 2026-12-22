@@ -213,6 +213,16 @@ public sealed class BinderConstructionTests
             "SILK2150 4:34: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
 
     /// <summary>
+    /// Another value may inherit a method <c>init</c> from the base type, which has been reported.
+    /// </summary>
+    [Fact]
+    public void DelegationThatIsNotTheFirstStatement_IsAnErrorOnlyOnSelf_InAClassWithABaseType()
+        => AssertErrors(
+            "class B { func `init`(n: Int) { } }\nclass D : B {\nfunc F(d: D) { d.init(1); self.`init`(1); self.init(1) } }\nfunc Main() { D().init(2) }",
+            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
+            "SILK2150 3:48: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
+
+    /// <summary>
     /// Any keyword can be the name of a member (rule 5.5.8), but <c>self.init(...)</c> means a constructor.
     /// </summary>
     [Fact]
