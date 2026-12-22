@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using Silk.Compiler.Diagnostics;
@@ -25,7 +26,7 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
     /// <summary>
     /// A program for each construct that nests, by name.
     /// </summary>
-    public static IReadOnlyDictionary<string, NestedProgram> All { get; } = new Dictionary<string, NestedProgram>
+    public static FrozenDictionary<string, NestedProgram> All { get; } = new Dictionary<string, NestedProgram>
     {
         // Chains, which the parser reads in a loop
         ["calls of members"] = InMain("let s = System.Text.StringBuilder()", ".Append(1)", "", "", 2),
@@ -76,7 +77,7 @@ internal sealed record NestedProgram(string Before, string Open, string Middle, 
         ["open parentheses"] = InMain("let s = ", "(", "", "", 1, "SILK1002"),
         ["open lambdas"] = InMain("", "{\n", "", "", 2, "SILK1001") with { After = "" },
         ["open classes"] = new("func Main() { }\n", "class A {\n", "", "", "", 1, "SILK1001"),
-    };
+    }.ToFrozenDictionary();
 
     public static TheoryData<string> Names => [.. All.Keys];
 

@@ -17,10 +17,13 @@ internal sealed partial class Parser
     private int? PeekPastTypeArguments()
     {
         // Each '<' of 'a<b<c<d' starts a look through those that follow it, so what one finds is kept.
-        if (!_typeArgumentEnds.ContainsKey(_position))
+        if (!_typeArgumentEnds.TryGetValue(_position, out var end))
+        {
             new TypeArgumentLookahead(this).Run();
+            end = _typeArgumentEnds[_position];
+        }
 
-        return _typeArgumentEnds[_position] - _position;
+        return end - _position;
     }
 
     /// <summary>
@@ -35,6 +38,8 @@ internal sealed partial class Parser
     /// </remarks>
     private sealed class TypeArgumentLookahead(Parser parser)
     {
+        private readonly Parser _parser = parser;
+
         private enum ListKind
         {
             /// <summary>Type arguments, which <c>&gt;</c> ends.</summary>
@@ -98,7 +103,7 @@ internal sealed partial class Parser
 
                 // The lists that are open need the type that is not there.
                 foreach (var list in _open.Where(static list => list.Kind == ListKind.Arguments))
-                    parser._typeArgumentEnds[parser._position + list.Start] = null;
+                    _parser._typeArgumentEnds[_parser._position + list.Start] = null;
                 return;
             }
         }
@@ -116,7 +121,7 @@ internal sealed partial class Parser
         /// <returns>Whether a type can start there.</returns>
         private bool LookAtType()
         {
-            if (parser.Peek(_next).Kind != TokenKind.OpenParen)
+            if (_parser.Peek(_next).Kind != TokenKind.OpenParen)
                 return LookPastName(isFirst: true);
 
             OpenParentheses(hasReceiver: false);
@@ -125,7 +130,7 @@ internal sealed partial class Parser
 
         private void OpenParentheses(bool hasReceiver)
         {
-            var isEmpty = parser.Peek(_next + 1).Kind == TokenKind.CloseParen;
+            var isEmpty = _parser.Peek(_next + 1).Kind == TokenKind.CloseParen;
             Open(new TypeList(ListKind.Parentheses, _next, Count: isEmpty ? 0 : 1, HasReceiver: hasReceiver), _next + 1);
             if (isEmpty)
                 _step = Step.AfterType;
@@ -137,27 +142,17 @@ internal sealed partial class Parser
         /// </summary>
         private bool LookPastName(bool isFirst)
         {
-            if (!IsIdentifier(parser.Peek(_next).Kind))
+            if (!IsIdentifier(_parser.Peek(_next).Kind))
                 return false;
 
             _next++;
-            if (parser.Peek(_next).Kind != TokenKind.LessThan)
+            if (_parser.Peek(_next).Kind != TokenKind.LessThan)
             {
                 LookAfterName(isFirst);
                 return true;
             }
 
-            if (!parser._typeArgumentEnds.TryGetValue(parser._position + _next, out var end))
-            {
-                Open(new TypeList(ListKind.Arguments, _next, Count: 1, IsFirstName: isFirst), _next + 1);
-                return true;
-            }
-
-            if (end is not { } known)
-                return false;
-
-            _next = known - parser._position;
-            LookAfterName(isFirst);
+            Open(new TypeList(ListKind.Arguments, _next, Count: 1, IsFirstName: isFirst), _next + 1);
             return true;
         }
 
@@ -167,9 +162,9 @@ internal sealed partial class Parser
         /// </summary>
         private void LookAfterName(bool isFirst)
         {
-            var kind = parser.Peek(_next).Kind;
-            if (isFirst && parser.Peek(_next + 1).Kind == TokenKind.OpenParen
-                && (kind == TokenKind.Dot || (kind == TokenKind.QuestionDot && parser.IsAttachedToPrevious(_next))))
+            var kind = _parser.Peek(_next).Kind;
+            if (isFirst && _parser.Peek(_next + 1).Kind == TokenKind.OpenParen
+                && (kind == TokenKind.Dot || (kind == TokenKind.QuestionDot && _parser.IsAttachedToPrevious(_next))))
             {
                 _next++;
                 OpenParentheses(hasReceiver: true);
@@ -187,7 +182,7 @@ internal sealed partial class Parser
 
         private void EndNullableType()
         {
-            if (parser.Peek(_next).Kind == TokenKind.Question && parser.IsAttachedToPrevious(_next))
+            if (_parser.Peek(_next).Kind == TokenKind.Question && _parser.IsAttachedToPrevious(_next))
                 _next++;
             _step = Step.AfterType;
         }
@@ -199,13 +194,10 @@ internal sealed partial class Parser
         private bool LookAfterType()
         {
             var list = _open.Pop();
-            var kind = parser.Peek(_next).Kind;
+            var kind = _parser.Peek(_next).Kind;
             switch (list.Kind)
             {
                 case ListKind.Return:
-                    // The '?' after a function type with a receiver belongs to its return type.
-                    if (!list.HasReceiver)
-                        EndNullableType();
                     return true;
 
                 case ListKind.Arguments or ListKind.Parentheses when kind == TokenKind.Comma:
@@ -214,13 +206,13 @@ internal sealed partial class Parser
 
                 case ListKind.Arguments when kind == TokenKind.GreaterThan:
                     _next++;
-                    parser._typeArgumentEnds[parser._position + list.Start] = parser._position + _next;
+                    _parser._typeArgumentEnds[_parser._position + list.Start] = _parser._position + _next;
                     LookAfterName(list.IsFirstName);
                     return true;
 
                 case ListKind.Parentheses when kind == TokenKind.CloseParen:
                     _next++;
-                    if (parser.IsArrowNext(_next))
+                    if (_parser.IsArrowNext(_next))
                     {
                         Open(list with { Kind = ListKind.Return }, _next + ArrowOperator.Tokens.Length);
                         return true;
