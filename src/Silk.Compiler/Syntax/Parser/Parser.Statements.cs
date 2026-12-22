@@ -76,7 +76,7 @@ internal sealed partial class Parser
         }
 
         var expr = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-        return MatchInfixOperator()?.Assignment is { } assignment
+        return NextInfixOperator(ExpressionContext.Default)?.Assignment is { } assignment
             ? ParseAssignmentStatement(expr, assignment)
             : new ExpressionStatement(expr, null);
     }
