@@ -87,8 +87,8 @@ public sealed class SyntaxNodeChildrenTests
     [Fact]
     public void Children_OfABaseTypesProperties_ComeBeforeTheDerivedTypes()
     {
-        var first = new IdentifierExpression(default(Token));
-        var second = new IdentifierExpression(default(Token));
+        var first = new IdentifierExpression(default(Token), typeArguments: null);
+        var second = new IdentifierExpression(default(Token), typeArguments: null);
 
         var node = new DerivedNode(first, second);
 

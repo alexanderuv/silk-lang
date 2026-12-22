@@ -131,6 +131,18 @@ internal sealed partial class Binder
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
         var name = syntax.Name;
+        if (syntax.TypeArguments is not null)
+        {
+            if (!ReportTypeArguments(syntax, functions: [], LookUpType(name))
+                && BindIdentifierExpression(syntax, context) is var value
+                && value.Type != TypeSymbol.Error)
+            {
+                ReportUnsupported(syntax.Identifier.Span, value is BoundParameterExpression ? "A generic parameter" : "A generic variable");
+            }
+
+            return null;
+        }
+
         var valueType = context.Scope.LookupValue(name) switch
         {
             VariableSymbol variable => variable.Type,
@@ -166,6 +178,32 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports that what <paramref name="syntax"/> names, a type or a function with type
+    /// arguments, is not yet supported. A type is meant before a function without type parameters.
+    /// </summary>
+    /// <param name="syntax">The name and its type arguments.</param>
+    /// <param name="functions">The functions of the name that a call may mean.</param>
+    /// <param name="types">The types of the name.</param>
+    /// <returns>Whether there is a type or function of the name.</returns>
+    private bool ReportTypeArguments(IdentifierExpression syntax, IReadOnlyCollection<FunctionLevel> functions, TypeLookup? types)
+    {
+        var hasGenericFunction = functions.Any(static level => level.Functions.Any(static function => function.Declaration?.TypeParameters is not null));
+        if (types is not { } lookup || hasGenericFunction)
+        {
+            if (functions.Count == 0)
+                return false;
+
+            ReportUnsupported(syntax.Identifier.Span, "A generic function");
+        }
+        else if (!lookup.IsErroneous)
+        {
+            ReportUnsupported(syntax.Identifier.Span, DescribeType(MemberObstacle.GenericTypes));
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Finds what <paramref name="syntax"/> refers to: a type or namespace, by its full name, or
     /// a member of a value or type.
     /// </summary>
@@ -185,7 +223,9 @@ internal sealed partial class Binder
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName);
             case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
-                return memberName is null ? nested : UseType(nested, syntax.MemberName.Span);
+                return !CheckHasNoTypeArguments(syntax, "type") ? null
+                    : memberName is null ? nested
+                    : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
                 return ResolveMemberOfType(syntax, type, receiver: null, context);
             // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
@@ -209,16 +249,31 @@ internal sealed partial class Binder
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = HasNamespace(fullName);
         if (FindType(@namespace.Name, syntax.Name) is { } type
-            && (memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
+            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
-            return memberName is null ? type : UseType(type, syntax.MemberName.Span);
+            return !CheckHasNoTypeArguments(syntax, "type") ? null
+                : memberName is null ? type
+                : UseType(type, syntax.MemberName.Span);
         }
 
-        if (isNamespace)
+        if (isNamespace && syntax.TypeArguments is null)
             return new NamespaceMeaning(fullName);
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name);
         return null;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="syntax"/>, which names a <paramref name="kind"/> of member, has
+    /// no type arguments, or reports that they are not yet supported.
+    /// </summary>
+    private bool CheckHasNoTypeArguments(MemberAccessExpression syntax, string kind)
+    {
+        if (syntax.TypeArguments is null)
+            return true;
+
+        ReportUnsupported(syntax.MemberName.Span, $"A generic {kind}");
+        return false;
     }
 
     /// <summary>

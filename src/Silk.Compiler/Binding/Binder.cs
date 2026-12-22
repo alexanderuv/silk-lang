@@ -971,7 +971,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             default:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Span, name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax.Identifier.Span, name);
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -985,19 +985,23 @@ internal sealed partial class Binder
             return BindCallOfValue(syntax, context);
 
         var name = identifier.Name;
+        var nameSpan = identifier.Identifier.Span;
         var functions = LookupFunctionLevels(name);
         var lookup = LookUpType(name);
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
+            return new BoundErrorExpression(syntax);
+
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName) : SplitCandidates(functions.Select(static level => level.Functions));
-            return BindCallOfCandidates(syntax, identifier.Span, candidates, receiver: null, context);
+            return BindCallOfCandidates(syntax, nameSpan, candidates, receiver: null, context);
         }
 
         var value = context.Scope.LookupValue(name);
         if (lookup is { } types && (value is null || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
-            return GetOnlyType(types, identifier.Span) is { } type
-                ? BindConstructorCall(syntax, identifier.Span, type, context)
+            return GetOnlyType(types, nameSpan) is { } type
+                ? BindConstructorCall(syntax, nameSpan, type, context)
                 : new BoundErrorExpression(syntax);
         }
 
@@ -1006,17 +1010,17 @@ internal sealed partial class Binder
         switch (value)
         {
             case VariableSymbol variable when variable.Type != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, name, "variable", variable.Type.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", variable.Type.Name);
                 break;
             case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, identifier.Span, name, "parameter", parameter.Type.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
                 break;
             case VariableSymbol or ParameterSymbol:
                 break;
             default:
                 _diagnostics.Report(
                     HasNamespace(name) ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.UndefinedFunction,
-                    identifier.Span,
+                    nameSpan,
                     name);
                 break;
         }

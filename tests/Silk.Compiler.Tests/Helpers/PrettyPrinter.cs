@@ -99,6 +99,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitIdentifierExpression(IdentifierExpression node)
     {
         Append(node.Name);
+        node.TypeArguments?.Accept(this);
 
         return null;
     }
@@ -264,6 +265,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         node.Target.Accept(this);
         Append(node.IsSafeNavigation ? "?." : ".");
         Append(node.Name);
+        node.TypeArguments?.Accept(this);
 
         return null;
     }

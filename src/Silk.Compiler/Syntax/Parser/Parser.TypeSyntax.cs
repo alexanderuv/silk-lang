@@ -129,6 +129,89 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// Whether the current token starts the type arguments of the name before it, in an
+    /// expression (rule 5.5.12): a <c>&lt;</c> that touches the name, with a complete list of
+    /// types after it, whose <c>&gt;</c> is touched by <c>(</c> or the <c>.</c> of a member
+    /// access, or is followed by a trailing lambda. Any other <c>&lt;</c> is a comparison.
+    /// </summary>
+    private bool IsAtTypeArguments(in ExpressionContext ctx)
+    {
+        if (!Check(TokenKind.LessThan) || !IsAttachedToPrevious() || PeekPastTypeArguments(0) is not { } next)
+            return false;
+
+        return Peek(next).Kind switch
+        {
+            TokenKind.OpenParen => IsAttachedToPrevious(next),
+            TokenKind.Dot => IsAttachedToPrevious(next) && !CheckSequence([TokenKind.Dot, TokenKind.Dot], next),
+            TokenKind.OpenBrace => !ctx.IsTrailingLambdaSuppressed,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// The offset of the token after the type arguments whose <c>&lt;</c> is at
+    /// <paramref name="offset"/>, or <see langword="null"/> when no complete list of types is
+    /// there. It and the methods it uses accept the types that
+    /// <see cref="ParseFullTypeSyntax"/> parses.
+    /// </summary>
+    private int? PeekPastTypeArguments(int offset)
+        => PeekPastTypes(offset + 1) is { } end && Peek(end).Kind == TokenKind.GreaterThan ? end + 1 : null;
+
+    /// <summary>
+    /// The offset of the token after one or more types separated by commas, the first of which
+    /// is at <paramref name="offset"/>, or <see langword="null"/> when they are not there.
+    /// </summary>
+    private int? PeekPastTypes(int offset)
+    {
+        var end = PeekPastType(offset);
+        while (end is { } comma && Peek(comma).Kind == TokenKind.Comma)
+            end = PeekPastType(comma + 1);
+        return end;
+    }
+
+    private int? PeekPastType(int offset)
+    {
+        if (Peek(offset).Kind == TokenKind.OpenParen)
+            return PeekPastNullableMark(PeekPastTypeInParentheses(offset, hasReceiver: false));
+
+        var end = PeekPastSimpleType(offset);
+        if (end is { } dot && Peek(dot + 1).Kind == TokenKind.OpenParen
+            && (Peek(dot).Kind == TokenKind.Dot || (Peek(dot).Kind == TokenKind.QuestionDot && IsAttachedToPrevious(dot))))
+        {
+            return PeekPastTypeInParentheses(dot + 1, hasReceiver: true);
+        }
+
+        while (end is { } next && Peek(next).Kind == TokenKind.Dot)
+            end = PeekPastSimpleType(next + 1);
+        return PeekPastNullableMark(end);
+    }
+
+    private int? PeekPastNullableMark(int? offset)
+        => offset is { } mark && Peek(mark).Kind == TokenKind.Question && IsAttachedToPrevious(mark) ? mark + 1 : offset;
+
+    private int? PeekPastSimpleType(int offset)
+        => !IsIdentifier(Peek(offset).Kind) ? null
+            : Peek(offset + 1).Kind == TokenKind.LessThan ? PeekPastTypeArguments(offset + 1)
+            : offset + 1;
+
+    /// <summary>
+    /// The offset of the token after the function type, or the type in parentheses, whose
+    /// <c>(</c> is at <paramref name="offset"/>, or <see langword="null"/> when neither is
+    /// there. After a receiver, only a function type can be.
+    /// </summary>
+    private int? PeekPastTypeInParentheses(int offset, bool hasReceiver)
+    {
+        var isEmpty = Peek(offset + 1).Kind == TokenKind.CloseParen;
+        var first = isEmpty ? offset + 1 : PeekPastType(offset + 1);
+        var last = first is { } comma && Peek(comma).Kind == TokenKind.Comma ? PeekPastTypes(comma + 1) : first;
+        if (last is not { } close || Peek(close).Kind != TokenKind.CloseParen)
+            return null;
+        if (IsArrowNext(close + 1))
+            return PeekPastType(close + 1 + ArrowOperator.Tokens.Length);
+        return !hasReceiver && !isEmpty && last == first ? close + 1 : null;
+    }
+
+    /// <summary>
     /// Parses the type operand of <c>is</c> or <c>as</c>, or of a <c>when</c> entry's
     /// <c>is</c> condition. As in any type, a <c>?</c> written against the type makes it
     /// nullable (<c>x as Int?</c>); a <c>?</c> with whitespace before it is left to start
