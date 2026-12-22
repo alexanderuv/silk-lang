@@ -296,9 +296,6 @@ internal sealed partial class Binder
         if (type.FindProperty(name) is { } property)
             return property;
 
-        if (HasFailedMember(type, name))
-            return null;
-
         if (IsGeneratedMember(name))
             ReportGeneratedMember(name, span);
         else
