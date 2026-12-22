@@ -240,6 +240,31 @@ public sealed class CompilationReferencesTests : IDisposable
         Assert.Equal(["SILK2063", "SILK2001"], errors.Select(error => error[..8]));
     }
 
+    [Theory]
+    [InlineData("Optional.Values()", 0xFB)] // The default values of parameters
+    [InlineData("Optional.Values()", 0x00)]
+    [InlineData("Constants.Single", 0xFB)] // The value of a field
+    [InlineData("Constants.Single", 0x00)]
+    public void ConstantOfAnUnknownType_IsAnErrorNamingTheFile(string expression, byte typeCode)
+    {
+        var path = _directory.Combine("Silk.TestLibrary.dll");
+        var image = File.ReadAllBytes(typeof(Library).Assembly.Location);
+        using (var pe = new PEReader([.. image]))
+        {
+            // A row starts with the type of its constant (ECMA-335 II.22.9).
+            var reader = pe.GetMetadataReader();
+            var table = pe.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.Constant);
+            for (var row = 0; row < reader.GetTableRowCount(TableIndex.Constant); row++)
+                image[table + row * reader.GetTableRowSize(TableIndex.Constant)] = typeCode;
+        }
+
+        File.WriteAllBytes(path, image);
+
+        Assert.Equal(
+            [$"SILK2063 0: Cannot read the reference assembly '{path}': it is not a valid .NET assembly"],
+            CompileWithErrors($"func Main() {{ Print({expression}) }}", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
     [Fact]
     public void MemberNotFound_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType()
     {
