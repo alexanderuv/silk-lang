@@ -225,8 +225,45 @@ public sealed class BinderClassTests
     [InlineData("func GetHashCode(): Int = 1", "SILK2122 2:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
     [InlineData("func Equals(other: Any): Bool = true", "SILK2122 2:6: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]
     [InlineData("func GetType(): Int = 1", "SILK2129 2:6: 'GetType' would hide the inherited method 'Any.GetType'")]
+    [InlineData("func Finalize() { }", "SILK2129 2:6: 'Finalize' would hide the inherited method 'Any.Finalize'")]
+    [InlineData("func MemberwiseClone(): Any = self", "SILK2129 2:6: 'MemberwiseClone' would hide the inherited method 'Any.MemberwiseClone'")]
+    [InlineData("func ReferenceEquals(a: Any, b: Any): Bool = true", "SILK2129 2:6: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'")]
+    [InlineData("func Equals(a: Any, b: Any): Bool = true", "SILK2129 2:6: 'Equals' would hide the inherited method 'Any.Equals'")]
     public void MethodWithTheSignatureOfOneOfAny_IsAnError(string method, string error)
         => AssertErrors($"class C {{\n{method} }}\nfunc Main() {{ C().ToString() }}", error);
+
+    [Fact]
+    public void MethodThatHidesOneOfAny_IsNotReportedAtItsUses() => AssertErrors("""
+        class C {
+            func Finalize() { }
+            func ReferenceEquals(a: Any, b: Any): Int = 1
+            func Use(): Int { Finalize(); self.Finalize(); return ReferenceEquals(1, 2) }
+        }
+        func Main() { C().Finalize(); C().ReferenceEquals(1, 2) + 1 }
+        """,
+        "SILK2129 2:10: 'Finalize' would hide the inherited method 'Any.Finalize'",
+        "SILK2129 3:10: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'");
+
+    [Fact]
+    public void MethodWithTheNameOfOneOfAny_AndOtherParameters_IsAnOverload() => AssertNoDiagnostics("""
+        class C {
+            func GetType(n: Int): Int = n
+            func Finalize(n: Int): Int = n
+            func MemberwiseClone(deep: Bool): C = self
+            func ReferenceEquals(a: C, b: C): Int = 1
+            func Equals(a: Int, b: Int): Int = 1
+            func Use(): Int = GetType(1) + Finalize(1) + ReferenceEquals(self, self) + Equals(1, 2)
+        }
+        func Main() { C().MemberwiseClone(true).Finalize(2) }
+        """);
+
+    [Theory]
+    [InlineData("Finalize")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    public void PropertyWithTheNameOfAnotherMethodOfAny_IsAnError(string name) => AssertErrors(
+        $"class C(let {name}: Int) {{ func Use(): Int = {name} + self.{name} }}\nfunc Main() {{ C(1).{name} + 1 }}",
+        $"SILK2129 1:13: '{name}' would hide the inherited method 'Any.{name}'");
 
     [Fact]
     public void NamesOfTheGeneratedMembersOfStructs_AreFreeInAClass()

@@ -49,7 +49,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the static methods of <c>Any</c>, which can also be used through the type (rule 5.5.11).
-    /// Unlike <see cref="CommonMethods"/>, they leave their names and signatures to its own members.
+    /// Unlike <see cref="CommonMethods"/>, they leave their names and signatures to the members of a
+    /// struct. A class cannot hide them (rule 4.9.4).
     /// </summary>
     public ImmutableArray<MetadataMethod> StaticMethodsOfAny { get; }
 
