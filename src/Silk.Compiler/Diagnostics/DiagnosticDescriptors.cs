@@ -943,11 +943,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is a {1} and cannot have type arguments",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A return type is inferred from a function that infers its own from another, and so on for too long. Argument: function name.</summary>
+        /// <summary>The bodies of functions whose return types are inferred from one another nest too deeply in the binder. Argument: function name.</summary>
         public static readonly DiagnosticDescriptor ReturnTypeInferenceTooDeep = new(
             id: "SILK2097",
             title: "Return type cannot be inferred",
-            messageFormat: "The return type of '{0}' cannot be inferred because too many functions are inferred from one another; add a return type annotation",
+            messageFormat: "The return type of '{0}' cannot be inferred because the functions that are inferred from one another nest too deeply together; add a return type annotation",
             severity: DiagnosticSeverity.Error);
     }
 

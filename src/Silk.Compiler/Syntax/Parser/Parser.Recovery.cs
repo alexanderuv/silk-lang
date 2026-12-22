@@ -14,7 +14,8 @@ namespace Silk.Compiler.Syntax;
 /// or a string, is reported once and abandons the statement or declaration it is in
 /// (<see cref="Error"/>). The abandoned construct becomes one error node holding the
 /// tokens it consumed and the tokens skipped after them (<see cref="SkipAbandoned"/>).
-/// One error is an exception: code that nests too deeply abandons the whole top-level declaration.
+/// Two errors abandon the whole top-level declaration instead (<see cref="RecoversFrom"/>): code that
+/// nests too deeply, and an error at the end of the file.
 /// </summary>
 internal sealed partial class Parser
 {
@@ -34,7 +35,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Abandons the statement or declaration being parsed, after its one error is reported.
+    /// Abandons the construct being parsed, after its one error is reported, up to the recovery
+    /// point that takes it (<see cref="RecoversFrom"/>).
     /// </summary>
     private class AbandonedSyntaxException(string message) : Exception(message);
 
@@ -220,8 +222,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// The closers that the brackets, strings and interpolations open at some token await,
-    /// innermost on top. Each kind is counted, so that looking for one takes no walk through a
-    /// stack that is as deep as the program nests.
+    /// innermost on top. Each kind is counted, because the stack is as deep as the program nests:
+    /// it is walked only for a closer that something open awaits.
     /// </summary>
     private sealed class AwaitedClosers
     {

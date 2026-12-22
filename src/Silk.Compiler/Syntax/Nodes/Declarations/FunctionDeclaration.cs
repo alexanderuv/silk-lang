@@ -34,7 +34,7 @@ internal sealed class FunctionDeclaration(
     public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
     public FunctionBody? Body { get; } = body;
 
-    /// <summary>Gets how deeply the function nests: the most nodes that enclose one of its own.</summary>
+    /// <summary>Gets the number of levels in the function, itself included (see <see cref="Nesting.MaxDepth"/>).</summary>
     public int NestingDepth { get; init; }
 
     public override TextSpan Span

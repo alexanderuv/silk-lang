@@ -1,5 +1,3 @@
-using System.Runtime.ExceptionServices;
-
 namespace Silk.Compiler;
 
 /// <summary>
@@ -38,28 +36,15 @@ internal static class Nesting
     /// </summary>
     public static T RunWithEnoughStack<T>(Func<T> compile)
     {
-        T? result = default;
-        ExceptionDispatchInfo? failure = null;
-        var thread = new Thread(() =>
-        {
-            // An exception that leaves a thread ends the process.
-            try
-            {
-                result = compile();
-            }
-            catch (Exception exception)
-            {
-                failure = ExceptionDispatchInfo.Capture(exception);
-            }
-        }, StackSize)
+        // The task keeps an exception, which would end the process if it left the thread.
+        var task = new Task<T>(compile);
+        var thread = new Thread(task.RunSynchronously, StackSize)
         {
             IsBackground = true,
             Name = "silk-compiler",
         };
         thread.Start();
         thread.Join();
-
-        failure?.Throw();
-        return result!;
+        return task.GetAwaiter().GetResult();
     }
 }
