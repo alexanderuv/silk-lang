@@ -597,7 +597,7 @@ struct User(let Name: String, let Nick: String?, let Active: Bool)
 Print(User("Ann", null, true))    // User(Name=Ann, Nick=null, Active=true)
 ```
 
-> **Rule 3.12.3:** A conditional (`if`, `when`, a ternary or `try`) passed to `Print` takes the common type of its branches ([rule 5.9.2](05-expressions.md#if-expression)), as it does in a template or with `+`. With `f: Float` and `d: Double`, `Print(c ? f : d)` and `Print("${c ? f : d}")` both print `f` as a `Double`. Unlike the other two, `Print` also accepts branches without a common type, and prints the selected one as its own type: `Print(c ? 1 : "a")` prints `1` or `a`. A conditional that is itself such a branch has the common type of its own branches: `Print(c ? "a" : e ? f : d)` prints `f` as a `Double`.
+> **Rule 3.12.3:** A conditional (`if`, `when`, a ternary or `try`) passed to `Print` takes the common type of its branches ([rule 5.9.2](05-expressions.md#if-expression)), as it does in a template or with `+`. With `f: Float` and `d: Double`, `Print(c ? f : d)` and `Print("${c ? f : d}")` both print `f` as a `Double`. Unlike the other two, `Print` also accepts branches without a common type, and prints the selected one as its own type: `Print(c ? 1 : "a")` prints `1` or `a`. The same holds for a conditional that is a branch of another: `Print(c ? "a" : e ? f : d)` prints `f` as a `Double`, and `Print(c ? f : e ? d : "a")` prints the selected value as its own type.
 
 ## 3.9 Type Compatibility Rules Summary
 

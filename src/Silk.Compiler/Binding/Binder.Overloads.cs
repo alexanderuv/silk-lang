@@ -93,8 +93,9 @@ internal sealed partial class Binder
     /// to. Without a conditional argument, each argument has one type whatever the
     /// overload, so the arguments are bound first. A conditional argument is bound against
     /// the type of the parameter it fills, so its branches unify to it and its literals
-    /// adapt to it. With a single candidate, that parameter is known before the arguments
-    /// are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
+    /// adapt to it, except that of <c>Print</c>, which takes its own type (see
+    /// <see cref="ArgumentUses"/>). With a single candidate, that parameter is known before
+    /// the arguments are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
     /// are discarded, a conditional argument being tested against each candidate by a
     /// trial against its parameter's type, and then every argument is bound against the
     /// chosen overload. A call ambiguous between several overloads binds its arguments

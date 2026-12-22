@@ -233,6 +233,10 @@ public sealed class TextFormTests
         }
         """, $"{expected}\n{expected}\n{expected}\n{expected}\n");
 
+    /// <summary>
+    /// The locals are those of <see cref="Conditional_WithACommonType_HasTheSameTextEverywhere"/>. The
+    /// second overload of <c>Print</c> makes the call choose among several by trial bindings.
+    /// </summary>
     [Theory]
     [InlineData("c ? f : \"a\"", "0.1")]
     [InlineData("c ? 'a' : \"a\"", "a")]
