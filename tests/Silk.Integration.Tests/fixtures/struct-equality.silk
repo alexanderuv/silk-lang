@@ -1,0 +1,30 @@
+// Structs are equal when all their properties are, compared with ==, with Equals or as Any.
+func Main() {
+    let p = Point(1, 2)
+    Print("${p == Point(1, 2)} ${p != Point(1, 3)} ${p.Equals(Point(2, 1))}")
+
+    let line = Line("a", p, Point(3, 4))
+    Print(line == Line("a", Point(1, 2), Point(3, 4)))
+    Print(line == Line("b", Point(1, 2), Point(3, 4)))
+    Print(line.GetHashCode() == Line("a", Point(1, 2), Point(3, 4)).GetHashCode())
+
+    // A Double equals another as in Equals, so a struct always equals its own copy.
+    let unknown = Reading(Double.NaN)
+    Print("${unknown == unknown} ${unknown.Celsius == unknown.Celsius}")
+
+    // A struct in an Any is a copy, which the variable no longer changes.
+    var moving = p
+    let held: Any = moving
+    moving = Point(5, 6)
+    Print("${held == p} ${held == moving} ${held == "p"}")
+    Print("${Describe(p)}, ${Describe(held)}")
+}
+
+func Describe(p: Point): String = "a point"
+func Describe(value: Any): String = value == Point(1, 2) ? "an object equal to it" : "an object"
+
+struct Line(let Name: String, let Start: Point, let End: Point)
+
+struct Point(let X: Int, let Y: Int)
+
+struct Reading(let Celsius: Double)

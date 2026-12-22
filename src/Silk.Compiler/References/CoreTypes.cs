@@ -16,6 +16,8 @@ internal sealed class CoreTypes
         .. TypeSymbol.BuiltInTypes.Where(static type => type.HasValue).Select(GetMetadataName),
         ("System", "Console"),
         ("System", "Convert"),
+        ("System", "HashCode"),
+        ("System", "IEquatable`1"),
         ("System", "IFormatProvider"),
         ("System", "IFormattable"),
         ("System", "ValueType"),
@@ -50,6 +52,12 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.Convert</c>.</summary>
     public MetadataTypeSymbol Convert => _types[("System", "Convert")];
+
+    /// <summary>Gets <c>System.HashCode</c>.</summary>
+    public MetadataTypeSymbol HashCode => _types[("System", "HashCode")];
+
+    /// <summary>Gets the definition of <c>System.IEquatable&lt;T&gt;</c>.</summary>
+    public MetadataTypeSymbol Equatable => _types[("System", "IEquatable`1")];
 
     /// <summary>Gets <c>System.IFormatProvider</c>.</summary>
     public MetadataTypeSymbol FormatProvider => _types[("System", "IFormatProvider")];

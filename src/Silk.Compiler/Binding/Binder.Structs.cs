@@ -116,6 +116,10 @@ internal sealed partial class Binder
         foreach (var method in declaration.Members.Where(IsMethod))
             BindMethodDeclaration((FunctionDeclaration)method, @struct);
 
+        // A property of the name hides the generated methods.
+        foreach (var method in @struct.GeneratedMethods.Where(method => @struct.FindProperty(method.Name) is null))
+            scope.AddValueCandidate(method);
+
         static bool IsMethod(SyntaxNode member) => member is FunctionDeclaration { TypeParameters: null };
     }
 
@@ -224,8 +228,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports a call of the name <paramref name="name"/> in <paramref name="type"/> that a generated
-    /// member may fit, since that comes before any top-level function (rule 4.17.7).
+    /// Reports a call of the name <paramref name="name"/> in <paramref name="type"/> that a member
+    /// may fit that is not generated yet, since that comes before any top-level function (rule 4.17.7).
     /// </summary>
     /// <param name="type">The struct that the code is in.</param>
     /// <param name="name">The name that is called.</param>
@@ -242,8 +246,7 @@ internal sealed partial class Binder
 
         var fitsGeneratedMember = name switch
         {
-            "ToString" or "GetHashCode" or "GetType" => argumentCount == 0,
-            "Equals" => argumentCount == 1,
+            "ToString" or "GetType" => argumentCount == 0,
             "Copy" => argumentCount <= type.Properties.Length,
             _ => false,
         };
@@ -319,12 +322,14 @@ internal sealed partial class Binder
     /// <c>Print</c>, a template or <c>+</c> can use. That of a struct that the program declares is
     /// not generated yet.
     /// </summary>
-    private bool CheckHasText(BoundExpression value)
+    private bool CheckHasText(BoundExpression value) => CheckHasText(value.Type, value.Syntax!);
+
+    private bool CheckHasText(TypeSymbol type, SyntaxNode syntax)
     {
-        if (value.Type is not StructSymbol)
+        if (type is not StructSymbol)
             return true;
 
-        ReportUnsupported(value.Syntax!.Span, "The text of a struct");
+        ReportUnsupported(syntax.Span, "The text of a struct");
         return false;
     }
 

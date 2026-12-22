@@ -94,7 +94,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MarkAsGenerated(member);
         }
 
-        layout.Write(metadata, references, interfaces: static _ => [], method => bodyOffsets[method]);
+        var structOfType = structs.ToDictionary(static type => type.Type, static type => type.Symbol);
+        layout.Write(
+            metadata,
+            references,
+            interfaces: type => structOfType.TryGetValue(type, out var symbol) ? [references.GetEquatable(symbol)] : [],
+            method => bodyOffsets[method]);
 
         // The MVID is a placeholder until the image is serialized; it is then
         // patched with an ID derived from the image's content.

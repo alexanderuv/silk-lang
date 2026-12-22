@@ -222,13 +222,8 @@ public sealed class BinderStructTests
     [InlineData("let s = \"${p}\"", "12: The text of a struct")]
     [InlineData("let s = \"\" + p", "14: The text of a struct")]
     [InlineData("var s = \"\"; s += p", "18: The text of a struct")]
-    [InlineData("let a: Any = p", "14: Converting a struct to 'Any'")]
-    [InlineData("let v: System.ValueType = p", "27: Converting a struct to 'ValueType'")]
-    [InlineData("let v: System.ValueType = Guid(); let e = p == v", "45: Comparing structs with '=='")]
-    [InlineData("Print(true ? p : 1)", "14: Converting a struct to 'Any'")]
-    [InlineData("p == p", "3: Comparing structs with '=='")]
-    [InlineData("p != p", "3: Comparing structs with '!='")]
-    [InlineData("when p { p -> Print(1); else -> Print(2) }", "10: Comparing structs with '=='")]
+    [InlineData("Print(true ? p : 1)", "14: The text of a struct")]
+    [InlineData("let a: Any = 1; Print(true ? a : (false ? p : p))", "35: The text of a struct")]
     [InlineData("p.ToString()", "3: The member 'ToString' of a struct")]
     [InlineData("p.Copy()", "3: The member 'Copy' of a struct")]
     [InlineData("p.Y = 1", "3: Assigning a property of a struct")]
@@ -241,11 +236,30 @@ public sealed class BinderStructTests
     [Theory]
     [InlineData("p === p", "SILK2020 5:3: Operator '===' cannot be applied to operands of type 'Point' and 'Point'")]
     [InlineData("p < p", "SILK2020 5:3: Operator '<' cannot be applied to operands of type 'Point' and 'Point'")]
+    [InlineData("p + p", "SILK2020 5:3: Operator '+' cannot be applied to operands of type 'Point' and 'Point'")]
+    [InlineData("p == 1", "SILK2020 5:3: Operator '==' cannot be applied to operands of type 'Point' and 'Int'")]
+    [InlineData("\"\" != p", "SILK2020 5:4: Operator '!=' cannot be applied to operands of type 'String' and 'Point'")]
+    [InlineData("p == MakeHolder()", "SILK2020 5:3: Operator '==' cannot be applied to operands of type 'Point' and 'Holder'")]
+    [InlineData("var v = p; v++", "SILK2021 5:13: Operator '++' cannot be applied to an operand of type 'Point'")]
+    [InlineData("var v = p; --v", "SILK2021 5:12: Operator '--' cannot be applied to an operand of type 'Point'")]
+    [InlineData("let e = p.Equals", "SILK2084 5:11: 'Point.Equals' is a method and must be called")]
+    [InlineData("Point.GetHashCode()", "SILK2067 5:7: 'Point.GetHashCode' is not static; use it through a value of type 'Point'")]
+    [InlineData("p.GetHashCode(1)", "SILK2006 5:15: Too many arguments for 'Point.GetHashCode': it takes 0")]
     [InlineData("Int.TryParse(\"5\", &p.Y)", "SILK2093 5:20: '&' needs a variable, and a property is not one")]
     [InlineData("p[0]", "SILK2090 5:2: A value of type 'Point' cannot be indexed")]
     [InlineData("p.Y<Int>.Z", "SILK2096 5:3: 'Y' is a property and cannot have type arguments")]
     public void InvalidUse_IsReported(string statement, string error)
         => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", error);
+
+    [Fact]
+    public void CallThatNoGeneratedEqualsFits_ListsThem()
+        => AssertErrors(
+            $"{Declarations}func Main() {{\nMakeHolder().Equals() }}",
+            """
+            SILK2055 5:14: No overload of 'Holder.Equals' accepts these arguments
+            5:14: Candidate: Holder.Equals(other: Holder)
+            5:14: Candidate: Holder.Equals(obj: Any)
+            """);
 
     [Fact]
     public void ConstructorAndFunctionsOfItsName_AreCandidatesTogether()

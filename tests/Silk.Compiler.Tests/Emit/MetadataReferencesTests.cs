@@ -185,6 +185,27 @@ public sealed class MetadataReferencesTests
         }));
     }
 
+    [Fact]
+    public void HashCodeAdd_IsOneGenericMethod_WithATypeArgumentForEachType()
+    {
+        var metadata = new MetadataBuilder();
+        var references = new MetadataReferences(metadata, TestReferences.LoadCore(CompilationOptions.Default));
+
+        var add = references.GetHashCodeAdd(TypeSymbol.String);
+
+        Assert.Equal(add, references.GetHashCodeAdd(TypeSymbol.String));
+        Assert.NotEqual(add, references.GetHashCodeAdd(TypeSymbol.Int));
+        Assert.Equal((2, false), (add.ParameterCount, add.ReturnsValue));
+        Read(metadata, reader =>
+        {
+            Assert.Equal((1, 2), (reader.GetTableRowCount(TableIndex.MemberRef), reader.GetTableRowCount(TableIndex.MethodSpec)));
+            var specification = reader.GetMethodSpecification((MethodSpecificationHandle)add.Method);
+            Assert.Equal("0A-01-0E", BitConverter.ToString(reader.GetBlobBytes(specification.Signature))); // <string>
+            var method = reader.GetMemberReference((MemberReferenceHandle)specification.Method);
+            Assert.Equal("30-01-01-01-1E-00", BitConverter.ToString(reader.GetBlobBytes(method.Signature))); // instance void <T>(!!0)
+        });
+    }
+
     /// <summary>
     /// Returns the bytes of the signature of the MemberRef <paramref name="method"/> in
     /// <paramref name="metadata"/>, whose metadata <paramref name="inspect"/> receives.

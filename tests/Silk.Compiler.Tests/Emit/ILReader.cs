@@ -98,6 +98,17 @@ internal static class ILReader
         => ReadMethodBody(image, methodName, (reader, body) => Decode(reader, body.GetILContent().AsSpan()));
 
     /// <summary>
+    /// Returns the instructions of the method of <paramref name="image"/>, an assembly, that
+    /// <paramref name="typeName"/> declares as <paramref name="methodName"/> with parameters of the
+    /// names <paramref name="parameterNames"/>, separated by commas.
+    /// </summary>
+    public static IReadOnlyList<string> Instructions(byte[] image, string typeName, string methodName, string parameterNames)
+        => ReadMethodBody(
+            image,
+            (reader, method) => MemberName(reader, method.GetDeclaringType()) == typeName && Signature(reader, method) == $"{methodName}({parameterNames})",
+            (reader, body) => Decode(reader, body.GetILContent().AsSpan()));
+
+    /// <summary>
     /// Compiles <paramref name="source"/> (which must have no errors) and returns the
     /// <c>maxstack</c> of the method named <paramref name="methodName"/>.
     /// </summary>
@@ -105,13 +116,16 @@ internal static class ILReader
         => ReadMethodBody(CompileToBytes(source), methodName, (_, body) => body.MaxStack);
 
     private static T ReadMethodBody<T>(byte[] image, string methodName, Func<MetadataReader, MethodBodyBlock, T> read)
+        => ReadMethodBody(image, (reader, method) => reader.GetString(method.Name) == methodName, read);
+
+    private static T ReadMethodBody<T>(byte[] image, Func<MetadataReader, MethodDefinition, bool> isMethod, Func<MetadataReader, MethodBodyBlock, T> read)
     {
         using var pe = new PEReader(new MemoryStream(image));
         var reader = pe.GetMetadataReader();
 
         var method = reader.MethodDefinitions
             .Select(reader.GetMethodDefinition)
-            .Single(m => reader.GetString(m.Name) == methodName);
+            .Single(m => isMethod(reader, m));
         return read(reader, pe.GetMethodBody(method.RelativeVirtualAddress));
     }
 

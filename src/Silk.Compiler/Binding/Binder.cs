@@ -924,13 +924,7 @@ internal sealed partial class Binder
         if (IsEquality(kind))
         {
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
-            {
-                if (left.Type is not StructSymbol && right.Type is not StructSymbol)
-                    return equality;
-
-                ReportUnsupported(operatorSpan, $"Comparing structs with '{spelling}'");
-                return new BoundErrorExpression(syntax);
-            }
+                return equality;
 
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);

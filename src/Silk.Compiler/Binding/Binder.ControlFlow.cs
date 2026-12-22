@@ -182,14 +182,16 @@ internal sealed partial class Binder
 
         // A nested conditional without a common type has type Any, and leaves this one without a
         // common type too, even when each of its branches converts to the type of another branch.
-        if (use.AllowsMixedBranches && values.Any(static v => v.Type == TypeSymbol.Any))
-            return TypeSymbol.Any;
-
-        if (CommonType(values) is { } type)
-            return type;
-
+        var type = use.AllowsMixedBranches && values.Any(static v => v.Type == TypeSymbol.Any) ? TypeSymbol.Any : CommonType(values);
         if (use.AllowsMixedBranches)
-            return TypeSymbol.Any;
+        {
+            // Converted to another type, a struct is no longer known to be one that has no text yet.
+            type ??= TypeSymbol.Any;
+            return type is StructSymbol || values.TrueForAll(v => CheckHasText(v.Type, v.Syntax)) ? type : TypeSymbol.Error;
+        }
+
+        if (type is not null)
+            return type;
 
         var (first, other) = IncompatibleTypes(values);
         var (firstName, otherName) = TypeNames.Of(first, other);

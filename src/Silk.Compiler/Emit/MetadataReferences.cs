@@ -10,7 +10,7 @@ namespace Silk.Compiler.Emit;
 /// <summary>
 /// The references of an emitted module to assemblies, types and members of the reference set, and
 /// to the structs it defines itself, whose handles <see cref="AddDefinition"/> gives.
-/// Each AssemblyRef, TypeRef, TypeSpec and MemberRef row is added once, on first use, and the
+/// Each AssemblyRef, TypeRef, TypeSpec, MemberRef and MethodSpec row is added once, on first use, and the
 /// same handle is returned after that, so each <c>Get</c> method may add rows and the module
 /// references only the assemblies whose types it uses.
 /// </summary>
@@ -28,6 +28,8 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     private readonly Dictionary<(ReferenceAssembly Assembly, MethodDefinitionHandle Method), CallTarget> _methods = [];
     private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
     private readonly Dictionary<TypeSymbol, (CallTarget GetDefault, CallTarget Compare)> _equalityComparers = [];
+    private readonly Dictionary<TypeSymbol, CallTarget> _hashCodeAdditions = [];
+    private MemberReferenceHandle _addToHashCode;
 
     /// <summary>
     /// Makes <paramref name="type"/>, which the module defines at <paramref name="handle"/>, one
@@ -106,9 +108,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         if (!_equalityComparers.TryGetValue(type, out var comparer))
         {
             var definition = GetTypeReference(_core.EqualityComparer);
-            var constructedType = new BlobBuilder();
-            Encode(new BlobEncoder(constructedType).TypeSpecificationSignature().GenericInstantiation(definition, 1, isValueType: false).AddArgument(), type);
-            var parent = GetTypeSpecification(constructedType);
+            var parent = GetConstructedType(definition, type);
 
             // The signatures are those of the definition, so T is its first type parameter.
             var getDefault = new BlobBuilder();
@@ -136,6 +136,59 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         }
 
         return comparer;
+    }
+
+    /// <summary>
+    /// <c>System.IEquatable&lt;T&gt;</c>, where <c>T</c> is <paramref name="type"/>.
+    /// </summary>
+    public EntityHandle GetEquatable(TypeSymbol type) => GetConstructedType(GetTypeReference(_core.Equatable), type);
+
+    /// <summary>
+    /// <c>System.HashCode</c>, a struct whose zero value has no values yet.
+    /// </summary>
+    public TypeSymbol HashCodeType => _core.HashCode;
+
+    /// <summary>
+    /// The method <c>HashCode.Add&lt;T&gt;(T)</c>, where <c>T</c> is <paramref name="type"/>.
+    /// </summary>
+    public CallTarget GetHashCodeAdd(TypeSymbol type)
+    {
+        if (!_hashCodeAdditions.TryGetValue(type, out var add))
+        {
+            if (_addToHashCode.IsNil)
+            {
+                var signature = new BlobBuilder();
+                new BlobEncoder(signature).MethodSignature(genericParameterCount: 1, isInstanceMethod: true).Parameters(
+                    1,
+                    static returnType => returnType.Void(),
+                    static parameters => parameters.AddParameter().Type().GenericMethodTypeParameter(0));
+                _addToHashCode = _metadata.AddMemberReference(
+                    GetTypeReference(_core.HashCode), _metadata.GetOrAddString("Add"), _metadata.GetOrAddBlob(signature));
+            }
+
+            var instantiation = new BlobBuilder();
+            Encode(new BlobEncoder(instantiation).MethodSpecificationSignature(1).AddArgument(), type);
+            add = new CallTarget(_metadata.AddMethodSpecification(_addToHashCode, _metadata.GetOrAddBlob(instantiation)), 2, ReturnsValue: false);
+            _hashCodeAdditions.Add(type, add);
+        }
+
+        return add;
+    }
+
+    /// <summary>
+    /// The method <c>HashCode.ToHashCode()</c>.
+    /// </summary>
+    public CallTarget GetHashCodeResult() => GetMethodReference(_core.HashCode.GetRequiredMethod("ToHashCode", isStatic: false));
+
+    /// <summary>
+    /// The generic class or interface <paramref name="definition"/>, which has one type parameter,
+    /// with <paramref name="argument"/> as its type argument.
+    /// </summary>
+    private TypeSpecificationHandle GetConstructedType(TypeReferenceHandle definition, TypeSymbol argument)
+    {
+        var signature = new BlobBuilder();
+        Encode(new BlobEncoder(signature).TypeSpecificationSignature().GenericInstantiation(definition, 1, isValueType: false).AddArgument(), argument);
+        return GetTypeSpecification(signature);
     }
 
     private CallTarget GetStaticMethod(MetadataTypeSymbol type, string name, params ReadOnlySpan<TypeSymbol> parameterTypes)
