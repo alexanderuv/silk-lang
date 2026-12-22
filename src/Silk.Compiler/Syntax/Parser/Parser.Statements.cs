@@ -181,9 +181,20 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts a type member: a member keyword, after any modifiers.
+    /// Whether the current token starts a type member: a member keyword, after any modifiers. In a
+    /// member that is skipped, an <c>object</c> without a name is an expression, and an
+    /// <c>extension</c> on the line of other code is a name unless a type follows it.
     /// </summary>
-    private bool IsAtMemberStart() => IsMemberKeyword(PeekPastModifiers());
+    private bool IsAtMemberStart()
+    {
+        var offset = OffsetPastModifiers();
+        return Peek(offset).Kind switch
+        {
+            TokenKind.ObjectKeyword => IsIdentifier(Peek(offset + 1).Kind),
+            TokenKind.ExtensionKeyword => offset > 0 || IsAtStartOfLine() || ExtendedTypeOffset() is not null,
+            var kind => IsMemberKeyword(kind),
+        };
+    }
 
     /// <summary>
     /// The kind of the first token from the current one that is not a modifier.
@@ -207,9 +218,9 @@ internal sealed partial class Parser
 
     private static bool IsMemberKeyword(TokenKind kind) =>
         kind is TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword
-            or TokenKind.InitKeyword or TokenKind.DeinitKeyword or TokenKind.SubscriptKeyword
+            or TokenKind.InitKeyword or TokenKind.SubscriptKeyword
             or TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
-            or TokenKind.EnumKeyword;
+            or TokenKind.ObjectKeyword or TokenKind.ExtensionKeyword or TokenKind.EnumKeyword;
 
     private static bool IsLoopKeyword(TokenKind kind) =>
         kind is TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword;

@@ -319,4 +319,18 @@ public sealed class ClassTests
         var type = program.Assembly.GetType("P", throwOnError: true)!;
         Assert.Equal(5, type.GetProperty("Age")!.GetValue(Activator.CreateInstance(type)));
     });
+
+    [Fact]
+    public Task Deinit_IsAName() => AssertRunsAsync("""
+        class C(var deinit: Int) {
+            func Get(): Int = deinit
+        }
+        func deinit(by: Int): Int = by + 1
+        func Main() {
+            Print(C(3).Get())
+            Print(deinit(4))
+            let deinit = 1
+            Print(deinit)
+        }
+        """, "3\n5\n1\n");
 }

@@ -109,8 +109,8 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("init(n: Int) { }", "An 'init' in a class")]
-    [InlineData("deinit { }", "A 'deinit'")]
     [InlineData("subscript(i: Int): Int { get() = 1 }", "A subscript")]
+    [InlineData("extension Int { func Twice(): Int = self * 2 }", "A nested extension block")]
     public void MemberThatIsNotYetSupported_IsReportedOnce_AndTheOthersAreChecked(string member, string description)
         => AssertErrors(
             $"class C {{\n{member}\nfunc F(): Int = \"\" }}\nfunc Main() {{ let c = C(); c.F() }}",
@@ -122,6 +122,7 @@ public sealed class BinderClassTests
     [InlineData("struct Inner(let N: Int)", "A nested struct")]
     [InlineData("interface Inner { }", "A nested interface")]
     [InlineData("enum Inner { A }", "A nested enum")]
+    [InlineData("object Inner { }", "A nested object")]
     public void TypeInAClass_IsReportedOnce_AndNotAtItsUses(string type, string description)
         => AssertErrors(
             $$"""
@@ -146,6 +147,102 @@ public sealed class BinderClassTests
             "class C<T>(let P: T)\nclass D where Int : Any\nfunc F(c: C<Int>) { c.P; C(1) }\nfunc Main() { D() }",
             "SILK2015 1:8: A generic class is not yet supported by the compiler",
             "SILK2015 2:9: A constraint on a class is not yet supported by the compiler");
+
+    [Fact]
+    public void GenericMethodAndConstraint_AreReported()
+        => AssertErrors(
+            """
+            class C {
+                func F<T>(x: T): T where T : Any = x
+                func G(x: Int): Int where Int : Any = x
+                func H(x: Int): Int where Int : Any = ""
+            }
+            func Main() { C().F(1); C().F<Int>(1); C().G(1) + 1 }
+            """,
+            "SILK2015 2:11: A generic method is not yet supported by the compiler",
+            "SILK2015 3:25: A constraint on a method is not yet supported by the compiler",
+            "SILK2015 4:25: A constraint on a method is not yet supported by the compiler",
+            "SILK2009 4:43: Cannot convert type 'String' to 'Int'");
+
+    [Theory]
+    [InlineData("operator", "An 'operator' method")]
+    [InlineData("infix", "An 'infix' method")]
+    public void OperatorAndInfixMethods_AreReportedOnce_AndNotAtTheirUses(string modifier, string description)
+        => AssertErrors(
+            $"class C {{\n{modifier} func Plus(o: C): C = o }}\nfunc Main() {{ var c = C(); c.Plus(c).Plus(c); c = C() }}",
+            $"SILK2015 2:1: {description} is not yet supported by the compiler");
+
+    [Fact]
+    public void VarargOnAConstructorParameter_IsReported()
+        => AssertErrors(
+            "class C(vararg let P: Int, vararg q: Int)\nfunc Main() { C(1, 2, 3).P; C() }",
+            "SILK2015 1:9: A 'vararg' parameter is not yet supported by the compiler",
+            "SILK2015 1:28: A 'vararg' parameter is not yet supported by the compiler");
+
+    [Fact]
+    public void ClassInAFunction_IsReported_AndNotAtItsUses()
+        => AssertErrors(
+            "func Main() {\nlet a: A = A(1)\nclass A(let P: Int)\na.P\nA(2) }",
+            "SILK2015 3:1: A class declared in a function is not yet supported by the compiler");
+
+    [Fact]
+    public void MethodWithoutABody_IsReportedOnce()
+        => AssertErrors(
+            "class C {\nfunc F(): Int }\nfunc Main() { let n: Int = C().F() }",
+            "SILK2104 2:6: 'F' must have a body");
+
+    [Theory]
+    [InlineData("func Broken(x Int): Int = x")]
+    [InlineData("let Broken: = 1")]
+    public void MemberWithASyntaxError_LeavesTheOthersBound(string member)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($$"""
+            class C {
+                {{member}}
+                func Wrong(): Int = ""
+                func Use() { Broken; self.Broken; Broken(1).Other; Wrong() + 1 }
+            }
+            func Main() { let c = C(); c.Broken; c.Broken("a"); c.Wrong() + 1 }
+            """);
+
+        Assert.Equal(["Cannot convert type 'String' to 'Int'"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("init(x: Int)")]
+    [InlineData("init(x Int) { }")]
+    [InlineData("subscript(i Int): Int { get() = i }")]
+    [InlineData("deinit { Unknown() }")]
+    public void MemberWithoutANameAndWithASyntaxError_LeavesTheOthersBound(string member)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($$"""
+            class C {
+                {{member}}
+                func Wrong(): Int = ""
+            }
+            func Main() { C().Wrong() + 1 }
+            """);
+
+        Assert.Equal(["Cannot convert type 'String' to 'Int'"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("class Broken(let X Int)")]
+    [InlineData("object Broken : { }")]
+    public void UsesOfANestedTypeWithASyntaxError_ReportNothing(string type)
+        => AssertOnlySyntaxErrors($$"""
+            class C {
+                {{type}}
+                func Use(b: Broken): Broken = Broken("a")
+            }
+            func Main() { let b: C.Broken = C.Broken(1); b.X; C().Use(b).X }
+            """);
+
+    [Theory]
+    [InlineData("init(x: Int)", "C(1); C(\"a\", 2)")]
+    [InlineData("subscript(i Int): Int { get() = i }", "let c = C(); c[0]; c[1] = 2")]
+    public void UsesOfAConstructorOrSubscriptWithASyntaxError_ReportNothing(string member, string uses)
+        => AssertOnlySyntaxErrors($"class C {{\n{member} }}\nfunc Main() {{ {uses} }}");
 
     [Fact]
     public void BaseTypes_AreReported_AndWhatMayBeInheritedIsNot()

@@ -16,7 +16,7 @@ internal sealed class InitializerDeclaration(
     SeparatedList<Parameter> parameters,
     Token closeParen,
     InitializerDelegation? delegation,
-    Block? body) : Declaration
+    Block body) : Declaration
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
     public Token InitKeyword { get; } = initKeyword;
@@ -24,15 +24,14 @@ internal sealed class InitializerDeclaration(
     public SeparatedList<Parameter> Parameters { get; } = parameters;
     public Token CloseParen { get; } = closeParen;
     public InitializerDelegation? Delegation { get; } = delegation;
-    public Block? Body { get; } = body;
+    public Block Body { get; } = body;
 
     public override TextSpan Span
     {
         get
         {
             var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : InitKeyword.Span.Start;
-            var end = Body?.Span.End ?? Delegation?.Span.End ?? CloseParen.Span.End;
-            return TextSpan.FromBounds(start, end);
+            return TextSpan.FromBounds(start, Body.Span.End);
         }
     }
 

@@ -190,15 +190,16 @@ internal sealed partial class Binder
         // Members that failed are declared first, so that their names mean them before any other.
         foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
         {
-            if (NameOfType(member) is { } nested)
+            var nested = NameOfType(member);
+            if (nested is not null || member is ExtensionDeclaration)
             {
                 // The parser has reported one that it abandoned.
                 if (member is not ErrorNode)
                 {
                     if (type is ClassSymbol)
-                        ReportUnsupported(member.Span, DescribeNestedType(member));
-                    else
-                        _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nested.Span, nested.Value as string ?? "");
+                        ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
+                    else if (nested is { } nestedName)
+                        _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
                 }
 
                 BindModifiers(member.Children.OfType<Modifier>());
@@ -255,6 +256,8 @@ internal sealed partial class Binder
     private void BindMethodDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol type)
     {
         CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type);
+        foreach (var constraint in declaration.Constraints)
+            ReportUnsupported(constraint.Span, "A constraint on a method");
         var method = (MethodSymbol)BindSignature(declaration, type);
         var span = declaration.Name.Span;
         if (method.Name == type.Name)
@@ -590,21 +593,23 @@ internal sealed partial class Binder
         PropertyDeclaration when type is ClassSymbol => null,
         PropertyDeclaration => (ModifierTarget.Property, member.Span, "A property in a struct body"),
         InitializerDeclaration => (ModifierTarget.Initializer, member.Span, $"An 'init' in a {type.KindName}"),
-        DeinitializerDeclaration => (ModifierTarget.Initializer, member.Span, "A 'deinit'"),
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),
     };
 
     /// <summary>
-    /// Describes <paramref name="type"/>, a type declared in the body of a class, which is not supported yet.
+    /// Describes <paramref name="declaration"/>, a type or an extension block in the body of a class,
+    /// which is not supported yet.
     /// </summary>
-    private static string DescribeNestedType(SyntaxNode type) => type switch
+    private static string DescribeNestedDeclaration(SyntaxNode declaration) => declaration switch
     {
         ClassDeclaration => "A nested class",
         StructDeclaration => "A nested struct",
         InterfaceDeclaration => "A nested interface",
         EnumDeclaration => "A nested enum",
-        _ => throw new UnreachableException($"The body of a class has no {type.Description}."),
+        ObjectDeclaration => "A nested object",
+        ExtensionDeclaration => "A nested extension block",
+        _ => throw new UnreachableException($"The body of a class has no {declaration.Description}."),
     };
 
     /// <summary>
