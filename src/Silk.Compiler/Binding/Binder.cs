@@ -170,8 +170,10 @@ internal sealed partial class Binder
             var text = _source.GetText(modifier.Span);
             switch (modifier.Kind)
             {
-                // A function is 'public' with and without one of these until there is visibility.
-                case ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected:
+                case ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal:
+                    break;
+                case ModifierKind.Protected:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
                 case ModifierKind.Mutating:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
@@ -191,8 +193,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets <paramref name="modifiers"/>, those of one declaration, without the repeated ones, which it
-    /// reports (rule 4.5.5).
+    /// Gets <paramref name="modifiers"/>, those of one declaration, without the repeated ones and
+    /// without a second visibility, which it reports (rule 4.5.5).
     /// </summary>
     private List<Modifier> BindModifiers(IEnumerable<Modifier> modifiers)
     {
@@ -201,6 +203,8 @@ internal sealed partial class Binder
         {
             if (distinct.Exists(earlier => earlier.Kind == modifier.Kind))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.RepeatedModifier, modifier.Span, _source.GetText(modifier.Span));
+            else if (modifier.Kind.Visibility is not null && distinct.Find(static earlier => earlier.Kind.Visibility is not null) is { } first)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifiersCannotBeCombined, modifier.Span, _source.GetText(first.Span), _source.GetText(modifier.Span));
             else
                 distinct.Add(modifier);
         }
@@ -223,15 +227,23 @@ internal sealed partial class Binder
         Scope scope = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
         var parameters = BindParameters(declaration.Parameters, scope);
 
-        // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
-        // without an annotation return Unit (rule 3.11).
+        FunctionSymbol function;
         if (declaration is { ReturnType: null, Body: ExpressionFunctionBody })
-            return FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordInferenceCycle, declaringType);
+        {
+            // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
+            // without an annotation return Unit (rule 3.11).
+            function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordInferenceCycle, declaringType);
+        }
+        else
+        {
+            var returnType = BindReturnType(declaration.ReturnType, scope);
+            function = declaringType is null
+                ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
+                : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
+        }
 
-        var returnType = BindReturnType(declaration.ReturnType, scope);
-        return declaringType is null
-            ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
-            : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
+        CheckShownTypes(function, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
+        return function;
     }
 
     /// <summary>
@@ -384,7 +396,8 @@ internal sealed partial class Binder
         if (_inInferenceCycles.Contains(symbol) || bodyType is null)
             return TypeSymbol.Error;
 
-        // Like the type itself, this is found only once, so it is reported for good even from a trial.
+        // Like the type itself, these are found only once, so they are reported for good even from a trial.
+        CheckShownType(_programDiagnostics, symbol.Name, symbol.Visibility, symbol.EnclosingType, bodyType, declaration.Name.Span);
         return _overrides.TryGetValue(symbol, out var overridden) && !CheckOverrideReturnType(declaration, bodyType, overridden, _programDiagnostics)
             ? TypeSymbol.Error
             : bodyType;
@@ -770,6 +783,14 @@ internal sealed partial class Binder
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
+        foreach (var modifier in BindModifiers(syntax.Modifiers))
+        {
+            if (modifier.Kind == ModifierKind.Mutating)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, _source.GetText(modifier.Span), "a local variable");
+        }
+
         if (syntax.Accessors is { } accessors)
             ReportUnsupported(accessors.Span, "A local variable with accessors");
 
@@ -1228,7 +1249,7 @@ internal sealed partial class Binder
 
         if (functions.Count > 0)
         {
-            var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName) : SplitCandidates(functions.Select(static level => level.Functions));
+            var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritNestedTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritMembers(context);
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }

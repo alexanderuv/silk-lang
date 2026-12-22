@@ -33,6 +33,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     {
         DeclaringType = declaringType;
         Declaration = declaration;
+        Visibility = Visibility.Of(declaration.Modifiers, declaringType);
         CommonMethods = [.. inheritedMethods.Where(static method => !method.IsStatic)];
         StaticMethodsOfAny = [.. inheritedMethods.Where(static method => method.IsStatic)];
     }
@@ -45,6 +46,9 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>Gets the syntax of the declaration.</summary>
     public ClassOrStructDeclaration Declaration { get; }
+
+    /// <summary>Gets where the type can be used, as far as the types around it can be.</summary>
+    public Visibility Visibility { get; }
 
     /// <summary>Gets what kind of type it is in messages, such as <c>struct</c>.</summary>
     public abstract string KindName { get; }

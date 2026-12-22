@@ -260,16 +260,6 @@ public sealed class BinderNestedTypeTests
         => AssertNoDiagnostics("class A { class B { class A { class Program }\nfunc F(): A.Program = A.Program() } }\nclass B\nfunc Main() { A.B.A() }");
 
     [Theory]
-    [InlineData("private")]
-    [InlineData("internal")]
-    [InlineData("protected")]
-    public void VisibilityOfANestedType_IsNotYetSupported(string modifier)
-        => AssertErrors(
-            $"class C {{\n{modifier} class A\n{modifier} struct B }}\nfunc Main() {{ C.A(); C.B() }}",
-            $"SILK2015 2:1: The modifier '{modifier}' is not yet supported by the compiler",
-            $"SILK2015 3:1: The modifier '{modifier}' is not yet supported by the compiler");
-
-    [Theory]
     [InlineData("const class A", "SILK2109 2:1: 'const' does not apply to a class")]
     [InlineData("mutating struct A", "SILK2061 2:1: 'mutating' applies only to struct members")]
     [InlineData("class A<T>(let N: T)", "SILK2015 2:8: A generic class is not yet supported by the compiler")]

@@ -13,9 +13,8 @@ namespace Silk.Compiler.Emit;
 /// </summary>
 internal sealed class EmittedStruct : EmittedDeclaredType
 {
-    private const MethodAttributes PrivateConstructorAttributes = ConstructorAttributes & ~MethodAttributes.MemberAccessMask | MethodAttributes.Private;
     private const MethodAttributes OverrideAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual;
-    private const MethodAttributes OperatorAttributes = AccessorAttributes | MethodAttributes.Static;
+    private const MethodAttributes OperatorAttributes = MethodAttributes.Public | AccessorAttributes | MethodAttributes.Static;
 
     private readonly StructSymbol _symbol;
 
@@ -44,7 +43,7 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     {
         _symbol = symbol;
         if (symbol.CopyConstructor is { } copyConstructor)
-            _copyConstructor = DefineConstructor(EmittedParameter.Of(copyConstructor), PrivateConstructorAttributes);
+            _copyConstructor = DefineConstructor(EmittedParameter.Of(copyConstructor), MethodAttributes.Private);
 
         // It implements IEquatable<T>, by its name and signature.
         _equals = DefineMember(symbol.EqualsMethod, OverrideAttributes | MethodAttributes.NewSlot | MethodAttributes.Final, isInStruct: true);

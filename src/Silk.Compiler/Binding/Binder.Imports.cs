@@ -103,10 +103,10 @@ internal sealed partial class Binder
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
-        => outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name), null)
+        => outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
             : FindMember(outer, name) is var (declaring, member)
             && member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: true }
-                ? ImportedType.From(FindNestedType(outer, name), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
+                ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
                 : null;
 
     /// <summary>
@@ -140,6 +140,10 @@ internal sealed partial class Binder
             else if (declared is ClassSymbol && ListsTypes(declared))
             {
                 // The class may inherit the type from one that is reported.
+                return;
+            }
+            else if (ReportHiddenMember(declared, name, parts[known].Span, _topLevelScope))
+            {
                 return;
             }
         }

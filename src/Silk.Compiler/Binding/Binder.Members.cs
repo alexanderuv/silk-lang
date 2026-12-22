@@ -155,9 +155,9 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(syntax) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
             return null;
 
-        if (HasMethod(type, syntax.Name))
+        if (HasMethod(type, syntax.Name, context.Scope))
         {
-            var method = MethodsOf(type, syntax.Name).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
+            var method = MethodsOf(type, syntax.Name, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
                 return new MethodMeaning(method);
         }
@@ -230,7 +230,7 @@ internal sealed partial class Binder
         switch (ResolveTarget(callee, context))
         {
             case NamespaceMeaning @namespace:
-                switch (ResolveInNamespace(@namespace, callee, memberName: null))
+                switch (ResolveInNamespace(@namespace, callee, memberName: null, context.Scope))
                 {
                     case NamedType type:
                         return BindConstructorCall(syntax, callee.MemberName.Span, type, context);
@@ -240,7 +240,7 @@ internal sealed partial class Binder
                 }
 
                 break;
-            case NamedType type when FindNestedType(type, callee.Name) is { } nested:
+            case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested:
                 if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
                 break;
@@ -285,7 +285,8 @@ internal sealed partial class Binder
             && declared is not null
             && !isFailedMember
             && !mayMissInherited
-            && !HasPublicMember(type, callee.Name))
+            && !HasVisibleMember(type, callee.Name, context.Scope)
+            && FindHiddenMember(declared, callee.Name, context.Scope) is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
@@ -294,7 +295,7 @@ internal sealed partial class Binder
         if (isFailedMember)
             return new BoundErrorExpression(syntax);
 
-        var methods = MethodsOf(type, callee.Name);
+        var methods = MethodsOf(type, callee.Name, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
@@ -330,22 +331,26 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var constructors = SplitCandidates([ConstructorsOf(type)]);
+        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]);
         if (!constructors.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
-        ReportUnusableCandidates(ArgumentList.Of(syntax, name), constructors.Unusable);
+        if (type.Type is not DeclaredTypeSymbol declared)
+            ReportUnusableCandidates(ArgumentList.Of(syntax, name), constructors.Unusable);
+        // One that the parser abandoned has been reported, and may be visible.
+        else if (!MayHaveOtherConstructors(declared))
+            ReportInaccessible(name, type.Name, declared.Constructors[0].Visibility);
         return new BoundErrorExpression(syntax);
     }
 
     /// <summary>
     /// Gets the candidates of a call of a name that both <paramref name="functions"/> and
     /// <paramref name="types"/> have: the functions, and the constructors at the level where the
-    /// type is found (rule 6.26.2).
+    /// type is found that are visible in <paramref name="scope"/> (rule 6.26.2).
     /// </summary>
-    private static Candidates CandidatesOf(IEnumerable<FunctionLevel> functions, TypeLookup types)
+    private static Candidates CandidatesOf(IEnumerable<FunctionLevel> functions, TypeLookup types, Scope scope)
         => SplitCandidates(functions
-            .Append(new FunctionLevel(types.Level, types.Types.SelectMany(ConstructorsOf)))
+            .Append(new FunctionLevel(types.Level, types.Types.SelectMany(type => VisibleConstructorsOf(type, scope))))
             .OrderBy(static level => level.Level)
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
@@ -353,8 +358,14 @@ internal sealed partial class Binder
         };
 
     /// <summary>
-    /// Gets the public constructors of <paramref name="type"/>, those that no program can use
-    /// included, or none if the type cannot be created. A struct that declares none without
+    /// Gets the <see cref="ConstructorsOf"/> <paramref name="type"/> that are visible in <paramref name="scope"/>.
+    /// </summary>
+    private static IEnumerable<FunctionSymbol> VisibleConstructorsOf(NamedType type, Scope scope)
+        => ConstructorsOf(type).Where(constructor => IsVisible(constructor, scope));
+
+    /// <summary>
+    /// Gets the constructors of <paramref name="type"/>, those that no program can use
+    /// included, and of a .NET type only the public ones, or none if the type cannot be created. A struct that declares none without
     /// parameters has one that gives its zero value (rule 10.12.1), unless it is one of Silk.
     /// </summary>
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
@@ -455,7 +466,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the property, field or constant of <paramref name="type"/>, which has no public
-    /// method of the name, that <paramref name="syntax"/> names, or reports why no program can
+    /// method of the name, that <paramref name="syntax"/> names, or reports why the program cannot
     /// use what has the name. It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>
     private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, bool isStatic, BindingContext context)
@@ -463,8 +474,8 @@ internal sealed partial class Binder
         var name = syntax.MemberName.Span;
         if (type.Type is DeclaredTypeSymbol declared)
         {
-            if (FindNestedType(type, syntax.Name) is not { } nested)
-                return FindProperty(declared, syntax.Name, name, isStatic);
+            if (FindNestedType(type, syntax.Name, context.Scope) is not { } nested)
+                return FindProperty(declared, syntax.Name, name, isStatic, context.Scope);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
             if (nested.Type != TypeSymbol.Error)

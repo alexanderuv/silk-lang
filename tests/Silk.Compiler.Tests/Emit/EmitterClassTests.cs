@@ -25,7 +25,7 @@ public sealed class EmitterClassTests
         var type = FindType(reader, "Counter");
         Assert.Equal("A.B", reader.GetString(type.Namespace));
         Assert.Equal(
-            TypeAttributes.Public | TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            TypeAttributes.NotPublic | TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             type.Attributes);
         var baseType = reader.GetTypeReference((TypeReferenceHandle)type.BaseType);
         Assert.Equal(("System", "Object"), (reader.GetString(baseType.Namespace), reader.GetString(baseType.Name)));
@@ -47,11 +47,11 @@ public sealed class EmitterClassTests
             """;
         Inspect(Source, static reader => Assert.Equal(
             [
-                ("A.B", "Outer", null, TypeAttributes.Public | Class),
+                ("A.B", "Outer", null, TypeAttributes.NotPublic | Class),
                 ("", "Inner", "Outer", TypeAttributes.NestedPublic | Class),
                 ("", "Deep", "Inner", TypeAttributes.NestedPublic | Struct),
                 ("", "Value", "Outer", TypeAttributes.NestedPublic | Struct),
-                ("A.B", "After", null, TypeAttributes.Public | Class),
+                ("A.B", "After", null, TypeAttributes.NotPublic | Class),
                 ("", "Inner", "After", TypeAttributes.NestedPublic | Class),
             ],
             reader.TypeDefinitions.Skip(2).Select(reader.GetTypeDefinition).Select(type => (

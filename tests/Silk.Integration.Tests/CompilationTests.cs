@@ -2,6 +2,7 @@ using Silk.Compiler.Text;
 using Silk.Testing;
 using static Silk.Compiler.Diagnostics.DiagnosticDescriptors;
 using static Silk.Testing.ProgramRunner;
+using BindingFlags = System.Reflection.BindingFlags;
 
 namespace Silk.Integration.Tests;
 
@@ -227,6 +228,20 @@ public sealed class CompilationTests
         { "struct-mutation.silk", "Ann: 300\ntrue false 247\n147 247\n247 497\nAnn: 497, Bob: 5, Bob: 10\n" },
         { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
         { "variables.silk", "Silk\n" },
+        {
+            "visibility.silk",
+            """
+            true false 8
+            Ann Lee has 2, openedopened1
+            11
+            33
+            hello from Ann!
+            Ann served 3, 33
+            bb1
+            visible hidden
+
+            """
+        },
     };
 
     /// <summary>
@@ -774,7 +789,6 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 2:1: A 'local struct' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 3:11: A generic struct is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
-                $"{Binder.UnsupportedConstruct.Id} 8:14: The modifier 'internal' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:41: A 'vararg' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:69: An interface on a struct is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:82: An interface on a struct is not yet supported by the compiler",
@@ -783,7 +797,6 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 12:5: An 'operator' method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 13:5: An 'infix' method is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 14:5: The modifier 'private' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 15:21: A 'ref' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 16:26: A labeled 'self' is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 17:25: Cannot convert type 'String' to 'Int'",
@@ -847,6 +860,32 @@ public sealed class CompilationTests
         // A local is not in scope before its declaration.
         { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
         { "errors/vararg-after-colon.silk", [$"{Parser.ExpectedType.Id} 1:19: Expected type, got 'vararg'"] },
+        // Each error is about one place: what a declaration shows, what its modifiers mean, or a use of what is hidden.
+        {
+            "errors/visibility.silk",
+            [
+                $"{Binder.ShowsLessVisibleType.Id} 6:15: 'Item' is 'public' but shows the type 'Counter', which is 'internal'",
+                $"{Binder.SetterNotLessVisible.Id} 9:9: The setter of 'Tries' must be less visible than the property, which is 'protected'",
+                $"{Binder.ShowsLessVisibleType.Id} 16:20: 'Copy' is 'public' but shows the type 'Key', which is 'private'",
+                $"{Binder.ShowsLessVisibleType.Id} 16:26: 'Copy' is 'public' but shows the type 'Hidden', which is 'internal'",
+                $"{Binder.ShowsLessVisibleType.Id} 17:10: 'Same' is 'public' but shows the type 'Hidden', which is 'internal'",
+                $"{Binder.ProtectedOutsideClass.Id} 21:5: 'protected' applies only to members of a class",
+                $"{Binder.OverrideVisibilityMismatch.Id} 22:5: 'ToString' must be 'public' like 'Any.ToString'",
+                $"{Binder.ProtectedOutsideClass.Id} 24:1: 'protected' applies only to members of a class",
+                $"{Binder.ShowsLessVisibleType.Id} 24:27: 'Outside' is 'internal' but shows the type 'Secret', which is 'private'",
+                $"{Binder.ModifiersCannotBeCombined.Id} 25:8: 'public' and 'private' cannot be combined",
+                $"{Binder.ModifierDoesNotApply.Id} 28:5: 'private' does not apply to a local variable",
+                $"{Binder.InaccessibleMember.Id} 29:10: 'Code' is private and cannot be used here",
+                $"{Binder.CannotAssignToMember.Id} 30:10: Cannot assign to 'Safe.Item' because its setter is private",
+                $"{Binder.CannotChangeMember.Id} 31:15: Cannot change 'Count' because the setter of property 'Item' is private",
+                $"{Binder.ArgumentTypeMismatch.Id} 32:15: Argument for parameter 'code' of 'Safe.Open': cannot convert type 'String' to 'Double'",
+                $"{Binder.InaccessibleMember.Id} 33:10: 'Peek' is protected and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 34:19: 'Key' is private and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 34:30: 'Key' is private and cannot be used here",
+                $"{Binder.TooManyArguments.Id} 35:22: Too many arguments for 'Safe': it takes 0",
+                $"{Binder.InaccessibleMember.Id} 36:38: 'Tries' is protected and cannot be used here",
+            ]
+        },
         {
             "errors/dotnet-operators.silk",
             [
@@ -937,5 +976,5 @@ public sealed class CompilationTests
     private static string ReadFixture(string fixture) => File.ReadAllText(Path.Combine(FixturesDirectory, fixture));
 
     private static IEnumerable<string?> ParameterNames(Type program, string method)
-        => program.GetMethod(method)!.GetParameters().Select(parameter => parameter.Name);
+        => program.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!.GetParameters().Select(parameter => parameter.Name);
 }

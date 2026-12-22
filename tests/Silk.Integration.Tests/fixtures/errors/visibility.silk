@@ -1,0 +1,38 @@
+class Hidden(let N: Int)
+private class Secret
+
+public class Safe {
+    private var Code: Int = 1
+    var Item: Counter = Counter(0)
+        private set
+    protected var Tries: Int = 0
+        internal set
+    private init(code: Int) { Code = code }
+    init() { self.init(1) }
+    private func Open(): Int = Code
+    func Open(code: Double): Int = 0
+    private class Key(let Teeth: Int)
+
+    func Copy(key: Key): Hidden = Hidden(1)
+    func Same() = Hidden(2)
+    protected func Peek(): Int = Item.Count
+}
+struct Counter(var Count: Int) {
+    protected func Up() { }
+    private override func ToString(): String = "counter"
+}
+protected func Outside(): Secret = Secret()
+public private func Both() { }
+
+func Main() {
+    private let safe = Safe()
+    safe.Code = 5
+    safe.Item = Counter(1)
+    safe.Item.Count += 1
+    safe.Open("x")
+    safe.Peek()
+    let key: Safe.Key = Safe.Key(3)
+    let other = Safe(7)
+    Print("${safe.Item.Count} ${safe.Tries}")
+    Both()
+}

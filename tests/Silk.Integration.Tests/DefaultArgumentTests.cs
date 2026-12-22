@@ -121,7 +121,7 @@ public sealed class DefaultArgumentTests
     public void LiteralDefaults_AreOptionalWithTheirValue_AsCSharpSeesThem()
     {
         WithLoadedProgram("""
-            func F(
+            public func F(
                 a: Int = -1, b: Long = 2L, c: Double = 0.5, d: Bool = true, e: Char = 'z', f: UInt8 = 255,
                 g: Float = 1.5f, h: String = "s", i: Int8 = -8, j: Int16 = -16, k: UInt16 = 16, l: UInt32 = 32,
                 m: UInt64 = 64, n: Double = 2, o: Double = -0.5, p: Long = 'a'
@@ -150,7 +150,7 @@ public sealed class DefaultArgumentTests
     public void OmittedLiteralDefaults_AreFilledInByTheCaller_FromMetadata()
     {
         WithLoadedProgram("""
-            func Greet(name: String, greeting: String = "Hello", times: Int = 2): String = "$greeting, $name! x$times"
+            public func Greet(name: String, greeting: String = "Hello", times: Int = 2): String = "$greeting, $name! x$times"
             func Main() { }
             """, program =>
         {
@@ -166,7 +166,7 @@ public sealed class DefaultArgumentTests
     public void DefaultStubParameters_AreRequired_EvenWhereTheFunctionHasALiteralDefault()
     {
         WithLoadedProgram("""
-            func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
+            public func Greet(name: String, greeting: String = "Hello"): String = "$greeting, $name!"
             func Main() { }
             """, program =>
         {
@@ -186,7 +186,7 @@ public sealed class DefaultArgumentTests
     {
         WithLoadedProgram("""
             func Two(): Int = 2
-            func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}",
+            public func F(a: Int, b: Int = 1 + 2, c: Int = Two(), d: String = "n${1}",
                 e: String = "" + "q", f: String = "" + "", g: String = "${""}s", h: String = "${"r"}"): Int = a
             func Main() { }
             """, program => Assert.All(Method(program, "F").GetParameters(), static parameter =>

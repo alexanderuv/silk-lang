@@ -290,7 +290,7 @@ public sealed class ClassTests
 
     [Fact]
     public void Class_HasTheMembersThatOtherNetLanguagesExpect() => WithLoadedProgram("""
-        class P(let Name: String, var Age: Int = 5) { func Hi(to: String): String = to }
+        public class P(let Name: String, var Age: Int = 5) { func Hi(to: String): String = to }
         func Main() { }
         """, static program =>
     {

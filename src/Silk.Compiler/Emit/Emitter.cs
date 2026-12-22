@@ -19,9 +19,9 @@ namespace Silk.Compiler.Emit;
 internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTypes core)
 {
     /// <summary>
-    /// The attributes of every emitted function and method.
+    /// The attributes of every emitted function and method, beside its accessibility.
     /// </summary>
-    private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.HideBySig;
+    private const MethodAttributes FunctionAttributes = MethodAttributes.HideBySig;
 
     /// <summary>
     /// The version of what the metadata of the assembly means, which says that it is one of Silk.
@@ -59,10 +59,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             .Where(static function => function.Symbol is not AccessorSymbol)
             .ToLookup(static function => function.Symbol.EnclosingType);
 
+        // Program is public only when it has something to show (rule 10.5.5).
         var programType = new EmittedType(
             _program.Namespace,
             BoundProgram.ClassName,
-            TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            VisibilityAttributes.OfTopLevelType(isPublic: functionsByType[null].Any(static function => function.Symbol.Visibility == Visibility.Public))
+                | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             fields: [],
             DefineMethods(declaringType: null),
             properties: [],
@@ -203,7 +205,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     private static EmittedMethod DefineMethod(BoundFunction function)
         => new(
             function.Symbol.Name,
-            function.Symbol switch
+            VisibilityAttributes.Of(function.Symbol) | function.Symbol switch
             {
                 MethodSymbol { IsOverride: true } => FunctionAttributes | MethodAttributes.Virtual,
                 MethodSymbol => FunctionAttributes,

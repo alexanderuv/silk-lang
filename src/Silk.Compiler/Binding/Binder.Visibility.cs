@@ -1,0 +1,175 @@
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Types;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// Visibility: which declarations of the program the code at a place can use, and which types a
+/// declaration may show (rules 4.5.1 to 4.5.7).
+/// </summary>
+internal sealed partial class Binder
+{
+    /// <summary>
+    /// Gets whether the code in <paramref name="scope"/> can use a declaration of the program. The
+    /// program is one file, so it can use every top-level declaration (rule 4.5.2). No class has
+    /// subclasses yet, so <c>protected</c> is like <c>private</c> (rule 4.5.6).
+    /// </summary>
+    /// <param name="visibility">The visibility of the declaration.</param>
+    /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
+    /// <param name="scope">The scope of the code.</param>
+    private static bool IsVisible(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
+    {
+        if (declaringType is null || visibility is Visibility.Public or Visibility.Internal)
+            return true;
+
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is TypeScope { Type: var around } && around == declaringType)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsVisible(FunctionSymbol function, Scope scope) => IsVisible(function.Visibility, function.EnclosingType, scope);
+
+    /// <summary>
+    /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, if it can use
+    /// the type that it is nested in.
+    /// </summary>
+    private static bool IsVisible(TypeSymbol type, Scope scope)
+        => type is not DeclaredTypeSymbol declared || IsVisible(declared.Visibility, declared.DeclaringType, scope);
+
+    /// <summary>
+    /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
+    /// in <paramref name="scope"/> can use, is that of a member that is not visible there (rule 4.5.7).
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
+    {
+        if (FindHiddenMember(type, name, scope) is not { } visibility)
+            return false;
+
+        ReportInaccessible(span, name, visibility);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the visibility of the property, method or nested type <paramref name="name"/> that
+    /// <paramref name="type"/> declares and that the code in <paramref name="scope"/> cannot use, or
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    private Visibility? FindHiddenMember(DeclaredTypeSymbol type, string name, Scope scope)
+    {
+        if (_bodyScopes[type].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, scope))
+            return nested.Visibility;
+        if (type.FindProperty(name) is { } property && !IsVisible(property.Visibility, type, scope))
+            return property.Visibility;
+        return type.Methods.FirstOrDefault(method => method.Name == name && !IsVisible(method, scope))?.Visibility;
+    }
+
+    private void ReportInaccessible(TextSpan span, string name, Visibility visibility)
+        => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility.Keyword);
+
+    /// <summary>
+    /// Checks that <paramref name="function"/> is not more visible than the types that the program writes
+    /// in its signature. An inferred return type is checked when it is inferred.
+    /// </summary>
+    /// <param name="function">The function, method or constructor.</param>
+    /// <param name="parameterTypes">The type of each parameter.</param>
+    /// <param name="returnType">The return type, or <see langword="null"/> if it is not written.</param>
+    private void CheckShownTypes(FunctionSymbol function, IEnumerable<TypeSyntax> parameterTypes, TypeSyntax? returnType)
+    {
+        foreach (var (parameter, syntax) in function.Parameters.Zip(parameterTypes))
+            CheckShownType(_diagnostics, function.Name, function.Visibility, function.EnclosingType, parameter.Type, syntax.Span);
+        if (returnType is not null)
+            CheckShownType(_diagnostics, function.Name, function.Visibility, function.EnclosingType, function.ReturnType, returnType.Span);
+    }
+
+    /// <summary>
+    /// Checks that a declaration is not used where <paramref name="shown"/>, a type that it shows, is
+    /// not visible, or reports to <paramref name="diagnostics"/> that it is (rule 4.5.3). Every type of
+    /// .NET that a program can name is <c>public</c>.
+    /// </summary>
+    /// <param name="diagnostics">Where the error is reported.</param>
+    /// <param name="name">The name of the declaration.</param>
+    /// <param name="visibility">Its visibility.</param>
+    /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
+    /// <param name="shown">The type.</param>
+    /// <param name="span">Where the type is written, or the name of the declaration if the type is inferred.</param>
+    private static void CheckShownType(
+        DiagnosticBag diagnostics, string name, Visibility visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
+    {
+        // A nested type is visible only where the types around it are too.
+        for (var limit = shown as DeclaredTypeSymbol; limit is not null; limit = limit.DeclaringType)
+        {
+            if (IsLimitedBy(limit, visibility, declaringType))
+                continue;
+
+            diagnostics.Report(
+                DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, visibility.Keyword, shown.Name, limit.Visibility.Keyword);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the visibility of <paramref name="limit"/> covers every place where a declaration can
+    /// be used, because its own visibility, or that of a type around it, ends there or before.
+    /// </summary>
+    private static bool IsLimitedBy(DeclaredTypeSymbol limit, Visibility visibility, DeclaredTypeSymbol? declaringType)
+    {
+        while (true)
+        {
+            var isCovered = (limit.Visibility, visibility) switch
+            {
+                (Visibility.Public, _) => true,
+                (Visibility.Internal, Visibility.Internal or Visibility.Private) => true,
+                (Visibility.Protected, Visibility.Protected) => declaringType == limit.DeclaringType,
+                // A top-level 'private' type is visible in the file that names it.
+                (Visibility.Protected or Visibility.Private, Visibility.Private) => limit.DeclaringType is null || IsInside(declaringType, limit.DeclaringType),
+                _ => false,
+            };
+            if (isCovered || declaringType is null)
+                return isCovered;
+
+            (visibility, declaringType) = (declaringType.Visibility, declaringType.DeclaringType);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is <paramref name="outer"/> or is nested in it, at any depth.
+    /// </summary>
+    private static bool IsInside(DeclaredTypeSymbol? type, DeclaredTypeSymbol outer)
+    {
+        for (var current = type; current is not null; current = current.DeclaringType)
+        {
+            if (current == outer)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Checks that the visibility that the program writes on the setter of <paramref name="property"/> is
+    /// less than that of the property (rule 4.22.6).
+    /// </summary>
+    private void CheckSetterVisibility(PropertySymbol property, PropertyAccessor? setter)
+    {
+        // Several modifiers, and one that no member of the type can have, have been reported. The visibility of
+        // a property with such modifiers is not known.
+        var ofProperty = property.Declaration?.Modifiers ?? [];
+        if (Visibility.FindWritten(setter?.Modifiers ?? [], property.DeclaringType) is not { } written
+            || written.IsLessThan(property.Visibility)
+            || ofProperty.Any(static modifier => modifier.Kind.Visibility is not null) && Visibility.FindWritten(ofProperty, property.DeclaringType) is null)
+        {
+            return;
+        }
+
+        var modifier = setter!.Modifiers.First(modifier => modifier.Kind.Visibility == written);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+    }
+}

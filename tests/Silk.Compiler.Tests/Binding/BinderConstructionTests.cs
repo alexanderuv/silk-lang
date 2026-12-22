@@ -129,7 +129,6 @@ public sealed class BinderConstructionTests
     [InlineData("public init { }", "SILK2109 2:1: 'public' does not apply to an 'init' block")]
     [InlineData("final init { }", "SILK2109 2:1: 'final' does not apply to an 'init' block")]
     [InlineData("mutating init { }", "SILK2061 2:1: 'mutating' applies only to struct members")]
-    [InlineData("private init() { }", "SILK2015 2:1: The modifier 'private' is not yet supported by the compiler")]
     [InlineData("open init() { }", "SILK2109 2:1: 'open' does not apply to a constructor")]
     [InlineData("mutating init() { }", "SILK2061 2:1: 'mutating' applies only to struct members")]
     [InlineData("public public init() { }", "SILK2107 2:8: The modifier 'public' is repeated")]

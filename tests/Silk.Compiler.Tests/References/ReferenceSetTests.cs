@@ -393,7 +393,7 @@ public sealed class ReferenceSetTests : IDisposable
     {
         using var library = new SilkLibrary("Shapes", """
             namespace Shapes
-            struct Counter(var N: Int, let M: Int = 1) {
+            public struct Counter(var N: Int, let M: Int = 1) {
                 mutating func Up(by: Int = 1) { N += by }
                 func Get(): Int = N
             }

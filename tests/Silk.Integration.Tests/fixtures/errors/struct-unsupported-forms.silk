@@ -11,7 +11,7 @@ struct Label(internal let Text: String, vararg let Parts: String) : IDisposable,
     subscript(i: Int): Int { get() = i }
     operator func Plus(other: Label): Label = other
     infix func And(other: Label): Label = other
-    private func Hidden(): Int = 1
+    func Hidden(): Int = 1
     func Guarded(n: ref Int): Int = n
     func Same(): Label = self@Label
     func Wrong(): Int = "member"
