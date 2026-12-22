@@ -4,31 +4,34 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Lowering;
 
 /// <summary>
-/// Finds out whether the IL of a lowered expression branches. The JIT of .NET 10 can lose a change
-/// of a struct whose address is on the evaluation stack across a branch, so the lowerer evaluates
-/// an expression that branches before the address is taken (runtime semantics 11.5).
+/// Finds out whether the IL of a lowered expression branches, for <see cref="BranchHoister"/>.
 /// </summary>
 /// <remarks>
 /// A <c>return</c>, <c>break</c> or <c>continue</c> alone is no such branch: it takes everything off
 /// the stack first, and nothing uses the address afterwards.
 /// </remarks>
-internal sealed class Branching : BoundTreeWalker
+internal sealed class BranchFinder : BoundTreeWalker
 {
     private bool _isFound;
 
-    private Branching()
+    private BranchFinder()
     {
     }
 
     /// <summary>
     /// Gets whether <paramref name="expression"/>, which is lowered, branches.
     /// </summary>
-    public static bool IsIn(BoundExpression expression)
+    public static bool Branches(BoundExpression expression)
     {
-        var branching = new Branching();
-        branching.Visit(expression);
-        return branching._isFound;
+        var finder = new BranchFinder();
+        finder.Visit(expression);
+        return finder._isFound;
     }
+
+    /// <summary>
+    /// Visits <paramref name="node"/>, unless a branch has been found already.
+    /// </summary>
+    protected internal override object? Visit(BoundNode node) => _isFound ? null : base.Visit(node);
 
     /// <inheritdoc/>
     protected internal override object? VisitIfExpression(BoundIfExpression node) => Find();

@@ -203,7 +203,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
 
     /// <summary>
     /// Pushes the argument at <paramref name="index"/>, which <paramref name="isAddress"/> says is
-    /// the address of a variable, or of the struct that a method is called on.
+    /// the address of a variable. That of the struct that a method is called on is <see cref="LoadSelfAddress"/>.
     /// </summary>
     public void LoadArgument(int index, bool isAddress = false)
     {
@@ -213,6 +213,11 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             Adjust(pop: 0, push: 1);
         _encoder.LoadArgument(index);
     }
+
+    /// <summary>
+    /// Pushes argument 0 of a method of a struct, the address of the struct that it is called on.
+    /// </summary>
+    public void LoadSelfAddress() => LoadArgument(0, isAddress: true);
 
     /// <summary>
     /// Pops a value into the argument at <paramref name="index"/>.

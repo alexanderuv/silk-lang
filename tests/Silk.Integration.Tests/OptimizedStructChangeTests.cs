@@ -138,4 +138,27 @@ public sealed class OptimizedStructChangeTests
         Assert.IsType<IndexOutOfRangeException>(result.Exception);
         Assert.Equal("", result.Output);
     }
+
+    [Fact]
+    public Task StaticConstructor_RunsBeforeAValueThatBranches() => AssertRunsAsync("""
+        func Trace(n: Int): Int { Print("trace $n"); return n }
+        func Main() {
+            let yes = true
+            Announced.Spot.X = yes ? Trace(1) : 2
+            Print(Announced.Spot.X)
+        }
+        """, "announced\ntrace 1\n1\n", WithLibrary);
+
+    [Theory]
+    [InlineData("s.X = if yes { s = Spot(1); 5 } else { s = Spot(2); 6 }", "SILK2030 4:5: Variable 's' must be assigned before it is used")]
+    [InlineData("s.Move(if yes { s = Spot(1); 5 } else { s = Spot(2); 6 })", "SILK2030 4:5: Variable 's' must be assigned before it is used")]
+    [InlineData("ByReference.Add(&s.X, if yes { s = Spot(1); 5 } else { s = Spot(2); 6 })", "SILK2030 4:22: Variable 's' must be assigned before it is used")]
+    public void StructThatOnlyTheValueAssigns_IsNotAssignedInTime(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $$"""
+            func Main() {
+                let yes = true
+                var s: Spot
+                {{statement}}
+            }
+            """, expected);
 }

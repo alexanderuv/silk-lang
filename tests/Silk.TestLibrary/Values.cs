@@ -226,6 +226,15 @@ public readonly struct SpotReference(Fields target)
     }
 }
 
+/// <summary>A class that prints when its static constructor runs, which is once in a process.</summary>
+public static class Announced
+{
+    /// <summary>A static field of a struct type.</summary>
+    public static Spot Spot;
+
+    static Announced() => Console.WriteLine("announced");
+}
+
 /// <summary>A class with fields.</summary>
 public class Fields
 {

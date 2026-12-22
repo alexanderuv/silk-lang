@@ -76,7 +76,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         var il = emitter._il;
         emitter.EmitOmittedDefaults(function);
         for (var i = 0; i < emitter._firstParameter + function.Parameters.Count; i++)
-            il.LoadArgument(i);
+            il.LoadArgument(i, isAddress: i < emitter._firstParameter);
         il.Call(context.Functions[function.Symbol]);
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
@@ -108,7 +108,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
         var il = emitter._il;
-        il.LoadArgument(0, isAddress: true);
+        il.LoadSelfAddress();
         emitter.EmitConstructorArguments(constructor, new BoundExpression?[constructor.Parameters.Count]);
         il.Call(target);
         il.OpCode(ILOpCode.Ret);
@@ -177,8 +177,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         var il = emitter._il;
         if (copied is not null)
         {
-            il.LoadArgument(0);
-            il.LoadArgument(emitter._firstParameter);
+            il.LoadSelfAddress();
+            il.LoadArgument(emitter._firstParameter, isAddress: true);
             il.OpCode(ILOpCode.Ldobj);
             il.Token(context.References.GetType(copied));
             il.OpCode(ILOpCode.Stobj);
@@ -191,7 +191,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 continue;
 
             // Argument 0 is the address of the struct.
-            il.LoadArgument(0);
+            il.LoadSelfAddress();
             il.LoadArgument(emitter._firstParameter + i);
             il.OpCode(ILOpCode.Stfld);
             il.Token(fields[i]);
@@ -212,7 +212,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         var emitter = new MethodBodyEmitter(context, type, isInstance: true);
         var il = emitter._il;
-        il.LoadArgument(0);
+        il.LoadSelfAddress();
         il.OpCode(ILOpCode.Ldfld);
         il.Token(field);
         il.OpCode(ILOpCode.Ret);
@@ -307,7 +307,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
     {
-        _il.LoadArgument(0, isAddress: true);
+        _il.LoadSelfAddress();
         Visit(node.Value);
         _il.OpCode(ILOpCode.Stobj);
         _il.Token(_context.References.GetType(node.Type));
@@ -402,7 +402,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitSelfExpression(BoundSelfExpression node)
     {
-        _il.LoadArgument(0);
+        _il.LoadSelfAddress();
         _il.OpCode(ILOpCode.Ldobj);
         _il.Token(_context.References.GetType(node.Type));
     }
@@ -1040,7 +1040,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 _il.LoadArgumentAddress(_firstParameter + parameter.Parameter.Ordinal);
                 break;
             case BoundSelfExpression:
-                _il.LoadArgument(0, isAddress: true);
+                _il.LoadSelfAddress();
                 break;
             case BoundVariableExpression variable:
                 if (variable.Variable.IsReference)

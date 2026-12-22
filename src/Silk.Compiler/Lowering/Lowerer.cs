@@ -30,8 +30,6 @@ namespace Silk.Compiler.Lowering;
 /// <item>a call of a <c>mutating</c> method on a struct read from a property of another struct
 /// into one on a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
-/// <item>a value or an argument that branches into a local, if the address of a struct or of
-/// another argument would be on the stack meanwhile (see <see cref="Branching"/>);</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
 /// </list>
@@ -355,10 +353,6 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// Any other receiver is evaluated in place, unless arguments are stored, which must run
     /// after it.
     /// </para>
-    /// <para>
-    /// An argument that branches after an address was passed is stored too, and so are those
-    /// before it: <c>s.F(c ? 1 : 2)</c> becomes <c>{ let n = c ? 1 : 2; s.F(n) }</c>.
-    /// </para>
     /// A call of an intrinsic is replaced instead.
     /// </summary>
     protected internal override BoundNode VisitCallExpression(BoundCallExpression node)
@@ -382,7 +376,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         var declarations = new List<BoundStatement>();
         if (call.NeedsReceiverCopy)
             call = StoreReceiver(call, declarations);
-        call = StoreArguments(call, declarations);
+        if (!call.IsInParameterOrder && call.ParameterForArgument is { } parameterForArgument)
+            call = PassInParameterOrder(call, parameterForArgument, declarations);
         if (call.Function.Parameters.Any(static parameter => parameter.IsIn))
             call = StoreReferencedValues(call);
 
@@ -453,63 +448,13 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Stores the value in a local first if it branches and the field is one of a struct, whose
-    /// address is taken before the value is evaluated: <c>s.N = c ? 1 : 2</c> becomes
-    /// <c>{ let value = c ? 1 : 2; s.N = value }</c>.
+    /// Returns <paramref name="node"/>, whose arguments are out of parameter order, with its
+    /// arguments in it, and adds the declarations of the locals that hold those that must run
+    /// first to <paramref name="declarations"/>.
     /// </summary>
-    protected internal override BoundNode VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
+    private static BoundCallExpression PassInParameterOrder(
+        BoundCallExpression node, IReadOnlyList<int> parameterForArgument, List<BoundStatement> declarations)
     {
-        var assignment = (BoundFieldAssignmentStatement)base.VisitFieldAssignmentStatement(node);
-        if (assignment.Receiver is not { Type.IsValueType: true } receiver || !Branching.IsIn(assignment.Value))
-            return assignment;
-
-        var syntax = assignment.Syntax;
-        List<BoundStatement> statements = [];
-        receiver = Places.StoreReceiver(syntax, receiver, statements);
-        var value = StoreValue(syntax, assignment.Value, assignment.Field.Type, statements);
-        return new BoundBlockStatement(syntax, [.. statements, new BoundFieldAssignmentStatement(syntax, assignment.Field, receiver, value)]);
-    }
-
-    /// <summary>
-    /// Stores the value in a local first if it branches, since the address of the struct is taken
-    /// before the value is evaluated.
-    /// </summary>
-    protected internal override BoundNode VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
-    {
-        var assignment = (BoundSelfAssignmentStatement)base.VisitSelfAssignmentStatement(node);
-        if (!Branching.IsIn(assignment.Value))
-            return assignment;
-
-        var syntax = assignment.Syntax;
-        List<BoundStatement> statements = [];
-        var value = StoreValue(syntax, assignment.Value, assignment.Type, statements);
-        return new BoundBlockStatement(syntax, [.. statements, new BoundSelfAssignmentStatement(syntax, assignment.Type, value)]);
-    }
-
-    /// <summary>
-    /// Returns a read of a new local that holds <paramref name="value"/>, whose declaration is added
-    /// to <paramref name="statements"/>. The local has the type <paramref name="type"/>, which a
-    /// value of type <c>Nothing</c> lacks.
-    /// </summary>
-    private static BoundVariableExpression StoreValue(SyntaxNode syntax, BoundExpression value, TypeSymbol type, List<BoundStatement> statements)
-    {
-        var variable = new VariableSymbol("<value>", type);
-        statements.Add(new BoundVariableDeclaration(syntax, variable, value));
-        return new BoundVariableExpression(syntax, variable);
-    }
-
-    /// <summary>
-    /// Returns <paramref name="node"/> with its arguments in parameter order, and adds the
-    /// declarations of the locals that hold those that must run first to
-    /// <paramref name="declarations"/>: those written before an argument of an earlier parameter, and those
-    /// that branch while an address that the call passes would be on the stack.
-    /// </summary>
-    private static BoundCallExpression StoreArguments(BoundCallExpression node, List<BoundStatement> declarations)
-    {
-        var passesReceiverAddress = node.ReceiverPassing is ReceiverPassing.Address or ReceiverPassing.ConstrainedAddress;
-        if (node.IsInParameterOrder && !passesReceiverAddress && node.Function.Parameters.All(static parameter => parameter.ReferenceKind == ReferenceKind.None))
-            return node;
-
         var arguments = node.Arguments;
 
         // The arguments that stay in place run after every stored one, so they are the
@@ -519,14 +464,15 @@ internal sealed class Lowerer : BoundTreeRewriter
         var firstInPlaceParameter = int.MaxValue;
         for (var i = arguments.Count - 1; i >= 0; i--)
         {
-            if (HasNoEffectToOrder(i))
+            if (arguments[i] is BoundLiteralExpression or BoundTypedConstantExpression
+                || arguments[i] is BoundVariableExpression && node.ParameterOf(i).TakesVariable)
             {
                 inPlace[i] = true;
             }
-            else if (ParameterIndexOf(i) < firstInPlaceParameter && !BranchesAfterAddress(i))
+            else if (parameterForArgument[i] < firstInPlaceParameter)
             {
                 inPlace[i] = true;
-                firstInPlaceParameter = ParameterIndexOf(i);
+                firstInPlaceParameter = parameterForArgument[i];
             }
             else
             {
@@ -534,9 +480,6 @@ internal sealed class Lowerer : BoundTreeRewriter
                 firstInPlaceParameter = int.MinValue;
             }
         }
-
-        if (!inPlace.Contains(false) && node.IsInParameterOrder)
-            return node;
 
         // A receiver passed by value is evaluated before the stored arguments, so it is stored
         // too. One passed by address already is a place, which is read when the call runs, but the
@@ -546,10 +489,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
                 ? StoreReceiver(node, declarations)
                 : new BoundCallExpression(
-                    node.Syntax, node.Function, arguments, node.ParameterForArgument, Places.StoreReceiver(node.Syntax, receiver, declarations))
-                {
-                    Property = node.Property,
-                };
+                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreReceiver(node.Syntax, receiver, declarations));
         }
 
         var syntax = node.Syntax;
@@ -557,7 +497,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         var passed = new List<(int Parameter, BoundExpression Argument)>(arguments.Count);
         for (var i = 0; i < arguments.Count; i++)
         {
-            var index = ParameterIndexOf(i);
+            var index = parameterForArgument[i];
             if (inPlace[i])
             {
                 passed.Add((index, arguments[i]));
@@ -585,22 +525,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             node.Function,
             [.. ordered.Select(static argument => argument.Argument)],
             [.. ordered.Select(static argument => argument.Parameter)],
-            node.Receiver)
-        {
-            Property = node.Property,
-        };
-
-        int ParameterIndexOf(int index) => node.ParameterForArgument?[index] ?? index;
-
-        bool HasNoEffectToOrder(int index)
-            => arguments[index] is BoundLiteralExpression or BoundTypedConstantExpression
-                || node.ParameterOf(index).TakesVariable && Places.IsFixed(arguments[index]);
-
-        // Whether the argument branches, and the receiver or an earlier parameter takes an address.
-        bool BranchesAfterAddress(int index)
-            => (passesReceiverAddress
-                    || node.Function.Parameters.Take(ParameterIndexOf(index)).Any(static parameter => parameter.ReferenceKind != ReferenceKind.None))
-                && Branching.IsIn(arguments[index]);
+            node.Receiver);
     }
 
     /// <summary>

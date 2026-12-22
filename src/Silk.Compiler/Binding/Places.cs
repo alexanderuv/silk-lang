@@ -69,17 +69,6 @@ internal static class Places
         => argument.IsPlace && argument is not (BoundElementExpression { Type.IsValueType: false } or BoundFieldExpression { Field: BackingFieldSymbol });
 
     /// <summary>
-    /// Gets whether <paramref name="place"/> is a variable, a parameter, <c>self</c> or a field of a
-    /// struct in one, whose address is the same whenever it is taken and takes no effect to get.
-    /// </summary>
-    public static bool IsFixed(BoundExpression place) => place switch
-    {
-        BoundVariableExpression or BoundParameterExpression or BoundSelfExpression => true,
-        BoundFieldExpression { Receiver: { Type.IsValueType: true } outer } => IsFixed(outer),
-        _ => false,
-    };
-
-    /// <summary>
     /// Gets whether <paramref name="value"/> is a struct read from a property of a struct through
     /// its getter, or a field of one, so that it is a copy that a change would be lost in unless
     /// it is stored back.

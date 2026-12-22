@@ -7,7 +7,7 @@ namespace Silk.Compiler.Lowering;
 /// what flow analysis and the emitter take. Only a program without errors is emitted.
 /// </summary>
 /// <remarks>
-/// Only <see cref="Lowerer.Lower"/> builds one outside tests. The type does not check
+/// Only <see cref="Lowerer.Lower"/> and <see cref="BranchHoister.Rewrite"/> build one outside tests. The type does not check
 /// its nodes: a node of a kind the lowerer rewrites fails when a
 /// <see cref="LoweredTreeVisitor"/> visits it.
 /// </remarks>
