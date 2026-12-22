@@ -1,8 +1,10 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 using Silk.Testing;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
 
@@ -82,5 +84,42 @@ public sealed class BinderVariableTests
         Assert.NotNull(main);
         var declaration = Assert.IsType<BoundVariableDeclaration>(main.Body.Statements[0]);
         Assert.Same(TypeSymbol.String, declaration.Variable.Type);
+    }
+
+    [Theory]
+    [InlineData("let y: Unit")]
+    [InlineData("var y: Unit")]
+    [InlineData("let y: Void")]
+    [InlineData("let y: System.Void")]
+    [InlineData("let y: V")]
+    [InlineData("let y: Unit = Print(1)")]
+    [InlineData("let y: Unit = System.GC.Collect()")]
+    [InlineData("let y: Unit = 1")]
+    [InlineData("let y: Unit = if true { Print(1) } else { Print(2) }")]
+    [InlineData("let y: Unit = return")]
+    public void UnitVariable_ReportsOneDiagnosticAtItsTypeAnnotation(string declaration)
+    {
+        var d = AssertSingleError($$"""
+            import System.Void as V
+            func Main() {
+                {{declaration}}
+            }
+            """, DiagnosticDescriptors.Binder.UnitVariable, 3, 12);
+        Assert.Equal("Variable 'y' cannot have type 'Unit'", d.Message);
+    }
+
+    [Theory]
+    [InlineData("Print(y)")]
+    [InlineData("y = 1")]
+    [InlineData("let z: Int = y")]
+    [InlineData("Print(y.Length + 1)")]
+    public void UnitVariable_WithUses_ReportsNothingMore(string use)
+    {
+        AssertSingleError($$"""
+            func Main() {
+                var y: Unit = Print(1)
+                {{use}}
+            }
+            """, DiagnosticDescriptors.Binder.UnitVariable, 2, 12);
     }
 }
