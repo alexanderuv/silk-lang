@@ -12,7 +12,7 @@ struct Label(internal let Text: String, vararg let Parts: String) : IDisposable,
     operator func Plus(other: Label): Label = other
     infix func And(other: Label): Label = other
     private func Hidden(): Int = 1
-    protected func Guarded(n: ref Int): Int = n
+    func Guarded(n: ref Int): Int = n
     func Same(): Label = self@Label
     func Wrong(): Int = "member"
 }

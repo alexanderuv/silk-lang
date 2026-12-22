@@ -491,7 +491,10 @@ internal sealed partial class Binder
                 case (ModifierKind.Mutating, ModifierTarget.Struct or ModifierTarget.PropertyParameter or ModifierTarget.PlainParameter):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
-                case (ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected, not ModifierTarget.PlainParameter):
+                case (ModifierKind.Protected, _):
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
+                    break;
+                case (ModifierKind.Private or ModifierKind.Internal, not ModifierTarget.PlainParameter):
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
                 case (ModifierKind.Local, ModifierTarget.Struct):

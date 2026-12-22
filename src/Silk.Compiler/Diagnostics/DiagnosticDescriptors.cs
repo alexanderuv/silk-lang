@@ -1063,6 +1063,13 @@ internal static class DiagnosticDescriptors
             messageFormat: "A struct can list only interfaces after ':'",
             severity: DiagnosticSeverity.Error);
 
+        /// <summary><c>protected</c> on anything but a member of a class (rule 4.5.4).</summary>
+        public static readonly DiagnosticDescriptor ProtectedOutsideClass = new(
+            id: "SILK2112",
+            title: "'protected' outside a class",
+            messageFormat: "'protected' applies only to members of a class",
+            severity: DiagnosticSeverity.Error);
+
         /// <summary>
         /// <c>self</c>, or a member called by its name alone, in the default value of a constructor
         /// parameter, where the object does not exist yet (rule 4.16.4). Argument: the parameter's name.

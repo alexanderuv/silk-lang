@@ -63,13 +63,37 @@ public sealed class BinderStructFormTests
     [Theory]
     [InlineData("private", "The modifier 'private'")]
     [InlineData("internal", "The modifier 'internal'")]
-    [InlineData("protected", "The modifier 'protected'")]
     [InlineData("operator", "An 'operator' method")]
     [InlineData("infix", "An 'infix' method")]
     public void ModifierOfAMethodThatIsNotYetSupported_IsReportedOnce(string modifier, string description)
         => AssertErrors(
             $"struct S {{\n{modifier} func F(o: S): Int = 1 }}\nfunc Main() {{ S().F(S()) }}",
             $"SILK2015 2:1: {description} is not yet supported by the compiler");
+
+    [Fact]
+    public void Protected_InAStruct_IsAnError()
+        => AssertErrors(
+            """
+            protected struct S(
+            protected let X: Int,
+            protected y: Int) {
+            protected func F(): Int = 1
+            protected let P: Int = 1
+            protected init(a: Int) { }
+            protected subscript(i: Int): Int { get = 1 }
+            }
+            func Main() { S(1, 2).F() }
+            """,
+            "SILK2112 1:1: 'protected' applies only to members of a class",
+            "SILK2112 2:1: 'protected' applies only to members of a class",
+            "SILK2112 3:1: 'protected' applies only to members of a class",
+            "SILK2112 5:1: 'protected' applies only to members of a class",
+            "SILK2015 5:1: A property in a struct body is not yet supported by the compiler",
+            "SILK2112 6:1: 'protected' applies only to members of a class",
+            "SILK2015 6:1: An 'init' in a struct is not yet supported by the compiler",
+            "SILK2112 7:1: 'protected' applies only to members of a class",
+            "SILK2015 7:1: A subscript is not yet supported by the compiler",
+            "SILK2112 4:1: 'protected' applies only to members of a class");
 
     [Fact]
     public void OverrideInAStructWithInterfaces_IsNotReported()

@@ -14,7 +14,7 @@ open struct Shape(final let Width: Int, override x: Int) : Base(1) {
     deinit { }
 }
 struct Wrapped(let Inside: Inner) : Inner by Inside
-struct Plain(override let Held: Int)
+struct Plain(override let Held: Int, protected let Kept: Int)
 
 struct Extra(let X: Int,) {
     func Use(): Int = X
