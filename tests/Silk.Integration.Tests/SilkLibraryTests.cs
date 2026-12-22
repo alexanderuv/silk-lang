@@ -80,26 +80,37 @@ public sealed class SilkLibraryTests : IDisposable
         """, _shapes.Options);
 
     [Theory]
-    [InlineData("let c = Counter(0, \"\"); c.Add(1)", "SILK2105 7:27: Cannot call 'mutating' method 'Counter.Add' because 'c' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("p.Clear()", "SILK2105 7:3: Cannot call 'mutating' method 'Counter.Clear' because 'p' is a parameter; copy it into a 'var' first")]
-    [InlineData("Counter(0, \"\").Clear()", "SILK2105 7:16: Cannot call 'mutating' method 'Counter.Clear' because it belongs to a copy returned by a call")]
-    [InlineData("(p.Count > 0 ? p : p).Clear()", "SILK2105 7:23: Cannot call 'mutating' method 'Counter.Clear' because it belongs to a temporary copy")]
-    [InlineData("var h = Holder(p); h.Kept.Clear()", "SILK2105 7:27: Cannot call 'mutating' method 'Counter.Clear' because 'Kept' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("var r = Pair(p, p); r.B.Clear()", "SILK2105 7:25: Cannot call 'mutating' method 'Counter.Clear' because 'B' has no setter")]
-    [InlineData("var r = Pair(p, p); r.A.Clear()", "SILK2015 7:21: Changing a struct through a .NET property is not yet supported by the compiler")]
-    [InlineData("let c = Counter(0, \"\"); c.Count = 1", "SILK2087 7:27: Cannot change 'Count' because 'c' is declared with 'let'; declare it with 'var' to allow changes")]
-    [InlineData("var q = Point(1, 2); q.X = 3", "SILK2085 7:24: Cannot assign to 'Point.X' because it has no setter")]
-    [InlineData("Print(Point())", "SILK2050 7:13: No argument for parameter 'X' of 'Point'", "SILK2050 7:13: No argument for parameter 'Y' of 'Point'")]
-    [InlineData("Print(Point(1))", "SILK2050 7:14: No argument for parameter 'Y' of 'Point'")]
+    [InlineData("let c = Counter(0, \"\"); c.Add(1)", "SILK2105 5:27: Cannot call 'mutating' method 'Counter.Add' because 'c' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("p.Clear()", "SILK2105 5:3: Cannot call 'mutating' method 'Counter.Clear' because 'p' is a parameter; copy it into a 'var' first")]
+    [InlineData("Counter(0, \"\").Clear()", "SILK2105 5:16: Cannot call 'mutating' method 'Counter.Clear' because it belongs to a copy returned by a call")]
+    [InlineData("(p.Count > 0 ? p : p).Clear()", "SILK2105 5:23: Cannot call 'mutating' method 'Counter.Clear' because it belongs to a temporary copy")]
+    [InlineData("var h = Holder(p); h.Kept.Clear()", "SILK2105 5:27: Cannot call 'mutating' method 'Counter.Clear' because 'Kept' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("var r = Pair(p, p); r.B.Clear()", "SILK2105 5:25: Cannot call 'mutating' method 'Counter.Clear' because 'B' has no setter")]
+    [InlineData("var r = Pair(p, p); r.A.Clear()", "SILK2015 5:21: Changing a struct through a .NET property is not yet supported by the compiler")]
+    [InlineData("let c = Counter(0, \"\"); c.Count = 1", "SILK2087 5:27: Cannot change 'Count' because 'c' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("var q = Point(1, 2); q.X = 3", "SILK2085 5:24: Cannot assign to 'Point.X' because it has no setter")]
+    [InlineData("Print(Point())", "SILK2050 5:13: No argument for parameter 'X' of 'Point'", "SILK2050 5:13: No argument for parameter 'Y' of 'Point'")]
+    [InlineData("Print(Point(1))", "SILK2050 5:14: No argument for parameter 'Y' of 'Point'")]
     public void WhatWouldLoseAChange_AndAMissingArgument_AreErrors(string statement, params string[] expected) => AssertDiagnostics(_shapes.Options, $$"""
         import Shapes
 
-        struct Holder(let Kept: Counter) {
-            func Reset() { Print(Kept.Get()) }
-        }
+        struct Holder(let Kept: Counter)
         func F(p: Counter) {
         {{statement}}
         }
         func Main() { }
         """, expected);
+
+    [Fact]
+    public void MutatingMember_OfAPropertyOfSelf_IsAnErrorWhereSelfCannotChange() => AssertDiagnostics(_shapes.Options, """
+        import Shapes
+
+        struct Holder(var Held: Counter) {
+            func Up() { Held.Add(1) }
+            mutating func UpBy(n: Int = Held.Add(1)) { Held.Add(n) }
+        }
+        func Main() { }
+        """,
+        "SILK2105 4:22: Cannot call 'mutating' method 'Counter.Add' because 'Holder.Up' is not 'mutating'; mark it 'mutating' to allow changes",
+        "SILK2105 5:38: Cannot call 'mutating' method 'Counter.Add' because a default value cannot change 'self'");
 }

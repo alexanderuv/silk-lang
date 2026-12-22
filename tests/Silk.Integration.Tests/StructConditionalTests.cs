@@ -171,19 +171,13 @@ public sealed class StructConditionalTests
             result.Output);
     }
 
+    // The fixture errors/struct-conditionals.silk has the errors for branches, another struct and a range.
     [Theory]
-    [InlineData("let a = b ? Point(1, 2) : Size(1)", "SILK2034 6:11: The branches of '? :' have incompatible types 'Point' and 'Size'")]
-    [InlineData("let a = if b { Point(1, 2) } else { Size(1) }", "SILK2034 6:9: The branches of 'if' have incompatible types 'Point' and 'Size'")]
-    [InlineData("let a = when b { true -> Point(1, 2); false -> Size(1) }", "SILK2034 6:9: The branches of 'when' have incompatible types 'Point' and 'Size'")]
-    [InlineData("when Point(1, 2) { Size(1) -> { } }", "SILK2020 6:20: Operator '==' cannot be applied to operands of type 'Point' and 'Size'")]
-    [InlineData("when Point(1, 2) { 1 -> { } }", "SILK2020 6:20: Operator '==' cannot be applied to operands of type 'Point' and 'Int'")]
-    [InlineData("when Point(1, 2) { in 1...2 -> { } }", "SILK2045 6:20: A subject of type 'Point' cannot be tested against a range of 'Int'")]
-    [InlineData("let a = when Point(1, 2) { Point(1, 2) -> 1 }", "SILK2042 6:9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value")]
-    public void OtherTypes_AndAMissingElse_AreErrors(string statement, string expected) => AssertDiagnostics($$"""
-        {{Point}}struct Size(let N: Int)
-        func F(b: Bool) {
+    [InlineData("when Point(1, 2) { 1 -> { } }", "SILK2020 5:20: Operator '==' cannot be applied to operands of type 'Point' and 'Int'")]
+    [InlineData("let a = when Point(1, 2) { Point(1, 2) -> 1 }", "SILK2042 5:9: 'when' must have an 'else' branch when its value is used, unless its entries cover every value")]
+    public void ConditionOfAnotherType_AndAMissingElse_AreErrors(string statement, string expected) => AssertDiagnostics($$"""
+        {{Point}}func Main() {
         {{statement}}
         }
-        func Main() { }
         """, expected);
 }

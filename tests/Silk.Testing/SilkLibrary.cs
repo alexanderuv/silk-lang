@@ -8,15 +8,18 @@ namespace Silk.Testing;
 /// </summary>
 internal sealed class SilkLibrary : IDisposable
 {
-    private readonly TemporaryDirectory _directory = new();
+    private readonly TemporaryDirectory _directory;
 
     /// <summary>
     /// Compiles <paramref name="source"/>, asserting there are no errors, as the assembly <paramref name="name"/>.
     /// </summary>
     public SilkLibrary(string name, string source)
     {
+        // A constructor that throws is not disposed, so there is no directory until the source has compiled.
+        var assembly = ProgramRunner.CompileToBytes(source, name);
+        _directory = new TemporaryDirectory();
         var path = _directory.Combine($"{name}.dll");
-        File.WriteAllBytes(path, ProgramRunner.CompileToBytes(source, name));
+        File.WriteAllBytes(path, assembly);
         Options = CompilationOptions.Default with { ReferencePaths = [path] };
     }
 
