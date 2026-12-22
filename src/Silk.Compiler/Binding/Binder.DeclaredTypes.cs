@@ -224,7 +224,8 @@ internal sealed partial class Binder
             BindMethodDeclaration((FunctionDeclaration)method, type);
 
         // A property named like a common member has been reported, and hides the methods of the name. One
-        // that may have its name, such as `ReferenceEquals`, hides no function in a call (rule 4.17.5).
+        // named like a static method, `ReferenceEquals`, hides no function in a call (rule 4.17.5), also
+        // in a class, where its name has been reported.
         foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
         {
             if (!IsNameOfCommonMember(method.Name, type) || type.FindProperty(method.Name) is null)
@@ -353,8 +354,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, of a class, has the name and parameters of a method that
-    /// the class inherits from <c>Any</c> and cannot override (rules 4.9.4 and 4.9.6). It is one that
-    /// is not virtual, or a protected one, which no program can use. Those have no parameters.
+    /// the class inherits from <c>Any</c> and cannot override (rules 4.9.4 and 4.9.6): one that is not
+    /// virtual, or a protected one, which is accessible in a class that inherits it (rule 4.5.6). The
+    /// protected ones have no parameters.
     /// </summary>
     private bool HidesMethodOfAny(MethodSymbol method)
         => method.DeclaringType is ClassSymbol

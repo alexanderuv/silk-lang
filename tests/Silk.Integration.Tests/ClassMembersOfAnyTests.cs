@@ -4,7 +4,7 @@ namespace Silk.Integration.Tests;
 
 /// <summary>
 /// The members of <c>Any</c> used through a class that the program declares, as in
-/// <see cref="StructMembersOfAnyTests"/>. A class cannot declare any of them (rules 4.9.4 and 4.9.6).
+/// <see cref="StructMembersOfAnyTests"/>. A class cannot hide any of them (rule 4.9.4).
 /// </summary>
 public sealed class ClassMembersOfAnyTests
 {
