@@ -478,10 +478,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a simple name at <paramref name="context"/> may mean a member that the type
     /// around it inherits and that is not known. The default value of a constructor parameter has no
-    /// <c>self</c> to use such a member of.
+    /// <c>self</c>, so there the name can mean only a static one.
     /// </summary>
     private static bool MayInheritMembers(BindingContext context)
-        => context is { EnclosingType: { } type, ConstructorDefaultOf: null } && ListsTypes(type);
+        => context.EnclosingType is { } type && MayInheritMembers(type, isStatic: context.ConstructorDefaultOf is not null);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares an <c>init</c>, which has been reported, so that

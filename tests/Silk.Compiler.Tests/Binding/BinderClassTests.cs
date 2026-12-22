@@ -182,6 +182,8 @@ public sealed class BinderClassTests
     [InlineData("C().Own()")]
     [InlineData("C.Own(1)")]
     [InlineData("C().Equals(1, 2)")]
+    [InlineData("C().Own(if true { \"a\" } else { \"b\" })")]
+    [InlineData("C().Own(true ? 1 : 3000000000)")]
     public void ExpressionThatMayUseABaseType_IsNotReported(string expression)
         => AssertErrors(
             $$"""
@@ -191,6 +193,24 @@ public sealed class BinderClassTests
             func Main() { {{expression}} }
             """,
             "SILK2015 2:11: A base type of a class is not yet supported by the compiler");
+
+    [Fact]
+    public void DefaultOfAConstructorParameter_MayUseAnInheritedStaticMember()
+        => AssertErrors(
+            "class C(let B: Bool = Foo(1), let D: Int = Bar, let E: Int = Help(1)) : Base()\nclass Base\nfunc Help(s: String): Int = 1\nfunc Main() { }",
+            "SILK2015 1:73: A base type of a class is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("C.X", "SILK2067 3:17: 'C.X' is not static; use it through a value of type 'C'")]
+    [InlineData("C.X = 3", "SILK2067 3:17: 'C.X' is not static; use it through a value of type 'C'")]
+    [InlineData("C() === \"\"", "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'String'")]
+    [InlineData("C() === 1", "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'Int'")]
+    [InlineData("C() && true", "SILK2020 3:19: Operator '&&' cannot be applied to operands of type 'C' and 'Bool'")]
+    public void ErrorThatABaseTypeCannotCause_IsReported(string statement, string error)
+        => AssertErrors(
+            $"class C(var X: Int = 1) : Base()\nclass Base\nfunc Main() {{ {statement} }}",
+            "SILK2015 1:27: A base type of a class is not yet supported by the compiler",
+            error);
 
     [Fact]
     public void CallThatDoesNotFit_InAClassWithoutBaseTypes_IsReported()

@@ -1245,11 +1245,10 @@ internal sealed partial class Binder
         }
 
         // The base type of a class, or an 'init', has been reported, and may have what accepts the arguments.
-        if (resolution is { Function: null } or { IsApplicable: false }
-            && (candidates.MayMissInherited || candidates.Levels.Any(static level => level.Any(static function => function is ConstructorSymbol { DeclaringType: var created } && DeclaresInitializer(created)))))
-        {
+        var mayUseInitializer = candidates.Levels.Any(static level => level.Any(
+            static function => function is ConstructorSymbol { DeclaringType: var created } && DeclaresInitializer(created)));
+        if (resolution is { Function: null } or { IsApplicable: false } && (candidates.MayMissInherited || mayUseInitializer))
             return null;
-        }
 
         if (DependsOnListedTypes(list, candidates, boundArguments, resolution))
             return null;

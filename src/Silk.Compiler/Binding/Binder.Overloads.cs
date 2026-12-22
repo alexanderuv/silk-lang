@@ -147,8 +147,10 @@ internal sealed partial class Binder
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
-        // What a type that is not known creates may take a conditional of any type.
-        var uses = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
+        // What a type that is not known creates may take a conditional of any type, and so may an inherited method.
+        var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
+            || candidates.MayMissInherited && resolution is { Function: null } or { IsApplicable: false };
+        var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
