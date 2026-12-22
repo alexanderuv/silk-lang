@@ -201,7 +201,7 @@ internal sealed partial class Binder
             if (param.RefModifier is { } @ref)
                 ReportUnsupported(@ref.Span, "A 'ref' parameter");
 
-            var type = BindValueType(param.Type, name, DiagnosticDescriptors.Binder.UnitParameter);
+            var type = BindParameterOrVariableType(param.Type, name, DiagnosticDescriptors.Binder.UnitParameter);
             result.Add(new ParameterSymbol(
                 name,
                 type,
@@ -221,7 +221,7 @@ internal sealed partial class Binder
     /// values given to it nor its uses report a further error caused by it. Other errors, such as
     /// a wrong argument count in a call, are still reported.
     /// </summary>
-    private TypeSymbol BindValueType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, string name, DiagnosticDescriptor unitDescriptor)
+    private TypeSymbol BindParameterOrVariableType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, string name, DiagnosticDescriptor unitDescriptor)
     {
         var type = BindType(typeSyntax);
         // A missing annotation binds to Error, never Unit.
@@ -600,7 +600,7 @@ internal sealed partial class Binder
         var isMutable = syntax.IsVar;
 
         var declaredType = syntax.Type is not null
-            ? BindValueType(syntax.Type, name, DiagnosticDescriptors.Binder.UnitVariable)
+            ? BindParameterOrVariableType(syntax.Type, name, DiagnosticDescriptors.Binder.UnitVariable)
             : null;
 
         BoundExpression? boundInitializer = null;
