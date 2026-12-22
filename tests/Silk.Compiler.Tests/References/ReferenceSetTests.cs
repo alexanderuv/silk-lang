@@ -387,6 +387,30 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Equal((isVirtual, isReadOnly), (method.IsVirtual, method.IsReadOnly));
     }
 
+    // The framework's assemblies have an [AssemblyMetadata] too, with other keys.
+    [Fact]
+    public void OnlyAnAssemblyOfSilk_SaysWhichMembersAreMutating()
+    {
+        using var library = new SilkLibrary("Shapes", """
+            namespace Shapes
+            struct Counter(var N: Int, let M: Int = 1) {
+                mutating func Up(by: Int = 1) { N += by }
+                func Get(): Int = N
+            }
+            func Main() { }
+            """);
+        var references = Load([.. library.Options.ReferencePaths]);
+        var counter = FindType(references, "Shapes", "Counter");
+
+        Assert.True(counter.Assembly.IsSilk);
+        Assert.Equal(["set_N", "Up", "Up$default"], counter.Methods.Where(static method => method.IsMutating).Select(static method => method.Name));
+
+        var hashCode = FindType(references, "System", "HashCode");
+        Assert.False(hashCode.Assembly.IsSilk);
+        Assert.DoesNotContain(hashCode.Methods, static method => method.IsMutating);
+        Assert.Contains(hashCode.Methods, static method => method is { Name: "ToHashCode", IsReadOnly: false });
+    }
+
     [Theory]
     [InlineData("System", "String", "Length", "Int", false, "public", null)]
     [InlineData("System", "Environment", "ExitCode", "Int", true, "public", "public")]

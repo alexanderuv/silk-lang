@@ -1219,8 +1219,8 @@ internal sealed partial class Binder
             // A method called by its name alone runs on the struct that the code around it is in.
             receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: call.Function);
             if (receiver is BoundErrorExpression
-                || call.Function is MethodSymbol { IsMutating: true } method
-                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, method.DisplayName, syntax, receiver, context))
+                || call.Function.IsMutating
+                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
             {
                 return new BoundErrorExpression(syntax);
             }

@@ -1,0 +1,18 @@
+struct Point(let X: Int, let Y: Int)
+struct Size(let W: Int, let H: Int)
+
+func F(b: Bool): String {
+    let ternary = b ? Point(1, 2) : Size(1, 2)
+    let chosen = if b { Point(1, 2) } else { Size(1, 2) }
+    let picked = when b {
+        true -> Point(1, 2)
+        else -> Size(1, 2)
+    }
+    return when Point(1, 2) {
+        Size(1, 2) -> "size"
+        in 1...2 -> "range"
+        else -> "other"
+    }
+}
+
+func Main() { }

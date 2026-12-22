@@ -45,8 +45,9 @@ internal static class ProgramRunner
     /// </summary>
     public static byte[] CompileToBytes(string source, string moduleName = "program", CompilationOptions? options = null)
     {
-        byte[] assembly = [.. CompileToImage(source, moduleName, options ?? CompilationOptions.Default)];
-        IlVerifier.AssertVerifies(assembly);
+        options ??= CompilationOptions.Default;
+        byte[] assembly = [.. CompileToImage(source, moduleName, options)];
+        IlVerifier.AssertVerifies(assembly, options.ReferencePaths);
         return assembly;
     }
 
@@ -81,7 +82,7 @@ internal static class ProgramRunner
     {
         var assembly = CompileToBytes(source, options: options);
         inspectAssembly?.Invoke(assembly);
-        return RunVerifiedAsync(assembly, culture);
+        return RunVerifiedAsync(assembly, culture, options?.ReferencePaths ?? []);
     }
 
     /// <summary>
@@ -92,7 +93,7 @@ internal static class ProgramRunner
     {
         byte[] assembly = [.. image];
         IlVerifier.AssertVerifies(assembly);
-        return RunVerifiedAsync(assembly, culture: null);
+        return RunVerifiedAsync(assembly, culture: null, referencePaths: []);
     }
 
     /// <summary>
@@ -187,15 +188,19 @@ internal static class ProgramRunner
 
     /// <summary>
     /// Loads <paramref name="assembly"/>, which has passed ILVerify, into a collectible load
-    /// context, runs its entry point on a thread of its own and unloads the context.
+    /// context, runs its entry point on a thread of its own and unloads the context. An assembly
+    /// that the tests do not have themselves is loaded from <paramref name="referencePaths"/>.
     /// </summary>
     /// <remarks>
     /// A program that does not finish within <see cref="Timeout"/> fails the test and is
     /// abandoned: its background thread keeps running until the test process ends.
     /// </remarks>
-    private static async Task<RunResult> RunVerifiedAsync(byte[] assembly, CultureInfo? culture)
+    private static async Task<RunResult> RunVerifiedAsync(byte[] assembly, CultureInfo? culture, ImmutableArray<string> referencePaths)
     {
         var context = new AssemblyLoadContext("silk-program", isCollectible: true);
+        context.Resolving += (loading, name) => referencePaths.FirstOrDefault(path => Path.GetFileNameWithoutExtension(path) == name.Name) is { } path
+            ? loading.LoadFromStream(new MemoryStream(File.ReadAllBytes(path)))
+            : null;
         try
         {
             var entryPoint = context.LoadFromStream(new MemoryStream(assembly)).EntryPoint;

@@ -90,8 +90,10 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `==`, `!=`, `Equals` and `GetHashCode` compare structs by their properties, also when they are boxed: `Point(1, 2) == Point(1, 2)`. A struct converts to `Any`.
   - A struct prints its name and properties, also inside another struct or as `Any`: `Print(p)` shows `Point(X=1, Y=2)`. `override func ToString(): String` and `override func GetHashCode(): Int` replace the generated members everywhere.
   - `p.Copy(Y: 5)` returns a copy with some properties replaced, without running the constructor.
+  - Structs are values of `if`, `when` and the ternary, and subjects of `when`: `when p { Point(0, 0) -> "origin"; else -> "elsewhere" }`. .NET methods take them as `Object`: `String.Format("{0}", p)`.
   - A struct is a sealed .NET value type whose properties have private backing fields.
   - A form of a struct that is invalid or comes later is reported once, at the construct, and the uses of its name report nothing more: a struct that contains itself, a nested type, a modifier that does not apply, a generic or `local` struct, an interface, `init`, a subscript, and a struct in a function.
+  - Every assembly is marked as one of Silk, and the members that do not change their struct as `readonly`. The structs of another Silk assembly therefore keep their `mutating` methods, with the same errors, and `Point()` does not create a zero value there. Changing a struct that a property of such a struct holds is not supported yet (V6).
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 

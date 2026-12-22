@@ -53,8 +53,8 @@ public sealed class EmitterStructTests
             [
                 (".ctor", Accessor | MethodAttributes.RTSpecialName, "", "Name, Count, unused"),
                 (".ctor", MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, "CompilerGeneratedAttribute", "source, Name, Count"),
-                ("get_Name", Accessor, "CompilerGeneratedAttribute", ""),
-                ("get_Count", Accessor, "CompilerGeneratedAttribute", ""),
+                ("get_Name", Accessor, "CompilerGeneratedAttribute IsReadOnlyAttribute", ""),
+                ("get_Count", Accessor, "CompilerGeneratedAttribute IsReadOnlyAttribute", ""),
                 ("set_Count", Accessor, "CompilerGeneratedAttribute", "value"),
             ],
             type.GetMethods().Take(5).Select(reader.GetMethodDefinition).Select(method => (
@@ -193,10 +193,10 @@ public sealed class EmitterStructTests
     public void Method_IsAnInstanceMethodOfTheStruct_FollowedByItsStub() => Inspect(Methods, static reader =>
         Assert.Equal(
             [
-                ("Add", MethodAttributes.Public | MethodAttributes.HideBySig, "", "n"),
-                ("Pad", MethodAttributes.Public | MethodAttributes.HideBySig, "", "n, by, text"),
-                ("Pad$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "n, by, text, $mask0"),
-                ("Me", MethodAttributes.Public | MethodAttributes.HideBySig, "", ""),
+                ("Add", MethodAttributes.Public | MethodAttributes.HideBySig, "IsReadOnlyAttribute", "n"),
+                ("Pad", MethodAttributes.Public | MethodAttributes.HideBySig, "IsReadOnlyAttribute", "n, by, text"),
+                ("Pad$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute IsReadOnlyAttribute", "n, by, text, $mask0"),
+                ("Me", MethodAttributes.Public | MethodAttributes.HideBySig, "IsReadOnlyAttribute", ""),
             ],
             FindType(reader, "S").GetMethods().Skip(3).Take(4).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
@@ -332,9 +332,9 @@ public sealed class EmitterStructTests
 
         Assert.Equal(
             [
-                ("Equals", Override | MethodAttributes.NewSlot | MethodAttributes.Final, "CompilerGeneratedAttribute", "other"),
-                ("Equals", Override, "CompilerGeneratedAttribute", "obj"),
-                ("GetHashCode", Override, "CompilerGeneratedAttribute", ""),
+                ("Equals", Override | MethodAttributes.NewSlot | MethodAttributes.Final, "CompilerGeneratedAttribute IsReadOnlyAttribute", "other"),
+                ("Equals", Override, "CompilerGeneratedAttribute IsReadOnlyAttribute", "obj"),
+                ("GetHashCode", Override, "CompilerGeneratedAttribute IsReadOnlyAttribute", ""),
                 ("op_Equality", Operator, "CompilerGeneratedAttribute", "left, right"),
                 ("op_Inequality", Operator, "CompilerGeneratedAttribute", "left, right"),
             ],
@@ -397,9 +397,9 @@ public sealed class EmitterStructTests
     public void GeneratedToStringAndCopy_FollowTheDeclaredMethods() => Inspect(Counter, static reader =>
         Assert.Equal(
             [
-                ("ToString", MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual, "CompilerGeneratedAttribute", ""),
-                ("Copy", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "Name, Count"),
-                ("Copy$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "Name, Count, $mask0"),
+                ("ToString", MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual, "CompilerGeneratedAttribute IsReadOnlyAttribute", ""),
+                ("Copy", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute IsReadOnlyAttribute", "Name, Count"),
+                ("Copy$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute IsReadOnlyAttribute", "Name, Count, $mask0"),
             ],
             FindType(reader, "Counter").GetMethods().Skip(5).Take(3).Select(reader.GetMethodDefinition).Select(method => (
                 reader.GetString(method.Name),
@@ -415,14 +415,73 @@ public sealed class EmitterStructTests
             const MethodAttributes Method = MethodAttributes.Public | MethodAttributes.HideBySig;
             Assert.Equal(
                 [
-                    ("ToString", Method | MethodAttributes.Virtual, ""),
-                    ("GetHashCode", Method | MethodAttributes.Virtual, ""),
-                    ("Get", Method, ""),
+                    ("ToString", Method | MethodAttributes.Virtual, "IsReadOnlyAttribute"),
+                    ("GetHashCode", Method | MethodAttributes.Virtual, "IsReadOnlyAttribute"),
+                    ("Get", Method, "IsReadOnlyAttribute"),
                 ],
                 FindType(reader, "S").GetMethods().Select(reader.GetMethodDefinition)
                     .Select(method => (reader.GetString(method.Name), method.Attributes, AttributesOf(reader, method.GetCustomAttributes())))
                     .Where(static method => method.Item1 is "ToString" or "GetHashCode" or "Get"));
         });
+
+    private const string ReadOnlyMarks = """
+        struct Counter(var Count: Int, let Name: String = "") {
+            func Get(plus: Int = 0): Int = Count + plus
+            mutating func Add(n: Int = 1) { Count += n }
+            override func ToString(): String = Name
+        }
+        struct Point(let X: Int) { func Sum(n: Int): Int = X + n }
+        struct Changed(let X: Int) { mutating func Clear() { self = Changed(0) } }
+        struct Assigned(let X: Int, var Y: Int)
+        struct Empty
+        func Main() { }
+        """;
+
+    // Rule 4.5 and runtime semantics 11.4 and 10.10.
+    [Fact]
+    public void InstanceMembersThatDoNotChangeTheStruct_AreMarkedReadOnly() => Inspect(ReadOnlyMarks, static reader =>
+    {
+        var methods = FindType(reader, "Counter").GetMethods().Select(reader.GetMethodDefinition)
+            .ToLookup(method => AttributesOf(reader, method.GetCustomAttributes()).Contains("IsReadOnlyAttribute", StringComparison.Ordinal), method => reader.GetString(method.Name));
+
+        Assert.Equal(
+            ["get_Count", "get_Name", "Get", "Get$default", "ToString", "Copy", "Copy$default", "Equals", "Equals", "GetHashCode"],
+            methods[true]);
+        Assert.Equal(
+            [".ctor", "init$default", ".ctor", "set_Count", "Add", "Add$default", "op_Equality", "op_Inequality"],
+            methods[false]);
+    });
+
+    [Theory]
+    [InlineData("Counter", "")]
+    [InlineData("Point", "IsReadOnlyAttribute")]
+    [InlineData("Changed", "")]
+    [InlineData("Assigned", "")]
+    [InlineData("Empty", "IsReadOnlyAttribute")]
+    [InlineData("Program", "")]
+    public void StructThatNothingChanges_IsMarkedReadOnly(string type, string attributes) => Inspect(ReadOnlyMarks, reader =>
+        Assert.Equal(attributes, AttributesOf(reader, FindType(reader, type).GetCustomAttributes())));
+
+    [Fact]
+    public void MembersOfAStructOfASilkLibrary_RunOnTheVariableItself_WithoutACopy()
+    {
+        using var library = new SilkLibrary("Shapes", """
+            namespace Shapes
+            struct Counter(var N: Int) {
+                mutating func Up() { N += 1 }
+                func Get(): Int = N
+            }
+            func Main() { }
+            """);
+
+        Assert.Equal(
+            [
+                "ldarga.s 0", "call Counter::Get", "pop", "ldarga.s 0", "call Counter::get_N", "stloc.0",
+                "ldarg.0", "stloc.1", "ldloca.s 1", "call Counter::Up", "ldloca.s 1", "ldc.i4.5", "call Counter::set_N", "ret",
+            ],
+            ILReader.Instructions(
+                "import Shapes\nfunc F(p: Counter) { p.Get(); let n = p.N; var v = p; v.Up(); v.N = 5 }\nfunc Main() { }", "F", library.Options));
+    }
 
     private const string Copied = "struct S(let N: Int, var T: String, unused: Int)\nstruct Empty\nfunc F(s: S) { s.Copy(T: \"a\") }\nfunc Main() { }";
 

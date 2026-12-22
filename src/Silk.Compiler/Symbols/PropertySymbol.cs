@@ -99,4 +99,7 @@ internal sealed class AccessorSymbol(PropertySymbol property, string name, IRead
 {
     /// <summary>Gets the property that the method reads or assigns.</summary>
     public PropertySymbol Property { get; } = property;
+
+    /// <inheritdoc/>
+    public override bool IsMutating => this == Property.Setter;
 }

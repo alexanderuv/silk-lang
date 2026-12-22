@@ -149,6 +149,12 @@ internal sealed class StructSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets whether no member changes the struct (rule 4.5): it has no <c>var</c> property, whose
+    /// setter would, and no <c>mutating</c> method.
+    /// </summary>
+    public bool IsReadOnly => Properties.All(static property => property.Setter is null) && _methods.TrueForAll(static method => !method.IsMutating);
+
+    /// <summary>
     /// Finds the property <paramref name="name"/>.
     /// </summary>
     public PropertySymbol? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);

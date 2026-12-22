@@ -213,17 +213,18 @@ internal sealed class EmittedStruct
             property.Type,
             property.BackingField.IsReadOnly ? FieldAttributes.Private | FieldAttributes.InitOnly : FieldAttributes.Private);
         var definition = new EmittedProperty(
-            property.Name, property.Type, DefineAccessor(property.Getter), property.Setter is { } setter ? DefineAccessor(setter) : null);
+            property.Name,
+            property.Type,
+            DefineGenerated(property.Getter, AccessorAttributes),
+            property.Setter is { } setter ? DefineGenerated(setter, AccessorAttributes) : null);
         return new StoredProperty(property, field, definition);
     }
 
     private static EmittedMethod DefineConstructor(ImmutableArray<EmittedParameter> parameters, MethodAttributes attributes = ConstructorAttributes)
         => new(MetadataMethod.ConstructorName, attributes, parameters, TypeSymbol.Unit);
 
-    private static EmittedMethod DefineAccessor(AccessorSymbol accessor) => DefineGenerated(accessor, AccessorAttributes);
-
     private static EmittedMethod DefineGenerated(FunctionSymbol method, MethodAttributes attributes)
-        => new(method.Name, attributes, EmittedParameter.Of(method), method.ReturnType);
+        => new(method.Name, attributes, EmittedParameter.Of(method), method.ReturnType) { IsReadOnly = !method.IsMutating };
 
     /// <summary>
     /// A property with its definitions.

@@ -82,10 +82,23 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => GetStaticMethod(_core.String, "Concat", new ArrayTypeSymbol(TypeSymbol.String));
 
     /// <summary>
+    /// The constructor of <c>System.Reflection.AssemblyMetadataAttribute</c>, which takes a key and a value.
+    /// </summary>
+    public EntityHandle GetAssemblyMetadataConstructor()
+        => GetMethodReference(_core.AssemblyMetadataAttribute.GetRequiredMethod(
+            MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String, TypeSymbol.String)).Method;
+
+    /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.
     /// </summary>
     public EntityHandle GetCompilerGeneratedConstructor()
-        => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(".ctor", isStatic: false)).Method;
+        => GetMethodReference(_core.CompilerGeneratedAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
+
+    /// <summary>
+    /// The constructor of <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.
+    /// </summary>
+    public EntityHandle GetIsReadOnlyConstructor()
+        => GetMethodReference(_core.IsReadOnlyAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
     /// <summary>
     /// <c>System.Runtime.InteropServices.InAttribute</c>.

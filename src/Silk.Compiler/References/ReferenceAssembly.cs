@@ -41,6 +41,7 @@ internal sealed class ReferenceAssembly
         RequiresUnknownFeature = MetadataAttributes.RequiresUnknownFeature(_reader, assemblyAttributes)
             || MetadataAttributes.RequiresUnknownFeature(_reader, moduleAttributes);
         UsageNotices = [.. MetadataAttributes.ReadUsageNotices(_reader, assemblyAttributes), .. MetadataAttributes.ReadUsageNotices(_reader, moduleAttributes)];
+        IsSilk = MetadataAttributes.HasSilkVersion(_reader, assemblyAttributes);
         IndexNamespace(_reader.GetNamespaceDefinitionRoot(), "");
     }
 
@@ -64,6 +65,12 @@ internal sealed class ReferenceAssembly
     /// that this compiler does not know.
     /// </summary>
     public bool RequiresUnknownFeature { get; }
+
+    /// <summary>
+    /// Gets whether Silk emitted the assembly, so that it marks every member of a struct that does
+    /// not change it (runtime semantics 11.4).
+    /// </summary>
+    public bool IsSilk { get; }
 
     /// <summary>
     /// Gets what a program that uses anything in the assembly is told.
