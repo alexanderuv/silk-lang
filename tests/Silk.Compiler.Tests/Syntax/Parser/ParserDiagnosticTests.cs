@@ -43,6 +43,10 @@ public sealed class ParserDiagnosticTests
     // SILK1001 ExpectedToken
     [InlineData("func F(a: Int { }", "SILK1001", "Expected ')', got '{'")]
     [InlineData("func F(a: Int", "SILK1001", "Expected ')', got end of file")]
+    // A constructor needs a body, on its line or the next
+    [InlineData("class C { init(x: Int) }", "SILK1001", "Expected '{', got '}'")]
+    [InlineData("class C { init(x: Int)\nfunc F() { } }", "SILK1001", "Expected '{', got 'func'")]
+    [InlineData("struct S { init() = 1 }", "SILK1001", "Expected '{', got '='")]
     // SILK1002 UnexpectedToken: at top level and where an expression is required
     [InlineData("+", "SILK1002", "Unexpected '+'")]
     [InlineData("func F() = )", "SILK1002", "Unexpected ')'")]
@@ -74,6 +78,13 @@ public sealed class ParserDiagnosticTests
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
     [InlineData("struct S { deinit { } }", "SILK1014", "Expected member declaration")]
     [InlineData("struct S { public deinit { let x = 1 }\nfunc F() { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("class C { deinit { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("class C { let P: Int\ndeinit { let x = 1 }\nfunc F() { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("struct S { extension Int { func F() { } } }", "SILK1014", "Expected member declaration")]
+    [InlineData("interface I { extension Int { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("interface I { object O { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("extension Int { extension String { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("extension Int { object O { } }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch

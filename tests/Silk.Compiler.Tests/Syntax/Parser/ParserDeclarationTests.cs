@@ -629,6 +629,28 @@ public sealed class ParserDeclarationTests
             static member => Assert.IsType<InitializerDeclaration>(member));
     }
 
+    [Fact]
+    public void Parse_Class_WithNestedObjectsAndExtensions()
+    {
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse("""
+            class C {
+                object First
+                private object Second : I { func F() { } }
+                let P: Int = 1
+                extension Int { func Twice(): Int = 2 }
+                extension C : I { }
+            }
+            """).Declarations));
+
+        Assert.Collection(
+            type.Members,
+            static member => Assert.Equal("First", Assert.IsType<ObjectDeclaration>(member).Name.Value),
+            static member => Assert.Single(Assert.IsType<ObjectDeclaration>(member).Members),
+            static member => Assert.IsType<PropertyDeclaration>(member),
+            static member => Assert.Single(Assert.IsType<ExtensionDeclaration>(member).Members),
+            static member => Assert.Single(Assert.IsType<ExtensionDeclaration>(member).Conformances));
+    }
+
     #endregion
 
     #region T130: Primary Constructor Tests

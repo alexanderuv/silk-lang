@@ -37,7 +37,6 @@ internal sealed class Lexer(SourceText source)
         ["class"] = TokenKind.ClassKeyword,
         ["const"] = TokenKind.ConstKeyword,
         ["continue"] = TokenKind.ContinueKeyword,
-        ["deinit"] = TokenKind.DeinitKeyword,
         ["do"] = TokenKind.DoKeyword,
         ["else"] = TokenKind.ElseKeyword,
         ["enum"] = TokenKind.EnumKeyword,

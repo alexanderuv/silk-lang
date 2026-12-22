@@ -12,6 +12,10 @@ public sealed class LexerKeywordTests
         return lexer.Tokenize().ToList();
     }
 
+    [Fact]
+    public void Deinit_IsAnIdentifier()
+        => Assert.Equal([TokenKind.Identifier, TokenKind.EndOfFile], Tokenize("deinit").Select(static token => token.Kind));
+
     [Theory]
     [InlineData("abstract", TokenKind.AbstractKeyword)]
     [InlineData("as", TokenKind.AsKeyword)]
@@ -20,7 +24,6 @@ public sealed class LexerKeywordTests
     [InlineData("class", TokenKind.ClassKeyword)]
     [InlineData("const", TokenKind.ConstKeyword)]
     [InlineData("continue", TokenKind.ContinueKeyword)]
-    [InlineData("deinit", TokenKind.DeinitKeyword)]
     [InlineData("do", TokenKind.DoKeyword)]
     [InlineData("else", TokenKind.ElseKeyword)]
     [InlineData("enum", TokenKind.EnumKeyword)]

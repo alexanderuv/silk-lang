@@ -88,7 +88,6 @@ internal abstract class SyntaxNodeVisitor<T>
     public virtual T? VisitSubscriptDeclaration(SubscriptDeclaration node) => DefaultVisit(node);
     public virtual T? VisitInitializerDeclaration(InitializerDeclaration node) => DefaultVisit(node);
     public virtual T? VisitInitializerDelegation(InitializerDelegation node) => DefaultVisit(node);
-    public virtual T? VisitDeinitializerDeclaration(DeinitializerDeclaration node) => DefaultVisit(node);
 
     // Types
     public virtual T? VisitSimpleTypeSyntax(SimpleTypeSyntax node) => DefaultVisit(node);

@@ -243,6 +243,54 @@ public sealed class CompilationTests
                 $"{Binder.WhenExpressionMissingElse.Id} 14:15: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
             ]
         },
+        // A broken member leaves the others bound, and its uses report nothing.
+        {
+            "errors/class-invalid-members.silk",
+            [
+                $"{Parser.ExpectedTokenAfter.Id} 2:25: Expected ':' after parameter name",
+                $"{Binder.MissingBody.Id} 3:10: 'Withdraw' must have a body",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 5:26: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedTokenAfter.Id} 6:28: Expected ':' after parameter name",
+                $"{Parser.ExpectedToken.Id} 11:5: Expected '{{', got 'func'",
+                $"{Binder.TypeMismatch.Id} 11:25: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // The other members of a class with a form that comes later are still checked. Uses of the form report nothing,
+        // except those of the members that an extension block would add.
+        {
+            "errors/class-unsupported-forms.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:1: The modifier 'open' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 1:36: A 'vararg' parameter is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:5: The modifier 'abstract' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 3:5: The modifier 'open' is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 6:1: The modifier 'abstract' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 7:1: The modifier 'sealed' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 7:43: A base type of a class is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 7:51: A base type of a class is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 7:67: Delegation with 'by' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:5: The modifier 'override' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 9:5: An 'operator' method is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 10:5: An 'infix' method is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 13:13: A generic class is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 14:25: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 17:17: A generic method is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 18:31: A constraint on a method is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 19:5: A nested interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 20:5: A nested enum is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 21:5: A nested object is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:5: A nested extension block is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 23:25: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 25:1: An 'operator' function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 26:1: An 'infix' function is not yet supported by the compiler",
+                $"{Binder.ModifierDoesNotApply.Id} 27:1: 'sealed' does not apply to a function",
+                $"{Binder.UnsupportedConstruct.Id} 28:16: The modifier 'const' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 45:5: A class declared in a function is not yet supported by the compiler",
+            ]
+        },
         {
             "errors/dotnet-conversions.silk",
             [

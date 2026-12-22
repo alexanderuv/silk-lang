@@ -41,7 +41,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(classKeyword.Kind);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -80,7 +80,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(ofStruct: true);
+            members = ParseTypeMembers(structKeyword.Kind);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -119,7 +119,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(interfaceKeyword.Kind);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -149,7 +149,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(objectKeyword.Kind);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -180,7 +180,7 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = ParseTypeMembers();
+        var members = ParseTypeMembers(extensionKeyword.Kind);
         var closeBrace = ExpectCloseBrace();
 
         return new ExtensionDeclaration(
@@ -454,17 +454,19 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
-    /// of tokens that starts no member is one error node with one diagnostic. The body of a
-    /// struct cannot have a <c>deinit</c>.
+    /// of tokens that starts no member is one error node with one diagnostic. Only the body
+    /// of a class or object can have an extension block, and that of an interface or extension
+    /// block cannot have an <c>object</c>. The binder reports one in a struct, as every other type there.
     /// </summary>
-    private ImmutableArray<SyntaxNode> ParseTypeMembers(bool ofStruct = false)
+    /// <param name="owner">The keyword of the declaration or expression that the body belongs to.</param>
+    private ImmutableArray<SyntaxNode> ParseTypeMembers(TokenKind owner)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
         while (!IsAtBodyEnd)
         {
             members.Add(IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
-                ? ParseDeclarationOrRecover(() => ParseTypeMember(ofStruct), RecoveryScope.TypeMember)
+                ? ParseDeclarationOrRecover(() => ParseTypeMember(owner), RecoveryScope.TypeMember)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
         }
 
@@ -474,7 +476,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a type member at a modifier or a member keyword.
     /// </summary>
-    private SyntaxNode ParseTypeMember(bool ofStruct)
+    private SyntaxNode ParseTypeMember(TokenKind owner)
     {
         var outer = EnterNested("type member");
         var modifiers = ParseModifiers();
@@ -484,11 +486,12 @@ internal sealed partial class Parser
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
             TokenKind.InitKeyword => ParseInitializerDeclaration(modifiers),
-            TokenKind.DeinitKeyword when !ofStruct => ParseDeinitializerDeclaration(modifiers),
             TokenKind.SubscriptKeyword => ParseSubscriptDeclaration(modifiers),
             TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
+            TokenKind.ObjectKeyword when owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword) => ParseObjectDeclaration(modifiers),
+            TokenKind.ExtensionKeyword when owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
             _ => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
         };
@@ -507,19 +510,9 @@ internal sealed partial class Parser
         InitializerDelegation? delegation = null;
         // TODO: Parse delegation if needed
 
-        Block? body = null;
-        if (Check(TokenKind.OpenBrace))
-            body = ParseBlock();
-
-        return new InitializerDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, delegation, body);
-    }
-
-    private DeinitializerDeclaration ParseDeinitializerDeclaration(ImmutableArray<Modifier> modifiers)
-    {
-        var deinitKeyword = Advance(); // deinit
         var body = ParseBlock();
 
-        return new DeinitializerDeclaration(deinitKeyword, body);
+        return new InitializerDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, delegation, body);
     }
 
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)
