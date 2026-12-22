@@ -152,6 +152,10 @@ internal sealed partial class Binder
             case IdentifierExpression identifier when !syntax.IsSafeNavigation:
                 return ResolveIdentifier(identifier, syntax.Name, context);
 
+            // The object may be used for its members before all of them can be.
+            case SelfExpression self when !syntax.IsSafeNavigation:
+                return AsMeaning(BindSelfExpression(self, context, isReceiver: true));
+
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
                 _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);
@@ -172,7 +176,7 @@ internal sealed partial class Binder
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
         var name = syntax.Name;
-        var value = context.Scope.LookupValue(name);
+        var value = LookUpValue(syntax, context);
         if (syntax.TypeArguments is not null)
         {
             if (!ReportTypeArguments(syntax, functions: [], LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
@@ -184,7 +188,7 @@ internal sealed partial class Binder
                     value switch
                     {
                         ParameterSymbol => "parameter",
-                        PropertySymbol property => property.KindName,
+                        ValueMemberSymbol member => member.KindName,
                         _ => "variable",
                     });
             }
@@ -196,7 +200,8 @@ internal sealed partial class Binder
         {
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
-            PropertySymbol property => property.Type,
+            PropertySymbol property => TypeOf(property, syntax.Identifier.Span),
+            BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span),
             _ => null,
         };
         var lookup = LookUpType(name, context.Scope);

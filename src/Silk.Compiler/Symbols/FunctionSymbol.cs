@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Text;
 
@@ -44,25 +43,21 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual bool IsMutating => false;
 
-    // _returnType is null exactly while an inferred return type is pending; _inference
-    // holds the binder's callbacks for that time and is cleared once it is inferred.
-    private TypeSymbol? _returnType = returnType;
-    private ReturnTypeInference? _inference;
-    private bool _isInferringReturnType;
+    // The return type if it is inferred, instead of the one that the constructor was given.
+    private InferredType? _inferredReturnType;
 
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is
     /// inferred (<see cref="IsReturnTypeInferred"/>), the first read infers it by binding
-    /// the body; a read while that inference is under way is a cycle, which is recorded
-    /// and reads as the error type.
+    /// the body (see <see cref="InferredType"/>).
     /// </summary>
-    public TypeSymbol ReturnType => _returnType ?? InferReturnType();
+    public TypeSymbol ReturnType => _inferredReturnType?.Type ?? returnType;
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the
     /// declaration has no return type annotation (spec 3.6).
     /// </summary>
-    public bool IsReturnTypeInferred { get; private set; }
+    public bool IsReturnTypeInferred => _inferredReturnType is not null;
 
     /// <summary>
     /// Creates a function whose return type is inferred from its expression body on the
@@ -85,33 +80,15 @@ internal class FunctionSymbol(
         var function = declaringType is null
             ? new FunctionSymbol(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
             : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration);
-        function.IsReturnTypeInferred = true;
-        function._returnType = null;
-        function._inference = new(inferReturnType, recordCycle);
+        function._inferredReturnType = new InferredType(() => inferReturnType(function), () => recordCycle(function));
         return function;
     }
 
-    private TypeSymbol InferReturnType()
-    {
-        Debug.Assert(_inference is not null, $"Function '{Name}' has neither a return type nor a way to infer one.");
-
-        if (_isInferringReturnType)
-        {
-            _inference.RecordCycle(this);
-            return TypeSymbol.Error;
-        }
-
-        _isInferringReturnType = true;
-        var inferred = _inference.Infer(this);
-        _isInferringReturnType = false;
-        _inference = null;
-        return _returnType = inferred;
-    }
-
     /// <summary>
-    /// The binder's callbacks that infer a return type and record a cycle in inferring it.
+    /// Gets the class or struct of the program that this function is a member of, whose members have a
+    /// meaning by their names alone in it, or <see langword="null"/> if there is none.
     /// </summary>
-    private sealed record ReturnTypeInference(Func<FunctionSymbol, TypeSymbol> Infer, Action<FunctionSymbol> RecordCycle);
+    public virtual DeclaredTypeSymbol? EnclosingType => null;
 
     /// <summary>
     /// Gets how the function is called.

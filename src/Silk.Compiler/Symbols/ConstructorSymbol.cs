@@ -18,6 +18,9 @@ internal sealed class ConstructorSymbol(
     /// <summary>Gets the type that the constructor creates.</summary>
     public DeclaredTypeSymbol DeclaringType { get; } = declaringType;
 
+    /// <inheritdoc/>
+    public override DeclaredTypeSymbol EnclosingType => DeclaringType;
+
     /// <summary>
     /// Gets, for each parameter, the property that it gives a value, or <see langword="null"/> for
     /// a parameter that is not a member (rule 4.4.9).

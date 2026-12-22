@@ -441,6 +441,7 @@ internal sealed partial class Binder
         }
 
         var name = syntax.Variable.Value as string ?? "";
+        CheckIsNotField(syntax.Variable, context);
         if (syntax.BindingKeyword is { } keyword)
             _diagnostics.Report(DiagnosticDescriptors.Binder.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
 

@@ -103,7 +103,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Gets whether no member changes the struct (rule 4.5): it has no <c>var</c> property, whose
     /// setter would, and no <c>mutating</c> method.
     /// </summary>
-    public bool IsReadOnly => Properties.All(static property => property.Setter is null) && Methods.All(static method => !method.IsMutating);
+    public bool IsReadOnly => Properties.All(static property => !property.HasSetter) && Methods.All(static method => !method.IsMutating);
 
     /// <inheritdoc/>
     public override bool IsMethodOfAny(FunctionSymbol method)

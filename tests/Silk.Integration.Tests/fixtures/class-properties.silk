@@ -1,0 +1,50 @@
+// A thermostat keeps its target in range, and counts how often it changes.
+func Main() {
+    let hall = Thermostat("hall")
+    hall.Target = 25.5
+    hall.Target = 99
+    hall.Target = -40
+    Print("${hall.Label}: ${hall.Target}, changed ${hall.Changes} times")
+
+    hall.Fahrenheit = 68
+    Print("${hall.Target} ${hall.Fahrenheit}")
+    Print(hall.IsWarm ? "warm" : "cold")
+
+    // The range is a struct in a property, which is changed in place.
+    hall.Range.Low = 21
+    hall.Target = 1
+    Print(hall.Target)
+    Print(Thermostat("attic", 2).Label)
+}
+
+struct Range(var Low: Double, var High: Double) {
+    func Clamp(value: Double): Double {
+        if value < Low { return Low }
+        return value > High ? High : value
+    }
+}
+
+class Thermostat(let Name: String, floor: Int = 0) {
+    let Label = "$Name on floor $floor"
+    var Range: Range = Range(5, 30)
+    var Changes: Int = 0
+
+    var Target: Double = 20
+        set(value) {
+            let clamped = Range.Clamp(value)
+            if clamped != field {
+                field = clamped
+                Changes++
+            }
+        }
+
+    var Fahrenheit: Double
+        get() = Target * 1.8 + 32
+        set(degrees: Double) { Target = (degrees - 32) / 1.8 }
+
+    var IsWarm: Bool
+        get() {
+            if Target > 19 { return true }
+            return false
+        }
+}

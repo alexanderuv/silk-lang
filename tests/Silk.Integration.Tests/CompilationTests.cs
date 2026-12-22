@@ -22,6 +22,7 @@ public sealed class CompilationTests
     {
         // Objects are shared by the variables, parameters and properties that hold them.
         { "class-equality.silk", "true false true true\nShop.Cart\nShop.Cart, Shop.Cart\nShop.Cart\ntwo apples true\nfirst second none\nfalse true false\n" },
+        { "class-properties.silk", "hall on floor 0: 5, changed 3 times\n20 68\nwarm\n21\nattic on floor 2\n" },
         { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
         // The done-when program of V4: `Math` needs no import, and the import makes `StringBuilder` available.
         { "consuming-dotnet.silk", "max=7\n3\n" },

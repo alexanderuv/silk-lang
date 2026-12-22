@@ -1181,6 +1181,118 @@ internal static class DiagnosticDescriptors
             title: "Member hides an inherited one",
             messageFormat: "'{0}' would hide the inherited {1} '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property with neither a type nor an initializer (rule 4.22.9). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor MissingPropertyType = new(
+            id: "SILK2130",
+            title: "Missing property type",
+            messageFormat: "Property '{0}' must have a type annotation because it has no initializer",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property whose inferred type depends on itself (rule 4.22.9). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor PropertyTypeCannotBeInferred = new(
+            id: "SILK2131",
+            title: "Property type cannot be inferred",
+            messageFormat: "The type of '{0}' cannot be inferred because its initializer depends on it; add a type annotation",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property at the end of a chain of inferred types that nests too deeply for the compiler. Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor PropertyTypeInferenceTooDeep = new(
+            id: "SILK2132",
+            title: "Property type cannot be inferred",
+            messageFormat: "The type of '{0}' cannot be inferred because the declarations that are inferred from one another nest too deeply together; add a type annotation",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property whose type, written or inferred, is <c>Unit</c> (rule 4.22.9). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor UnitProperty = new(
+            id: "SILK2133",
+            title: "Property of type Unit",
+            messageFormat: "Property '{0}' cannot have type 'Unit'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>let</c> property without a backing field (rule 4.22.1). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor ComputedLet = new(
+            id: "SILK2134",
+            title: "Computed 'let' property",
+            messageFormat: "Property '{0}' is computed and must be declared with 'var'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>let</c> property with a <c>set</c> (rule 4.22.3). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor LetWithSetter = new(
+            id: "SILK2135",
+            title: "'let' property with a setter",
+            messageFormat: "A 'let' property cannot have a setter; declare '{0}' with 'var'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An initializer on a property that has nowhere to store it (rule 4.22.3). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor InitializerWithoutBackingField = new(
+            id: "SILK2136",
+            title: "Initializer without a backing field",
+            messageFormat: "Property '{0}' cannot have an initializer because it has no backing field",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property that only its setter could assign (rule 4.22.4). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor CustomSetterWithoutInitializer = new(
+            id: "SILK2137",
+            title: "Property must have an initializer",
+            messageFormat: "Property '{0}' must have an initializer because it has a backing field and a custom setter",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property that construction leaves unassigned (rule 4.6.3). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor PropertyNotInitialized = new(
+            id: "SILK2138",
+            title: "Property is not assigned",
+            messageFormat: "Property '{0}' must be assigned by an initializer or an 'init' block",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A setter whose parameter is written with another type than the property's (rule 4.22.5). Argument: the property's type.</summary>
+        public static readonly DiagnosticDescriptor SetterParameterType = new(
+            id: "SILK2139",
+            title: "Setter parameter of another type",
+            messageFormat: "The setter's parameter must have the property's type '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A local or parameter named <c>field</c> in an accessor (rule 4.22).</summary>
+        public static readonly DiagnosticDescriptor FieldDeclared = new(
+            id: "SILK2140",
+            title: "'field' is a keyword",
+            messageFormat: "'field' is a keyword inside a property accessor and cannot be declared",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An assignment of <c>field</c> in the getter of a <c>let</c> property (rule 4.22). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToFieldOfLet = new(
+            id: "SILK2141",
+            title: "Cannot assign to the 'field' of a 'let'",
+            messageFormat: "Cannot assign to 'field' because property '{0}' is declared with 'let'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A getter with a path that returns nothing (rule 4.22.5). Arguments: the property's name and type.</summary>
+        public static readonly DiagnosticDescriptor MissingValueOfGetter = new(
+            id: "SILK2142",
+            title: "Missing value of a getter",
+            messageFormat: "The getter of '{0}' must return a value of type '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A property read in an initializer that runs before it is assigned (rule 4.6.3). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor PropertyUsedBeforeAssigned = new(
+            id: "SILK2143",
+            title: "Property used before it is assigned",
+            messageFormat: "Property '{0}' must be assigned before it is used",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A use of an object of which a property is not assigned yet (rule 4.6.3). Arguments: the member that is used, or <c>self</c>, and the property's name.</summary>
+        public static readonly DiagnosticDescriptor UsedBeforeObjectAssigned = new(
+            id: "SILK2144",
+            title: "Object used before it is assigned",
+            messageFormat: "'{0}' cannot be used until property '{1}' is assigned",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>return</c> in code that runs as part of construction (rule 4.6.4). Argument: where it is.</summary>
+        public static readonly DiagnosticDescriptor ReturnNotAllowed = new(
+            id: "SILK2145",
+            title: "'return' is not allowed",
+            messageFormat: "'return' is not allowed in {0}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

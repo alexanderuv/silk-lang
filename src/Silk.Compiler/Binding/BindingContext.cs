@@ -17,12 +17,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>
-    public DeclaredTypeSymbol? EnclosingType => Function switch
-    {
-        MethodSymbol method => method.DeclaringType,
-        ConstructorSymbol constructor => constructor.DeclaringType,
-        _ => null,
-    };
+    public DeclaredTypeSymbol? EnclosingType => Function.EnclosingType;
 
     /// <summary>
     /// Gets the parameter of a constructor whose default value this position is inside, where
@@ -36,6 +31,13 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <c>return</c> from the function, and it sees only the parameters before its own.
     /// </summary>
     public ParameterSymbol? DefaultOf { get; private init; }
+
+    /// <summary>
+    /// Gets the property whose initializer this position is inside, or <see langword="null"/> anywhere
+    /// else. The initializer runs in the constructor, which is then the <see cref="Function"/>, but it
+    /// cannot <c>return</c> from it (rule 4.6.4).
+    /// </summary>
+    public PropertySymbol? InitializerOf { get; private init; }
 
     /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
@@ -56,6 +58,14 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <param name="scope">The scope the default is bound in, holding the parameters.</param>
     public static BindingContext ForDefaultValue(FunctionSymbol function, ParameterSymbol parameter, FunctionScope scope)
         => new(scope, function, ImmutableStack<LoopTarget>.Empty) { DefaultOf = parameter };
+
+    /// <summary>
+    /// Creates the context of the initializer of <paramref name="property"/>.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    /// <param name="scope">The scope the initializer is bound in, holding the constructor parameters that it sees.</param>
+    public static BindingContext ForInitializer(PropertySymbol property, FunctionScope scope)
+        => new(scope, property.DeclaringType.Constructor, ImmutableStack<LoopTarget>.Empty) { InitializerOf = property };
 
     /// <summary>
     /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.

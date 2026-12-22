@@ -88,7 +88,7 @@ internal sealed partial class Binder
             return error;
         }
 
-        if (DescribeNonVariable(operand, variable) is { } description)
+        if (DescribeNonVariable(operand, variable, context) is { } description)
         {
             ReportNotAVariable(operand, description);
             return error;
@@ -148,9 +148,15 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="operand">What follows <c>&amp;</c>.</param>
     /// <param name="bound">The operand once it is bound.</param>
-    private static string? DescribeNonVariable(Expression operand, BoundExpression bound) => operand switch
+    /// <param name="context">The context of the operand.</param>
+    private static string? DescribeNonVariable(Expression operand, BoundExpression bound, BindingContext context) => operand switch
     {
-        IdentifierExpression => bound is BoundFieldExpression { Field: BackingFieldSymbol } ? "a property" : null,
+        IdentifierExpression identifier => LookUpValue(identifier, context) switch
+        {
+            BackingFieldSymbol => "a backing field",
+            PropertySymbol => "a property",
+            _ => null,
+        },
         MemberAccessExpression => bound is BoundFieldExpression ? null : "a property",
         IndexExpression => bound is BoundElementExpression ? null : "a subscript",
         CallExpression => "the result of a call",

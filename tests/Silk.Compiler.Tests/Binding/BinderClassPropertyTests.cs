@@ -1,0 +1,194 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// The symbols of the properties that the body of a class declares, what <c>field</c> and the names in
+/// their accessors and initializers mean, and the errors about them (section 4.8).
+/// </summary>
+public sealed class BinderClassPropertyTests
+{
+    private static PropertySymbol BindOnly(string property)
+    {
+        var program = AssertNoDiagnostics($"class C {{\n{property}\nfunc F(): Int = 1 }}\nfunc Main() {{ }}");
+        return Assert.Single(Assert.Single(program.Constructors).Symbol.DeclaringType.Properties);
+    }
+
+    /// <summary>
+    /// The table of rule 4.22.3, and what the forms without a row follow from.
+    /// </summary>
+    [Theory]
+    [InlineData("var A: Int = 0", true, true, true)]
+    [InlineData("var B: Int get() = 2", true, false, false)]
+    [InlineData("var C1: Int = 0 get() = field * 2", true, true, true)]
+    [InlineData("var D: Int get() = 1 set(v) { }", true, true, false)]
+    [InlineData("let E: Int = 1 get() = field + 1", false, false, true)]
+    [InlineData("let F1: Int = 1", false, false, true)]
+    [InlineData("let F1: Int = 1 get", false, false, true)]
+    [InlineData("var G: Int = 0 set(v) { }", true, true, true)]
+    [InlineData("var H: Int = 0 get() = 1 set", true, true, true)]
+    [InlineData("var I: Int = 0 get() = 1 set(v) { field = v }", true, true, true)]
+    [InlineData("var J: String = \"\" get() = \"$field\"", true, true, true)]
+    [InlineData("var K: Int = 0 get() = if true { (field) } else { 1 }", true, true, true)]
+    public void Property_HasTheSetterAndBackingFieldThatItsAccessorsNeed(string property, bool isMutable, bool hasSetter, bool hasBackingField)
+    {
+        var symbol = BindOnly(property);
+
+        Assert.Equal((isMutable, hasSetter, hasBackingField), (symbol.IsMutable, symbol.Setter is not null, symbol.HasBackingField));
+    }
+
+    [Fact]
+    public void CustomAccessors_AreBoundAsFunctions_AndTheGeneratedOnesAreNot()
+    {
+        var program = AssertNoDiagnostics("""
+            class C {
+                var A: Int = 0
+                    set(v) { field = v }
+                let B: Int = 1
+                    get() = field
+            }
+            func Main() { }
+            """);
+
+        Assert.Equal(["set_A", "get_B", "Main"], program.Functions.Select(static function => function.Symbol.Name));
+        var setter = Assert.IsType<AccessorSymbol>(program.Functions[0].Symbol);
+        Assert.Equal((false, "v", TypeSymbol.Int), (setter.IsGenerated, setter.Parameters[0].Name, setter.Parameters[0].Type));
+        var assignment = Assert.IsType<BoundFieldAssignmentStatement>(Assert.Single(program.Functions[0].Body.Statements));
+        Assert.Same(setter.Property.BackingField, assignment.Field);
+        Assert.IsType<BoundSelfExpression>(assignment.Receiver);
+    }
+
+    [Fact]
+    public void Initializers_AreTheBodyOfTheConstructor_InSourceOrder()
+    {
+        var program = AssertNoDiagnostics("class C(let P: Int) {\nvar A = 2L\nfunc F() { }\nlet B: Long = P\n}\nfunc Main() { }");
+
+        var body = Assert.Single(program.Constructors).Body;
+        Assert.Equal(
+            ["<A>k__BackingField", "<B>k__BackingField"],
+            body.Statements.Select(static statement => Assert.IsAssignableFrom<Symbol>(Assert.IsType<BoundFieldAssignmentStatement>(statement).Field).Name));
+        Assert.All(body.Statements, static statement => Assert.Equal(TypeSymbol.Long, Assert.IsType<BoundFieldAssignmentStatement>(statement).Value.Type));
+    }
+
+    [Theory]
+    [InlineData("const let P: Int = 1", "SILK2015 2:1: The modifier 'const' is not yet supported by the compiler")]
+    [InlineData("abstract var P: Int", "SILK2015 2:1: The modifier 'abstract' is not yet supported by the compiler")]
+    [InlineData("private var P: Int = 1", "SILK2015 2:1: The modifier 'private' is not yet supported by the compiler")]
+    [InlineData("mutating var P: Int = 1", "SILK2061 2:1: 'mutating' applies only to struct members")]
+    [InlineData("sealed var P: Int = 1", "SILK2109 2:1: 'sealed' does not apply to a property")]
+    [InlineData("var P: Int = 1 private set", "SILK2015 2:16: The modifier 'private' is not yet supported by the compiler")]
+    [InlineData("var P: Int = 1 public set", "SILK2015 2:16: The modifier 'public' is not yet supported by the compiler")]
+    [InlineData("var P: Int = 1 final set", "SILK2109 2:16: 'final' does not apply to a setter")]
+    [InlineData("var P: Int = 1 private get", "SILK2109 2:16: 'private' does not apply to a getter")]
+    [InlineData("var P: Int = 1 public get", "SILK2109 2:16: 'public' does not apply to a getter")]
+    [InlineData("var P: Int by Q", "SILK2015 2:12: A delegated property ('by') is not yet supported by the compiler")]
+    public void ModifierOrFormThatCannotBeUsed_IsReportedOnce_AndNotAtTheUsesOfTheProperty(string property, string error)
+        => AssertErrors($"class C {{\n{property}\nfunc F(): Int = P }}\nfunc Main() {{ let n: Int = C().P }}", error);
+
+    [Theory]
+    [InlineData("var P: Int = 1\nlet P: Long = 1", "SILK2003 3:5: A symbol named 'P' is already defined in this scope")]
+    [InlineData("var P: Int = 1\nfunc P() { }", "SILK2003 3:6: A symbol named 'P' is already defined in this scope")]
+    [InlineData("func P() { }\nvar P: Int = 1", "SILK2003 3:5: A symbol named 'P' is already defined in this scope")]
+    [InlineData("func P() { }\nfunc P(n: Int) { }\nvar P: Int = 1", "SILK2003 4:5: A symbol named 'P' is already defined in this scope")]
+    [InlineData("\nvar Q: Int = 1", "SILK2003 3:5: A symbol named 'Q' is already defined in this scope")]
+    [InlineData("\nvar C: Int = 1", "SILK2102 3:5: A member cannot have the name of its type, 'C'")]
+    [InlineData("\nvar ToString: Int = 1", "SILK2121 3:5: A property cannot be named 'ToString', because every class has a member with that name")]
+    [InlineData("func get_P(): Int = 1\nvar P: Int = 1", "SILK2103 2:6: Method 'get_P' has the same signature as an accessor of property 'P'")]
+    [InlineData("func set_P(n: Int) { }\nvar P: Int = 1", "SILK2103 2:6: Method 'set_P' has the same signature as an accessor of property 'P'")]
+    [InlineData("func set_P(n: Int) { }\nvar P = 1", "SILK2103 2:6: Method 'set_P' has the same signature as an accessor of property 'P'")]
+    public void NameThatIsTaken_IsReportedAtTheSecond(string members, string error)
+        => AssertErrors($"class C(let Q: Int) {{\n{members}\n}}\nfunc Main() {{ }}", error);
+
+    [Theory]
+    [InlineData("func set_P(n: Long) { }\nvar P = 1")]
+    [InlineData("func set_P(n: Int) { }\nlet P = 1")]
+    [InlineData("func set_P(n: Int) { }\nvar P: Int get() = 1")]
+    [InlineData("func get_P(n: Int) { }\nvar P = 1")]
+    [InlineData("let p: Int = p")]
+    public void NameThatIsFree_IsNoError(string members)
+        => AssertNoDiagnostics($"class C(p: Int) {{\n{members}\n}}\nfunc Main() {{ }}");
+
+    [Fact]
+    public void PropertyInTheDefaultOfAConstructorParameter_NeedsSelf()
+        => AssertErrors(
+            "class C(let A: Int = B, let D: Int = self.B, let E: Int = if true { B = 1; 2 } else { 3 }) { var B: Int = 1 }\nfunc Main() { }",
+            "SILK2120 1:22: The default value of constructor parameter 'A' cannot use 'self'\n1:98: 'B' is a property, so using it by its name alone uses 'self'",
+            "SILK2120 1:38: The default value of constructor parameter 'D' cannot use 'self'",
+            "SILK2120 1:69: The default value of constructor parameter 'E' cannot use 'self'\n1:98: 'B' is a property, so using it by its name alone uses 'self'");
+
+    /// <summary>
+    /// A call with overloads binds its arguments in a trial first. What an initializer that is bound
+    /// there reports is reported once.
+    /// </summary>
+    [Fact]
+    public void InitializerInferredWhileAnOverloadIsChosen_ReportsItsErrorsOnce()
+        => AssertErrors(
+            """
+            func G(n: Int): Int = n
+            func G(s: String): Int = 1
+            func Main() { G(C().A); G(C().B) }
+            class C {
+                let A = Missing
+                let B = G(Other)
+                let Other = "a" - 1
+            }
+            """,
+            "SILK2001 5:13: The name 'Missing' does not exist in the current context",
+            "SILK2020 7:21: Operator '-' cannot be applied to operands of type 'String' and 'Int'");
+
+    [Fact]
+    public void PropertyWithAnError_IsNotReportedAtItsUses()
+        => AssertErrors(
+            """
+            class C {
+                var A: Missing = 1
+                var B get() = 1
+                var D: Int = A + B + self.A
+                func F(): Int = A + self.B
+            }
+            func Main() { let c = C(); c.A = 1; c.A.X = 2; c.A++; c.B.X; c.B() }
+            """,
+            "SILK2014 2:12: The type 'Missing' could not be found",
+            "SILK2130 3:9: Property 'B' must have a type annotation because it has no initializer");
+
+    /// <summary>
+    /// Until an <c>init</c> can be used, whether it assigns a property is not known.
+    /// </summary>
+    [Fact]
+    public void PropertyOfAClassWithAnInit_MayBeAssignedThere()
+        => AssertErrors(
+            "class C {\ninit(n: Int) { X = n }\nvar X: Int\nlet Y: Int = X\n}\nfunc Main() { C(1).X }",
+            "SILK2015 2:1: An 'init' in a class is not yet supported by the compiler");
+
+    [Fact]
+    public void AccessorsOfALocal_AreNotYetSupported()
+        => AssertErrors(
+            "func Main() {\nvar a: Int = 1\nget() = 2\nPrint(a)\n}",
+            "SILK2015 3:1: A local variable with accessors is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("Int.TryParse(\"5\", &field)", "a backing field")]
+    [InlineData("Int.TryParse(\"5\", &Q)", "a property")]
+    public void ReferenceToAFieldOrProperty_IsAnError(string call, string description)
+        => AssertErrors(
+            $"class C {{\nvar P: Int = 1 get() {{\n{call}; return field }}\nvar Q: Int = 1 }}\nfunc Main() {{ }}",
+            $"SILK2093 3:{call.IndexOf('&', StringComparison.Ordinal) + 2}: '&' needs a variable, and {description} is not one");
+
+    [Fact]
+    public void Accessors_AreFollowedByFlowAnalysis()
+        => AssertErrors(
+            """
+            class C {
+                var P: Int = 1
+                    get() { var n: Int; return n + field }
+                    set(v) { let n: Int; n = 1; n = 2; field = v }
+                let Q: Int = if true { var n: Int; n } else { 1 }
+            }
+            func Main() { }
+            """,
+            "SILK2030 3:36: Variable 'n' must be assigned before it is used",
+            "SILK2030 5:40: Variable 'n' must be assigned before it is used",
+            "SILK2031 4:37: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned");
+}
