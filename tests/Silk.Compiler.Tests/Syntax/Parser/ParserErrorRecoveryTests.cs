@@ -624,6 +624,83 @@ public sealed class ParserErrorRecoveryTests
             member => Assert.IsType<FunctionDeclaration>(member));
     }
 
+    [Theory]
+    [InlineData("struct S : { func F() { } }", "{", 11)]
+    [InlineData("struct S(let X: Int) : A, { func F() { } }", "{", 26)]
+    [InlineData("struct S : A, , B { }", ",", 14)]
+    [InlineData("struct S<T> : where T : A { }", "where", 14)]
+    [InlineData("struct S : A, where T : A { }", "where", 14)]
+    [InlineData("class C : { func F() { } }", "{", 10)]
+    [InlineData("class C : A(1), { func F() { } }", "{", 16)]
+    [InlineData("object O : { }", "{", 11)]
+    [InlineData("object O : A, { }", "{", 14)]
+    public void MissingBaseType_IsOneError(string declaration, string at, int atOffset)
+    {
+        var unit = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1003", $"Expected type, got '{at}'", at, atOffset);
+
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.IsType<ErrorNode>(declaration),
+            declaration => Assert.IsType<FunctionDeclaration>(declaration));
+    }
+
+    [Theory]
+    [InlineData("struct S :")]
+    [InlineData("struct S : A,")]
+    public void MissingBaseType_AtTheEndOfTheFile_IsOneError(string source)
+        => ParseWithOneError(source, "SILK1003", "Expected type, got end of file", "");
+
+    [Theory]
+    [InlineData("struct A(let X: Int, let Y Int, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 27)]
+    [InlineData("class A(let X Int, var Y: Int, private let Z: Int) : B(1) { let P: Int = 1 }", "SILK1012", "Expected ':' after parameter name", "Int", 14)]
+    [InlineData("public struct A<T>(let X Int,\nvar Y: Int) { let P: Int = 1 }", "SILK1012", "Expected ':' after parameter name", "Int", 25)]
+    [InlineData("struct T(a: ref Int, let B: Int)", "SILK1003", "Expected type, got 'ref'", "ref", 12)]
+    // A missing comma.
+    [InlineData("struct A(\nlet X: Int\nlet Y: Int\n)", "SILK1001", "Expected ')', got 'let'", "let", 21)]
+    // A keyword where the name is due.
+    [InlineData("struct A(let class: Int, let object: Int, let Z: Int)", "SILK1007", "Expected parameter name", "class", 13)]
+    [InlineData("struct A(let class Int, let Y: Int)", "SILK1007", "Expected parameter name", "class", 13)]
+    [InlineData("struct A(let X: Int, struct Y: Int, let Z: Int)", "SILK1007", "Expected parameter name", "struct", 21)]
+    [InlineData("struct A(let X: Int, func Sum(): Int = X + Y)", "SILK1007", "Expected parameter name", "func", 21)]
+    [InlineData("struct A(let X Int, let P: Any = Foo.class to 1, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 15)]
+    [InlineData("struct A(let X Int,\nextension: Int, infix: Int, let O: Any = object { let N = 1 })", "SILK1012", "Expected ':' after parameter name", "Int", 15)]
+    // Brackets that the default value opened before the error.
+    [InlineData("struct A(let X: Int = F(1 2), let Y: Int)", "SILK1001", "Expected ')', got '2'", "2", 26)]
+    [InlineData("struct A(let X: Int = when 1 { 1 2 }, let Y: Int) { let P: Int = 1 }", "SILK1005", "Expected '->'", "2", 33)]
+    public void FailedConstructorParameter_SkipsTheRestOfTheParentheses(string declaration, string id, string message, string at, int atOffset)
+    {
+        var unit = ParseWithOneError($"{declaration}\nlet z = 1", id, message, at, atOffset);
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("struct A(let X Int, let Y: Int")]
+    [InlineData("struct A(let X Int = F(1, [2], let Y: Int")]
+    [InlineData("struct A(let X Int { let P: Int = 1 }")]
+    public void FailedConstructorWithoutACloseParen_EndsAtTheNextDeclaration(string declaration)
+    {
+        var unit = ParseWithOneError($"{declaration}\npublic func G() {{ }}", "SILK1012", "Expected ':' after parameter name", "Int");
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("struct A(let X Int, let Y: Int)\nlet z = 1", typeof(PropertyDeclaration))]
+    [InlineData("struct A(let X Int, let Y: Int\nfunc F() { }", typeof(FunctionDeclaration))]
+    [InlineData("struct A(let X Int, let Y: Int")]
+    public void FailedConstructorOfAMember_LeavesTheMembersAfterIt(string members, params Type[] after)
+    {
+        var unit = ParseWithOneError($"class C {{ {members} }}\nfunc G() {{ }}", "SILK1012", "Expected ':' after parameter name", "Int");
+
+        Assert.Equal(2, unit.Declarations.Length);
+        var type = Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
+        Assert.Equal([typeof(ErrorNode), .. after], type.Members.Select(static member => member.GetType()));
+    }
+
     // ========== T191: Namespace/Import Directive Tests ==========
 
     [Fact]
