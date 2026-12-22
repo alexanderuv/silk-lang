@@ -215,11 +215,6 @@ public sealed class BinderStructTests
             "SILK2003 1:43: A symbol named 'A' is already defined in this scope");
 
     [Theory]
-    [InlineData("var h = MakeHolder(); h.P.X = 1", "23: Changing a struct inside a struct")]
-    public void UseThatIsNotYetSupported_IsReported(string statement, string error)
-        => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", $"SILK2015 5:{error} is not yet supported by the compiler");
-
-    [Theory]
     [InlineData("p === p", "SILK2020 5:3: Operator '===' cannot be applied to operands of type 'Point' and 'Point'")]
     [InlineData("p < p", "SILK2020 5:3: Operator '<' cannot be applied to operands of type 'Point' and 'Point'")]
     [InlineData("p + p", "SILK2020 5:3: Operator '+' cannot be applied to operands of type 'Point' and 'Point'")]

@@ -132,7 +132,7 @@ internal sealed partial class Binder
                 _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);
                 _nestingDepth--;
-                return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(CheckNotNull(BindMemberRead(member, meaning), ExpressionUse.Value));
+                return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(CheckNotNull(BindMemberRead(member, meaning, context), ExpressionUse.Value));
 
             default:
                 return AsMeaning(BindExpression(syntax.Target, context));

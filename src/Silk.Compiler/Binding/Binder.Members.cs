@@ -28,19 +28,19 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             case var member:
-                return BindMemberRead(syntax, member);
+                return BindMemberRead(syntax, member, context);
         }
     }
 
     /// <summary>
     /// Reads the member that <paramref name="syntax"/> was found to mean, or reports why it has no value.
     /// </summary>
-    private BoundExpression BindMemberRead(MemberAccessExpression syntax, Meaning meaning)
+    private BoundExpression BindMemberRead(MemberAccessExpression syntax, Meaning meaning, BindingContext context)
     {
         switch (meaning)
         {
             case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var receiver }:
-                return ReadMember(syntax, property, receiver);
+                return ReadMember(syntax, StorageOf(property, context), receiver);
             case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
                 if (!CheckCanRead(syntax.MemberName.Span, member))
                     return new BoundErrorExpression(syntax);
@@ -104,7 +104,7 @@ internal sealed partial class Binder
 
         (string Type, string Name)? nullable = value switch
         {
-            BoundFieldExpression { Field: { MayBeNull: true } field } => (field.DeclaringType.SilkName, field.Name),
+            BoundFieldExpression { Field: MetadataField { MayBeNull: true } field } => (field.DeclaringType.SilkName, field.Name),
             BoundCallExpression { Property: { MayBeNull: true } property } => (property.DeclaringType.SilkName, property.MemberName),
             BoundCallExpression { Function: MetadataMethod { MayReturnNull: true } method } => (method.DeclaringType.SilkName, method.Name),
             BoundElementExpression { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } => (array.Name, MetadataIndexer.SilkName),
@@ -130,7 +130,7 @@ internal sealed partial class Binder
     private static BoundExpression ReadMember(SyntaxNode syntax, ValueMemberSymbol member, BoundExpression? receiver) => member switch
     {
         PropertySymbol property => new BoundCallExpression(syntax, property.Getter, [], receiver: receiver),
-        MetadataField field => new BoundFieldExpression(syntax, field, receiver),
+        IFieldSymbol field => new BoundFieldExpression(syntax, field, receiver),
         MetadataProperty { Getter.Method: { } getter } property => new BoundCallExpression(syntax, getter, [], receiver: receiver) { Property = property },
         _ => throw new UnreachableException($"'{member.Name}' cannot be read."),
     };

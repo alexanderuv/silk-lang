@@ -130,6 +130,7 @@ public sealed class CompilationTests
         { "line-continuation.silk", "42\n7\nstatement\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
+        { "nested-structs.silk", "3 9 (6, 3) to (4, 10)\nedge: (-100, 3) to (107, 113)\n(6, 3) to (4, 10), then (4, 10) to (14, 20)\n" },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },

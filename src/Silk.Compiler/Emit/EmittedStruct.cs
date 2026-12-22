@@ -119,6 +119,13 @@ internal sealed class EmittedStruct
     }
 
     /// <summary>
+    /// Gets the backing field of each property.
+    /// </summary>
+    /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
+    public IEnumerable<KeyValuePair<BackingFieldSymbol, FieldDefinitionHandle>> GetBackingFields(MetadataLayout layout)
+        => _properties.Select(property => KeyValuePair.Create(property.Symbol.BackingField, layout.GetHandle(property.Field)));
+
+    /// <summary>
     /// Gets what a call of the constructor that omits arguments invokes to compute them, if it has defaults.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
@@ -133,7 +140,6 @@ internal sealed class EmittedStruct
     /// <returns>Each method with the offset of its body in the IL stream.</returns>
     public IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context, MetadataLayout layout)
     {
-        var fields = _properties.ToDictionary(static property => property.Symbol, property => layout.GetHandle(property.Field));
         yield return (_constructor, MethodBodyEmitter.EmitStoresToFields(context, FieldsOf(Symbol.Constructor)));
         if (Symbol.CopyConstructor is { } copyConstructor && _copyConstructor is not null)
             yield return (_copyConstructor, MethodBodyEmitter.EmitStoresToFields(context, FieldsOf(copyConstructor), copied: Symbol));
@@ -150,7 +156,7 @@ internal sealed class EmittedStruct
                 : MethodBodyEmitter.EmitStoresToFields(context, [layout.GetHandle(field)]));
         }
 
-        (TypeSymbol Type, FieldDefinitionHandle Field)[] properties = [.. Symbol.Properties.Select(property => (property.Type, fields[property]))];
+        (TypeSymbol Type, FieldDefinitionHandle Field)[] properties = [.. Symbol.Properties.Select(property => (property.Type, context.BackingFields[property.BackingField]))];
         yield return (_equals, MethodBodyEmitter.EmitEquals(context, properties));
         yield return (_objectEquals, MethodBodyEmitter.EmitEqualsWithObject(context, Symbol));
         if (_getHashCode is not null)
@@ -159,7 +165,7 @@ internal sealed class EmittedStruct
         yield return (_inequalityOperator, MethodBodyEmitter.EmitEqualityOperator(context, Symbol, isEqual: false));
 
         FieldDefinitionHandle[] FieldsOf(ConstructorSymbol constructor)
-            => [.. constructor.Properties.Select(property => property is null ? default : fields[property])];
+            => [.. constructor.Properties.Select(property => property is null ? default : context.BackingFields[property.BackingField])];
     }
 
     /// <summary>
@@ -203,9 +209,9 @@ internal sealed class EmittedStruct
     private static StoredProperty DefineProperty(PropertySymbol property)
     {
         var field = new EmittedField(
-            $"<{property.Name}>k__BackingField",
+            property.BackingField.Name,
             property.Type,
-            property.Setter is null ? FieldAttributes.Private | FieldAttributes.InitOnly : FieldAttributes.Private);
+            property.BackingField.IsReadOnly ? FieldAttributes.Private | FieldAttributes.InitOnly : FieldAttributes.Private);
         var definition = new EmittedProperty(
             property.Name, property.Type, DefineAccessor(property.Getter), property.Setter is { } setter ? DefineAccessor(setter) : null);
         return new StoredProperty(property, field, definition);

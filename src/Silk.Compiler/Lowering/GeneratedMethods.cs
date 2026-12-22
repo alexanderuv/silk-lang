@@ -54,7 +54,7 @@ internal static class GeneratedMethods
     {
         var syntax = type.Declaration;
         var method = type.CopyMethod;
-        BoundExpression copy = new BoundSelfExpression(syntax, type);
+        BoundExpression copy = Self(type);
         if (type.CopyConstructor is { } constructor)
         {
             copy = new BoundCallExpression(
@@ -72,6 +72,11 @@ internal static class GeneratedMethods
             defaults,
             new ConstantValue?[defaults.Count]);
 
-    private static BoundCallExpression Read(PropertySymbol property, SyntaxNode syntax)
-        => new(syntax, property.Getter, [], receiver: new BoundSelfExpression(syntax, property.DeclaringType));
+    /// <summary>
+    /// Reads the backing field of <paramref name="property"/> of <c>self</c>.
+    /// </summary>
+    private static BoundFieldExpression Read(PropertySymbol property, SyntaxNode syntax)
+        => new(syntax, property.BackingField, Self(property.DeclaringType));
+
+    private static BoundSelfExpression Self(StructSymbol type) => new(type.Declaration, type, isMutable: false);
 }

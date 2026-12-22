@@ -37,7 +37,7 @@ internal sealed partial class Binder
                         ReportNotAValue(meaning, operand);
                         break;
                     case { } method:
-                        return BindMemberRead(member, method);
+                        return BindMemberRead(member, method, context);
                 }
 
                 return new BoundErrorExpression(operand);
@@ -125,10 +125,23 @@ internal sealed partial class Binder
         (_, BoundVariableExpression { Variable.IsLoopVariable: false }) when parameter.IsOut => true,
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
-        (MemberAccessExpression member, BoundFieldExpression { Field: var field, Receiver: var receiver })
-            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context),
+        (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
+            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context) && CheckIsNotInCopy(member, receiver),
         _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,
     };
+
+    /// <summary>
+    /// Checks that <paramref name="receiver"/>, whose field <paramref name="operand"/> is, is not a
+    /// copy that the call would have to store back, or reports that this is not yet supported.
+    /// </summary>
+    private bool CheckIsNotInCopy(MemberAccessExpression operand, BoundExpression? receiver)
+    {
+        if (receiver is null || !Places.IsCopyOfProperty(receiver))
+            return true;
+
+        ReportUnsupported(operand.Span, "Passing a field of a struct inside a struct by reference");
+        return false;
+    }
 
     /// <summary>
     /// Describes <paramref name="operand"/> if it is no variable, or returns <see langword="null"/> if it is one.
@@ -137,7 +150,7 @@ internal sealed partial class Binder
     /// <param name="bound">The operand once it is bound.</param>
     private static string? DescribeNonVariable(Expression operand, BoundExpression bound) => operand switch
     {
-        IdentifierExpression => bound is BoundCallExpression ? "a property" : null,
+        IdentifierExpression => bound is BoundFieldExpression { Field: BackingFieldSymbol } ? "a property" : null,
         MemberAccessExpression => bound is BoundFieldExpression ? null : "a property",
         IndexExpression => bound is BoundElementExpression ? null : "a subscript",
         CallExpression => "the result of a call",
@@ -156,7 +169,7 @@ internal sealed partial class Binder
     {
         BoundVariableExpression { Variable.Name: var name } => name,
         BoundParameterExpression { Parameter.Name: var name } => name,
-        BoundFieldExpression { Field: var field } => $"{field.DeclaringType.SilkName}.{field.Name}",
+        BoundFieldExpression { Field: MetadataField field } => $"{field.DeclaringType.SilkName}.{field.Name}",
         BoundElementExpression { Array.Type.Name: var array } => $"{array}.{MetadataIndexer.SilkName}",
         _ => throw new UnreachableException($"'{variable.GetType().Name}' is not a variable."),
     };

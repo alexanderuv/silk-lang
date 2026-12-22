@@ -1,0 +1,44 @@
+// A change of a struct inside another struct reaches the original at every depth.
+struct Point(var X: Int, var Y: Int) {
+    mutating func Move(by: Int): Int {
+        X += by
+        Y += by
+        return X + Y
+    }
+
+    func Text(): String = "($X, $Y)"
+}
+
+struct Line(var Start: Point, var End: Point) {
+    // In the body, both points change in place.
+    mutating func Grow(by: Int) {
+        Start.X -= by
+        End.Move(by)
+    }
+
+    func Text(): String = "${Start.Text()} to ${End.Text()}"
+}
+
+struct Drawing(var Edge: Line, let Name: String)
+
+func Next(line: Line): Line {
+    var next = line
+    next.Start = line.End
+    next.End.Move(10)
+    return next
+}
+
+func Main() {
+    var line = Line(Point(1, 2), Point(3, 4))
+    line.Start.X = 5
+    line.End.Y += 6
+    let old = line.End.X++
+    Print("$old ${line.Start.Move(1)} ${line.Text()}")
+
+    var drawing = Drawing(line, "edge")
+    drawing.Edge.Start.X = 0
+    drawing.Edge.Grow(100)
+    while drawing.Edge.End.Move(1) < 220 { }
+    Print("${drawing.Name}: ${drawing.Edge.Text()}")
+    Print("${line.Text()}, then ${Next(line).Text()}")
+}

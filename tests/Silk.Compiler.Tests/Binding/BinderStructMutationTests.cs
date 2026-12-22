@@ -77,10 +77,21 @@ public sealed class BinderStructMutationTests
     [InlineData("v.Count = \"\"", "SILK2009 6:11: Cannot convert type 'String' to 'Int'")]
     [InlineData("v.Next(1)", "SILK2006 6:8: Too many arguments for 'Counter.Next': it takes 0")]
     [InlineData("l.Next(1)", "SILK2006 6:8: Too many arguments for 'Counter.Next': it takes 0")]
-    [InlineData("vh.A.Count = 1", "SILK2015 6:1: Changing a struct inside a struct is not yet supported by the compiler")]
-    [InlineData("vh.A.Next()", "SILK2015 6:1: Changing a struct inside a struct is not yet supported by the compiler")]
-    [InlineData("vh.P.X = 1", "SILK2015 6:1: Changing a struct inside a struct is not yet supported by the compiler")]
+    [InlineData("vh.A.Count = \"\"", "SILK2009 6:14: Cannot convert type 'String' to 'Int'")]
+    [InlineData("vh.A.Next(1)", "SILK2006 6:11: Too many arguments for 'Counter.Next': it takes 0")]
+    [InlineData("Int.TryParse(\"5\", &v.Count)", "SILK2093 6:20: '&' needs a variable, and a property is not one")]
+    [InlineData("Int.TryParse(\"5\", &vh.A.Count)", "SILK2093 6:20: '&' needs a variable, and a property is not one")]
     public void InvalidChange_IsReported(string statement, string error) => AssertError(statement, error);
+
+    [Theory]
+    [InlineData("vh.A.Count = 1")]
+    [InlineData("vh.A.Count += 1")]
+    [InlineData("let old = vh.A.Count++")]
+    [InlineData("vh.A.Next()")]
+    [InlineData("(vh.A).Next()")]
+    [InlineData("vh.A = v")]
+    [InlineData("vh.P.X = 1")]
+    public void ChangeOfAStructInAVarProperty_IsAllowed(string statement) => AssertNoErrors(statement);
 
     [Theory]
     [InlineData("Byte", "1", "Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
@@ -122,8 +133,9 @@ public sealed class BinderStructMutationTests
     [InlineData("--self", "SILK2106 3:1: 'self' can only be assigned with '='")]
     [InlineData("self = 1", "SILK2009 3:8: Cannot convert type 'Int' to 'S'")]
     [InlineData("(self) = self", "SILK2024 3:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
-    [InlineData("In.N = 1", "SILK2015 3:1: Changing a struct inside a struct is not yet supported by the compiler")]
-    [InlineData("In.Up()", "SILK2015 3:1: Changing a struct inside a struct is not yet supported by the compiler")]
+    [InlineData("Int.TryParse(\"5\", &X)", "SILK2093 3:20: '&' needs a variable, and a property is not one")]
+    [InlineData("Int.TryParse(\"5\", &self.X)", "SILK2093 3:20: '&' needs a variable, and a property is not one")]
+    [InlineData("Int.TryParse(\"5\", &In.N)", "SILK2093 3:20: '&' needs a variable, and a property is not one")]
     public void InvalidChangeInAMutatingMethod_IsReported(string statement, string error) => AssertErrorInMethod("mutating func F(n: Int)", statement, error);
 
     [Theory]
@@ -132,6 +144,9 @@ public sealed class BinderStructMutationTests
     [InlineData("M()")]
     [InlineData("self.M()")]
     [InlineData("self = S(1, 2, Inner(3))")]
+    [InlineData("In.N = 1")]
+    [InlineData("self.In.N++")]
+    [InlineData("In.Up()")]
     public void ChangeInAMutatingMethod_IsAllowed(string statement)
         => AssertNoDiagnostics(InMethod("mutating func F(n: Int)", statement));
 

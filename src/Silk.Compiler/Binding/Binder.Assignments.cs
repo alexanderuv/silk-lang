@@ -12,7 +12,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Assignments, compound assignments, and <c>++</c> and <c>--</c>: what can be assigned, and the
-/// order in which a member and the value for it are evaluated (rule 6.9.5).
+/// order in which a member and the value for it are evaluated (rule 6.9.5). A struct that a
+/// property of another struct holds is changed in a copy, which is then stored back (rule 4.4.2).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -27,18 +28,32 @@ internal sealed partial class Binder
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
+        List<BoundStatement> statements = [];
+        List<BoundStatement> stores = [];
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var assigned = BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type));
-            return Assign(syntax, target, BindConversion(assigned, target.Type));
+            var assigned = BindConversion(BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type)), target.Type);
+            if (ChangesCopy(target))
+            {
+                // Nothing between a variable and the assignment changes it.
+                target = EvaluateOnce(syntax, target, statements);
+                if (assigned is not (BoundVariableExpression or BoundParameterExpression))
+                    assigned = Places.StoreArgument(syntax, assigned, target.Type, statements);
+                target = ReadCopies(syntax, target, statements, stores);
+            }
+
+            statements.Add(Assign(syntax, target, assigned));
+        }
+        else
+        {
+            target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
+            var value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
+                Read(syntax.Target, target), BindExpression(syntax.Value, context));
+            statements.Add(Assign(syntax, target, BindConversion(value, target.Type)));
         }
 
-        List<BoundStatement> statements = [];
-        target = EvaluateOnce(syntax, target, statements);
-        var value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
-            Read(syntax.Target, target), BindExpression(syntax.Value, context));
-        statements.Add(Assign(syntax, target, BindConversion(value, target.Type)));
+        statements.AddRange(stores);
         return statements is [var only] ? only : new BoundBlockStatement(syntax, statements);
     }
 
@@ -63,12 +78,13 @@ internal sealed partial class Binder
             return new BoundIncrementExpression(syntax, variable, op);
 
         List<BoundStatement> statements = [];
-        target = EvaluateOnce(syntax, target, statements);
+        List<BoundStatement> stores = [];
+        target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
         var read = Read(syntax, target);
         if (!use.IsValueUsed)
         {
             statements.Add(Assign(syntax, target, new BoundUnaryExpression(syntax, op, read)));
-            return new BoundBlockExpression(syntax, statements, value: null);
+            return new BoundBlockExpression(syntax, [.. statements, .. stores], value: null);
         }
 
         // The value is the one read for the postfix forms, and the one assigned for the prefix ones.
@@ -77,7 +93,7 @@ internal sealed partial class Binder
         statements.Add(new BoundVariableDeclaration(syntax, value, isPrefix ? new BoundUnaryExpression(syntax, op, read) : read));
         BoundExpression assigned = new BoundVariableExpression(syntax, value);
         statements.Add(Assign(syntax, target, isPrefix ? assigned : new BoundUnaryExpression(syntax, op, assigned)));
-        return new BoundBlockExpression(syntax, statements, new BoundVariableExpression(syntax, value));
+        return new BoundBlockExpression(syntax, [.. statements, .. stores], new BoundVariableExpression(syntax, value));
     }
 
     /// <summary>
@@ -171,7 +187,7 @@ internal sealed partial class Binder
         }
 
         return CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
-            ? new MemberTarget(property, receiver)
+            ? new MemberTarget(StorageOf(property, context), receiver)
             : null;
     }
 
@@ -197,7 +213,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name);
                 return null;
             case PropertySymbol property:
-                return BindPropertyTarget(identifier.Span, identifier, property, new BoundSelfExpression(identifier, property.DeclaringType), context);
+                return BindPropertyTarget(identifier.Span, identifier, property, SelfAt(identifier, property.DeclaringType, context), context);
             case null or (FunctionSymbol and not MethodSymbol) when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name) is { } meaning:
@@ -278,13 +294,10 @@ internal sealed partial class Binder
         }
 
         // The changed copy would have to be stored back (rule 4.4.2).
-        if (IsReadFromStruct(value))
-            ReportUnsupported(syntax.Span, "Changing a struct inside a struct");
-        else if (FindPropertyReadThrough(value) is { } property)
-            ReportUnsupported(syntax.Span, $"Changing a struct through a .NET {(property.IsIndexer ? "indexer" : "property")}");
-        else
+        if (FindPropertyReadThrough(value) is not { } property)
             return true;
 
+        ReportUnsupported(syntax.Span, $"Changing a struct through a .NET {(property.IsIndexer ? "indexer" : "property")}");
         return false;
     }
 
@@ -333,15 +346,19 @@ internal sealed partial class Binder
         BoundParameterExpression { Parameter.IsRef: true } => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",
         BoundSelfExpression => FindReasonNotToChangeSelf(context),
-        BoundFieldExpression { Field: var field, Receiver: var receiver }
+        BoundFieldExpression { Field: MetadataField field, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToAssign(field, isNamed: true),
+        BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context) ?? (property.Setter is null ? DeclaredWithLet(property.Name) : null),
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
             => (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver, context)) ?? FindReasonNotToAssign(property, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };
+
+    private static string? FindReasonNotToChangeProperty(PropertySymbol property) => property.Setter is null ? DeclaredWithLet(property.Name) : null;
 
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 
@@ -367,14 +384,19 @@ internal sealed partial class Binder
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
     /// member or element belongs to, and then its arguments, are evaluated by declarations that are
     /// added to <paramref name="statements"/>. A variable that an <c>in</c> parameter refers to stays
-    /// the same variable.
+    /// the same variable. The properties that hold a struct which changes are read later, by
+    /// <see cref="ReadCopies"/>.
     /// </summary>
     private static AssignmentTarget EvaluateOnce(SyntaxNode syntax, AssignmentTarget target, List<BoundStatement> statements)
     {
+        var changesCopy = ChangesCopy(target);
         switch (target)
         {
             case MemberTarget { Receiver: { } receiver } member:
-                return member with { Receiver = Places.StoreObject(syntax, receiver, statements) };
+                return member with
+                {
+                    Receiver = changesCopy ? Places.StoreOwner(syntax, receiver, statements) : Places.StoreObject(syntax, receiver, statements),
+                };
             case ElementTarget element:
                 return element with
                 {
@@ -385,7 +407,9 @@ internal sealed partial class Binder
                 var parameters = indexer.Indexer.Parameters;
                 return indexer with
                 {
-                    Receiver = Places.StoreReceiver(syntax, indexer.Receiver, statements),
+                    Receiver = changesCopy
+                        ? Places.StoreOwner(syntax, indexer.Receiver, statements)
+                        : Places.StoreReceiver(syntax, indexer.Receiver, statements),
                     Arguments = [.. indexer.Arguments.Select((argument, i) => parameters[i].IsIn && Places.HasAddress(argument)
                         ? Places.StoreReference(syntax, argument, statements)
                         : Places.StoreArgument(syntax, argument, parameters[i].Type, statements))],
@@ -396,7 +420,34 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reads <paramref name="target"/>, a result of <see cref="EvaluateOnce"/>.
+    /// Gets whether assigning <paramref name="target"/> changes a struct that a property of another
+    /// struct holds, so that a copy of it is changed and stored back. A setter that does not change
+    /// its struct needs no copy to be stored back.
+    /// </summary>
+    private static bool ChangesCopy(AssignmentTarget target) => target switch
+    {
+        MemberTarget { Member: MetadataProperty { Setter.Method.IsReadOnly: true } } or IndexerTarget { Property.Setter.Method.IsReadOnly: true } => false,
+        MemberTarget { Receiver: { } receiver } => Places.IsCopyOfProperty(receiver),
+        IndexerTarget { Receiver: var receiver } => Places.IsCopyOfProperty(receiver),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Returns <paramref name="target"/>, a result of <see cref="EvaluateOnce"/>, with the copy that
+    /// assigning it changes, if it does, held in a local that is declared in
+    /// <paramref name="statements"/> and stored back by <paramref name="stores"/>.
+    /// </summary>
+    private static AssignmentTarget ReadCopies(SyntaxNode syntax, AssignmentTarget target, List<BoundStatement> statements, List<BoundStatement> stores)
+        => target switch
+        {
+            _ when !ChangesCopy(target) => target,
+            MemberTarget { Receiver: { } receiver } member => member with { Receiver = Places.ReadCopies(syntax, receiver, statements, stores) },
+            IndexerTarget indexer => indexer with { Receiver = Places.ReadCopies(syntax, indexer.Receiver, statements, stores) },
+            _ => throw new UnreachableException($"Unexpected target '{target}'."),
+        };
+
+    /// <summary>
+    /// Reads <paramref name="target"/>, a result of <see cref="ReadCopies"/>.
     /// </summary>
     private static BoundExpression Read(SyntaxNode syntax, AssignmentTarget target) => target switch
     {
@@ -416,7 +467,7 @@ internal sealed partial class Binder
         SelfTarget { Struct: var type } => new BoundSelfAssignmentStatement(syntax, type, value),
         MemberTarget { Member: PropertySymbol { Setter: { } setter }, Receiver: var receiver }
             => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
-        MemberTarget { Member: MetadataField field, Receiver: var receiver } => new BoundFieldAssignmentStatement(syntax, field, receiver, value),
+        MemberTarget { Member: IFieldSymbol field, Receiver: var receiver } => new BoundFieldAssignmentStatement(syntax, field, receiver, value),
         MemberTarget { Member: MetadataProperty { Setter.Method: { } setter }, Receiver: var receiver }
             => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
         ElementTarget { Array: var array, Index: var index } => new BoundElementAssignmentStatement(syntax, array, index, value),

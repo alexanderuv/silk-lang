@@ -179,6 +179,65 @@ public sealed class StructTextTests
         """, "7 7\ntrue false\n");
 
     [Fact]
+    public Task Text_ShowsAChangeAtEveryDepth_OutsideTheStructAndInside() => AssertRunsAsync("""
+        struct Counter(var Count: Int) {
+            mutating func Increment() { Count += 1 }
+        }
+        struct Pair(var A: Counter, var B: Counter) {
+            mutating func Change() { A.Count = 1; A.Increment(); B.Count += 3; B.Count++; Print(self); Print(B) }
+        }
+        struct Outer(var P: Pair, let Name: String)
+        func Main() {
+            var p = Pair(Counter(0), Counter(0))
+            p.A.Count = 1
+            p.A.Increment()
+            p.B.Count += 3
+            p.B.Count++
+            Print(p)
+            p = Pair(Counter(0), Counter(0))
+            p.Change()
+            var o = Outer(p, "o")
+            o.P.A.Count = 7
+            o.P.B.Increment()
+            Print("$o ${o.P} ${o.P.B}")
+            Print(p)
+        }
+        """, """
+        Pair(A=Counter(Count=2), B=Counter(Count=4))
+        Pair(A=Counter(Count=2), B=Counter(Count=4))
+        Counter(Count=4)
+        Outer(P=Pair(A=Counter(Count=7), B=Counter(Count=5)), Name=o) Pair(A=Counter(Count=7), B=Counter(Count=5)) Counter(Count=5)
+        Pair(A=Counter(Count=2), B=Counter(Count=4))
+
+        """);
+
+    [Fact]
+    public Task OverriddenMembers_SeeAChangeAtEveryDepth() => AssertRunsAsync("""
+        struct Money(var Cents: Int) {
+            override func ToString(): String = "${Cents}c"
+            override func GetHashCode(): Int = Cents
+        }
+        struct Item(var Price: Money) {
+            override func ToString(): String = "costs ${Price}, ${Price.ToString()}, ${Price.GetHashCode()}"
+            mutating func Raise(): String { Price.Cents += 1; return "$Price" }
+        }
+        struct Order(var First: Item)
+        func Main() {
+            var o = Order(Item(Money(1)))
+            let before: Any = o
+            o.First.Price.Cents = 5
+            Print("$o ${o.First.Price.GetHashCode()}")
+            Print("${o.First.Price} ${o.First.Raise()} ${o.First.Price}")
+            Print(before)
+        }
+        """, """
+        Order(First=costs 5c, 5c, 5) 5
+        5c 6c 6c
+        Order(First=costs 1c, 1c, 1)
+
+        """);
+
+    [Fact]
     public Task Override_MayInferItsReturnType_AndReturnNull() => AssertRunsAsync("""
         struct Quiet(let N: Int) {
             override func ToString() = Nulls.Text()

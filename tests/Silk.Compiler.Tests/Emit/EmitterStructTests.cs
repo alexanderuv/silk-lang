@@ -206,7 +206,7 @@ public sealed class EmitterStructTests
 
     [Fact]
     public void Method_UsesItsStructThroughArgumentZero_AndItsParametersAfterIt()
-        => Assert.Equal(["ldarg.0", "call get_A", "ldarg.1", "add", "ret"], ILReader.Instructions(Methods, "Add"));
+        => Assert.Equal(["ldarg.0", "ldfld <A>k__BackingField", "ldarg.1", "add", "ret"], ILReader.Instructions(Methods, "Add"));
 
     [Fact]
     public void Self_AsAValue_IsACopy()
@@ -216,7 +216,7 @@ public sealed class EmitterStructTests
     public void StubOfAMethod_ComputesDefaultsFromTheStruct_ThenCallsTheMethodOnIt()
         => Assert.Equal(
             [
-                "ldarg.s 4", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "call get_A", "starg.s 2",
+                "ldarg.s 4", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "ldfld <A>k__BackingField", "starg.s 2",
                 "ldarg.s 4", "ldc.i4.4", "and", "brfalse label", "ldstr \"a\"", "starg.s 3",
                 "ldarg.0", "ldarg.1", "ldarg.2", "ldarg.3", "call Pad", "ret",
             ],
@@ -232,7 +232,7 @@ public sealed class EmitterStructTests
     public void AddressOfAParameterOfAMethod_CountsTheStruct()
         => ILReader.AssertContainsRun(
             ILReader.Instructions("struct S(let A: Int) { func F(n: Int, o: S): Int = o.A }\nfunc Main() { }", "F"),
-            "ldarga.s 2", "call get_A");
+            "ldarga.s 2", "ldfld <A>k__BackingField");
 
     private const string Mutations = """
         struct S(var A: Int, let B: Int) {
@@ -262,6 +262,66 @@ public sealed class EmitterStructTests
     [Fact]
     public void AssignmentOfSelf_StoresTheStructAtItsAddress()
         => Assert.Equal(["ldarg.0", "ldc.i4.0", "ldc.i4.0", "newobj .ctor(A, B)", "stobj S", "ret"], ILReader.Instructions(Mutations, "Clear"));
+
+    private const string Nested = """
+        struct Counter(var Count: Int, let Id: Int) {
+            mutating func Up(by: Int) { Count += by }
+            mutating func Next(): Int { Count = Count + 1; return Count }
+            func Get(): Int = self.Count
+            func Other(p: Pair) { var v = p; v.A.Count = 5 }
+        }
+        struct Pair(var A: Counter, let B: Counter) {
+            mutating func Reset() { A.Count = 0 }
+            mutating func Change() { A.Up(2); self.A.Count += 3 }
+            func Read(other: Pair): Int = A.Get() + B.Get() + other.A.Id
+        }
+        struct Outer(var P: Pair) { }
+        func Assign(p: Pair) { var v = p; v.A.Count = 5 }
+        func AssignLocal(p: Pair, n: Int) { var v = p; v.A.Count = n }
+        func AssignValue(p: Pair) { var v = p; v.A.Count = Two() }
+        func Add(p: Pair) { var v = p; v.A.Count += Two() }
+        func Call(p: Pair) { var v = p; v.A.Up(Two()) }
+        func Deep(o: Outer) { var v = o; v.P.A.Count = 5 }
+        func Two(): Int = 2
+        func Main() { }
+        """;
+
+    [Theory]
+    [InlineData("Assign", "ldloca.s 0", "call get_A", "stloc.1", "ldloca.s 1", "ldc.i4.5", "call set_Count", "ldloca.s 0", "ldloc.1", "call set_A", "ret")]
+    [InlineData("AssignLocal", "ldloca.s 0", "call get_A", "stloc.1", "ldloca.s 1", "ldarg.1", "call set_Count", "ldloca.s 0", "ldloc.1", "call set_A", "ret")]
+    [InlineData("AssignValue", "call Two", "stloc.1", "ldloca.s 0", "call get_A", "stloc.2", "ldloca.s 2", "ldloc.1", "call set_Count", "ldloca.s 0", "ldloc.2", "call set_A", "ret")]
+    [InlineData("Add", "ldloca.s 0", "call get_A", "stloc.1", "ldloca.s 1", "ldloca.s 1", "call get_Count", "call Two", "add", "call set_Count", "ldloca.s 0", "ldloc.1", "call set_A", "ret")]
+    [InlineData("Call", "call Two", "stloc.1", "ldloca.s 0", "call get_A", "stloc.2", "ldloca.s 2", "ldloc.1", "call Up", "ldloca.s 0", "ldloc.2", "call set_A", "ret")]
+    [InlineData(
+        "Deep",
+        "ldloca.s 0", "call get_P", "stloc.1", "ldloca.s 1", "call get_A", "stloc.2", "ldloca.s 2", "ldc.i4.5", "call set_Count",
+        "ldloca.s 1", "ldloc.2", "call set_A", "ldloca.s 0", "ldloc.1", "call set_P", "ret")]
+    public void StructInsideAStruct_ChangesInACopyThatIsStoredBackOnce(string function, params string[] instructions)
+        => Assert.Equal(["ldarg.0", "stloc.0", .. instructions], ILReader.Instructions(Nested, function));
+
+    [Fact]
+    public void OwnPropertyOfAStructInsideAnother_IsStoredInTheFieldOfTheCopy()
+        => Assert.Equal(
+            [
+                "ldarg.1", "stloc.0", "ldloca.s 0", "call get_A", "stloc.1",
+                "ldloca.s 1", "ldc.i4.5", "stfld <Count>k__BackingField", "ldloca.s 0", "ldloc.1", "call set_A", "ret",
+            ],
+            ILReader.Instructions(Nested, "Other"));
+
+    [Theory]
+    [InlineData("Up", "ldarg.0", "ldarg.0", "ldfld <Count>k__BackingField", "ldarg.1", "add", "stfld <Count>k__BackingField", "ret")]
+    [InlineData("Get", "ldarg.0", "ldfld <Count>k__BackingField", "ret")]
+    [InlineData("Reset", "ldarg.0", "ldflda <A>k__BackingField", "ldc.i4.0", "call set_Count", "ret")]
+    [InlineData(
+        "Change",
+        "ldarg.0", "ldflda <A>k__BackingField", "ldc.i4.2", "call Up",
+        "ldarg.0", "ldflda <A>k__BackingField", "ldarg.0", "ldflda <A>k__BackingField", "call get_Count", "ldc.i4.3", "add", "call set_Count", "ret")]
+    [InlineData(
+        "Read",
+        "ldarg.0", "ldflda <A>k__BackingField", "call Get", "ldarg.0", "ldflda <B>k__BackingField", "call Get", "add",
+        "ldarga.s 1", "ldflda <A>k__BackingField", "call get_Id", "add", "ret")]
+    public void BodyOfAStruct_UsesItsPropertiesThroughTheirBackingFields(string method, params string[] instructions)
+        => Assert.Equal(instructions, ILReader.Instructions(Nested, method));
 
     [Fact]
     public void Struct_ImplementsIEquatableOfItself_AndHasTheMembersThatCompareIt() => Inspect(Counter, static reader =>
@@ -385,8 +445,8 @@ public sealed class EmitterStructTests
         Assert.Equal(["ldarga.s 0", "ldc.i4.0", "ldstr \"a\"", "ldc.i4.1", "call Copy$default", "pop", "ret"], ILReader.Instructions(Copied, "F"));
         Assert.Equal(
             [
-                "ldarg.3", "ldc.i4.1", "and", "brfalse label", "ldarg.0", "call get_N", "starg.s 1",
-                "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "call get_T", "starg.s 2",
+                "ldarg.3", "ldc.i4.1", "and", "brfalse label", "ldarg.0", "ldfld <N>k__BackingField", "starg.s 1",
+                "ldarg.3", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "ldfld <T>k__BackingField", "starg.s 2",
                 "ldarg.0", "ldarg.1", "ldarg.2", "call Copy", "ret",
             ],
             ILReader.Instructions(Copied, "Copy$default"));

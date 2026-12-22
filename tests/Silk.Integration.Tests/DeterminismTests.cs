@@ -32,6 +32,9 @@ public sealed class DeterminismTests
             mutating func Flip() { self = Point(Y, X) }
         }
         func Main() {
+            var line = Line(Point(1, 2), Point(3))
+            line.A.Y = 5
+            line.A.Flip()
             Print(Line(Point(1, 2), Point(3)).B.Sum())
         }
         """;

@@ -75,6 +75,47 @@ public sealed class StructCopyTests
         }
         """, "Point(X=1, Y=3) Point(X=1, Y=5) Point(X=1, Y=1) a Point(X=1, Y=2)\nPoint(X=0, Y=2)\n");
 
+    private const string Nested = """
+        struct C(var N: Int, let M: Int)
+        struct Box(var A: C) {
+            mutating func Bump(): Int { A = C(10, 7); return 5 }
+            mutating func Inside(): C = A.Copy(N: Bump())
+            func Low(): Box = Copy(A: A.Copy(N: 0))
+        }
+        struct Outer(var B: Box)
+        """;
+
+    [Fact]
+    public Task CopyOfANestedStruct_HasItsChanges_AndIsChangedOnItsOwn() => AssertRunsAsync($$"""
+        {{Nested}}
+        func Main() {
+            var o = Outer(Box(C(1, 2)))
+            o.B.A.N = 3
+            var copy = o.B.Copy()
+            copy.A.N += 1
+            Print("$o $copy ${o.B.A.Copy(M: 9)} ${o.B.Low()}")
+            o.B.A = o.B.A.Copy(N: 8)
+            o.B.A.N++
+            Print(o)
+        }
+        """, """
+        Outer(B=Box(A=C(N=3, M=2))) Box(A=C(N=4, M=2)) C(N=3, M=9) Box(A=C(N=0, M=2))
+        Outer(B=Box(A=C(N=9, M=2)))
+
+        """);
+
+    // Outside, the copy of the nested struct is read before the argument; inside there is none (rules 4.4.2.1 and 4.4.2.2).
+    [Fact]
+    public Task CopyWhoseArgumentChangesTheStruct_SeesTheChangeOnlyWhereItRunsInPlace() => AssertRunsAsync($$"""
+        {{Nested}}
+        func Main() {
+            var outside = Box(C(1, 2))
+            Print("${outside.A.Copy(N: outside.Bump())} $outside")
+            var inside = Box(C(1, 2))
+            Print("${inside.Inside()} $inside")
+        }
+        """, "C(N=5, M=2) Box(A=C(N=10, M=7))\nC(N=5, M=7) Box(A=C(N=10, M=7))\n");
+
     [Fact]
     public Task CopyOfAStructWithManyProperties_KeepsEveryOneThatIsNotGiven() => AssertRunsAsync($$"""
         struct S({{string.Join(", ", Enumerable.Range(1, 40).Select(static i => $"let P{i}: Int"))}})
