@@ -222,6 +222,17 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         EmitFieldAccess(node.Field, node.Field.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
     }
 
+    /// <summary>
+    /// Stores a struct at the address in argument 0, which is that of the struct that the method is called on.
+    /// </summary>
+    protected internal override void VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
+    {
+        _il.LoadArgument(0);
+        Visit(node.Value);
+        _il.OpCode(ILOpCode.Stobj);
+        _il.Token(_context.References.GetType(node.Type));
+    }
+
     /// <inheritdoc/>
     protected internal override void VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {

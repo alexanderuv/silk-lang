@@ -19,7 +19,7 @@ internal sealed partial class Binder
     private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
-        var target = BindAssignmentTarget(syntax.Target, context, isRead: assignment.Compound is not null);
+        var target = BindAssignmentTarget(syntax.Target, SpanOf(syntax.OperatorTokens), context, isRead: assignment.Compound is not null);
         if (target is null)
         {
             // The value is bound only for its own errors.
@@ -48,7 +48,7 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindIncrementExpression(UnaryExpression syntax, BindingContext context, ExpressionUse use)
     {
-        var target = BindAssignmentTarget(syntax.Operand, context, isRead: true);
+        var target = BindAssignmentTarget(syntax.Operand, SpanOf(syntax.OperatorTokens), context, isRead: true);
         if (target is null || target.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
 
@@ -82,17 +82,18 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target of an assignment, or of <c>++</c> or <c>--</c>: a <c>var</c> local, a
-    /// <c>let</c> declared without an initializer, a property, field or indexer of a .NET type, or
-    /// an element of an array.
+    /// <c>let</c> declared without an initializer, a property of a struct, a property, field or
+    /// indexer of a .NET type, an element of an array, or <c>self</c>.
     /// </summary>
     /// <param name="target">The target.</param>
+    /// <param name="operator">Where the operator is.</param>
     /// <param name="context">The context of the assignment.</param>
     /// <param name="isRead">
     /// Whether the target is read too, which a <c>let</c> cannot be before its assignment. Flow
     /// analysis checks that a <c>let</c> is assigned only once.
     /// </param>
     /// <returns>The target, or <see langword="null"/> after reporting why it cannot be assigned.</returns>
-    private AssignmentTarget? BindAssignmentTarget(Expression target, BindingContext context, bool isRead)
+    private AssignmentTarget? BindAssignmentTarget(Expression target, TextSpan @operator, BindingContext context, bool isRead)
     {
         switch (target)
         {
@@ -103,11 +104,10 @@ internal sealed partial class Binder
                 {
                     case null:
                         return null;
-                    case ValueMemberMeaning { Member: PropertySymbol }:
-                        ReportUnsupported(member.MemberName.Span, "Assigning a property of a struct");
-                        return null;
+                    case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } @struct }:
+                        return BindPropertyTarget(member.MemberName.Span, member, property, @struct, context);
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                        return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead) ? new MemberTarget(assigned, receiver) : null;
+                        return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
                         ReportNotAValue(meaning, target);
                         return null;
@@ -119,7 +119,7 @@ internal sealed partial class Binder
                 switch (ResolveSubscript(index, context))
                 {
                     case IndexerTarget { Property: var property, Receiver: var indexed } indexer:
-                        return CheckCanAssign(bracket, index, property, indexed, isRead) ? indexer : null;
+                        return CheckCanAssign(bracket, index, property, indexed, isRead, context) ? indexer : null;
                     case ElementTarget { Array.Type: ArrayTypeSymbol { ElementNullability: ElementNullability.Nullable } array } when isRead:
                         _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, bracket, array.Name, MetadataIndexer.SilkName);
                         return null;
@@ -128,16 +128,54 @@ internal sealed partial class Binder
                 }
 
             case SelfExpression self:
-                if (BindSelfExpression(self, context).Type != TypeSymbol.Error)
-                    ReportUnsupported(self.Span, "Assigning 'self'");
-                return null;
+                return BindSelfTarget(self, @operator, context, isRead);
         }
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);
         return null;
     }
 
-    private VariableTarget? BindVariableTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
+    /// <summary>
+    /// Binds the target <c>self</c>, which only <c>=</c> assigns, or reports why it cannot be (rule 4.4.4).
+    /// </summary>
+    private SelfTarget? BindSelfTarget(SelfExpression syntax, TextSpan @operator, BindingContext context, bool isRead)
+    {
+        if (BindSelfExpression(syntax, context) is not BoundSelfExpression { Type: StructSymbol type } self)
+            return null;
+
+        if (isRead)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfNeedsPlainAssignment, @operator);
+            return null;
+        }
+
+        return CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, syntax.Span, "self", syntax, self, context) ? new SelfTarget(type) : null;
+    }
+
+    /// <summary>
+    /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
+    /// cannot be assigned: it is a <c>let</c>, or the struct may not change (rule 4.4).
+    /// </summary>
+    /// <param name="name">Where the property is named.</param>
+    /// <param name="syntax">The use of the property.</param>
+    /// <param name="property">The property.</param>
+    /// <param name="receiver">The struct whose property it is.</param>
+    /// <param name="context">The context of the assignment.</param>
+    private MemberTarget? BindPropertyTarget(
+        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, BindingContext context)
+    {
+        if (property.Setter is null)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, property.Name);
+            return null;
+        }
+
+        return CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
+            ? new MemberTarget(property, receiver)
+            : null;
+    }
+
+    private AssignmentTarget? BindVariableTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
         switch (context.Scope.LookupValue(identifier.Name))
         {
@@ -154,9 +192,8 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name);
                 return null;
-            case PropertySymbol:
-                ReportUnsupported(identifier.Span, "Assigning a property of a struct");
-                return null;
+            case PropertySymbol property:
+                return BindPropertyTarget(identifier.Span, identifier, property, new BoundSelfExpression(identifier, property.DeclaringType), context);
             case null or (FunctionSymbol and not MethodSymbol) when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name) is { } meaning:
@@ -180,7 +217,9 @@ internal sealed partial class Binder
     /// <param name="member">The member.</param>
     /// <param name="receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
     /// <param name="isRead">Whether the member is read too.</param>
-    private bool CheckCanAssign(TextSpan name, Expression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead)
+    /// <param name="context">The context of the assignment.</param>
+    private bool CheckCanAssign(
+        TextSpan name, Expression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
     {
         if (FindReasonNotToAssign(member) is { } reason)
         {
@@ -205,30 +244,44 @@ internal sealed partial class Binder
 
         // A setter that does not change its struct can be used on any (rule 4.4).
         var setter = (member as MetadataProperty)?.Setter?.Method;
-        if (receiver is { Type.IsValueType: true } && setter is not { IsReadOnly: true })
+        if (receiver is { Type.IsValueType: true } && setter is not { IsReadOnly: true }
+            && !CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, syntax, receiver, context))
         {
-            if (IsReadFromStruct(receiver))
-            {
-                ReportUnsupported(syntax.Span, "Changing a struct inside a struct");
-                return false;
-            }
-
-            if (FindReasonNotToChange(receiver) is { } whyFixed)
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, whyFixed);
-                return false;
-            }
-
-            // The changed copy would have to be stored back (rule 4.4.2).
-            if (FindPropertyReadThrough(receiver) is { } property)
-            {
-                ReportUnsupported(syntax.Span, $"Changing a struct through a .NET {(property.IsIndexer ? "indexer" : "property")}");
-                return false;
-            }
+            return false;
         }
 
         ReportUsageNotices(member, name, isRead, isAssigned: true);
         return true;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="value"/>, a struct, may change where it is, or reports why it may
+    /// not (rule 4.4), or that the change is not yet supported.
+    /// </summary>
+    /// <param name="error">The error about what would change it, whose arguments are its name and the reason.</param>
+    /// <param name="span">Where the error is reported.</param>
+    /// <param name="name">The name of what would change it: the member that is assigned, <c>self</c> or a method.</param>
+    /// <param name="syntax">The use of the member.</param>
+    /// <param name="value">The struct.</param>
+    /// <param name="context">The context of the use.</param>
+    private bool CheckCanChange(
+        DiagnosticDescriptor error, TextSpan span, string name, Expression syntax, BoundExpression value, BindingContext context)
+    {
+        if (FindReasonNotToChange(value, context) is { } reason)
+        {
+            _diagnostics.Report(error, span, name, reason);
+            return false;
+        }
+
+        // The changed copy would have to be stored back (rule 4.4.2).
+        if (IsReadFromStruct(value))
+            ReportUnsupported(syntax.Span, "Changing a struct inside a struct");
+        else if (FindPropertyReadThrough(value) is { } property)
+            ReportUnsupported(syntax.Span, $"Changing a struct through a .NET {(property.IsIndexer ? "indexer" : "property")}");
+        else
+            return true;
+
+        return false;
     }
 
     /// <summary>
@@ -263,30 +316,47 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets why the members of <paramref name="value"/>, a struct, cannot be assigned, or
-    /// <see langword="null"/> if it is in a place where it may change (rule 4.4), or is a copy
-    /// that could be stored back through a property or an indexer (rule 4.4.2).
+    /// Gets why <paramref name="value"/>, a struct, cannot change, or <see langword="null"/> if it
+    /// is in a place where it may (rule 4.4), or is a copy that could be stored back through a
+    /// property or an indexer (rule 4.4.2). Of several reasons, it is the first from the left.
     /// </summary>
-    private static string? FindReasonNotToChange(BoundExpression value) => value switch
+    private static string? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
-        BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes",
+        BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
         BoundVariableExpression => null,
         BoundElementExpression => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",
-        BoundFieldExpression { Field: var field, Receiver: var receiver } => FindReasonNotToAssign(field, isNamed: true) ?? FindReasonNotToChangeOwner(receiver),
+        BoundSelfExpression => FindReasonNotToChangeSelf(context),
+        BoundFieldExpression { Field: var field, Receiver: var receiver }
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToAssign(field, isNamed: true),
+        BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
+            => FindReasonNotToChangeOwner(receiver, context) ?? (property.Setter is null ? DeclaredWithLet(property.Name) : null),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
-            => FindReasonNotToAssign(property, isNamed: true) ?? (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver)),
+            => (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver, context)) ?? FindReasonNotToAssign(property, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
-        _ => "it belongs to a copy",
+        _ => "it belongs to a temporary copy",
+    };
+
+    private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
+
+    /// <summary>
+    /// Gets why the code at <paramref name="context"/>, in a method, cannot change <c>self</c>, or
+    /// <see langword="null"/> if it is in the body of a <c>mutating</c> one.
+    /// </summary>
+    private static string? FindReasonNotToChangeSelf(BindingContext context) => context switch
+    {
+        { DefaultOf: not null } => "a default value cannot change 'self'",
+        { Function: MethodSymbol { IsMutating: true } } => null,
+        { Function.DisplayName: var method } => $"'{method}' is not 'mutating'; mark it 'mutating' to allow changes",
     };
 
     /// <summary>
     /// Gets why the members of <paramref name="receiver"/> cannot be assigned if it is a struct.
     /// Those of an object or a type always can as far as it is concerned.
     /// </summary>
-    private static string? FindReasonNotToChangeOwner(BoundExpression? receiver)
-        => receiver is { Type.IsValueType: true } ? FindReasonNotToChange(receiver) : null;
+    private static string? FindReasonNotToChangeOwner(BoundExpression? receiver, BindingContext context)
+        => receiver is { Type.IsValueType: true } ? FindReasonNotToChange(receiver, context) : null;
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
@@ -338,6 +408,9 @@ internal sealed partial class Binder
     private static BoundStatement Assign(SyntaxNode syntax, AssignmentTarget target, BoundExpression value) => target switch
     {
         VariableTarget { Variable: var variable } => new BoundAssignmentStatement(syntax, variable, value),
+        SelfTarget { Struct: var type } => new BoundSelfAssignmentStatement(syntax, type, value),
+        MemberTarget { Member: PropertySymbol { Setter: { } setter }, Receiver: var receiver }
+            => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
         MemberTarget { Member: MetadataField field, Receiver: var receiver } => new BoundFieldAssignmentStatement(syntax, field, receiver, value),
         MemberTarget { Member: MetadataProperty { Setter.Method: { } setter }, Receiver: var receiver }
             => new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [value], receiver: receiver)),
@@ -363,10 +436,14 @@ internal sealed partial class Binder
     /// <param name="Variable">The local.</param>
     private sealed record VariableTarget(VariableSymbol Variable) : AssignmentTarget(Variable.Type);
 
+    /// <summary>The struct that a method is called on.</summary>
+    /// <param name="Struct">Its type.</param>
+    private sealed record SelfTarget(StructSymbol Struct) : AssignmentTarget(Struct);
+
     /// <summary>A property or field that can be assigned.</summary>
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
-    private sealed record MemberTarget(MetadataValueMember Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type);
+    private sealed record MemberTarget(ValueMemberSymbol Member, BoundExpression? Receiver) : AssignmentTarget(Member.Type);
 
     /// <summary>An element of an array.</summary>
     /// <param name="ElementType">The type of the elements.</param>

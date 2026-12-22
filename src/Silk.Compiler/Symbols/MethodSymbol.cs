@@ -1,4 +1,5 @@
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Symbols;
 
@@ -17,6 +18,12 @@ internal sealed class MethodSymbol(
 {
     /// <summary>Gets the struct that declares the method.</summary>
     public StructSymbol DeclaringType { get; } = declaringType;
+
+    /// <summary>
+    /// Gets whether the method is declared <c>mutating</c>, so that it may change <c>self</c> and is
+    /// called only on a struct that may change (rule 4.4).
+    /// </summary>
+    public bool IsMutating { get; } = declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Mutating);
 
     /// <inheritdoc/>
     public override string DisplayName => $"{DeclaringType.Name}.{Name}";

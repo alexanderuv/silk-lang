@@ -57,6 +57,10 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
+    protected internal override object? VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
+        => Visit(node.Value);
+
+    /// <inheritdoc/>
     protected internal override object? VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {
         Visit(node.Array);

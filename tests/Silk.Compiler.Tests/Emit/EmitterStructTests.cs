@@ -165,6 +165,35 @@ public sealed class EmitterStructTests
             ILReader.Instructions("struct S(let A: Int) { func F(n: Int, o: S): Int = o.A }\nfunc Main() { }", "F"),
             "ldarga.s 2", "call get_A");
 
+    private const string Mutations = """
+        struct S(var A: Int, let B: Int) {
+            mutating func Up(by: Int = A): Int { A += by; return A }
+            mutating func Clear() { self = S(0, 0) }
+            func Get(): Int = A
+        }
+        func Assign(p: S) { var v = p; v.A = 1 }
+        func Add(p: S) { var v = p; v.A += 2 }
+        func Call(p: S) { var v = p; v.Up(3); v.Clear(); v.Get(); p.Get() }
+        func Omit(p: S) { var v = p; v.Up() }
+        func Main() { S(1, 2).Get() }
+        """;
+
+    [Theory]
+    [InlineData("Assign", "ldarg.0", "stloc.0", "ldloca.s 0", "ldc.i4.1", "call set_A", "ret")]
+    [InlineData("Add", "ldarg.0", "stloc.0", "ldloca.s 0", "ldloca.s 0", "call get_A", "ldc.i4.2", "add", "call set_A", "ret")]
+    [InlineData("Call", "ldarg.0", "stloc.0", "ldloca.s 0", "ldc.i4.3", "call Up", "pop", "ldloca.s 0", "call Clear", "ldloca.s 0", "call Get", "pop", "ldarga.s 0", "call Get", "pop", "ret")]
+    [InlineData("Omit", "ldarg.0", "stloc.0", "ldloca.s 0", "ldc.i4.0", "ldc.i4.1", "call Up$default", "pop", "ret")]
+    public void MemberOfAVariable_IsCalledOnItsAddress_WithoutACopy(string function, params string[] instructions)
+        => Assert.Equal(instructions, ILReader.Instructions(Mutations, function));
+
+    [Fact]
+    public void ValueWithoutAnAddress_IsStoredInATemporary()
+        => ILReader.AssertContainsRun(ILReader.Instructions(Mutations), "newobj .ctor", "stloc.0", "ldloca.s 0", "call Get");
+
+    [Fact]
+    public void AssignmentOfSelf_StoresTheStructAtItsAddress()
+        => Assert.Equal(["ldarg.0", "ldc.i4.0", "ldc.i4.0", "newobj .ctor", "stobj S", "ret"], ILReader.Instructions(Mutations, "Clear"));
+
     private static void Inspect(string source, Action<MetadataReader> inspect)
     {
         using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));

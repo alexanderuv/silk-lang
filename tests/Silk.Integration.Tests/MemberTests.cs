@@ -459,7 +459,7 @@ public sealed class MemberTests
     [InlineData("Fields.Origin.X = 2", "SILK2087 2:15: Cannot change 'X' because 'Origin' is a read-only field")]
     [InlineData("Spot(1).X = 2", "SILK2087 2:9: Cannot change 'X' because it belongs to a copy returned by a call")]
     [InlineData("Spot(1).Y = 2", "SILK2087 2:9: Cannot change 'Y' because it belongs to a copy returned by a call")]
-    [InlineData("(true ? Spot(1) : Spot(2)).X = 2", "SILK2087 2:28: Cannot change 'X' because it belongs to a copy")]
+    [InlineData("(true ? Spot(1) : Spot(2)).X = 2", "SILK2087 2:28: Cannot change 'X' because it belongs to a temporary copy")]
     [InlineData("Traced().Place.X = 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     [InlineData("Traced().Place.Y += 1", "SILK2015 2:1: Changing a struct through a .NET property is not yet supported by the compiler")]
     [InlineData("var l = Line(); l.To.X = 1", "SILK2015 2:17: Changing a struct through a .NET property is not yet supported by the compiler")]

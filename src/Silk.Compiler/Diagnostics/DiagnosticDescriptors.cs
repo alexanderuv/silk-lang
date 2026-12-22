@@ -370,10 +370,10 @@ internal static class DiagnosticDescriptors
             messageFormat: "Operator '{0}' cannot be applied to an operand of type '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>Cannot assign to a 'let' local.</summary>
+        /// <summary>Cannot assign to a 'let' local or property. Argument: its name.</summary>
         public static readonly DiagnosticDescriptor CannotAssignToLet = new(
             id: "SILK2022",
-            title: "Cannot assign to a 'let' local",
+            title: "Cannot assign to a 'let'",
             messageFormat: "Cannot assign to '{0}' because it is declared with 'let'; declare it with 'var' to allow changes",
             severity: DiagnosticSeverity.Error);
 
@@ -853,8 +853,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An assignment of a member of a struct that may not change where it is (rule 4.4).
-        /// Arguments: the member and the reason.
+        /// An assignment of <c>self</c>, or of a member of a struct, that may not change where it is
+        /// (rule 4.4). Arguments: the member, or <c>self</c>, and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeMember = new(
             id: "SILK2087",
@@ -1003,6 +1003,30 @@ internal static class DiagnosticDescriptors
             id: "SILK2104",
             title: "Missing body",
             messageFormat: "'{0}' must have a body",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A call of a <c>mutating</c> method on a struct that may not change where it is (rule 4.4).
+        /// Arguments: the method and the reason.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotCallMutatingMethod = new(
+            id: "SILK2105",
+            title: "Cannot call a 'mutating' method",
+            messageFormat: "Cannot call 'mutating' method '{0}' because {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A compound assignment, <c>++</c> or <c>--</c> of <c>self</c> (rule 4.4.4).</summary>
+        public static readonly DiagnosticDescriptor SelfNeedsPlainAssignment = new(
+            id: "SILK2106",
+            title: "Operator applied to 'self'",
+            messageFormat: "'self' can only be assigned with '='",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A modifier that its declaration already has (rule 4.5.5). Argument: the modifier.</summary>
+        public static readonly DiagnosticDescriptor RepeatedModifier = new(
+            id: "SILK2107",
+            title: "Repeated modifier",
+            messageFormat: "The modifier '{0}' is repeated",
             severity: DiagnosticSeverity.Error);
     }
 

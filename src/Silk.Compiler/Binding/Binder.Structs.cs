@@ -108,7 +108,11 @@ internal sealed partial class Binder
         foreach (var member in declaration.Members.Where(static member => !IsMethod(member)))
         {
             if (DescribeUnsupportedMember(member) is var (span, description))
+            {
                 ReportUnsupported(span, description);
+                BindModifiers(member.Children.OfType<Modifier>());
+            }
+
             if (NameOf(member) is { } name)
                 DeclareFailedMember(@struct, name);
         }
@@ -271,16 +275,17 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Reports the modifiers of a struct, a constructor parameter or a method that do nothing yet. A
-    /// declaration is <c>public</c> with and without that modifier until there is visibility.
+    /// Reports the modifiers of a struct, a constructor parameter or a method that it cannot have or
+    /// that do nothing yet. A declaration is <c>public</c> with and without that modifier until
+    /// there is visibility.
     /// </summary>
     private void CheckModifiers(ImmutableArray<Modifier> modifiers, bool isMethod = false)
     {
-        foreach (var modifier in modifiers)
+        foreach (var modifier in BindModifiers(modifiers))
         {
             if (modifier.Kind == ModifierKind.Mutating && isMethod)
-                ReportUnsupported(modifier.Span, "A 'mutating' method");
-            else if (modifier.Kind == ModifierKind.Mutating)
+                continue;
+            if (modifier.Kind == ModifierKind.Mutating)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
             else if (modifier.Kind != ModifierKind.Public)
                 ReportUnsupported(modifier.Span, $"The modifier '{_source.GetText(modifier.Span)}'");

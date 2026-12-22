@@ -164,7 +164,7 @@ internal sealed partial class Binder
 
     private void BindFunctionDeclaration(FunctionDeclaration declaration)
     {
-        foreach (var modifier in declaration.Modifiers)
+        foreach (var modifier in BindModifiers(declaration.Modifiers))
         {
             if (modifier.Kind == ModifierKind.Mutating)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
@@ -173,6 +173,24 @@ internal sealed partial class Binder
         var function = BindSignature(declaration, declaringType: null);
         if (TryDeclareFunction(function, declaration))
             _declaredFunctions.Add(function);
+    }
+
+    /// <summary>
+    /// Gets <paramref name="modifiers"/>, those of one declaration, without the repeated ones, which it
+    /// reports (rule 4.5.5).
+    /// </summary>
+    private List<Modifier> BindModifiers(IEnumerable<Modifier> modifiers)
+    {
+        List<Modifier> distinct = [];
+        foreach (var modifier in modifiers)
+        {
+            if (distinct.Exists(earlier => earlier.Kind == modifier.Kind))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.RepeatedModifier, modifier.Span, _source.GetText(modifier.Span));
+            else
+                distinct.Add(modifier);
+        }
+
+        return distinct;
     }
 
     /// <summary>
@@ -1151,6 +1169,11 @@ internal sealed partial class Binder
         // A method called by its name alone runs on the struct that the code around it is in.
         if (call.Function is MethodSymbol { DeclaringType: var self })
             receiver ??= new BoundSelfExpression(syntax.Callee, self);
+        if (call.Function is MethodSymbol { IsMutating: true } && receiver is not null
+            && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
+        {
+            return new BoundErrorExpression(syntax);
+        }
 
         ReportUsageNotices(call.Function, name);
         return new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);

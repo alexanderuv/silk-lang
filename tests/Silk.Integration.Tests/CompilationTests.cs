@@ -141,6 +141,7 @@ public sealed class CompilationTests
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
         { "struct-methods.silk", "3\n30\n4\n5\n6\n17\nfits 3\ntoo long\n" },
+        { "struct-mutation.silk", "Ann: 300\ntrue false 247\n147 247\n247 497\nAnn: 497, Bob: 5, Bob: 10\n" },
         { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
         { "variables.silk", "Silk\n" },
     };
@@ -407,6 +408,31 @@ public sealed class CompilationTests
                 $"{Binder.MissingBody.Id} 14:6: 'Forgotten' must have a body",
                 $"{Binder.SelfOutsideMember.Id} 17:11: 'self' can be used only in a member of a type",
                 $"{Binder.FunctionUsedAsValue.Id} 18:29: 'Counter.Add' is a method and must be called",
+            ]
+        },
+        {
+            "errors/struct-mutation.silk",
+            [
+                $"{Binder.RepeatedModifier.Id} 1:36: The modifier 'public' is repeated",
+                $"{Binder.CannotCallMutatingMethod.Id} 4:9: Cannot call 'mutating' method 'Counter.Increment' because 'Counter.Next' is not 'mutating'; mark it 'mutating' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 5:16: Cannot change 'Count' because 'Counter.Next' is not 'mutating'; mark it 'mutating' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 7:20: Cannot change 'self' because 'Counter.Reset' is not 'mutating'; mark it 'mutating' to allow changes",
+                $"{Binder.RepeatedModifier.Id} 8:14: The modifier 'mutating' is repeated",
+                $"{Binder.CannotChangeMember.Id} 8:47: Cannot change 'Count' because a default value cannot change 'self'",
+                $"{Binder.CannotAssignToLet.Id} 8:58: Cannot assign to 'Id' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.DuplicateOverload.Id} 9:19: Function 'Counter.Next()' is already declared; overloads must differ in parameter types",
+                $"{Binder.SelfNeedsPlainAssignment.Id} 10:33: 'self' can only be assigned with '='",
+                $"{Binder.MutatingOutsideStruct.Id} 13:1: 'mutating' applies only to struct members",
+                $"{Binder.CannotChangeMember.Id} 16:7: Cannot change 'Count' because 'c' is a parameter; copy it into a 'var' first",
+                $"{Binder.CannotCallMutatingMethod.Id} 17:7: Cannot call 'mutating' method 'Counter.Increment' because 'c' is a parameter; copy it into a 'var' first",
+                $"{Binder.CannotChangeMember.Id} 22:11: Cannot change 'Count' because 'fixed' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotCallMutatingMethod.Id} 23:11: Cannot call 'mutating' method 'Counter.Increment' because 'fixed' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotAssignToLet.Id} 24:11: Cannot assign to 'Id' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotChangeMember.Id} 27:14: Cannot change 'Count' because 'Held' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotCallMutatingMethod.Id} 28:19: Cannot call 'mutating' method 'Counter.Increment' because it belongs to a copy returned by a call",
+                $"{Binder.CannotChangeMember.Id} 29:36: Cannot change 'Count' because it belongs to a temporary copy",
+                $"{Binder.UnassignedVariable.Id} 32:5: Variable 'later' must be assigned before it is used",
+                $"{Binder.InvalidAssignmentTarget.Id} 33:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
             ]
         },
         {

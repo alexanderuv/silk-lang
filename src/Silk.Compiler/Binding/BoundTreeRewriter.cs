@@ -123,6 +123,13 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitSelfAssignmentStatement(BoundSelfAssignmentStatement node)
+    {
+        var value = RewriteExpression(node.Value);
+        return value == node.Value ? node : new BoundSelfAssignmentStatement(node.Syntax, node.Type, value);
+    }
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitElementAssignmentStatement(BoundElementAssignmentStatement node)
     {
         var array = RewriteExpression(node.Array);
