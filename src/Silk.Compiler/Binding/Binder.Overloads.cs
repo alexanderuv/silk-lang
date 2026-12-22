@@ -26,23 +26,26 @@ internal sealed partial class Binder
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
     {
-        var scope = ScopeOf(function);
-        foreach (var overload in scope.LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>())
+        if (FindDuplicate(function) is not { } overload)
         {
-            if (!HaveSameSignature(overload, function))
-                continue;
-
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.DuplicateOverload,
-                declaration.Name.Span,
-                notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
-                SignatureWithTypes(function));
-            return false;
+            ScopeOf(function).AddValueCandidate(function);
+            return true;
         }
 
-        scope.AddValueCandidate(function);
-        return true;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.DuplicateOverload,
+            declaration.Name.Span,
+            notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
+            SignatureWithTypes(function));
+        return false;
     }
+
+    /// <summary>
+    /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
+    /// has the same name and signature.
+    /// </summary>
+    private FunctionSymbol? FindDuplicate(FunctionSymbol function)
+        => ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>().FirstOrDefault(other => HaveSameSignature(other, function));
 
     /// <summary>
     /// Gets whether two functions have the same CLR signature as far as overloading goes:
@@ -616,7 +619,7 @@ internal sealed partial class Binder
     private static string SignatureWithTypes(FunctionSymbol function)
     {
         var typeNames = new TypeNames(TypesIn(function));
-        return $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+        return $"{NameOf(function, typeNames)}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
     }
 
     /// <summary>

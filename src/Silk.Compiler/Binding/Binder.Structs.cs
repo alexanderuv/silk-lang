@@ -107,14 +107,28 @@ internal sealed partial class Binder
         {
             if (DescribeUnsupportedMember(member) is var (span, description))
                 ReportUnsupported(span, description);
-            else if (member is FunctionDeclaration method)
-                BindMethodDeclaration(method, @struct);
-        }
 
-        // A member that has been reported still has its name, so that its uses report nothing.
-        foreach (var name in declaration.Members.Select(NameOf).OfType<string>())
-            scope.TryDeclareValue(new VariableSymbol(name, TypeSymbol.Error, isMutable: true));
+            if (member is FunctionDeclaration { TypeParameters: null } method)
+                BindMethodDeclaration(method, @struct);
+            else if (NameOf(member) is { } name)
+                DeclareFailedMember(@struct, name);
+        }
     }
+
+    /// <summary>
+    /// Declares a member of <paramref name="type"/> that has been reported, here or by the parser, by
+    /// its name alone, so that its uses report nothing more.
+    /// </summary>
+    private void DeclareFailedMember(StructSymbol type, string name)
+        => _memberScopes[type].AddValueCandidate(new VariableSymbol(name, TypeSymbol.Error, isMutable: true));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that
+    /// <see cref="DeclareFailedMember"/> declared. A use of the name may mean that one, whatever
+    /// other members have it.
+    /// </summary>
+    private bool HasFailedMember(StructSymbol type, string name)
+        => _memberScopes[type].LookupLocalValueCandidates(name).Any(static member => member is VariableSymbol);
 
     /// <summary>
     /// Declares a method of <paramref name="type"/>, or reports why its name is taken (rule 4.4.7).
@@ -124,23 +138,27 @@ internal sealed partial class Binder
     {
         CheckModifiers(declaration.Modifiers, isMethod: true);
         var method = (MethodSymbol)BindSignature(declaration, type);
-        var scope = _memberScopes[type];
         var span = declaration.Name.Span;
         if (method.Name == type.Name)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, type.Name);
+            DeclareFailedMember(type, method.Name);
             return;
         }
 
+        var isNameFree = false;
         if (IsGeneratedMember(method.Name))
             ReportUnsupported(span, $"A method named '{method.Name}' in a struct");
-        else if (scope.LookupLocalValueCandidates(method.Name) is [PropertySymbol, ..])
+        else if (type.FindProperty(method.Name) is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
         else if (FindPropertyWithAccessor(type, method) is { } property)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MethodClashesWithAccessor, span, method.Name, property.Name);
+        else
+            isNameFree = true;
 
-        // After one of these errors it can still be called, so that its uses report nothing more.
-        if (!TryDeclareFunction(method, declaration))
+        // After one of these errors it can still be called, so that its uses report nothing more,
+        // and that it is also like an earlier method is not reported.
+        if (!isNameFree && FindDuplicate(method) is not null || !TryDeclareFunction(method, declaration))
             return;
 
         type.AddMethod(method);
@@ -197,6 +215,37 @@ internal sealed partial class Binder
         return true;
     }
 
+    /// <summary>
+    /// Reports a call of the name <paramref name="name"/> in <paramref name="type"/> that a generated
+    /// member may fit, since that comes before any top-level function (rule 4.17.7).
+    /// </summary>
+    /// <param name="type">The struct that the code is in.</param>
+    /// <param name="name">The name that is called.</param>
+    /// <param name="span">Where it is.</param>
+    /// <param name="argumentCount">The number of arguments.</param>
+    /// <returns>
+    /// Whether it is not known what the call means: that has been reported here, or with the
+    /// declaration of a member of the name.
+    /// </returns>
+    private bool ReportUnknownMethod(StructSymbol type, string name, TextSpan span, int argumentCount)
+    {
+        if (HasFailedMember(type, name))
+            return true;
+
+        var fitsGeneratedMember = name switch
+        {
+            "ToString" or "GetHashCode" or "GetType" => argumentCount == 0,
+            "Equals" => argumentCount == 1,
+            "Copy" => argumentCount <= type.Properties.Length,
+            _ => false,
+        };
+        if (!fitsGeneratedMember || type.FindMethods(name).Any())
+            return false;
+
+        ReportGeneratedMember(name, span);
+        return true;
+    }
+
     private void ReportGeneratedMember(string name, TextSpan span) => ReportUnsupported(span, $"The member '{name}' of a struct");
 
     /// <summary>
@@ -240,8 +289,7 @@ internal sealed partial class Binder
         if (type.FindProperty(name) is { } property)
             return property;
 
-        // A member that the body declares has been reported there, or by the parser.
-        if (type.Declaration.Members.Any(member => NameOf(member) == name))
+        if (HasFailedMember(type, name))
             return null;
 
         if (IsGeneratedMember(name))

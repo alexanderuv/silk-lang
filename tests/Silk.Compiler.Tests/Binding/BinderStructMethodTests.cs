@@ -93,9 +93,11 @@ public sealed class BinderStructMethodTests
     [InlineData("struct S(let X: Int) { func X(): Int = 1 }", "SILK2003 1:29: A symbol named 'X' is already defined in this scope")]
     [InlineData("struct S(let X: Int) { func get_X(): Int = 1 }", "SILK2103 1:29: Method 'get_X' has the same signature as an accessor of property 'X'")]
     [InlineData("struct S(let X: Int) { func get_X(): String = \"\" }", "SILK2103 1:29: Method 'get_X' has the same signature as an accessor of property 'X'")]
+    [InlineData("struct S(let X: Int) {\nfunc X(): Int = 1\nfunc X(): Int = 1 }", "SILK2003 2:6: A symbol named 'X' is already defined in this scope", "SILK2003 3:6: A symbol named 'X' is already defined in this scope")]
+    [InlineData("struct S(let X: Int) {\nfunc get_X(): Int = 1\nfunc get_X(): Int = 1 }", "SILK2103 2:6: Method 'get_X' has the same signature as an accessor of property 'X'", "SILK2103 3:6: Method 'get_X' has the same signature as an accessor of property 'X'")]
     [InlineData("struct S(var X: Int) { func set_X(x: Int) { } }", "SILK2103 1:29: Method 'set_X' has the same signature as an accessor of property 'X'")]
-    public void NameThatIsTaken_IsAnError(string declaration, string error)
-        => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
+    public void NameThatIsTaken_IsReportedOnce(string declaration, params string[] errors)
+        => AssertErrors($"{declaration}\nfunc Main() {{ }}", errors);
 
     [Theory]
     [InlineData("struct S(let X: Int) { func get_X(n: Int): Int = n }")]
@@ -114,14 +116,18 @@ public sealed class BinderStructMethodTests
                 func X(): Int = X
                 func get_X(): Int = X() + self.X()
                 func S(): Int = 1
-                func Use(): Int = get_X() + self.S()
+                func F<T>(x: T): T = x
+                func F(x: String): String = x
+                func Use(): Int = get_X() + self.S() + S() + F(1) + self.F(1)
             }
             func Main() {
                 let s = S(1)
                 Print(s.X + s.X() + s.get_X())
                 s.S()
+                s.F(2)
             }
             """,
+            "SILK2015 5:11: A generic method is not yet supported by the compiler",
             "SILK2003 2:10: A symbol named 'X' is already defined in this scope",
             "SILK2103 3:10: Method 'get_X' has the same signature as an accessor of property 'X'",
             "SILK2102 4:10: A member cannot have the name of its type, 'S'");
@@ -139,7 +145,7 @@ public sealed class BinderStructMethodTests
             func Main() { }
             """,
             """
-            SILK2054 3:10: Function 'F(Int, S)' is already declared; overloads must differ in parameter types
+            SILK2054 3:10: Function 'S.F(Int, S)' is already declared; overloads must differ in parameter types
             2:10: Previous declaration of 'S.F(a: Int, b: S)'
             """);
 
@@ -149,6 +155,36 @@ public sealed class BinderStructMethodTests
     [InlineData("struct S { func G(): Int }", "2:17: 'G'")]
     public void FunctionWithoutABody_IsAnError(string declaration, string error)
         => AssertErrors($"func Main() {{ }}\n{declaration}", $"SILK2104 {error} must have a body");
+
+    [Fact]
+    public void AbstractMethod_IsNotReportedForItsMissingBody()
+        => AssertErrors("struct S { abstract func F(): Int }\nfunc Main() { }", "SILK2015 1:12: The modifier 'abstract' is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("ToString()")]
+    [InlineData("GetHashCode()")]
+    [InlineData("GetType()")]
+    [InlineData("Equals(self)")]
+    [InlineData("Copy()")]
+    [InlineData("Copy(1)")]
+    public void GeneratedMember_ComesBeforeATopLevelFunction(string call)
+    {
+        var name = call[..call.IndexOf('(', StringComparison.Ordinal)];
+        AssertErrors(
+            $"struct S(let X: Int) {{\nfunc F() {{ {call} }} }}\nfunc {name}() {{ }}\nfunc {name}(n: Any) {{ }}\nfunc Main() {{ }}",
+            $"SILK2015 2:12: The member '{name}' of a struct is not yet supported by the compiler");
+    }
+
+    [Theory]
+    [InlineData("ToString(1)")]
+    [InlineData("Equals()")]
+    [InlineData("Copy(1, 2)")]
+    public void CallThatAGeneratedMemberDoesNotFit_IsOneOfATopLevelFunction(string call)
+    {
+        var name = call[..call.IndexOf('(', StringComparison.Ordinal)];
+        AssertNoDiagnostics(
+            $"struct S(let X: Int) {{ func F() {{ {call} }} }}\nfunc {name}(a: Int = 1, b: Int = 2) {{ }}\nfunc Main() {{ }}");
+    }
 
     [Fact]
     public void InferredReturnTypes_InACycleThroughMethodsAndFunctions_AreReportedAtEach()
@@ -164,15 +200,15 @@ public sealed class BinderStructMethodTests
             func Main() { }
             """,
             """
-            SILK2028 2:10: The return type of 'A' cannot be inferred because its body depends on it; add a return type annotation
+            SILK2028 2:10: The return type of 'S.A' cannot be inferred because its body depends on it; add a return type annotation
             2:16: 'S.A' calls 'S.B(Int)' here
             """,
             """
-            SILK2028 3:10: The return type of 'B' cannot be inferred because its body depends on it; add a return type annotation
+            SILK2028 3:10: The return type of 'S.B' cannot be inferred because its body depends on it; add a return type annotation
             3:22: 'S.B(Int)' calls 'F' here
             """,
             """
-            SILK2053 5:10: The return type of 'C' cannot be inferred because a default value depends on it; add a return type annotation
+            SILK2053 5:10: The return type of 'S.C' cannot be inferred because a default value depends on it; add a return type annotation
             5:21: 'S.C' calls 'S.C' here
             """,
             """
