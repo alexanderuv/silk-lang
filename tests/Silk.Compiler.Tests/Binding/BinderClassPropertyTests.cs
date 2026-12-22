@@ -101,6 +101,37 @@ public sealed class BinderClassPropertyTests
     public void NameThatIsTaken_IsReportedAtTheSecond(string members, string error)
         => AssertErrors($"class C(let Q: Int) {{\n{members}\n}}\nfunc Main() {{ }}", error);
 
+    /// <summary>
+    /// The initializer and the accessors of a property whose name is taken are still checked, like the
+    /// body of a method, and so are the signatures of the methods before a property of their name.
+    /// </summary>
+    [Fact]
+    public void MemberWhoseNameIsTaken_IsStillChecked()
+        => AssertErrors(
+            """
+            class C {
+                var P: Int = 1
+                var P: Int = Missing
+                var P = 1
+                    get() { return "" }
+                    set(v: Foo) { let field = 1 }
+                func Q(n: Int): Int = 1
+                func Q(n: Int): Int = 2
+                func Q(): Int = ""
+                var Q: Int = 1
+            }
+            func Main() { }
+            """,
+            "SILK2003 3:9: A symbol named 'P' is already defined in this scope",
+            "SILK2001 3:18: The name 'Missing' does not exist in the current context",
+            "SILK2003 4:9: A symbol named 'P' is already defined in this scope",
+            "SILK2009 5:24: Cannot convert type 'String' to 'Int'",
+            "SILK2014 6:16: The type 'Foo' could not be found",
+            "SILK2140 6:27: 'field' is a keyword inside a property accessor and cannot be declared",
+            "SILK2054 8:10: Function 'C.Q(Int)' is already declared; overloads must differ in parameter types\n7:10: Previous declaration of 'C.Q(n: Int)'",
+            "SILK2009 9:21: Cannot convert type 'String' to 'Int'",
+            "SILK2003 10:9: A symbol named 'Q' is already defined in this scope");
+
     [Theory]
     [InlineData("func set_P(n: Long) { }\nvar P = 1")]
     [InlineData("func set_P(n: Int) { }\nlet P = 1")]
@@ -162,10 +193,12 @@ public sealed class BinderClassPropertyTests
             "class C {\ninit(n: Int) { X = n }\nvar X: Int\nlet Y: Int = X\n}\nfunc Main() { C(1).X }",
             "SILK2015 2:1: An 'init' in a class is not yet supported by the compiler");
 
-    [Fact]
-    public void AccessorsOfALocal_AreNotYetSupported()
+    [Theory]
+    [InlineData("var a: Int = 1")]
+    [InlineData("var a: Int")]
+    public void AccessorsOfALocal_AreNotYetSupported_AndNotReportedAtItsUses(string local)
         => AssertErrors(
-            "func Main() {\nvar a: Int = 1\nget() = 2\nPrint(a)\n}",
+            $"func Main() {{\n{local}\nget() = 2\nPrint(a)\n}}",
             "SILK2015 3:1: A local variable with accessors is not yet supported by the compiler");
 
     [Theory]

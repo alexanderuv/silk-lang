@@ -221,8 +221,8 @@ internal sealed partial class Binder
             BindMethodDeclaration(method, type);
 
         // A property named like a common member has been reported, and hides the methods of the name. One
-        // named like a static method, `ReferenceEquals`, hides no function in a call (rule 4.17.5), also
-        // in a class, where its name has been reported.
+        // named like a static method, `ReferenceEquals`, has been reported too, but hides no function in
+        // a call (rule 4.17.5).
         foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
         {
             if (!IsNameOfCommonMember(method.Name, type) || type.FindProperty(method.Name) is null)
@@ -267,10 +267,11 @@ internal sealed partial class Binder
         var isNameFree = false;
         if (type.FindProperty(method.Name) is { } sameName)
         {
-            // It is the second of the two that is reported.
-            if (sameName.DeclaredAt.Start < span.Start)
+            // It is the second of the two that is reported, once for all methods before the property.
+            isNameFree = span.Start < sameName.DeclaredAt.Start;
+            if (!isNameFree)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
-            else if (!type.Methods.Any(earlier => earlier.Name == method.Name))
+            else if (!OverloadsOf(method).Any())
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.DeclaredAt, method.Name);
         }
         else if (FindPropertyWithAccessor(type, method) is { } property)
@@ -286,7 +287,7 @@ internal sealed partial class Binder
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         _declaredFunctions.Add(method);
         var isValid = isNameFree && CheckOverride(method, declaration, replaced);
-        if (!isValid && (replaced is not null || HidesMethodOfAny(method)))
+        if (HidesMethodOfAny(method) || !isValid && replaced is not null)
         {
             // Whether a call means this method or the one that every type of the kind has is not known.
             DeclareFailedMember(type, method.Name);
@@ -357,18 +358,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="method"/>, of a class, has the name and parameters of a method that
-    /// the class inherits from <c>Any</c> and cannot override (rules 4.9.4 and 4.9.6): one that is not
-    /// virtual, or a protected one, which is accessible in a class that inherits it (rule 4.5.6). The
+    /// Gets whether <paramref name="method"/> has the name and parameters of a method that its type
+    /// inherits from <c>Any</c> and cannot override (rules 4.4.6, 4.9.4 and 4.9.6): one that is not
+    /// virtual, or a protected one, which is accessible in a type that inherits it (rule 4.5.6). The
     /// protected ones have no parameters.
     /// </summary>
     private bool HidesMethodOfAny(MethodSymbol method)
-        => method.DeclaringType is ClassSymbol
-            && (_core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && HaveSameSignature(inherited, method))
-                || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name));
+        => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && HaveSameSignature(inherited, method))
+            || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name);
 
     /// <summary>
-    /// Gets whether a class inherits a method <paramref name="name"/> from <c>Any</c>, a static or a
+    /// Gets whether every type inherits a method <paramref name="name"/> from <c>Any</c>, a static or a
     /// protected one included.
     /// </summary>
     private bool IsNameOfMethodOfAny(string name)

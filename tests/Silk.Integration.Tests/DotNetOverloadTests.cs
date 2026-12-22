@@ -251,12 +251,15 @@ public sealed class DotNetOverloadTests
         Print(StaticMeter.Count())
         Print(StaticMeter().Count(3))
         Print(IntMeter().Measure())
-        """, "IReel a 1\nIReel b 1\nIFileReel c 2\nMeter 1\nStaticMeter 2\nMeter count 1\nStaticMeter count 3\nMeter measure 1\n");
+        Print(StaticMeter().Scale(first: 1, second: 2))
+        Print(StaticMeter.Scale(first: 1, other: 2))
+        """, "IReel a 1\nIReel b 1\nIFileReel c 2\nMeter 1\nStaticMeter 2\nMeter count 1\nStaticMeter count 3\nMeter measure 1\nMeter scale 1 2\nStaticMeter scale 1 2\n");
 
     [Theory]
     [InlineData("StaticMeter().Read(2)", "SILK2072 2:15: 'StaticMeter.Read' is static; use it through the type 'StaticMeter'")]
     [InlineData("StaticMeter.Count(2)", "SILK2067 2:13: 'StaticMeter.Count' is not static; use it through a value of type 'StaticMeter'")]
     [InlineData("StaticMeter().Read(true ? 2 : 3)", "SILK2072 2:15: 'StaticMeter.Read' is static; use it through the type 'StaticMeter'")]
+    [InlineData("StaticMeter().Scale(1, 2)", "SILK2072 2:15: 'StaticMeter.Scale' is static; use it through the type 'StaticMeter'")]
     [InlineData("IntMeter().Measure(2)", "SILK2068 2:12: 'GenericMeter.Measure' needs generic types, which is not yet supported by the compiler")]
     public void HiddenMember_IsNotCalledWhereAMemberThatIsNotACandidateHidesIt(string call, string expected) => AssertErrors(call, expected);
 

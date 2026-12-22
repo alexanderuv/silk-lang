@@ -110,8 +110,8 @@ public sealed class BinderStructMethodTests
         AssertNoDiagnostics("""
             func Finalize() { }
             struct S { func Use() { Finalize() } }
-            struct Own { func Finalize() { }
-                func Use() { Finalize(); self.Finalize() } }
+            struct Own { func Finalize(n: Int) { }
+                func Use() { Finalize(); Finalize(1); self.Finalize(1) } }
             func Main() { }
             """);
         AssertErrors("func Main() { Finalize() }", "SILK2002 1:15: The function 'Finalize' does not exist");

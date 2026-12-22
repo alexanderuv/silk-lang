@@ -21,6 +21,9 @@ internal sealed partial class Binder
 {
     private const string FieldName = "field";
 
+    // The properties that the body of each class declares, in source order, also those whose name is
+    // taken, whose initializers and accessors are still bound for their own errors.
+    private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
     // The initializers bound to infer the types of properties, kept for the constructors.
     private readonly Dictionary<PropertySymbol, BoundExpression> _boundInitializers = [];
     // The methods named like the setter of a property whose type is inferred, which is known only once
@@ -55,8 +58,10 @@ internal sealed partial class Binder
         if (!fieldInGetter.IsDeclared && !fieldInSetter.IsDeclared)
             CheckInitializer(syntax, property, type);
 
-        var isDuplicate = type.FindProperty(property.Name) is not null;
-        if (isDuplicate)
+        if (!_bodyProperties.TryGetValue(type, out var properties))
+            _bodyProperties.Add(type, properties = []);
+        properties.Add(property);
+        if (type.FindProperty(property.Name) is not null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.DeclaredAt, property.Name);
             return;
@@ -126,9 +131,11 @@ internal sealed partial class Binder
             return;
         }
 
+        if (!property.HasBackingField)
+            return;
+
         // Nothing is known about how one of these gets its value. Each has been reported.
-        if (!property.HasBackingField
-            || syntax.Type is null
+        if (syntax.Type is null
             || syntax.ByKeyword is not null
             || syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract))
         {
@@ -153,7 +160,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
         if (IsNameOfCommonMember(property.Name, type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
-        else if (type is ClassSymbol && IsNameOfMethodOfAny(property.Name))
+        else if (IsNameOfMethodOfAny(property.Name))
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, property.DeclaredAt, property.Name, "method", TypeSymbol.Any.Name);
     }
 
@@ -207,27 +214,33 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
-    /// backing field of the property. A local or parameter that is declared with that name has been
-    /// reported, and is meant instead.
+    /// backing field of the property, unless something is declared with that name (see
+    /// <see cref="TryDeclareLocal"/>).
     /// </summary>
     private static ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {
         var value = context.Scope.LookupValue(syntax.Name);
         return context.Function is AccessorSymbol { Property: var property }
             && IsFieldKeyword(syntax.Identifier)
-            && value is not (VariableSymbol or ParameterSymbol)
+            && value is not VariableSymbol
                 ? property.BackingField
                 : value;
     }
 
     /// <summary>
-    /// Reports that <paramref name="name"/>, of a local or a parameter, is <c>field</c> in an accessor,
-    /// where nothing can be declared with it (rule 4.22).
+    /// Declares <paramref name="value"/>, a local or the parameter of a setter, in the scope of
+    /// <paramref name="context"/>. Reports the name <c>field</c> in an accessor, where nothing can have it
+    /// (rule 4.22), and declares it as a variable of the error type, so that its uses report nothing more.
     /// </summary>
-    private void CheckIsNotField(Token name, BindingContext context)
+    /// <returns>Whether the name was free, or is reported here.</returns>
+    private bool TryDeclareLocal(Token name, ValueSymbol value, BindingContext context)
     {
-        if (context.Function is AccessorSymbol && name.Value is FieldName)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.FieldDeclared, name.Span);
+        if (context.Function is not AccessorSymbol || name.Value is not FieldName)
+            return context.Scope.TryDeclareValue(value);
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.FieldDeclared, name.Span);
+        context.Scope.TryDeclareValue(new VariableSymbol(FieldName, TypeSymbol.Error, isMutable: true));
+        return true;
     }
 
     /// <summary>
@@ -299,9 +312,9 @@ internal sealed partial class Binder
     private BoundBlockStatement BindInitializers(DeclaredTypeSymbol type)
     {
         List<BoundStatement> statements = [];
-        foreach (var property in type.Properties)
+        foreach (var property in _bodyProperties.GetValueOrDefault(type, []))
         {
-            if (property.Declaration?.Initializer is not { } initializer)
+            if (DeclarationOf(property).Initializer is not { } initializer)
                 continue;
 
             // Inferring the type, if no use of the property has yet, binds the initializer, unless that nested too deeply.
@@ -321,7 +334,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<BoundFunction> BindAccessors(DeclaredTypeSymbol type)
     {
-        foreach (var property in type.Properties.Where(static property => property.HasCustomAccessor))
+        foreach (var property in _bodyProperties.GetValueOrDefault(type, []).Where(static property => property.HasCustomAccessor))
         {
             // The accessors have the type of the property.
             _ = property.Type;
@@ -335,10 +348,10 @@ internal sealed partial class Binder
 
     private BoundFunction BindAccessor(AccessorSymbol accessor, PropertyAccessor syntax)
     {
-        var context = BindingContext.ForFunction(accessor, DeclareParameters(accessor));
+        var context = BindingContext.ForFunction(accessor, new FunctionScope(ScopeOf(accessor)));
         if (syntax.Parameter is { } parameter)
         {
-            CheckIsNotField(parameter.Name, context);
+            TryDeclareLocal(parameter.Name, accessor.Parameters[0], context);
             CheckSetterParameterType(parameter, accessor.Property);
         }
 

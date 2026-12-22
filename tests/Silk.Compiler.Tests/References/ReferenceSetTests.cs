@@ -299,7 +299,7 @@ public sealed class ReferenceSetTests : IDisposable
 
         static string Describe(MetadataMethod method)
             => $"{method.DeclaringType.Name}({string.Join(", ", method.ParameterTypes.Select(static type => type.Name))})"
-            + string.Concat(method.Hiders.Select(static hider => $"<{((MetadataFunction)hider).DeclaringType.Name}"));
+            + string.Concat(method.Hiders.Select(static hider => $"<{hider.DeclaringType.Name}"));
     }
 
     [Theory]

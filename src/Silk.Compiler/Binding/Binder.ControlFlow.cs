@@ -441,7 +441,6 @@ internal sealed partial class Binder
         }
 
         var name = syntax.Variable.Value as string ?? "";
-        CheckIsNotField(syntax.Variable, context);
         if (syntax.BindingKeyword is { } keyword)
             _diagnostics.Report(DiagnosticDescriptors.Binder.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
 
@@ -458,7 +457,7 @@ internal sealed partial class Binder
         var target = DeclareLoop(syntax.Label, context);
         var variable = new VariableSymbol(name, elementType, isMutable: false, isLoopVariable: true);
         var loopContext = context.WithBlockScope().InLoop(target);
-        loopContext.Scope.TryDeclareValue(variable);
+        TryDeclareLocal(syntax.Variable, variable, loopContext);
         var body = BindLoopBody(syntax.Body, loopContext);
 
         return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);

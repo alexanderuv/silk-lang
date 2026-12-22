@@ -744,7 +744,6 @@ internal sealed partial class Binder
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
-        CheckIsNotField(syntax.Name, context);
         if (syntax.Accessors is { } accessors)
             ReportUnsupported(accessors.Span, "A local variable with accessors");
 
@@ -786,9 +785,12 @@ internal sealed partial class Binder
             type = TypeSymbol.Error;
         }
 
+        // The accessors would give the variable its value, so its uses are not of an unassigned one.
+        if (syntax.Accessors is not null)
+            boundInitializer ??= new BoundErrorExpression(syntax);
         var variable = new VariableSymbol(name, type, isMutable, hasInitializer: boundInitializer is not null);
 
-        if (!context.Scope.TryDeclareValue(variable))
+        if (!TryDeclareLocal(syntax.Name, variable, context))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, syntax.Name.Span, name);
         }
@@ -1330,14 +1332,11 @@ internal sealed partial class Binder
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
             else if (resolution.Hider is { } hider)
             {
-                var (declaringType, member) = hider switch
-                {
-                    MetadataFunction inherited => (inherited.DeclaringType.SilkName, inherited.MemberName),
-                    MethodSymbol method => (method.DeclaringType.Name, method.Name),
-                    _ => throw new UnreachableException($"'{hider.Name}' is not a member of a type."),
-                };
                 _diagnostics.Report(
-                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic, name, declaringType, member);
+                    IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic,
+                    name,
+                    hider.DeclaringType.SilkName,
+                    hider.MemberName);
             }
             else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);

@@ -34,7 +34,7 @@ public sealed class ClassPropertyTests
         class A(start: Int, let Step: Int) {
             let First: Int = Trace(start)
             let Second = Trace(First + Step)
-            let Third = Trace(self.Second + self.Step)
+            let Third = Trace(self.Second + (self).Step)
         }
         func Trace(n: Int): Int { Print(n); return n }
         func Main() {
@@ -431,11 +431,19 @@ public sealed class ClassPropertyTests
             var Y: Int = 0
                 set(field) { Print(field) }
             var Z: Int = 0
-                get() { for field in 1...2 { Print("$field") }; return field }
+                get() { for field in 1...2 { Print("$field"); field = 2 }; return field }
+            var W: Int = 0
+                get() { var field: Int; field += 1; field.Missing; return field }
+                set(field) { field = field }
+            let V: Int = 0
+                get() { let field = 2; field = 3; return "$field" }
         }
         func Main() { A() }
         """,
         "SILK2140 3:21: 'field' is a keyword inside a property accessor and cannot be declared",
         "SILK2140 5:13: 'field' is a keyword inside a property accessor and cannot be declared",
-        "SILK2140 7:21: 'field' is a keyword inside a property accessor and cannot be declared");
+        "SILK2140 7:21: 'field' is a keyword inside a property accessor and cannot be declared",
+        "SILK2140 9:21: 'field' is a keyword inside a property accessor and cannot be declared",
+        "SILK2140 10:13: 'field' is a keyword inside a property accessor and cannot be declared",
+        "SILK2140 12:21: 'field' is a keyword inside a property accessor and cannot be declared");
 }
