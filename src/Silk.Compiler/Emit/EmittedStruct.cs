@@ -80,9 +80,9 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     }
 
     /// <inheritdoc/>
-    public override IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context, MetadataLayout layout)
+    public override IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context)
     {
-        foreach (var body in base.EmitBodies(context, layout))
+        foreach (var body in base.EmitBodies(context))
             yield return body;
 
         if (_symbol.CopyConstructor is { } copyConstructor && _copyConstructor is not null)

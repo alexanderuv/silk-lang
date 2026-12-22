@@ -601,6 +601,10 @@ internal sealed partial class Binder
             };
             _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, syntax.Span, notes, parameter.Name);
         }
+        else if (context.IsInDelegation)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInDelegation, syntax.Span, usedByName?.Name ?? "self");
+        }
         else if (context.EnclosingType is not { } type)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
@@ -678,11 +682,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a simple name at <paramref name="context"/> may mean a member that the type
     /// around it inherits and that is not known, or a type (see <see cref="MayInheritNestedTypes"/>).
-    /// The default value of a constructor parameter has no <c>self</c>, so there the name can mean only
-    /// a static one.
+    /// Where there is no <c>self</c> yet, the name can mean only a static one.
     /// </summary>
     private static bool MayInheritMembers(BindingContext context)
-        => context.EnclosingType is { } type && MayInheritMembers(type, isStatic: context.ConstructorDefaultOf is not null)
+        => context.EnclosingType is { } type && MayInheritMembers(type, isStatic: context.RunsBeforeObject)
             || MayInheritNestedTypes(context.Scope);
 
     /// <summary>

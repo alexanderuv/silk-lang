@@ -417,7 +417,7 @@ class Person {
 
 > **Rule 4.6:** In a type with a primary constructor, every other constructor must delegate to another constructor of the type with `self.init(...)`, so that the primary constructor always runs. In a type without one, a constructor either delegates with `self.init(...)` or initializes the object itself, and a class with a base class calls its constructor as Rule 4.7.2 says.
 >
-> The call must be the first statement of the constructor and cannot appear anywhere else. Its arguments cannot use `self` or its members, and constructors cannot delegate to each other in a cycle.
+> The call must be the first statement of the constructor and cannot appear anywhere else. Its arguments cannot use `self` or its members, and constructors cannot delegate to each other in a cycle. `self.init(...)` always means a constructor; a method named `init` is called on `self` with backticks: `` self.`init`(...) ``.
 
 > **Rule 4.6.1:** `init { ... }` is an initializer block: code that runs as part of constructing the object. `init(...) { ... }`, also with empty parentheses, declares an additional constructor. A type may have any number of both.
 

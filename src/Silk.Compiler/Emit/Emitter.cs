@@ -109,7 +109,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
 
         foreach (var type in types)
         {
-            foreach (var (method, bodyOffset) in type.EmitBodies(context, layout))
+            foreach (var (method, bodyOffset) in type.EmitBodies(context))
                 bodyOffsets[method] = bodyOffset;
             foreach (var member in type.GetGeneratedMembers(layout))
                 MarkAsGenerated(member);

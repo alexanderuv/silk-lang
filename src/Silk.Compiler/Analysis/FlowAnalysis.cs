@@ -145,7 +145,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Analyzes the code that creates the objects of <paramref name="type"/>. The initializers run in
     /// every constructor that does not delegate, so they are walked once, and the body of each of these
-    /// constructors goes on from where they end.
+    /// constructors goes on from where they end. In one that delegates, the other constructor has
+    /// assigned every property.
     /// </summary>
     private static void AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
     {
@@ -162,7 +163,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             if (constructor.Delegates)
             {
-                Analyze(constructor.Body, diagnostics);
+                // Every property counts as assigned from the start, so a 'self.init(...)' that is missing,
+                // misplaced or failed causes no further errors. A 'let' counts as already assigned only
+                // once the call has run.
+                var delegating = new FlowAnalysis(diagnostics, type.PropertiesToAssign);
+                delegating._state.Assigned.UnionWith(type.PropertiesToAssign);
+                delegating.Visit(constructor.Body);
                 continue;
             }
 
@@ -451,7 +457,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         foreach (var (local, _) in references?.Where(static reference => !reference.IsRead) ?? [])
             Assign(local.Variable, local.Syntax.Span);
 
-        if (node.Receiver is BoundSelfExpression)
+        if (node.IsDelegation)
+            AssignEveryProperty();
+        else if (node.Receiver is BoundSelfExpression)
             CallMemberOfObject(node.Function, node.Syntax);
     }
 
@@ -650,6 +658,15 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         _state.Assigned.Add(value);
         _state.MaybeAssigned.Add(value);
+    }
+
+    /// <summary>
+    /// Records that <c>self.init(...)</c> has run, which leaves every property assigned (rule 4.6.3).
+    /// </summary>
+    private void AssignEveryProperty()
+    {
+        _state.Assigned.UnionWith(_properties);
+        _state.MaybeAssigned.UnionWith(_properties);
     }
 
     /// <summary>

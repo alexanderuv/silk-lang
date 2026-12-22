@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -218,17 +219,14 @@ internal sealed partial class Binder
     private static bool IsTypeKeyword(string name) => name is "self" or "init";
 
     /// <summary>
-    /// Gets whether <paramref name="callee"/>, a member of a value, names a constructor, as in
-    /// <c>self.init(...)</c> (rule 4.6).
-    /// </summary>
-    private static bool IsCallOfConstructor(MemberAccessExpression callee) => callee.Name == "init";
-
-    /// <summary>
     /// Binds a call whose callee is the member <paramref name="callee"/> of a value, type or
     /// namespace: a method, or the constructors of the type of that name.
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
+        if (syntax == context.Delegation)
+            return BindDelegation(syntax, callee, context);
+
         switch (ResolveTarget(callee, context))
         {
             case NamespaceMeaning @namespace:
@@ -274,19 +272,35 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(callee) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, callee.Name))
+        if (isStatic && ReportTypeKeyword(callee))
+            return new BoundErrorExpression(syntax);
+
+        // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
+        // or that the class inherits from a type that is not known.
+        var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
+        var declared = type.Type as DeclaredTypeSymbol;
+        var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
+        if (IsDelegation(syntax)
+            || callee.MemberName.Kind == TokenKind.InitKeyword
+            && declared is not null
+            && !isFailedMember
+            && !mayMissInherited
+            && !HasPublicMember(type, callee.Name))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
+            return new BoundErrorExpression(syntax);
+        }
+
+        if (isFailedMember)
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
-        var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 
-        if (IsCallOfConstructor(callee) && type.Type is DeclaredTypeSymbol && !HasMethod(type, callee.Name))
-            ReportUnsupported(callee.Span, "Calling 'init'");
-        else if (!candidates.Unusable.IsEmpty)
+        if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (ofKind.Exists(static level => level.Any()))
             ReportUnsupported(callee.MemberName.Span, "A generic method");
