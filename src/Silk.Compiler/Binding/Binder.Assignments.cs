@@ -498,10 +498,18 @@ internal sealed partial class Binder
         => target switch
         {
             _ when !ChangesCopy(target) => target,
-            MemberTarget { Receiver: { } receiver } member => member with { Receiver = Places.ReadCopies(syntax, receiver, statements, stores) },
-            IndexerTarget indexer => indexer with { Receiver = Places.ReadCopies(syntax, indexer.Receiver, statements, stores) },
+            MemberTarget { Receiver: { } receiver } member => member with { Receiver = ReadCopy(syntax, receiver, statements, stores) },
+            IndexerTarget indexer => indexer with { Receiver = ReadCopy(syntax, indexer.Receiver, statements, stores) },
             _ => throw new UnreachableException($"Unexpected target '{target}'."),
         };
+
+    private static BoundExpression ReadCopy(SyntaxNode syntax, BoundExpression path, List<BoundStatement> statements, List<BoundStatement> stores)
+    {
+        var copies = new PropertyCopies(syntax, path);
+        statements.AddRange(copies.Reads);
+        stores.AddRange(copies.Stores);
+        return copies.Targets[0];
+    }
 
     /// <summary>
     /// Reads <paramref name="target"/>, a result of <see cref="ReadCopies"/>.

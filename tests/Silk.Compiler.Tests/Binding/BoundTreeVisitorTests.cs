@@ -17,7 +17,8 @@ public sealed class BoundTreeVisitorTests
     /// type except <see cref="BoundErrorExpression"/>. Only its lowered tree holds
     /// <see cref="BoundUnreachableStatement"/>, <see cref="BoundConcatenationExpression"/>,
     /// <see cref="BoundTypeTestExpression"/>, <see cref="BoundCastExpression"/>,
-    /// <see cref="BoundCoalesceExpression"/> and <see cref="BoundTypedConstantExpression"/>,
+    /// <see cref="BoundCoalesceExpression"/>, <see cref="BoundTypedConstantExpression"/> and
+    /// <see cref="BoundArrayCreationExpression"/>,
     /// which only the lowerer makes here.
     /// </summary>
     private const string EveryNodeProgram = """
@@ -60,7 +61,12 @@ public sealed class BoundTreeVisitorTests
             parts[x - x] = parts[0]
             let any: Any = 5
             Print(any)
+            var planes = Planes(System.Numerics.Plane(1f, 2f, 3f, 4f))
+            let same = planes
+            var turn = System.Numerics.Quaternion.Identity
+            System.Numerics.Matrix4x4.Decompose(System.Numerics.Matrix4x4.Identity, &planes.First.Normal, &turn, &same.First.Normal)
         }
+        class Planes(var First: System.Numerics.Plane)
         """;
 
     [Fact]

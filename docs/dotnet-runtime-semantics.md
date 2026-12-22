@@ -737,16 +737,19 @@ box.Item.Count = 5   // tmp = box.Item; tmp.Count = 5; box.Item = tmp
 
 C# rejects this line (CS1612), and a mutating method call there compiles but loses the change (section 5). Silk can write back after a method call because `mutating` tells it which calls change the struct. Two effects are visible: the setter runs, and it overwrites any other change made to the property between the read and the write. To keep that window small, the assigned value and any arguments are evaluated before the copy is read (rule 4.4.2.1), which is also Swift's order. A built-in compound assignment reads the copy first, as in C#, because `+=` on a local already reads its left side first.
 
-A .NET property is written back in the same way. The path ends at a struct whose property has a setter marked `[IsReadOnly]`, because storing the copy back does not change that struct. A getter on the path that is not marked `[IsReadOnly]` runs on a temporary copy of the copy, so what it changes is not stored back (rule 4.4.3).
+A .NET property is written back in the same way. A setter marked `[IsReadOnly]` does not change its struct, so what holds that struct is not written back. A getter on the path that is not marked `[IsReadOnly]` runs on a temporary copy of the copy, so what it changes is lost (rule 4.4.3).
 
-**A field passed with `&`** works on the copy too: `F(&box.Item.X)` becomes `tmp = box.Item; F(&tmp.X); box.Item = tmp`. Two such arguments may be fields of one struct, and with two copies the one stored back last would overwrite the change of the other. So they share a copy when both start at the same property of the same struct variable, parameter, `let` or `self`. When only the running program can tell, as in `F(&a.Item.X, &b.Item.Y)` or when `a` is a `var` that may be assigned in between, the call is emitted twice:
+**A field passed with `&`** works on the copy too: `F(&box.Item.X)` becomes `tmp = box.Item; F(&tmp.X); box.Item = tmp`. Two such arguments may be fields of one struct. With two copies, the one stored back last would overwrite the change of the other, so arguments that start with the same property of the same variable or object share a copy. In `F(&a.Item.X, &b.Item.Y)` only the running program knows whether `a` and `b` are one object. The copies are then elements of an array, and each object has the number of the first argument that starts at it:
 
 ```
-if (a === b) { tmp = a.Item; F(&tmp.X, &tmp.Y); a.Item = tmp }
-else { tmp1 = a.Item; tmp2 = b.Item; F(&tmp1.X, &tmp2.Y); b.Item = tmp2; a.Item = tmp1 }
+n = a === b ? 0 : 1
+tmp = new Counter[2]
+tmp[0] = a.Item; if (n != 0) tmp[n] = b.Item
+F(&tmp[0].X, &tmp[n].Y)
+if (n != 0) b.Item = tmp[n]; a.Item = tmp[0]
 ```
 
-Elements of arrays are compared by the array and the index.
+Elements of arrays are compared by the array and the index, and an override counts as the property that it overrides. The compiler cannot see that two properties store the same value in other cases, and then the copy stored back last wins. An example is a property of an interface and the one of a class that implements it, which another class may implement differently. So are two values of a `readonly struct` that refer to one object.
 
 **Inside the struct's body** there is no copy: a property without custom accessors is used through its backing field (rule 4.4.2.2). The difference shows in these cases:
 

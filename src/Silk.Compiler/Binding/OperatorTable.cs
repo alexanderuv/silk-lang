@@ -96,18 +96,26 @@ internal static class OperatorTable
                 if (!HasReferenceEquality(left.Type) || !HasReferenceEquality(right.Type) || !CanBeOneObject(left.Type, right.Type, core))
                     return null;
 
-                var isSame = kind == BinaryOperatorKind.ReferenceEquals;
-                return new(syntax, left, new BoundBinaryOperator(
-                    kind,
-                    isSame ? BoundBinaryOperatorKind.ReferenceEqual : BoundBinaryOperatorKind.ReferenceNotEqual,
-                    left.Type,
-                    right.Type,
-                    TypeSymbol.Bool,
-                    isSame ? EqualInstruction : NotEqualInstruction), right);
+                return CompareReferences(syntax, kind, left, right);
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Applies <c>===</c> or <c>!==</c>, whichever <paramref name="kind"/> is, to two references, whatever their types.
+    /// </summary>
+    public static BoundBinaryExpression CompareReferences(SyntaxNode syntax, BinaryOperatorKind kind, BoundExpression left, BoundExpression right)
+    {
+        var isSame = kind == BinaryOperatorKind.ReferenceEquals;
+        return new(syntax, left, new BoundBinaryOperator(
+            kind,
+            isSame ? BoundBinaryOperatorKind.ReferenceEqual : BoundBinaryOperatorKind.ReferenceNotEqual,
+            left.Type,
+            right.Type,
+            TypeSymbol.Bool,
+            isSame ? EqualInstruction : NotEqualInstruction), right);
     }
 
     /// <summary>

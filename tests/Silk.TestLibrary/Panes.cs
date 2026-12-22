@@ -8,7 +8,7 @@ public class Pane(string name)
     private static Area s_shared;
 
     /// <summary>A struct.</summary>
-    public Area Area
+    public virtual Area Area
     {
         get
         {
@@ -67,6 +67,18 @@ public class Pane(string name)
 
     /// <summary>The area, without printing anything.</summary>
     public override string ToString() => _area.ToString();
+}
+
+/// <summary>A class that overrides the property.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class SubPane(string name) : Pane(name)
+{
+    /// <inheritdoc/>
+    public override Area Area
+    {
+        get => base.Area;
+        set => base.Area = value;
+    }
 }
 
 /// <summary>A struct with fields, and with properties that hold a struct and print when they are used.</summary>

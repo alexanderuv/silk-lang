@@ -405,7 +405,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// <c>F(&amp;p.A.X)</c> becomes <c>{ var copy = p.A; let value = F(&amp;copy.X); p.A = copy; value }</c>.
     /// The arguments run before a copy is read (rule 4.4.2.1).
     /// </summary>
-    private BoundExpression CallOnCopies(BoundCallExpression node)
+    private static BoundBlockExpression CallOnCopies(BoundCallExpression node)
     {
         var syntax = node.Syntax;
         List<BoundStatement> statements = [];
@@ -440,68 +440,30 @@ internal sealed class Lowerer : BoundTreeRewriter
             arguments[i] = (node.ParameterForArgument?[i] ?? i, argument);
         }
 
-        var call = CallWhereOwnersAreKnown(node, receiver, arguments, [.. from second in changed from first in changed where first < second select (first, second)]);
-        return new BoundBlockExpression(syntax, [.. statements, .. call.Statements], call.Value);
-    }
-
-    /// <summary>
-    /// Returns the call of <see cref="CallOnCopies"/>, once what it uses is stored. Two arguments
-    /// that pass fields of one struct must share a copy, or the one stored back last would overwrite
-    /// the change of the other. Whether two objects are the same is known only when the program
-    /// runs, so the call is written once for each case.
-    /// </summary>
-    /// <param name="node">The call.</param>
-    /// <param name="receiver">What it is called on, stored.</param>
-    /// <param name="arguments">The arguments, stored, and the indexes of their parameters.</param>
-    /// <param name="pairs">The indexes of the arguments that may pass fields of one struct, as far as is not known yet.</param>
-    private BoundBlockExpression CallWhereOwnersAreKnown(
-        BoundCallExpression node, BoundExpression? receiver, (int Parameter, BoundExpression Value)[] arguments, ReadOnlySpan<(int First, int Second)> pairs)
-    {
-        var syntax = node.Syntax;
-        for (var i = 0; i < pairs.Length; i++)
-        {
-            var (first, second) = pairs[i];
-            if (Places.CompareOwners(syntax, arguments[first].Value, arguments[second].Value, _core) is not { } areSame)
-                continue;
-
-            (int Parameter, BoundExpression Value)[] same = [.. arguments];
-            same[second].Value = Places.WithOwnerOf(arguments[second].Value, arguments[first].Value);
-            var rest = pairs[(i + 1)..];
-            var choice = new BoundIfExpression(
-                syntax,
-                areSame,
-                CallWhereOwnersAreKnown(node, receiver, same, rest),
-                CallWhereOwnersAreKnown(node, receiver, arguments, rest),
-                node.Type);
-            return node.Type == TypeSymbol.Unit
-                ? new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, choice)], value: null)
-                : new BoundBlockExpression(syntax, [], choice);
-        }
-
-        List<BoundStatement> reads = [];
-        List<BoundStatement> stores = [];
-        List<(BoundExpression, VariableSymbol)> read = [];
-        var target = receiver is null ? null : Places.ReadCopies(syntax, receiver, reads, stores, read);
+        List<BoundExpression> paths = [.. changed.Select(i => arguments[i].Value)];
+        if (ChangesCopyOfReceiver(node) && receiver is not null)
+            paths.Insert(0, receiver);
+        var copies = new PropertyCopies(syntax, paths);
+        statements.AddRange(copies.Reads);
+        if (ChangesCopyOfReceiver(node))
+            receiver = copies.Targets[0];
+        for (var i = 0; i < changed.Count; i++)
+            arguments[changed[i]].Value = copies.Targets[^(changed.Count - i)];
 
         // The sort is stable, so the arguments of a vararg parameter keep their order.
-        (int Parameter, BoundExpression Value)[] ordered =
-        [
-            .. arguments
-                .Select(argument => argument with { Value = Places.ReadCopies(syntax, argument.Value, reads, stores, read) })
-                .OrderBy(static argument => argument.Parameter),
-        ];
+        (int Parameter, BoundExpression Value)[] ordered = [.. arguments.OrderBy(static argument => argument.Parameter)];
         var call = new BoundCallExpression(
             syntax,
             node.Function,
             [.. ordered.Select(static argument => argument.Value)],
             [.. ordered.Select(static argument => argument.Parameter)],
-            target);
+            receiver);
         if (call.Type == TypeSymbol.Unit)
-            return new BoundBlockExpression(syntax, [.. reads, new BoundExpressionStatement(syntax, call), .. stores], value: null);
+            return new BoundBlockExpression(syntax, [.. statements, new BoundExpressionStatement(syntax, call), .. copies.Stores], value: null);
 
         var value = new VariableSymbol("<value>", call.Type);
         return new BoundBlockExpression(
-            syntax, [.. reads, new BoundVariableDeclaration(syntax, value, call), .. stores], new BoundVariableExpression(syntax, value));
+            syntax, [.. statements, new BoundVariableDeclaration(syntax, value, call), .. copies.Stores], new BoundVariableExpression(syntax, value));
     }
 
     /// <summary>

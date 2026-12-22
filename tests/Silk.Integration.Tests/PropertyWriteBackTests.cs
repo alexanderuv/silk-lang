@@ -312,11 +312,58 @@ public sealed class PropertyWriteBackTests
     [InlineData("&w.Self.Area.X, &w.Self.Area.Y", "get w.Self, get w.Self, get w.Area, set w.Area 1 2 0 0")]
     [InlineData("&w.Area.X, &v.Area.Y", "get w.Area, get v.Area, set v.Area 0 2 0 0, set w.Area 1 0 0 0")]
     [InlineData("&w.Area.X, &(if true { w = v; w } else { v }).Area.Y", "get w.Area, get v.Area, set v.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    [InlineData("&w.Self.Area.Corner.X, &w.Area.Center.X", "get w.Self, get w.Area, get Corner, set Corner 1, set w.Area 0 0 2 1")]
+    [InlineData("&w.Area.X, &w.Self.Area.Corner.X", "get w.Self, get w.Area, get Corner, set Corner 2, set w.Area 1 0 0 2")]
+    [InlineData("&w.Self.Area.Corner.X, &v.Area.Corner.X",
+        "get w.Self, get w.Area, get Corner, get v.Area, get Corner, set Corner 2, set v.Area 0 0 0 2, set Corner 1, set w.Area 0 0 0 1")]
+    // A handle is read from the property like any other struct, and never stored back.
+    [InlineData("&w.Handle.Area.X, &w.Handle.Area.Y", "get w.Area, set w.Area 1 2 0 0")]
     [InlineData("&w.Handle.Area.X, &v.Handle.Area.Y", "get w.Area, get v.Area, set v.Area 0 2 0 0, set w.Area 1 0 0 0")]
     public Task TwoFieldsPassedByReference_KeepBothChanges(string arguments, string trace) => AssertPaneTraceAsync($"""
         let v = Pane("v")
         ByReference.GetBoth({arguments})
         """, trace);
+
+    [Fact]
+    public Task FieldsOfAPropertyAndItsOverride_KeepBothChanges() => AssertRunsAsync("""
+        func Fill(pane: Pane, sub: SubPane) { ByReference.GetBoth(&pane.Area.X, &sub.Area.Y) }
+        func Main() {
+            let sub = SubPane("sub")
+            Fill(sub, sub)
+            Fill(Pane("other"), sub)
+        }
+        """, """
+        get sub.Area
+        set sub.Area 1 2 0 0
+        get other.Area
+        get sub.Area
+        set sub.Area 1 2 0 0
+        set other.Area 1 0 0 0
+
+        """, WithLibrary);
+
+    [Fact]
+    public Task ManyFieldsPassedByReference_KeepEveryChange() => AssertRunsAsync("""
+        func Main() {
+            var a = Pane("a")
+            var b = Pane("b")
+            let frames = Arrays.Frames()
+            ByReference.GetEight(
+                &a.Area.X, &b.Area.X, &a.Area.Y, &a.Self.Area.Center.X, &frames[1].Inner.X, &a.Area.Corner.X, &b.Self.Area.Y, &frames[a.ToString().Length - 6].Inner.Y)
+            Print("$a | $b | ${frames[1].Inner}")
+        }
+        """, """
+        get a.Self
+        get b.Self
+        get a.Area
+        get b.Area
+        get Corner
+        set Corner 6
+        set b.Area 2 7 0 0
+        set a.Area 1 3 4 6
+        1 3 4 6 | 2 7 0 0 | 5 8 0 0
+
+        """, WithLibrary);
 
     [Fact]
     public Task TwoFieldsOfElements_KeepBothChanges_WhetherOrNotTheElementIsTheSame() => AssertRunsAsync("""

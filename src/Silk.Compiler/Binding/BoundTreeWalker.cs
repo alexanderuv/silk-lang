@@ -118,6 +118,9 @@ internal abstract class BoundTreeWalker : BoundTreeVisitor<object?>
     }
 
     /// <inheritdoc/>
+    protected internal override object? VisitArrayCreationExpression(BoundArrayCreationExpression node) => null;
+
+    /// <inheritdoc/>
     protected internal override object? VisitElementExpression(BoundElementExpression node)
     {
         Visit(node.Array);

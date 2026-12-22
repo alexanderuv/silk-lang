@@ -199,6 +199,9 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     }
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitArrayCreationExpression(BoundArrayCreationExpression node) => node;
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitElementExpression(BoundElementExpression node)
     {
         var array = RewriteExpression(node.Array);

@@ -74,6 +74,9 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits a read of a .NET field or constant.</summary>
     protected internal abstract void VisitFieldExpression(BoundFieldExpression node);
 
+    /// <summary>Visits the creation of an array.</summary>
+    protected internal abstract void VisitArrayCreationExpression(BoundArrayCreationExpression node);
+
     /// <summary>Visits a read of an array element.</summary>
     protected internal abstract void VisitElementExpression(BoundElementExpression node);
 

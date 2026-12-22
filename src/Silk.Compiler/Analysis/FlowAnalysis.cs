@@ -61,10 +61,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // source order. There are none in code that creates no object.
     private readonly ImmutableArray<PropertySymbol> _properties;
 
-    // What has been reported about a use, and where. The lowered code may contain a use twice: a
-    // compound assignment calls the getter and the setter of a property that it names once, and a
-    // call that changes fields of two structs is written once for the case that they are the same.
-    private readonly HashSet<(DiagnosticDescriptor Descriptor, TextSpan Span)> _reportedUses = [];
+    // Where an object that is not assigned yet has been reported as used. A compound assignment
+    // calls the getter and the setter of a property that it names once.
+    private readonly HashSet<TextSpan> _reportedUses = [];
 
     // The constructor whose body is walked, or null anywhere else.
     private ConstructorSymbol? _constructor;
@@ -415,6 +414,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <inheritdoc/>
+    protected internal override void VisitArrayCreationExpression(BoundArrayCreationExpression node) { }
+
+    /// <inheritdoc/>
     protected internal override void VisitElementExpression(BoundElementExpression node)
     {
         Visit(node.Array);
@@ -623,7 +625,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (!_state.IsReachable || !_tracked.Contains(value) || _state.Assigned.Contains(value))
             return;
 
-        ReportUse(
+        Report(
             value is PropertySymbol ? DiagnosticDescriptors.Binder.PropertyUsedBeforeAssigned : DiagnosticDescriptors.Binder.UnassignedVariable,
             span,
             value.Name);
@@ -640,7 +642,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var isMutable = value is VariableSymbol { IsMutable: true } or PropertySymbol { IsMutable: true };
         if (_state.IsReachable && !isMutable && _state.MaybeAssigned.Contains(value))
-            ReportUse(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name);
+            Report(DiagnosticDescriptors.Binder.LetAlreadyAssigned, span, value.Name);
 
         _state.Assigned.Add(value);
         _state.MaybeAssigned.Add(value);
@@ -656,7 +658,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
 
         var (name, span) = NameOf(syntax);
-        ReportUse(DiagnosticDescriptors.Binder.UsedBeforeObjectAssigned, span, name, property.Name);
+        if (_reporting && _reportedUses.Add(span))
+            Report(DiagnosticDescriptors.Binder.UsedBeforeObjectAssigned, span, name, property.Name);
     }
 
     /// <summary>
@@ -696,16 +699,6 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         if (_reporting)
             _diagnostics.Report(descriptor, span, arguments);
-    }
-
-    /// <summary>
-    /// Reports an error about the use of a local, a property or an object, unless the same one was
-    /// reported at <paramref name="span"/> already.
-    /// </summary>
-    private void ReportUse(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> arguments)
-    {
-        if (_reporting && _reportedUses.Add((descriptor, span)))
-            Report(descriptor, span, arguments);
     }
 
     /// <summary>

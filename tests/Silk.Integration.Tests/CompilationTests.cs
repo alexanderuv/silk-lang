@@ -774,7 +774,6 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 7:1: Unexpected '}}'",
             ]
         },
-        // A bare 'return' ends at the end of its interpolation, but produces no value to insert.
         {
             "errors/property-write-back.silk",
             [
@@ -788,6 +787,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeMember.Id} 26:17: Cannot change 'X' because it belongs to a copy returned by a call",
             ]
         },
+        // A bare 'return' ends at the end of its interpolation, but produces no value to insert.
         { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:17: An expression of type 'Nothing' does not produce a value"] },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },

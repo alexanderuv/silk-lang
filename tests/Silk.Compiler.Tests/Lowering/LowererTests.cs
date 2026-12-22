@@ -989,13 +989,24 @@ public sealed class LowererTests
     [Theory]
     [InlineData("pane.Area.X", "same.Area.Y")]
     [InlineData("frames[0].Inner.X", "frames[n].Inner.Y")]
-    public void FieldsOfWhatMayBeOneStruct_ShareACopyIfItIsWhenTheProgramRuns(string first, string second)
+    public void FieldsOfWhatMayBeOneStruct_AreInCopiesThatAreFoundWhenTheProgramRuns(string first, string second)
     {
         var block = LowerCallThatAssigns(first, second);
 
-        var choice = Assert.IsType<BoundIfExpression>(Assert.IsType<BoundExpressionStatement>(block.Statements[^1]).Expression);
-        AssertCopies(1, Assert.IsType<BoundBlockExpression>(choice.Then));
-        AssertCopies(2, Assert.IsType<BoundBlockExpression>(choice.Else));
+        // The number of the owner of the second field is 0, that of the first, if they are the same.
+        var owner = Assert.Single(block.Statements.OfType<BoundVariableDeclaration>(), static s => s.Variable.Name == "<owner>");
+        Assert.Equal((0, 1), (IntOf(Assert.IsType<BoundIfExpression>(owner.Initializer).Then), IntOf(((BoundIfExpression)owner.Initializer).Else)));
+        var copies = Assert.Single(block.Statements.OfType<BoundVariableDeclaration>(), static s => s.Variable.Name == "<copies>");
+        Assert.Equal(2, Assert.IsType<BoundArrayCreationExpression>(copies.Initializer).Length);
+
+        var call = Assert.IsType<BoundCallExpression>(Assert.Single(
+            block.Statements.OfType<BoundExpressionStatement>(), static s => s.Expression is BoundCallExpression { Function.Name: "GetBoth" }).Expression);
+        var elements = call.Arguments.Select(static argument => Assert.IsType<BoundElementExpression>(Assert.IsType<BoundFieldExpression>(argument).Receiver)).ToList();
+        Assert.All(elements, element => Assert.Same(copies.Variable, VariableOf(element.Array)));
+        Assert.Equal(0, IntOf(elements[0].Index));
+        Assert.Same(owner.Variable, VariableOf(elements[1].Index));
+
+        static object? IntOf(BoundExpression? value) => Assert.IsType<BoundLiteralExpression>(value).Value.BoxedValue;
     }
 
     private static BoundBlockExpression LowerCallThatAssigns(string first, string second)

@@ -76,6 +76,9 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits a read of an array element.</summary>
     protected internal abstract TResult VisitElementExpression(BoundElementExpression node);
 
+    /// <summary>Visits the creation of an array.</summary>
+    protected internal abstract TResult VisitArrayCreationExpression(BoundArrayCreationExpression node);
+
     /// <summary>Visits a function call.</summary>
     protected internal abstract TResult VisitCallExpression(BoundCallExpression node);
 
