@@ -142,13 +142,15 @@ internal sealed partial class Binder
     /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error, or give
     /// <c>Any</c> where the use allows mixed branches. There, a nested conditional without a
     /// common type gives <c>Any</c> as well, whatever the other branches are. Branches without a
-    /// value give <c>Unit</c>, and mixing them with values is an error.
+    /// value give <c>Unit</c>, and mixing them with values is an error. So is a struct of the
+    /// program, which has no text yet, where the use allows mixed branches, unless the type is
+    /// that struct, which the use then reports.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
     /// <param name="branches">The bound branches, in order.</param>
     /// <param name="use">How the conditional is used.</param>
-    /// <returns>The branches' type, or the error type after reporting why they have none.</returns>
+    /// <returns>The branches' type, or the error type after reporting why they have none or cannot be used.</returns>
     private TypeSymbol UnifyBranches(
         Text.TextSpan keywordSpan, string construct, IReadOnlyList<FlexibleValue> branches, ExpressionUse use)
     {
@@ -187,7 +189,13 @@ internal sealed partial class Binder
         {
             // Converted to another type, a struct is no longer known to be one that has no text yet.
             type ??= TypeSymbol.Any;
-            return type is StructSymbol || values.TrueForAll(v => CheckHasText(v.Type, v.Syntax)) ? type : TypeSymbol.Error;
+            if (type is StructSymbol)
+                return type;
+
+            var haveText = true;
+            foreach (var value in values)
+                haveText &= CheckHasText(value.Type, value.Syntax);
+            return haveText ? type : TypeSymbol.Error;
         }
 
         if (type is not null)

@@ -31,6 +31,7 @@ internal sealed class StructSymbol : NamedTypeSymbol
         EqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("other", this)], TypeSymbol.Bool);
         ObjectEqualsMethod = new MethodSymbol(this, "Equals", [new ParameterSymbol("obj", TypeSymbol.Any)], TypeSymbol.Bool);
         GetHashCodeMethod = new MethodSymbol(this, "GetHashCode", [], TypeSymbol.Int);
+        GeneratedMethods = [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod];
     }
 
     /// <summary>Gets the syntax of the declaration.</summary>
@@ -55,7 +56,7 @@ internal sealed class StructSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets the methods that the compiler generates.
     /// </summary>
-    public ImmutableArray<MethodSymbol> GeneratedMethods => [EqualsMethod, ObjectEqualsMethod, GetHashCodeMethod];
+    public ImmutableArray<MethodSymbol> GeneratedMethods { get; }
 
     /// <inheritdoc/>
     public override bool IsValueType => true;

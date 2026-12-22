@@ -209,7 +209,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
     /// no member that the code in a struct can use: it is only a parameter of the primary
-    /// constructor (rule 4.4.9), or a generated member.
+    /// constructor (rule 4.4.9), or a member that every struct has but that is not generated yet.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportNameOfNoMember(string name, TextSpan span, BindingContext context)

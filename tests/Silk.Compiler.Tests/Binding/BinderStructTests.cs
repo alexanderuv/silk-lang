@@ -252,6 +252,13 @@ public sealed class BinderStructTests
         => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", error);
 
     [Fact]
+    public void PrintedConditional_ReportsEveryBranchThatIsAStruct()
+        => AssertErrors(
+            $"{Declarations}func Main() {{ let n = 1\nPrint(when n {{ 1 -> Point(1, 2); 2 -> MakeHolder(); else -> \"\" }}) }}",
+            "SILK2015 5:21: The text of a struct is not yet supported by the compiler",
+            "SILK2015 5:39: The text of a struct is not yet supported by the compiler");
+
+    [Fact]
     public void CallThatNoGeneratedEqualsFits_ListsThem()
         => AssertErrors(
             $"{Declarations}func Main() {{\nMakeHolder().Equals() }}",

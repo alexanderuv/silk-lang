@@ -214,6 +214,28 @@ public sealed class EmitterStructTests
             InstructionsOf("struct S(let N: Int)\nfunc Main() { }", "S", "Equals", "obj"));
 
     [Fact]
+    public void GeneratedGetHashCode_AddsEachFieldInOrder()
+        => Assert.Equal(
+            [
+                "ldloca.s 0", "initobj HashCode",
+                "ldloca.s 0", "ldarg.0", "ldfld <N>k__BackingField", "call HashCode::Add<Int32>",
+                "ldloca.s 0", "ldarg.0", "ldfld <I>k__BackingField", "call HashCode::Add<Inner>",
+                "ldloca.s 0", "call HashCode::ToHashCode", "ret",
+            ],
+            InstructionsOf("struct S(let N: Int, let I: Inner)\nstruct Inner\nfunc Main() { }", "S", "GetHashCode", ""));
+
+    [Fact]
+    public void GeneratedOperators_CallEquals()
+    {
+        const string Source = "struct S(let N: Int)\nfunc Main() { }";
+
+        Assert.Equal(["ldarga.s 0", "ldarg.1", "call Equals(other)", "ret"], InstructionsOf(Source, "S", "op_Equality", "left, right"));
+        Assert.Equal(
+            ["ldarga.s 0", "ldarg.1", "call Equals(other)", "ldc.i4.0", "ceq", "ret"],
+            InstructionsOf(Source, "S", "op_Inequality", "left, right"));
+    }
+
+    [Fact]
     public void Comparison_OfStructs_DoesNotBox()
     {
         var instructions = ILReader.Instructions("struct S(let N: Int)\nfunc F(a: S, b: S): Bool = a == b || a.Equals(b)\nfunc Main() { }", "F");

@@ -107,23 +107,29 @@ public sealed class StructEqualityTests
         """, "false false false false false\n", WithLibrary);
 
     [Fact]
-    public Task HashCodes_DependOnEveryPropertyAndItsPosition() => AssertRunsAsync($$"""
+    public Task HashCode_DependsOnEveryPropertyAndItsPosition() => AssertRunsAsync($$"""
         {{Point}}
         func Main() {
             let hash = Point(1, 2).GetHashCode()
             Print(hash == Point(1, 2).GetHashCode())
-            Print(hash == Point(2, 1).GetHashCode() && hash == Point(1, 3).GetHashCode() && hash == Point(0, 2).GetHashCode())
+            Print("${hash == Point(2, 1).GetHashCode()} ${hash == Point(1, 3).GetHashCode()} ${hash == Point(0, 2).GetHashCode()}")
         }
-        """, "true\nfalse\n");
+        """, "true\nfalse false false\n");
 
     [Fact]
     public Task NineProperties_AreAllComparedAndHashed() => AssertRunsAsync("""
         struct S(let A: Int, let B: Int, let C: Int, let D: Int, let E: Int, let F: Int, let G: Int, let H: Int, let I: String)
-        func Make(last: String): S = S(1, 2, 3, 4, 5, 6, 7, 8, last)
+        func Make(changed: Int): S
+            = S(One(changed, 1), One(changed, 2), One(changed, 3), One(changed, 4), One(changed, 5), One(changed, 6), One(changed, 7), One(changed, 8), changed == 9 ? "a" : "b")
+        func One(changed: Int, position: Int): Int = changed == position ? 1 : 0
         func Main() {
-            Print("${Make("a") == Make("a")} ${Make("a") == Make("b")} ${Make("a").GetHashCode() == Make("a").GetHashCode()}")
+            Print("${Make(0) == Make(0)} ${Make(0).GetHashCode() == Make(0).GetHashCode()}")
+            for i in 1...9 {
+                if Make(0) == Make(i) { Print("equal without $i") }
+                if Make(0).GetHashCode() == Make(i).GetHashCode() { Print("hashed without $i") }
+            }
         }
-        """, "true false true\n");
+        """, "true true\n");
 
     [Fact]
     public Task StructWithoutProperties_EqualsEveryOther() => AssertRunsAsync("""

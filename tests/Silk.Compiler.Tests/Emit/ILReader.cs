@@ -196,6 +196,7 @@ internal static class ILReader
     {
         HandleKind.MethodDefinition => MethodDefinitionName(reader, (MethodDefinitionHandle)handle),
         HandleKind.MemberReference => MemberReferenceName(reader, reader.GetMemberReference((MemberReferenceHandle)handle)),
+        HandleKind.MethodSpecification => ConstructedMethodName(reader, reader.GetMethodSpecification((MethodSpecificationHandle)handle)),
         HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)handle).Name),
         HandleKind.TypeDefinition => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)handle).Name),
         HandleKind.FieldDefinition => reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name),
@@ -248,9 +249,22 @@ internal static class ILReader
         Assert.Equal(SignatureTypeCode.GenericTypeInstance, signature.ReadSignatureTypeCode());
         Assert.Equal((byte)SignatureTypeKind.Class, signature.ReadByte());
         var definition = MemberName(reader, signature.ReadTypeHandle()).Split('`')[0];
+        return $"{definition}<{ReadSingleArgument(reader, ref signature)}>";
+    }
+
+    /// <summary>Renders a call of a generic method with one type argument, such as <c>HashCode::Add&lt;Guid&gt;</c>.</summary>
+    private static string ConstructedMethodName(MetadataReader reader, MethodSpecification method)
+    {
+        var signature = reader.GetBlobReader(method.Signature);
+        Assert.Equal(SignatureKind.MethodSpecification, signature.ReadSignatureHeader().Kind);
+        return $"{MemberName(reader, method.Method)}<{ReadSingleArgument(reader, ref signature)}>";
+    }
+
+    /// <summary>Reads a list of type arguments that has one.</summary>
+    private static string ReadSingleArgument(MetadataReader reader, ref BlobReader signature)
+    {
         Assert.Equal(1, signature.ReadCompressedInteger());
         var code = signature.ReadSignatureTypeCode();
-        var argument = code == SignatureTypeCode.TypeHandle ? MemberName(reader, signature.ReadTypeHandle()) : code.ToString();
-        return $"{definition}<{argument}>";
+        return code == SignatureTypeCode.TypeHandle ? MemberName(reader, signature.ReadTypeHandle()) : code.ToString();
     }
 }

@@ -25,6 +25,9 @@ internal sealed class EmittedStruct
     private readonly EmittedMethod _equalityOperator;
     private readonly EmittedMethod _inequalityOperator;
 
+    // The five methods above, in definition order.
+    private readonly ImmutableArray<EmittedMethod> _comparisonMethods;
+
     /// <summary>
     /// Creates the definitions of <paramref name="symbol"/>.
     /// </summary>
@@ -48,12 +51,13 @@ internal sealed class EmittedStruct
         ImmutableArray<EmittedParameter> operands = [new("left", symbol), new("right", symbol)];
         _equalityOperator = new EmittedMethod("op_Equality", OperatorAttributes, operands, TypeSymbol.Bool);
         _inequalityOperator = new EmittedMethod("op_Inequality", OperatorAttributes, operands, TypeSymbol.Bool);
+        _comparisonMethods = [_equals, _objectEquals, _getHashCode, _equalityOperator, _inequalityOperator];
         Type = new EmittedType(
             symbol.Namespace,
             symbol.Name,
             TypeAttributes.Public | TypeAttributes.SequentialLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             [.. _properties.Select(static property => property.Field)],
-            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method), .. methods, .. ComparisonMethods],
+            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method), .. methods, .. _comparisonMethods],
             [.. _properties.Select(static property => property.Definition)],
             valueType);
     }
@@ -63,11 +67,6 @@ internal sealed class EmittedStruct
 
     /// <summary>Gets the type that has the definitions.</summary>
     public EmittedType Type { get; }
-
-    /// <summary>
-    /// Gets the methods that compare values of the struct, in definition order.
-    /// </summary>
-    private ImmutableArray<EmittedMethod> ComparisonMethods => [_equals, _objectEquals, _getHashCode, _equalityOperator, _inequalityOperator];
 
     /// <summary>
     /// Gets what a call of the constructor, of each accessor and of each generated method invokes.
@@ -116,7 +115,7 @@ internal sealed class EmittedStruct
         =>
         [
             .. _properties.Select(property => layout.GetHandle(property.Field)),
-            .. GetAccessors().Select(static accessor => accessor.Method).Concat(ComparisonMethods).Select(method => layout.GetHandle(method)),
+            .. GetAccessors().Select(static accessor => accessor.Method).Concat(_comparisonMethods).Select(method => layout.GetHandle(method)),
         ];
 
     /// <summary>
