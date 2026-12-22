@@ -236,6 +236,23 @@ internal static class DiagnosticDescriptors
             title: "Nested too deeply",
             messageFormat: "The {0} is too long or nested too deeply to compile",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// The accessors of a property in braces (rule 4.22.8). Arguments: the braces, because a format
+        /// without arguments is used as it is written, with any escaped brace doubled.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AccessorsInBraces = new(
+            id: "SILK1022",
+            title: "Accessors in braces",
+            messageFormat: "Property accessors are written without braces; remove the '{0}' and '{1}' around them",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A second accessor of a kind (rule 4.22.8). Argument: <c>get</c> or <c>set</c>.</summary>
+        public static readonly DiagnosticDescriptor RepeatedAccessor = new(
+            id: "SILK1023",
+            title: "Repeated accessor",
+            messageFormat: "A property can have only one '{0}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

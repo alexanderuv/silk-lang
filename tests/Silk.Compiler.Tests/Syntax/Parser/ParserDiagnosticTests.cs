@@ -62,7 +62,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(a: Int,) { }", "SILK1007", "Expected parameter name")]
     [InlineData("struct S { func F(a: Int,) { } }", "SILK1007", "Expected parameter name")]
     [InlineData("class C { init(a: Int,) { } }", "SILK1007", "Expected parameter name")]
-    [InlineData("class C { subscript(a: Int,): Int { get = 1 } }", "SILK1007", "Expected parameter name")]
+    [InlineData("class C { subscript(a: Int,): Int { get() = 1 } }", "SILK1007", "Expected parameter name")]
     // SILK1008 ExpectedLabelName
     [InlineData("func F() { self@ }", "SILK1008", "Expected label name after '@'")]
     [InlineData("func F() { return@ }", "SILK1008", "Expected label name after '@'")]
@@ -78,6 +78,9 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch
     [InlineData("func F(c: Bool) = c ? 1 :", "SILK1017", "Expected an expression after ':' in a ternary")]
+    // SILK1022 AccessorsInBraces and SILK1023 RepeatedAccessor
+    [InlineData("class C { var A: Int { get() = 1 } }", "SILK1022", "Property accessors are written without braces; remove the '{' and '}' around them")]
+    [InlineData("class C { var A: Int get() = 1 get() = 2 }", "SILK1023", "A property can have only one 'get'")]
     // SILK1001, SILK1002, SILK1003, SILK1007, SILK1010, SILK1011 and SILK1012 in further positions
     [InlineData("func F(a: 1) { }", "SILK1003", "Expected type, got '1'")]
     [InlineData("func F(a: Int b) { }", "SILK1001", "Expected ')', got 'b'")]

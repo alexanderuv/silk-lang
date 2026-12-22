@@ -510,7 +510,7 @@ public sealed class ParserSoftKeywordTests
         Assert.Equal(TokenKind.ItKeyword, Assert.IsType<IdentifierExpression>(sum.Left).Identifier.Kind);
         Assert.Equal(TokenKind.Identifier, Assert.IsType<IdentifierExpression>(sum.Right).Identifier.Kind);
 
-        var type = ParseDeclaration<ClassDeclaration>("class C { var x: Int { get = field set { field = 1 } } }");
+        var type = ParseDeclaration<ClassDeclaration>("class C { var x: Int get() = field set(value) { field = 1 } }");
         var getter = Assert.IsType<PropertyDeclaration>(Assert.Single(type.Members)).Accessors?.Getter;
         var body = Assert.IsType<ExpressionFunctionBody>(getter?.Body);
         Assert.Equal(TokenKind.FieldKeyword, Assert.IsType<IdentifierExpression>(body.Expression).Identifier.Kind);

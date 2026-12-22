@@ -111,7 +111,7 @@ public sealed class BinderClassTests
     [InlineData("let P: Int = 1", "A property in a class body")]
     [InlineData("init(n: Int) { }", "An 'init' in a class")]
     [InlineData("deinit { }", "A 'deinit'")]
-    [InlineData("subscript(i: Int): Int { get = 1 }", "A subscript")]
+    [InlineData("subscript(i: Int): Int { get() = 1 }", "A subscript")]
     public void MemberThatIsNotYetSupported_IsReportedOnce_AndTheOthersAreChecked(string member, string description)
         => AssertErrors(
             $"class C {{\n{member}\nfunc F(): Int = \"\" }}\nfunc Main() {{ let c = C(); c.F() }}",
@@ -138,7 +138,7 @@ public sealed class BinderClassTests
     [Fact]
     public void PropertyAndSubscriptOfTheBody_AreNotReportedAtTheirUses()
         => AssertErrors(
-            "class C {\nlet P: Int = 1\nsubscript(i: Int): Int { get = 1 }\nfunc F(): Int = P + self.P + self[1] }\nfunc Main() { let c = C(); c.P = 1; c[1] }",
+            "class C {\nlet P: Int = 1\nsubscript(i: Int): Int { get() = 1 }\nfunc F(): Int = P + self.P + self[1] }\nfunc Main() { let c = C(); c.P = 1; c[1] }",
             "SILK2015 2:1: A property in a class body is not yet supported by the compiler",
             "SILK2015 3:1: A subscript is not yet supported by the compiler");
 

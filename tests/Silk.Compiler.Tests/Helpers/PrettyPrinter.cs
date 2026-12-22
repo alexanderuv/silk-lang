@@ -842,17 +842,17 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
 
     public override object? VisitPropertyAccessors(PropertyAccessors node)
     {
-        Append("{ ");
+        if (node.OpenBrace is not null) Append("{ ");
         if (node.Getter is not null)
         {
             node.Getter.Accept(this);
         }
         if (node.Setter is not null)
         {
-            if (node.Getter is not null) Append("; ");
+            if (node.Getter is not null) Append(" ");
             node.Setter.Accept(this);
         }
-        Append(" }");
+        if (node.CloseBrace is not null) Append(" }");
 
         return null;
     }
@@ -861,10 +861,28 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     {
         PrintModifiers(node.Modifiers);
         Append(node.IsGetter ? "get" : "set");
+        if (node.OpenParen is not null)
+        {
+            Append("(");
+            node.Parameter?.Accept(this);
+            Append(")");
+        }
         if (node.Body is not null)
         {
             Append(" ");
             node.Body.Accept(this);
+        }
+
+        return null;
+    }
+
+    public override object? VisitSetterParameter(SetterParameter node)
+    {
+        Append(node.Name.Value?.ToString() ?? "");
+        if (node.Type is not null)
+        {
+            Append(": ");
+            node.Type.Accept(this);
         }
 
         return null;

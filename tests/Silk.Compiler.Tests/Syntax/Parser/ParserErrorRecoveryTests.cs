@@ -264,12 +264,12 @@ public sealed class ParserErrorRecoveryTests
         => ParseWithOneError(source, "SILK1005", "Expected '->'", "?");
 
     [Theory]
-    // propertyAccessors = getter [ setter ] | setter [ getter ]: modifiers with no
+    // subscriptBody = "{" getter [ setter ] "}" | "{" setter [ getter ] "}": modifiers with no
     // accessor after them, or a second accessor of a kind, are where the '}' belongs.
-    [InlineData("class C { var x: Int { get { return 1 } public } }", "public")]
-    [InlineData("class C { var x: Int { get { return 1 } get { return 2 } } }", "get { return 2 }")]
-    [InlineData("class C { var x: Int { set { } get { return 1 } set { } } }", "set { } }")]
-    public void PropertyAccessors_HoldOneGetterAndOneSetter(string source, string at)
+    [InlineData("class C { subscript(): Int { get() { return 1 } public } }", "public")]
+    [InlineData("class C { subscript(): Int { get() { return 1 } get() { return 2 } } }", "get() { return 2 }")]
+    [InlineData("class C { subscript(): Int { set(v) { } get() { return 1 } set(v) { } } }", "set(v) { } }")]
+    public void SubscriptBody_HoldsOneGetterAndOneSetter(string source, string at)
     {
         var start = source.IndexOf(at, StringComparison.Ordinal);
         var found = at.StartsWith("public", StringComparison.Ordinal) ? "public" : at[..3];
@@ -278,7 +278,7 @@ public sealed class ParserErrorRecoveryTests
 
         var type = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations));
         var error = Assert.IsType<ErrorNode>(Assert.Single(type.Members));
-        Assert.Equal(TextSpan.FromBounds(source.IndexOf("var", StringComparison.Ordinal), source.Length - 2), error.Span);
+        Assert.Equal(TextSpan.FromBounds(source.IndexOf("subscript", StringComparison.Ordinal), source.Length - 2), error.Span);
     }
 
     [Theory]
@@ -352,8 +352,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("when (1) { 1 -> { 2")]
     [InlineData("object {")]
     [InlineData("object { func f() { 1")]
-    [InlineData("object { var x: Int {")]
-    [InlineData("object { var x: Int { get")]
+    [InlineData("object { var x: Int get() {")]
+    [InlineData("object { var x: Int get() = 1 set(v) { v")]
     [InlineData("object { class D {")]
     [InlineData("object { struct D {")]
     [InlineData("object { interface I {")]
