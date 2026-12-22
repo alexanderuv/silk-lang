@@ -77,9 +77,6 @@ internal sealed partial class Binder
         foreach (var syntax in declaration.PrimaryConstructor?.Parameters ?? [])
         {
             CheckModifiers(syntax.Modifiers);
-            if (syntax.EqualsToken is { } equals)
-                ReportUnsupported(TextSpan.FromBounds(equals.Span.Start, syntax.Span.End), "A default value of a constructor parameter");
-
             var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen);
             parameters.Add(parameter);
             if (!syntax.IsProperty)
@@ -195,14 +192,18 @@ internal sealed partial class Binder
     private static bool IsGeneratedMember(string name) => name is "Equals" or "GetHashCode" or "ToString" or "GetType" or "Copy";
 
     /// <summary>
-    /// Binds <c>self</c>, or reports that there is none.
+    /// Binds <c>self</c>, which <paramref name="syntax"/> writes, or uses by the name of a member
+    /// alone, or reports that there is none.
     /// </summary>
-    private BoundExpression BindSelfExpression(SelfExpression syntax, BindingContext context)
+    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context)
     {
-        if (context.SelfType is { } type)
+        if (context.ConstructorDefaultOf is { } parameter)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, syntax.Span, parameter.Name);
+        else if (context.EnclosingType is { } type)
             return new BoundSelfExpression(syntax, type);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
         return new BoundErrorExpression(syntax);
     }
 
@@ -214,7 +215,7 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportNameOfNoMember(string name, TextSpan span, BindingContext context)
     {
-        if (context.SelfType is not { } type)
+        if (context.EnclosingType is not { } type)
             return false;
 
         if (type.Constructor.Parameters.Any(parameter => parameter.Name == name))
@@ -235,11 +236,12 @@ internal sealed partial class Binder
     /// <param name="name">The name that is called.</param>
     /// <param name="span">Where it is.</param>
     /// <param name="argumentCount">The number of arguments.</param>
+    /// <param name="context">The context at the call.</param>
     /// <returns>
     /// Whether it is not known what the call means: that has been reported here, or with the
     /// declaration of a member of the name.
     /// </returns>
-    private bool ReportUnknownMethod(StructSymbol type, string name, TextSpan span, int argumentCount)
+    private bool ReportUnknownMethod(StructSymbol type, string name, TextSpan span, int argumentCount, BindingContext context)
     {
         if (HasFailedMember(type, name))
             return true;
@@ -253,7 +255,10 @@ internal sealed partial class Binder
         if (!fitsGeneratedMember)
             return false;
 
-        ReportGeneratedMember(name, span);
+        if (context.ConstructorDefaultOf is { } parameter)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, span, parameter.Name);
+        else
+            ReportGeneratedMember(name, span);
         return true;
     }
 

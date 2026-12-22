@@ -102,7 +102,6 @@ public sealed class BinderStructTests
     [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
     [InlineData("struct Box { subscript(i: Int): Int { get = i } }", "1:14: A subscript")]
     [InlineData("struct Box { struct F }", "1:14: A struct declaration in a struct")]
-    [InlineData("struct Box(let V: Int = 1)", "1:23: A default value of a constructor parameter")]
     [InlineData("struct Box(vararg V: Int)", "1:12: A 'vararg' parameter")]
     [InlineData("struct Box(private let V: Int)", "1:12: The modifier 'private'")]
     [InlineData("internal struct Box", "1:1: The modifier 'internal'")]
@@ -281,6 +280,77 @@ public sealed class BinderStructTests
             2:6: Candidate: P(text: String)
             1:8: Candidate: P(A: Int)
             """);
+
+    [Theory]
+    [InlineData("struct P(let A: Int, let B: Int)\nfunc P(a: Int, b: Int): Int = 1", "2:6", "1:8", "B")]
+    [InlineData("func P(a: Int, b: Int): Int = 1\nstruct P(let A: Int, b: Int = A)", "1:6", "2:8", "b")]
+    public void FunctionWithTheParameterTypesOfTheConstructorOfItsName_IsADuplicate(string declarations, string function, string constructor, string second)
+        => AssertErrors(
+            $"{declarations}\nfunc Main() {{ let p: P = P(1, 2) }}",
+            $"""
+            SILK2054 {function}: Function 'P(Int, Int)' is already declared; overloads must differ in parameter types
+            {constructor}: Constructor 'P(A: Int, {second}: Int)'
+            """);
+
+    [Fact]
+    public void FunctionWithoutParameters_IsADuplicateOfAnImplicitConstructor()
+        => AssertErrors(
+            "struct Empty\nfunc Empty(): Int = 1\nfunc Main() { let e: Empty = Empty() }",
+            """
+            SILK2054 2:6: Function 'Empty()' is already declared; overloads must differ in parameter types
+            1:8: Constructor 'Empty()'
+            """);
+
+    [Theory]
+    [InlineData("let A: Int, let B: Int = C, let C: Int = 1", "1:35: The default value of 'B' can refer only to parameters declared before it, not to 'C'")]
+    [InlineData("let A: Int, let B: Int = B", "1:35: The default value of 'B' can refer only to parameters declared before it, not to 'B'")]
+    [InlineData("a: Int = b, b: Int = 1", "1:19: The default value of 'a' can refer only to parameters declared before it, not to 'b'")]
+    public void DefaultThatRefersToALaterParameter_IsAnError(string parameters, string error)
+        => AssertErrors($"struct S({parameters})\nfunc Main() {{ S(1) }}", $"SILK2057 {error}");
+
+    [Theory]
+    [InlineData("self.X", 1)]
+    [InlineData("XOf(self)", 5)]
+    [InlineData("Get()", 1)]
+    [InlineData("self.Get()", 1)]
+    [InlineData("GetHashCode()", 1)]
+    [InlineData("ToString().Length", 1)]
+    [InlineData("if self == self { 1 } else { 2 }", 4, 12)]
+    public void SelfInTheDefaultOfAConstructorParameter_IsAnError(string value, params int[] columns)
+        => AssertErrors(
+            $"struct S(let X: Int, y: Int =\n{value}) {{ func Get(): Int = X }}\nfunc XOf(s: S): Int = s.X\nfunc Main() {{ S(1) }}",
+            [.. columns.Select(static column => $"SILK2120 2:{column}: The default value of constructor parameter 'y' cannot use 'self'")]);
+
+    [Fact]
+    public void DefaultOfAConstructorParameter_IsCheckedOnce_AsAnInitializerIs()
+        => AssertErrors(
+            """
+            struct S(let A: Int = "", let B: Int = return 1, let C: Int = Missing, let D: Missing = 1, let E: Int = Get)
+            { func Get(): Int = 1 }
+            func Main() { S(); S(1); S(1, 2) }
+            """,
+            "SILK2001 1:63: The name 'Missing' does not exist in the current context",
+            "SILK2014 1:79: The type 'Missing' could not be found",
+            "SILK2051 1:23: Default value of parameter 'A' of 'S': cannot convert type 'String' to 'Int'",
+            "SILK2052 1:40: 'return' is not allowed in a default value",
+            "SILK2084 1:105: 'S.Get' is a method and must be called");
+
+    [Fact]
+    public void ConstantsOfConstructorDefaults_AreRecorded()
+    {
+        var program = AssertNoDiagnostics("struct S(let A: Int, b: Long = 1, let C: Int = A)\nstruct Empty\nfunc Main() { S(1) }");
+
+        Assert.Equal(["S", "Empty"], program.Constructors.Select(static constructor => constructor.Symbol.Name));
+        Assert.Equal([null, 1L, null], program.Constructors[0].DefaultConstants.Select(static constant => constant?.BoxedValue));
+        Assert.Equal([false, true, true], program.Constructors[0].Defaults.Select(static value => value is not null));
+        Assert.Empty(program.Constructors[1].Defaults);
+    }
+
+    [Fact]
+    public void DefaultOfAConstructorParameter_IsFlowAnalyzed()
+        => AssertErrors(
+            "struct S(let X: Int = if true { let n: Int; n } else { 1 })\nfunc Main() { S() }",
+            "SILK2030 1:45: Variable 'n' must be assigned before it is used");
 
     [Fact]
     public void UnassignedStruct_CannotBeRead()

@@ -57,7 +57,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns the functions and Main of <paramref name="program"/>, with every body and
+    /// Returns the constructors, functions and Main of <paramref name="program"/>, with every body and
     /// parameter default lowered; its diagnostics and global scope, which flow analysis
     /// and emitting do not use, are not carried over.
     /// </summary>
@@ -68,16 +68,22 @@ internal sealed class Lowerer : BoundTreeRewriter
         BoundFunction? main = null;
         foreach (var function in program.Functions)
         {
-            var lowered = new BoundFunction(function.Symbol, function.Parameters, lowerer.LowerBody(function),
-                [.. function.Defaults.Select(value => value is null ? null : lowerer.RewriteExpression(value))],
-                function.DefaultConstants);
+            var lowered = new BoundFunction(
+                function.Symbol, function.Parameters, lowerer.LowerBody(function), lowerer.LowerDefaults(function), function.DefaultConstants);
             functions.Add(lowered);
             if (function == program.MainFunction)
                 main = lowered;
         }
 
-        return new LoweredProgram(program.Structs, functions, main, program.Namespace);
+        return new LoweredProgram(
+            [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, lowerer.LowerDefaults(constructor), constructor.DefaultConstants))],
+            functions,
+            main,
+            program.Namespace);
     }
+
+    private IReadOnlyList<BoundExpression?> LowerDefaults(BoundCallable callable)
+        => [.. callable.Defaults.Select(value => value is null ? null : RewriteExpression(value))];
 
     /// <summary>
     /// Lowers a function body and ends it explicitly unless it already ends in a

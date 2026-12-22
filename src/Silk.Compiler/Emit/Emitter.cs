@@ -59,7 +59,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             DefineMethods(declaringType: null),
             properties: [],
             references.GetObject());
-        ImmutableArray<EmittedStruct> structs = [.. _program.Structs.Select(type => new EmittedStruct(type, DefineMethods(type), references.GetValueType()))];
+        ImmutableArray<EmittedStruct> structs =
+        [
+            .. _program.Constructors.Select(constructor => new EmittedStruct(constructor, DefineMethods(constructor.Symbol.DeclaringType), references.GetValueType())),
+        ];
         var layout = MetadataLayout.Create([programType, .. structs.Select(static type => type.Type)]);
 
         // Signatures and bodies refer to types and methods by the handles the layout gave them.
@@ -73,7 +76,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
                 .Concat(structs.SelectMany(type => type.GetCallTargets(layout)))
                 .ToDictionary(),
-            stubs.ToDictionary(static pair => pair.Key, pair => layout.GetCallTarget(pair.Value)));
+            stubs
+                .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
+                .Concat(structs.SelectMany(type => type.GetDefaultStubTargets(layout)))
+                .ToDictionary());
 
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)
@@ -150,13 +156,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// The method of <paramref name="function"/>. A parameter whose default is a constant
-    /// is optional in metadata and carries that constant, so C# callers can omit it.
+    /// The method of <paramref name="function"/>.
     /// </summary>
     private static EmittedMethod DefineMethod(BoundFunction function)
         => new(
             function.Symbol.Name,
             function.Symbol is MethodSymbol ? FunctionAttributes : FunctionAttributes | MethodAttributes.Static,
-            [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.DefaultConstants[i]))],
+            EmittedParameter.Of(function),
             function.Symbol.ReturnType);
 }

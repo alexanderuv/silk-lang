@@ -101,7 +101,7 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets whether the call leaves parameters to their defaults, and so goes through
-    /// the function's <c>$default</c> stub.
+    /// the function's <c>$default</c> stub, or that of a constructor.
     /// </summary>
     public bool UsesDefaults => Arguments.Count < Function.Parameters.Count;
 
