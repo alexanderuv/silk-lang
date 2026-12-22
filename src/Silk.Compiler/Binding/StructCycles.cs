@@ -46,7 +46,7 @@ internal sealed class StructCycles
 
         return structs
             .SelectMany<StructSymbol, PropertySymbol>(static type => PartsOf(type))
-            .Where(property => property.Type is StructSymbol type && cycles._components[type] == cycles._components[property.DeclaringType])
+            .Where(property => property.Type is StructSymbol type && cycles._components[type] == cycles._components[(StructSymbol)property.DeclaringType])
             .Select(static property => (property, PathThrough(property)));
     }
 
@@ -69,7 +69,7 @@ internal sealed class StructCycles
     /// </summary>
     private static IReadOnlyList<StructSymbol> PathThrough(PropertySymbol property)
     {
-        var type = property.DeclaringType;
+        var type = (StructSymbol)property.DeclaringType;
         var first = (StructSymbol)property.Type;
         Dictionary<StructSymbol, StructSymbol> previous = new() { [first] = type };
         Queue<StructSymbol> pending = new([first]);

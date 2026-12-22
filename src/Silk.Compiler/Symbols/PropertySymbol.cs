@@ -3,20 +3,20 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A property of a struct that the program declares, which holds its value in a backing field.
-/// Code outside the struct uses it through its accessors, and code inside through the field (rule 4.4.2.2).
+/// A property of a type that the program declares, which holds its value in a backing field. Code
+/// uses it through its accessors, except code inside a struct, which uses the field (rule 4.4.2.2).
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
     /// <summary>
     /// Creates the property <paramref name="name"/> of <paramref name="declaringType"/>.
     /// </summary>
-    /// <param name="declaringType">The struct that declares the property.</param>
+    /// <param name="declaringType">The type that declares the property.</param>
     /// <param name="name">The property's name.</param>
     /// <param name="type">The type of its value.</param>
     /// <param name="isMutable">Whether it is a <c>var</c>, which has a setter, and not a <c>let</c>.</param>
     /// <param name="declaredAt">Where the program names the property.</param>
-    public PropertySymbol(StructSymbol declaringType, string name, TypeSymbol type, bool isMutable, TextSpan declaredAt)
+    public PropertySymbol(DeclaredTypeSymbol declaringType, string name, TypeSymbol type, bool isMutable, TextSpan declaredAt)
     {
         DeclaredAt = declaredAt;
         DeclaringType = declaringType;
@@ -27,8 +27,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         BackingField = new BackingFieldSymbol(this);
     }
 
-    /// <summary>Gets the struct that declares the property.</summary>
-    public StructSymbol DeclaringType { get; }
+    /// <summary>Gets the type that declares the property.</summary>
+    public DeclaredTypeSymbol DeclaringType { get; }
 
     /// <summary>Gets where the program names the property that it declares.</summary>
     public TextSpan DeclaredAt { get; }
@@ -101,5 +101,5 @@ internal sealed class AccessorSymbol(PropertySymbol property, string name, IRead
     public PropertySymbol Property { get; } = property;
 
     /// <inheritdoc/>
-    public override bool IsMutating => this == Property.Setter;
+    public override bool IsMutating => this == Property.Setter && Property.DeclaringType is StructSymbol;
 }

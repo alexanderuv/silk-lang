@@ -18,10 +18,10 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Declares <paramref name="function"/> at the top level or as a member of its struct, beside
+    /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
     /// earlier overloads of its name when their parameter types or modifiers differ. Reports and
     /// returns false when the name is taken by an overload with the same ones, which for a top-level
-    /// function may be the constructor of a struct (rule 6.26.2). A built-in function's name is free,
+    /// function may be the constructor of a type (rule 6.26.2). A built-in function's name is free,
     /// since the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
@@ -51,12 +51,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
-    /// declared. Those of a top-level function include the constructor of a struct (rule 6.26.2).
+    /// declared. Those of a top-level function include the constructor of a type (rule 6.26.2).
     /// </summary>
     private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
     {
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is StructSymbol { Constructor: var constructor }
+        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol { Constructor: var constructor }
             ? declared.Prepend(constructor)
             : declared;
     }
@@ -86,7 +86,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
-    /// first: the methods of the struct that the code is in, those of <c>Any</c> that it has, the
+    /// first: the methods of the type that the code is in, those of <c>Any</c> that it has, the
     /// program's top-level functions, and then the built-ins, without the levels that have none.
     /// </summary>
     /// <remarks>
@@ -142,13 +142,15 @@ internal sealed partial class Binder
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
-        // the name of a type whose constructors are not known.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates.UnresolvedType is null && only is not MetadataFunction { Hiders.IsEmpty: false }
+        // the name of a type whose constructors are not known, or may be that of an inherited method.
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissInherited: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
-        // What a type that is not known creates may take a conditional of any type.
-        var uses = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
+        // What a type that is not known creates may take a conditional of any type, and so may an inherited method.
+        var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
+            || candidates.MayMissInherited && resolution is { Function: null } or { IsApplicable: false };
+        var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
@@ -405,15 +407,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether which overload <paramref name="list"/> is for depends on the interfaces that a
-    /// struct lists, which have been reported and are not known: up to the level of the one that was
-    /// chosen, a candidate takes the struct as an interface, and the chosen one does not take the
-    /// struct itself. When only one candidate fits by arity and names, there is no choice.
+    /// Gets whether which overload <paramref name="list"/> is for depends on the types that a
+    /// class or struct lists, which have been reported and are not known: up to the level of the one
+    /// that was chosen, a candidate takes the value as one of them, and the chosen one does not take
+    /// its own type. When only one candidate fits by arity and names, there is no choice.
     /// </summary>
-    private bool DependsOnListedInterfaces(
+    private bool DependsOnListedTypes(
         ArgumentList list, Candidates candidates, IReadOnlyList<BoundExpression> boundArguments, OverloadResolution resolution)
     {
-        if (!boundArguments.Any(static argument => argument.Type is StructSymbol type && ListsTypes(type)))
+        if (!boundArguments.Any(static argument => argument.Type is DeclaredTypeSymbol type && ListsTypes(type)))
             return false;
 
         var names = ArgumentNames(list.Arguments);
@@ -427,7 +429,7 @@ internal sealed partial class Binder
             foreach (var (i, argument) in boundArguments.Index())
             {
                 if (chosen?.ParameterTypeFor(i) != argument.Type
-                    && fits.Exists(fit => MayImplement(argument.Type, fit.ParameterTypeFor(i))
+                    && fits.Exists(fit => MayDeriveFrom(argument.Type, fit.ParameterTypeFor(i))
                         && boundArguments.Index().All(other => CanConvert(other.Item, fit.ParameterTypeFor(other.Index)))))
                 {
                     return true;
@@ -730,6 +732,13 @@ internal sealed partial class Binder
         /// candidates only to tell that. It is <see langword="null"/> for any other name.
         /// </summary>
         public TypeLookup? UnresolvedType { get; init; }
+
+        /// <summary>
+        /// Gets whether the name may also be that of a method that a class inherits from a type that it
+        /// lists, which is not known. That no candidate fits is then not reported. A struct inherits
+        /// only the default members of interfaces, so its calls are still checked.
+        /// </summary>
+        public bool MayMissInherited { get; init; }
     }
 
     /// <summary>

@@ -1,0 +1,53 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax.Nodes.Declarations;
+
+/// <summary>
+/// Represents a class or struct declaration, which have the same parts.
+/// </summary>
+internal abstract class ClassOrStructDeclaration(
+    ImmutableArray<Modifier> modifiers,
+    Token keyword,
+    Token name,
+    TypeParameterList? typeParameters,
+    PrimaryConstructor? primaryConstructor,
+    Token? colon,
+    SeparatedList<DelegationSpecifier> delegationSpecifiers,
+    ImmutableArray<TypeConstraintClause> constraints,
+    Token? openBrace,
+    ImmutableArray<SyntaxNode> members,
+    Token? closeBrace) : Declaration
+{
+    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
+
+    /// <summary>
+    /// Gets the <c>class</c> or <c>struct</c>.
+    /// </summary>
+    public Token Keyword { get; } = keyword;
+
+    public Token Name { get; } = name;
+    public TypeParameterList? TypeParameters { get; } = typeParameters;
+    public PrimaryConstructor? PrimaryConstructor { get; } = primaryConstructor;
+    public Token? Colon { get; } = colon;
+    public SeparatedList<DelegationSpecifier> DelegationSpecifiers { get; } = delegationSpecifiers;
+    public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
+    public Token? OpenBrace { get; } = openBrace;
+    public ImmutableArray<SyntaxNode> Members { get; } = members;
+    public Token? CloseBrace { get; } = closeBrace;
+
+    public override TextSpan Span
+    {
+        get
+        {
+            var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : Keyword.Span.Start;
+            var end = CloseBrace?.Span.End ??
+                      (Constraints.Length > 0 ? Constraints[^1].Span.End :
+                      (DelegationSpecifiers.Count > 0 ? DelegationSpecifiers[^1].Span.End :
+                      (PrimaryConstructor?.Span.End ?? TypeParameters?.Span.End ?? Name.Span.End)));
+            return TextSpan.FromBounds(start, end);
+        }
+    }
+}

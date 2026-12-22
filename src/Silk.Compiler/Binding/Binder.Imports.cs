@@ -215,12 +215,12 @@ internal sealed partial class Binder
     private enum LookupLevel
     {
         /// <summary>
-        /// The members of the struct that the code is in (rule 4.17.7), and the types and type parameters
+        /// The members of the class or struct that the code is in (rule 4.17.7), and the types and type parameters
         /// declared in it or in a function, which are all erroneous.
         /// </summary>
         Member,
 
-        /// <summary>The methods of <c>Any</c> that the struct inherits or overrides (rule 4.17.6).</summary>
+        /// <summary>The methods of <c>Any</c> that the class or struct inherits or overrides (rule 4.17.6).</summary>
         MemberOfAny,
 
         /// <summary>What the program declares, and the types of the file's own namespace.</summary>

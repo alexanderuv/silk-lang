@@ -151,7 +151,7 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(syntax) || type.Type is StructSymbol declared && HasFailedMember(declared, syntax.Name))
+        if (isStatic && ReportTypeKeyword(syntax) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
             return null;
 
         if (HasMethod(type, syntax.Name))
@@ -179,13 +179,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that a member is static but used through a value, or the other way around (rule 5.5.11).
-    /// Nothing is reported for a value that may inherit one of its own from an interface (rule 4.10.3).
+    /// Nothing is reported for a value that may inherit one of its own from a type that is listed.
     /// </summary>
     private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, syntax.MemberName.Span, type.Name, syntax.Name);
-        else if (type.Type is not StructSymbol declared || !ListsTypes(declared))
+        else if (type.Type is not DeclaredTypeSymbol declared || !ListsTypes(declared))
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, syntax.MemberName.Span, NameBeforeDot(type, context), syntax.Name);
     }
 
@@ -268,20 +268,21 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(callee) || type.Type is StructSymbol declared && HasFailedMember(declared, callee.Name))
+        if (isStatic && ReportTypeKeyword(callee) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, callee.Name))
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
+        var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
         if (!candidates.Levels.IsEmpty)
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates, receiver, context);
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (ofKind.Exists(static level => level.Any()))
             ReportUnsupported(callee.MemberName.Span, "A generic method");
-        else if (methods.Exists(static level => !level.IsEmpty))
+        else if (!mayMissInherited && methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
         else if (FindValueMember(type, callee, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
@@ -336,8 +337,8 @@ internal sealed partial class Binder
     /// </summary>
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
-        if (type.Type is StructSymbol @struct)
-            return [@struct.Constructor];
+        if (type.Type is DeclaredTypeSymbol declaredType)
+            return [declaredType.Constructor];
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
@@ -358,7 +359,7 @@ internal sealed partial class Binder
     /// Gets whether a call with <paramref name="argumentCount"/> arguments may create <paramref name="type"/>.
     /// </summary>
     private static bool CanCreate(NamedType type, int argumentCount)
-        => type is { Type: StructSymbol } or { Definition: { Obstacle: null } } && FindReasonNotToCreate(type, argumentCount) is null;
+        => type is { Type: DeclaredTypeSymbol } or { Definition: { Obstacle: null } } && FindReasonNotToCreate(type, argumentCount) is null;
 
     /// <summary>
     /// Gets why <paramref name="type"/> cannot be created with <paramref name="argumentCount"/>
@@ -367,7 +368,7 @@ internal sealed partial class Binder
     private static string? FindReasonNotToCreate(NamedType type, int argumentCount)
     {
         const string NoConstructor = "it has no public constructor";
-        if (type.Type is StructSymbol)
+        if (type.Type is DeclaredTypeSymbol)
             return null;
 
         if (type.Definition is not { } definition)
@@ -438,8 +439,8 @@ internal sealed partial class Binder
     private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, bool isStatic, BindingContext context)
     {
         var name = syntax.MemberName.Span;
-        if (type.Type is StructSymbol @struct)
-            return FindProperty(@struct, syntax.Name, name, isStatic);
+        if (type.Type is DeclaredTypeSymbol declared)
+            return FindProperty(declared, syntax.Name, name, isStatic);
 
         if (FindMember(type, syntax.Name) is (var declaring, { } found))
         {

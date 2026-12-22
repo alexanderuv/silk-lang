@@ -96,6 +96,19 @@ internal sealed class CoreTypes
         }
     }
 
+    /// <summary>
+    /// Gets the public methods of <see cref="Object"/>, which every class of the program inherits.
+    /// </summary>
+    public ImmutableArray<MetadataMethod> MethodsOfAny
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = [.. Object.Methods.Where(static method => method is { IsConstructor: false, IsSpecialName: false })];
+            return field;
+        }
+    }
+
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];
 

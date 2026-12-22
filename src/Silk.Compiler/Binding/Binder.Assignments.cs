@@ -13,7 +13,7 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Assignments, compound assignments, and <c>++</c> and <c>--</c>: what can be assigned, and the
 /// order in which a member and the value for it are evaluated (rule 6.9.5). A struct that a
-/// property of another struct holds is changed in a copy, which is then stored back (rule 4.4.2).
+/// property holds is changed in a copy, which is then stored back (rule 4.4.2).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -98,7 +98,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target of an assignment, or of <c>++</c> or <c>--</c>: a <c>var</c> local, a
-    /// <c>let</c> declared without an initializer, a property of a struct, a property, field or
+    /// <c>let</c> declared without an initializer, a property of a class or struct, a property, field or
     /// indexer of a .NET type, an element of an array, or <c>self</c>.
     /// </summary>
     /// <param name="target">The target.</param>
@@ -120,8 +120,8 @@ internal sealed partial class Binder
                 {
                     case null:
                         return null;
-                    case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } @struct }:
-                        return BindPropertyTarget(member.MemberName.Span, member, property, @struct, context);
+                    case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
+                        return BindPropertyTarget(member.MemberName.Span, member, property, owner, context);
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
                         return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
@@ -156,8 +156,14 @@ internal sealed partial class Binder
     /// </summary>
     private SelfTarget? BindSelfTarget(SelfExpression syntax, TextSpan @operator, BindingContext context, bool isRead)
     {
-        if (BindSelfExpression(syntax, context) is not BoundSelfExpression { Type: StructSymbol type } self)
+        if (BindSelfExpression(syntax, context) is not BoundSelfExpression self)
             return null;
+
+        if (self.Type is not StructSymbol type)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInClass, syntax.Span);
+            return null;
+        }
 
         if (isRead)
         {
@@ -170,12 +176,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
-    /// cannot be assigned: it is a <c>let</c>, or the struct may not change (rule 4.4).
+    /// cannot be assigned: it is a <c>let</c>, the struct may not change (rule 4.4), or a default value
+    /// would change <c>self</c> (rule 4.16.4).
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
     /// <param name="property">The property.</param>
-    /// <param name="receiver">The struct whose property it is.</param>
+    /// <param name="receiver">The object or struct whose property it is.</param>
     /// <param name="context">The context of the assignment.</param>
     private MemberTarget? BindPropertyTarget(
         TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, BindingContext context)
@@ -186,13 +193,15 @@ internal sealed partial class Binder
             return null;
         }
 
-        return CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
+        // An object can always change, except that a default value does not change 'self'.
+        return receiver is { Type.IsValueType: false } and not BoundSelfExpression
+            || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
             ? new MemberTarget(StorageOf(property, context), receiver)
             : null;
     }
 
     /// <summary>
-    /// Binds the target that a name alone is: a local, or a property of the struct that the code is
+    /// Binds the target that a name alone is: a local, or a property of the type that the code is
     /// in, or reports why it cannot be assigned if no error at its declaration says so already.
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
@@ -279,14 +288,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="value"/>, a struct, may change where it is, or reports why it may
-    /// not (rule 4.4), or that the change is not yet supported.
+    /// Checks that <paramref name="value"/>, a struct or <c>self</c>, may change where it is, or reports
+    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported.
     /// </summary>
     /// <param name="error">The error about what would change it, whose arguments are its name and the reason.</param>
     /// <param name="span">Where the error is reported.</param>
     /// <param name="name">The name of what would change it: the member that is assigned, <c>self</c> or a method.</param>
     /// <param name="syntax">The use of the member.</param>
-    /// <param name="value">The struct.</param>
+    /// <param name="value">The struct, or <c>self</c>.</param>
     /// <param name="context">The context of the use.</param>
     private bool CheckCanChange(
         DiagnosticDescriptor error, TextSpan span, string name, Expression syntax, BoundExpression value, BindingContext context)
@@ -337,7 +346,7 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Gets why <paramref name="value"/>, a struct, cannot change, or <see langword="null"/> if it
+    /// Gets why <paramref name="value"/>, a struct or <c>self</c>, cannot change, or <see langword="null"/> if it
     /// is in a place where it may (rule 4.4), or is a copy that could be stored back through a
     /// property or an indexer (rule 4.4.2). Of several reasons, it is the first from the left.
     /// </summary>
@@ -368,21 +377,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why the code at <paramref name="context"/>, in a method, cannot change <c>self</c>, or
-    /// <see langword="null"/> if it is in the body of a <c>mutating</c> one.
+    /// <see langword="null"/> if it is in the body of a <c>mutating</c> one, or of one of a class.
     /// </summary>
     private static string? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {
         { DefaultOf: not null } => "a default value cannot change 'self'",
-        { Function: MethodSymbol { IsMutating: true } } => null,
+        { Function: MethodSymbol { IsMutating: true } } or { EnclosingType: ClassSymbol } => null,
         { Function.DisplayName: var method } => $"'{method}' is not 'mutating'; mark it 'mutating' to allow changes",
     };
 
     /// <summary>
-    /// Gets why the members of <paramref name="receiver"/> cannot be assigned if it is a struct.
-    /// Those of an object or a type always can as far as it is concerned.
+    /// Gets why the members of <paramref name="receiver"/> cannot be assigned if it is a struct or
+    /// <c>self</c>. Those of any other object or a type always can as far as it is concerned.
     /// </summary>
     private static string? FindReasonNotToChangeOwner(BoundExpression? receiver, BindingContext context)
-        => receiver is { Type.IsValueType: true } ? FindReasonNotToChange(receiver, context) : null;
+        => receiver is { Type.IsValueType: true } or BoundSelfExpression ? FindReasonNotToChange(receiver, context) : null;
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
@@ -424,9 +433,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether assigning <paramref name="target"/> changes a struct that a property of another
-    /// struct holds, so that a copy of it is changed and stored back. A setter that does not change
-    /// its struct needs no copy to be stored back.
+    /// Gets whether assigning <paramref name="target"/> changes a struct that a property
+    /// holds, so that a copy of it is changed and stored back. A setter that does not change its
+    /// struct needs no copy to be stored back.
     /// </summary>
     private static bool ChangesCopy(AssignmentTarget target) => target switch
     {
@@ -496,7 +505,7 @@ internal sealed partial class Binder
     /// <param name="Variable">The local.</param>
     private sealed record VariableTarget(VariableSymbol Variable) : AssignmentTarget(Variable.Type);
 
-    /// <summary>The struct that a method is called on.</summary>
+    /// <summary>The struct that a <c>mutating</c> method is called on.</summary>
     /// <param name="Struct">Its type.</param>
     private sealed record SelfTarget(StructSymbol Struct) : AssignmentTarget(Struct);
 

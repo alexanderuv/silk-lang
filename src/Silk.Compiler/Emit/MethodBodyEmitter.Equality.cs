@@ -15,11 +15,12 @@ internal sealed partial class MethodBodyEmitter
     /// property up to the first that differs.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
+    /// <param name="struct">The struct.</param>
     /// <param name="properties">The type and the backing field of each property.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitEquals(MethodBodyContext context, ReadOnlySpan<(TypeSymbol Type, FieldDefinitionHandle Field)> properties)
+    public static int EmitEquals(MethodBodyContext context, StructSymbol @struct, ReadOnlySpan<(TypeSymbol Type, FieldDefinitionHandle Field)> properties)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, isInstance: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, @struct);
         var il = emitter._il;
         var different = il.DefineLabel();
         foreach (var (type, field) in properties)
@@ -65,7 +66,7 @@ internal sealed partial class MethodBodyEmitter
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitEqualsWithObject(MethodBodyContext context, StructSymbol type)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, isInstance: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, type);
         var il = emitter._il;
         var different = il.DefineLabel();
         il.LoadArgument(1);
@@ -90,12 +91,13 @@ internal sealed partial class MethodBodyEmitter
     /// finds only values with the same hash code equal.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
+    /// <param name="struct">The struct.</param>
     /// <param name="properties">The type and the backing field of each property.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitGetHashCode(MethodBodyContext context, ReadOnlySpan<(TypeSymbol Type, FieldDefinitionHandle Field)> properties)
+    public static int EmitGetHashCode(MethodBodyContext context, StructSymbol @struct, ReadOnlySpan<(TypeSymbol Type, FieldDefinitionHandle Field)> properties)
     {
         const int HashCodeSlot = 0;
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Int, isInstance: true);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Int, @struct);
         var il = emitter._il;
         emitter._locals.Add((context.References.HashCodeType, IsReference: false));
         il.LoadLocalAddress(HashCodeSlot);
@@ -125,7 +127,7 @@ internal sealed partial class MethodBodyEmitter
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitEqualityOperator(MethodBodyContext context, StructSymbol type, bool isEqual)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, isInstance: false);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Bool, selfType: null);
         var il = emitter._il;
         il.LoadArgumentAddress(0);
         il.LoadArgument(1);

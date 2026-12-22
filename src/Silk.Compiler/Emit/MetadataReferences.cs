@@ -9,7 +9,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The references of an emitted module to assemblies, types and members of the reference set, and
-/// to the structs it defines itself, whose handles <see cref="AddDefinition"/> gives.
+/// to the classes and structs it defines itself, whose handles <see cref="AddDefinition"/> gives.
 /// Each AssemblyRef, TypeRef, TypeSpec, MemberRef and MethodSpec row is added once, on first use, and the
 /// same handle is returned after that, so each <c>Get</c> method may add rows and the module
 /// references only the assemblies whose types it uses.
@@ -23,7 +23,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
 
     private readonly Dictionary<ReferenceAssembly, AssemblyReferenceHandle> _assemblies = [];
     private readonly Dictionary<MetadataTypeSymbol, TypeReferenceHandle> _types = [];
-    private readonly Dictionary<StructSymbol, TypeDefinitionHandle> _definitions = [];
+    private readonly Dictionary<DeclaredTypeSymbol, TypeDefinitionHandle> _definitions = [];
     private readonly Dictionary<BlobHandle, TypeSpecificationHandle> _typeSpecifications = [];
     private readonly Dictionary<(ReferenceAssembly Assembly, MethodDefinitionHandle Method), CallTarget> _methods = [];
     private readonly Dictionary<MetadataField, MemberReferenceHandle> _fields = [];
@@ -35,12 +35,18 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// Makes <paramref name="type"/>, which the module defines at <paramref name="handle"/>, one
     /// that signatures and instructions can refer to.
     /// </summary>
-    public void AddDefinition(StructSymbol type, TypeDefinitionHandle handle) => _definitions.Add(type, handle);
+    public void AddDefinition(DeclaredTypeSymbol type, TypeDefinitionHandle handle) => _definitions.Add(type, handle);
 
     /// <summary>
     /// <c>System.Object</c>.
     /// </summary>
     public TypeReferenceHandle GetObject() => GetTypeReference(_core.Object);
+
+    /// <summary>
+    /// The constructor of <c>System.Object</c>, called on an object that is being created.
+    /// </summary>
+    public CallTarget GetObjectConstructor()
+        => new(GetMethodReference(_core.Object.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method, ParameterCount: 1, ReturnsValue: false);
 
     /// <summary>
     /// <c>System.ValueType</c>.
@@ -54,7 +60,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
 
     /// <summary>
     /// The .NET type of the values of <paramref name="type"/>, a primitive type, a .NET one, a
-    /// struct of the module or an array, as the operand of an instruction.
+    /// class or struct of the module or an array, as the operand of an instruction.
     /// </summary>
     public EntityHandle GetType(TypeSymbol type)
     {
@@ -62,7 +68,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         {
             case MetadataTypeSymbol metadataType:
                 return GetTypeReference(metadataType);
-            case StructSymbol defined:
+            case DeclaredTypeSymbol defined:
                 return _definitions[defined];
             case PrimitiveTypeSymbol primitive:
                 return GetTypeReference(_core.GetPrimitive(primitive));
@@ -343,8 +349,8 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
             case MetadataTypeSymbol named:
                 encoder.Type(GetTypeReference(named), named.IsValueType);
                 break;
-            case StructSymbol defined:
-                encoder.Type(_definitions[defined], isValueType: true);
+            case DeclaredTypeSymbol defined:
+                encoder.Type(_definitions[defined], defined.IsValueType);
                 break;
             case ArrayTypeSymbol array:
                 Encode(encoder.SZArray(), array.ElementType);

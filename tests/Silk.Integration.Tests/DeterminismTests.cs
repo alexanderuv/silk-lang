@@ -39,6 +39,14 @@ public sealed class DeterminismTests
         }
         """;
 
+    private const string Classes = """
+        class Person(var Name: String, let Home: House = House(Name)) {
+            func Rename(to: String = Name) { Name = to }
+        }
+        class House(street: String, var Owners: Int = 1) { func Add(): House { Owners++; return self } }
+        func Main() { Person("a").Rename() }
+        """;
+
     private static Guid ReadMvid(byte[] assembly)
     {
         using var pe = new PEReader(new MemoryStream(assembly));
@@ -49,6 +57,7 @@ public sealed class DeterminismTests
     [Theory]
     [InlineData(Countdown)]
     [InlineData(Structs)]
+    [InlineData(Classes)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
         var first = CompileToBytes(source);

@@ -11,8 +11,8 @@ namespace Silk.Compiler.Symbols;
 /// <remarks>
 /// A named type is equal only to itself: two declarations with the same name are
 /// different types, so each declaration must have exactly one symbol. A type from metadata is a
-/// <see cref="References.MetadataTypeSymbol"/>, and a struct that the program declares a
-/// <see cref="StructSymbol"/>.
+/// <see cref="References.MetadataTypeSymbol"/>, and one that the program declares a
+/// <see cref="DeclaredTypeSymbol"/>.
 /// </remarks>
 internal class NamedTypeSymbol : TypeSymbol
 {

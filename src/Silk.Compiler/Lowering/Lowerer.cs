@@ -27,7 +27,7 @@ namespace Silk.Compiler.Lowering;
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the receiver of a method that takes its address, unless it is a variable or field that
 /// the method may run on, into a local;</item>
-/// <item>a call of a <c>mutating</c> method on a struct read from a property of another struct
+/// <item>a call of a <c>mutating</c> method on a struct read from a property
 /// into one on a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
@@ -386,7 +386,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Returns a block that calls the <c>mutating</c> method of <paramref name="node"/>, not lowered
-    /// yet, on a copy of <paramref name="receiver"/>, which properties of other structs hold, and
+    /// yet, on a copy of <paramref name="receiver"/>, which one property or more hold, and
     /// stores the copy back: <c>p.A.F(x())</c> becomes
     /// <c>{ let n = x(); var copy = p.A; let value = copy.F(n); p.A = copy; value }</c>. The
     /// arguments run before the copy is read (rule 4.4.2.1).

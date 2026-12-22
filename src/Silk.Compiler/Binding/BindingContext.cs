@@ -14,10 +14,10 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
-    /// Gets the struct whose members have a meaning by their names alone at this position, or
+    /// Gets the type whose members have a meaning by their names alone at this position, or
     /// <see langword="null"/> outside a type.
     /// </summary>
-    public StructSymbol? EnclosingType => Function switch
+    public DeclaredTypeSymbol? EnclosingType => Function switch
     {
         MethodSymbol method => method.DeclaringType,
         ConstructorSymbol constructor => constructor.DeclaringType,

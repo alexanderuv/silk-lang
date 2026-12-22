@@ -233,10 +233,10 @@ public sealed class BinderDiagnosticTests
     public void UnsupportedTopLevelDeclaration_IsDescribedInWords()
     {
         var d = AssertSingleError("""
-            class C { }
+            interface C { }
             func Main() { }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 1);
-        Assert.Equal("A top-level class declaration is not yet supported by the compiler", d.Message);
+        Assert.Equal("A top-level interface declaration is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

@@ -1,0 +1,250 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// The classes that a program declares: their symbols, what the names in them mean, and the errors
+/// about them (sections 4.3, 4.4 and 4.9). The forms that come later are each reported once.
+/// </summary>
+public sealed class BinderClassTests
+{
+    [Fact]
+    public void Class_IsAReferenceTypeWithItsMembers()
+    {
+        var program = AssertNoDiagnostics("""
+            namespace N
+            class C(let A: Int, b: Long, var D: C) {
+                func F(): Int = A
+                func G(n: Int) = self
+            }
+            func Main() { }
+            """);
+
+        var type = Assert.IsType<ClassSymbol>(Assert.Single(program.Constructors).Symbol.DeclaringType);
+        Assert.Empty(program.Structs);
+        Assert.Equal(("N", "C", false, "class"), (type.Namespace, type.Name, type.IsValueType, type.KindName));
+        Assert.Equal(["A", "b", "D"], type.Constructor.Parameters.Select(static parameter => parameter.Name));
+        Assert.Equal([("A", false), ("D", true)], type.Properties.Select(static property => (property.Name, property.Setter is not null)));
+        Assert.Same(type, type.Properties[1].Type);
+        Assert.Equal<TypeSymbol>([TypeSymbol.Int, type], type.Methods.Select(static method => method.ReturnType));
+        Assert.All(type.Methods, static method => Assert.False(method.IsMutating));
+    }
+
+    [Theory]
+    [InlineData("Get()")]
+    [InlineData("self.Get()")]
+    [InlineData("other.Get()")]
+    public void Method_IsCalledOnAReference(string call)
+    {
+        var program = AssertNoDiagnostics($$"""
+            class C {
+                func Get(): Int = 1
+                func Use(other: C) { let n = {{call}} }
+            }
+            func Main() { }
+            """);
+
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Body.Statements));
+        var bound = Assert.IsType<BoundCallExpression>(declaration.Initializer);
+        Assert.Equal(ReceiverPassing.Reference, bound.ReceiverPassing);
+        Assert.False(bound.NeedsReceiverCopy);
+        Assert.Equal(call.StartsWith("other", StringComparison.Ordinal), bound.Receiver is not BoundSelfExpression);
+    }
+
+    [Theory]
+    [InlineData("self = C()", "SILK2128 3:1: Cannot assign to 'self' in a class")]
+    [InlineData("self += 1", "SILK2128 3:1: Cannot assign to 'self' in a class")]
+    [InlineData("self++", "SILK2128 3:1: Cannot assign to 'self' in a class")]
+    [InlineData("self = 1", "SILK2128 3:1: Cannot assign to 'self' in a class")]
+    public void AssigningSelf_IsReportedAtSelf(string statement, string error)
+        => AssertErrors($"class C {{\nfunc F() {{\n{statement} }} }}\nfunc Main() {{ }}", error);
+
+    [Theory]
+    [InlineData("open", "class C(let P: Int)", "The modifier 'open'")]
+    [InlineData("abstract", "class C(let P: Int)", "The modifier 'abstract'")]
+    [InlineData("sealed", "class C(let P: Int)", "The modifier 'sealed'")]
+    [InlineData("private", "class C(let P: Int)", "The modifier 'private'")]
+    [InlineData("internal", "class C(let P: Int)", "The modifier 'internal'")]
+    public void ModifierOfAClassThatIsNotYetSupported_IsReportedOnce(string modifier, string declaration, string description)
+        => AssertErrors(
+            $"{modifier} {declaration}\nfunc Main() {{ C(1).P }}", $"SILK2015 1:1: {description} is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("open")]
+    [InlineData("override")]
+    [InlineData("protected")]
+    [InlineData("private")]
+    [InlineData("internal")]
+    public void ModifierOfAMemberThatIsNotYetSupported_IsReportedOnce(string modifier)
+        => AssertErrors(
+            $"class C(\n{modifier} let P: Int) {{\n{modifier} func F(): Int = P }}\nfunc Main() {{ C(1).F() }}",
+            $"SILK2015 2:1: The modifier '{modifier}' is not yet supported by the compiler",
+            $"SILK2015 3:1: The modifier '{modifier}' is not yet supported by the compiler");
+
+    [Fact]
+    public void AbstractMethod_NeedsNoBody()
+        => AssertErrors(
+            "class C {\nabstract func F(): Int }\nfunc Main() { C().F() }",
+            "SILK2015 2:1: The modifier 'abstract' is not yet supported by the compiler");
+
+    [Fact]
+    public void Final_IsTheDefault_AndPublicToo()
+        => AssertNoDiagnostics("public final class C(public final let P: Int) { public final func F(): Int = P }\nfunc Main() { C(1).F() }");
+
+    [Theory]
+    [InlineData("const class C(let P: Int)", "SILK2109 1:1: 'const' does not apply to a class")]
+    [InlineData("local class C(let P: Int)", "SILK2109 1:1: 'local' does not apply to a class")]
+    [InlineData("mutating class C(let P: Int)", "SILK2061 1:1: 'mutating' applies only to struct members")]
+    [InlineData("protected class C(let P: Int)", "SILK2112 1:1: 'protected' applies only to members of a class")]
+    [InlineData("class C(mutating let P: Int)", "SILK2061 1:9: 'mutating' applies only to struct members")]
+    [InlineData("class C(abstract let P: Int)", "SILK2109 1:9: 'abstract' does not apply to a constructor parameter")]
+    [InlineData("class C(final p: Int)", "SILK2109 1:9: 'final' does not apply to a constructor parameter without 'let' or 'var'")]
+    [InlineData("class C(protected p: Int)", "SILK2109 1:9: 'protected' does not apply to a constructor parameter without 'let' or 'var'")]
+    [InlineData("class C(p: Int) { mutating func F() { } }", "SILK2061 1:19: 'mutating' applies only to struct members")]
+    [InlineData("class C(p: Int) { sealed func F() { } }", "SILK2109 1:19: 'sealed' does not apply to a method")]
+    public void ModifierThatDoesNotApply_IsAnError(string declaration, string error)
+        => AssertErrors($"{declaration}\nfunc Main() {{ C(1) }}", error);
+
+    [Theory]
+    [InlineData("let P: Int = 1", "A property in a class body")]
+    [InlineData("init(n: Int) { }", "An 'init' in a class")]
+    [InlineData("deinit { }", "A 'deinit'")]
+    [InlineData("subscript(i: Int): Int { get = 1 }", "A subscript")]
+    public void MemberThatIsNotYetSupported_IsReportedOnce_AndTheOthersAreChecked(string member, string description)
+        => AssertErrors(
+            $"class C {{\n{member}\nfunc F(): Int = \"\" }}\nfunc Main() {{ let c = C(); c.F() }}",
+            $"SILK2015 2:1: {description} is not yet supported by the compiler",
+            "SILK2009 3:17: Cannot convert type 'String' to 'Int'");
+
+    [Theory]
+    [InlineData("class Inner(let N: Int)", "A nested class")]
+    [InlineData("struct Inner(let N: Int)", "A nested struct")]
+    [InlineData("interface Inner { }", "A nested interface")]
+    [InlineData("enum Inner { A }", "A nested enum")]
+    public void TypeInAClass_IsReportedOnce_AndNotAtItsUses(string type, string description)
+        => AssertErrors(
+            $$"""
+            class C {
+            {{type}}
+            func F(i: Inner): Inner = Inner(1, 2)
+            }
+            func G(i: C.Inner): Int = C.Inner(1).N
+            func Main() { C().F(C.Inner(1)); C.Inner }
+            """,
+            $"SILK2015 2:1: {description} is not yet supported by the compiler");
+
+    [Fact]
+    public void PropertyAndSubscriptOfTheBody_AreNotReportedAtTheirUses()
+        => AssertErrors(
+            "class C {\nlet P: Int = 1\nsubscript(i: Int): Int { get = 1 }\nfunc F(): Int = P + self.P + self[1] }\nfunc Main() { let c = C(); c.P = 1; c[1] }",
+            "SILK2015 2:1: A property in a class body is not yet supported by the compiler",
+            "SILK2015 3:1: A subscript is not yet supported by the compiler");
+
+    [Fact]
+    public void GenericClassAndConstraint_AreReported()
+        => AssertErrors(
+            "class C<T>(let P: T)\nclass D where Int : Any\nfunc F(c: C<Int>) { c.P; C(1) }\nfunc Main() { D() }",
+            "SILK2015 1:8: A generic class is not yet supported by the compiler",
+            "SILK2015 2:9: A constraint on a class is not yet supported by the compiler");
+
+    [Fact]
+    public void BaseTypes_AreReported_AndWhatMayBeInheritedIsNot()
+        => AssertErrors(
+            """
+            class Base
+            class C(x: Int) : Base(), I, J by x {
+                func F(): Int { Inherited(); return self.Other }
+            }
+            func Take(b: Base) { }
+            func Main() {
+                let b: Base = C(1)
+                Take(C(1))
+                C(1).Inherited
+                C.Static
+                let n: Int = C(1)
+            }
+            """,
+            "SILK2015 2:19: A base type of a class is not yet supported by the compiler",
+            "SILK2015 2:27: A base type of a class is not yet supported by the compiler",
+            "SILK2015 2:32: Delegation with 'by' is not yet supported by the compiler",
+            "SILK2009 11:18: Cannot convert type 'C' to 'Int'");
+
+    [Theory]
+    [InlineData("C() === Base()")]
+    [InlineData("Base() !== C()")]
+    [InlineData("C() == Base()")]
+    [InlineData("C() + C()")]
+    [InlineData("C() < 1")]
+    [InlineData("-C()")]
+    [InlineData("C().Own(\"\")")]
+    [InlineData("C().Own()")]
+    [InlineData("C.Own(1)")]
+    [InlineData("C().Equals(1, 2)")]
+    [InlineData("C().Own(if true { \"a\" } else { \"b\" })")]
+    [InlineData("C().Own(true ? 1 : 3000000000)")]
+    public void ExpressionThatMayUseABaseType_IsNotReported(string expression)
+        => AssertErrors(
+            $$"""
+            class Base
+            class C : Base() { func Own(n: Int) { Own("a"); self.Own(1, 2); Help(1) } }
+            func Help(s: String) { }
+            func Main() { {{expression}} }
+            """,
+            "SILK2015 2:11: A base type of a class is not yet supported by the compiler");
+
+    [Fact]
+    public void DefaultOfAConstructorParameter_MayUseAnInheritedStaticMember()
+        => AssertErrors(
+            "class C(let B: Bool = Foo(1), let D: Int = Bar, let E: Int = Help(1)) : Base()\nclass Base\nfunc Help(s: String): Int = 1\nfunc Main() { }",
+            "SILK2015 1:73: A base type of a class is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("C.X", "SILK2067 3:17: 'C.X' is not static; use it through a value of type 'C'")]
+    [InlineData("C.X = 3", "SILK2067 3:17: 'C.X' is not static; use it through a value of type 'C'")]
+    [InlineData("C() === \"\"", "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'String'")]
+    [InlineData("C() === 1", "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'Int'")]
+    [InlineData("C() && true", "SILK2020 3:19: Operator '&&' cannot be applied to operands of type 'C' and 'Bool'")]
+    public void ErrorThatABaseTypeCannotCause_IsReported(string statement, string error)
+        => AssertErrors(
+            $"class C(var X: Int = 1) : Base()\nclass Base\nfunc Main() {{ {statement} }}",
+            "SILK2015 1:27: A base type of a class is not yet supported by the compiler",
+            error);
+
+    [Fact]
+    public void CallThatDoesNotFit_InAClassWithoutBaseTypes_IsReported()
+        => AssertErrors(
+            "class C { func Own(n: Int) { Help(1); Own(\"\") } }\nfunc Help(s: String) { }\nfunc Main() { C() === \"\" }",
+            "SILK2007 1:35: Argument for parameter 's' of 'Help': cannot convert type 'Int' to 'String'",
+            "SILK2007 1:43: Argument for parameter 'n' of 'C.Own': cannot convert type 'String' to 'Int'",
+            "SILK2020 3:19: Operator '===' cannot be applied to operands of type 'C' and 'String'");
+
+    [Theory]
+    [InlineData("func ToString(): String = \"\"", "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'")]
+    [InlineData("func GetHashCode(): Int = 1", "SILK2122 2:6: 'GetHashCode' must be marked 'override' because it overrides 'Any.GetHashCode'")]
+    [InlineData("func Equals(other: Any): Bool = true", "SILK2122 2:6: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]
+    [InlineData("func GetType(): Int = 1", "SILK2129 2:6: 'GetType' would hide the inherited method 'Any.GetType'")]
+    public void MethodWithTheSignatureOfOneOfAny_IsAnError(string method, string error)
+        => AssertErrors($"class C {{\n{method} }}\nfunc Main() {{ C().ToString() }}", error);
+
+    [Fact]
+    public void NamesOfTheGeneratedMembersOfStructs_AreFreeInAClass()
+        => AssertNoDiagnostics("class C(let Deconstruct: Int) { func Copy(): C = self\nfunc op_Equality(a: C, b: C): Bool = true }\nfunc Main() { C(1).Copy() }");
+
+    [Theory]
+    [InlineData("class C(let ToString: Int)", "SILK2121 1:13: A property cannot be named 'ToString', because every class has a member with that name")]
+    [InlineData("class C(let C: Int)", "SILK2102 1:13: A member cannot have the name of its type, 'C'")]
+    [InlineData("class C(let P: Int) { func P() { } }", "SILK2003 1:28: A symbol named 'P' is already defined in this scope")]
+    [InlineData("class C(p: Int) { func F(): Int = p }", "SILK2100 1:35: 'p' is only a constructor parameter; declare it with 'let' or 'var' to use it in members")]
+    public void NameThatIsTaken_IsAnError(string declaration, string error)
+        => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
+
+    [Fact]
+    public void AbandonedClass_DeclaresItsName()
+        => AssertOnlySyntaxErrors("class Bad(let X Int)\nfunc F(b: Bad): Bad = b\nfunc Main() { let b: Bad = Bad(1); b.X; F(b); Bad.Y }");
+
+    [Fact]
+    public void StructThatContainsItselfThroughAClass_IsNoCycle()
+        => AssertNoDiagnostics("struct S(let C: C)\nclass C(var S: S, var Other: C)\nfunc Main() { }");
+}

@@ -24,10 +24,10 @@ internal sealed class BoundProgram(
     /// <summary>
     /// Gets the structs that the program declares, in source order.
     /// </summary>
-    public IReadOnlyList<StructSymbol> Structs { get; } = [.. constructors.Select(static constructor => constructor.Symbol.DeclaringType)];
+    public IReadOnlyList<StructSymbol> Structs { get; } = [.. constructors.Select(static constructor => constructor.Symbol.DeclaringType).OfType<StructSymbol>()];
 
     /// <summary>
-    /// Gets the primary constructor of each of the <see cref="Structs"/>, in the same order.
+    /// Gets the primary constructor of each class and struct that the program declares, in source order.
     /// </summary>
     public IReadOnlyList<BoundConstructor> Constructors { get; } = constructors;
 

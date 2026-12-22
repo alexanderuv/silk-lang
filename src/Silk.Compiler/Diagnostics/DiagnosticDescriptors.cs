@@ -854,11 +854,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An assignment of <c>self</c>, or of a member of a struct, that may not change where it is
-        /// (rule 4.4). Arguments: the member, or <c>self</c>, and the reason.
+        /// (rule 4.4), or of a member of <c>self</c> in a default value (rule 4.16.4). Arguments: the
+        /// member, or <c>self</c>, and the reason.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeMember = new(
             id: "SILK2087",
-            title: "Cannot change a struct",
+            title: "Cannot change a value",
             messageFormat: "Cannot change '{0}' because {1}",
             severity: DiagnosticSeverity.Error);
 
@@ -1086,13 +1087,13 @@ internal static class DiagnosticDescriptors
         /// </summary>
         public static readonly DiagnosticDescriptor PropertyNamedLikeCommonMember = new(
             id: "SILK2121",
-            title: "Property with the name of a generated member",
+            title: "Property with the name of a common member",
             messageFormat: "A property cannot be named '{0}', because every {1} has a member with that name",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A method that overrides another without saying so (rule 4.4.6). Arguments: the method's
-        /// name and the type that declares the other.
+        /// A method that overrides another without saying so (rules 4.4.6 and 4.9.6). Arguments: the
+        /// method's name and the type that declares the other.
         /// </summary>
         public static readonly DiagnosticDescriptor MissingOverride = new(
             id: "SILK2122",
@@ -1145,6 +1146,23 @@ internal static class DiagnosticDescriptors
             id: "SILK2127",
             title: "'mutating' override",
             messageFormat: "'{0}' cannot be 'mutating', because it is also called on values that may not change",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An assignment of <c>self</c> in a class (rule 4.4.4).</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToSelfInClass = new(
+            id: "SILK2128",
+            title: "'self' assigned in a class",
+            messageFormat: "Cannot assign to 'self' in a class",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that would hide an inherited one, which cannot be overridden (rule 4.9.4).
+        /// Arguments: the member's name, and the kind of the inherited member and the type that declares it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor HidesInheritedMember = new(
+            id: "SILK2129",
+            title: "Member hides an inherited one",
+            messageFormat: "'{0}' would hide the inherited {1} '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
     }
 
