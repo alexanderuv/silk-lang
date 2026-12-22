@@ -73,6 +73,26 @@ public sealed class ReferenceSetTests : IDisposable
     public void HasInternalType_KnowsTheTypesThatAreNotPublic(string @namespace, string name, bool exists)
         => Assert.Equal(exists, Load(typeof(Library).Assembly.Location).HasInternalType(@namespace, name));
 
+    [Theory]
+    [InlineData("Lib", true)]
+    [InlineData("Lib.Concealed", true)]
+    [InlineData("AllHidden", true)] // Around the namespace of the type
+    [InlineData("AllHidd", false)]
+    [InlineData("Other", false)] // Public types only
+    public void HasInternalNamespace_KnowsTheNamespacesOfTheTypesThatAreNotPublic(string @namespace, bool exists)
+        => Assert.Equal(exists, Load(typeof(Library).Assembly.Location).HasInternalNamespace(@namespace));
+
+    [Fact]
+    public void ComparedTypes_AreThoseThatTheTypeItselfIsComparableWith()
+    {
+        var references = Load(typeof(Library).Assembly.Location);
+
+        Assert.Same(FindType(references, "System", "Weight"), Assert.Single(FindType(references, "System", "Weight").ComparedTypes));
+        Assert.Empty(FindType(references, "System", "Load").ComparedTypes); // It inherits the interface.
+        Assert.Same(TypeSymbol.Int, Assert.Single(FindType(references, "System", "Int32").ComparedTypes));
+        Assert.Empty(FindType(references, "System", "DayOfWeek").ComparedTypes);
+    }
+
     [Fact]
     public void FindGenericNestedType_FindsAPublicTypeByItsNameWithoutArity()
     {

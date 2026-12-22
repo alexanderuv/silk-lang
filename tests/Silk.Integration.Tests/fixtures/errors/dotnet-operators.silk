@@ -1,0 +1,17 @@
+// Operators on .NET values, and functions used as values.
+func Math(a: Int): Int = a
+
+func Main() {
+    // No type defines these.
+    let b = System.Text.StringBuilder() + "x"
+    let c = DayOfWeek.Monday + "b"
+    let a: Any = 1
+    let d = a + 1
+    let e = !a
+
+    // This one is defined, but not yet supported.
+    let f = TimeSpan.Zero + TimeSpan.Zero
+
+    let m = Math
+    let p = Print
+}

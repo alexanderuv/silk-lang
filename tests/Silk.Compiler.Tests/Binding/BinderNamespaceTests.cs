@@ -117,4 +117,26 @@ public sealed class BinderNamespaceTests
 
         Assert.Contains("'Describe'", diagnostic.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("let m = Math", "Math", 13)]
+    [InlineData("let p = Print", "Print", 13)]
+    [InlineData("Print(Twice)", "Twice", 11)]
+    [InlineData("Print(\"$Twice\")", "Twice", 12)]
+    [InlineData("Twice.Length", "Twice", 5)]
+    [InlineData("Twice.Call()", "Twice", 5)]
+    [InlineData("let n = 1 + (Print)", "Print", 18)]
+    public void Identifier_NamingAFunction_IsAFunctionThatMustBeCalled(string statement, string name, int column)
+    {
+        var diagnostic = AssertSingleError($$"""
+            func Math(a: Int): Int = a
+            func Twice(a: Int): Int = a * 2
+            func Twice(a: Long): Long = a * 2
+            func Main() {
+                {{statement}}
+            }
+            """, DiagnosticDescriptors.Binder.FunctionUsedAsValue, 5, column);
+
+        Assert.Equal($"'{name}' is a function and must be called", diagnostic.Message);
+    }
 }

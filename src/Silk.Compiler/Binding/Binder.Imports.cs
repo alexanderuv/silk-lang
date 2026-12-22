@@ -129,17 +129,10 @@ internal sealed partial class Binder
             if (member is not null)
                 known++;
         }
-        else
+        else if (FindInternalType(names) is { } hidden)
         {
-            // A namespace whose types are all hidden is not one a program can name.
-            for (var i = known; i < names.Length; i++)
-            {
-                if (!_core.References.HasInternalType(string.Join('.', names[..i]), names[i]))
-                    continue;
-
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[i].Span, names[i], "internal");
-                return;
-            }
+            ReportInternalType(parts[hidden].Span, names[hidden]);
+            return;
         }
 
         _diagnostics.Report(

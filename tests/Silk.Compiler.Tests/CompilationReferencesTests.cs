@@ -283,6 +283,9 @@ public sealed class CompilationReferencesTests : IDisposable
     [InlineData("Print(Thing.M() == Thing.M())")]
     [InlineData("Print(Thing.M() == 1)", "SILK2020 30: Operator '==' cannot be applied to operands of type 'Thing' and 'Int'")]
     [InlineData("Print(\"a\" === Thing.M())", "SILK2020 24: Operator '===' cannot be applied to operands of type 'String' and 'Thing'")]
+    [InlineData("Print(Thing.M() + 1)", "SILK2070 30: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(1 < Thing.M())", "SILK2070 22: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(-Thing.M())", "SILK2070 20: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("Print(Thing.Many() === Guid().GetType().GetInterfaces())", "SILK2070 33: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("Print(Thing.Many() === \"a\".ToCharArray())", "SILK2020 33: Operator '===' cannot be applied to operands of type 'Array<Thing!>' and 'Array<Char>'")]
     public void ConversionOrComparison_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
@@ -304,10 +307,12 @@ public sealed class CompilationReferencesTests : IDisposable
 
     [Theory]
     [InlineData("Object", 0x12, "let x: IDisposable = Thing.M()", "SILK2070 35: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Object", 0x12, "Print(Thing.M() < Thing.M())", "SILK2070 30: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Object", 0x12, "Print(Thing.M() + Thing.M())", "SILK2020 30: Operator '+' cannot be applied to operands of type 'Thing' and 'Thing'")]
     [InlineData("Object", 0x12, "let x: System.IO.Stream = Thing.M()", "SILK2009 40: Cannot convert type 'Thing' to 'Stream'")]
     [InlineData("ValueType", 0x11, "let x: IDisposable = Thing.M()", "SILK2070 35: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("ValueType", 0x11, "let x: Array = Thing.M()", "SILK2009 29: Cannot convert type 'Thing' to 'Array'")]
-    public void Conversion_WhenAnInterfaceIsNotReferenced_NamesItsAssemblyOnlyForAnInterface(string baseType, byte typeCode, string statement, string expected)
+    public void ConversionOrOrdering_WhenAnInterfaceIsNotReferenced_NamesItsAssemblyOnlyForAnInterface(string baseType, byte typeCode, string statement, string expected)
     {
         var path = Path.Combine(_directory.FullPath, "Lib.dll");
         File.WriteAllBytes(path, new TestAssembly("Lib")

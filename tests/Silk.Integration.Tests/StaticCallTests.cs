@@ -114,7 +114,7 @@ public sealed class StaticCallTests
     [InlineData("Library.TakesRefStruct(1)", "Library.TakesRefStruct", "'ref struct' types")]
     [InlineData("Library.TakesNullable(1)", "Library.TakesNullable", "Nullable<T>")]
     [InlineData("Library.Changed()", "Library.Changed", "events")]
-    [InlineData("Library.Changed += Main", "Library.Changed", "events", "SILK2001 2:20: The name 'Main' does not exist in the current context")]
+    [InlineData("Library.Changed += Main", "Library.Changed", "events", "SILK2084 2:20: 'Main' is a function and must be called")]
     [InlineData("Holder.Describe()", "Holder.Describe", "generic types")]
     [InlineData("GenericBase.Argument()", "GenericBase.Argument", "generic types")]
     public void MemberOfALaterVertical_IsAnErrorNamingTheFeature(string statement, string member, string feature, params string[] alsoExpected)
@@ -199,16 +199,6 @@ public sealed class StaticCallTests
     [InlineData("Print(-TimeSpan.FromHours(1))", 7)]
     public void OperatorOfADotNetType_IsNotYetSupported(string statement, int column)
         => AssertError(statement, $"SILK2015 2:{column}: An operator of a .NET type is not yet supported by the compiler");
-
-    [Theory]
-    [InlineData("+= TimeSpan.FromHours(1)")]
-    [InlineData("++")]
-    public void AssigningOperatorOfADotNetType_IsNotYetSupported(string operation) => AssertDiagnostics($$"""
-        func Main() {
-            var span = TimeSpan.FromHours(1)
-            span {{operation}}
-        }
-        """, "SILK2015 3:10: An operator of a .NET type is not yet supported by the compiler");
 
     [Theory]
     [InlineData("Print(Int.self)", 7, "self")]

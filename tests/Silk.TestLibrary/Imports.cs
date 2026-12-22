@@ -92,6 +92,18 @@ namespace Lib.Concealed
     internal class Secret;
 }
 
+namespace AllHidden.Deep
+{
+    /// <summary>The only type of a namespace inside another that has none.</summary>
+    internal class Secret;
+}
+
+namespace System
+{
+    /// <summary>A type that is not public, in the namespace that needs no import.</summary>
+    internal class HiddenInSystem;
+}
+
 namespace Other
 {
     /// <summary>A type with the name of one in <see cref="Lib"/>.</summary>

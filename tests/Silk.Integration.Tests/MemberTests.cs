@@ -486,8 +486,8 @@ public sealed class MemberTests
     [InlineData("Traced().Narrow += 1", "SILK2026 2:1: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("let b: Byte = Int.MaxValue", "SILK2026 2:15: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
     [InlineData("Traced().Narrow = Constants.Int32", "SILK2026 2:19: Cannot implicitly convert type 'Int' to 'UInt8' because the conversion could lose data; use 'ToUInt8()' to convert it")]
-    [InlineData("DayOfWeek.Friday + 1", "SILK2015 2:18: An operator of a .NET type is not yet supported by the compiler")]
-    [InlineData("Traced().Other++", "SILK2015 2:15: An operator of a .NET type is not yet supported by the compiler")]
+    [InlineData("DayOfWeek.Friday + 1", "SILK2020 2:18: Operator '+' cannot be applied to operands of type 'DayOfWeek' and 'Int'")]
+    [InlineData("Traced().Other++", "SILK2021 2:15: Operator '++' cannot be applied to an operand of type 'Traced'")]
     [InlineData("Fields.SharedFlag++", "SILK2021 2:18: Operator '++' cannot be applied to an operand of type 'String'")]
     public void ValueThatDoesNotConvert_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 

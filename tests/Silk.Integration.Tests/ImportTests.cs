@@ -141,6 +141,53 @@ public sealed class ImportTests
     public void ImportOfATypeThatIsNotPublic_IsAnError(string import, string position, string name, string visibility)
         => AssertErrors(import, "", $"SILK2066 {position}: '{name}' is {visibility} and cannot be used here");
 
+    [Theory]
+    [InlineData("import Lib", "Secret()", 1)]
+    [InlineData("import Lib", "let s: Secret", 8)]
+    [InlineData("import Lib", "let s = Secret", 9)]
+    [InlineData("import Lib", "Secret.Make()", 1)]
+    [InlineData("import Lib", "Print(Secret.Level)", 7)]
+    [InlineData("import Lib", "Secret = 1", 1)]
+    [InlineData("import Lib", "let s: Secret.Part", 8)]
+    [InlineData("namespace Lib", "Secret()", 1)]
+    [InlineData("namespace Lib.Concealed", "let s: Secret", 8)]
+    [InlineData("", "Lib.Secret()", 5)]
+    [InlineData("", "let s: Lib.Secret", 12)]
+    [InlineData("", "let s = Lib.Secret", 13)]
+    [InlineData("", "Lib.Secret.Make()", 5)]
+    [InlineData("", "let s: Lib.Secret.Part", 12)]
+    [InlineData("", "Lib.Concealed.Secret()", 15)]
+    [InlineData("", "let s: Lib.Concealed.Secret", 22)]
+    [InlineData("", "let s = Lib.Concealed.Secret.Level", 23)]
+    [InlineData("", "AllHidden.Deep.Secret.Make()", 16)]
+    [InlineData("", "let s: AllHidden.Deep.Secret", 23)]
+    public void UseOfATypeThatIsNotPublic_IsAnErrorAtItsName(string imports, string statement, int column)
+        => AssertErrors(imports, statement, $"SILK2066 3:{column}: 'Secret' is internal and cannot be used here");
+
+    [Theory]
+    [InlineData("let x: Shape.Hidden", 14)]
+    [InlineData("let x: Shape.Hidden.Part", 14)]
+    [InlineData("let x: System.Shape.Hidden.Part.Nested", 21)]
+    [InlineData("Shape.Hidden.Part()", 7)]
+    public void UseOfANestedTypeThatIsNotPublic_IsAnErrorAtItsName(string statement, int column)
+        => AssertErrors("", statement, $"SILK2066 3:{column}: 'Hidden' is protected and cannot be used here");
+
+    [Fact]
+    public void TypeOfSystemThatIsNotPublic_IsAnErrorWithoutAnImport() => AssertErrors(
+        "", "HiddenInSystem()",
+        "SILK2066 3:1: 'HiddenInSystem' is internal and cannot be used here");
+
+    [Theory]
+    [InlineData("", "Secret()", "SILK2002 3:1: The function 'Secret' does not exist")] // Not imported
+    [InlineData("", "let s: Secret", "SILK2014 3:8: The type 'Secret' could not be found")]
+    [InlineData("", "Lib.Concealed.Nope()", "SILK2073 3:5: The namespace 'Lib' has no type named 'Concealed'")]
+    [InlineData("", "let s: Lib.Concealed.Nope", "SILK2014 3:8: The type 'Lib.Concealed.Nope' could not be found")]
+    [InlineData("", "let s: Lib.Item.Nope", "SILK2014 3:8: The type 'Lib.Item.Nope' could not be found")]
+    [InlineData("", "AllHidden.Nope()", "SILK2001 3:1: The name 'AllHidden' does not exist in the current context")]
+    [InlineData("", "let a = AllHidden", "SILK2001 3:9: The name 'AllHidden' does not exist in the current context")]
+    public void NameThatNoTypeHas_IsNotBlamedOnATypeThatIsNotPublic(string imports, string statement, string expected)
+        => AssertErrors(imports, statement, expected);
+
     [Fact]
     public void AliasOfANamespace_IsAnError() => AssertErrors(
         "import System.Text as T", "T.StringBuilder()",

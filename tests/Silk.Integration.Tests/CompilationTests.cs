@@ -234,7 +234,7 @@ public sealed class CompilationTests
         {
             "errors/dotnet-members.silk",
             [
-                $"{Binder.MemberIsMethod.Id} 4:16: 'StringBuilder.ToString' is a method and must be called",
+                $"{Binder.FunctionUsedAsValue.Id} 4:16: 'StringBuilder.ToString' is a method and must be called",
                 $"{Binder.NotCallable.Id} 5:14: 'Length' is a property of type 'Int' and cannot be called",
                 $"{Binder.MemberIsNotStatic.Id} 6:37: 'StringBuilder.Length' is not static; use it through a value of type 'StringBuilder'",
                 $"{Binder.MemberIsStatic.Id} 7:13: 'Int.MaxValue' is static; use it through the type 'Int'",
@@ -420,6 +420,18 @@ public sealed class CompilationTests
         // A local is not in scope before its declaration.
         { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
         { "errors/vararg-after-colon.silk", [$"{Parser.ExpectedType.Id} 1:19: Expected type, got 'vararg'"] },
+        {
+            "errors/dotnet-operators.silk",
+            [
+                $"{Binder.UndefinedBinaryOperator.Id} 6:41: Operator '+' cannot be applied to operands of type 'StringBuilder' and 'String'",
+                $"{Binder.UndefinedBinaryOperator.Id} 7:30: Operator '+' cannot be applied to operands of type 'DayOfWeek' and 'String'",
+                $"{Binder.UndefinedBinaryOperator.Id} 9:15: Operator '+' cannot be applied to operands of type 'Any' and 'Int'",
+                $"{Binder.UndefinedUnaryOperator.Id} 10:13: Operator '!' cannot be applied to an operand of type 'Any'",
+                $"{Binder.UnsupportedConstruct.Id} 13:27: An operator of a .NET type is not yet supported by the compiler",
+                $"{Binder.FunctionUsedAsValue.Id} 15:13: 'Math' is a function and must be called",
+                $"{Binder.FunctionUsedAsValue.Id} 16:13: 'Print' is a function and must be called",
+            ]
+        },
         {
             "errors/static-calls.silk",
             [
