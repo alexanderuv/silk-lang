@@ -175,7 +175,8 @@ internal sealed partial class Binder
 
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         _declaredFunctions.Add(method);
-        if (isNameFree && !CheckOverride(method, declaration, replaced) && replaced is not null)
+        var isValid = isNameFree && CheckOverride(method, declaration, replaced);
+        if (!isValid && replaced is not null)
         {
             // Whether a call means this method or the one that every struct has is not known.
             DeclareFailedMember(type, method.Name);

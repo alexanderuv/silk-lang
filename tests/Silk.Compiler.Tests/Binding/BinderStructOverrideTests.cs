@@ -91,6 +91,13 @@ public sealed class BinderStructOverrideTests
             $"SILK2121 2:26: A property cannot be named '{name}', because every struct has a member with that name");
 
     [Fact]
+    public void PropertyAndInvalidOverrideOfOneName_AreNotReportedAtTheirUses()
+        => AssertErrors(
+            "struct S(let ToString: Int) {\noverride func ToString(): Int = 1 }\nfunc Main() { let s = S(1)\nPrint(s)\nPrint(s.ToString)\nPrint(s.ToString()) }",
+            "SILK2121 1:14: A property cannot be named 'ToString', because every struct has a member with that name",
+            "SILK2003 2:15: A symbol named 'ToString' is already defined in this scope");
+
+    [Fact]
     public void SecondOverride_IsADuplicate()
         => AssertErrors(
             "struct S {\noverride func ToString(): String = \"\"\noverride func ToString(): String = \"\" }\nfunc Main() { Print(S()) }",

@@ -123,8 +123,8 @@ internal sealed class TextConversion(CoreTypes core)
     /// </summary>
     private BoundExpression TextOfDeclaredStruct(BoundExpression value, StructSymbol type, SyntaxNode syntax)
     {
-        // An override with another return type has been reported, so the text does not matter.
-        if (type.ToStringMethod.ReturnType != TypeSymbol.String)
+        // The return type of the override is erroneous, which has been reported, so the text does not matter.
+        if (type.ToStringMethod.ReturnType == TypeSymbol.Error)
             return new BoundBlockExpression(syntax, [new BoundExpressionStatement(syntax, value)], Literal("", syntax));
 
         if (value.IsPlace)
