@@ -626,7 +626,7 @@ public sealed class ParserDeclarationTests
             static member => Assert.Equal("P", Assert.IsType<PropertyDeclaration>(member).Name.Value),
             static member => Assert.Equal("Q", Assert.IsType<PropertyDeclaration>(member).Name.Value),
             static member => Assert.IsType<SubscriptDeclaration>(member),
-            static member => Assert.IsType<InitializerDeclaration>(member));
+            static member => Assert.IsType<ConstructorDeclaration>(member));
     }
 
     [Fact]

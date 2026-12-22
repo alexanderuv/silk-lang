@@ -1074,28 +1074,22 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         return null;
     }
 
-    public override object? VisitInitializerDeclaration(InitializerDeclaration node)
+    public override object? VisitInitializerBlock(InitializerBlock node)
     {
         PrintModifiers(node.Modifiers);
-        Append("init(");
-        PrintSeparatedList(node.Parameters, ", ");
-        Append(")");
-        if (node.Delegation is not null)
-        {
-            Append(": ");
-            node.Delegation.Accept(this);
-        }
-        Append(" ");
+        Append("init ");
         node.Body.Accept(this);
 
         return null;
     }
 
-    public override object? VisitInitializerDelegation(InitializerDelegation node)
+    public override object? VisitConstructorDeclaration(ConstructorDeclaration node)
     {
-        Append(node.IsSelf ? "self(" : "super(");
-        PrintSeparatedList(node.Arguments, ", ");
-        Append(")");
+        PrintModifiers(node.Modifiers);
+        Append("init(");
+        PrintSeparatedList(node.Parameters, ", ");
+        Append(") ");
+        node.Body.Accept(this);
 
         return null;
     }

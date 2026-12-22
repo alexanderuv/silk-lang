@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 
@@ -61,7 +62,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Gets the generated method that returns a copy with some properties replaced (rule 4.4.8). It has
     /// a parameter for each of <see cref="DeclaredTypeSymbol.Properties"/>, whose default is the value of the property.
     /// </summary>
-    public MethodSymbol CopyMethod => _copyMethod ?? throw MembersNotDefined();
+    public MethodSymbol CopyMethod => _copyMethod ?? throw new UnreachableException($"The members of '{Name}' are not defined yet.");
 
     /// <summary>
     /// Gets the constructor that <see cref="CopyMethod"/> calls, which no program can: it takes a value
@@ -71,9 +72,9 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public ConstructorSymbol? CopyConstructor { get; private set; }
 
     /// <inheritdoc/>
-    public override void DefineMembers(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
+    public override void DefinePrimaryConstructor(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
     {
-        base.DefineMembers(parameters, properties);
+        base.DefinePrimaryConstructor(parameters, properties);
         _copyMethod = new MethodSymbol(
             this, "Copy", [.. Properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i, hasDefault: true))], this);
         CommonMethods = CommonMethods.Add(_copyMethod);

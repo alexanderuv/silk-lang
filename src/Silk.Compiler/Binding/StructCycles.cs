@@ -56,12 +56,15 @@ internal sealed class StructCycles
     /// has been reported.
     /// </summary>
     private static ImmutableArray<PropertySymbol> PartsOf(StructSymbol type)
-        => [.. type.Constructor.Parameters
-            .Zip(type.Constructor.Properties)
-            .Where(static pair => !pair.First.IsVararg)
-            .Select(static pair => pair.Second)
-            .OfType<PropertySymbol>()
-            .DistinctBy(static property => property.Name)];
+        => type.PrimaryConstructor is not { } constructor ? [] :
+        [
+            .. constructor.Parameters
+                .Zip(constructor.Properties)
+                .Where(static pair => !pair.First.IsVararg)
+                .Select(static pair => pair.Second)
+                .OfType<PropertySymbol>()
+                .DistinctBy(static property => property.Name),
+        ];
 
     /// <summary>
     /// Finds the shortest path from the struct that declares <paramref name="property"/>, which is on

@@ -33,14 +33,14 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     /// Creates the definitions of a struct.
     /// </summary>
     /// <param name="symbol">The struct.</param>
-    /// <param name="constructor">Its primary constructor.</param>
+    /// <param name="type">The struct with its constructors.</param>
     /// <param name="methods">
     /// The methods that the program declares, the <see cref="Lowering.GeneratedMethods"/>, and their
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
     /// <param name="valueType"><c>System.ValueType</c>.</param>
-    public EmittedStruct(StructSymbol symbol, BoundConstructor constructor, ImmutableArray<EmittedMethod> methods, EntityHandle valueType)
-        : base(constructor)
+    public EmittedStruct(StructSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, EntityHandle valueType)
+        : base(type)
     {
         _symbol = symbol;
         if (symbol.CopyConstructor is { } copyConstructor)

@@ -26,13 +26,13 @@ public sealed class BinderStructTests
         Assert.Equal(["A.B.S", "A.B.Empty"], program.Structs.Select(static type => type.FullName));
         var type = program.Structs[0];
         Assert.True(type.IsValueType);
-        Assert.Equal(["X", "y", "Z"], type.Constructor.Parameters.Select(static parameter => parameter.Name));
-        Assert.Equal<TypeSymbol>([TypeSymbol.Int, TypeSymbol.Long, TypeSymbol.String], type.Constructor.Parameters.Select(static parameter => parameter.Type));
-        Assert.Equal<TypeSymbol>(type, type.Constructor.ReturnType);
+        Assert.Equal(["X", "y", "Z"], Assert.Single(type.Constructors).Parameters.Select(static parameter => parameter.Name));
+        Assert.Equal<TypeSymbol>([TypeSymbol.Int, TypeSymbol.Long, TypeSymbol.String], Assert.Single(type.Constructors).Parameters.Select(static parameter => parameter.Type));
+        Assert.Equal<TypeSymbol>(type, Assert.Single(type.Constructors).ReturnType);
         Assert.Equal([("X", "get_X", null), ("Z", "get_Z", "set_Z")],
             type.Properties.Select(static property => (property.Name, property.Getter.Name, property.Setter?.Name)));
-        Assert.Equal<PropertySymbol?>([type.Properties[0], null, type.Properties[1]], type.Constructor.Properties);
-        Assert.Empty(program.Structs[1].Constructor.Parameters);
+        Assert.Equal<PropertySymbol?>([type.Properties[0], null, type.Properties[1]], Assert.Single(type.Constructors).Properties);
+        Assert.Empty(Assert.Single(program.Structs[1].Constructors).Parameters);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class BinderStructTests
         Assert.Same(program.Structs[0].Properties[0].Getter, read.Function);
         Assert.Equal(ReceiverPassing.Address, read.ReceiverPassing);
         var creation = Assert.IsType<BoundCallExpression>(read.Receiver);
-        Assert.Same(program.Structs[0].Constructor, creation.Function);
+        Assert.Same(Assert.Single(program.Structs[0].Constructors), creation.Function);
         Assert.Null(creation.Receiver);
     }
 
@@ -401,10 +401,10 @@ public sealed class BinderStructTests
     {
         var program = AssertNoDiagnostics("struct S(let A: Int, b: Long = 1, let C: Int = A)\nstruct Empty\nfunc Main() { S(1) }");
 
-        Assert.Equal(["S", "Empty"], program.Constructors.Select(static constructor => constructor.Symbol.Name));
-        Assert.Equal([null, 1L, null], program.Constructors[0].DefaultConstants.Select(static constant => constant?.BoxedValue));
-        Assert.Equal([false, true, true], program.Constructors[0].Defaults.Select(static value => value is not null));
-        Assert.Empty(program.Constructors[1].Defaults);
+        Assert.Equal(["S", "Empty"], program.Types.Select(static type => type.Symbol.Name));
+        Assert.Equal([null, 1L, null], program.Types[0].Constructors[0].DefaultConstants.Select(static constant => constant?.BoxedValue));
+        Assert.Equal([false, true, true], program.Types[0].Constructors[0].Defaults.Select(static value => value is not null));
+        Assert.Empty(program.Types[1].Constructors[0].Defaults);
     }
 
     [Fact]

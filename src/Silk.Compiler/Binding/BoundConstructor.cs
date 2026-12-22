@@ -3,18 +3,20 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The primary constructor of a class or struct with the default values of its parameters. It gives
-/// each property that it declares the value of its parameter, and then runs <see cref="Body"/>.
+/// A constructor of a class or struct with the default values of its parameters. It gives each
+/// property that it declares the value of its parameter, runs the
+/// <see cref="BoundDeclaredType.Initializers"/> of the type, and then its <see cref="Body"/>.
 /// </summary>
 /// <param name="symbol">The constructor.</param>
 /// <param name="defaults">For each parameter, its default value, or <see langword="null"/>.</param>
 /// <param name="defaultConstants">For each parameter, the constant of its default, or <see langword="null"/>.</param>
-/// <param name="body">What the constructor runs, which stores the initializers of the other properties.</param>
+/// <param name="body">The body.</param>
+/// <param name="delegates">Whether another constructor of the type initializes the object.</param>
 /// <exception cref="ArgumentException">
 /// <paramref name="defaults"/> and <paramref name="defaultConstants"/> do not fit the parameters (see <see cref="BoundCallable"/>).
 /// </exception>
 internal sealed class BoundConstructor(
-    ConstructorSymbol symbol, IReadOnlyList<BoundExpression?> defaults, IReadOnlyList<ConstantValue?> defaultConstants, BoundBlockStatement body)
+    ConstructorSymbol symbol, IReadOnlyList<BoundExpression?> defaults, IReadOnlyList<ConstantValue?> defaultConstants, BoundBlockStatement body, bool delegates)
     : BoundCallable(symbol.Parameters, defaults, defaultConstants)
 {
     /// <summary>
@@ -23,8 +25,13 @@ internal sealed class BoundConstructor(
     public ConstructorSymbol Symbol { get; } = symbol;
 
     /// <summary>
-    /// Gets what the constructor runs once the properties that it declares have their values. It is
-    /// empty if no property has an initializer.
+    /// Gets the body of an additional constructor. That of the primary constructor is empty.
     /// </summary>
     public BoundBlockStatement Body { get; } = body;
+
+    /// <summary>
+    /// Gets whether the constructor must start with <c>self.init(...)</c>, and so leaves it to another
+    /// one to run the initializers and assign the properties (rule 4.6).
+    /// </summary>
+    public bool Delegates { get; } = delegates;
 }

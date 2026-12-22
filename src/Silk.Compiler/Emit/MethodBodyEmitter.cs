@@ -170,12 +170,15 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     private bool IsReference(ParameterSymbol parameter) => _defaultsAreReferences && parameter.HasDefault;
 
     /// <summary>
-    /// Emits the body of <paramref name="constructor"/>, a primary constructor, which gives each
-    /// property that it declares its argument. That of a class then calls the constructor of its base
-    /// class (rule 4.7.3) and stores the initializers of the other properties.
+    /// Emits the body of <paramref name="constructor"/>, which gives each property that it declares its
+    /// argument. That of a class then calls the constructor of its base class (rule 4.7.3). The
+    /// initializers of the type run next, and then the constructor's own code.
     /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="constructor">The constructor, which does not delegate to another one.</param>
+    /// <param name="initializers">The property initializers and initializer blocks of the type.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor)
+    public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor, BoundBlockStatement initializers)
     {
         var type = constructor.Symbol.DeclaringType;
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, type);
@@ -186,9 +189,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             emitter._il.Call(context.References.GetObjectConstructor());
         }
 
+        emitter.EmitBlockStatement(initializers);
         emitter.EmitBlockStatement(constructor.Body);
-
-        emitter._il.OpCode(ILOpCode.Ret);
+        if (constructor.Body.Statements is not [.., BoundExpressionStatement { Expression: BoundReturnExpression }])
+            emitter._il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
 

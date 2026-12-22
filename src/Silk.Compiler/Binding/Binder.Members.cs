@@ -40,7 +40,7 @@ internal sealed partial class Binder
         switch (meaning)
         {
             case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } receiver }:
-                return BindPropertyRead(syntax, syntax.MemberName.Span, property, receiver, context);
+                return BindPropertyRead(syntax, property, receiver, context);
             case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
                 if (!CheckCanRead(syntax.MemberName.Span, member))
                     return new BoundErrorExpression(syntax);
@@ -218,6 +218,12 @@ internal sealed partial class Binder
     private static bool IsTypeKeyword(string name) => name is "self" or "init";
 
     /// <summary>
+    /// Gets whether <paramref name="callee"/>, a member of a value, names a constructor, as in
+    /// <c>self.init(...)</c> (rule 4.6).
+    /// </summary>
+    private static bool IsCallOfConstructor(MemberAccessExpression callee) => callee.Name == "init";
+
+    /// <summary>
     /// Binds a call whose callee is the member <paramref name="callee"/> of a value, type or
     /// namespace: a method, or the constructors of the type of that name.
     /// </summary>
@@ -278,7 +284,9 @@ internal sealed partial class Binder
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 
-        if (!candidates.Unusable.IsEmpty)
+        if (IsCallOfConstructor(callee) && type.Type is DeclaredTypeSymbol && !HasMethod(type, callee.Name))
+            ReportUnsupported(callee.Span, "Calling 'init'");
+        else if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (ofKind.Exists(static level => level.Any()))
             ReportUnsupported(callee.MemberName.Span, "A generic method");
@@ -338,7 +346,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return [declaredType.Constructor];
+            return declaredType.Constructors;
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];

@@ -33,11 +33,17 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public ParameterSymbol? DefaultOf { get; private init; }
 
     /// <summary>
-    /// Gets the property whose initializer this position is inside, or <see langword="null"/> anywhere
-    /// else. The initializer runs in the constructor, which is then the <see cref="Function"/>, but it
-    /// cannot <c>return</c> from it (rule 4.6.4).
+    /// Gets what this position is inside that runs in every constructor and cannot <c>return</c> from it
+    /// (rule 4.6.4), as a message names it: a property initializer or an initializer block. It is
+    /// <see langword="null"/> anywhere else.
     /// </summary>
-    public PropertySymbol? InitializerOf { get; private init; }
+    public string? PlaceWithoutReturn { get; private init; }
+
+    /// <summary>
+    /// Gets whether the code at this position creates the object that is <c>self</c>, so that it may
+    /// assign a <c>let</c> property of it (rule 4.6.3).
+    /// </summary>
+    public bool IsConstruction => Function is ConstructorSymbol && DefaultOf is null;
 
     /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
@@ -60,12 +66,14 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
         => new(scope, function, ImmutableStack<LoopTarget>.Empty) { DefaultOf = parameter };
 
     /// <summary>
-    /// Creates the context of the initializer of <paramref name="property"/>.
+    /// Creates the context of a property initializer or an initializer block of <paramref name="type"/>.
+    /// It runs in every constructor that does not delegate, and the first one stands for all of them.
     /// </summary>
-    /// <param name="property">The property.</param>
-    /// <param name="scope">The scope the initializer is bound in, holding the constructor parameters that it sees.</param>
-    public static BindingContext ForInitializer(PropertySymbol property, FunctionScope scope)
-        => new(scope, property.DeclaringType.Constructor, ImmutableStack<LoopTarget>.Empty) { InitializerOf = property };
+    /// <param name="type">The type.</param>
+    /// <param name="scope">The scope it is bound in, holding the constructor parameters that it sees.</param>
+    /// <param name="place">What it is, as a message names it.</param>
+    public static BindingContext ForInitializer(DeclaredTypeSymbol type, FunctionScope scope, string place)
+        => new(scope, type.Constructors[0], ImmutableStack<LoopTarget>.Empty) { PlaceWithoutReturn = place };
 
     /// <summary>
     /// Creates the context of a nested block: a new scope inside <see cref="Scope"/>.

@@ -146,10 +146,6 @@ internal sealed partial class Binder
             case IdentifierExpression identifier when !syntax.IsSafeNavigation:
                 return ResolveIdentifier(identifier, syntax.Name, context);
 
-            // The object may be used for its members before all of them can be.
-            case var target when !syntax.IsSafeNavigation && WithoutParentheses(target) is SelfExpression self:
-                return AsMeaning(BindSelfExpression(self, context, isReceiver: true));
-
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
                 _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);

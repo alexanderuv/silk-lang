@@ -9,7 +9,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The definitions of a class or struct that the program declares (runtime semantics, appendix A). Those
-/// that both have are here: the primary constructor, with what fills in the defaults of its
+/// that both have are here: the constructors, each with what fills in the defaults of its
 /// parameters, and for each property its accessors and, if it has one, its private backing field.
 /// </summary>
 internal abstract class EmittedDeclaredType
@@ -20,36 +20,23 @@ internal abstract class EmittedDeclaredType
     /// <summary>The attributes of a public constructor.</summary>
     protected const MethodAttributes ConstructorAttributes = AccessorAttributes | MethodAttributes.RTSpecialName;
 
-    private readonly BoundConstructor _bound;
-    private readonly EmittedMethod _constructor;
-
-    // Computes the defaults that a call of the constructor omits, if it has any.
-    private readonly EmittedMethod? _defaultStub;
-
-    // The constructor without parameters that .NET sees when every parameter has a default (rule 10.5.3).
-    private readonly EmittedMethod? _parameterlessConstructor;
+    private readonly BoundDeclaredType _bound;
+    private readonly ImmutableArray<DefinedConstructor> _constructors;
     private readonly ImmutableArray<DefinedProperty> _properties;
 
     /// <summary>
     /// Creates the definitions that a class and a struct have.
     /// </summary>
-    /// <param name="constructor">The primary constructor of the type.</param>
-    protected EmittedDeclaredType(BoundConstructor constructor)
+    /// <param name="type">The type.</param>
+    protected EmittedDeclaredType(BoundDeclaredType type)
     {
-        _bound = constructor;
-        _constructor = DefineConstructor(EmittedParameter.Of(constructor));
-        if (constructor.Symbol.HasDefaults)
-        {
-            _defaultStub = DefaultStub.Define(constructor.Symbol, MethodAttributes.Public);
-            if (constructor.Parameters.All(static parameter => parameter.HasDefault))
-                _parameterlessConstructor = DefineConstructor([]);
-        }
-
-        _properties = [.. constructor.Symbol.DeclaringType.Properties.Select(DefineProperty)];
+        _bound = type;
+        _constructors = [.. type.Constructors.Select(DefineConstructor)];
+        _properties = [.. type.Symbol.Properties.Select(DefineProperty)];
     }
 
     /// <summary>Gets the class or struct.</summary>
-    public DeclaredTypeSymbol Symbol => _bound.Symbol.DeclaringType;
+    public DeclaredTypeSymbol Symbol => _bound.Symbol;
 
     /// <summary>Gets the type that has the definitions.</summary>
     public abstract EmittedType Type { get; }
@@ -57,16 +44,16 @@ internal abstract class EmittedDeclaredType
     /// <summary>
     /// Creates the definitions of a class or struct.
     /// </summary>
-    /// <param name="constructor">Its primary constructor.</param>
+    /// <param name="type">The class or struct.</param>
     /// <param name="methods">
     /// The methods that the program declares, the <see cref="Lowering.GeneratedMethods"/>, and their
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
     /// <param name="references">The module's references, to which its base type is added.</param>
-    public static EmittedDeclaredType Create(BoundConstructor constructor, ImmutableArray<EmittedMethod> methods, MetadataReferences references)
-        => constructor.Symbol.DeclaringType is StructSymbol type
-            ? new EmittedStruct(type, constructor, methods, references.GetValueType())
-            : new EmittedClass(constructor, methods, references.GetObject());
+    public static EmittedDeclaredType Create(BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, MetadataReferences references)
+        => type.Symbol is StructSymbol symbol
+            ? new EmittedStruct(symbol, type, methods, references.GetValueType())
+            : new EmittedClass(type, methods, references.GetObject());
 
     /// <summary>
     /// Gets what a call of each constructor, of each generated accessor and of each method that is not
@@ -76,7 +63,7 @@ internal abstract class EmittedDeclaredType
     public virtual IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
         =>
         [
-            new(_bound.Symbol, layout.GetCreationTarget(_constructor)),
+            .. _constructors.Select(constructor => KeyValuePair.Create<FunctionSymbol, CallTarget>(constructor.Bound.Symbol, layout.GetCreationTarget(constructor.Method))),
             .. GetGeneratedAccessors().Select(accessor => KeyValuePair.Create<FunctionSymbol, CallTarget>(accessor.Symbol, layout.GetCallTarget(accessor.Method))),
         ];
 
@@ -98,11 +85,17 @@ internal abstract class EmittedDeclaredType
             .Zip(GetFields(), (property, field) => KeyValuePair.Create(property.Symbol.BackingField, layout.GetHandle(field)));
 
     /// <summary>
-    /// Gets what a call of the constructor that omits arguments invokes to compute them, if it has defaults.
+    /// Gets what a call of each constructor with defaults invokes to compute the arguments that it omits.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetDefaultStubTargets(MetadataLayout layout)
-        => _defaultStub is null ? [] : [new(_bound.Symbol, layout.GetCallTarget(_defaultStub))];
+    {
+        foreach (var constructor in _constructors)
+        {
+            if (constructor.DefaultStub is { } stub)
+                yield return new(constructor.Bound.Symbol, layout.GetCallTarget(stub));
+        }
+    }
 
     /// <summary>
     /// Emits the bodies of the constructors, the generated accessors and the methods that are not among the functions.
@@ -112,11 +105,14 @@ internal abstract class EmittedDeclaredType
     /// <returns>Each method with the offset of its body in the IL stream.</returns>
     public virtual IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context, MetadataLayout layout)
     {
-        yield return (_constructor, MethodBodyEmitter.EmitConstructor(context, _bound));
-        if (_defaultStub is not null)
-            yield return (_defaultStub, MethodBodyEmitter.EmitConstructorDefaults(context, _bound));
-        if (_parameterlessConstructor is not null)
-            yield return (_parameterlessConstructor, MethodBodyEmitter.EmitParameterlessConstructor(context, _bound.Symbol, layout.GetCallTarget(_constructor)));
+        foreach (var (bound, method, stub, parameterless) in _constructors)
+        {
+            yield return (method, MethodBodyEmitter.EmitConstructor(context, bound, _bound.Initializers));
+            if (stub is not null)
+                yield return (stub, MethodBodyEmitter.EmitConstructorDefaults(context, bound));
+            if (parameterless is not null)
+                yield return (parameterless, MethodBodyEmitter.EmitParameterlessConstructor(context, bound.Symbol, layout.GetCallTarget(method)));
+        }
 
         foreach (var (symbol, method) in GetGeneratedAccessors())
         {
@@ -156,20 +152,19 @@ internal abstract class EmittedDeclaredType
             Symbol.Name,
             attributes,
             [.. GetFields()],
-            [_constructor, .. GetDefaultMethods(), .. constructors, .. GetAccessorMethods(), .. methods],
+            [
+                .. _constructors.SelectMany(static constructor => (IEnumerable<EmittedMethod>)[constructor.Method, .. constructor.GetDefaultMethods()]),
+                .. constructors,
+                .. GetAccessorMethods(),
+                .. methods,
+            ],
             [.. _properties.Select(static property => property.Definition)],
             baseType);
 
     /// <summary>
-    /// Gets what the compiler generates beside the constructor for its defaults, in definition order.
+    /// Gets what the compiler generates beside each constructor for its defaults, in definition order.
     /// </summary>
-    protected IEnumerable<EmittedMethod> GetDefaultMethods()
-    {
-        if (_defaultStub is not null)
-            yield return _defaultStub;
-        if (_parameterlessConstructor is not null)
-            yield return _parameterlessConstructor;
-    }
+    protected IEnumerable<EmittedMethod> GetDefaultMethods() => _constructors.SelectMany(static constructor => constructor.GetDefaultMethods());
 
     /// <summary>
     /// Gets the accessors of every property, in definition order.
@@ -194,6 +189,17 @@ internal abstract class EmittedDeclaredType
             if (symbol.Setter is { } setter && definition.Setter is { } method)
                 yield return (setter, method);
         }
+    }
+
+    private static DefinedConstructor DefineConstructor(BoundConstructor constructor)
+    {
+        // A primary constructor with a default for every parameter can also be called without arguments in .NET (rule 10.5.3).
+        var isParameterless = constructor.Symbol is { HasDefaults: true, Syntax: null } && constructor.Parameters.All(static parameter => parameter.HasDefault);
+        return new DefinedConstructor(
+            constructor,
+            DefineConstructor(EmittedParameter.Of(constructor)),
+            constructor.Symbol.HasDefaults ? DefaultStub.Define(constructor.Symbol, MethodAttributes.Public) : null,
+            isParameterless ? DefineConstructor([]) : null);
     }
 
     private static DefinedProperty DefineProperty(PropertySymbol property)
@@ -225,6 +231,19 @@ internal abstract class EmittedDeclaredType
     /// <param name="isInStruct">Whether it is one of a struct, where it says if it changes the struct.</param>
     protected static EmittedMethod DefineMember(FunctionSymbol method, MethodAttributes attributes, bool isInStruct)
         => new(method.Name, attributes, EmittedParameter.Of(method), method.ReturnType) { IsReadOnly = isInStruct && !method.IsMutating };
+
+    /// <summary>
+    /// A constructor with its definitions.
+    /// </summary>
+    /// <param name="Bound">The constructor.</param>
+    /// <param name="Method">Its method.</param>
+    /// <param name="DefaultStub">Computes the defaults that a call of the constructor omits, if it has any.</param>
+    /// <param name="Parameterless">The constructor without parameters that .NET sees beside this one, if there is one.</param>
+    private sealed record DefinedConstructor(BoundConstructor Bound, EmittedMethod Method, EmittedMethod? DefaultStub, EmittedMethod? Parameterless)
+    {
+        /// <summary>Gets what the compiler generates beside the constructor for its defaults, in definition order.</summary>
+        public IEnumerable<EmittedMethod> GetDefaultMethods() => new[] { DefaultStub, Parameterless }.OfType<EmittedMethod>();
+    }
 
     /// <summary>
     /// A property with its definitions, of which a computed one has no field.

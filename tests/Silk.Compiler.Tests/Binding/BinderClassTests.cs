@@ -22,10 +22,10 @@ public sealed class BinderClassTests
             func Main() { }
             """);
 
-        var type = Assert.IsType<ClassSymbol>(Assert.Single(program.Constructors).Symbol.DeclaringType);
+        var type = Assert.IsType<ClassSymbol>(Assert.Single(program.Types).Symbol);
         Assert.Empty(program.Structs);
         Assert.Equal(("N", "C", false, "class"), (type.Namespace, type.Name, type.IsValueType, type.KindName));
-        Assert.Equal(["A", "b", "D"], type.Constructor.Parameters.Select(static parameter => parameter.Name));
+        Assert.Equal(["A", "b", "D"], Assert.Single(type.Constructors).Parameters.Select(static parameter => parameter.Name));
         Assert.Equal([("A", false), ("D", true)], type.Properties.Select(static property => (property.Name, property.Setter is not null)));
         Assert.Same(type, type.Properties[1].Type);
         Assert.Equal<TypeSymbol>([TypeSymbol.Int, type], type.Methods.Select(static method => method.ReturnType));
@@ -108,7 +108,6 @@ public sealed class BinderClassTests
         => AssertErrors($"{declaration}\nfunc Main() {{ C(1) }}", error);
 
     [Theory]
-    [InlineData("init(n: Int) { }", "An 'init' in a class")]
     [InlineData("subscript(i: Int): Int { get() = 1 }", "A subscript")]
     [InlineData("extension Int { func Twice(): Int = self * 2 }", "A nested extension block")]
     public void MemberThatIsNotYetSupported_IsReportedOnce_AndTheOthersAreChecked(string member, string description)

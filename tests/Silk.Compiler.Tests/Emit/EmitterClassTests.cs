@@ -54,6 +54,59 @@ public sealed class EmitterClassTests
                 string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name))))));
     });
 
+    private const string Span = """
+        class Span {
+            let Low: Int = 1
+            var High: Int
+            init { High = Low }
+            init(high: Int) { High = high }
+            init(low: Long, high: Int = 2) {
+                if high > 3 { return }
+                self.High = high
+                return
+            }
+            init(text: String = "") { Show() }
+            func Show() { }
+        }
+        class Empty { init { } }
+        class Full(let N: Int = 1) { init { } }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// What fills in the defaults of a constructor follows it. .NET sees a constructor without
+    /// parameters only beside a primary one (rule 10.5.3), or when a class has no other constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("Span", ".ctor(high)", ".ctor(low, high)", "init$default(low, high, $mask0)", ".ctor(text)", "init$default(text, $mask0)")]
+    [InlineData("Empty", ".ctor()")]
+    [InlineData("Full", ".ctor(N)", "init$default(N, $mask0)", ".ctor()")]
+    public void EachConstructor_IsAMethod_FollowedByItsDefaults(string type, params string[] expected) => Inspect(Span, reader =>
+        Assert.Equal(expected, FindType(reader, type).GetMethods()
+            .Select(reader.GetMethodDefinition)
+            .Where(method => reader.GetString(method.Name) is ".ctor" or "init$default")
+            .Select(method =>
+            {
+                Assert.Equal(MethodAttributes.Public, method.Attributes & MethodAttributes.MemberAccessMask);
+                var parameters = method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name));
+                return $"{reader.GetString(method.Name)}({string.Join(", ", parameters)})";
+            })));
+
+    /// <summary>
+    /// Each constructor calls that of the base class and runs the initializers before its own code.
+    /// </summary>
+    [Theory]
+    [InlineData("high", "ldarg.0", "ldarg.1", "callvirt set_High", "ret")]
+    [InlineData("low, high", "ldarg.2", "ldc.i4.3", "ble label", "ret", "ldarg.0", "ldarg.2", "callvirt set_High", "ret")]
+    [InlineData("text", "ldarg.0", "callvirt Show", "ret")]
+    public void Constructor_RunsTheInitializersAndThenItsBody(string parameters, params string[] body)
+        => Assert.Equal(
+            [
+                "ldarg.0", "call Object::.ctor", "ldarg.0", "ldc.i4.1", "stfld <Low>k__BackingField",
+                "ldarg.0", "ldarg.0", "callvirt get_Low", "callvirt set_High", .. body,
+            ],
+            InstructionsOf(Span, "Span", ".ctor", parameters));
+
     [Fact]
     public void Property_HasAPrivateBackingField_ReadOnlyForALet() => Inspect(Counter, static reader =>
         Assert.Equal(
@@ -145,7 +198,7 @@ public sealed class EmitterClassTests
     public void Field_IsUsedInPlace()
         => Assert.Equal(
             [
-                "ldarg.0", "stloc.0", "ldloc.0", "ldflda <P>k__BackingField", "ldloc.0", "ldflda <P>k__BackingField", "call get_N", "ldc.i4.1", "add",
+                "ldarg.0", "ldflda <P>k__BackingField", "ldarg.0", "ldflda <P>k__BackingField", "call get_N", "ldc.i4.1", "add",
                 "call set_N", "ldarg.0", "ldfld <P>k__BackingField", "ret",
             ],
             InstructionsOf("struct S(var N: Int)\nclass C { var P: S = S(1) get() { field.N += 1; return field }\nvar Q: Int get() = 0 }\nfunc Main() { }", "C", "get_P", ""));

@@ -131,7 +131,7 @@ internal sealed partial class Binder
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
-        var constructors = _classesAndStructs.ConvertAll(BindConstructor);
+        var types = _classesAndStructs.ConvertAll(BindConstruction);
         List<BoundFunction> boundFunctions = [.. _classesAndStructs.SelectMany(BindAccessors), .. _declaredFunctions.Select(GetOrBindFunction)];
         ReportInferenceCycles();
 
@@ -153,7 +153,7 @@ internal sealed partial class Binder
         }
 
         return new BoundProgram(
-            constructors: constructors,
+            types: types,
             functions: boundFunctions,
             mainFunction: mainFunction,
             diagnostics: _programDiagnostics,
@@ -556,17 +556,6 @@ internal sealed partial class Binder
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults));
     }
 
-    /// <summary>
-    /// Binds the default values of the primary constructor of <paramref name="type"/>, and the
-    /// initializers that it runs.
-    /// </summary>
-    private BoundConstructor BindConstructor(DeclaredTypeSymbol type)
-    {
-        var parameters = type.Declaration.PrimaryConstructor?.Parameters ?? [];
-        var defaults = BindDefaultValues(type.Constructor, [.. parameters.Select(static parameter => parameter.DefaultValue)]);
-        return new BoundConstructor(type.Constructor, defaults, ConstantsOf(defaults), BindInitializers(type));
-    }
-
     private static ImmutableArray<ConstantValue?> ConstantsOf(BoundExpression?[] defaults)
         => [.. defaults.Select(static value => value?.ConstantValue)];
 
@@ -719,9 +708,9 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (context.InitializerOf is not null)
+        if (context.PlaceWithoutReturn is { } place)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnNotAllowed, syntax.ReturnKeyword.Span, "a property initializer");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnNotAllowed, syntax.ReturnKeyword.Span, place);
             return new BoundErrorExpression(syntax);
         }
 
@@ -730,6 +719,17 @@ internal sealed partial class Binder
         {
             ReportUnsupported(syntax.Span, "A labeled return ('return@label')");
             return new BoundErrorExpression(syntax);
+        }
+
+        if (function is ConstructorSymbol)
+        {
+            if (syntax.Value is { } returned)
+            {
+                BindExpression(returned, context);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorReturnsValue, returned.Span);
+            }
+
+            return new BoundReturnExpression(syntax, null);
         }
 
         // The return type of `func F() = ...` comes from its body, so a return in
@@ -1168,7 +1168,7 @@ internal sealed partial class Binder
             case PropertySymbol property:
                 _ = TypeOf(property, nameSpan);
                 return BindSelfExpression(syntax, context, usedByName: property) is BoundSelfExpression self
-                    ? BindPropertyRead(syntax, nameSpan, property, self, context)
+                    ? BindPropertyRead(syntax, property, self, context)
                     : new BoundErrorExpression(syntax);
             case BackingFieldSymbol { Property: var property } field:
                 return TypeOf(property, nameSpan) == TypeSymbol.Error
@@ -1293,7 +1293,6 @@ internal sealed partial class Binder
             // A method called by its name alone runs on the object or struct that the code around it is in.
             receiver ??= BindSelfExpression(syntax.Callee, context, usedByName: call.Function);
             if (receiver is BoundErrorExpression
-                || receiver is BoundSelfExpression && !CheckObjectIsAssigned(name, call.Function.Name, context)
                 || call.Function.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
             {
@@ -1324,10 +1323,10 @@ internal sealed partial class Binder
             return null;
         }
 
-        // The base type of a class, or an 'init', has been reported, and may have what accepts the arguments.
-        var mayUseInitializer = candidates.Levels.Any(static level => level.Any(
-            static function => function is ConstructorSymbol { DeclaringType: var created } && DeclaresInitializer(created)));
-        if (resolution is { Function: null } or { IsApplicable: false } && (candidates.MayMissInherited || mayUseInitializer))
+        // The base type of a class, or a constructor, has been reported, and may have what accepts the arguments.
+        var mayUseOtherConstructor = candidates.Levels.Any(static level => level.Any(
+            static function => function is ConstructorSymbol { DeclaringType: var created } && MayHaveOtherConstructors(created)));
+        if (resolution is { Function: null } or { IsApplicable: false } && (candidates.MayMissInherited || mayUseOtherConstructor))
             return null;
 
         if (DependsOnListedTypes(list, candidates, boundArguments, resolution))

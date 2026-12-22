@@ -86,8 +86,8 @@ internal abstract class SyntaxNodeVisitor<T>
     public virtual T? VisitEnumDeclaration(EnumDeclaration node) => DefaultVisit(node);
     public virtual T? VisitEnumMember(EnumMember node) => DefaultVisit(node);
     public virtual T? VisitSubscriptDeclaration(SubscriptDeclaration node) => DefaultVisit(node);
-    public virtual T? VisitInitializerDeclaration(InitializerDeclaration node) => DefaultVisit(node);
-    public virtual T? VisitInitializerDelegation(InitializerDelegation node) => DefaultVisit(node);
+    public virtual T? VisitInitializerBlock(InitializerBlock node) => DefaultVisit(node);
+    public virtual T? VisitConstructorDeclaration(ConstructorDeclaration node) => DefaultVisit(node);
 
     // Types
     public virtual T? VisitSimpleTypeSyntax(SimpleTypeSyntax node) => DefaultVisit(node);

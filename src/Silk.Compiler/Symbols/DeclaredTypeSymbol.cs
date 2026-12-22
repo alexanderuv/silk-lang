@@ -10,14 +10,14 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 /// <remarks>
 /// The members refer to types, and any type may be declared later in the file, so a type exists
-/// before its members do: <see cref="DefineMembers"/> and <see cref="AddMethod"/> add them once
-/// every type name is known. Only the methods that every type of the kind has with the same types are
+/// before its members do: <see cref="DefinePrimaryConstructor"/>, <see cref="AddConstructor"/>,
+/// <see cref="AddProperty"/> and <see cref="AddMethod"/> add them once every type name is known. Only the methods that every type of the kind has with the same types are
 /// there from the start.
 /// </remarks>
 internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 {
     private readonly List<MethodSymbol> _methods = [];
-    private ConstructorSymbol? _constructor;
+    private readonly List<ConstructorSymbol> _constructors = [];
 
     /// <summary>
     /// Creates a type without its members.
@@ -53,8 +53,17 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     public ImmutableArray<MetadataMethod> StaticMethodsOfAny { get; }
 
-    /// <summary>Gets the primary constructor, which a type without a parameter list has too (rule 4.4.10).</summary>
-    public ConstructorSymbol Constructor => _constructor ?? throw MembersNotDefined();
+    /// <summary>
+    /// Gets the primary constructor, which a type that declares no constructor has too (rule 4.4.10),
+    /// or <see langword="null"/> for a type that has only additional ones.
+    /// </summary>
+    public ConstructorSymbol? PrimaryConstructor { get; private set; }
+
+    /// <summary>
+    /// Gets the constructors: the <see cref="PrimaryConstructor"/>, if there is one, and then the
+    /// additional ones, in source order.
+    /// </summary>
+    public IReadOnlyList<ConstructorSymbol> Constructors => _constructors;
 
     /// <summary>
     /// Gets the properties, in source order: the <c>let</c> and <c>var</c> parameters of the primary
@@ -63,16 +72,23 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public ImmutableArray<PropertySymbol> Properties { get; private set; } = [];
 
     /// <summary>
-    /// Gives the type its constructor and the properties that the constructor declares, once.
+    /// Gives the type its primary constructor and the properties that the constructor declares, once,
+    /// before any other constructor or property.
     /// </summary>
     /// <param name="parameters">The parameters of the primary constructor.</param>
     /// <param name="properties">For each parameter, the property it becomes, or <see langword="null"/>.</param>
-    public virtual void DefineMembers(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
+    public virtual void DefinePrimaryConstructor(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
     {
-        Debug.Assert(_constructor is null, $"The members of '{Name}' are already defined.");
-        _constructor = new ConstructorSymbol(this, parameters, properties);
+        Debug.Assert(_constructors.Count == 0 && Properties.IsEmpty, $"The members of '{Name}' are already defined.");
+        PrimaryConstructor = new ConstructorSymbol(this, parameters, properties);
+        _constructors.Add(PrimaryConstructor);
         Properties = [.. properties.OfType<PropertySymbol>()];
     }
+
+    /// <summary>
+    /// Adds <paramref name="constructor"/>, which the body declares, after the other constructors.
+    /// </summary>
+    public void AddConstructor(ConstructorSymbol constructor) => _constructors.Add(constructor);
 
     /// <summary>
     /// Adds <paramref name="property"/>, which the body declares, after the other properties.
@@ -117,9 +133,4 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <c>Any</c>, after the other methods of the type (rule 4.17.6).
     /// </summary>
     public virtual bool IsMethodOfAny(FunctionSymbol method) => method is MetadataMethod;
-
-    /// <summary>
-    /// Creates the exception for a use of a member before <see cref="DefineMembers"/>.
-    /// </summary>
-    protected UnreachableException MembersNotDefined() => new($"The members of '{Name}' are not defined yet.");
 }
