@@ -30,7 +30,9 @@ namespace Silk.Compiler.Analysis;
 /// join it again afterwards. A loop can be left through its condition or a <c>break</c>,
 /// and its head is reached from its entry, the end of its body, or a <c>continue</c>; it
 /// is walked repeatedly, without reporting, until the state at its head stops changing,
-/// and then once more to report.
+/// and then once more to report. The walks of an outer loop reach an inner one with a state
+/// that only grows, so the inner loop goes on from the head it had, and is not walked to
+/// find its head again if nothing changed: the time does not double with each nested loop.
 /// </para>
 /// <para>
 /// A statement the parser abandoned ends its path with an unknown outcome: no path goes
@@ -56,6 +58,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The states at the jumps to each loop's exit and to its continue point.
     private readonly Dictionary<LoopTarget, List<State>> _breaks = new();
     private readonly Dictionary<LoopTarget, List<State>> _continues = new();
+
+    // The state last found at the head of each loop.
+    private readonly Dictionary<LoopTarget, State> _heads = new();
 
     // The loops whose bodies enclose the code being walked, innermost on top.
     private readonly Stack<LoopTarget> _enclosingLoops = new();
@@ -196,7 +201,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitWhileStatement(BoundWhileStatement loop)
     {
-        var head = FindLoopHead(state =>
+        var head = FindLoopHead(loop.Target, state =>
         {
             _state = state;
             Visit(loop.Condition);
@@ -216,7 +221,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitDoWhileStatement(BoundDoWhileStatement loop)
     {
-        var head = FindLoopHead(state =>
+        var head = FindLoopHead(loop.Target, state =>
         {
             _state = state;
             _state = VisitLoopBody(loop.Target, loop.Body);
@@ -282,28 +287,28 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Finds the state at the head of a loop: the join of the state on entry and the
-    /// states on every path back to the head. <paramref name="iterate"/> walks one
-    /// iteration from a head state and returns the state it branches back with.
-    /// Nothing is reported while iterating.
+    /// Finds the state at the head of the loop of <paramref name="target"/>: the join of the
+    /// state on entry and the states on every path back to the head. <paramref name="iterate"/>
+    /// walks one iteration from a head state and returns the state it branches back with.
+    /// Nothing is reported while iterating, and nothing is iterated if the state on entry
+    /// adds nothing to the head found when the loop was last walked.
     /// </summary>
-    private State FindLoopHead(Func<State, State> iterate)
+    private State FindLoopHead(LoopTarget target, Func<State, State> iterate)
     {
-        var entry = _state;
-        var head = entry.Clone();
+        var walked = _heads.GetValueOrDefault(target);
+        var head = walked is null ? _state : State.Join(_state, walked);
         var wasReporting = _reporting;
         _reporting = false;
 
-        while (true)
+        while (walked is null || !head.IsSameAs(walked))
         {
-            var next = State.Join(entry, iterate(head.Clone()));
-            if (next.IsSameAs(head))
-                break;
-            head = next;
+            walked = head;
+            head = State.Join(walked, iterate(walked.Clone()));
         }
 
         _reporting = wasReporting;
-        return head;
+        _heads[target] = head;
+        return head.Clone();
     }
 
     private static bool IsConstant(BoundExpression condition, bool value)
