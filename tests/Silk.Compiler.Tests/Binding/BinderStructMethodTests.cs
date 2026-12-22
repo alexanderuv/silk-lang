@@ -158,7 +158,7 @@ public sealed class BinderStructMethodTests
 
     [Fact]
     public void AbstractMethod_IsNotReportedForItsMissingBody()
-        => AssertErrors("struct S { abstract func F(): Int }\nfunc Main() { }", "SILK2015 1:12: The modifier 'abstract' is not yet supported by the compiler");
+        => AssertErrors("struct S { abstract func F(): Int }\nfunc Main() { }", "SILK2109 1:12: 'abstract' does not apply to a method");
 
     [Theory]
     [InlineData("ToString()")]

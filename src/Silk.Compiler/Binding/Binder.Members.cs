@@ -195,7 +195,7 @@ internal sealed partial class Binder
     private string NameBeforeDot(NamedType type, BindingContext context)
     {
         var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol or PropertySymbol)
-            && LookUpType(type.Name) is { Types: [var only] }
+            && LookUpType(type.Name, context.Scope) is { Types: [var only] }
             && only.Type == type.Type;
         return isFoundByItsName ? type.Name : type.FullName;
     }
@@ -236,7 +236,7 @@ internal sealed partial class Binder
 
                 break;
             case NamedType type when FindNestedType(type, callee.Name) is { } nested:
-                if (CheckTypeIsNotGeneric(callee))
+                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
                 break;
             case NamedType type:

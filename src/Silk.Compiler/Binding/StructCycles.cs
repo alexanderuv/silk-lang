@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
@@ -29,9 +30,10 @@ internal sealed class StructCycles
 
     /// <summary>
     /// Finds the properties of <paramref name="structs"/> that make the struct that declares them
-    /// contain itself, in source order.
+    /// contain itself, in source order. Each has the shortest path through it from that struct back
+    /// to the same one, which is both the first and the last on the path.
     /// </summary>
-    public static IEnumerable<PropertySymbol> Find(IReadOnlyList<StructSymbol> structs)
+    public static IEnumerable<(PropertySymbol Property, IReadOnlyList<StructSymbol> Path)> Find(IReadOnlyList<StructSymbol> structs)
     {
         var cycles = new StructCycles();
         foreach (var type in structs)
@@ -42,7 +44,40 @@ internal sealed class StructCycles
 
         return structs
             .SelectMany(static type => type.Properties)
-            .Where(property => property.Type is StructSymbol type && cycles._components[type] == cycles._components[property.DeclaringType]);
+            .Where(property => property.Type is StructSymbol type && cycles._components[type] == cycles._components[property.DeclaringType])
+            .Select(static property => (property, PathThrough(property)));
+    }
+
+    /// <summary>
+    /// Finds the shortest path from the struct that declares <paramref name="property"/>, which is on
+    /// a cycle, through that property and back.
+    /// </summary>
+    private static IReadOnlyList<StructSymbol> PathThrough(PropertySymbol property)
+    {
+        var type = property.DeclaringType;
+        var first = (StructSymbol)property.Type;
+        Dictionary<StructSymbol, StructSymbol> previous = new() { [first] = type };
+        Queue<StructSymbol> pending = new([first]);
+        while (pending.TryDequeue(out var current))
+        {
+            if (current == type)
+            {
+                List<StructSymbol> path = [type];
+                do
+                    path.Add(current = previous[current]);
+                while (current != type);
+                path.Reverse();
+                return path;
+            }
+
+            foreach (var part in current.Properties.Select(static property => property.Type).OfType<StructSymbol>())
+            {
+                if (previous.TryAdd(part, current))
+                    pending.Enqueue(part);
+            }
+        }
+
+        throw new UnreachableException($"'{type.Name}' is on a cycle, so '{first.Name}' contains it.");
     }
 
     /// <summary>

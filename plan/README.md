@@ -89,6 +89,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A struct inside a struct changes at every depth: `line.Start.X = 5`, `line.Start.Move(1)`. Outside, a copy is changed and stored back through the setter. In the body of a struct its properties are used in place, through their backing fields. Outside, a field of a .NET struct in a property cannot be passed with `&` yet (V6).
   - `==`, `!=`, `Equals` and `GetHashCode` compare structs by their properties, also when they are boxed: `Point(1, 2) == Point(1, 2)`. A struct converts to `Any`. The text of one held as `Any` is only its type's name until `ToString` is generated.
   - A struct is a sealed .NET value type whose properties have private backing fields.
+  - A form of a struct that is invalid or comes later is reported once, at the construct, and the uses of its name report nothing more: a struct that contains itself, a nested type, a modifier that does not apply, a generic or `local` struct, an interface, `init`, a subscript, and a struct in a function.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 

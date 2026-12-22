@@ -420,6 +420,33 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedUnaryOperator.Id} 11:6: Operator '++' cannot be applied to an operand of type 'Point'",
             ]
         },
+        // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.
+        {
+            "errors/struct-invalid-forms.silk",
+            [
+                $"{Binder.StructContainsItself.Id} 1:33: Struct 'Node' contains itself: Node -> Node; use a class for a recursive structure",
+                $"{Binder.StructContainsItself.Id} 4:18: Struct 'Outer' contains itself: Outer -> Middle -> Inner -> Outer; use a class for a recursive structure",
+                $"{Binder.StructContainsItself.Id} 5:19: Struct 'Middle' contains itself: Middle -> Inner -> Outer -> Middle; use a class for a recursive structure",
+                $"{Binder.StructContainsItself.Id} 6:30: Struct 'Inner' contains itself: Inner -> Outer -> Middle -> Inner; use a class for a recursive structure",
+                $"{Binder.ModifierDoesNotApply.Id} 8:1: 'open' does not apply to a struct",
+                $"{Binder.ModifierDoesNotApply.Id} 8:19: 'final' does not apply to a property",
+                $"{Binder.ModifierDoesNotApply.Id} 8:41: 'override' does not apply to a constructor parameter without 'let' or 'var'",
+                $"{Binder.StructListsOnlyInterfaces.Id} 8:64: A struct can list only interfaces after ':'",
+                $"{Binder.TypeInStruct.Id} 9:11: A struct cannot contain the type 'Corner'; only classes can have nested types",
+                $"{Binder.TypeInStruct.Id} 10:12: A struct cannot contain the type 'Side'; only classes can have nested types",
+                $"{Binder.ModifierDoesNotApply.Id} 11:5: 'sealed' does not apply to a method",
+                $"{Binder.ModifierDoesNotApply.Id} 12:5: 'abstract' does not apply to a method",
+                $"{Binder.ModifierDoesNotApply.Id} 13:5: 'const' does not apply to a method",
+                $"{Binder.TypeMismatch.Id} 13:31: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 14:5: Expected member declaration",
+                $"{Binder.StructListsOnlyInterfaces.Id} 16:43: A struct can list only interfaces after ':'",
+                $"{Binder.ModifierDoesNotApply.Id} 17:14: 'override' does not apply to a property",
+                $"{Parser.ExpectedName.Id} 19:25: Expected parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 22:18: Expected ':' after parameter name",
+                $"{Parser.ExpectedName.Id} 24:19: Expected parameter name",
+                $"{Binder.ArgumentTypeMismatch.Id} 33:20: Argument for parameter 'x' of 'Shape': cannot convert type 'String' to 'Int'",
+            ]
+        },
         {
             "errors/struct-methods.silk",
             [
@@ -460,6 +487,31 @@ public sealed class CompilationTests
                 $"{Binder.CannotChangeMember.Id} 29:36: Cannot change 'Count' because it belongs to a temporary copy",
                 $"{Binder.UnassignedVariable.Id} 32:5: Variable 'later' must be assigned before it is used",
                 $"{Binder.InvalidAssignmentTarget.Id} 33:5: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented",
+            ]
+        },
+        // The other members of a struct with a form that comes later are still checked.
+        {
+            "errors/struct-unsupported-forms.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 2:1: A 'local struct' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 3:11: A generic struct is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 8:14: The modifier 'internal' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:41: A 'vararg' parameter is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:69: An interface on a struct is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:82: An interface on a struct is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 9:5: A property in a struct body is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 10:5: An 'init' in a struct is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 12:5: An 'operator' method is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 13:5: An 'infix' method is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 14:5: The modifier 'private' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 15:5: The modifier 'protected' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 15:31: A 'ref' parameter is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 16:26: A labeled 'self' is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 17:25: Cannot convert type 'String' to 'Int'",
+                $"{Binder.ArgumentTypeMismatch.Id} 21:25: Argument for parameter 'Size' of 'Window': cannot convert type 'String' to 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 28:5: A struct declared in a function is not yet supported by the compiler",
             ]
         },
         {

@@ -96,7 +96,8 @@ internal sealed partial class Binder
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
-        => FindMember(outer, name) is var (declaring, member)
+        => IsFailedNestedType(outer, name) ? ImportedType.From(FindNestedType(outer, name), null)
+            : FindMember(outer, name) is var (declaring, member)
             && member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: true }
                 ? ImportedType.From(FindNestedType(outer, name), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
                 : null;
@@ -148,7 +149,12 @@ internal sealed partial class Binder
     /// Finds what the simple type name <paramref name="name"/> refers to (rule 4.3.3), or, if
     /// there are only generic types of the name, which cannot be used yet, the first of them.
     /// </summary>
-    private TypeLookup? LookUpType(string name) => LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true);
+    /// <param name="name">The name.</param>
+    /// <param name="scope">The scope that the name is used in.</param>
+    private TypeLookup? LookUpType(string name, Scope scope)
+        => IsFailedType(name, scope)
+            ? new TypeLookup(name, LookupLevel.Member, [new NamedType(TypeSymbol.Error, null)])
+            : LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true);
 
     private TypeLookup? LookUpType(string name, bool isGeneric)
     {
@@ -201,7 +207,10 @@ internal sealed partial class Binder
     /// </summary>
     private enum LookupLevel
     {
-        /// <summary>The members of the struct that the code is in (rule 4.17.7).</summary>
+        /// <summary>
+        /// The members of the struct that the code is in (rule 4.17.7), and the types declared in it or
+        /// in a function, which are all erroneous.
+        /// </summary>
         Member,
 
         /// <summary>What the program declares, and the types of the file's own namespace.</summary>
@@ -232,7 +241,7 @@ internal sealed partial class Binder
         /// <summary>Gets whether the name can mean more than one type.</summary>
         public bool IsAmbiguous => Types.Length > 1;
 
-        /// <summary>Gets whether the name is that of an import that failed and has been reported.</summary>
+        /// <summary>Gets whether the name is that of an import or a declaration that failed and has been reported.</summary>
         public bool IsErroneous => Types[0].Type == TypeSymbol.Error;
     }
 

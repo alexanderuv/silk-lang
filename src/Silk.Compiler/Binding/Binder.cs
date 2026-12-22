@@ -90,7 +90,7 @@ internal sealed partial class Binder
         _source = unit.Source;
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
-        // Pass 1: Collect the names of types, which imports and signatures may refer to.
+        // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
         DeclareStructNames(unit);
         BindImports(unit);
 
@@ -98,8 +98,14 @@ internal sealed partial class Binder
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
         foreach (var @struct in _structs)
             BindStructMembers(@struct);
-        foreach (var property in StructCycles.Find(_structs))
-            ReportUnsupported(property.DeclaredAt, "A struct that contains itself");
+        foreach (var (property, path) in StructCycles.Find(_structs))
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.StructContainsItself,
+                property.DeclaredAt,
+                property.DeclaringType.Name,
+                string.Join(" -> ", path.Select(static type => type.Name)));
+        }
 
         foreach (var declaration in unit.Declarations)
         {
@@ -206,14 +212,15 @@ internal sealed partial class Binder
         if (declaration.Body is null && !isAbstractMethod)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
-        var parameters = BindParameters(declaration.Parameters);
+        Scope scope = declaringType is null ? _topLevelScope : _memberScopes[declaringType];
+        var parameters = BindParameters(declaration.Parameters, scope);
 
         // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
         // without an annotation return Unit (rule 3.11).
         if (declaration is { ReturnType: null, Body: ExpressionFunctionBody })
             return FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordReturnTypeCycle, declaringType);
 
-        var returnType = BindReturnType(declaration.ReturnType);
+        var returnType = BindReturnType(declaration.ReturnType, scope);
         return declaringType is null
             ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
             : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
@@ -224,14 +231,14 @@ internal sealed partial class Binder
     /// supported and recorded on the parameter, which keeps its written type, so that calls
     /// and overloads report no further error caused by it.
     /// </summary>
-    private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters)
+    private IReadOnlyList<ParameterSymbol> BindParameters(SeparatedList<Parameter> parameters, Scope scope)
     {
         List<ParameterSymbol> result = [];
         HashSet<string> seen = [];
         var ordinal = 0;
 
         foreach (var param in parameters)
-            result.Add(BindParameter(param.Name, param.Type, param.VarargModifier, param.RefModifier, param.DefaultValue is not null, ordinal++, seen));
+            result.Add(BindParameter(param.Name, param.Type, param.VarargModifier, param.RefModifier, param.DefaultValue is not null, ordinal++, seen, scope));
 
         return result;
     }
@@ -246,8 +253,9 @@ internal sealed partial class Binder
     /// <param name="hasDefault">Whether it has a default value.</param>
     /// <param name="ordinal">Its position in the list.</param>
     /// <param name="seen">The names of the parameters before it, to which its own is added.</param>
+    /// <param name="scope">The scope that its type is written in.</param>
     private ParameterSymbol BindParameter(
-        Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, HashSet<string> seen)
+        Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, HashSet<string> seen, Scope scope)
     {
         if (varargModifier is not null)
             ReportUnsupported(varargModifier.Span, "A 'vararg' parameter");
@@ -261,7 +269,7 @@ internal sealed partial class Binder
 
         return new ParameterSymbol(
             name,
-            BindParameterOrVariableType(typeSyntax, name, DiagnosticDescriptors.Binder.UnitParameter),
+            BindParameterOrVariableType(typeSyntax, name, scope, DiagnosticDescriptors.Binder.UnitParameter),
             ordinal,
             hasDefault,
             isVararg: varargModifier is not null,
@@ -275,9 +283,9 @@ internal sealed partial class Binder
     /// values given to it nor its uses report a further error caused by it. Other errors, such as
     /// a wrong argument count in a call, are still reported.
     /// </summary>
-    private TypeSymbol BindParameterOrVariableType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, string name, DiagnosticDescriptor unitDescriptor)
+    private TypeSymbol BindParameterOrVariableType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, string name, Scope scope, DiagnosticDescriptor unitDescriptor)
     {
-        var type = BindType(typeSyntax);
+        var type = BindType(typeSyntax, scope);
         // A missing annotation binds to Error, never Unit.
         if (typeSyntax is null || type != TypeSymbol.Unit)
             return type;
@@ -286,15 +294,15 @@ internal sealed partial class Binder
         return TypeSymbol.Error;
     }
 
-    private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax)
-        => typeSyntax is null ? TypeSymbol.Unit : BindType(typeSyntax);
+    private TypeSymbol BindReturnType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
+        => typeSyntax is null ? TypeSymbol.Unit : BindType(typeSyntax, scope);
 
     /// <summary>
-    /// Binds a type annotation. Returns <see cref="TypeSymbol.Error"/> only after
+    /// Binds a type annotation written in <paramref name="scope"/>. Returns <see cref="TypeSymbol.Error"/> only after
     /// a diagnostic has been reported (here or, for missing/malformed syntax, by the parser),
     /// so later checks can silently skip error-typed operands without hiding problems.
     /// </summary>
-    private TypeSymbol BindType(Syntax.Nodes.Types.TypeSyntax? typeSyntax)
+    private TypeSymbol BindType(Syntax.Nodes.Types.TypeSyntax? typeSyntax, Scope scope)
     {
         switch (typeSyntax)
         {
@@ -302,7 +310,7 @@ internal sealed partial class Binder
                 return TypeSymbol.Error;
 
             case not null when NamesOf(typeSyntax) is { } names:
-                return BindTypeName(typeSyntax, names);
+                return BindTypeName(typeSyntax, names, scope);
 
             default:
                 ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
@@ -603,10 +611,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <paramref name="statements"/> in the scope of <paramref name="context"/>.
+    /// Binds <paramref name="statements"/>, those of one block, in the scope of <paramref name="context"/>.
     /// </summary>
-    private List<BoundStatement> BindStatements(IEnumerable<Statement> statements, BindingContext context)
-        => statements.Select(statement => BindStatement(statement, context)).ToList();
+    private List<BoundStatement> BindStatements(ImmutableArray<Statement> statements, BindingContext context)
+    {
+        // No type can be declared in a function yet, so its uses, wherever they are in the block, report nothing more.
+        DeclareFailedTypes(context.Scope, statements.Select(static statement => statement switch
+        {
+            DeclarationStatement declaration => declaration.Declaration,
+            ExpressionStatement { Expression: ErrorExpression abandoned } => abandoned,
+            _ => (SyntaxNode)statement,
+        }));
+        return [.. statements.Select(statement => BindStatement(statement, context))];
+    }
 
     private BoundStatement BindStatement(Statement syntax, BindingContext context)
     {
@@ -631,7 +648,8 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpressionStatement BindDeclarationStatement(DeclarationStatement syntax)
     {
-        ReportUnsupported(syntax.Span, $"A local {syntax.Declaration.Description}");
+        ReportUnsupported(
+            syntax.Span, syntax.Declaration is StructDeclaration ? "A struct declared in a function" : $"A local {syntax.Declaration.Description}");
         return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
     }
 
@@ -682,7 +700,7 @@ internal sealed partial class Binder
         var isMutable = syntax.IsVar;
 
         var declaredType = syntax.Type is not null
-            ? BindParameterOrVariableType(syntax.Type, name, DiagnosticDescriptors.Binder.UnitVariable)
+            ? BindParameterOrVariableType(syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
             : null;
 
         BoundExpression? boundInitializer = null;
@@ -747,12 +765,13 @@ internal sealed partial class Binder
     /// Declares in <paramref name="scope"/> the name an abandoned construct reached, typed
     /// <c>Error</c>, so that its uses report nothing; only a <c>var</c> is mutable. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
-    /// keeps its declaration, and the abandoned one declares nothing.
+    /// keeps its declaration, and the abandoned one declares nothing. The name of a type is declared
+    /// earlier, with those of the other types.
     /// </summary>
     /// <returns>The declared symbol, or <see langword="null"/> when nothing was declared.</returns>
     private static VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned)
     {
-        if (abandoned is not { NameText: { } name } declaration)
+        if (abandoned is not { IsType: false, NameText: { } name } declaration)
             return null;
 
         var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.Keyword == TokenKind.VarKeyword);
@@ -1079,7 +1098,7 @@ internal sealed partial class Binder
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
-            case null when FindTypeOrNamespace(name) is { } meaning:
+            case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             default:
@@ -1102,7 +1121,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
-        var lookup = LookUpType(name);
+        var lookup = LookUpType(name, context.Scope);
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
 
@@ -1113,7 +1132,7 @@ internal sealed partial class Binder
         }
 
         var value = context.Scope.LookupValue(name);
-        if (lookup is { } types && (value is null || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
+        if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
             return GetOnlyType(types, nameSpan) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)

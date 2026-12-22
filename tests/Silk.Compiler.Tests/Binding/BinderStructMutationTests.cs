@@ -211,7 +211,7 @@ public sealed class BinderStructMutationTests
     [Theory]
     [InlineData("public public struct S", "SILK2107 1:8: The modifier 'public' is repeated")]
     [InlineData("struct S(public public let X: Int)", "SILK2107 1:17: The modifier 'public' is repeated")]
-    [InlineData("struct S(public public X: Int)", "SILK2107 1:17: The modifier 'public' is repeated")]
+    [InlineData("struct S(final final let X: Int)", "SILK2109 1:10: 'final' does not apply to a property", "SILK2107 1:16: The modifier 'final' is repeated")]
     [InlineData("struct S { mutating public mutating func F() { } }", "SILK2107 1:28: The modifier 'mutating' is repeated")]
     [InlineData("struct S { public public public func F() { } }", "SILK2107 1:19: The modifier 'public' is repeated", "SILK2107 1:26: The modifier 'public' is repeated")]
     [InlineData("struct S { public public let X: Int = 1 }", "SILK2015 1:12: A property in a struct body is not yet supported by the compiler", "SILK2107 1:19: The modifier 'public' is repeated")]

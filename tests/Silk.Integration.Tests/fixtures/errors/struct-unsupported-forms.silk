@@ -1,0 +1,30 @@
+import System.Text
+local struct Window(let Size: Int)
+struct Box<T>(let Value: T, let Size: Int) {
+    func Get(): T = Value
+    func Copied(): Box<T> = Box(Value, Size)
+    func Wrong(): Int = "generic"
+}
+struct Label(internal let Text: String, vararg let Parts: String) : IDisposable, IComparable {
+    let Length: Int = 1
+    init(n: Int) { }
+    subscript(i: Int): Int { get = i }
+    operator func Plus(other: Label): Label = other
+    infix func And(other: Label): Label = other
+    private func Hidden(): Int = 1
+    protected func Guarded(n: ref Int): Int = n
+    func Same(): Label = self@Label
+    func Wrong(): Int = "member"
+}
+
+func Main() {
+    let window = Window("wrong")
+    let box: Box<Int> = Box(1, 2)
+    Print(box.Get())
+    let label = Label("a", "b")
+    Print(label.Length)
+    Print(label.Hidden())
+    let pair: Pair = Pair(1)
+    struct Pair(let First: Int)
+    Print(pair.First)
+}

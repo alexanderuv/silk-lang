@@ -37,6 +37,12 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
     }
 
     /// <summary>
+    /// Gets whether the declaration declares a type.
+    /// </summary>
+    public bool IsType => Keyword is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
+        or TokenKind.ObjectKeyword or TokenKind.EnumKeyword;
+
+    /// <summary>
     /// Gets the declared name's text, or <see langword="null"/> when there is none.
     /// </summary>
     public string? NameText => Name?.Value as string;

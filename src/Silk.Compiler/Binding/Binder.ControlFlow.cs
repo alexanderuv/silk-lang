@@ -114,7 +114,7 @@ internal sealed partial class Binder
         var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
-        var statements = BindStatements(syntaxStatements.Take(count), scope);
+        var statements = BindStatements(syntaxStatements[..count], scope);
         var value = valueSyntax switch
         {
             null => null,
@@ -482,7 +482,7 @@ internal sealed partial class Binder
         RangeExpression range, Syntax.Nodes.Types.TypeSyntax? annotation, BindingContext context)
     {
         // The annotation is bound before the bounds, so its diagnostics come first.
-        var annotatedType = annotation is null ? null : BindType(annotation);
+        var annotatedType = annotation is null ? null : BindType(annotation, context.Scope);
 
         // Only an integer annotation is expected of the bounds; any other is reported alone.
         var use = annotatedType is { IsInteger: true } ? ExpressionUse.Expecting(annotatedType) : ExpressionUse.Value;
