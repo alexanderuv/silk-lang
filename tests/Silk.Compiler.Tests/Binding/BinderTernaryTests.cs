@@ -145,6 +145,39 @@ public sealed class BinderTernaryTests
         Assert.Equal("The branches of '? :' have incompatible types 'Int' and 'String'", d.Message);
     }
 
+    [Theory]
+    // A branch of a nested conditional that does not convert to the other type.
+    [InlineData("b ? (b ? c : i) : d", "? :", "Char", "Double")]
+    [InlineData("b ? d : (b ? c : i)", "? :", "Double", "Char")]
+    [InlineData("b ? (b ? (b ? i : c) : i) : d", "? :", "Char", "Double")]
+    [InlineData("if b { if b { c } else { i } } else { d }", "if", "Char", "Double")]
+    [InlineData("if b { d } else if b { c } else { i }", "if", "Double", "Char")]
+    [InlineData("when { b -> when { b -> c; else -> i }; else -> d }", "when", "Char", "Double")]
+    [InlineData("when { b -> d; else -> { let held = c; b ? held : i } }", "when", "Double", "Char")]
+    // Types that convert to each other are not to blame, nested or not.
+    [InlineData("when { b -> c; !b -> i; else -> d }", "when", "Char", "Double")]
+    [InlineData("when { b -> i; !b -> d; else -> \"a\" }", "when", "Double", "String")]
+    [InlineData("when { b -> s; !b -> c; b -> i; else -> \"a\" }", "when", "Int", "String")]
+    // A nested conditional is named by its own type when that does not convert.
+    [InlineData("b ? (b ? c : i) : \"a\"", "? :", "Int", "String")]
+    [InlineData("b ? (when { b -> s; !b -> c; else -> i }) : \"a\"", "? :", "Int", "String")]
+    // A literal that adapts to the other type is not to blame.
+    [InlineData("b ? (b ? 5 : c) : u", "? :", "Char", "UInt16")]
+    [InlineData("b ? u : (b ? 5 : c)", "? :", "UInt16", "Char")]
+    [InlineData("when { b -> 5; !b -> u; else -> s }", "when", "UInt16", "Int16")]
+    [InlineData("when { b -> 70000; !b -> u; else -> s }", "when", "Int", "UInt16")]
+    public void IncompatibleBranchTypes_NamesTypesThatDoNotFit(string value, string construct, string first, string second)
+    {
+        var d = Assert.Single(Analyze($$"""
+            func F(b: Bool, c: Char, i: Int, d: Double, s: Int16, u: UInt16) {
+                let v = {{value}}
+            }
+            func Main() { }
+            """).Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.IncompatibleBranchTypes, d.Descriptor);
+        Assert.Equal($"The branches of '{construct}' have incompatible types '{first}' and '{second}'", d.Message);
+    }
+
     [Fact]
     public void UnitBranchNextToAValue_IsAnError()
     {
