@@ -462,6 +462,18 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedUnaryOperator.Id} 11:6: Operator '++' cannot be applied to an operand of type 'Point'",
             ]
         },
+        // Each mistake in a header is one error, and the declarations after it are still checked.
+        {
+            "errors/struct-headers.silk",
+            [
+                $"{Parser.ExpectedType.Id} 1:15: Expected type, got '{{'",
+                $"{Parser.ExpectedType.Id} 2:51: Expected type, got '{{'",
+                $"{Parser.ExpectedTokenAfter.Id} 5:32: Expected ':' after parameter name",
+                $"{Parser.ExpectedType.Id} 6:21: Expected type, got 'ref'",
+                $"{Parser.ExpectedToken.Id} 11:5: Expected ')', got 'let'",
+                $"{Binder.DuplicateOverload.Id} 15:6: Function 'Main()' is already declared; overloads must differ in parameter types",
+            ]
+        },
         // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.
         {
             "errors/struct-invalid-forms.silk",

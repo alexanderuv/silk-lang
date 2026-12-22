@@ -1,0 +1,21 @@
+struct Bare : { }
+struct Trailing(let X: Int) : System.IDisposable, {
+    func F(): Int = X
+}
+struct Colon(let X: Int, let Y Int, let Z: Int)
+struct Reference(a: ref Int, let B: Int) {
+    func F(): Int = B
+}
+struct Lines(
+    let X: Int
+    let Y: Int
+)
+struct Main
+
+func Main() {
+    Bare()
+    Print(Trailing(1).F())
+    let colon: Colon = Colon(1, 2, 3)
+    Print(colon.Z + Reference(1, 2).B)
+    Lines(1, 2)
+}
