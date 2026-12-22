@@ -156,16 +156,30 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     private bool IsReference(ParameterSymbol parameter) => _defaultsAreReferences && parameter.HasDefault;
 
     /// <summary>
-    /// Emits the body of a method of a struct that only stores its arguments in fields of the
-    /// struct: the primary constructor, or a setter.
+    /// Emits the body of a method of a struct that only stores its arguments in the struct: a
+    /// constructor, or a setter.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="fields">For each parameter, the field that takes it, or a nil handle.</param>
+    /// <param name="copied">
+    /// The struct, if the first argument is a reference to a value of it that is stored before the
+    /// fields, or <see langword="null"/>.
+    /// </param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitStoresToFields(MethodBodyContext context, ReadOnlySpan<FieldDefinitionHandle> fields)
+    public static int EmitStoresToFields(MethodBodyContext context, ReadOnlySpan<FieldDefinitionHandle> fields, StructSymbol? copied = null)
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
         var il = emitter._il;
+        if (copied is not null)
+        {
+            il.LoadArgument(0);
+            il.LoadArgument(emitter._firstParameter);
+            il.OpCode(ILOpCode.Ldobj);
+            il.Token(context.References.GetType(copied));
+            il.OpCode(ILOpCode.Stobj);
+            il.Token(context.References.GetType(copied));
+        }
+
         for (var i = 0; i < fields.Length; i++)
         {
             if (fields[i].IsNil)

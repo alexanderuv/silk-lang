@@ -24,6 +24,8 @@ internal sealed partial class Binder
     private readonly List<StructSymbol> _structs = [];
     // The names that the members of each struct have in its body.
     private readonly Dictionary<StructSymbol, TypeScope> _memberScopes = [];
+    // The overrides whose return types are inferred, each with the generated method it replaces.
+    private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
 
     /// <summary>
     /// Declares the names of the structs of <paramref name="unit"/>. Structs with the same name and
@@ -46,7 +48,8 @@ internal sealed partial class Binder
             if (name == BoundProgram.ClassName)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, declaration.Name.Span);
 
-            var @struct = new StructSymbol(_namespace, name, declaration);
+            var @struct = new StructSymbol(
+                _namespace, name, declaration, _core.Object.GetRequiredMethod("GetType", isStatic: false));
             var scope = new TypeScope(_topLevelScope);
             _structs.Add(@struct);
             _memberScopes.Add(@struct, scope);
@@ -146,6 +149,8 @@ internal sealed partial class Binder
             properties.Add(property);
             if (property.Name == @struct.Name)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, @struct.Name);
+            if (IsNameOfCommonMember(property.Name))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, "struct");
 
             // A second one of the name has been reported with the parameters.
             scope.TryDeclareValue(property);
@@ -196,11 +201,11 @@ internal sealed partial class Binder
         foreach (var method in declaration.Members.Where(IsMethod))
             BindMethodDeclaration((FunctionDeclaration)method, @struct);
 
-        // A property of the name hides the generated methods.
-        foreach (var method in @struct.GeneratedMethods.Where(method => @struct.FindProperty(method.Name) is null))
+        // A property of the name, which has been reported, hides the methods that every struct has.
+        foreach (var method in @struct.CommonMethods.Where(method => @struct.FindProperty(method.Name) is null))
             scope.AddValueCandidate(method);
 
-        static bool IsMethod(SyntaxNode member) => member is FunctionDeclaration { TypeParameters: null };
+        static bool IsMethod(SyntaxNode member) => member is FunctionDeclaration && DescribeUnsupportedMember(member) is null;
     }
 
     /// <summary>
@@ -235,13 +240,7 @@ internal sealed partial class Binder
         }
 
         var isNameFree = false;
-        if (IsGeneratedMember(method.Name))
-        {
-            // Whether a call means this method or the generated one is not known.
-            ReportUnsupported(span, $"A method named '{method.Name}' in a struct");
-            DeclareFailedMember(type, method.Name);
-        }
-        else if (type.FindProperty(method.Name) is not null)
+        if (type.FindProperty(method.Name) is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
         else if (FindPropertyWithAccessor(type, method) is { } property)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MethodClashesWithAccessor, span, method.Name, property.Name);
@@ -253,8 +252,91 @@ internal sealed partial class Binder
         if (!isNameFree && FindDuplicate(method) is not null || !TryDeclareFunction(method, declaration))
             return;
 
-        type.AddMethod(method);
+        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         _declaredFunctions.Add(method);
+        var isValid = isNameFree && CheckOverride(method, declaration, replaced);
+        if (!isValid && replaced is not null)
+        {
+            // Whether a call means this method or the one that every struct has is not known.
+            DeclareFailedMember(type, method.Name);
+            return;
+        }
+
+        type.AddMethod(method, replaced);
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="method"/> is marked <c>override</c> exactly when it replaces a
+    /// generated method that a struct may declare itself (rule 4.4.6), or reports why not.
+    /// </summary>
+    /// <param name="method">The method.</param>
+    /// <param name="declaration">Its declaration.</param>
+    /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
+    /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
+    private bool CheckOverride(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
+    {
+        var type = method.DeclaringType;
+        var span = declaration.Name.Span;
+        if (replaced is not null && replaced != type.ToStringMethod && replaced != type.GetHashCodeMethod)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
+        }
+        else if (!method.IsOverride)
+        {
+            if (replaced is null)
+                return true;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
+        }
+        else if (replaced is not null)
+        {
+            var mutating = declaration.Modifiers.FirstOrDefault(static modifier => modifier.Kind == ModifierKind.Mutating);
+            if (mutating is not null)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
+
+            if (!method.IsReturnTypeInferred)
+                return CheckOverrideReturnType(declaration, method.ReturnType, replaced, _diagnostics) && mutating is null;
+            _overrides.Add(method, replaced);
+            return mutating is null;
+        }
+        else if (type.Declaration.DelegationSpecifiers.Count > 0)
+        {
+            // It may implement a member of an interface (rule 4.9), and the interface has been reported.
+            return true;
+        }
+        else if (_core.Object.Methods.FirstOrDefault(declared => IsNamed(declared, method.Name) && !declared.IsStatic) is not { } declared)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
+        }
+        else if (method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error))
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.OverridesNoSignature, span, SignatureInItsType(method), TypeSymbol.Any.Name, SignatureInItsType(declared));
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="returnType"/>, written in <paramref name="declaration"/> or inferred
+    /// from its body, is that of <paramref name="overridden"/>, or reports to
+    /// <paramref name="diagnostics"/> that it is not. The two methods that a struct can override return
+    /// a <c>String</c> and an <c>Int</c>, which have no subtypes.
+    /// </summary>
+    private static bool CheckOverrideReturnType(
+        FunctionDeclaration declaration, TypeSymbol returnType, FunctionSymbol overridden, DiagnosticBag diagnostics)
+    {
+        if (returnType == overridden.ReturnType || returnType == TypeSymbol.Error)
+            return true;
+
+        var (actual, expected) = TypeNames.Of(returnType, overridden.ReturnType);
+        diagnostics.Report(
+            DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch,
+            declaration.ReturnType?.Span ?? declaration.Name.Span,
+            overridden.Name,
+            actual,
+            TypeSymbol.Any.Name,
+            expected);
+        return false;
     }
 
     /// <summary>
@@ -270,9 +352,10 @@ internal sealed partial class Binder
                 : null;
 
     /// <summary>
-    /// Gets whether every struct has a generated or inherited member <paramref name="name"/>.
+    /// Gets whether every struct has a generated or inherited member <paramref name="name"/>, or will
+    /// have one when structs can be destructured (rule 4.4.7).
     /// </summary>
-    private static bool IsGeneratedMember(string name) => name is "Equals" or "GetHashCode" or "ToString" or "GetType" or "Copy";
+    private static bool IsNameOfCommonMember(string name) => name is "Equals" or "GetHashCode" or "ToString" or "GetType" or "Copy" or "Deconstruct";
 
     /// <summary>
     /// Binds <c>self</c>, which <paramref name="syntax"/> is, or uses by calling
@@ -281,7 +364,7 @@ internal sealed partial class Binder
     /// <param name="syntax">The <c>self</c>, or the name of the method.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="calledByName">The method that is called by its name alone, or <see langword="null"/>.</param>
-    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, MethodSymbol? calledByName = null)
+    private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, FunctionSymbol? calledByName = null)
     {
         if (syntax is SelfExpression { Label: not null })
         {
@@ -289,10 +372,12 @@ internal sealed partial class Binder
         }
         else if (context.ConstructorDefaultOf is { } parameter)
         {
-            if (calledByName is null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, syntax.Span, parameter.Name);
-            else
-                ReportMethodInConstructorDefault(syntax.Span, parameter, calledByName.DisplayName, calledByName.DeclaredAt ?? syntax.Span);
+            ImmutableArray<DiagnosticNote> notes = calledByName is null ? [] :
+            [
+                new DiagnosticNote(
+                    calledByName.DeclaredAt ?? syntax.Span, $"'{calledByName.DisplayName}' is a method, so calling it by its name alone uses 'self'"),
+            ];
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInConstructorDefault, syntax.Span, notes, parameter.Name);
         }
         else if (context.EnclosingType is { } type)
             return SelfAt(syntax, type, context);
@@ -318,82 +403,32 @@ internal sealed partial class Binder
         => context.EnclosingType == property.DeclaringType ? property.BackingField : property;
 
     /// <summary>
-    /// Reports a call, at <paramref name="span"/>, of a method by its name alone in the default value of
-    /// <paramref name="parameter"/> of a constructor, with a note at <paramref name="declaredAt"/> that
-    /// says why that uses <c>self</c>.
-    /// </summary>
-    private void ReportMethodInConstructorDefault(TextSpan span, ParameterSymbol parameter, string method, TextSpan declaredAt)
-        => _diagnostics.Report(
-            DiagnosticDescriptors.Binder.SelfInConstructorDefault,
-            span,
-            [new DiagnosticNote(declaredAt, $"'{method}' is a method, so calling it by its name alone uses 'self'")],
-            parameter.Name);
-
-    /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
     /// no member that the code in a struct can use: it is only a parameter of the primary
-    /// constructor (rule 4.4.9), or a member that every struct has but that is not generated yet.
+    /// constructor (rule 4.4.9).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportNameOfNoMember(string name, TextSpan span, BindingContext context)
     {
-        if (context.EnclosingType is not { } type)
+        if (context.EnclosingType is not { } type || !type.Constructor.Parameters.Any(parameter => parameter.Name == name))
             return false;
 
-        if (type.Constructor.Parameters.Any(parameter => parameter.Name == name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
-        else if (IsGeneratedMember(name))
-            ReportGeneratedMember(name, span);
-        else
-            return false;
-
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
         return true;
     }
-
-    /// <summary>
-    /// Reports a call of the name <paramref name="name"/> in <paramref name="type"/> that a member
-    /// may fit that is not generated yet, since that comes before any top-level function (rule 4.17.7).
-    /// </summary>
-    /// <param name="type">The struct that the code is in.</param>
-    /// <param name="name">The name that is called.</param>
-    /// <param name="span">Where it is.</param>
-    /// <param name="argumentCount">The number of arguments.</param>
-    /// <param name="context">The context at the call.</param>
-    /// <returns>
-    /// Whether it is not known what the call means: that has been reported here, or with the
-    /// declaration of a member of the name.
-    /// </returns>
-    private bool ReportUnknownMethod(StructSymbol type, string name, TextSpan span, int argumentCount, BindingContext context)
-    {
-        if (HasFailedMember(type, name))
-            return true;
-
-        var fitsGeneratedMember = name switch
-        {
-            "ToString" or "GetType" => argumentCount == 0,
-            "Copy" => argumentCount <= type.Properties.Length,
-            _ => false,
-        };
-        if (!fitsGeneratedMember)
-            return false;
-
-        if (context.ConstructorDefaultOf is { } parameter)
-            ReportMethodInConstructorDefault(span, parameter, $"{type.Name}.{name}", span);
-        else
-            ReportGeneratedMember(name, span);
-        return true;
-    }
-
-    private void ReportGeneratedMember(string name, TextSpan span) => ReportUnsupported(span, $"The member '{name}' of a struct");
 
     /// <summary>
     /// Describes a member in the body of a struct that is not supported yet, what its modifiers are
-    /// on, and where that is reported, or returns <see langword="null"/> for one that the parser has reported.
+    /// on, and where that is reported, or returns <see langword="null"/> for one that is supported or
+    /// that the parser has reported.
     /// </summary>
     private static (ModifierTarget Target, TextSpan Span, string Description)? DescribeUnsupportedMember(SyntaxNode member) => member switch
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
+        FunctionDeclaration { Name.Value: "Equals" } method when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
+            => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
+        FunctionDeclaration => null,
         PropertyDeclaration => (ModifierTarget.Property, member.Span, "A property in a struct body"),
         InitializerDeclaration => (ModifierTarget.Initializer, member.Span, "An 'init' in a struct"),
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
@@ -416,7 +451,7 @@ internal sealed partial class Binder
             switch (modifier.Kind, target)
             {
                 case (ModifierKind.Public, not ModifierTarget.PlainParameter):
-                case (ModifierKind.Mutating, ModifierTarget.Method):
+                case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method):
                 case (ModifierKind.Const, ModifierTarget.Property):
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when listsTypes:
@@ -425,7 +460,6 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
                 case (ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected, not ModifierTarget.PlainParameter):
-                case (ModifierKind.Override, ModifierTarget.Method):
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
                 case (ModifierKind.Local, ModifierTarget.Struct):
@@ -486,10 +520,7 @@ internal sealed partial class Binder
         if (type.FindProperty(name) is { } property)
             return property;
 
-        if (IsGeneratedMember(name))
-            ReportGeneratedMember(name, span);
-        else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }
 
@@ -503,20 +534,4 @@ internal sealed partial class Binder
         ErrorNode { Declaration: { IsType: false } declaration } => declaration.NameText,
         _ => null,
     };
-
-    /// <summary>
-    /// Checks that <paramref name="value"/>, which has a value, has a text form that
-    /// <c>Print</c>, a template or <c>+</c> can use. That of a struct that the program declares is
-    /// not generated yet.
-    /// </summary>
-    private bool CheckHasText(BoundExpression value) => CheckHasText(value.Type, value.Syntax!);
-
-    private bool CheckHasText(TypeSymbol type, SyntaxNode syntax)
-    {
-        if (type is not StructSymbol)
-            return true;
-
-        ReportUnsupported(syntax.Span, "The text of a struct");
-        return false;
-    }
 }

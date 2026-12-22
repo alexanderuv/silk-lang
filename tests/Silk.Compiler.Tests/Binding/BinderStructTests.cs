@@ -96,7 +96,6 @@ public sealed class BinderStructTests
     [InlineData("struct Box { private func F() { } }", "1:14: The modifier 'private'")]
     [InlineData("struct Box { func F(vararg n: Int) { } }", "1:21: A 'vararg' parameter")]
     [InlineData("struct Box { func F(n: ref Int) { } }", "1:24: A 'ref' parameter")]
-    [InlineData("struct Box { func ToString(): String = \"\" }", "1:19: A method named 'ToString' in a struct")]
     [InlineData("struct Box { let F: Int = 1 }", "1:14: A property in a struct body")]
     [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
     [InlineData("struct Box { subscript(i: Int): Int { get = i } }", "1:14: A subscript")]
@@ -244,18 +243,6 @@ public sealed class BinderStructTests
             "SILK2003 1:43: A symbol named 'A' is already defined in this scope");
 
     [Theory]
-    [InlineData("Print(p)", "7: The text of a struct")]
-    [InlineData("let s = \"${p}\"", "12: The text of a struct")]
-    [InlineData("let s = \"\" + p", "14: The text of a struct")]
-    [InlineData("var s = \"\"; s += p", "18: The text of a struct")]
-    [InlineData("Print(true ? p : 1)", "14: The text of a struct")]
-    [InlineData("let a: Any = 1; Print(true ? a : (false ? p : p))", "35: The text of a struct")]
-    [InlineData("p.ToString()", "3: The member 'ToString' of a struct")]
-    [InlineData("p.Copy()", "3: The member 'Copy' of a struct")]
-    public void UseThatIsNotYetSupported_IsReported(string statement, string error)
-        => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", $"SILK2015 5:{error} is not yet supported by the compiler");
-
-    [Theory]
     [InlineData("p === p", "SILK2020 5:3: Operator '===' cannot be applied to operands of type 'Point' and 'Point'")]
     [InlineData("p < p", "SILK2020 5:3: Operator '<' cannot be applied to operands of type 'Point' and 'Point'")]
     [InlineData("p + p", "SILK2020 5:3: Operator '+' cannot be applied to operands of type 'Point' and 'Point'")]
@@ -272,13 +259,6 @@ public sealed class BinderStructTests
     [InlineData("p.Y<Int>.Z", "SILK2096 5:3: 'Y' is a property and cannot have type arguments")]
     public void InvalidUse_IsReported(string statement, string error)
         => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", error);
-
-    [Fact]
-    public void PrintedConditional_ReportsEveryBranchThatIsAStruct()
-        => AssertErrors(
-            $"{Declarations}func Main() {{ let n = 1\nPrint(when n {{ 1 -> Point(1, 2); 2 -> MakeHolder(); else -> \"\" }}) }}",
-            "SILK2015 5:21: The text of a struct is not yet supported by the compiler",
-            "SILK2015 5:39: The text of a struct is not yet supported by the compiler");
 
     [Fact]
     public void CallThatNoGeneratedEqualsFits_ListsThem()
@@ -349,6 +329,7 @@ public sealed class BinderStructTests
     [InlineData("Up()", "Up", "4:15")]
     [InlineData("GetHashCode()", "GetHashCode", "2:1")]
     [InlineData("ToString().Length", "ToString", "2:1")]
+    [InlineData("Copy().X", "Copy", "2:1")]
     public void MethodCalledByItsNameInTheDefaultOfAConstructorParameter_IsAnErrorThatSaysWhy(string value, string method, string declaredAt)
         => AssertErrors(
             $"struct S(let X: Int, y: Int =\n{value}) {{\nfunc Get(): Int = 1\nmutating func Up(): Int = 1 }}\nfunc Get(): Int = 1\nfunc Main() {{ S(1) }}",

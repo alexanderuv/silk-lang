@@ -70,9 +70,9 @@ public sealed class BinderStructFormTests
             $"SILK2015 2:1: {description} is not yet supported by the compiler");
 
     [Fact]
-    public void OverrideInAStructWithInterfaces_IsNotReportedForAProperty()
+    public void OverrideInAStructWithInterfaces_IsNotReported()
         => AssertErrors(
-            "struct S(override let P: Int) : I {\noverride let Q: Int = 1 }\nfunc Main() { }",
+            "struct S(override let P: Int) : I {\noverride let Q: Int = 1\noverride func F() { }\noverride func ToString(n: Int): String = \"\" }\nfunc Main() { S(1).F() }",
             "SILK2015 1:33: An interface on a struct is not yet supported by the compiler",
             "SILK2015 2:1: A property in a struct body is not yet supported by the compiler");
 

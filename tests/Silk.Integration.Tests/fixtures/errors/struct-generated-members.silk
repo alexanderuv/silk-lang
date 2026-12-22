@@ -1,0 +1,18 @@
+struct Point(let X: Int, let Y: Int) {
+    func ToString(): String = "a point"
+    override func GetHashCode(): Long = 1L
+    override func Equals(other: Any): Bool = true
+    func Copy(X: Int, Y: Int): Point = self
+    override func Move(): Point = self
+}
+
+struct Named(let ToString: Int) {
+    override mutating func GetHashCode(): Int = 1
+    override func GetType(n: Int): Int = n
+}
+
+func Main() {
+    let p = Point(1, 2)
+    Print(Named(1).Copy(Z: 5))
+    Print(p)
+}

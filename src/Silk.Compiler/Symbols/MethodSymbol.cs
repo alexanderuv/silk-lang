@@ -24,8 +24,22 @@ internal sealed class MethodSymbol(
     /// Gets whether the method is declared <c>mutating</c>, so that it may change <c>self</c> and is
     /// called only on a struct that may change (rule 4.4).
     /// </summary>
-    public bool IsMutating { get; } = declaration?.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Mutating) ?? false;
+    public bool IsMutating { get; } = HasModifier(declaration, ModifierKind.Mutating);
+
+    /// <summary>
+    /// Gets whether the method overrides one of <c>Any</c>: it is declared <c>override</c>, or
+    /// generated in place of one that is (rule 4.4.6).
+    /// </summary>
+    public bool IsOverride { get; init; } = HasModifier(declaration, ModifierKind.Override);
+
+    /// <summary>
+    /// Gets whether the compiler generates the method and the program does not declare it.
+    /// </summary>
+    public bool IsGenerated => Declaration is null;
 
     /// <inheritdoc/>
     public override string DisplayName => $"{DeclaringType.Name}.{Name}";
+
+    private static bool HasModifier(FunctionDeclaration? declaration, ModifierKind kind)
+        => declaration?.Modifiers.Any(modifier => modifier.Kind == kind) ?? false;
 }

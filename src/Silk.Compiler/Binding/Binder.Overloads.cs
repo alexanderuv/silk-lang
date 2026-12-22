@@ -633,8 +633,16 @@ internal sealed partial class Binder
     private static string SignatureWithTypes(FunctionSymbol function)
     {
         var typeNames = new TypeNames(TypesIn(function));
-        return $"{NameOf(function, typeNames)}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+        return NameOf(function, typeNames) + ParameterTypes(function, typeNames);
     }
+
+    /// <summary>
+    /// Renders <c>F(Int, vararg String)</c>, without the type that declares <paramref name="member"/>.
+    /// </summary>
+    private static string SignatureInItsType(FunctionSymbol member) => member.Name + ParameterTypes(member, new TypeNames(TypesIn(member)));
+
+    private static string ParameterTypes(FunctionSymbol function, TypeNames typeNames)
+        => $"({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
 
     /// <summary>
     /// Gets the types that the signature of <paramref name="function"/> shows: those of its
