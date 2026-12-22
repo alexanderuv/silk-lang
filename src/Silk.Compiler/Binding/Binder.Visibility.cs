@@ -171,7 +171,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckSetterVisibility(PropertySymbol property, PropertyAccessor? setter)
     {
-        // Modifiers that give no visibility that a member of the type can have have been reported.
+        // Which visibility the property was meant to have is not known, and its modifiers have been reported.
         if (Visibility.IsUnknown(property.Declaration?.Modifiers ?? [], property.DeclaringType))
             return;
 
