@@ -253,11 +253,13 @@ public sealed class BinderStructFormTests
             struct S(let X: Int) { operator func Plus(o: S): S = o
             subscript(i: Int): Int { get = i } }
             func Main() { var s = S(1); s + s; 1 * s; -s; s < s; s += s; s++; s[0]; s[1] = 2; s[0] += 1
-            s == 1 }
+            s == 1
+            s && true }
             """,
             "SILK2015 1:24: An 'operator' method is not yet supported by the compiler",
             "SILK2015 2:1: A subscript is not yet supported by the compiler",
-            "SILK2020 4:3: Operator '==' cannot be applied to operands of type 'S' and 'Int'");
+            "SILK2020 4:3: Operator '==' cannot be applied to operands of type 'S' and 'Int'",
+            "SILK2020 5:3: Operator '&&' cannot be applied to operands of type 'S' and 'Bool'");
 
     [Fact]
     public void UsesOfAbandonedOperatorsInitsAndSubscripts_ReportNothing()
@@ -275,14 +277,49 @@ public sealed class BinderStructFormTests
             """
             import System
             struct S(let X: Int) : IDisposable {
-            func F() { Inherited(); Inherited; Inherited = 1 }
+            func F() { Inherited(); Inherited; Inherited = 1; self[0] }
             }
             func Close(d: IDisposable) { }
             func Main() { let d: IDisposable = S(1); Close(S(1)); S(1).Inherited(); S(1).Inherited
+            S(1) == d; d != S(1); S(1)[0]; let c = true ? S(1) : d
             let n: Int = S(1) }
             """,
             "SILK2015 2:24: An interface on a struct is not yet supported by the compiler",
-            "SILK2009 7:14: Cannot convert type 'S' to 'Int'");
+            "SILK2009 8:14: Cannot convert type 'S' to 'Int'");
+
+    [Fact]
+    public void ErrorsThatAListedInterfaceCannotCause_AreReported()
+        => AssertErrors(
+            """
+            struct S(let X: Int = A, let Y: Int = B()) : I {
+            func F(n: Int) { self.F("") }
+            }
+            func Main() { S.C; S.D() }
+            """,
+            "SILK2015 1:46: An interface on a struct is not yet supported by the compiler",
+            "SILK2001 1:23: The name 'A' does not exist in the current context",
+            "SILK2002 1:39: The function 'B' does not exist",
+            "SILK2007 2:25: Argument for parameter 'n' of 'S.F': cannot convert type 'String' to 'Int'",
+            "SILK2065 4:17: The type 'S' has no member named 'C'",
+            "SILK2065 4:22: The type 'S' has no member named 'D'");
+
+    [Theory]
+    [InlineData("func F(c: IComparable): Int = 1", "func F(c: Any): String = \"\"")]
+    [InlineData("func F(c: IComparable): Int = 1", "func F(d: IDisposable): String = \"\"")]
+    [InlineData("func F(c: IDisposable): Int = 1", "func F(c: ValueType): String = \"\"")]
+    public void OverloadThatDependsOnAListedInterface_IsNotChosen(string first, string second)
+        => AssertErrors(
+            $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{ let s: String = F(S()); let n: Int = F(S()) }}",
+            "SILK2015 2:12: An interface on a struct is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("func F(s: S): Int = 1", "func F(d: IDisposable): String = \"\"", "S()")]
+    [InlineData("func F(a: Any, n: Int): Int = 1", "func F(d: IDisposable, s: String): String = \"\"", "S(), 1")]
+    public void OverloadThatDoesNotDependOnAListedInterface_IsChosen(string first, string second, string arguments)
+        => AssertErrors(
+            $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
+            "SILK2015 2:12: An interface on a struct is not yet supported by the compiler",
+            "SILK2009 6:17: Cannot convert type 'Int' to 'String'");
 
     [Theory]
     [InlineData("S.Inner.Deep")]
@@ -292,6 +329,13 @@ public sealed class BinderStructFormTests
             $"import {name} as Imported\nstruct S {{ struct Inner }}\nstruct Box<T>\nfunc Main() {{ Imported(1) }}",
             "SILK2110 2:19: A struct cannot contain the type 'Inner'; only classes can have nested types",
             "SILK2015 3:11: A generic struct is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("class System")]
+    [InlineData("struct System<T>")]
+    public void ImportOfANamespace_WithTheNameOfATypeThatFailed_IsNotLost(string declaration)
+        => Assert.Equal("SILK2015", Assert.Single(Analyze(
+            $"import System.Text\n{declaration}\nfunc Main() {{ StringBuilder().Append(1) }}").Diagnostics).Descriptor.Id);
 
     [Fact]
     public void ImportThroughAnAbandonedType_ReportsNothing()

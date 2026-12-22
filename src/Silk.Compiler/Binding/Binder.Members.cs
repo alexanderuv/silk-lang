@@ -160,7 +160,7 @@ internal sealed partial class Binder
             if (method is not null)
                 return new MethodMeaning(method);
         }
-        else if (FindValueMember(type, syntax, context) is not { } member)
+        else if (FindValueMember(type, syntax, isStatic, context) is not { } member)
         {
             return null;
         }
@@ -282,7 +282,7 @@ internal sealed partial class Binder
             ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee, type, isStatic, context);
-        else if (FindValueMember(type, callee, context) is { } member && member.Type != TypeSymbol.Error)
+        else if (FindValueMember(type, callee, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
@@ -432,13 +432,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the property, field or constant of <paramref name="type"/>, which has no public
     /// method of the name, that <paramref name="syntax"/> names, or reports why no program can
-    /// use what has the name.
+    /// use what has the name. It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>
-    private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, BindingContext context)
+    private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, bool isStatic, BindingContext context)
     {
         var name = syntax.MemberName.Span;
         if (type.Type is StructSymbol @struct)
-            return FindProperty(@struct, syntax.Name, name);
+            return FindProperty(@struct, syntax.Name, name, isStatic);
 
         if (FindMember(type, syntax.Name) is (var declaring, { } found))
         {

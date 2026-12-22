@@ -114,7 +114,14 @@ internal sealed partial class Binder
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
         => Conversions.IsImplicit(from, to)
             || _core.IsSubtype(from, to)
-            || from is StructSymbol type && ListsTypes(type) && to is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
+            || MayImplement(from, to);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a struct that lists interfaces, which are not known, and
+    /// <paramref name="supertype"/> is an interface, so that it may be one of them.
+    /// </summary>
+    private static bool MayImplement(TypeSymbol type, TypeSymbol supertype)
+        => type is StructSymbol @struct && ListsTypes(@struct) && supertype is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to

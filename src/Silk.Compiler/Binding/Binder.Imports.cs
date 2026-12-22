@@ -99,7 +99,7 @@ internal sealed partial class Binder
                 return found;
         }
 
-        return failed;
+        return HasNamespace(string.Join('.', names)) ? null : failed;
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)

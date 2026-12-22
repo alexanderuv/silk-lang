@@ -403,6 +403,40 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether which overload <paramref name="list"/> is for depends on the interfaces that a
+    /// struct lists, which have been reported and are not known: up to the level of the one that was
+    /// chosen, a candidate takes the struct as an interface, and the chosen one does not take the
+    /// struct itself. A single candidate leaves no choice.
+    /// </summary>
+    private bool DependsOnListedInterfaces(
+        ArgumentList list, Candidates candidates, IReadOnlyList<BoundExpression> boundArguments, OverloadResolution resolution)
+    {
+        if (candidates.Levels is [[_]] || !boundArguments.Any(static argument => argument.Type is StructSymbol type && ListsTypes(type)))
+            return false;
+
+        var names = ArgumentNames(list.Arguments);
+        foreach (var level in candidates.Levels)
+        {
+            var fits = FittingByArityAndNames(level, names);
+            Fit? chosen = resolution.IsApplicable ? fits.Where(fit => fit.Function == resolution.Function).Cast<Fit?>().SingleOrDefault() : null;
+            foreach (var (i, argument) in boundArguments.Index())
+            {
+                if (chosen?.ParameterTypeFor(i) != argument.Type
+                    && fits.Exists(fit => MayImplement(argument.Type, fit.ParameterTypeFor(i))
+                        && boundArguments.Index().All(other => CanConvert(other.Item, fit.ParameterTypeFor(other.Index)))))
+                {
+                    return true;
+                }
+            }
+
+            if (chosen is not null)
+                return false;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
     /// arity and names alone.
     /// </summary>

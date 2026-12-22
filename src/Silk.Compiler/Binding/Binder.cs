@@ -603,16 +603,18 @@ internal sealed partial class Binder
                 : new BoundExpressionStatement(exprBody, new BoundReturnExpression(exprBody, expression));
             body = new BoundBlockStatement(exprBody, [statement]);
         }
-        else
+        else if (declaration.Body is BlockFunctionBody { Block: var block })
         {
             // The body's top-level block shares the function scope with the parameters,
-            // so a local cannot shadow a parameter. A missing body has been reported, and what it
-            // would do is as unknown as what an abandoned statement does.
-            if (declaration.Body is BlockFunctionBody { Block: var block })
-                DeclareTypesOf(block, context);
-            body = declaration.Body is BlockFunctionBody blockBody
-                ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block.Statements, context))
-                : new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, isAbandonedStatement: true))]);
+            // so a local cannot shadow a parameter.
+            DeclareTypesOf(block, context);
+            body = new BoundBlockStatement(block, BindStatements(block.Statements, context));
+        }
+        else
+        {
+            // A missing body has been reported, and what it would do is as unknown as what an
+            // abandoned statement does.
+            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, isAbandonedStatement: true))]);
         }
 
         return body;
@@ -991,10 +993,15 @@ internal sealed partial class Binder
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
                 return equality;
 
+            // The interfaces that a struct lists have been reported.
+            if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals && (MayImplement(left.Type, right.Type) || MayImplement(right.Type, left.Type)))
+                return new BoundErrorExpression(syntax);
+
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);
         }
-        else if (DeclaresOperators(left.Type) || DeclaresOperators(right.Type) || ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
+        else if (kind is not (BinaryOperatorKind.And or BinaryOperatorKind.Or) && (DeclaresOperators(left.Type) || DeclaresOperators(right.Type))
+            || ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
         {
             return new BoundErrorExpression(syntax);
         }
@@ -1248,6 +1255,9 @@ internal sealed partial class Binder
         {
             return null;
         }
+
+        if (DependsOnListedInterfaces(list, candidates, boundArguments, resolution))
+            return null;
 
         if (resolution.Function is not { } function)
         {

@@ -308,7 +308,8 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {
-        if (context.EnclosingType is { } type && ListsTypes(type))
+        // The default value of a constructor parameter has no 'self' to use such a member of.
+        if (context is { EnclosingType: { } type, ConstructorDefaultOf: null } && ListsTypes(type))
             return;
 
         if (IsInternalType(name))

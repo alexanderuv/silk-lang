@@ -550,15 +550,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the property of <paramref name="type"/> that is named <paramref name="name"/> at
-    /// <paramref name="span"/>, or reports that there is none that can be used.
+    /// <paramref name="span"/>, or reports that there is none that can be used. It is used through
+    /// the type itself if <paramref name="isStatic"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(StructSymbol type, string name, TextSpan span)
+    private PropertySymbol? FindProperty(StructSymbol type, string name, TextSpan span, bool isStatic)
     {
         if (type.FindProperty(name) is { } property)
             return property;
 
-        // It may be inherited from an interface (rule 4.10.3), and the interface has been reported.
-        if (!ListsTypes(type))
+        // A value may inherit it from an interface (rule 4.10.3), and the interface has been reported.
+        if (isStatic || !ListsTypes(type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }
