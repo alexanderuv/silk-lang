@@ -1,0 +1,48 @@
+// A person and an amount can be made in several ways, which all end in one constructor.
+func Main() {
+    Show(Person("Ann"))
+    Show(Person("Bob", 30))
+    Show(Person(age: 7))
+    Print(Money(2, 50).Text)
+    Print(Money(negative: true).Text)
+}
+
+class Person {
+    let Name: String
+    let Age: Int
+    let Id: Int = NextId()
+
+    init(name: String) {
+        self.init(name: name, age: 0)
+        Greet()
+    }
+
+    init(name: String, age: Int) {
+        self.Name = name
+        self.Age = age
+    }
+
+    init(age: Int) {
+        self.init(if age < 18 { "a child" } else { "an adult" }, age)
+    }
+
+    func Greet() { Print("welcome, $Name") }
+}
+
+class Money(let Cents: Long, currency: String = "EUR") {
+    let Text: String = "$Cents $currency"
+    init { Print("made $Text") }
+
+    init(euros: Long, cents: Long) {
+        self.init(euros * 100 + cents)
+    }
+
+    init(negative: Bool) {
+        self.init(currency: "USD", Cents: negative ? -1 : 1)
+        if negative { return }
+        Print("not negative")
+    }
+}
+
+func NextId(): Int { Print("next id"); return 1 }
+func Show(p: Person) { Print("${p.Name} is ${p.Age}") }

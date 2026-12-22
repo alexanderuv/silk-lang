@@ -27,6 +27,23 @@ public sealed class CompilationTests
         { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
         // The done-when program of V4: `Math` needs no import, and the import makes `StringBuilder` available.
         { "consuming-dotnet.silk", "max=7\n3\n" },
+        {
+            "constructor-delegation.silk",
+            """
+            next id
+            welcome, Ann
+            Ann is 0
+            next id
+            Bob is 30
+            next id
+            a child is 7
+            made 250 EUR
+            250 EUR
+            made -1 USD
+            -1 USD
+
+            """
+        },
         // Each range bound and `when` subject is evaluated once, in source order.
         {
             "control-flow.silk",
@@ -286,8 +303,33 @@ public sealed class CompilationTests
                 $"{Binder.LetAlreadyAssigned.Id} 31:9: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
                 $"{Binder.UnreachableCode.Id} 33:9: Unreachable code",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
-                $"{Binder.UnsupportedConstruct.Id} 39:5: An 'init(...)' constructor in a class with a primary constructor is not yet supported by the compiler",
+                $"{Binder.ConstructorMustDelegate.Id} 39:5: A constructor of 'Kept' must start with 'self.init(...)' because 'Kept' has a primary constructor",
                 $"{Binder.NoMatchingOverload.Id} 43:5: No overload of 'Point' accepts these arguments",
+            ]
+        },
+        {
+            "errors/constructor-delegation.silk",
+            [
+                $"{Binder.ConstructorMustDelegate.Id} 3:5: A constructor of 'Point' must start with 'self.init(...)' because 'Point' has a primary constructor",
+                $"{Binder.ConstructorWithoutParametersMustDelegate.Id} 4:5: A constructor of 'Point' must start with 'self.init(...)' because 'Point' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
+                $"{Binder.DelegationIsNotFirst.Id} 7:14: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.SelfInDelegation.Id} 10:19: 'X' cannot be used in the arguments of 'self.init(...)', which run before the object exists",
+                $"{Binder.SelfInDelegation.Id} 10:22: 'Sum' cannot be used in the arguments of 'self.init(...)', which run before the object exists",
+                $"{Binder.ConstructorParameterUsedInMember.Id} 11:13: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+                $"{Binder.ReturnNotAllowed.Id} 14:37: 'return' is not allowed in the arguments of 'self.init(...)'",
+                $"{Binder.CannotAssignToLet.Id} 16:15: Cannot assign to 'X' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.DelegationIsNotFirst.Id} 17:14: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.ConstructorParameterUsedInMember.Id} 19:30: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+                $"{Binder.SelfInDelegation.Id} 19:49: 'self' cannot be used in the arguments of 'self.init(...)', which run before the object exists",
+                $"{Binder.DelegationIsNotFirst.Id} 20:17: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.ConstructorParameterUsedInMember.Id} 21:27: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+                $"{Binder.DelegationIsNotFirst.Id} 24:18: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.ConstructorParameterUsedInMember.Id} 25:20: 'scale' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+                $"{Binder.DelegationCycle.Id} 30:28: The constructors of 'Loop' delegate to each other in a cycle",
+                $"{Binder.DelegationCycle.Id} 31:26: The constructors of 'Loop' delegate to each other in a cycle",
+                $"{Binder.DelegationCycle.Id} 32:26: The constructors of 'Loop' delegate to each other in a cycle",
+                $"{Binder.LetAlreadyAssigned.Id} 36:9: Cannot assign to 'Kind' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.DelegationIsNotFirst.Id} 42:14: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
             ]
         },
         // A broken member leaves the others bound, and its uses report nothing.

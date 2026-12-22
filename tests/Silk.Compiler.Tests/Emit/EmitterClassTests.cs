@@ -167,6 +167,42 @@ public sealed class EmitterClassTests
             InstructionsOf(Source, "C", ".ctor", ""));
     }
 
+    private const string Delegating = """
+        class C(let A: Int = 1) {
+            let B: Int = 2
+            init { Show() }
+            func Show() { }
+            init() { self.init(3); Show() }
+            init(a: Int, b: Int, c: Int = a) { self.init(c); return }
+            init(s: String) { self.init(4, b: 5) }
+            init(flag: Bool) { self.init(c: if flag { 6 } else { 7 }, a: 8, b: 9) }
+        }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// A constructor that delegates only calls the other one, on the object that exists, and then runs its body.
+    /// </summary>
+    [Theory]
+    [InlineData("", "ldarg.0", "ldc.i4.3", "call .ctor(A)", "ldarg.0", "callvirt Show", "ret")]
+    [InlineData("a, b, c", "ldarg.0", "ldarg.3", "call .ctor(A)", "ret")]
+    [InlineData("s", "ldarg.0", "ldc.i4.4", "stloc.0", "ldc.i4.5", "stloc.1", "ldloc.0", "ldloc.1", "ldloca.s 2", "ldc.i4.4", "call init$default(a, b, c, $mask0)", "ldloc.0", "ldloc.1", "ldloc.2", "call .ctor(a, b, c)", "ret")]
+    public void DelegatingConstructor_CallsTheOther_WithoutRunningTheInitializers(string parameters, params string[] expected)
+        => Assert.Equal(expected, InstructionsOf(Delegating, "C", ".ctor", parameters));
+
+    /// <summary>
+    /// .NET sees no constructor without parameters beside the one that the class declares (rule 10.5.3).
+    /// </summary>
+    [Fact]
+    public void ConstructorWithoutParameters_TakesThePlaceOfTheGeneratedOne() => Inspect(Delegating, static reader =>
+        Assert.Equal(
+            [("A", 0), ("", 0), ("a, b, c", 0), ("s", 0), ("flag", 0)],
+            FindType(reader, "C").GetMethods().Select(reader.GetMethodDefinition)
+                .Where(method => reader.GetString(method.Name) == ".ctor")
+                .Select(method => (
+                    string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name))),
+                    method.GetCustomAttributes().Count))));
+
     [Fact]
     public void PropertyOfTheBody_IsADotNetProperty_WithTheFieldAndSetterThatItNeeds() => Inspect(
         """

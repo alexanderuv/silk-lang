@@ -31,7 +31,7 @@ internal abstract class EmittedDeclaredType
     protected EmittedDeclaredType(BoundDeclaredType type)
     {
         _bound = type;
-        _constructors = [.. type.Constructors.Select(DefineConstructor)];
+        _constructors = [.. type.Constructors.Select(constructor => DefineConstructor(constructor, type.Constructors))];
         _properties = [.. type.Symbol.Properties.Select(DefineProperty)];
     }
 
@@ -101,9 +101,8 @@ internal abstract class EmittedDeclaredType
     /// Emits the bodies of the constructors, the generated accessors and the methods that are not among the functions.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
-    /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     /// <returns>Each method with the offset of its body in the IL stream.</returns>
-    public virtual IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context, MetadataLayout layout)
+    public virtual IEnumerable<(EmittedMethod Method, int BodyOffset)> EmitBodies(MethodBodyContext context)
     {
         foreach (var (bound, method, stub, parameterless) in _constructors)
         {
@@ -111,7 +110,7 @@ internal abstract class EmittedDeclaredType
             if (stub is not null)
                 yield return (stub, MethodBodyEmitter.EmitConstructorDefaults(context, bound));
             if (parameterless is not null)
-                yield return (parameterless, MethodBodyEmitter.EmitParameterlessConstructor(context, bound.Symbol, layout.GetCallTarget(method)));
+                yield return (parameterless, MethodBodyEmitter.EmitParameterlessConstructor(context, bound.Symbol));
         }
 
         foreach (var (symbol, method) in GetGeneratedAccessors())
@@ -192,10 +191,16 @@ internal abstract class EmittedDeclaredType
         }
     }
 
-    private static DefinedConstructor DefineConstructor(BoundConstructor constructor)
+    /// <summary>
+    /// The definitions of <paramref name="constructor"/>, one of <paramref name="all"/> that the type has.
+    /// </summary>
+    private static DefinedConstructor DefineConstructor(BoundConstructor constructor, IReadOnlyList<BoundConstructor> all)
     {
-        // A primary constructor with a default for every parameter can also be called without arguments in .NET (rule 10.5.3).
-        var isParameterless = constructor.Symbol is { HasDefaults: true, Syntax: null } && constructor.Parameters.All(static parameter => parameter.HasDefault);
+        // A primary constructor with a default for every parameter can also be called without arguments
+        // in .NET, unless the type declares a constructor that is (rule 10.5.3).
+        var isParameterless = constructor.Symbol is { HasDefaults: true, Syntax: null }
+            && constructor.Parameters.All(static parameter => parameter.HasDefault)
+            && !all.Any(static other => other.Parameters.Count == 0);
         return new DefinedConstructor(
             constructor,
             DefineConstructor(EmittedParameter.Of(constructor)),

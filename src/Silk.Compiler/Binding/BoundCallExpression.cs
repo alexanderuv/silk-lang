@@ -16,7 +16,8 @@ namespace Silk.Compiler.Binding;
 /// is stored as <see langword="null"/>.
 /// </param>
 /// <param name="receiver">
-/// The value an instance method is called on, or <see langword="null"/> for any other function.
+/// The value an instance method is called on, or the <c>self</c> of <c>self.init(...)</c>. It is
+/// <see langword="null"/> for any other function.
 /// </param>
 /// <remarks>
 /// A parameter that no argument fills takes its default. A <c>vararg</c> parameter, which
@@ -45,9 +46,15 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets the value the method is called on, which is evaluated before the arguments, or
-    /// <see langword="null"/> if it is not an instance method.
+    /// <see langword="null"/> if there is none.
     /// </summary>
     public BoundExpression? Receiver { get; } = receiver;
+
+    /// <summary>
+    /// Gets whether this is <c>self.init(...)</c> (rule 4.6): a call of a constructor that initializes
+    /// the object that is being created, instead of creating one.
+    /// </summary>
+    public bool IsDelegation => Function is ConstructorSymbol && Receiver is not null;
 
     /// <summary>
     /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
@@ -106,7 +113,7 @@ internal sealed class BoundCallExpression(
     public bool UsesDefaults => Arguments.Count < Function.Parameters.Count;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type => Function.ReturnType;
+    public override TypeSymbol Type => IsDelegation ? TypeSymbol.Unit : Function.ReturnType;
 
     /// <summary>
     /// Gets whether the method may change the value it is called on: it belongs to a struct, and

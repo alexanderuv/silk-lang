@@ -109,6 +109,32 @@ public sealed class FlowAnalysisTests
             $"SILK2144 6:{column}: 'I' cannot be used until property 'A' is assigned");
 
     /// <summary>
+    /// Changing a struct in a property reads and assigns the property, and nothing else of the object.
+    /// </summary>
+    [Theory]
+    [InlineData("I = S(1); I.N = 5; I.N += 1; self.I.N++; I.Add(); (self).I.Add()")]
+    [InlineData("I = S(1); W = V(I); W.S.N = 5; W.S.N += I.N; W.S.Add()")]
+    [InlineData("I.N = 5", "SILK2143 7:1: Property 'I' must be assigned before it is used")]
+    [InlineData("self.I.N += 5", "SILK2143 7:6: Property 'I' must be assigned before it is used")]
+    [InlineData("I.N++", "SILK2143 7:1: Property 'I' must be assigned before it is used")]
+    [InlineData("I.Add()", "SILK2143 7:1: Property 'I' must be assigned before it is used")]
+    [InlineData("W.S.N = 5", "SILK2143 7:1: Property 'W' must be assigned before it is used")]
+    [InlineData("if true { I = S(1) }; I.N = 1", "SILK2143 7:23: Property 'I' must be assigned before it is used")]
+    public void ChangeOfAStructInAProperty_NeedsOnlyTheProperty(string statements, params string[] errors)
+        => AssertErrors($$"""
+            struct S(var N: Int) { mutating func Add() { N++ } }
+            struct V(var S: S)
+            class C {
+            var I: S
+            var W: V
+            init {
+            {{statements}}
+            I = S(1); W = V(I); A = 1 }
+            let A: Int }
+            func Main() { }
+            """, errors);
+
+    /// <summary>
     /// A call uses the object when it runs, after its arguments, in whatever order they are evaluated.
     /// </summary>
     [Theory]
@@ -146,6 +172,34 @@ public sealed class FlowAnalysisTests
     [InlineData("init() { A = 1 }\nfunc F() { A = 1 }", 4, 12)]
     public void LetProperty_IsAssignedOnlyByTheConstructionOfItsObject(string members, int line, int column)
         => AssertSingleError($"class C {{\nlet A: Int\n{members} }}\nfunc Main() {{ }}", DiagnosticDescriptors.Binder.CannotAssignToLet, line, column);
+
+    /// <summary>
+    /// <c>self.init(...)</c> leaves every property assigned, so a <c>let</c> cannot be assigned any more.
+    /// </summary>
+    [Theory]
+    [InlineData("Show(); B = B + Computed; Take(self); B += A; if n > 1 { return }; Print(\"$self\")")]
+    [InlineData("A = 1", "SILK2031 6:1: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("if n > 1 { self.D = 1 }", "SILK2031 6:17: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("while true { D = 1; break }", "SILK2031 6:14: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("let a: Int; Print(a)", "SILK2030 6:19: Variable 'a' must be assigned before it is used")]
+    public void Delegation_AssignsEveryProperty(string statements, params string[] errors)
+    {
+        foreach (var (header, constructor) in new[] { ("(let A: Int)", "let E: Int = 0\ninit(e: Bool) { self.init(1) }"), ("", "let A: Int\ninit(a: Int) { A = a }") })
+        {
+            AssertErrors($$"""
+                class C{{header}} {
+                {{constructor}}
+                var B: Int = 1
+                init(s: String, n: Int) { self.init(n)
+                {{statements}} }
+                let D: Int = 2
+                var Computed: Int get() = B
+                func Show() { } }
+                func Take(c: C) { }
+                func Main() { }
+                """, errors);
+        }
+    }
 
     // The initializers run in both constructors, and are reported once.
     [Theory]

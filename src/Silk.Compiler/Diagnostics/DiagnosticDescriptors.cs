@@ -1310,6 +1310,47 @@ internal static class DiagnosticDescriptors
             title: "Constructor returns a value",
             messageFormat: "A constructor cannot return a value",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An additional constructor that does not delegate, in a type with a primary constructor
+        /// (rule 4.6). Argument: the type's name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ConstructorMustDelegate = new(
+            id: "SILK2148",
+            title: "Constructor does not call the primary one",
+            messageFormat: "A constructor of '{0}' must start with 'self.init(...)' because '{0}' has a primary constructor",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <see cref="ConstructorMustDelegate"/> without parameters, which may be meant as an
+        /// initializer block (rule 4.6.1). Argument: the type's name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ConstructorWithoutParametersMustDelegate = new(
+            id: "SILK2149",
+            title: "Constructor does not call the primary one",
+            messageFormat: "A constructor of '{0}' must start with 'self.init(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A call of a constructor on a value, anywhere but at the start of another constructor (rule 4.6).</summary>
+        public static readonly DiagnosticDescriptor DelegationIsNotFirst = new(
+            id: "SILK2150",
+            title: "'self.init(...)' is not the first statement",
+            messageFormat: "'self.init(...)' must be the first statement of an 'init(...)' constructor",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A use of the object in the arguments of <c>self.init(...)</c> (rule 4.6). Argument: the member that is used, or <c>self</c>.</summary>
+        public static readonly DiagnosticDescriptor SelfInDelegation = new(
+            id: "SILK2151",
+            title: "Object used before it exists",
+            messageFormat: "'{0}' cannot be used in the arguments of 'self.init(...)', which run before the object exists",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A constructor that delegates to itself, directly or through others (rule 4.6). Argument: the type's name.</summary>
+        public static readonly DiagnosticDescriptor DelegationCycle = new(
+            id: "SILK2152",
+            title: "Constructors delegate in a cycle",
+            messageFormat: "The constructors of '{0}' delegate to each other in a cycle",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

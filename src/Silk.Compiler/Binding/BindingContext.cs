@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
@@ -33,11 +34,28 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public ParameterSymbol? DefaultOf { get; private init; }
 
     /// <summary>
-    /// Gets what this position is inside that runs in every constructor and cannot <c>return</c> from it
-    /// (rule 4.6.4), as a message names it: a property initializer or an initializer block. It is
-    /// <see langword="null"/> anywhere else.
+    /// Gets what this position is inside that runs in a constructor and cannot <c>return</c> from it
+    /// (rule 4.6.4), as a message names it: a property initializer, an initializer block or the
+    /// arguments of <c>self.init(...)</c>. It is <see langword="null"/> anywhere else.
     /// </summary>
     public string? PlaceWithoutReturn { get; private init; }
+
+    /// <summary>
+    /// Gets the <c>self.init(...)</c> that the constructor whose body is bound starts with, or
+    /// <see langword="null"/> if it does not delegate. No other call can be one (rule 4.6).
+    /// </summary>
+    public CallExpression? Delegation { get; private init; }
+
+    /// <summary>
+    /// Gets whether this position is inside the arguments of <see cref="Delegation"/>, which cannot use
+    /// <c>self</c> because they run before the object exists (rule 4.6).
+    /// </summary>
+    public bool IsInDelegation { get; private init; }
+
+    /// <summary>
+    /// Gets whether this position is in a type but has no <c>self</c>.
+    /// </summary>
+    public bool RunsBeforeObject => ConstructorDefaultOf is not null || IsInDelegation;
 
     /// <summary>
     /// Gets whether the code at this position creates the object that is <c>self</c>, so that it may
@@ -53,6 +71,20 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <param name="scope">The function scope, holding the parameters.</param>
     public static BindingContext ForFunction(FunctionSymbol function, FunctionScope scope)
         => new(scope, function, ImmutableStack<LoopTarget>.Empty);
+
+    /// <summary>
+    /// Creates the context at the start of the body of <paramref name="constructor"/>, an additional one.
+    /// </summary>
+    /// <param name="constructor">The constructor.</param>
+    /// <param name="scope">The function scope, holding the parameters.</param>
+    /// <param name="delegation">The <c>self.init(...)</c> that the body starts with, or <see langword="null"/>.</param>
+    public static BindingContext ForConstructor(ConstructorSymbol constructor, FunctionScope scope, CallExpression? delegation)
+        => ForFunction(constructor, scope) with { Delegation = delegation };
+
+    /// <summary>
+    /// Creates the context of the arguments of <see cref="Delegation"/>.
+    /// </summary>
+    public BindingContext InDelegation() => this with { IsInDelegation = true, PlaceWithoutReturn = "the arguments of 'self.init(...)'" };
 
     /// <summary>
     /// Creates the context of the default value of <paramref name="parameter"/>, one of

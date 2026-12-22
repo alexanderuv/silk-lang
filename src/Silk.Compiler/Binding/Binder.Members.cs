@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -218,17 +219,14 @@ internal sealed partial class Binder
     private static bool IsTypeKeyword(string name) => name is "self" or "init";
 
     /// <summary>
-    /// Gets whether <paramref name="callee"/>, a member of a value, names a constructor, as in
-    /// <c>self.init(...)</c> (rule 4.6).
-    /// </summary>
-    private static bool IsCallOfConstructor(MemberAccessExpression callee) => callee.Name == "init";
-
-    /// <summary>
     /// Binds a call whose callee is the member <paramref name="callee"/> of a value, type or
     /// namespace: a method, or the constructors of the type of that name.
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
+        if (syntax == context.Delegation)
+            return BindDelegation(syntax, callee, context);
+
         switch (ResolveTarget(callee, context))
         {
             case NamespaceMeaning @namespace:
@@ -284,8 +282,8 @@ internal sealed partial class Binder
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 
-        if (IsCallOfConstructor(callee) && type.Type is DeclaredTypeSymbol && !HasMethod(type, callee.Name))
-            ReportUnsupported(callee.Span, "Calling 'init'");
+        if (callee.MemberName.Kind == TokenKind.InitKeyword && type.Type is DeclaredTypeSymbol && !HasMethod(type, callee.Name))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
         else if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (ofKind.Exists(static level => level.Any()))

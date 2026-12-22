@@ -344,4 +344,155 @@ public sealed class ClassInitializationTests
         Assert.IsType<FormatException>(result.Exception);
         Assert.Equal("block\nbody\n", result.Output);
     }
+
+    /// <summary>
+    /// The example of section 4.3. The initializers run only in the constructor that does not delegate.
+    /// </summary>
+    [Fact]
+    public Task Delegation_RunsTheInitializersOnce_AndThenTheBody() => AssertRunsAsync("""
+        class Person {
+            let Name: String
+            let Age: Int
+            let Id: Int = Trace(7)
+
+            init(name: String) {
+                self.init(name: name, age: 0)
+                Print("body of $Name")
+            }
+
+            init(name: String, age: Int) {
+                self.Name = name
+                self.Age = age
+                Print("assigned")
+            }
+        }
+        func Trace(n: Int): Int { Print("initializer $n"); return n }
+        func Main() {
+            let p = Person("Ann")
+            Print("${p.Name} ${p.Age} ${p.Id}")
+        }
+        """, "initializer 7\nassigned\nbody of Ann\nAnn 0 7\n");
+
+    [Fact]
+    public Task Delegation_RunsThePrimaryConstructorOnce_ThroughOthers() => AssertRunsAsync("""
+        class Money(let Cents: Long, unit: String = "cents") {
+            let Text: String = "$Cents $unit"
+            init { Print("created $Text") }
+            init(euros: Long, cents: Long) { self.init(euros * 100 + cents); Print("from euros") }
+            init(euros: Int) {
+                self.init(euros, cents: 0)
+                if euros == 0 { return }
+                Print("${Same(self)} ${Next()}")
+            }
+            init() { self.init(unit: "units", Cents: 5) }
+            func Next(): Long = Cents + 1
+            func Same(m: Money): Bool = m === self
+        }
+        func Main() {
+            Money(2, 50)
+            Money(euros: 3)
+            Money(euros: 0)
+            Print(Money().Text)
+        }
+        """, "created 250 cents\nfrom euros\ncreated 300 cents\nfrom euros\ntrue 301\ncreated 0 cents\nfrom euros\ncreated 5 units\n5 units\n");
+
+    /// <summary>
+    /// The arguments run in source order, then the omitted defaults, then the other constructor.
+    /// </summary>
+    [Fact]
+    public Task ArgumentsOfADelegation_FollowTheRulesOfACall() => AssertRunsAsync("""
+        class A {
+            var Text: String
+            init { Print("initializer") }
+            init(a: Int, b: Int = Trace("b", a + 1), c: Int = Trace("c", b + 1)) { Text = "$a $b $c" }
+            init(s: String) { self.init(c: Trace("given c", 9), a: Trace("given a", s.Length)); Text += "!" }
+            init(x: Bool) { self.init(1) }
+            init(x: Char) { self.init(1, 2, 3) }
+        }
+        func Trace(name: String, n: Int): Int { Print(name); return n }
+        func Main() {
+            Print(A("four").Text)
+            Print(A(true).Text)
+            Print(A('c').Text)
+        }
+        """, "given c\ngiven a\nb\ninitializer\n4 5 9!\nb\nc\ninitializer\n1 2 3\ninitializer\n1 2 3\n");
+
+    [Fact]
+    public Task ArgumentsOfAConstructor_MayBranch_AlsoInADelegation() => AssertRunsAsync("""
+        class Person(let Name: String, let Age: Int, let Rank: Int = Age > 9 ? 2 : 1) {
+            init(age: Int) { self.init(age > 17 ? "adult" : "child", age) }
+            init(name: String) {
+                self.init(Rank: if name == "" { 0 } else { let n = name.Length; n * 2 }, Name: name, Age: when name.Length { 1 -> 1; in 2...5 -> 5; else -> 9 })
+            }
+            init(limit: Long) {
+                self.init("loop", if limit > 0 {
+                    var sum = 0
+                    var i = 0
+                    while true {
+                        i++
+                        if i == 2 { continue }
+                        if i > limit { break }
+                        sum += i
+                    }
+                    for k in 1...2 { sum += k }
+                    sum
+                } else { 0 })
+            }
+            func Show() { Print("$Name $Age $Rank") }
+        }
+        func Make(c: Bool) {
+            Person("a", if c { 1 } else { return }).Show()
+            for i in 1...3 { Person(when i { 1 -> continue; 2 -> "two"; else -> break }, i, i).Show() }
+            Print("end")
+        }
+        func Main() {
+            Person(18).Show()
+            Person(2).Show()
+            Person("").Show()
+            Person("abc").Show()
+            Person(4L).Show()
+            Person(0L).Show()
+            Make(true)
+            Make(false)
+        }
+        """, "adult 18 2\nchild 2 1\n 9 0\nabc 5 6\nloop 11 2\nloop 0 1\na 1 1\ntwo 2 2\nend\n");
+
+    private const string ConstructorsWithDefaults = """
+        class P {
+            let Sum: Int
+            init(a: Int, b: Int = 1) { Sum = a + b }
+            init(a: Int, b: Int, c: Int) { self.init(a + b, c * 100) }
+        }
+        class Q(let A: Int = 5) { init() { self.init(6) } }
+        class R(let A: Int = 7) { init(s: String) { self.init() } }
+        func Main() {
+            Print("${P(1).Sum} ${P(1, 2).Sum} ${P(1, 2, 3).Sum}")
+            Print("${Q().A} ${Q(1).A} ${R().A} ${R("").A}")
+        }
+        """;
+
+    [Fact]
+    public Task ConstructorsWithAndWithoutDefaults_DoNotClash() => AssertRunsAsync(ConstructorsWithDefaults, "2 3 303\n6 1 7 7\n");
+
+    /// <summary>
+    /// The defaults add no constructor, except the one without parameters beside a primary one that
+    /// needs no arguments. It is not added to a class that declares its own (rule 10.5.3).
+    /// </summary>
+    [Fact]
+    public void DotNet_SeesTheDeclaredConstructors() => WithLoadedProgram(ConstructorsWithDefaults, static program =>
+    {
+        Assert.Equal(["a, b", "a, b, c"], ParametersOf("P"));
+        Assert.Equal(["", "A"], ParametersOf("Q"));
+        Assert.Equal(["", "A", "s"], ParametersOf("R"));
+        Assert.Equal(6, ValueOfNew("Q"));
+        Assert.Equal(7, ValueOfNew("R"));
+
+        Type TypeOf(string name) => program.Assembly.GetType(name, throwOnError: true)!;
+
+        IEnumerable<string> ParametersOf(string name) => TypeOf(name).GetConstructors()
+            .Select(static constructor => string.Join(", ", constructor.GetParameters().Select(static parameter => parameter.Name)))
+            .Order(StringComparer.Ordinal);
+
+        object? ValueOfNew(string name) => TypeOf(name).GetProperty("A")!.GetValue(Activator.CreateInstance(TypeOf(name)));
+    });
 }
