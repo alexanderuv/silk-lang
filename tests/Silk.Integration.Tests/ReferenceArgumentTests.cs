@@ -126,6 +126,17 @@ public sealed class ReferenceArgumentTests
         """, "11 22 35\n1 42 7\n10 b!\n6 7 8\n");
 
     [Fact]
+    public Task ElementThatIsAnArray_IsPassedItself() => AssertBodyRunsAsync("""
+        let numbers = Arrays.NestedNumbers()
+        ByReference.Count(&numbers[0])
+        Print("${numbers[0][0]} ${numbers[0].Length}")
+        let words = Arrays.Nested()
+        ByReference.Split("x y z", &words[1])
+        ByReference.Split(parts: &words[0], text: words[1][2])
+        Print("${words[0][0]} ${words[0].Length} ${words[1][1]}")
+        """, "9 2\nz 1 y\n");
+
+    [Fact]
     public Task Operands_AreEvaluatedOnceInSourceOrder() => AssertProgramRunsAsync("""
         func Next(n: Int): Int {
             Print("next $n")

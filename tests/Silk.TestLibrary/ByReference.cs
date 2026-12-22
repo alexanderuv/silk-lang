@@ -112,6 +112,9 @@ public class ByReference
     /// <summary>Assigns an array.</summary>
     public static void Split(string text, out string[] parts) => parts = text.Split(' ');
 
+    /// <summary>Assigns an array of numbers.</summary>
+    public static void Count(out int[] numbers) => numbers = [9, 8];
+
     /// <summary>Assigns an array that may hold nulls.</summary>
     public static void SplitSome(out string?[] parts) => parts = ["a", null];
 
