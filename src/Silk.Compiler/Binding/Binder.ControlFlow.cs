@@ -114,7 +114,8 @@ internal sealed partial class Binder
         var valueSyntax = use.IsValueUsed && syntaxStatements is [.., ExpressionStatement { Expression: var trailing }] ? trailing : null;
 
         var count = valueSyntax is null ? syntaxStatements.Length : syntaxStatements.Length - 1;
-        var statements = BindStatements(syntaxStatements[..count], scope);
+        DeclareTypesOf(block, scope);
+        var statements = BindStatements(syntaxStatements.Take(count), scope);
         var value = valueSyntax switch
         {
             null => null,

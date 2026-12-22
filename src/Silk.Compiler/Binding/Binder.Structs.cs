@@ -92,7 +92,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="name"/>, used in <paramref name="scope"/>, is that of a type
-    /// that <see cref="DeclareFailedTypes"/> declared. It hides any other type of the name.
+    /// declared in a struct or a function (see <see cref="DeclareFailedTypes"/>), or of a type
+    /// parameter of a struct. It hides any other type of the name.
     /// </summary>
     private static bool IsFailedType(string name, Scope scope) => scope.LookupType(name) == TypeSymbol.Error;
 
@@ -127,7 +128,7 @@ internal sealed partial class Binder
     private void BindStructMembers(StructSymbol @struct)
     {
         var declaration = @struct.Declaration;
-        var listsTypes = declaration.DelegationSpecifiers.Count > 0;
+        var listsTypes = ListsTypes(@struct);
         CheckModifiers(declaration.Modifiers, ModifierTarget.Struct, listsTypes);
 
         List<ParameterSymbol> parameters = [];
@@ -229,7 +230,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindMethodDeclaration(FunctionDeclaration declaration, StructSymbol type)
     {
-        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, listsTypes: type.Declaration.DelegationSpecifiers.Count > 0);
+        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, ListsTypes(type));
         var method = (MethodSymbol)BindSignature(declaration, type);
         var span = declaration.Name.Span;
         if (method.Name == type.Name)
@@ -298,7 +299,7 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return mutating is null;
         }
-        else if (type.Declaration.DelegationSpecifiers.Count > 0)
+        else if (ListsTypes(type))
         {
             // It may implement a member of an interface (rule 4.9), and the interface has been reported.
             return true;
@@ -418,6 +419,37 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <paramref name="type"/> lists types after a <c>:</c>. They have been reported and
+    /// are not bound, so what the struct converts to and inherits is not known.
+    /// </summary>
+    private static bool ListsTypes(StructSymbol type) => type.Declaration.DelegationSpecifiers.Count > 0;
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares an <c>init</c>, which has been reported, so that
+    /// which arguments create it is not known.
+    /// </summary>
+    private static bool DeclaresInitializer(StructSymbol type)
+        => type.Declaration.Members.Any(static member => member is InitializerDeclaration or ErrorNode { Declaration: { Keyword: TokenKind.InitKeyword } });
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares a subscript, which has been reported.
+    /// </summary>
+    private static bool DeclaresSubscript(StructSymbol type)
+        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration or ErrorNode { Declaration: { Keyword: TokenKind.SubscriptKeyword } });
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a struct of the program that declares an
+    /// <c>operator</c> method, which has been reported.
+    /// </summary>
+    private static bool DeclaresOperators(TypeSymbol type)
+        => type is StructSymbol @struct && @struct.Declaration.Members.Any(static member => member switch
+        {
+            FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
+            ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
+            _ => false,
+        });
+
+    /// <summary>
     /// Describes a member in the body of a struct that is not supported yet, what its modifiers are
     /// on, and where that is reported, or returns <see langword="null"/> for one that is supported or
     /// that the parser has reported.
@@ -473,6 +505,8 @@ internal sealed partial class Binder
                     {
                         ModifierTarget.Struct => "a struct",
                         ModifierTarget.Method => "a method",
+                        // It applies to other properties.
+                        ModifierTarget.PropertyParameter when modifier.Kind == ModifierKind.Const => "a constructor parameter",
                         ModifierTarget.Property or ModifierTarget.PropertyParameter => "a property",
                         ModifierTarget.PlainParameter => "a constructor parameter without 'let' or 'var'",
                         ModifierTarget.Initializer => "an 'init'",
@@ -520,7 +554,9 @@ internal sealed partial class Binder
         if (type.FindProperty(name) is { } property)
             return property;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
+        // It may be inherited from an interface (rule 4.10.3), and the interface has been reported.
+        if (!ListsTypes(type))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }
 

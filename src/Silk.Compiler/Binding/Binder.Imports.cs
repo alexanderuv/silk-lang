@@ -82,17 +82,24 @@ internal sealed partial class Binder
     /// </summary>
     private ImportedType? FindTypeToImport(ReadOnlySpan<string> names)
     {
+        ImportedType? failed = null;
         for (var first = 0; first < names.Length; first++)
         {
             var @namespace = string.Join('.', names[..first]);
             var found = ImportedType.From(FindType(@namespace, names[first], isGeneric: false), FindType(@namespace, names[first], isGeneric: true));
             foreach (var nested in names[(first + 1)..])
+            {
+                // What is in a type whose declaration failed is not known.
+                if (found?.Any.Type == TypeSymbol.Error)
+                    failed ??= found;
                 found = found is null ? null : FindNestedTypesToImport(found.Any, nested);
+            }
+
             if (found is not null)
                 return found;
         }
 
-        return null;
+        return failed;
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
@@ -208,8 +215,8 @@ internal sealed partial class Binder
     private enum LookupLevel
     {
         /// <summary>
-        /// The members of the struct that the code is in (rule 4.17.7), and the types declared in it or
-        /// in a function, which are all erroneous.
+        /// The members of the struct that the code is in (rule 4.17.7), and the types and type parameters
+        /// declared in it or in a function, which are all erroneous.
         /// </summary>
         Member,
 

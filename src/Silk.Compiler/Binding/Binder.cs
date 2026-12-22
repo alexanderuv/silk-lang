@@ -608,6 +608,8 @@ internal sealed partial class Binder
             // The body's top-level block shares the function scope with the parameters,
             // so a local cannot shadow a parameter. A missing body has been reported, and what it
             // would do is as unknown as what an abandoned statement does.
+            if (declaration.Body is BlockFunctionBody { Block: var block })
+                DeclareTypesOf(block, context);
             body = declaration.Body is BlockFunctionBody blockBody
                 ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block.Statements, context))
                 : new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, isAbandonedStatement: true))]);
@@ -617,19 +619,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <paramref name="statements"/>, those of one block, in the scope of <paramref name="context"/>.
+    /// Binds <paramref name="statements"/> in the scope of <paramref name="context"/>.
     /// </summary>
-    private List<BoundStatement> BindStatements(ImmutableArray<Statement> statements, BindingContext context)
-    {
-        // No type can be declared in a function yet, so its uses, wherever they are in the block, report nothing more.
-        DeclareFailedTypes(context.Scope, statements.Select(static statement => statement switch
+    private List<BoundStatement> BindStatements(IEnumerable<Statement> statements, BindingContext context)
+        => statements.Select(statement => BindStatement(statement, context)).ToList();
+
+    /// <summary>
+    /// Declares the types that the statements of <paramref name="block"/> declare in the scope of
+    /// <paramref name="context"/>, so that their uses, wherever they are in the block, report nothing
+    /// more (see <see cref="DeclareFailedTypes"/>).
+    /// </summary>
+    private static void DeclareTypesOf(Block block, BindingContext context)
+        => DeclareFailedTypes(context.Scope, block.Statements.Select(static statement => statement switch
         {
             DeclarationStatement declaration => declaration.Declaration,
             ExpressionStatement { Expression: ErrorExpression abandoned } => abandoned,
             _ => (SyntaxNode)statement,
         }));
-        return [.. statements.Select(statement => BindStatement(statement, context))];
-    }
 
     private BoundStatement BindStatement(Statement syntax, BindingContext context)
     {
@@ -988,7 +994,7 @@ internal sealed partial class Binder
             if (ReportUnknownEquality(kind, operatorSpan, spelling, left.Type, right.Type))
                 return new BoundErrorExpression(syntax);
         }
-        else if (ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
+        else if (DeclaresOperators(left.Type) || DeclaresOperators(right.Type) || ReportDotNetOperator(kind, operatorSpan, left, right, isAssignment: syntax is AssignmentStatement))
         {
             return new BoundErrorExpression(syntax);
         }
@@ -1108,7 +1114,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context);
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -1166,7 +1172,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
                 break;
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, nameSpan, name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, nameSpan, name, context);
                 break;
         }
 
@@ -1233,6 +1239,13 @@ internal sealed partial class Binder
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
             _ = GetOnlyType(types, name);
+            return null;
+        }
+
+        // An 'init' has been reported, and may accept the arguments.
+        if (resolution is { Function: null } or { IsApplicable: false }
+            && candidates.Levels.Any(static level => level.Any(static function => function is ConstructorSymbol { DeclaringType: var created } && DeclaresInitializer(created))))
+        {
             return null;
         }
 

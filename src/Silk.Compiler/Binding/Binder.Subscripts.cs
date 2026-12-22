@@ -83,7 +83,7 @@ internal sealed partial class Binder
             ReportUnusableCandidates(list, candidates.Unusable);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else
+        else if (receiver.Type is not StructSymbol @struct || !DeclaresSubscript(@struct))
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }

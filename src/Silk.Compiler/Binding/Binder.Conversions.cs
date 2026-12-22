@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -108,9 +109,12 @@ internal sealed partial class Binder
     /// Gets whether every value of type <paramref name="from"/> converts implicitly to
     /// <paramref name="to"/>: by a conversion between built-in types, or because
     /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
+    /// The interfaces that a struct lists have been reported, and <paramref name="to"/> may be one.
     /// </summary>
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
-        => Conversions.IsImplicit(from, to) || _core.IsSubtype(from, to);
+        => Conversions.IsImplicit(from, to)
+            || _core.IsSubtype(from, to)
+            || from is StructSymbol type && ListsTypes(type) && to is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to

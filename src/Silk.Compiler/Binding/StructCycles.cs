@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Symbols;
 
@@ -11,7 +12,8 @@ namespace Silk.Compiler.Binding;
 /// Structs that contain each other form a strongly connected component of the graph whose edges are
 /// the properties, so a property is on a cycle if both of its ends are in one component. The
 /// components are found in one walk, with Gabow's path-based algorithm. The walk keeps its own
-/// stack, because a chain of structs can be long.
+/// stack, because a chain of structs can be long. Only the paths of the errors are not linear: each
+/// property on a cycle names the structs of the whole cycle.
 /// </remarks>
 internal sealed class StructCycles
 {
@@ -43,10 +45,23 @@ internal sealed class StructCycles
         }
 
         return structs
-            .SelectMany(static type => type.Properties)
+            .SelectMany<StructSymbol, PropertySymbol>(static type => PartsOf(type))
             .Where(property => property.Type is StructSymbol type && cycles._components[type] == cycles._components[property.DeclaringType])
             .Select(static property => (property, PathThrough(property)));
     }
+
+    /// <summary>
+    /// Gets the properties whose values are inside a value of <paramref name="type"/>: not that of a
+    /// <c>vararg</c> parameter, which holds an array, nor one with the name of an earlier one, which
+    /// has been reported.
+    /// </summary>
+    private static ImmutableArray<PropertySymbol> PartsOf(StructSymbol type)
+        => [.. type.Constructor.Parameters
+            .Zip(type.Constructor.Properties)
+            .Where(static pair => !pair.First.IsVararg)
+            .Select(static pair => pair.Second)
+            .OfType<PropertySymbol>()
+            .DistinctBy(static property => property.Name)];
 
     /// <summary>
     /// Finds the shortest path from the struct that declares <paramref name="property"/>, which is on
@@ -70,7 +85,7 @@ internal sealed class StructCycles
                 return path;
             }
 
-            foreach (var part in current.Properties.Select(static property => property.Type).OfType<StructSymbol>())
+            foreach (var part in PartsOf(current).Select(static property => property.Type).OfType<StructSymbol>())
             {
                 if (previous.TryAdd(part, current))
                     pending.Enqueue(part);
@@ -85,20 +100,20 @@ internal sealed class StructCycles
     /// </summary>
     private void Visit(StructSymbol start)
     {
-        // The structs from the start to the current one, each with the properties left to follow.
-        Stack<(StructSymbol Type, int NextProperty)> path = [];
+        // The structs from the start to the current one, each with its parts and the first one left to follow.
+        Stack<(StructSymbol Type, ImmutableArray<PropertySymbol> Parts, int Next)> path = [];
         Enter(start);
         while (path.TryPop(out var current))
         {
-            var (type, next) = current;
-            if (next == type.Properties.Length)
+            var (type, parts, next) = current;
+            if (next == parts.Length)
             {
                 Leave(type);
                 continue;
             }
 
-            path.Push((type, next + 1));
-            if (type.Properties[next].Type is not StructSymbol part || _components.ContainsKey(part))
+            path.Push((type, parts, next + 1));
+            if (parts[next].Type is not StructSymbol part || _components.ContainsKey(part))
                 continue;
 
             if (_order.TryGetValue(part, out var position))
@@ -118,7 +133,7 @@ internal sealed class StructCycles
             _order.Add(type, _order.Count);
             _open.Push(type);
             _firsts.Push(type);
-            path.Push((type, 0));
+            path.Push((type, PartsOf(type), 0));
         }
     }
 

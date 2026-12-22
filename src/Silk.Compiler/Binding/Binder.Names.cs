@@ -304,9 +304,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
     /// <paramref name="undefined"/> says of a name, or that it is that of a type that is not public.
+    /// Nothing is reported in a struct that may inherit a member of the name (rule 4.10.3).
     /// </summary>
-    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name)
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {
+        if (context.EnclosingType is { } type && ListsTypes(type))
+            return;
+
         if (IsInternalType(name))
             ReportInternalType(span, name);
         else

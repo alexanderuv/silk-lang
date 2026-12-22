@@ -220,7 +220,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, identifier);
                 return null;
             case null:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context);
                 return null;
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);

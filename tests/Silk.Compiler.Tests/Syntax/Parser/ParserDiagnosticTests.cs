@@ -62,6 +62,7 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(a: Int,) { }", "SILK1007", "Expected parameter name")]
     [InlineData("struct S { func F(a: Int,) { } }", "SILK1007", "Expected parameter name")]
     [InlineData("class C { init(a: Int,) { } }", "SILK1007", "Expected parameter name")]
+    [InlineData("class C { subscript(a: Int,): Int { get = 1 } }", "SILK1007", "Expected parameter name")]
     // SILK1008 ExpectedLabelName
     [InlineData("func F() { self@ }", "SILK1008", "Expected label name after '@'")]
     [InlineData("func F() { return@ }", "SILK1008", "Expected label name after '@'")]

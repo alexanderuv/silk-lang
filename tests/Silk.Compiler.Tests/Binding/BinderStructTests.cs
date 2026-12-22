@@ -183,6 +183,19 @@ public sealed class BinderStructTests
             }.Select(static error => $"SILK2108 {error}; use a class for a recursive structure")]);
 
     [Fact]
+    public void VarargParameterOfItsOwnStruct_IsNotACycle()
+        => AssertErrors(
+            "struct Tree(let Name: String, vararg let Children: Tree)\nfunc Main() { }",
+            "SILK2015 1:31: A 'vararg' parameter is not yet supported by the compiler");
+
+    [Fact]
+    public void SecondPropertyOfANameOnACycle_IsReportedOnlyAsADuplicate()
+        => AssertErrors(
+            "struct S(let X: S, let X: S)\nfunc Main() { }",
+            "SILK2003 1:24: A symbol named 'X' is already defined in this scope",
+            "SILK2108 1:14: Struct 'S' contains itself: S -> S; use a class for a recursive structure");
+
+    [Fact]
     public void MethodOfAStruct_CanTakeAndReturnTheStruct()
         => AssertNoDiagnostics("struct S(let X: Int) { func F(other: S = S(1)): S = other }\nfunc Main() { S(1).F().F(S(2)) }");
 

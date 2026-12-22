@@ -13,7 +13,6 @@ public sealed class BinderStructFormTests
     [InlineData("abstract")]
     [InlineData("sealed")]
     [InlineData("final")]
-    [InlineData("const")]
     [InlineData("override")]
     [InlineData("operator")]
     [InlineData("infix")]
@@ -38,6 +37,9 @@ public sealed class BinderStructFormTests
 
     [Theory]
     [InlineData("local let X: Int", "'local' does not apply to a property")]
+    // It applies to a property in a body, so the error does not say that it applies to none.
+    [InlineData("const let X: Int", "'const' does not apply to a constructor parameter")]
+    [InlineData("const x: Int", "'const' does not apply to a constructor parameter without 'let' or 'var'")]
     [InlineData("public x: Int", "'public' does not apply to a constructor parameter without 'let' or 'var'")]
     [InlineData("private x: Int", "'private' does not apply to a constructor parameter without 'let' or 'var'")]
     public void OtherModifierOfAParameter_IsAnError(string parameter, string error)
@@ -200,6 +202,76 @@ public sealed class BinderStructFormTests
     [Fact]
     public void AbandonedStructInAFunction_IsAType_WhoseUsesReportNothing()
         => AssertOnlySyntaxErrors("func Main() { let b: Bad = Bad(1)\nstruct Bad(let X Int)\nBad(2).X }");
+
+    [Theory]
+    [InlineData("let x = if true { let b: Bad = Bad(1)\nstruct Bad(let X Int) } else { 1 }")]
+    [InlineData("let x = when 1 { 1 -> { let b: Bad = Bad(1)\nstruct Bad(let X Int) }\nelse -> 2 }")]
+    public void AbandonedStructThatEndsABlockWithAValue_IsAType_WhoseUsesReportNothing(string statement)
+        => AssertOnlySyntaxErrors($"func Main() {{ {statement} }}");
+
+    [Fact]
+    public void CallThatAnInitMayAccept_ReportsNothing()
+        => AssertErrors(
+            """
+            struct S(let X: Int) { init(a: Int, b: Int) { }
+            func F(): S = S("a") }
+            func S(a: Bool): Int = 1
+            func Main() { S(1, 2); S("a"); S(text: "b"); S(1).Y; S(true).Y }
+            """,
+            "SILK2015 1:24: An 'init' in a struct is not yet supported by the compiler",
+            "SILK2065 4:51: The type 'S' has no member named 'Y'",
+            "SILK2065 4:62: The type 'Int' has no member named 'Y'");
+
+    [Fact]
+    public void UsesOfOperatorsAndSubscripts_ReportNothing()
+        => AssertErrors(
+            """
+            struct S(let X: Int) { operator func Plus(o: S): S = o
+            subscript(i: Int): Int { get = i } }
+            func Main() { var s = S(1); s + s; 1 * s; -s; s < s; s += s; s++; s[0]; s[1] = 2; s[0] += 1
+            s == 1 }
+            """,
+            "SILK2015 1:24: An 'operator' method is not yet supported by the compiler",
+            "SILK2015 2:1: A subscript is not yet supported by the compiler",
+            "SILK2020 4:3: Operator '==' cannot be applied to operands of type 'S' and 'Int'");
+
+    [Fact]
+    public void UsesOfAbandonedOperatorsInitsAndSubscripts_ReportNothing()
+        => AssertOnlySyntaxErrors(
+            """
+            struct S(let X: Int) { operator func +(o: S): S = o
+            init(a Int) { }
+            subscript(i Int): Int { get = i } }
+            func Main() { var s = S("a"); s + s; s[0]; s[1] = 2 }
+            """);
+
+    [Fact]
+    public void UsesOfAListedInterface_ReportNothing()
+        => AssertErrors(
+            """
+            import System
+            struct S(let X: Int) : IDisposable {
+            func F() { Inherited(); Inherited; Inherited = 1 }
+            }
+            func Close(d: IDisposable) { }
+            func Main() { let d: IDisposable = S(1); Close(S(1)); S(1).Inherited(); S(1).Inherited
+            let n: Int = S(1) }
+            """,
+            "SILK2015 2:24: An interface on a struct is not yet supported by the compiler",
+            "SILK2009 7:14: Cannot convert type 'S' to 'Int'");
+
+    [Theory]
+    [InlineData("S.Inner.Deep")]
+    [InlineData("Box.T")]
+    public void ImportThroughATypeThatFailed_ReportsNothing(string name)
+        => AssertErrors(
+            $"import {name} as Imported\nstruct S {{ struct Inner }}\nstruct Box<T>\nfunc Main() {{ Imported(1) }}",
+            "SILK2110 2:19: A struct cannot contain the type 'Inner'; only classes can have nested types",
+            "SILK2015 3:11: A generic struct is not yet supported by the compiler");
+
+    [Fact]
+    public void ImportThroughAnAbandonedType_ReportsNothing()
+        => AssertOnlySyntaxErrors("import Bad.Inner\nstruct Bad(let X Int)\nfunc Main() { Inner(1) }");
 
     [Fact]
     public void AbandonedMembers_DeclareTheirNames_AndTheOthersAreChecked()
