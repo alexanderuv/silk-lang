@@ -35,6 +35,9 @@ internal sealed class PropertyDeclaration(
     public Expression? DelegateTarget { get; } = delegateTarget;
     public PropertyAccessors? Accessors { get; } = accessors;
 
+    /// <summary>Gets the number of levels in the property, itself included (see <see cref="Nesting.MaxDepth"/>).</summary>
+    public int NestingDepth { get; init; }
+
     public override TextSpan Span
     {
         get
@@ -51,20 +54,29 @@ internal sealed class PropertyDeclaration(
 }
 
 /// <summary>
-/// Represents property accessors (get/set).
+/// Represents the accessors of a property, or those of a subscript, which have braces around them. There
+/// is at least one, except in the braces of a subscript.
 /// </summary>
 internal sealed class PropertyAccessors(
-    Token openBrace,
+    Token? openBrace,
     PropertyAccessor? getter,
     PropertyAccessor? setter,
-    Token closeBrace) : SyntaxNode
+    Token? closeBrace) : SyntaxNode
 {
-    public Token OpenBrace { get; } = openBrace;
+    public Token? OpenBrace { get; } = openBrace;
     public PropertyAccessor? Getter { get; } = getter;
     public PropertyAccessor? Setter { get; } = setter;
-    public Token CloseBrace { get; } = closeBrace;
+    public Token? CloseBrace { get; } = closeBrace;
 
-    public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
+    public override TextSpan Span
+    {
+        get
+        {
+            // The setter may be the first.
+            TextSpan[] parts = [.. new[] { OpenBrace?.Span, Getter?.Span, Setter?.Span, CloseBrace?.Span }.OfType<TextSpan>()];
+            return TextSpan.FromBounds(parts.Min(static part => part.Start), parts.Max(static part => part.End));
+        }
+    }
 
     public override string Description => "property accessor list";
 
@@ -72,14 +84,26 @@ internal sealed class PropertyAccessors(
 }
 
 /// <summary>
-/// Represents a single property accessor (get or set).
+/// Represents a single property accessor (get or set). One without parentheses and a body is the
+/// generated accessor (rule 4.22.5).
 /// </summary>
-internal sealed class PropertyAccessor(ImmutableArray<Modifier> modifiers, Token keyword, FunctionBody? body) : SyntaxNode
+internal sealed class PropertyAccessor(
+    ImmutableArray<Modifier> modifiers,
+    Token keyword,
+    Token? openParen,
+    SetterParameter? parameter,
+    Token? closeParen,
+    FunctionBody? body) : SyntaxNode
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
     public Token Keyword { get; } = keyword;
     public bool IsGetter => Keyword.Kind == TokenKind.GetKeyword;
     public bool IsSetter => Keyword.Kind == TokenKind.SetKeyword;
+    public Token? OpenParen { get; } = openParen;
+
+    /// <summary>Gets the parameter of a setter with a body.</summary>
+    public SetterParameter? Parameter { get; } = parameter;
+    public Token? CloseParen { get; } = closeParen;
     public FunctionBody? Body { get; } = body;
 
     public override TextSpan Span
@@ -95,4 +119,20 @@ internal sealed class PropertyAccessor(ImmutableArray<Modifier> modifiers, Token
     public override string Description => "property accessor";
 
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitPropertyAccessor(this);
+}
+
+/// <summary>
+/// Represents the parameter of a setter, whose type is that of the property and may be left out.
+/// </summary>
+internal sealed class SetterParameter(Token name, Token? colon, TypeSyntax? type) : SyntaxNode
+{
+    public Token Name { get; } = name;
+    public Token? Colon { get; } = colon;
+    public TypeSyntax? Type { get; } = type;
+
+    public override TextSpan Span => TextSpan.FromBounds(Name.Span.Start, Type?.Span.End ?? Name.Span.End);
+
+    public override string Description => "setter parameter";
+
+    public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitSetterParameter(this);
 }

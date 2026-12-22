@@ -35,6 +35,6 @@ func Main() {
 
 struct Modified(const let Fixed: Int, public plain: Int) {
     final init(n: Int) { }
-    open subscript(i: Int): Int { get = i }
+    open subscript(i: Int): Int { get() = i }
     protected func Hidden() { }
 }

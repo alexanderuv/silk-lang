@@ -13,9 +13,12 @@ namespace Silk.Compiler.Emit;
 internal readonly record struct EmittedParameter(
     string Name, TypeSymbol Type, ConstantValue? Constant = null, ReferenceKind ReferenceKind = ReferenceKind.None)
 {
-    /// <summary>Gets the parameters of <paramref name="function"/>, none of them optional in metadata.</summary>
+    /// <summary>
+    /// Gets the parameters of <paramref name="function"/>, none of them optional in metadata. That of a
+    /// setter has the name that .NET gives it, whatever the program calls it.
+    /// </summary>
     public static ImmutableArray<EmittedParameter> Of(FunctionSymbol function)
-        => [.. function.Parameters.Select(static parameter => new EmittedParameter(parameter.Name, parameter.Type, ReferenceKind: parameter.ReferenceKind))];
+        => [.. function.Parameters.Select(parameter => new EmittedParameter(function is AccessorSymbol ? AccessorSymbol.ValueParameterName : parameter.Name, parameter.Type, ReferenceKind: parameter.ReferenceKind))];
 
     /// <summary>
     /// Gets the parameters of <paramref name="callable"/>. One whose default is a constant is

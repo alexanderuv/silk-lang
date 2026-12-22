@@ -86,6 +86,70 @@ public sealed class EmitterClassTests
             InstructionsOf(Source, "C", ".ctor", ""));
     }
 
+    [Fact]
+    public void PropertyOfTheBody_IsADotNetProperty_WithTheFieldAndSetterThatItNeeds() => Inspect(
+        """
+        class C(let P: Int) {
+            var Stored: Int = 0
+            let Fixed: Int = 1
+                get() = field + 1
+            var Computed: Int
+                get() = 1
+            var Custom: Int
+                set(v) { }
+                get() = P
+            var Checked: Int = 0
+                set(v) { field = v }
+        }
+        func Main() { }
+        """,
+        static reader =>
+        {
+            const MethodAttributes Accessor = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+            const string Generated = "CompilerGeneratedAttribute";
+            var type = FindType(reader, "C");
+            Assert.Equal(
+                [("P", "get_P", ""), ("Stored", "get_Stored", "set_Stored"), ("Fixed", "get_Fixed", ""), ("Computed", "get_Computed", ""),
+                    ("Custom", "get_Custom", "set_Custom"), ("Checked", "get_Checked", "set_Checked")],
+                type.GetProperties().Select(reader.GetPropertyDefinition).Select(property => (
+                    reader.GetString(property.Name), NameOf(property.GetAccessors().Getter), NameOf(property.GetAccessors().Setter))));
+            Assert.Equal(
+                [("<P>k__BackingField", true, Generated), ("<Stored>k__BackingField", false, Generated), ("<Fixed>k__BackingField", true, Generated),
+                    ("<Checked>k__BackingField", false, Generated)],
+                type.GetFields().Select(reader.GetFieldDefinition).Select(field => (
+                    reader.GetString(field.Name), field.Attributes.HasFlag(FieldAttributes.InitOnly), AttributesOf(reader, field.GetCustomAttributes()))));
+            Assert.All(type.GetFields().Select(reader.GetFieldDefinition), static field => Assert.True(field.Attributes.HasFlag(FieldAttributes.Private)));
+            Assert.Equal(
+                [("get_P", Accessor, Generated, ""), ("get_Stored", Accessor, Generated, ""), ("set_Stored", Accessor, Generated, "value"),
+                    ("get_Fixed", Accessor, "", ""), ("get_Computed", Accessor, "", ""), ("get_Custom", Accessor, "", ""), ("set_Custom", Accessor, "", "value"),
+                    ("get_Checked", Accessor, Generated, ""), ("set_Checked", Accessor, "", "value")],
+                type.GetMethods().Select(reader.GetMethodDefinition).Skip(1).Select(method => (
+                    reader.GetString(method.Name),
+                    method.Attributes,
+                    AttributesOf(reader, method.GetCustomAttributes()),
+                    string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name))))));
+
+            string NameOf(MethodDefinitionHandle accessor) => accessor.IsNil ? "" : reader.GetString(reader.GetMethodDefinition(accessor).Name);
+        });
+
+    [Fact]
+    public void Constructor_StoresTheInitializers_AfterThatOfObject_WithoutTheSetter()
+        => Assert.Equal(
+            [
+                "ldarg.0", "ldarg.1", "stfld <A>k__BackingField", "ldarg.0", "call Object::.ctor",
+                "ldarg.0", "ldarg.2", "stfld <B>k__BackingField", "ldarg.0", "ldarg.0", "callvirt get_A", "stfld <D>k__BackingField", "ret",
+            ],
+            InstructionsOf("class C(let A: Int, b: Int) {\nvar B: Int = b set(v) { }\nlet D: Int = A\n}\nfunc Main() { }", "C", ".ctor", "A, b"));
+
+    [Fact]
+    public void Field_IsUsedInPlace()
+        => Assert.Equal(
+            [
+                "ldarg.0", "stloc.0", "ldloc.0", "ldflda <P>k__BackingField", "ldloc.0", "ldflda <P>k__BackingField", "call get_N", "ldc.i4.1", "add",
+                "call set_N", "ldarg.0", "ldfld <P>k__BackingField", "ret",
+            ],
+            InstructionsOf("struct S(var N: Int)\nclass C { var P: S = S(1) get() { field.N += 1; return field }\nvar Q: Int get() = 0 }\nfunc Main() { }", "C", "get_P", ""));
+
     private const string Members = """
         class C(var A: Int) {
             func Own(): Int = A + self.A

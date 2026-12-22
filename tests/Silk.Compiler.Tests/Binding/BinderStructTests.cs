@@ -98,7 +98,7 @@ public sealed class BinderStructTests
     [InlineData("struct Box { func F(n: ref Int) { } }", "1:24: A 'ref' parameter")]
     [InlineData("struct Box { let F: Int = 1 }", "1:14: A property in a struct body")]
     [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
-    [InlineData("struct Box { subscript(i: Int): Int { get = i } }", "1:14: A subscript")]
+    [InlineData("struct Box { subscript(i: Int): Int { get() = i } }", "1:14: A subscript")]
     [InlineData("struct Box(vararg V: Int)", "1:12: A 'vararg' parameter")]
     [InlineData("struct Box(private let V: Int)", "1:12: The modifier 'private'")]
     [InlineData("internal struct Box", "1:1: The modifier 'internal'")]

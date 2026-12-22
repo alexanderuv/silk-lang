@@ -63,7 +63,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitFunction(MethodBodyContext context, BoundFunction function)
     {
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, (function.Symbol as MethodSymbol)?.DeclaringType);
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol.EnclosingType);
         emitter.EmitBlockStatement(function.Body);
         return emitter.AddMethodBody();
     }
@@ -76,7 +76,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitDefaultStub(MethodBodyContext context, BoundFunction function)
     {
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, (function.Symbol as MethodSymbol)?.DeclaringType);
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol.EnclosingType);
         var il = emitter._il;
         emitter.EmitOmittedDefaults(function);
         if (emitter._selfType is not null)
@@ -171,18 +171,22 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits the body of <paramref name="constructor"/>, a primary constructor, which gives each
-    /// property its argument. That of a class then calls the constructor of its base class (rule 4.7.3).
+    /// property that it declares its argument. That of a class then calls the constructor of its base
+    /// class (rule 4.7.3) and stores the initializers of the other properties.
     /// </summary>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitConstructor(MethodBodyContext context, ConstructorSymbol constructor)
+    public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
-        emitter.EmitStoresToProperties(constructor);
-        if (constructor.DeclaringType is ClassSymbol)
+        var type = constructor.Symbol.DeclaringType;
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, type);
+        emitter.EmitStoresToProperties(constructor.Symbol);
+        if (type is ClassSymbol)
         {
             emitter.LoadSelf();
             emitter._il.Call(context.References.GetObjectConstructor());
         }
+
+        emitter.EmitBlockStatement(constructor.Body);
 
         emitter._il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();

@@ -40,7 +40,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
         }
 
         return new LoweredProgram(
-            [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, hoister.RewriteDefaults(constructor), constructor.DefaultConstants))],
+            [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, hoister.RewriteDefaults(constructor), constructor.DefaultConstants, hoister.RewriteBlock(constructor.Body)))],
             functions,
             main,
             program.Namespace);

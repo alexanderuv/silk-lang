@@ -79,7 +79,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
         return new LoweredProgram(
-            [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, lowerer.LowerDefaults(constructor), constructor.DefaultConstants))],
+            [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, lowerer.LowerDefaults(constructor), constructor.DefaultConstants, lowerer.RewriteBlock(constructor.Body)))],
             functions,
             main,
             program.Namespace);

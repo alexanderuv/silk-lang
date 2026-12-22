@@ -108,10 +108,9 @@ public sealed class BinderClassTests
         => AssertErrors($"{declaration}\nfunc Main() {{ C(1) }}", error);
 
     [Theory]
-    [InlineData("let P: Int = 1", "A property in a class body")]
     [InlineData("init(n: Int) { }", "An 'init' in a class")]
     [InlineData("deinit { }", "A 'deinit'")]
-    [InlineData("subscript(i: Int): Int { get = 1 }", "A subscript")]
+    [InlineData("subscript(i: Int): Int { get() = 1 }", "A subscript")]
     public void MemberThatIsNotYetSupported_IsReportedOnce_AndTheOthersAreChecked(string member, string description)
         => AssertErrors(
             $"class C {{\n{member}\nfunc F(): Int = \"\" }}\nfunc Main() {{ let c = C(); c.F() }}",
@@ -136,11 +135,10 @@ public sealed class BinderClassTests
             $"SILK2015 2:1: {description} is not yet supported by the compiler");
 
     [Fact]
-    public void PropertyAndSubscriptOfTheBody_AreNotReportedAtTheirUses()
+    public void SubscriptOfTheBody_IsNotReportedAtItsUses()
         => AssertErrors(
-            "class C {\nlet P: Int = 1\nsubscript(i: Int): Int { get = 1 }\nfunc F(): Int = P + self.P + self[1] }\nfunc Main() { let c = C(); c.P = 1; c[1] }",
-            "SILK2015 2:1: A property in a class body is not yet supported by the compiler",
-            "SILK2015 3:1: A subscript is not yet supported by the compiler");
+            "class C {\nsubscript(i: Int): Int { get() = 1 }\nfunc F(): Int = self[1] }\nfunc Main() { let c = C(); c[1] }",
+            "SILK2015 2:1: A subscript is not yet supported by the compiler");
 
     [Fact]
     public void GenericClassAndConstraint_AreReported()
@@ -264,6 +262,21 @@ public sealed class BinderClassTests
     public void PropertyWithTheNameOfAnotherMethodOfAny_IsAnError(string name) => AssertErrors(
         $"class C(let {name}: Int) {{ func Use(): Int = {name} + self.{name} }}\nfunc Main() {{ C(1).{name} + 1 }}",
         $"SILK2129 1:13: '{name}' would hide the inherited method 'Any.{name}'");
+
+    [Theory]
+    [InlineData("Finalize")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    public void PropertyOfTheBodyWithTheNameOfAnotherMethodOfAny_IsAnError(string name) => AssertErrors(
+        $$"""
+        class C {
+            var {{name}}: Int = 1
+            var Other: Int
+                get() = {{name}} + self.{{name}}
+        }
+        func Main() { C().{{name}} + 1 }
+        """,
+        $"SILK2129 2:9: '{name}' would hide the inherited method 'Any.{name}'");
 
     [Fact]
     public void NamesOfTheGeneratedMembersOfStructs_AreFreeInAClass()

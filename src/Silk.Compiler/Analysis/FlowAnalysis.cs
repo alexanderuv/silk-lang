@@ -72,8 +72,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Analyzes the parameter defaults of every constructor and function of
-    /// <paramref name="program"/>, and the body of every function, and returns what it reports.
+    /// Analyzes the parameter defaults and the body of every constructor and function of
+    /// <paramref name="program"/>, and returns what it reports.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
@@ -85,6 +85,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 new FlowAnalysis(diagnostics).Visit(value);
         }
 
+        foreach (var constructor in program.Constructors)
+            Analyze(constructor.Body, diagnostics);
+
         foreach (var function in program.Functions)
         {
             // A function that returns a value must not be able to fall off its end.
@@ -92,6 +95,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             var returnType = symbol.ReturnType;
             if (Analyze(function.Body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
+                if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
+                {
+                    diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, accessor.Keyword.Span, property, returnType.Name);
+                    continue;
+                }
+
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
                 diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.DisplayName, returnType.Name);

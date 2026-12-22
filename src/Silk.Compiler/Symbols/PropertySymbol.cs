@@ -1,15 +1,23 @@
+using System.Diagnostics;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A property of a type that the program declares, which holds its value in a backing field. Code
-/// uses it through its accessors, except code inside a struct, which uses the field (rule 4.4.2.2).
+/// A property of a type that the program declares: a parameter of the primary constructor, or one in
+/// the body. Code uses it through its accessors, except code inside a struct, which uses the backing
+/// field of one that the constructor declares (rule 4.4.2.2).
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
+    private readonly TypeSymbol? _type;
+    private readonly InferredType? _inferredType;
+    private readonly BackingFieldSymbol? _backingField;
+
     /// <summary>
-    /// Creates the property <paramref name="name"/> of <paramref name="declaringType"/>.
+    /// Creates the property <paramref name="name"/> of <paramref name="declaringType"/>, whose
+    /// accessors are generated.
     /// </summary>
     /// <param name="declaringType">The type that declares the property.</param>
     /// <param name="name">The property's name.</param>
@@ -17,18 +25,60 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <param name="isMutable">Whether it is a <c>var</c>, which has a setter, and not a <c>let</c>.</param>
     /// <param name="declaredAt">Where the program names the property.</param>
     public PropertySymbol(DeclaredTypeSymbol declaringType, string name, TypeSymbol type, bool isMutable, TextSpan declaredAt)
+        : this(declaringType, name, new PropertyShape(IsMutable: isMutable, HasSetter: isMutable, HasBackingField: true), declaredAt)
+        => _type = type;
+
+    /// <summary>
+    /// Creates a property that the body of <paramref name="declaringType"/> declares.
+    /// </summary>
+    /// <param name="declaringType">The type that declares the property.</param>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="shape">Which parts it has.</param>
+    /// <param name="type">The type of its value.</param>
+    public PropertySymbol(DeclaredTypeSymbol declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type)
+        : this(declaringType, declaration, shape)
+        => _type = type;
+
+    /// <summary>
+    /// Creates a property that the body of <paramref name="declaringType"/> declares, whose type is
+    /// inferred from its initializer on the first read of <see cref="Type"/>.
+    /// </summary>
+    /// <param name="declaringType">The type that declares the property.</param>
+    /// <param name="declaration">The declaration.</param>
+    /// <param name="shape">Which parts it has.</param>
+    /// <param name="inferType">Binds the property's initializer and returns its type; called once.</param>
+    /// <param name="recordCycle">Records a cycle: a read of the type while it is being inferred.</param>
+    public PropertySymbol(
+        DeclaredTypeSymbol declaringType,
+        PropertyDeclaration declaration,
+        PropertyShape shape,
+        Func<PropertySymbol, TypeSymbol> inferType,
+        Action<PropertySymbol> recordCycle)
+        : this(declaringType, declaration, shape)
+        => _inferredType = new InferredType(() => inferType(this), () => recordCycle(this));
+
+    private PropertySymbol(DeclaredTypeSymbol declaringType, PropertyDeclaration declaration, PropertyShape shape)
+        : this(declaringType, declaration.Name.Value as string ?? "", shape, declaration.Name.Span)
+        => Declaration = declaration;
+
+    private PropertySymbol(DeclaredTypeSymbol declaringType, string name, PropertyShape shape, TextSpan declaredAt)
     {
-        DeclaredAt = declaredAt;
         DeclaringType = declaringType;
         Name = name;
-        Type = type;
-        Getter = new AccessorSymbol(this, $"get_{name}", [], type);
-        Setter = isMutable ? new AccessorSymbol(this, $"set_{name}", [new ParameterSymbol("value", type)], TypeSymbol.Unit) : null;
-        BackingField = new BackingFieldSymbol(this);
+        IsMutable = shape.IsMutable;
+        HasSetter = shape.HasSetter;
+        DeclaredAt = declaredAt;
+        _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
 
     /// <summary>Gets the type that declares the property.</summary>
     public DeclaredTypeSymbol DeclaringType { get; }
+
+    /// <summary>
+    /// Gets the declaration in the body of the type, or <see langword="null"/> for a parameter of the
+    /// primary constructor.
+    /// </summary>
+    public PropertyDeclaration? Declaration { get; }
 
     /// <summary>Gets where the program names the property that it declares.</summary>
     public TextSpan DeclaredAt { get; }
@@ -37,7 +87,14 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public override string Name { get; }
 
     /// <inheritdoc/>
-    public override TypeSymbol Type { get; }
+    /// <remarks>The first read of a type that is not written infers it (see <see cref="InferredType"/>).</remarks>
+    public override TypeSymbol Type => _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
+
+    /// <summary>Gets whether the type is inferred from the initializer, because the program does not write it.</summary>
+    public bool IsTypeInferred => _inferredType is not null;
+
+    /// <summary>Gets whether a read of <see cref="Type"/> infers nothing.</summary>
+    public bool IsTypeKnown => _inferredType is null or { IsKnown: true };
 
     /// <inheritdoc/>
     public override bool IsStatic => false;
@@ -45,19 +102,67 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <inheritdoc/>
     public override string KindName => "property";
 
-    /// <summary>Gets the method that reads the property.</summary>
-    public AccessorSymbol Getter { get; }
+    /// <summary>Gets whether the property is a <c>var</c> and not a <c>let</c>.</summary>
+    public bool IsMutable { get; }
 
-    /// <summary>Gets the method that assigns the property, or <see langword="null"/> for a <c>let</c>.</summary>
-    public AccessorSymbol? Setter { get; }
+    /// <summary>
+    /// Gets whether the property has a setter. A <c>let</c> has none, and neither has a <c>var</c>
+    /// with only a getter that does not use a backing field.
+    /// </summary>
+    public bool HasSetter { get; }
 
-    /// <summary>Gets the field that holds the value.</summary>
-    public BackingFieldSymbol BackingField { get; }
+    /// <summary>
+    /// Gets whether the program writes the body of an accessor, which may do more than use the backing field.
+    /// </summary>
+    public bool HasCustomAccessor => Declaration?.Accessors is { Getter.Body: not null } or { Setter.Body: not null };
+
+    /// <summary>
+    /// Gets the method that reads the property. It returns the property's type, which is known
+    /// before the method is asked for.
+    /// </summary>
+    public AccessorSymbol Getter => field ??= new AccessorSymbol(this, $"get_{Name}", [], KnownType, Declaration?.Accessors?.Getter);
+
+    /// <summary>
+    /// Gets the method that assigns the property, or <see langword="null"/> if it has none. The
+    /// property's type is known before the method is asked for.
+    /// </summary>
+    public AccessorSymbol? Setter => HasSetter ? field ??= CreateSetter() : null;
+
+    /// <summary>Gets whether the property has a backing field.</summary>
+    public bool HasBackingField => _backingField is not null;
+
+    /// <summary>Gets the field that holds the value, which the property has if <see cref="HasBackingField"/>.</summary>
+    public BackingFieldSymbol BackingField => _backingField ?? throw new UnreachableException($"Property '{Name}' has no backing field.");
+
+    private TypeSymbol KnownType
+    {
+        get
+        {
+            Debug.Assert(IsTypeKnown, $"The type of property '{Name}' is not inferred yet.");
+            return Type;
+        }
+    }
+
+    private AccessorSymbol CreateSetter()
+    {
+        var syntax = Declaration?.Accessors?.Setter;
+        var parameter = new ParameterSymbol(syntax?.Parameter?.Name.Value as string ?? AccessorSymbol.ValueParameterName, KnownType);
+        return new AccessorSymbol(this, $"set_{Name}", [parameter], TypeSymbol.Unit, syntax);
+    }
 }
 
 /// <summary>
-/// The private field that holds the value of a <see cref="PropertySymbol"/>. Code in the body of
-/// the struct uses the property through it, so that a struct in it is used in place.
+/// Which parts a <see cref="PropertySymbol"/> has (rule 4.22.3).
+/// </summary>
+/// <param name="IsMutable">Whether it is a <c>var</c> and not a <c>let</c>.</param>
+/// <param name="HasSetter">Whether it has a setter, generated or not.</param>
+/// <param name="HasBackingField">Whether it has a backing field.</param>
+internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bool HasBackingField);
+
+/// <summary>
+/// The private field that holds the value of a <see cref="PropertySymbol"/>. The accessors that the
+/// program writes use it as <c>field</c>. Code in the body of a struct uses the properties of the
+/// constructor through it, so that a struct in one is used in place.
 /// </summary>
 /// <param name="property">The property.</param>
 internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberSymbol, IFieldSymbol
@@ -75,30 +180,48 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
     public override bool IsStatic => false;
 
     /// <inheritdoc/>
-    public override string KindName => "field";
+    public override string KindName => "backing field";
 
     /// <inheritdoc/>
     public bool IsConstant => false;
 
     /// <summary>Gets whether only the constructor assigns the field: the property is a <c>let</c>.</summary>
-    public bool IsReadOnly => Property.Setter is null;
+    public bool IsReadOnly => !Property.IsMutable;
 
     /// <inheritdoc/>
     public bool IsVolatile => false;
 }
 
 /// <summary>
-/// The generated getter or setter of a <see cref="PropertySymbol"/>, an instance method.
+/// The getter or setter of a <see cref="PropertySymbol"/>, an instance method, which the compiler
+/// generates unless the program writes its body.
 /// </summary>
 /// <param name="property">The property.</param>
 /// <param name="name">The name of the method in .NET.</param>
-/// <param name="parameters">The parameters: none, or the value that a setter stores.</param>
+/// <param name="parameters">The parameters: none, or the value that a setter is given.</param>
 /// <param name="returnType">The type of the value that a getter returns, or <c>Unit</c>.</param>
-internal sealed class AccessorSymbol(PropertySymbol property, string name, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType)
+/// <param name="syntax">How the program writes the accessor, or <see langword="null"/> if it does not.</param>
+internal sealed class AccessorSymbol(
+    PropertySymbol property, string name, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, PropertyAccessor? syntax)
     : FunctionSymbol(name, parameters, returnType)
 {
+    /// <summary>The name in .NET of the parameter of every setter.</summary>
+    public const string ValueParameterName = "value";
+
     /// <summary>Gets the property that the method reads or assigns.</summary>
     public PropertySymbol Property { get; } = property;
+
+    /// <summary>
+    /// Gets the accessor as the program writes it, with a body, or <see langword="null"/> for a
+    /// generated one (rule 4.22.5).
+    /// </summary>
+    public PropertyAccessor? Syntax { get; } = syntax is { Body: not null } ? syntax : null;
+
+    /// <summary>Gets whether the compiler generates the body.</summary>
+    public bool IsGenerated => Syntax is null;
+
+    /// <inheritdoc/>
+    public override DeclaredTypeSymbol EnclosingType => Property.DeclaringType;
 
     /// <inheritdoc/>
     public override bool IsMutating => this == Property.Setter && Property.DeclaringType is StructSymbol;

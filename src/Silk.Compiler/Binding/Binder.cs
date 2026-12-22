@@ -25,9 +25,9 @@ internal sealed partial class Binder
     private DiagnosticBag _diagnostics;
     // How many trial bindings enclose the binding in progress.
     private int _trialDepth;
-    // The diagnostics of function bodies a trial bound to infer their return types, held
-    // until a binding that is not a trial first calls the function.
-    private readonly Dictionary<FunctionSymbol, DiagnosticBag> _heldInferenceDiagnostics = [];
+    // The diagnostics of the function bodies and initializers a trial bound to infer types, held
+    // until a binding that is not a trial first uses the function or property.
+    private readonly Dictionary<ValueSymbol, DiagnosticBag> _heldInferenceDiagnostics = [];
     // Trial bindings of call arguments, by argument and how it is used. An argument binds
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
@@ -35,22 +35,22 @@ internal sealed partial class Binder
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
     // Declared functions in source order; this list, not the dictionary below, fixes
-    // the order of BoundProgram.Functions and so the emitted method rows.
+    // the order of BoundProgram.Functions after the accessors, and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = [];
     // The bodies bound to infer return types, kept for pass 3.
     private readonly Dictionary<FunctionSymbol, BoundFunction> _boundFunctions = new();
-    // The functions whose return types are being inferred, innermost last: when one is
+    // The functions and properties whose types are being inferred, innermost last: when one is
     // needed again, it and those after it form a cycle.
-    private readonly List<FunctionSymbol> _returnTypesBeingInferred = [];
+    private readonly List<ValueSymbol> _beingInferred = [];
     // How many statements and expressions enclose the binding in progress, those around the call
     // that a return type is being inferred for included.
     private int _nestingDepth;
-    // The functions found in a cycle of return-type inference, reported once every body
-    // is bound (see ReportReturnTypeCycles).
-    private readonly HashSet<FunctionSymbol> _functionsInCycles = [];
-    // The calls bound while inferring a return type to functions whose return types are
-    // inferred, by call: the edges a cycle of inference runs along.
-    private readonly Dictionary<CallExpression, InferenceCall> _inferenceCalls = [];
+    // The functions and properties found in a cycle of inference, reported once every body
+    // is bound (see ReportInferenceCycles).
+    private readonly HashSet<ValueSymbol> _inInferenceCycles = [];
+    // The uses, bound while inferring a type, of functions and properties whose types are
+    // inferred, by where they are: the edges a cycle of inference runs along.
+    private readonly Dictionary<TextSpan, InferenceUse> _inferenceUses = [];
     // The functions whose parameter defaults are being bound, so a call in a default is
     // told apart from one in the body.
     private readonly HashSet<FunctionSymbol> _defaultsBeingBound = [];
@@ -127,11 +127,13 @@ internal sealed partial class Binder
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
-        // Pass 3: Bind the defaults of constructors and the function bodies, in declaration order.
-        // A body may already have been bound to infer its return type for an earlier caller.
+        ReportSetterClashes();
+
+        // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
+        // A body or an initializer may already have been bound to infer its type for an earlier use.
         var constructors = _classesAndStructs.ConvertAll(BindConstructor);
-        var boundFunctions = _declaredFunctions.ConvertAll(GetOrBindFunction);
-        ReportReturnTypeCycles();
+        List<BoundFunction> boundFunctions = [.. _classesAndStructs.SelectMany(BindAccessors), .. _declaredFunctions.Select(GetOrBindFunction)];
+        ReportInferenceCycles();
 
         // Among overloads of Main, the first without parameters is the entry point;
         // without one, the first Main is checked as the entry point and rejected. It has no
@@ -209,7 +211,7 @@ internal sealed partial class Binder
         // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
         // without an annotation return Unit (rule 3.11).
         if (declaration is { ReturnType: null, Body: ExpressionFunctionBody })
-            return FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordReturnTypeCycle, declaringType);
+            return FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordInferenceCycle, declaringType);
 
         var returnType = BindReturnType(declaration.ReturnType, scope);
         return declaringType is null
@@ -362,24 +364,9 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
-        // The body is bound once, outside any trial. When a trial reads the return type
-        // first, the body's diagnostics are held until a binding that is not a trial calls
-        // the function, where they would have been reported without the trial.
-        // The held diagnostics are registered once the body is bound, so a call to the
-        // function inside its own body does not report them.
-        var (diagnostics, trialDepth) = (_diagnostics, _trialDepth);
-        var held = trialDepth > 0 ? new DiagnosticBag() : null;
-        _diagnostics = held ?? diagnostics;
-        _trialDepth = 0;
-
-        _returnTypesBeingInferred.Add(symbol);
-        _boundFunctions[symbol] = BindFunction(symbol, out var bodyType);
-        _returnTypesBeingInferred.RemoveAt(_returnTypesBeingInferred.Count - 1);
-        (_diagnostics, _trialDepth) = (diagnostics, trialDepth);
-        if (held is not null)
-            _heldInferenceDiagnostics.Add(symbol, held);
-
-        if (_functionsInCycles.Contains(symbol) || bodyType is null)
+        var (function, bodyType) = BindToInfer(symbol, () => (BindFunction(symbol, out var type), type));
+        _boundFunctions[symbol] = function;
+        if (_inInferenceCycles.Contains(symbol) || bodyType is null)
             return TypeSymbol.Error;
 
         // Like the type itself, this is found only once, so it is reported for good even from a trial.
@@ -389,99 +376,140 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records that the return type of <paramref name="symbol"/> was read while being
-    /// inferred. It and every function whose inference started inside its own form a
+    /// Runs <paramref name="bind"/>, which binds the body or initializer that the type of
+    /// <paramref name="symbol"/> is inferred from.
+    /// </summary>
+    /// <remarks>
+    /// It is bound once, outside any trial. When a trial reads the type first, the diagnostics are
+    /// held until a binding that is not a trial uses the symbol, where they would have been
+    /// reported without the trial. They are registered once the binding is done, so a use of the
+    /// symbol inside its own body does not report them.
+    /// </remarks>
+    private T BindToInfer<T>(ValueSymbol symbol, Func<T> bind)
+    {
+        var (diagnostics, trialDepth) = (_diagnostics, _trialDepth);
+        var held = trialDepth > 0 ? new DiagnosticBag() : null;
+        _diagnostics = held ?? diagnostics;
+        _trialDepth = 0;
+
+        _beingInferred.Add(symbol);
+        var bound = bind();
+        _beingInferred.RemoveAt(_beingInferred.Count - 1);
+        (_diagnostics, _trialDepth) = (diagnostics, trialDepth);
+        if (held is not null)
+            _heldInferenceDiagnostics.Add(symbol, held);
+        return bound;
+    }
+
+    /// <summary>
+    /// Records that the type of <paramref name="symbol"/> was read while being
+    /// inferred. It and every function or property whose inference started inside its own form a
     /// cycle; each is typed Error and reported once every body is bound.
     /// </summary>
-    private void RecordReturnTypeCycle(FunctionSymbol symbol)
+    private void RecordInferenceCycle(ValueSymbol symbol)
     {
-        // The binding that keeps a trial's result reads the return type again.
+        // The binding that keeps a trial's result reads the type again.
         if (_trialDepth > 0)
             return;
 
-        _functionsInCycles.UnionWith(_returnTypesBeingInferred[_returnTypesBeingInferred.IndexOf(symbol)..]);
+        _inInferenceCycles.UnionWith(_beingInferred[_beingInferred.IndexOf(symbol)..]);
     }
 
     /// <summary>
-    /// Records a call, from the function whose return type is being inferred, to
-    /// <paramref name="callee"/> if its return type is inferred too.
+    /// Records a use at <paramref name="span"/>, in what a type is being inferred from, of
+    /// <paramref name="used"/>, a function or property whose type is inferred too.
     /// </summary>
-    private void RecordInferenceCall(CallExpression call, FunctionSymbol callee)
+    private void RecordInferenceUse(TextSpan span, ValueSymbol used)
     {
-        if (!callee.IsReturnTypeInferred || _returnTypesBeingInferred.Count == 0)
+        if (_beingInferred.Count == 0)
             return;
 
-        // A trial binds the call to the same callee as the binding it is a trial for.
-        var caller = _returnTypesBeingInferred[^1];
-        if (!_inferenceCalls.TryAdd(call, new InferenceCall(caller, callee, call, _defaultsBeingBound.Contains(caller))))
-            Debug.Assert(_inferenceCalls[call].Callee == callee, $"A call to '{callee.Name}' was bound to another overload before.");
+        // A trial binds the use to the same symbol as the binding it is a trial for.
+        var user = _beingInferred[^1];
+        if (!_inferenceUses.TryAdd(span, new InferenceUse(user, used, span, user is FunctionSymbol caller && _defaultsBeingBound.Contains(caller))))
+            Debug.Assert(_inferenceUses[span].Used == used, $"A use of '{used.Name}' was bound to another symbol before.");
     }
 
     /// <summary>
-    /// Reports each function found in a cycle of return-type inference, at its name, with
-    /// a note at its first call, in source order, to a function in the same cycle: one
-    /// that calls it back, directly or through others. All calls are known once every body
-    /// is bound, so the report does not depend on which function inference started from.
-    /// The error blames the part of the function, its defaults or its body, the call is in.
+    /// Reports each function and property found in a cycle of inference, at its name, with
+    /// a note at its first use, in source order, of one in the same cycle: one
+    /// that uses it back, directly or through others. All uses are known once every body
+    /// is bound, so the report does not depend on where inference started.
+    /// The error blames the part of a function, its defaults or its body, the use is in.
     /// A function whose name is overloaded is named in the note by its parameter types.
     /// </summary>
-    private void ReportReturnTypeCycles()
+    private void ReportInferenceCycles()
     {
-        if (_functionsInCycles.Count == 0)
+        if (_inInferenceCycles.Count == 0)
             return;
 
-        var callsByCaller = _inferenceCalls.Values.ToLookup(static call => call.Caller);
-        foreach (var function in _functionsInCycles.OrderBy(static function => DeclarationOf(function).Span.Start))
+        var usesByUser = _inferenceUses.Values.ToLookup(static use => use.User);
+        foreach (var symbol in _inInferenceCycles.OrderBy(static symbol => NameSpanOf(symbol).Start))
         {
-            // The call that put the function in its cycle leads back to it, so one exists.
-            var call = callsByCaller[function]
-                .OrderBy(static call => call.Syntax.Span.Start)
-                .FirstOrDefault(call => Reaches(call.Callee, function, callsByCaller))
-                ?? throw new UnreachableException($"Function '{function.Name}' is in a cycle but calls nothing that leads back to it.");
+            // The use that put the symbol in its cycle leads back to it, so one exists.
+            var use = usesByUser[symbol]
+                .OrderBy(static use => use.Span.Start)
+                .FirstOrDefault(use => Reaches(use.Used, symbol, usesByUser))
+                ?? throw new UnreachableException($"'{symbol.Name}' is in a cycle but uses nothing that leads back to it.");
 
-            var descriptor = call.IsInDefault
-                ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault
-                : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
-            _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span,
-                [new DiagnosticNote(call.Syntax.Span, $"'{NameInCycle(function)}' calls '{NameInCycle(call.Callee)}' here")],
-                function.DisplayName);
+            var (descriptor, name) = symbol switch
+            {
+                PropertySymbol => (DiagnosticDescriptors.Binder.PropertyTypeCannotBeInferred, symbol.Name),
+                FunctionSymbol function => (
+                    use.IsInDefault ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred,
+                    function.DisplayName),
+                _ => throw new UnreachableException($"The type of '{symbol.Name}' is not inferred."),
+            };
+            var verb = use.Used is PropertySymbol ? "uses" : "calls";
+            _diagnostics.Report(
+                descriptor, NameSpanOf(symbol), [new DiagnosticNote(use.Span, $"'{NameInCycle(symbol)}' {verb} '{NameInCycle(use.Used)}' here")], name);
         }
+
+        static TextSpan NameSpanOf(ValueSymbol symbol) => symbol switch
+        {
+            PropertySymbol property => property.DeclaredAt,
+            FunctionSymbol function => DeclarationOf(function).Name.Span,
+            _ => throw new UnreachableException($"The type of '{symbol.Name}' is not inferred."),
+        };
     }
 
     /// <summary>
-    /// Names a function in a cycle note: by its name, or, when the name is overloaded, by
-    /// its signature with parameter types, such as <c>F(Int)</c>.
+    /// Names a function or property in a cycle note: by its name, or, when a function's name is
+    /// overloaded, by its signature with parameter types, such as <c>F(Int)</c>.
     /// </summary>
-    private string NameInCycle(FunctionSymbol function)
+    private string NameInCycle(ValueSymbol symbol)
     {
+        if (symbol is not FunctionSymbol function)
+            return symbol.Name;
+
         var isOverloaded = OverloadsOf(function).Skip(1).Any();
         return isOverloaded ? SignatureWithTypes(function) : function.DisplayName;
     }
 
     /// <summary>
-    /// Gets the scope that <paramref name="function"/> is declared in, whose names its body sees:
-    /// that of the members of its type, or the top level.
+    /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own: that
+    /// of the members of its type, or the top level.
     /// </summary>
     private Scope ScopeOf(FunctionSymbol function)
-        => function is MethodSymbol method ? _memberScopes[method.DeclaringType] : _topLevelScope;
+        => function.EnclosingType is { } type ? _memberScopes[type] : _topLevelScope;
 
     /// <summary>
-    /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is called from
-    /// it, directly or through other calls in <paramref name="callsByCaller"/>.
+    /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is used by
+    /// it, directly or through other uses in <paramref name="usesByUser"/>.
     /// </summary>
-    private static bool Reaches(FunctionSymbol start, FunctionSymbol target, ILookup<FunctionSymbol, InferenceCall> callsByCaller)
+    private static bool Reaches(ValueSymbol start, ValueSymbol target, ILookup<ValueSymbol, InferenceUse> usesByUser)
     {
-        HashSet<FunctionSymbol> seen = [start];
-        Stack<FunctionSymbol> pending = new([start]);
-        while (pending.TryPop(out var function))
+        HashSet<ValueSymbol> seen = [start];
+        Stack<ValueSymbol> pending = new([start]);
+        while (pending.TryPop(out var symbol))
         {
-            if (function == target)
+            if (symbol == target)
                 return true;
 
-            foreach (var call in callsByCaller[function])
+            foreach (var use in usesByUser[symbol])
             {
-                if (seen.Add(call.Callee))
-                    pending.Push(call.Callee);
+                if (seen.Add(use.Used))
+                    pending.Push(use.Used);
             }
         }
 
@@ -489,14 +517,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// A call, bound while inferring the return type of <paramref name="Caller"/>, to
-    /// <paramref name="Callee"/>, whose return type is inferred too.
+    /// A use, bound while inferring the type of <paramref name="User"/>, of
+    /// <paramref name="Used"/>, whose type is inferred too.
     /// </summary>
-    /// <param name="Caller">The function the call is in.</param>
-    /// <param name="Callee">The function the call resolved to.</param>
-    /// <param name="Syntax">The call.</param>
-    /// <param name="IsInDefault">Whether the call is in one of the caller's default values.</param>
-    private sealed record InferenceCall(FunctionSymbol Caller, FunctionSymbol Callee, CallExpression Syntax, bool IsInDefault);
+    /// <param name="User">The function or property whose body or initializer the use is in.</param>
+    /// <param name="Used">The function that is called, or the property.</param>
+    /// <param name="Span">Where the call, or the name of the property, is.</param>
+    /// <param name="IsInDefault">Whether the use is in one of the default values of a function.</param>
+    private sealed record InferenceUse(ValueSymbol User, ValueSymbol Used, TextSpan Span, bool IsInDefault);
 
     /// <summary>
     /// Binds the defaults and body of <paramref name="symbol"/>. For an expression body,
@@ -509,19 +537,20 @@ internal sealed partial class Binder
         // starts from a context of its own, not the caller's.
         var declaration = DeclarationOf(symbol);
         var defaults = BindDefaultValues(symbol, [.. declaration.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var boundBody = BindFunctionBodyStatements(declaration, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
+        var boundBody = BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults));
     }
 
     /// <summary>
-    /// Binds the default values of the primary constructor of <paramref name="type"/>.
+    /// Binds the default values of the primary constructor of <paramref name="type"/>, and the
+    /// initializers that it runs.
     /// </summary>
     private BoundConstructor BindConstructor(DeclaredTypeSymbol type)
     {
         var parameters = type.Declaration.PrimaryConstructor?.Parameters ?? [];
         var defaults = BindDefaultValues(type.Constructor, [.. parameters.Select(static parameter => parameter.DefaultValue)]);
-        return new BoundConstructor(type.Constructor, defaults, ConstantsOf(defaults));
+        return new BoundConstructor(type.Constructor, defaults, ConstantsOf(defaults), BindInitializers(type));
     }
 
     private static ImmutableArray<ConstantValue?> ConstantsOf(BoundExpression?[] defaults)
@@ -533,8 +562,7 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
-        // A constructor is declared beside its type, but its defaults are inside it (rule 4.4.9).
-        var scope = new FunctionScope(symbol is ConstructorSymbol constructor ? _memberScopes[constructor.DeclaringType] : ScopeOf(symbol));
+        var scope = new FunctionScope(ScopeOf(symbol));
         foreach (var parameter in symbol.Parameters)
             scope.TryDeclareValue(parameter);
         return scope;
@@ -572,12 +600,16 @@ internal sealed partial class Binder
         return defaults;
     }
 
-    private BoundBlockStatement BindFunctionBodyStatements(FunctionDeclaration declaration, BindingContext context, out TypeSymbol? bodyType)
+    /// <summary>
+    /// Binds <paramref name="syntax"/>, the body of the function or accessor <paramref name="declaration"/>,
+    /// or <see langword="null"/> if it is missing. For <paramref name="bodyType"/>, see <see cref="BindFunction"/>.
+    /// </summary>
+    private BoundBlockStatement BindFunctionBodyStatements(SyntaxNode declaration, FunctionBody? syntax, BindingContext context, out TypeSymbol? bodyType)
     {
         var symbol = context.Function;
         BoundBlockStatement body;
         bodyType = null;
-        if (declaration.Body is ExpressionFunctionBody exprBody)
+        if (syntax is ExpressionFunctionBody exprBody)
         {
             // An inferred return type is the body's own type, so nothing is expected of it.
             var use = symbol.IsReturnTypeInferred ? ExpressionUse.Value : ExpressionUse.Expecting(symbol.ReturnType);
@@ -594,7 +626,7 @@ internal sealed partial class Binder
                 : new BoundExpressionStatement(exprBody, new BoundReturnExpression(exprBody, expression));
             body = new BoundBlockStatement(exprBody, [statement]);
         }
-        else if (declaration.Body is BlockFunctionBody { Block: var block })
+        else if (syntax is BlockFunctionBody { Block: var block })
         {
             // The body's top-level block shares the function scope with the parameters,
             // so a local cannot shadow a parameter.
@@ -669,6 +701,12 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        if (context.InitializerOf is not null)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnNotAllowed, syntax.ReturnKeyword.Span, "a property initializer");
+            return new BoundErrorExpression(syntax);
+        }
+
         // Returning to a label only means something once there are lambdas.
         if (syntax.Label is not null)
         {
@@ -688,7 +726,10 @@ internal sealed partial class Binder
         {
             if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
+                if (function is AccessorSymbol { Property.Name: var property })
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingValueOfGetter, syntax.Span, property, function.ReturnType.Name);
+                else
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
             return new BoundReturnExpression(syntax, null);
@@ -703,6 +744,8 @@ internal sealed partial class Binder
     {
         var name = syntax.Name.Value as string ?? "";
         var isMutable = syntax.IsVar;
+        if (syntax.Accessors is { } accessors)
+            ReportUnsupported(accessors.Span, "A local variable with accessors");
 
         var declaredType = syntax.Type is not null
             ? BindParameterOrVariableType(syntax.Type, name, context.Scope, DiagnosticDescriptors.Binder.UnitVariable)
@@ -742,9 +785,12 @@ internal sealed partial class Binder
             type = TypeSymbol.Error;
         }
 
+        // The accessors would give the variable its value, so its uses are not of an unassigned one.
+        if (syntax.Accessors is not null)
+            boundInitializer ??= new BoundErrorExpression(syntax);
         var variable = new VariableSymbol(name, type, isMutable, hasInitializer: boundInitializer is not null);
 
-        if (!context.Scope.TryDeclareValue(variable))
+        if (!TryDeclareLocal(syntax.Name, variable, context))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, syntax.Name.Span, name);
         }
@@ -1091,7 +1137,7 @@ internal sealed partial class Binder
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
 
-        switch (context.Scope.LookupValue(name))
+        switch (LookUpValue(syntax, context))
         {
             case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
@@ -1102,7 +1148,14 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
-                return ReadMember(syntax, StorageOf(property, context), SelfAt(syntax, property.DeclaringType, context));
+                _ = TypeOf(property, nameSpan);
+                return BindSelfExpression(syntax, context, usedByName: property) is BoundSelfExpression self
+                    ? BindPropertyRead(syntax, nameSpan, property, self, context)
+                    : new BoundErrorExpression(syntax);
+            case BackingFieldSymbol { Property: var property } field:
+                return TypeOf(property, nameSpan) == TypeSymbol.Error
+                    ? new BoundErrorExpression(syntax)
+                    : new BoundFieldExpression(syntax, field, SelfAt(syntax, property.DeclaringType, context));
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
@@ -1133,6 +1186,15 @@ internal sealed partial class Binder
         if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name))
             return new BoundErrorExpression(syntax);
 
+        var value = LookUpValue(identifier, context);
+        if (value is BackingFieldSymbol { Property: var backed } backingField)
+        {
+            var type = TypeOf(backed, nameSpan);
+            if (type != TypeSymbol.Error)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, backingField.KindName, type.Name);
+            return new BoundErrorExpression(syntax);
+        }
+
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
@@ -1145,7 +1207,6 @@ internal sealed partial class Binder
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
-        var value = context.Scope.LookupValue(name);
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
             return GetOnlyType(types, nameSpan) is { } type
@@ -1163,7 +1224,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
                 break;
-            case PropertySymbol property when property.Type != TypeSymbol.Error:
+            case PropertySymbol property when TypeOf(property, nameSpan) != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, property.Type.Name);
                 break;
             case VariableSymbol or ParameterSymbol or PropertySymbol:
@@ -1212,8 +1273,9 @@ internal sealed partial class Binder
         if (IsInstanceMethod(call.Function))
         {
             // A method called by its name alone runs on the object or struct that the code around it is in.
-            receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: call.Function);
+            receiver ??= BindSelfExpression(syntax.Callee, context, usedByName: call.Function);
             if (receiver is BoundErrorExpression
+                || receiver is BoundSelfExpression && !CheckObjectIsAssigned(name, call.Function.Name, context)
                 || call.Function.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
             {
@@ -1284,8 +1346,8 @@ internal sealed partial class Binder
 
         // The call's type is the callee's return type, so a callee that depends on its
         // caller's inferred return type is a cycle even when the call fails below.
-        if (list.Syntax is CallExpression call)
-            RecordInferenceCall(call, function);
+        if (list.Syntax is CallExpression call && function.IsReturnTypeInferred)
+            RecordInferenceUse(call.Span, function);
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
@@ -1368,7 +1430,7 @@ internal sealed partial class Binder
         var couldBeAFunction = WithoutParentheses(callee) switch
         {
             LambdaExpression => true,
-            IdentifierExpression name => context.Scope.LookupValue(name.Name) is FunctionSymbol,
+            IdentifierExpression name => LookUpValue(name, context) is FunctionSymbol,
             _ => false,
         };
 

@@ -57,13 +57,13 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public ConstructorSymbol Constructor => _constructor ?? throw MembersNotDefined();
 
     /// <summary>
-    /// Gets the properties, in source order. Each is a <c>let</c> or <c>var</c> parameter of the
-    /// primary constructor.
+    /// Gets the properties, in source order: the <c>let</c> and <c>var</c> parameters of the primary
+    /// constructor, and then those that the body declares.
     /// </summary>
     public ImmutableArray<PropertySymbol> Properties { get; private set; } = [];
 
     /// <summary>
-    /// Gives the type its constructor and properties, once.
+    /// Gives the type its constructor and the properties that the constructor declares, once.
     /// </summary>
     /// <param name="parameters">The parameters of the primary constructor.</param>
     /// <param name="properties">For each parameter, the property it becomes, or <see langword="null"/>.</param>
@@ -73,6 +73,11 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         _constructor = new ConstructorSymbol(this, parameters, properties);
         Properties = [.. properties.OfType<PropertySymbol>()];
     }
+
+    /// <summary>
+    /// Adds <paramref name="property"/>, which the body declares, after the other properties.
+    /// </summary>
+    public void AddProperty(PropertySymbol property) => Properties = Properties.Add(property);
 
     /// <summary>
     /// Gets the methods that the body declares, in source order.

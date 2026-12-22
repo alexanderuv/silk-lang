@@ -232,8 +232,15 @@ internal sealed partial class Parser
         return new EnumMember(name, equalsToken, value);
     }
 
+    /// <summary>
+    /// Parses a property, or a local, which is written like one.
+    /// </summary>
     private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers)
     {
+        // Measured on its own, because the deepest node so far may be in what is before it.
+        var outer = _nesting;
+        _nesting = outer with { Deepest = outer.Current };
+
         var keyword = Advance(); // let or var
         var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "property");
 
@@ -244,71 +251,121 @@ internal sealed partial class Parser
         {
             colon = Advance();
             type = ParseFullTypeSyntax();
-
-            // Check for delegation: name: Type by expr. It takes the place of an initializer and accessors.
-            if (Check(TokenKind.ByKeyword))
-            {
-                var byKeyword = Advance();
-                var delegateTarget = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-                return new PropertyDeclaration(modifiers, keyword, name, colon, type, null, null, byKeyword, delegateTarget, null);
-            }
         }
 
-        // Initializer (optional)
+        Token? byKeyword = null;
+        Expression? delegateTarget = null;
         Token? equalsToken = null;
         Expression? initializer = null;
-        if (Check(TokenKind.Equals))
-        {
-            equalsToken = Advance();
-            initializer = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
-        }
-
-        // Property accessors (optional), also when their interpolation ends just after the '{'
         PropertyAccessors? accessors = null;
-        if (Check(TokenKind.OpenBrace)
-            && Peek(1).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword or TokenKind.InterpolationEnd)
+        if (type is not null && Check(TokenKind.ByKeyword))
         {
+            // A delegation takes the place of an initializer and accessors.
+            byKeyword = Advance();
+            delegateTarget = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+        }
+        else
+        {
+            if (Check(TokenKind.Equals))
+            {
+                equalsToken = Advance();
+                initializer = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+            }
+
             accessors = ParsePropertyAccessors();
         }
 
-        return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, null, null, accessors);
+        var depth = _nesting.Deepest - outer.Current + 1;
+        LeaveNested(outer);
+        return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, byKeyword, delegateTarget, accessors)
+        {
+            NestingDepth = depth,
+        };
     }
 
     /// <summary>
-    /// Parses <c>{ getter [ setter ] }</c> or <c>{ setter [ getter ] }</c>. Anything else
-    /// before the <c>}</c>, such as a repeated accessor or modifiers with no accessor after
-    /// them, is reported where the <c>}</c> is expected.
+    /// Parses the accessors of a property, or returns <see langword="null"/> if it has none. They have no
+    /// braces around them (rule 4.22.8), and braces abandon the property.
     /// </summary>
-    private PropertyAccessors ParsePropertyAccessors()
+    private PropertyAccessors? ParsePropertyAccessors()
     {
-        var openBrace = Advance();
+        if (Check(TokenKind.OpenBrace) && Peek(OffsetPastModifiers(1)).Kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
+            throw Error(DiagnosticDescriptors.Parser.AccessorsInBraces, "{", "}");
+        if (!IsAtAccessor())
+            return null;
+
+        var (getter, setter) = ParseAccessors();
+        if (IsAtAccessor())
+            throw Error(DiagnosticDescriptors.Parser.RepeatedAccessor, PeekPastModifiers() == TokenKind.GetKeyword ? "get" : "set");
+        return new PropertyAccessors(null, getter, setter, null);
+    }
+
+    /// <summary>
+    /// Parses the accessors of a subscript, which are in braces. Anything else before the <c>}</c>, such
+    /// as a repeated accessor or modifiers with no accessor after them, is reported where the <c>}</c>
+    /// is expected.
+    /// </summary>
+    private PropertyAccessors ParseSubscriptAccessors()
+    {
+        var openBrace = Expect(TokenKind.OpenBrace);
+        var (getter, setter) = ParseAccessors();
+        var closeBrace = ExpectCloseBrace();
+        return new PropertyAccessors(openBrace, getter, setter, closeBrace);
+    }
+
+    /// <summary>
+    /// Whether the current token starts a <c>get</c> or <c>set</c>, on the line before it or on a new one (rule 4.22.8).
+    /// </summary>
+    private bool IsAtAccessor() => PeekPastModifiers() is TokenKind.GetKeyword or TokenKind.SetKeyword;
+
+    /// <summary>
+    /// Parses a getter, a setter or both, in either order, up to a second one of a kind.
+    /// </summary>
+    private (PropertyAccessor? Getter, PropertyAccessor? Setter) ParseAccessors()
+    {
         PropertyAccessor? getter = null;
         PropertyAccessor? setter = null;
-
         while (PeekPastModifiers() is var kind
             && (kind == TokenKind.GetKeyword && getter is null || kind == TokenKind.SetKeyword && setter is null))
         {
-            var accessor = ParsePropertyAccessor();
+            var accessor = ParseAccessor();
             if (kind == TokenKind.GetKeyword)
                 getter = accessor;
             else
                 setter = accessor;
         }
 
-        var closeBrace = ExpectCloseBrace();
-        return new PropertyAccessors(openBrace, getter, setter, closeBrace);
+        return (getter, setter);
     }
 
-    private PropertyAccessor ParsePropertyAccessor()
+    /// <summary>
+    /// Parses: modifiers "get" [ "(" ")" functionBody ] | modifiers "set" [ "(" setterParameter ")" functionBody ]
+    /// </summary>
+    private PropertyAccessor ParseAccessor()
     {
         var modifiers = ParseModifiers();
         var keyword = Advance(); // get or set
-        FunctionBody? body = null;
-        if (Check(TokenKind.OpenBrace))
-            body = ParseBlockFunctionBody();
-        else if (Check(TokenKind.Equals))
-            body = ParseExpressionFunctionBody();
-        return new PropertyAccessor(modifiers, keyword, body);
+        if (Current.Kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Equals))
+            return new PropertyAccessor(modifiers, keyword, null, null, null, null);
+
+        var openParen = Expect(TokenKind.OpenParen);
+        var parameter = keyword.Kind == TokenKind.SetKeyword ? ParseSetterParameter() : null;
+        var closeParen = Expect(TokenKind.CloseParen);
+        FunctionBody body = Check(TokenKind.Equals) ? ParseExpressionFunctionBody() : ParseBlockFunctionBody();
+        return new PropertyAccessor(modifiers, keyword, openParen, parameter, closeParen, body);
+    }
+
+    /// <summary>
+    /// Parses: IDENTIFIER [ ":" type ]
+    /// </summary>
+    private SetterParameter ParseSetterParameter()
+    {
+        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "parameter");
+        if (!Check(TokenKind.Colon))
+            return new SetterParameter(name, null, null);
+
+        var colon = Advance();
+        return new SetterParameter(name, colon, ParseFullTypeSyntax());
     }
 
     private PrimaryConstructor ParsePrimaryConstructor()
@@ -478,7 +535,7 @@ internal sealed partial class Parser
 
         var colon = ExpectAfter(TokenKind.Colon, "'subscript' parameters");
         var returnType = ParseFullTypeSyntax();
-        var accessors = ParsePropertyAccessors();
+        var accessors = ParseSubscriptAccessors();
 
         return new SubscriptDeclaration(modifiers, subscriptKeyword, openParen, parameters, closeParen, colon, returnType, accessors);
     }

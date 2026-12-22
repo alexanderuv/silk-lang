@@ -39,8 +39,8 @@ internal sealed partial class Binder
     {
         switch (meaning)
         {
-            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: var receiver }:
-                return ReadMember(syntax, StorageOf(property, context), receiver);
+            case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } receiver }:
+                return BindPropertyRead(syntax, syntax.MemberName.Span, property, receiver, context);
             case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
                 if (!CheckCanRead(syntax.MemberName.Span, member))
                     return new BoundErrorExpression(syntax);
