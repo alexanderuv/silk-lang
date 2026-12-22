@@ -51,6 +51,8 @@ At runtime, `Any` maps to `System.Object`. Its static methods `Equals(objA: Any?
 | `MemberwiseClone()` | Protected; shallow copy rarely needed |
 | `Finalize()` | Protected; discouraged in modern .NET |
 
+A class still inherits these two, so it cannot declare a member that hides one ([rule 4.9.4](04-declarations.md#overriding-members)).
+
 #### Boxing of Value Types
 
 Value types (`Int`, `Bool`, `Double`, structs, etc.) are subtypes of `Any` in Silk's type system. When a value type is assigned to `Any` or to an interface type, implicit boxing occurs:

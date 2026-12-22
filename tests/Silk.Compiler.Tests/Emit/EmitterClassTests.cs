@@ -114,6 +114,30 @@ public sealed class EmitterClassTests
     public void Members_AreCalledVirtually_AlsoOnSelf(string method, params string[] expected)
         => Assert.Equal(expected, ILReader.Instructions(Members, method));
 
+    [Theory]
+    [InlineData("Same", "ldarg.0", "ldarg.1", "ceq", "ret")]
+    [InlineData("Equal", "call EqualityComparer<C>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<C>::Equals", "ret")]
+    [InlineData("EqualAny", "call EqualityComparer<Object>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<Object>::Equals", "ret")]
+    [InlineData("Held", "ldarg.0", "ret")]
+    [InlineData("Text", "ldarg.0", "callvirt Object::ToString", "ret")]
+    [InlineData("Hash", "ldarg.0", "callvirt Object::GetHashCode", "ret")]
+    [InlineData("IsEqual", "ldarg.0", "ldarg.1", "callvirt Object::Equals", "ret")]
+    [InlineData("Kind", "ldarg.0", "callvirt Object::GetType", "ret")]
+    public void Object_IsComparedConvertedAndUsedAsAnyWithoutBoxing(string method, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions("""
+            class C {
+                func Same(other: C): Bool = self === other
+                func Equal(other: C): Bool = self == other
+                func EqualAny(other: Any): Bool = self == other
+                func Held(): Any = self
+                func Text(): String = ToString()
+                func Hash(): Int = self.GetHashCode()
+                func IsEqual(other: Any): Bool = Equals(other)
+                func Kind(): Type = GetType()
+            }
+            func Main() { }
+            """, method));
+
     [Fact]
     public void DefaultStub_CallsItsMethodOnTheObject()
         => Assert.Equal(["ldarg.0", "ldarg.1", "callvirt Pad", "ret"], InstructionsOf(Members, "C", "Pad$default", "by, $mask0").TakeLast(4));
