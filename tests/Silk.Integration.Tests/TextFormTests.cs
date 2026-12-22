@@ -204,7 +204,7 @@ public sealed class TextFormTests
     [InlineData("Print(true ? 1 : Print(2))", "SILK2016 2:18: An expression of type 'Unit' does not produce a value")]
     [InlineData("Print(true ? return : return)", "SILK2016 2:7: An expression of type 'Nothing' does not produce a value")]
     [InlineData("Print(if true { 1 })", "SILK2033 2:7: 'if' must have an 'else' branch when its value is used")]
-    [InlineData("Print(DateTime(2024, 1, 15) + \"\")", "SILK2015 2:29: An operator of a .NET type is not yet supported by the compiler")]
+    [InlineData("Print(DateTime(2024, 1, 15) + \"\")", "SILK2020 2:29: Operator '+' cannot be applied to operands of type 'DateTime' and 'String'")]
     public void ConditionalOrOperator_WithoutAText_IsAnError(string statement, string expected)
         => AssertDiagnostics($"func Main() {{\n{statement}\n}}", expected);
 }

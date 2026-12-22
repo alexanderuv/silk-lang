@@ -89,6 +89,11 @@ public sealed class ParserTypeArgumentTests
     [InlineData("List<Int,>()", "Consecutive statements on a line must be separated by ';' or a newline")]
     [InlineData("List<(Int, Int)>()", "Expected ')', got ','")]
     [InlineData("List<Int.() >()", "Expected member name")]
+    [InlineData("List<()>(1)", "Unexpected ')'")]
+    [InlineData("List<Int.(Int)>(1)", "Expected member name")]
+    [InlineData("List<Int ?>(1)", "Expected an expression after '?' in a ternary")]
+    [InlineData("List<Int ?.() -> Bool>(1)", "Expected member name")]
+    [InlineData("List<Int> .Foo()", "Unexpected '.'")]
     [InlineData("n<Int>...5", "Unexpected '.'")]
     [InlineData("n<Int>..<5", "Unexpected '.'")]
     [InlineData("n<Int>", "Unexpected '}'")]
@@ -98,6 +103,10 @@ public sealed class ParserTypeArgumentTests
 
         Assert.Equal(message, Assert.Single(diagnostics).Message);
     }
+
+    [Fact]
+    public void BraceAfterACondition_StartsTheBody()
+        => Assert.Empty(TypeArgumentsIn("if a<b> { 1 } { }"));
 
     [Fact]
     public void Names_KeepTheirTypeArguments()

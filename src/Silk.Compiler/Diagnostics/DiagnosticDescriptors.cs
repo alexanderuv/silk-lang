@@ -821,11 +821,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The type name '{0}' is ambiguous between '{1}' and '{2}'; write the full name",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A method used as a value. Arguments: its type and its name.</summary>
-        public static readonly DiagnosticDescriptor MemberIsMethod = new(
+        /// <summary>A function or a method used as a value. Arguments: its name, for a method after its type, and "function" or "method".</summary>
+        public static readonly DiagnosticDescriptor FunctionUsedAsValue = new(
             id: "SILK2084",
-            title: "Method used as a value",
-            messageFormat: "'{0}' is a method and must be called",
+            title: "Function used as a value",
+            messageFormat: "'{0}' is a {1} and must be called",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -924,6 +924,16 @@ internal static class DiagnosticDescriptors
             id: "SILK2095",
             title: "Unsupported null in a variable",
             messageFormat: "'{0}' may become null because of parameter '{1}' of '{2}', and nullable values are not yet supported by the compiler",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// Type arguments after the name of a value. Arguments: the name, and what kind of value it
+        /// is, such as <c>variable</c> or <c>property</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnexpectedTypeArguments = new(
+            id: "SILK2096",
+            title: "Type arguments of a value",
+            messageFormat: "'{0}' is a {1} and cannot have type arguments",
             severity: DiagnosticSeverity.Error);
     }
 

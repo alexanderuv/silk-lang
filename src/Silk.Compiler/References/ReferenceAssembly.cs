@@ -121,11 +121,21 @@ internal sealed class ReferenceAssembly
     /// arity, in <paramref name="namespace"/> that is not public. It is looked for only to say
     /// why the name cannot be used.
     /// </summary>
-    public bool HasInternalType(string @namespace, string name) => Read(reader => reader.TypeDefinitions
-        .Select(reader.GetTypeDefinition)
-        .Any(type => (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic
-            && reader.StringComparer.Equals(type.Namespace, @namespace)
+    public bool HasInternalType(string @namespace, string name) => Read(reader => InternalTypes(reader)
+        .Any(type => reader.StringComparer.Equals(type.Namespace, @namespace)
             && MetadataTypeSymbol.WithoutArity(reader.GetString(type.Name)) == name));
+
+    /// <summary>
+    /// Gets whether this assembly declares a type that is not public in <paramref name="namespace"/>,
+    /// or in a namespace inside it. It is looked for only to say why a name cannot be used.
+    /// </summary>
+    public bool HasInternalNamespace(string @namespace) => Read(reader => InternalTypes(reader)
+        .Any(type => reader.StringComparer.Equals(type.Namespace, @namespace)
+            || reader.StringComparer.StartsWith(type.Namespace, $"{@namespace}.")));
+
+    private static IEnumerable<TypeDefinition> InternalTypes(MetadataReader reader) => reader.TypeDefinitions
+        .Select(reader.GetTypeDefinition)
+        .Where(static type => (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic);
 
     /// <summary>
     /// Gets the name of the assembly that this one forwards the type to, or

@@ -131,19 +131,22 @@ internal sealed partial class Binder
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
         var name = syntax.Name;
+        var value = context.Scope.LookupValue(name);
         if (syntax.TypeArguments is not null)
         {
-            if (!ReportTypeArguments(syntax, functions: [], LookUpType(name))
-                && BindIdentifierExpression(syntax, context) is var value
-                && value.Type != TypeSymbol.Error)
+            if (!ReportTypeArguments(syntax, functions: [], LookUpType(name)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
             {
-                ReportUnsupported(syntax.Identifier.Span, value is BoundParameterExpression ? "A generic parameter" : "A generic variable");
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.UnexpectedTypeArguments,
+                    syntax.Identifier.Span,
+                    name,
+                    value is ParameterSymbol ? "parameter" : "variable");
             }
 
             return null;
         }
 
-        var valueType = context.Scope.LookupValue(name) switch
+        var valueType = value switch
         {
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
@@ -170,8 +173,11 @@ internal sealed partial class Binder
         if (valueType is null && lookup is { } withoutMember)
             return UseOnlyType(withoutMember);
 
-        return valueType is null && isNamespace
-            ? new NamespaceMeaning(name)
+        if (valueType is null && isNamespace)
+            return new NamespaceMeaning(name);
+
+        return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
+            ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
             : AsMeaning(BindIdentifierExpression(syntax, context));
 
         NamedType? UseOnlyType(TypeLookup found) => GetOnlyType(found, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
@@ -223,7 +229,7 @@ internal sealed partial class Binder
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName);
             case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
-                return !CheckHasNoTypeArguments(syntax, "type") ? null
+                return !CheckTypeIsNotGeneric(syntax) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
@@ -251,7 +257,7 @@ internal sealed partial class Binder
         if (FindType(@namespace.Name, syntax.Name) is { } type
             && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasPublicMember(type, memberName) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
-            return !CheckHasNoTypeArguments(syntax, "type") ? null
+            return !CheckTypeIsNotGeneric(syntax) ? null
                 : memberName is null ? type
                 : UseType(type, syntax.MemberName.Span);
         }
@@ -259,20 +265,72 @@ internal sealed partial class Binder
         if (isNamespace && syntax.TypeArguments is null)
             return new NamespaceMeaning(fullName);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name);
+        var reportUndefined = @namespace.ReportUndefined ?? (() => _diagnostics.Report(
+            DiagnosticDescriptors.Binder.UndefinedTypeInNamespace, syntax.MemberName.Span, @namespace.Name, syntax.Name));
+        if (_core.References.HasInternalType(@namespace.Name, syntax.Name))
+            ReportInternalType(syntax.MemberName.Span, syntax.Name);
+        else if (memberName is not null && syntax.TypeArguments is null && _core.References.HasInternalNamespace(fullName))
+            return new NamespaceMeaning(fullName) { ReportUndefined = reportUndefined };
+        else
+            reportUndefined();
         return null;
     }
 
     /// <summary>
-    /// Checks that <paramref name="syntax"/>, which names a <paramref name="kind"/> of member, has
-    /// no type arguments, or reports that they are not yet supported.
+    /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
+    /// <paramref name="undefined"/> says of a name, or that it is that of a type that is not public.
     /// </summary>
-    private bool CheckHasNoTypeArguments(MemberAccessExpression syntax, string kind)
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name)
+    {
+        if (IsInternalType(name))
+            ReportInternalType(span, name);
+        else
+            _diagnostics.Report(undefined, span, name);
+    }
+
+    private void ReportInternalType(TextSpan span, string name)
+        => _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, "internal");
+
+    /// <summary>
+    /// Gets whether a type that is not public is all that the simple name <paramref name="name"/>,
+    /// which refers to no type, could mean: one in the namespace of the file, in an imported one, or
+    /// in <c>System</c>.
+    /// </summary>
+    private bool IsInternalType(string name)
+        => _importedNamespaces.Append(_namespace).Append("System").Any(@namespace => _core.References.HasInternalType(@namespace, name));
+
+    /// <summary>
+    /// Finds the first of <paramref name="names"/>, a full name that leads to no type, that names
+    /// a type that is not public in the namespace before it, and nothing that a program can name.
+    /// </summary>
+    /// <param name="names">The names, outermost first.</param>
+    /// <returns>The index of the name, or <see langword="null"/> if there is none.</returns>
+    private int? FindInternalType(string[] names)
+    {
+        for (var i = 0; i < names.Length; i++)
+        {
+            var @namespace = string.Join('.', names[..i]);
+            if (_core.References.HasInternalType(@namespace, names[i])
+                && FindType(@namespace, names[i]) is null
+                && !HasNamespace(string.Join('.', names[..(i + 1)])))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="syntax"/>, which names a type, has no type arguments, or
+    /// reports that they are not yet supported.
+    /// </summary>
+    private bool CheckTypeIsNotGeneric(MemberAccessExpression syntax)
     {
         if (syntax.TypeArguments is null)
             return true;
 
-        ReportUnsupported(syntax.MemberName.Span, $"A generic {kind}");
+        ReportUnsupported(syntax.MemberName.Span, DescribeType(MemberObstacle.GenericTypes));
         return false;
     }
 
@@ -295,7 +353,7 @@ internal sealed partial class Binder
 
         _diagnostics.Report(
             meaning is NamedType ? DiagnosticDescriptors.Binder.TypeUsedAsValue : DiagnosticDescriptors.Binder.NamespaceUsedAsValue,
-            syntax.Span,
+            syntax is IdentifierExpression identifier ? identifier.Identifier.Span : syntax.Span,
             WrittenName(syntax));
     }
 
@@ -325,8 +383,8 @@ internal sealed partial class Binder
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
         var lookup = LookUpType(parts[0]);
-        var (types, isComplete) = FindTypeByName(parts, lookup);
-        if (!isComplete)
+        var (types, next) = FindTypeByName(parts, lookup);
+        if (next < parts.Length)
         {
             // The first name may still mean several types, or one whose import failed.
             if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
@@ -336,12 +394,13 @@ internal sealed partial class Binder
             }
 
             // The name after those of the types that were found may be there, but not be one a program can use.
-            var next = parts.Length - 1;
             var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
             if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
-            else if (member is { Kind: MetadataMemberKind.GenericNestedType })
+            else if (member is { Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
                 ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
+            else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
+                ReportInternalType(names[hidden].Name.Span, parts[hidden]);
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
             return TypeSymbol.Error;
@@ -374,12 +433,13 @@ internal sealed partial class Binder
     /// <param name="names">The names, outermost first.</param>
     /// <param name="simple">What the first name refers to as a simple name, where an ambiguous one leads to no type.</param>
     /// <returns>
-    /// The types that the last names name, outermost first, and whether the last of them is the
-    /// one looked for. If it is not, they are those that all names but the last lead to, if any.
+    /// The types that the names lead to, outermost first, and the index of the name after that of
+    /// the last one, which is the one looked for if there is no other name. Otherwise they are
+    /// those that the most names lead to, if any.
     /// </returns>
-    private (ImmutableArray<NamedType> Types, bool IsComplete) FindTypeByName(string[] names, TypeLookup? simple)
+    private (ImmutableArray<NamedType> Types, int Next) FindTypeByName(string[] names, TypeLookup? simple)
     {
-        ImmutableArray<NamedType> closest = [];
+        (ImmutableArray<NamedType> Types, int Next) closest = ([], 0);
         for (var first = 0; first < names.Length; first++)
         {
             var outermost = first > 0 ? FindType(string.Join('.', names[..first]), names[first])
@@ -389,13 +449,14 @@ internal sealed partial class Binder
             while (!types.IsEmpty && first + types.Length < names.Length && FindNestedType(types[^1], names[first + types.Length]) is { } nested)
                 types = types.Add(nested);
 
-            if (first + types.Length == names.Length)
-                return (types, true);
-            if (closest.IsEmpty && first + types.Length == names.Length - 1)
-                closest = types;
+            var next = first + types.Length;
+            if (next == names.Length)
+                return (types, next);
+            if (!types.IsEmpty && next > closest.Next)
+                closest = (types, next);
         }
 
-        return (closest, false);
+        return closest;
     }
 
     /// <summary>
@@ -476,7 +537,15 @@ internal sealed partial class Binder
 
     /// <summary>A namespace.</summary>
     /// <param name="Name">Its full name.</param>
-    private sealed record NamespaceMeaning(string Name) : Meaning;
+    private sealed record NamespaceMeaning(string Name) : Meaning
+    {
+        /// <summary>
+        /// Gets what reports the first name that means nothing, if none of the types in the
+        /// namespace is public. A program cannot name such a namespace, but when the names after it
+        /// lead to one of the types, the error is about that type instead.
+        /// </summary>
+        public Action? ReportUndefined { get; init; }
+    }
 
     /// <summary>A property, field or constant, which is not a value before it is read.</summary>
     /// <param name="Member">The member.</param>

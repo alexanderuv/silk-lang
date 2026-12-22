@@ -15,10 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The subject of the error for an operator with an operand of a .NET type.
-    private const string DotNetOperator = "An operator of a .NET type";
-    private const string NativeIntegerOperator = "An operator on 'NInt' or 'NUInt'";
-
     /// <summary>
     /// Binds a member used as a value: a property, field or constant. A type or a namespace is no value.
     /// </summary>
@@ -50,7 +46,7 @@ internal sealed partial class Binder
                 ReportUsageNotices(member, syntax.MemberName.Span, isRead: true, isAssigned: false);
                 return ReadMember(syntax, member, receiver);
             case MethodMeaning { Method: var method }:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsMethod, syntax.MemberName.Span, method.DisplayName);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, syntax.MemberName.Span, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             default:
                 throw new UnreachableException($"Unexpected meaning '{meaning}' of a member.");
@@ -167,7 +163,11 @@ internal sealed partial class Binder
         }
         else if (member.IsStatic == isStatic)
         {
-            return CheckHasNoTypeArguments(syntax, member.KindName) ? new ValueMemberMeaning(member, receiver) : null;
+            if (syntax.TypeArguments is null)
+                return new ValueMemberMeaning(member, receiver);
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, syntax.MemberName.Span, syntax.Name, member.KindName);
+            return null;
         }
 
         ReportWrongKind(syntax, type, isStatic, context);
@@ -233,7 +233,7 @@ internal sealed partial class Binder
 
                 break;
             case NamedType type when FindNestedType(type, callee.Name) is { } nested:
-                if (CheckHasNoTypeArguments(callee, "type"))
+                if (CheckTypeIsNotGeneric(callee))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
                 break;
             case NamedType type:
@@ -522,37 +522,6 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="method"/> has type parameters.
     /// </summary>
     private static bool IsGeneric(FunctionSymbol method) => method is MetadataMethod { Arity: > 0 };
-
-    /// <summary>
-    /// Gets whether the operators and the text of a value of <paramref name="type"/> are those of
-    /// a .NET object: the type is <c>Any</c>, one of a reference assembly that is not a primitive
-    /// type, or an array.
-    /// </summary>
-    private static bool IsDotNetType(TypeSymbol type) => type is MetadataTypeSymbol or ArrayTypeSymbol || type == TypeSymbol.Any;
-
-    /// <summary>
-    /// Describes a unary operator that <paramref name="type"/> may have but that is not yet
-    /// supported, or returns <see langword="null"/> if it has none.
-    /// </summary>
-    private static string? UnsupportedUnaryOperator(UnaryOperatorKind kind, TypeSymbol type)
-        => IsDotNetType(type) ? DotNetOperator
-            : IsNativeInteger(type) && kind != UnaryOperatorKind.Not ? NativeIntegerOperator
-            : null;
-
-    /// <summary>
-    /// Gets whether <paramref name="kind"/> is arithmetic or an ordering of numbers of which at
-    /// least one is a native-sized integer.
-    /// </summary>
-    private static bool IsArithmeticOnNativeIntegers(BinaryOperatorKind kind, TypeSymbol left, TypeSymbol right)
-        => (IsNativeInteger(left) || IsNativeInteger(right))
-            && (left.IsNumeric || IsNativeInteger(left))
-            && (right.IsNumeric || IsNativeInteger(right))
-            && kind is BinaryOperatorKind.Add or BinaryOperatorKind.Subtract or BinaryOperatorKind.Multiply
-                or BinaryOperatorKind.Divide or BinaryOperatorKind.Modulo
-                or BinaryOperatorKind.LessThan or BinaryOperatorKind.LessThanOrEqual
-                or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
-
-    private static bool IsNativeInteger(TypeSymbol type) => type == TypeSymbol.NInt || type == TypeSymbol.NUInt;
 
     /// <summary>
     /// Gets whether <paramref name="function"/> creates a value of a .NET type.

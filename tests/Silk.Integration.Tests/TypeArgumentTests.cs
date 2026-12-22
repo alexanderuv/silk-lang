@@ -64,12 +64,14 @@ public sealed class TypeArgumentTests
     [InlineData("F<Int> { it }", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
     [InlineData("Plain<Int>(1)", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
     [InlineData("Print<Int>(1)", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
-    [InlineData("Print(\"abc\".Length<Int>.ToString())", "SILK2015 3:13: A generic property is not yet supported by the compiler")]
-    [InlineData("Print(Math.PI<Int>.ToString())", "SILK2015 3:12: A generic constant is not yet supported by the compiler")]
-    [InlineData("let n = 1\nPrint(n<Int>.ToString())", "SILK2015 4:7: A generic variable is not yet supported by the compiler")]
+    [InlineData("Print(\"abc\".Length<Int>.ToString())", "SILK2096 3:13: 'Length' is a property and cannot have type arguments")]
+    [InlineData("Print(Math.PI<Int>.ToString())", "SILK2096 3:12: 'PI' is a constant and cannot have type arguments")]
+    [InlineData("Print(String.Empty<Int>.Length)", "SILK2096 3:14: 'Empty' is a field and cannot have type arguments")]
+    [InlineData("Print(total<Int>.ToString())", "SILK2096 3:7: 'total' is a parameter and cannot have type arguments")]
+    [InlineData("let n = 1\nPrint(n<Int>.ToString())", "SILK2096 4:7: 'n' is a variable and cannot have type arguments")]
     public void TypeArgumentsOfAnythingElse_AreNotIgnored(string statement, string expected)
         => AssertDiagnostics(
-            $"import System.Collections.Generic.List\nfunc Main() {{\n{statement}\n}}\nfunc F<T>(n: Int) {{ }}\nfunc Plain(n: Int) {{ }}", expected);
+            $"func Main() {{ }}\nfunc Test(total: Int) {{\n{statement}\n}}\nfunc F<T>(n: Int) {{ }}\nfunc Plain(n: Int) {{ }}", expected);
 
     [Theory]
     [InlineData("Nope<Int>(1)", "SILK2002 3:1: The function 'Nope' does not exist")]
@@ -80,6 +82,7 @@ public sealed class TypeArgumentTests
     [InlineData("Math.Nope<Int>()", "SILK2065 3:6: The type 'Math' has no member named 'Nope'")]
     [InlineData("String.Trim<Int>()", "SILK2067 3:8: 'String.Trim' is not static; use it through a value of type 'String'")]
     [InlineData("\"a\".Length<Int>()", "SILK2058 3:5: 'Length' is a property of type 'Int' and cannot be called")]
+    [InlineData("Print<Int>.Foo()", "SILK2084 3:1: 'Print' is a function and must be called")]
     [InlineData("GC.AllocateArray<Int>.Length", "SILK2084 3:4: 'GC.AllocateArray' is a method and must be called")]
     public void NameThatCannotTakeThem_HasItsOwnError(string statement, string expected) => AssertError(statement, expected);
 
@@ -97,6 +100,27 @@ public sealed class TypeArgumentTests
         $"SILK2015 5:5: {GenericType}",
         $"SILK2015 6:5: {GenericType}",
         $"SILK2015 7:11: {GenericType}");
+
+    [Fact]
+    public void GenericFunction_IsMeantBeforeATypeOfItsName_InACall() => AssertDiagnostics("""
+        import System.Collections.Generic.List
+        func List<T>(n: Int) { }
+        func Main() {
+            List<Int>(1)
+            List<Int>.Foo()
+        }
+        """,
+        "SILK2015 4:5: A generic function is not yet supported by the compiler",
+        $"SILK2015 5:5: {GenericType}");
+
+    [Fact]
+    public void Type_IsMeantBeforeANamespaceOfItsFullName() => AssertDiagnostics("""
+        namespace System.Math.Extra
+        func Main() {
+            System.Math<Int>.Extra.Foo()
+        }
+        """,
+        $"SILK2015 3:12: {GenericType}");
 
     [Fact]
     public void ImportThatFailed_IsReportedOnlyThere() => AssertDiagnostics("""

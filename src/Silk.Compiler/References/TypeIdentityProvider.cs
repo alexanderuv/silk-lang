@@ -23,6 +23,15 @@ internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAss
     /// </summary>
     /// <returns>The arguments, or none if the type is not a constructed one.</returns>
     public ImmutableArray<string> ReadTypeArguments(MetadataReader reader, EntityHandle type, ImmutableArray<string> typeArguments)
+        => ReadTypeArguments(this, reader, type, typeArguments);
+
+    /// <summary>
+    /// Reads the type arguments of <paramref name="type"/>, a base type or an interface, as
+    /// <paramref name="provider"/> gives them in <paramref name="context"/>.
+    /// </summary>
+    /// <returns>The arguments, or none if the type is not a constructed one.</returns>
+    public static ImmutableArray<TType> ReadTypeArguments<TType, TContext>(
+        ISignatureTypeProvider<TType, TContext> provider, MetadataReader reader, EntityHandle type, TContext context)
     {
         if (type.Kind != HandleKind.TypeSpecification)
             return [];
@@ -30,12 +39,12 @@ internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAss
         // GENERICINST, CLASS or VALUETYPE, the generic type, and the arguments (ECMA-335 II.23.2.12)
         var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
         if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
-            throw new BadImageFormatException("A base type is constructed from a generic type.");
+            throw new BadImageFormatException("A base type or an interface is constructed from a generic type.");
         _ = signature.ReadByte();
         _ = signature.ReadTypeHandle();
 
-        var decoder = new SignatureDecoder<string, ImmutableArray<string>>(this, reader, typeArguments);
-        var arguments = ImmutableArray.CreateBuilder<string>();
+        var decoder = new SignatureDecoder<TType, TContext>(provider, reader, context);
+        var arguments = ImmutableArray.CreateBuilder<TType>();
         for (var count = signature.ReadCompressedInteger(); count > 0; count--)
             arguments.Add(decoder.DecodeType(ref signature));
         return arguments.DrainToImmutable();

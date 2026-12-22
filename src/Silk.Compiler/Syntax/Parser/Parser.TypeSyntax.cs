@@ -151,8 +151,8 @@ internal sealed partial class Parser
     /// <summary>
     /// The offset of the token after the type arguments whose <c>&lt;</c> is at
     /// <paramref name="offset"/>, or <see langword="null"/> when no complete list of types is
-    /// there. It and the methods it uses accept the types that
-    /// <see cref="ParseFullTypeSyntax"/> parses.
+    /// there. It and the methods it uses accept the types of the grammar (<c>type</c> in
+    /// <c>silk.ebnf</c>), all of which <see cref="ParseFullTypeSyntax"/> parses.
     /// </summary>
     private int? PeekPastTypeArguments(int offset)
         => PeekPastTypes(offset + 1) is { } end && Peek(end).Kind == TokenKind.GreaterThan ? end + 1 : null;
