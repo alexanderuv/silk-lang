@@ -38,10 +38,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the public type <paramref name="name"/> nested in <paramref name="outer"/> or in a
     /// type it derives from, unless <paramref name="outer"/> has another member of that name,
-    /// which comes first.
+    /// which comes first. It is erroneous if its declaration in the program failed.
     /// </summary>
     private NamedType? FindNestedType(NamedType outer, string name)
-        => IsFailedNestedType(outer, name) ? new NamedType(TypeSymbol.Error, null)
+        => outer.Type is DeclaredTypeSymbol declared ? _bodyScopes[declared].LookupLocalType(name) is { } own ? NamedTypeOf(own) : null
             : FindMember(outer, name) is var (declaring, member)
             && member is { Kind: MetadataMemberKind.NestedType, IsPublic: true }
             && declaring.FindNestedType(name) is { } type
@@ -118,9 +118,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
     /// </summary>
-    private static bool HasPublicMember(NamedType type, string name)
+    private bool HasPublicMember(NamedType type, string name)
         => type.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is not null || declared.FindMethods(name).Any()
+            ? declared.FindProperty(name) is not null || declared.FindMethods(name).Any() || FindNestedType(type, name) is not null
             : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
 
     /// <summary>
@@ -451,6 +451,14 @@ internal sealed partial class Binder
             if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
             {
                 _ = GetOnlyType(first, names[0].Span);
+                return TypeSymbol.Error;
+            }
+
+            // The name may be that of a type which a class inherits from one that has been reported.
+            if (types is [.., { Type: ClassSymbol outer }]
+                ? ListsTypes(outer)
+                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritNestedTypes(scope))
+            {
                 return TypeSymbol.Error;
             }
 

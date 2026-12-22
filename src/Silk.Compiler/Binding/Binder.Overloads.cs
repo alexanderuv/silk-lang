@@ -17,37 +17,55 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The constructors reported as duplicates of a function of their name that is declared before their
+    // type. Which of the two a call that fits both means is not known.
+    private readonly HashSet<FunctionSymbol> _duplicateConstructors = [];
+
     /// <summary>
     /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
-    /// earlier overloads of its name when their parameter types or modifiers differ. Reports and
-    /// returns false when the name is taken by an overload with the same ones, which for a top-level
-    /// function may be the constructor of a type (rule 6.26.2). A built-in function's name is free,
-    /// since the built-in sits at an outer lookup level.
+    /// earlier overloads of its name when their parameter types or modifiers differ. When an earlier
+    /// overload has the same ones, reports the function and returns false. For a top-level function that
+    /// may be the constructor of a type (rule 6.26.2), which is reported itself when its type is declared
+    /// after the function. A built-in function's name is free, since the built-in sits at an outer lookup level.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
     {
-        if (FindDuplicate(function) is not { } overload)
+        if (FindDuplicate(function) is { } overload)
         {
-            ScopeOf(function).AddValueCandidate(function);
-            return true;
+            // Only the type of a constructor can be declared after the function.
+            if (DeclarationSpan(overload).Start < declaration.Name.Span.Start)
+            {
+                ReportDuplicateOverload(function, overload);
+                return false;
+            }
+
+            ReportDuplicateOverload(overload, function);
+            _duplicateConstructors.Add(overload);
         }
 
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.DuplicateOverload,
-            declaration.Name.Span,
-            notes: [new DiagnosticNote(
-                DeclarationSpan(overload),
-                $"{(overload is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
-            SignatureWithTypes(function));
-        return false;
+        ScopeOf(function).AddValueCandidate(function);
+        return true;
     }
 
     /// <summary>
+    /// Reports that <paramref name="overload"/> has the name and signature of <paramref name="previous"/>,
+    /// which is declared before it.
+    /// </summary>
+    private void ReportDuplicateOverload(FunctionSymbol overload, FunctionSymbol previous)
+        => _diagnostics.Report(
+            DiagnosticDescriptors.Binder.DuplicateOverload,
+            DeclarationSpan(overload),
+            notes: [new DiagnosticNote(
+                DeclarationSpan(previous),
+                $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'")],
+            SignatureWithTypes(overload));
+
+    /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
-    /// has the same name and signature.
+    /// has the same name and signature, the first in the source if there are several.
     /// </summary>
     private FunctionSymbol? FindDuplicate(FunctionSymbol function)
-        => OverloadsOf(function).FirstOrDefault(other => HaveSameSignature(other, function));
+        => OverloadsOf(function).Where(other => HaveSameSignature(other, function)).MinBy(static other => DeclarationSpan(other).Start);
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is

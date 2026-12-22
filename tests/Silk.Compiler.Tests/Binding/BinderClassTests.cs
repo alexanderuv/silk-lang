@@ -118,8 +118,6 @@ public sealed class BinderClassTests
             "SILK2009 3:17: Cannot convert type 'String' to 'Int'");
 
     [Theory]
-    [InlineData("class Inner(let N: Int)", "A nested class")]
-    [InlineData("struct Inner(let N: Int)", "A nested struct")]
     [InlineData("interface Inner { }", "A nested interface")]
     [InlineData("enum Inner { A }", "A nested enum")]
     [InlineData("object Inner { }", "A nested object")]
@@ -381,6 +379,7 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("class C(let ToString: Int)", "SILK2121 1:13: A property cannot be named 'ToString', because every class has a member with that name")]
+    [InlineData("class Program", "SILK2099 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions")]
     [InlineData("class C(let C: Int)", "SILK2102 1:13: A member cannot have the name of its type, 'C'")]
     [InlineData("class C(let P: Int) { func P() { } }", "SILK2003 1:28: A symbol named 'P' is already defined in this scope")]
     [InlineData("class C(p: Int) { func F(): Int = p }", "SILK2100 1:35: 'p' is only a constructor parameter; declare it with 'let' or 'var' to use it in members")]

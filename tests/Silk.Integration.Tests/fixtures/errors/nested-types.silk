@@ -1,0 +1,34 @@
+class Person(let Name: String, first: Badge) {
+    class Badge(let Number: Int) {
+        func Owner(): String = Name
+        func Call() { Greet() }
+    }
+    struct Greet(let Text: String)
+    func Greet() { }
+    let Badge: Int = 1
+    class Person { }
+    struct Address(let Street: String) {
+        class Line(let Text: String)
+    }
+    class Pet(let Kind: String) {
+        func Describe(): String = Name + Kind
+        func Wake() { Sleep() }
+    }
+    func Sleep() { Pet(1) }
+}
+func Total(count: Int): Int = count
+class Total(let Count: Int)
+
+func Main(): Int {
+    let pet: Pet = Person.Pet("cat")
+    let address: Person.Address = Person.Address("Main Street")
+    address.City
+    address.Street()
+    Person.Pet("cat").Wake
+    Person.Pet.Kind
+    Person.Pet
+    let kind = Person
+    let dog: Person.Dog = Person.Dog("dog")
+    let line: Person.Address.Line = Person.Address.Line("a")
+    return Person.Pet("dog").Describe()
+}

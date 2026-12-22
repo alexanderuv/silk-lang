@@ -19,47 +19,55 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The types that the program declares, by name. The name of one whose declaration failed, or
-    // that is declared twice, is here as an erroneous type, so that its uses report nothing more.
+    // The types that the program declares at the top level, by name. The name of one whose declaration
+    // failed, or that is declared twice, is here as an erroneous type, so that its uses report nothing more.
     private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
-    // The classes and structs in source order, also those whose name is declared twice.
+    // The classes and structs in source order, each before those nested in it, also those whose name is declared twice.
     private readonly List<DeclaredTypeSymbol> _classesAndStructs = [];
-    // The names that the members of each class and struct have in its body.
+    // The names that the members of each class and struct have in its declaration.
     private readonly Dictionary<DeclaredTypeSymbol, TypeScope> _memberScopes = [];
+    // The scope of the body of each class and struct, with the types nested in it. One that failed is
+    // there as an erroneous type, as in _declaredTypes.
+    private readonly Dictionary<DeclaredTypeSymbol, TypeBodyScope> _bodyScopes = [];
     // The overrides whose return types are inferred, each with the generated method it replaces.
     private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
 
     /// <summary>
-    /// Declares the names of the classes and structs of <paramref name="unit"/>. Those with the same
-    /// name and a different number of type parameters are different types (rule 8.0.2). Any other
-    /// type, which is not supported, and one that the parser abandoned are declared by their names alone.
+    /// Declares in <paramref name="types"/> the names of the types among <paramref name="declarations"/>,
+    /// and those nested in each class. Classes and structs with the same name and a different number of
+    /// type parameters are different types (rule 8.0.2). Any other type, which is not supported, and one
+    /// that the parser abandoned are declared by their names alone.
     /// </summary>
-    private void DeclareTypeNames(CompilationUnit unit)
+    /// <param name="declarations">The declarations of the file or of the body of a class.</param>
+    /// <param name="types">The types by name.</param>
+    /// <param name="declaringType">The class, or <see langword="null"/> at the top level.</param>
+    private void DeclareTypeNames(IEnumerable<SyntaxNode> declarations, Dictionary<string, TypeSymbol> types, ClassSymbol? declaringType)
     {
+        Scope enclosing = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
+        var memberPositions = declaringType is null ? [] : PositionsOfMembers(declaringType);
         HashSet<(string Name, int Arity)> seen = [];
-        foreach (var syntax in unit.Declarations)
+        foreach (var syntax in declarations)
         {
             if (syntax is not ClassOrStructDeclaration declaration)
             {
                 if (NameOfType(syntax)?.Value is string failed)
-                    _declaredTypes[failed] = TypeSymbol.Error;
+                    types[failed] = TypeSymbol.Error;
                 continue;
             }
 
             var name = declaration.Name.Value as string ?? "";
-            if (name == BoundProgram.ClassName)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, declaration.Name.Span);
-
             DeclaredTypeSymbol declared = declaration switch
             {
-                ClassDeclaration @class => new ClassSymbol(_namespace, name, @class, _core.MethodsOfAny),
-                StructDeclaration @struct => new StructSymbol(_namespace, name, @struct, _core.MethodsInheritedByStructs),
+                ClassDeclaration @class => new ClassSymbol(_namespace, declaringType, name, @class, _core.MethodsOfAny),
+                StructDeclaration @struct => new StructSymbol(_namespace, declaringType, name, @struct, _core.MethodsInheritedByStructs),
                 _ => throw new UnreachableException($"Unexpected {declaration.Description}."),
             };
-            var scope = new TypeScope(_topLevelScope);
+            var members = new TypeScope(enclosing, _topLevelScope);
+            var body = new TypeBodyScope(declared, members);
             _classesAndStructs.Add(declared);
-            _memberScopes.Add(declared, scope);
-            DeclareFailedTypes(scope, declaration.Members);
+            _memberScopes.Add(declared, members);
+            _bodyScopes.Add(declared, body);
+            declaringType?.AddNestedType(declared);
 
             // The members of a generic type are still checked, as far as they do not depend on its
             // type parameters.
@@ -68,22 +76,133 @@ internal sealed partial class Binder
             {
                 ReportUnsupported(typeParameters.Span, $"A generic {declared.KindName}");
                 foreach (var typeParameter in typeParameters.Parameters)
-                    scope.TryDeclareType(typeParameter.Name.Value as string ?? "", TypeSymbol.Error);
+                    members.TryDeclareType(typeParameter.Name.Value as string ?? "", TypeSymbol.Error);
                 type = TypeSymbol.Error;
             }
 
-            if (!seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0)))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, declaration.Name.Span, name);
+            var isDuplicate = !seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0))
+                || memberPositions.TryGetValue(name, out var member) && member < declaration.Name.Span.Start;
+            CheckTypeName(declared, isDuplicate);
+            if (declared is ClassSymbol outer)
+            {
+                DeclareNestedTypes(outer);
+            }
+            else
+            {
+                // No name leads to a type in a struct, so the header does not report its uses either.
+                DeclareFailedTypes(members, declaration.Members);
+                DeclareFailedTypes(body, declaration.Members);
+            }
 
             // Which of several declarations a use of their name means is not known: they are
             // duplicates, or one of them is generic, which is not supported.
-            if (!_declaredTypes.TryAdd(name, type))
-                _declaredTypes[name] = TypeSymbol.Error;
+            if (!types.TryAdd(name, type))
+                types[name] = TypeSymbol.Error;
         }
     }
 
     /// <summary>
-    /// Declares in <paramref name="scope"/>, that of a type's body or of a block, the types among
+    /// Declares the types in the body of <paramref name="type"/>, which it reports when their names are
+    /// taken (rule 4.4.7). What such a name means is not known, whatever has it.
+    /// </summary>
+    private void DeclareNestedTypes(ClassSymbol type)
+    {
+        Dictionary<string, TypeSymbol> types = new(StringComparer.Ordinal);
+        DeclareTypeNames(type.Declaration.Members, types, type);
+
+        var memberNames = NamesOfMembers(type.Declaration).ToHashSet(StringComparer.Ordinal);
+        foreach (var name in type.NestedTypes.Select(static nested => nested.Name).Distinct())
+        {
+            var isMember = memberNames.Contains(name);
+            if (isMember)
+                DeclareFailedMember(type, name);
+            if (isMember || name == type.Name || IsNameOfMethodOfAny(name))
+                types[name] = TypeSymbol.Error;
+        }
+
+        foreach (var (name, nested) in types)
+            _bodyScopes[type].TryDeclareType(name, nested);
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="type"/> has a name that no type can have where it is declared
+    /// (rules 4.3.6, 4.4.7 and 4.9.4).
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="isDuplicate">
+    /// Whether an earlier type has the same name and number of type parameters, or an earlier property
+    /// or method the same name.
+    /// </param>
+    private void CheckTypeName(DeclaredTypeSymbol type, bool isDuplicate)
+    {
+        var (name, span) = (type.Name, type.Declaration.Name.Span);
+        if (isDuplicate)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, name);
+        }
+        else if (type.DeclaringType is not { } outer)
+        {
+            if (name == BoundProgram.ClassName)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, span);
+        }
+        else if (name == outer.Name)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, name);
+        }
+        else if (IsNameOfMethodOfAny(name))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, name, "method", TypeSymbol.Any.Name);
+        }
+    }
+
+    /// <summary>
+    /// Gets where <paramref name="type"/> first declares each name of a property or method that is
+    /// supported. The others have been reported, and it does not matter which names they take.
+    /// </summary>
+    private static Dictionary<string, int> PositionsOfMembers(ClassSymbol type)
+    {
+        Dictionary<string, int> positions = new(StringComparer.Ordinal);
+        foreach (var parameter in type.Declaration.PrimaryConstructor?.Parameters ?? [])
+        {
+            if (parameter.IsProperty)
+                Add(parameter.Name);
+        }
+
+        foreach (var member in type.Declaration.Members)
+        {
+            if (member is PropertyDeclaration property)
+                Add(property.Name);
+            else if (member is FunctionDeclaration method && DescribeUnsupportedMember(method, type) is null)
+                Add(method.Name);
+        }
+
+        return positions;
+
+        void Add(Token name) => positions.TryAdd(name.Value as string ?? "", name.Span.Start);
+    }
+
+    /// <summary>
+    /// Gets the names that <paramref name="declaration"/> gives its properties and methods, also those
+    /// that have been reported.
+    /// </summary>
+    private static IEnumerable<string> NamesOfMembers(ClassOrStructDeclaration declaration)
+        => (declaration.PrimaryConstructor?.Parameters ?? [])
+            .Where(static parameter => parameter.IsProperty)
+            .Select(static parameter => parameter.Name.Value as string)
+            .Concat(declaration.Members.Select(NameOf))
+            .OfType<string>();
+
+    /// <summary>
+    /// Gets whether the body of <paramref name="type"/> declares a class or struct with the name
+    /// <paramref name="member"/>, that of a property or method, before it.
+    /// </summary>
+    private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol type)
+        => type is ClassSymbol @class
+            && @class.FindNestedType(member.Value as string ?? "") is { Declaration.Name.Span: var nested }
+            && nested.Start < member.Span.Start;
+
+    /// <summary>
+    /// Declares in <paramref name="scope"/>, that of a struct or of a block, the types among
     /// <paramref name="declarations"/>. No type can be declared there yet, and each is reported once,
     /// so they are declared by their names alone and their uses report nothing more.
     /// </summary>
@@ -95,20 +214,6 @@ internal sealed partial class Binder
                 scope.TryDeclareType(name, TypeSymbol.Error);
         }
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="name"/>, used in <paramref name="scope"/>, is that of a type
-    /// declared in a type or a function (see <see cref="DeclareFailedTypes"/>), or of a type
-    /// parameter of a type. It hides any other type of the name.
-    /// </summary>
-    private static bool IsFailedType(string name, Scope scope) => scope.LookupType(name) == TypeSymbol.Error;
-
-    /// <summary>
-    /// Gets whether <paramref name="outer"/> is a class or struct of the program with a type
-    /// <paramref name="name"/> in its body, which has been reported.
-    /// </summary>
-    private bool IsFailedNestedType(NamedType outer, string name)
-        => outer.Type is DeclaredTypeSymbol declared && IsFailedType(name, _memberScopes[declared]);
 
     /// <summary>
     /// Gets the name of the type that <paramref name="syntax"/> declares, also if the parser
@@ -193,6 +298,10 @@ internal sealed partial class Binder
             var nested = NameOfType(member);
             if (nested is not null || member is ExtensionDeclaration)
             {
+                // It has members of its own, which are bound like those of any other type.
+                if (type is ClassSymbol && member is ClassOrStructDeclaration)
+                    continue;
+
                 // The parser has reported one that it abandoned.
                 if (member is not ErrorNode)
                 {
@@ -268,7 +377,11 @@ internal sealed partial class Binder
         }
 
         var isNameFree = false;
-        if (type.FindProperty(method.Name) is { } sameName)
+        if (IsNameOfEarlierType(declaration.Name, type))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
+        }
+        else if (type.FindProperty(method.Name) is { } sameName)
         {
             // It is the second of the two that is reported, once for all methods before the property.
             isNameFree = span.Start < sameName.DeclaredAt.Start;
@@ -517,16 +630,35 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
     /// no member that the code in a type can use: it is only a parameter of the primary
-    /// constructor (rule 4.4.9).
+    /// constructor (rule 4.4.9), or a member of a class around the type, which needs an object of that
+    /// class (rule 4.6.6). A member that has been reported itself is not reported again.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportNameOfNoMember(string name, TextSpan span, BindingContext context)
     {
-        if (context.EnclosingType is not { } type || !type.Constructor.Parameters.Any(parameter => parameter.Name == name))
+        if (context.EnclosingType is not { } type)
             return false;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
-        return true;
+        if (type.Constructor.Parameters.Any(parameter => parameter.Name == name))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorParameterUsedInMember, span, name);
+            return true;
+        }
+
+        // A name that a type may inherit does not mean a member of a class further out.
+        for (var inner = type; inner.DeclaringType is { } outer && !MayInheritMembers(inner, isStatic: false); inner = outer)
+        {
+            if (HasFailedMember(outer, name))
+                return true;
+
+            if (outer.FindProperty(name) is null && !outer.Methods.Any(method => method.Name == name))
+                continue;
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -544,11 +676,28 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a simple name at <paramref name="context"/> may mean a member that the type
-    /// around it inherits and that is not known. The default value of a constructor parameter has no
-    /// <c>self</c>, so there the name can mean only a static one.
+    /// around it inherits and that is not known, or a type (see <see cref="MayInheritNestedTypes"/>).
+    /// The default value of a constructor parameter has no <c>self</c>, so there the name can mean only
+    /// a static one.
     /// </summary>
     private static bool MayInheritMembers(BindingContext context)
-        => context.EnclosingType is { } type && MayInheritMembers(type, isStatic: context.ConstructorDefaultOf is not null);
+        => context.EnclosingType is { } type && MayInheritMembers(type, isStatic: context.ConstructorDefaultOf is not null)
+            || MayInheritNestedTypes(context.Scope);
+
+    /// <summary>
+    /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class around it
+    /// inherits and that is not known, because the class lists its base class, which has been reported.
+    /// </summary>
+    private static bool MayInheritNestedTypes(Scope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is TypeBodyScope { Type: ClassSymbol type } && ListsTypes(type))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares an <c>init</c>, which has been reported, so that
@@ -598,13 +747,11 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Describes <paramref name="declaration"/>, a type or an extension block in the body of a class,
-    /// which is not supported yet.
+    /// Describes <paramref name="declaration"/>, in the body of a class: a type other than a class or
+    /// struct, or an extension block, which is not supported yet.
     /// </summary>
     private static string DescribeNestedDeclaration(SyntaxNode declaration) => declaration switch
     {
-        ClassDeclaration => "A nested class",
-        StructDeclaration => "A nested struct",
         InterfaceDeclaration => "A nested interface",
         EnumDeclaration => "A nested enum",
         ObjectDeclaration => "A nested object",
@@ -652,7 +799,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Abstract, not ModifierTarget.PropertyParameter) when isInClass && isInheritable:
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
-                case (ModifierKind.Protected, _) when !isInClass || target == ModifierTarget.Type:
+                case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type.DeclaringType is null : !isInClass:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
                 case (ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected, not (ModifierTarget.PlainParameter or ModifierTarget.Getter)):

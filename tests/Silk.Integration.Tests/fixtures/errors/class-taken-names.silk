@@ -1,0 +1,29 @@
+class Program
+class Account(let Owner: String, var Balance: Int) {
+    let Owner: String = "again"
+    var Limit: Int = 100
+    var Limit: Int = 200
+    func Balance(): Int = 1
+    func Close() { }
+    let Close: Bool = false
+    func Add(amount: Int) { Balance += amount }
+    func Add(count: Int): Int = count
+    func Add(text: String): Int = 1
+    func get_Limit(): Int = 1
+    func set_Limit(limit: Int) { }
+    func Account() { }
+    let ToString: String = "text"
+    class Limit
+}
+class Entry(let Entry: Int, let GetHashCode: Int)
+
+func Transfer(amount: Int): Int = amount
+func Transfer(count: Int): Int = count
+class Transfer(let Amount: Int)
+
+func Main() {
+    let account = Account("Ann", 10)
+    account.Add("ten") + 1
+    Print(account.Limit)
+    Print(Transfer(5))
+}

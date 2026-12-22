@@ -91,7 +91,7 @@ internal sealed partial class Binder
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
-        DeclareTypeNames(unit);
+        DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
         BindImports(unit);
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
@@ -100,11 +100,12 @@ internal sealed partial class Binder
             BindTypeMembers(type);
         foreach (var (property, path) in StructCycles.Find([.. _classesAndStructs.OfType<StructSymbol>()]))
         {
+            var names = new TypeNames(path);
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.StructContainsItself,
                 property.DeclaredAt,
-                property.DeclaringType.Name,
-                string.Join(" -> ", path.Select(static type => type.Name)));
+                names.Of(property.DeclaringType),
+                string.Join(" -> ", path.Select(names.Of)));
         }
 
         foreach (var declaration in unit.Declarations)
@@ -219,7 +220,7 @@ internal sealed partial class Binder
         if (declaration.Body is null && !isAbstractMethod)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
-        Scope scope = declaringType is null ? _topLevelScope : _memberScopes[declaringType];
+        Scope scope = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
         var parameters = BindParameters(declaration.Parameters, scope);
 
         // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
@@ -501,11 +502,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own: that
-    /// of the members of its type, or the top level.
+    /// Gets the scope that <paramref name="function"/> is declared in: that of the members of its type,
+    /// or the top level.
     /// </summary>
     private Scope ScopeOf(FunctionSymbol function)
         => function.EnclosingType is { } type ? _memberScopes[type] : _topLevelScope;
+
+    /// <summary>
+    /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own. The
+    /// default values of a primary constructor are in the header of the type, and so outside its body.
+    /// </summary>
+    private Scope CodeScopeOf(FunctionSymbol function)
+        => function is not ConstructorSymbol && function.EnclosingType is { } type ? _bodyScopes[type] : ScopeOf(function);
 
     /// <summary>
     /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is used by
@@ -576,7 +584,7 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
-        var scope = new FunctionScope(ScopeOf(symbol));
+        var scope = new FunctionScope(CodeScopeOf(symbol));
         foreach (var parameter in symbol.Parameters)
             scope.TryDeclareValue(parameter);
         return scope;
@@ -1221,7 +1229,7 @@ internal sealed partial class Binder
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName) : SplitCandidates(functions.Select(static level => level.Functions));
-            var mayMissInherited = context.EnclosingType is ClassSymbol && MayInheritMembers(context);
+            var mayMissInherited = MayInheritNestedTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritMembers(context);
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
@@ -1356,7 +1364,7 @@ internal sealed partial class Binder
                     hider.DeclaringType.SilkName,
                     hider.MemberName);
             }
-            else if (!resolution.FollowsFromErrors)
+            else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 
             return null;

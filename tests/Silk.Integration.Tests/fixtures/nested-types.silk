@@ -1,0 +1,44 @@
+// A menu declares the types that only make sense in it. Outside, they are named through it.
+namespace Cafe.Orders
+
+struct Price(let Text: String)
+
+class Menu(let Title: String, var First: Menu.Dish = Menu.Dish("water")) {
+    struct Price(let Cents: Int) {
+        func Plus(other: Price): Price = Price(Cents + other.Cents)
+    }
+
+    class Dish(let Name: String, let Cost: Menu.Price = Menu.Price(0)) {
+        class Portion(let Of: Menu.Dish, let Count: Int) {
+            var Total: Price
+                get() {
+                    var total = Price(0)
+                    for i in 1...Count { total = total.Plus(Of.Cost) }
+                    return total
+                }
+        }
+
+        func Times(count: Int): Portion = Portion(self, count)
+        func Print(count: Int) { Print("${count}x $Name: ${Times(count).Total}") }
+        func Show() {
+            Print(2)
+            Print("$Name is on no menu of its own")
+        }
+    }
+
+    func Add(name: String, cents: Int): Dish {
+        First = Dish(name, Price(cents))
+        return First
+    }
+}
+
+func Dish(cents: Int): Menu.Dish = Menu.Dish("dish of the day", Menu.Price(cents))
+
+func Main() {
+    let menu = Menu("lunch")
+    Print("${menu.Title} starts with ${menu.First.Name}")
+    menu.Add("soup", 450).Show()
+    let portion: Menu.Dish.Portion = Menu.Dish.Portion(Dish(700), 3)
+    Print("${portion.Of.Name}: ${portion.Total == Menu.Price(2100)}")
+    Print("${Price("free")} $portion")
+}

@@ -34,6 +34,34 @@ public sealed class EmitterClassTests
     });
 
     [Fact]
+    public void NestedType_IsInTheTypeThatDeclaresIt_AndHasNoNamespace()
+    {
+        const TypeAttributes Class = TypeAttributes.AutoLayout | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit;
+        const TypeAttributes Struct = TypeAttributes.SequentialLayout | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit;
+        const string Source = """
+            namespace A.B
+            class Outer { class Inner { struct Deep }
+            struct Value }
+            class After { class Inner }
+            func Main() { }
+            """;
+        Inspect(Source, static reader => Assert.Equal(
+            [
+                ("A.B", "Outer", null, TypeAttributes.Public | Class),
+                ("", "Inner", "Outer", TypeAttributes.NestedPublic | Class),
+                ("", "Deep", "Inner", TypeAttributes.NestedPublic | Struct),
+                ("", "Value", "Outer", TypeAttributes.NestedPublic | Struct),
+                ("A.B", "After", null, TypeAttributes.Public | Class),
+                ("", "Inner", "After", TypeAttributes.NestedPublic | Class),
+            ],
+            reader.TypeDefinitions.Skip(2).Select(reader.GetTypeDefinition).Select(type => (
+                reader.GetString(type.Namespace),
+                reader.GetString(type.Name),
+                type.GetDeclaringType() is { IsNil: false } outer ? reader.GetString(reader.GetTypeDefinition(outer).Name) : null,
+                type.Attributes))));
+    }
+
+    [Fact]
     public void Class_HasItsConstructorAccessorsAndMethods_AndNoneIsMarkedReadOnly() => Inspect(Counter, static reader =>
     {
         const MethodAttributes Accessor = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;

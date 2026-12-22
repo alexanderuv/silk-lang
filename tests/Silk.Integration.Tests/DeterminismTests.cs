@@ -47,6 +47,22 @@ public sealed class DeterminismTests
         func Main() { Person("a").Rename() }
         """;
 
+    private const string NestedClasses = """
+        class Shop(let Till: Shop.Drawer = Shop.Drawer(1)) {
+            class Drawer(var Coins: Int) {
+                class Coin(let Value: Int) { struct Side(let Name: String, var Up: Bool = true) }
+                var Side: Coin.Side = Coin.Side("heads")
+                var Worth: Int
+                    get() = Coins * Coin(5).Value
+            }
+            struct Label(let Text: String)
+            let Sign: Label = Label("open")
+            let Spare = Drawer(2)
+        }
+        class After { class Drawer }
+        func Main() { Print(Shop().Spare.Worth) }
+        """;
+
     private static Guid ReadMvid(byte[] assembly)
     {
         using var pe = new PEReader(new MemoryStream(assembly));
@@ -58,6 +74,7 @@ public sealed class DeterminismTests
     [InlineData(Countdown)]
     [InlineData(Structs)]
     [InlineData(Classes)]
+    [InlineData(NestedClasses)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
         var first = CompileToBytes(source);

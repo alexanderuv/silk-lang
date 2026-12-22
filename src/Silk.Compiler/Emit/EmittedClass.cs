@@ -20,7 +20,7 @@ internal sealed class EmittedClass : EmittedDeclaredType
         : base(constructor)
     {
         Type = DefineType(
-            TypeAttributes.Public | TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             constructors: [],
             methods,
             baseType);
