@@ -358,9 +358,10 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the base types after a <c>:</c>, of which there is at least one. Those of a struct can only be interfaces, but
-    /// constructor arguments or a <c>by</c> on the line of the type are parsed, so that the binder
-    /// reports them and the rest of the struct is still checked. On a new line they start a statement.
+    /// Parses the base types after a <c>:</c>, of which there is at least one. Those of a struct
+    /// can only be interfaces, but constructor arguments or a <c>by</c> on the line of the type
+    /// are parsed, so that the binder reports them and the rest of the struct is still checked.
+    /// On a new line they start a statement.
     /// </summary>
     private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(bool ofStruct = false)
     {

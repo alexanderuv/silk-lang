@@ -143,7 +143,9 @@ internal sealed partial class Parser
     /// Skips from the current token to the end of the construct that started at token
     /// <paramref name="start"/>. Brackets, strings and interpolations opened while skipping
     /// are skipped whole, and so are the strings and interpolations the construct opened
-    /// before its error, and the brackets a statement did; a closer that nothing open awaits
+    /// before its error, the brackets a statement did, and the parentheses of a primary
+    /// constructor (<see cref="FindOpenConstructor"/>), unless a declaration after them shows
+    /// that their <c>)</c> is missing; a closer that nothing open awaits
     /// is skipped as a stray. Outside them, skipping stops at the <paramref name="scope"/>'s
     /// recovery point, never at the construct's first token, and stops before a <c>}</c>
     /// that closes the enclosing block or type body, or the end of the interpolation the
@@ -153,21 +155,26 @@ internal sealed partial class Parser
     private void SkipAbandoned(int start, RecoveryScope scope)
     {
         var awaited = new AwaitedClosers();
+        var openConstructor = scope == RecoveryScope.Statement ? null : FindOpenConstructor(start);
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
-            if (scope == RecoveryScope.Statement || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
+            if (scope == RecoveryScope.Statement || i >= openConstructor || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
                     or TokenKind.StringStart or TokenKind.StringEnd
                     or TokenKind.InterpolationStart or TokenKind.InterpolationEnd)
                 awaited.Track(consumed);
         }
 
-        var bodyOpened = scope != RecoveryScope.Statement && awaited.Contains(TokenKind.CloseBrace);
+        var inConstructor = openConstructor is not null;
+        var bodyOpened = scope != RecoveryScope.Statement && !inConstructor && awaited.Contains(TokenKind.CloseBrace);
 
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
-            if (awaited.Count == 0 && _position > start && IsAtRecoveryPoint(start, scope))
+            var canStop = inConstructor
+                ? !awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd) && IsAtDeclarationOtherThanParameter()
+                : awaited.Count == 0;
+            if (canStop && _position > start && IsAtRecoveryPoint(start, scope))
                 return;
             if (!awaited.Contains(TokenKind.InterpolationEnd)
                 && (kind == TokenKind.InterpolationEnd
@@ -176,11 +183,54 @@ internal sealed partial class Parser
                 return;
 
             awaited.Track(kind);
+            inConstructor &= awaited.Count > 0;
             Advance();
 
             if (bodyOpened && kind == TokenKind.CloseBrace && awaited.Count == 0)
                 return;
         }
+    }
+
+    /// <summary>
+    /// The index of the <c>(</c> of the primary constructor that the class or struct started at
+    /// token <paramref name="start"/> was abandoned in, or <see langword="null"/> when it was
+    /// abandoned elsewhere.
+    /// </summary>
+    private int? FindOpenConstructor(int start)
+    {
+        var keyword = start;
+        while (keyword < _position && IsModifier(_tokens[keyword].Kind))
+            keyword++;
+        if (keyword == _position || _tokens[keyword].Kind is not (TokenKind.ClassKeyword or TokenKind.StructKeyword))
+            return null;
+
+        // Before it, a header has only a name and type parameters.
+        var open = _tokens.FindIndex(keyword, _position - keyword, static token =>
+            token.Kind is TokenKind.OpenParen or TokenKind.Colon or TokenKind.WhereKeyword or TokenKind.OpenBrace);
+        if (open < 0 || _tokens[open].Kind != TokenKind.OpenParen)
+            return null;
+
+        var awaited = new AwaitedClosers();
+        for (var i = open; i < _position; i++)
+        {
+            awaited.Track(_tokens[i].Kind);
+            if (awaited.Count == 0)
+                return null;
+        }
+
+        return open;
+    }
+
+    /// <summary>
+    /// Whether the current token, a keyword that can start a declaration, or modifiers before one,
+    /// starts one that is not a parameter of the primary constructor it is found in. A <c>let</c>
+    /// or <c>var</c> there starts a parameter, and any other keyword needs a name after it:
+    /// without one it stands where a name is due, or starts an <c>object</c> expression.
+    /// </summary>
+    private bool IsAtDeclarationOtherThanParameter()
+    {
+        var offset = OffsetPastModifiers();
+        return Peek(offset).Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword) && IsIdentifier(Peek(offset + 1).Kind);
     }
 
     /// <summary>
