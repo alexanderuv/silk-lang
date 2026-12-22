@@ -86,7 +86,7 @@ public sealed class ParserTypeArgumentTests
 
     [Theory]
     [InlineData("List<>()", "Unexpected '>'")]
-    [InlineData("List<Int,>()", "Consecutive statements on a line must be separated by ';'")]
+    [InlineData("List<Int,>()", "Consecutive statements on a line must be separated by ';' or a newline")]
     [InlineData("List<(Int, Int)>()", "Expected ')', got ','")]
     [InlineData("List<Int.() >()", "Expected member name")]
     [InlineData("n<Int>...5", "Unexpected '.'")]
