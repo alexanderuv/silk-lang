@@ -156,7 +156,7 @@ internal sealed partial class Binder
     /// </summary>
     private SelfTarget? BindSelfTarget(SelfExpression syntax, TextSpan @operator, BindingContext context, bool isRead)
     {
-        if (BindSelfExpression(syntax, context, isReceiver: true) is not BoundSelfExpression self)
+        if (BindSelfExpression(syntax, context) is not BoundSelfExpression self)
             return null;
 
         if (self.Type is not StructSymbol type)
@@ -177,7 +177,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
     /// cannot be assigned: it is a <c>let</c>, it has no setter, the struct may not change (rule 4.4),
-    /// a default value would change <c>self</c> (rule 4.16.4), or an initializer cannot use it yet.
+    /// or a default value would change <c>self</c> (rule 4.16.4). The code that creates an object
+    /// assigns the <c>let</c> properties of <c>self</c> through their backing fields, and flow analysis
+    /// checks that it does so only once (rule 4.6.3).
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
@@ -188,20 +190,24 @@ internal sealed partial class Binder
     private MemberTarget? BindPropertyTarget(
         TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, bool isRead, BindingContext context)
     {
-        if (!property.IsMutable)
+        var isInitialized = !property.IsMutable && !isRead && receiver is BoundSelfExpression && context.IsConstruction;
+        if (!property.IsMutable && !isInitialized)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, property.Name);
             return null;
         }
 
-        if (!property.HasSetter)
+        if (!property.HasSetter && !isInitialized)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, "it has no setter");
             return null;
         }
 
-        if (property.Type == TypeSymbol.Error || !CheckIsAssigned(name, property, receiver, isRead, context))
+        if (property.Type == TypeSymbol.Error)
             return null;
+
+        if (isInitialized)
+            return new MemberTarget(property.BackingField, receiver);
 
         // An object can always change, except that a default value does not change 'self'.
         return receiver is { Type.IsValueType: false } and not BoundSelfExpression

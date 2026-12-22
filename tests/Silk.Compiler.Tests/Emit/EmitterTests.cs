@@ -16,7 +16,7 @@ public sealed class EmitterTests
     [Fact]
     public void Emit_ProgramWithoutMain_EmitsAnAssemblyWithoutEntryPoint()
     {
-        var program = new LoweredProgram(constructors: [], functions: [], mainFunction: null, @namespace: "");
+        var program = new LoweredProgram(types: [], functions: [], mainFunction: null, @namespace: "");
 
         var image = new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit();
 
@@ -119,7 +119,7 @@ public sealed class EmitterTests
     private static void AssertEmittingUnloweredThrows(string source, string message)
     {
         var bound = BinderTestHelper.AssertNoDiagnostics(source);
-        var program = new LoweredProgram(bound.Constructors, bound.Functions, bound.MainFunction, bound.Namespace);
+        var program = new LoweredProgram(bound.Types, bound.Functions, bound.MainFunction, bound.Namespace);
         var exception = Assert.Throws<UnreachableException>(
             () => new Emitter(program, "test", TestReferences.LoadCore(CompilationOptions.Default)).Emit());
         Assert.Equal(message, exception.Message);

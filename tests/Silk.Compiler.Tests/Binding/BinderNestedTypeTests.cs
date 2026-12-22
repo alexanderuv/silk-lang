@@ -23,7 +23,7 @@ public sealed class BinderNestedTypeTests
             func Main() { }
             """);
 
-        var types = program.Constructors.Select(static constructor => constructor.Symbol.DeclaringType).ToList();
+        var types = program.Types.Select(static type => type.Symbol).ToList();
         Assert.Equal(
             ["N.M.Outer", "N.M.Outer.Inner", "N.M.Outer.Inner.Deep", "N.M.Outer.Value", "N.M.After"], types.Select(static type => type.FullName));
         Assert.Equal([null, types[0], types[1], types[0], null], types.Select(static type => type.DeclaringType));
@@ -60,14 +60,17 @@ public sealed class BinderNestedTypeTests
                     func Take(value: {{name}}): Any = {{name}}()
                     func Local() { let value: {{name}} = {{name}}() }
                     let Property: {{name}} = {{name}}()
+                    init { let value: {{name}} = {{name}}() }
+                    init(value: {{name}} = {{name}}()) { let copy: {{name}} = value }
                 }
             }
             func Main() { }
             """);
 
-        var middle = program.Constructors.Select(static constructor => constructor.Symbol.DeclaringType).Single(static type => type.Name == "Middle");
+        var middle = program.Types.Select(static type => type.Symbol).Single(static type => type.Name == "Middle");
         Assert.Equal(fullName, Assert.IsType<ClassSymbol>(middle.Methods[0].Parameters[0].Type).FullName);
         Assert.Equal(fullName, Assert.IsType<ClassSymbol>(middle.Properties[0].Type).FullName);
+        Assert.Equal(fullName, Assert.IsType<ClassSymbol>(Assert.Single(middle.Constructors).Parameters[0].Type).FullName);
     }
 
     [Fact]

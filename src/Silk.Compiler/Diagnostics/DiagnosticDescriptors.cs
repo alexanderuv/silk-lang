@@ -1273,7 +1273,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "The getter of '{0}' must return a value of type '{1}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property read in an initializer that runs before it is assigned (rule 4.6.3). Argument: the property's name.</summary>
+        /// <summary>A property read, while its object is created, where it may not be assigned yet (rule 4.6.3). Argument: the property's name.</summary>
         public static readonly DiagnosticDescriptor PropertyUsedBeforeAssigned = new(
             id: "SILK2143",
             title: "Property used before it is assigned",
@@ -1292,6 +1292,23 @@ internal static class DiagnosticDescriptors
             id: "SILK2145",
             title: "'return' is not allowed",
             messageFormat: "'return' is not allowed in {0}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An additional constructor that may end, at its last statement or a <c>return</c>, without
+        /// having assigned a property (rules 4.6.3 and 4.6.4). Argument: the property's name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ConstructorLeavesPropertyUnassigned = new(
+            id: "SILK2146",
+            title: "Constructor does not assign a property",
+            messageFormat: "This constructor must assign property '{0}' on every path",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>return</c> with a value in a constructor (rule 4.6.4).</summary>
+        public static readonly DiagnosticDescriptor ConstructorReturnsValue = new(
+            id: "SILK2147",
+            title: "Constructor returns a value",
+            messageFormat: "A constructor cannot return a value",
             severity: DiagnosticSeverity.Error);
     }
 

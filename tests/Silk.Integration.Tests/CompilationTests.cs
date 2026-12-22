@@ -22,6 +22,7 @@ public sealed class CompilationTests
     {
         // Objects are shared by the variables, parameters and properties that hold them.
         { "class-equality.silk", "true false true true\nShop.Cart\nShop.Cart, Shop.Cart\nShop.Cart\ntwo apples true\nfirst second none\nfalse true false\n" },
+        { "class-initialization.silk", "planned Monday\nMonday is free\n0 hours, busy: false\nplanned Friday\nFriday is busy\n90 from seconds\n65 from minutes\n45 from text\n7200 from text\ncounted 20\n" },
         { "class-properties.silk", "hall on floor 0: 5, changed 3 times\n20 68\nwarm\n21\nattic on floor 2\n" },
         { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
         // The done-when program of V4: `Math` needs no import, and the import makes `StringBuilder` available.
@@ -252,6 +253,29 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 12:17: Comparing arrays with '==' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 13:29: Comparing arrays with '==' is not yet supported by the compiler",
                 $"{Binder.WhenExpressionMissingElse.Id} 14:15: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            ]
+        },
+        // Flow analysis follows the properties through the initializers and each constructor.
+        {
+            "errors/class-initialization.silk",
+            [
+                $"{Binder.PropertyNotInitialized.Id} 2:9: Property 'Age' must be assigned by an initializer or an 'init' block",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 5:9: 'Greet' cannot be used until property 'Age' is assigned",
+                $"{Binder.PropertyUsedBeforeAssigned.Id} 7:15: Property 'Email' must be assigned before it is used",
+                $"{Binder.ReturnNotAllowed.Id} 8:9: 'return' is not allowed in an 'init' block",
+                $"{Binder.PropertyUsedBeforeAssigned.Id} 10:25: Property 'Suffix' must be assigned before it is used",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 17:5: This constructor must assign property 'Y' on every path",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 20:20: This constructor must assign property 'Y' on every path",
+                $"{Binder.ConstructorReturnsValue.Id} 23:16: A constructor cannot return a value",
+                $"{Binder.DuplicateOverload.Id} 25:5: Function 'Point(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.ModifierDoesNotApply.Id} 26:5: 'private' does not apply to an 'init' block",
+                $"{Binder.ModifierDoesNotApply.Id} 27:5: 'open' does not apply to a constructor",
+                $"{Binder.UnassignedVariable.Id} 29:13: Variable 'parsed' must be assigned before it is used",
+                $"{Binder.LetAlreadyAssigned.Id} 31:9: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
+                $"{Binder.UnreachableCode.Id} 33:9: Unreachable code",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
+                $"{Binder.UnsupportedConstruct.Id} 39:5: An 'init(...)' constructor in a class with a primary constructor is not yet supported by the compiler",
+                $"{Binder.NoMatchingOverload.Id} 43:5: No overload of 'Point' accepts these arguments",
             ]
         },
         // A broken member leaves the others bound, and its uses report nothing.
@@ -613,7 +637,7 @@ public sealed class CompilationTests
                 $"{Binder.ArgumentTypeMismatch.Id} 33:20: Argument for parameter 'x' of 'Shape': cannot convert type 'String' to 'Int'",
                 $"{Binder.ModifierDoesNotApply.Id} 36:17: 'const' does not apply to a constructor parameter",
                 $"{Binder.ModifierDoesNotApply.Id} 36:39: 'public' does not apply to a constructor parameter without 'let' or 'var'",
-                $"{Binder.ModifierDoesNotApply.Id} 37:5: 'final' does not apply to an 'init'",
+                $"{Binder.ModifierDoesNotApply.Id} 37:5: 'final' does not apply to a constructor",
                 $"{Binder.UnsupportedConstruct.Id} 37:5: An 'init' in a struct is not yet supported by the compiler",
                 $"{Binder.ModifierDoesNotApply.Id} 38:5: 'open' does not apply to a subscript",
                 $"{Binder.UnsupportedConstruct.Id} 38:5: A subscript is not yet supported by the compiler",

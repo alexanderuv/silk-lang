@@ -50,7 +50,8 @@ public sealed class BinderStructFormTests
     [InlineData("mutating let P: Int = 1", "A property in a struct body", "SILK2109 2:1: 'mutating' does not apply to a property")]
     [InlineData("override let P: Int = 1", "A property in a struct body", "SILK2109 2:1: 'override' does not apply to a property")]
     [InlineData("private let P: Int = 1", "A property in a struct body", "SILK2015 2:1: The modifier 'private' is not yet supported by the compiler")]
-    [InlineData("mutating init(n: Int) { }", "An 'init' in a struct", "SILK2109 2:1: 'mutating' does not apply to an 'init'")]
+    [InlineData("mutating init(n: Int) { }", "An 'init' in a struct", "SILK2109 2:1: 'mutating' does not apply to a constructor")]
+    [InlineData("public init { }", "An 'init' in a struct", "SILK2109 2:1: 'public' does not apply to an 'init' block")]
     [InlineData("const subscript(i: Int): Int { get() = 1 }", "A subscript", "SILK2109 2:1: 'const' does not apply to a subscript")]
     // A property may be 'const' (rule 4.5.5).
     [InlineData("const let P: Int = 1", "A property in a struct body")]

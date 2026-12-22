@@ -69,7 +69,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             references.GetObject());
         ImmutableArray<EmittedDeclaredType> types =
         [
-            .. _program.Constructors.Select(constructor => EmittedDeclaredType.Create(constructor, DefineMethods(constructor.Symbol.DeclaringType), references)),
+            .. _program.Types.Select(type => EmittedDeclaredType.Create(type, DefineMethods(type.Symbol), references)),
         ];
         foreach (var (accessor, method) in types.SelectMany(static type => type.GetCustomAccessors()))
             methods.Add(accessor, method);

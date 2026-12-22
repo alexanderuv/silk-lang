@@ -59,7 +59,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns the constructors, functions and Main of <paramref name="program"/>, with every body and
+    /// Returns the types, functions and Main of <paramref name="program"/>, with every body and
     /// parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs. The
     /// diagnostics and global scope of the program, which flow analysis and emitting do not use, are
     /// not carried over.
@@ -79,7 +79,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
         return new LoweredProgram(
-            [.. program.Constructors.Select(constructor => new BoundConstructor(constructor.Symbol, lowerer.LowerDefaults(constructor), constructor.DefaultConstants, lowerer.RewriteBlock(constructor.Body)))],
+            [.. program.Types.Select(type => type.Rewrite(lowerer.RewriteBlock, lowerer.LowerDefaults))],
             functions,
             main,
             program.Namespace);
@@ -483,8 +483,9 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         // A receiver passed by value is evaluated before the stored arguments, so it is stored
         // too. One passed by address already is a place, which is read when the call runs, but the
-        // object whose field it may be, or the array and index of the element, are stored.
-        if (inPlace.Contains(false) && node.Receiver is { } receiver and not BoundLiteralExpression)
+        // object whose field it may be, or the array and index of the element, are stored. The 'self'
+        // of a class is always the same object.
+        if (inPlace.Contains(false) && node.Receiver is { } receiver and not (BoundLiteralExpression or BoundSelfExpression { Type.IsValueType: false }))
         {
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
                 ? StoreReceiver(node, declarations)

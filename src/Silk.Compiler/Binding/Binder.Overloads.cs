@@ -69,13 +69,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
-    /// declared. Those of a top-level function include the constructor of a type (rule 6.26.2).
+    /// declared. Those of a top-level function include the constructors of a type (rule 6.26.2).
     /// </summary>
     private IEnumerable<FunctionSymbol> OverloadsOf(FunctionSymbol function)
     {
+        if (function is ConstructorSymbol constructor)
+            return constructor.DeclaringType.Constructors;
+
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol { Constructor: var constructor }
-            ? declared.Prepend(constructor)
+        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol { Constructors: var constructors }
+            ? constructors.Concat(declared)
             : declared;
     }
 

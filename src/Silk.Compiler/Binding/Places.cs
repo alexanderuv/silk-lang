@@ -15,7 +15,8 @@ internal static class Places
     /// <summary>
     /// Returns <paramref name="receiver"/> with whatever it evaluates stored in locals, whose
     /// declarations are added to <paramref name="declarations"/>: the object it is or whose field
-    /// it is, or the array and the index whose element it is. A struct in a place stays there, and
+    /// it is, or the array and the index whose element it is. The <c>self</c> of a class is always the
+    /// same object, so it needs no local. A struct in a place stays there, and
     /// one that is in none, such as the result of a call, is a copy that a local holds. The result
     /// can be evaluated any number of times (with <see cref="Copy"/>) after the declarations. It
     /// changes nothing, but it fails if there is no such element, or no object with the field.
@@ -27,6 +28,8 @@ internal static class Places
     {
         if (receiver is { IsPlace: true, Type.IsValueType: true })
             return StorePlace(syntax, receiver, declarations);
+        if (receiver is BoundSelfExpression)
+            return receiver;
 
         var variable = new VariableSymbol("<receiver>", receiver.Type);
         declarations.Add(new BoundVariableDeclaration(syntax, variable, receiver));
@@ -118,7 +121,7 @@ internal static class Places
                 var variable = new VariableSymbol("<copy>", copy.Type, isMutable: true);
                 reads.Add(new BoundVariableDeclaration(syntax, variable, new BoundCallExpression(read.Syntax, getter, [], receiver: owner)));
                 var changed = new BoundVariableExpression(syntax, variable);
-                stores.Insert(0, new BoundExpressionStatement(syntax, new BoundCallExpression(syntax, setter, [changed], receiver: Copy(owner))));
+                stores.Insert(0, new BoundExpressionStatement(syntax, new BoundCallExpression(read.Syntax, setter, [changed], receiver: Copy(owner))));
                 return Copy(changed);
             case BoundFieldExpression { Receiver: { } receiver } field when IsCopyOfProperty(receiver):
                 return new BoundFieldExpression(field.Syntax, field.Field, ReadCopies(syntax, receiver, reads, stores));

@@ -61,8 +61,8 @@ public sealed class LowererTests
         var lowered = Lowerer.Lower(bound);
 
         LoweredTree.AssertLowered(lowered);
-        var constructor = Assert.Single(lowered.Constructors);
-        Assert.Same(bound.Constructors[0].Symbol, constructor.Symbol);
+        var constructor = Assert.Single(Assert.Single(lowered.Types).Constructors);
+        Assert.Same(bound.Types[0].Constructors[0].Symbol, constructor.Symbol);
         Assert.Equal("t", Assert.IsType<BoundLiteralExpression>(constructor.Defaults[1]).Value.BoxedValue);
         Assert.Equal([null, null, 1L], constructor.DefaultConstants.Select(static constant => constant?.BoxedValue));
     }

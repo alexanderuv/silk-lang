@@ -36,6 +36,154 @@ public sealed class FlowAnalysisTests
         Assert.Equal([(4, 66), (5, 11)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
     }
 
+    // ---- Construction ----
+
+    [Theory]
+    [InlineData("init { }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
+    [InlineData("init { if true { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
+    [InlineData("init { while Show() > 0 { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block", "SILK2144 3:14: 'Show' cannot be used until property 'A' is assigned")]
+    [InlineData("init { for i in 1...3 { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
+    [InlineData("init() { }", "SILK2146 3:1: This constructor must assign property 'A' on every path")]
+    [InlineData("init(b: Bool) { if b { A = 1 } }", "SILK2146 3:1: This constructor must assign property 'A' on every path")]
+    [InlineData("init(b: Bool) { if b { return }; A = 1 }", "SILK2146 3:24: This constructor must assign property 'A' on every path")]
+    [InlineData("init(b: Bool) { if b { return } }", "SILK2146 3:24: This constructor must assign property 'A' on every path", "SILK2146 3:1: This constructor must assign property 'A' on every path")]
+    [InlineData("init() { A = 1 }\ninit(n: Int) { }", "SILK2146 4:1: This constructor must assign property 'A' on every path")]
+    [InlineData("init(b: Bool) { if b { A = 1 } else { A = 2 } }")]
+    [InlineData("init(b: Bool) { A = 1; if b { return }; Show() }")]
+    [InlineData("init(b: Bool) { while true { if b { A = 1; break } } }")]
+    [InlineData("init(b: Bool) { while true { } }")]
+    [InlineData("init { A = 1 }\ninit() { }\ninit(n: Int) { Show(n) }")]
+    public void Property_IsAssignedOnEveryPathOfConstruction(string members, params string[] errors)
+        => AssertErrors($"class C {{\nvar A: Int\n{members}\nfunc Show(n: Int = 0): Int = n }}\nfunc Main() {{ }}", errors);
+
+    [Theory]
+    [InlineData("Print(A)", "SILK2143 5:7: Property 'A' must be assigned before it is used")]
+    [InlineData("Print(self.A + A)", "SILK2143 5:12: Property 'A' must be assigned before it is used")]
+    [InlineData("A += 1", "SILK2143 5:1: Property 'A' must be assigned before it is used")]
+    [InlineData("self.A++", "SILK2143 5:6: Property 'A' must be assigned before it is used")]
+    [InlineData("let old = ++A", "SILK2143 5:13: Property 'A' must be assigned before it is used")]
+    [InlineData("A = A", "SILK2143 5:5: Property 'A' must be assigned before it is used")]
+    [InlineData("Print(\"$A\")", "SILK2143 5:8: Property 'A' must be assigned before it is used")]
+    [InlineData("if true { A = 1 }; Print(A)", "SILK2143 5:26: Property 'A' must be assigned before it is used")]
+    [InlineData("Show()", "SILK2144 5:1: 'Show' cannot be used until property 'A' is assigned")]
+    [InlineData("self.Show(1)", "SILK2144 5:6: 'Show' cannot be used until property 'A' is assigned")]
+    [InlineData("(self).Show(1)", "SILK2144 5:8: 'Show' cannot be used until property 'A' is assigned")]
+    [InlineData("ToString()", "SILK2144 5:1: 'ToString' cannot be used until property 'A' is assigned")]
+    [InlineData("Print(Computed)", "SILK2144 5:7: 'Computed' cannot be used until property 'A' is assigned")]
+    [InlineData("Print(self.Checked)", "SILK2144 5:12: 'Checked' cannot be used until property 'A' is assigned")]
+    [InlineData("Checked = 1", "SILK2144 5:1: 'Checked' cannot be used until property 'A' is assigned")]
+    [InlineData("Checked += 1", "SILK2144 5:1: 'Checked' cannot be used until property 'A' is assigned")]
+    [InlineData("self.Checked++", "SILK2144 5:6: 'Checked' cannot be used until property 'A' is assigned")]
+    [InlineData("Take(self)", "SILK2144 5:6: 'self' cannot be used until property 'A' is assigned")]
+    [InlineData("let same = (self)", "SILK2144 5:13: 'self' cannot be used until property 'A' is assigned")]
+    [InlineData("Print(\"${self}\")", "SILK2144 5:10: 'self' cannot be used until property 'A' is assigned")]
+    [InlineData("Print(self === self)", "SILK2144 5:7: 'self' cannot be used until property 'A' is assigned", "SILK2144 5:16: 'self' cannot be used until property 'A' is assigned")]
+    [InlineData("while true { Show(); A = 1; break }", "SILK2144 5:14: 'Show' cannot be used until property 'A' is assigned")]
+    [InlineData("A = 1; A += A; Show(Computed); Checked += Computed; self.Checked = A; Take(self)")]
+    public void ObjectThatIsNotAssigned_CannotBeUsed(string statements, params string[] errors)
+        => AssertErrors($$"""
+            class C {
+            var Checked: Int = 1 set(v) { field = v }
+            var A: Int
+            init {
+            {{statements}}
+            A = 1 }
+            var Computed: Int get() = 1
+            func Show(n: Int = 0): Int = n }
+            func Take(c: C) { }
+            func Main() { }
+            """, errors);
+
+    /// <summary>
+    /// A change of a struct in a property calls the getter and the setter, and is one use.
+    /// </summary>
+    [Theory]
+    [InlineData("I.N = 5", 1)]
+    [InlineData("I.N += 5", 1)]
+    [InlineData("I.N++", 1)]
+    [InlineData("I.Add()", 1)]
+    [InlineData("self.I.N = 5", 6)]
+    public void ChangeOfAStructThroughACustomSetter_IsReportedOnce(string statement, int column)
+        => AssertErrors(
+            $"struct S(var N: Int) {{ mutating func Add() {{ N++ }} }}\nclass C {{\nvar I: S = S(1) set(v) {{ field = v }}\nlet A: Int\ninit {{\n{statement}\nA = 1 }} }}\nfunc Main() {{ }}",
+            $"SILK2144 6:{column}: 'I' cannot be used until property 'A' is assigned");
+
+    /// <summary>
+    /// A call uses the object when it runs, after its arguments, in whatever order they are evaluated.
+    /// </summary>
+    [Theory]
+    [InlineData("Show(1, if n > 0 { A = 1; 1 } else { A = 2; 2 })")]
+    [InlineData("self.Show(1, if n > 0 { A = 1; 1 } else { A = 2; 2 })")]
+    [InlineData("Show(b: if n > 0 { A = 1; 1 } else { A = 2; 2 }, a: G())")]
+    public void ArgumentsOfACall_MayAssignTheLastProperty(string statement)
+        => AssertErrors($"class C {{\nlet A: Int\ninit(n: Int) {{ {statement} }}\nfunc Show(a: Int, b: Int) {{ }} }}\nfunc G(): Int = 1\nfunc Main() {{ }}");
+
+    /// <summary>
+    /// The property that is named is the first that is not assigned, those of the constructor first.
+    /// </summary>
+    [Fact]
+    public void UseOfTheObject_NamesTheFirstUnassignedProperty()
+        => AssertErrors(
+            "class C(let P: Int) {\nlet A: Int\nlet B: Int = F()\ninit { A = 1; F(); D = 1; F() }\nlet D: Int\nfunc F(): Int = 1 }\nfunc Main() { }",
+            "SILK2144 3:14: 'F' cannot be used until property 'A' is assigned",
+            "SILK2144 4:15: 'F' cannot be used until property 'D' is assigned");
+
+    [Theory]
+    [InlineData("let A: Int\ninit { A = 1; A = 2 }", "SILK2031 3:15: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("let A: Int\ninit { if true { A = 1 }; self.A = 2 }", "SILK2031 3:32: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("let A: Int\ninit { do { A = 1 } while P > 1 }", "SILK2031 3:13: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("let A: Int = 1\ninit { A = 2 }", "SILK2031 3:8: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("init { A = 2 }\nlet A: Int = P", "SILK2031 3:14: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("init { P = 2 }", "SILK2031 2:8: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("let A: Int = 1\ninit { A += 2 }", "SILK2022 3:8: Cannot assign to 'A' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("var A: Int = 1\ninit { A = 2; A = 3 }")]
+    public void LetProperty_IsAssignedOnce(string members, params string[] errors)
+        => AssertErrors($"class C(let P: Int) {{\n{members}\n}}\nfunc Main() {{ }}", errors);
+
+    [Theory]
+    [InlineData("init(o: C) { A = 1; o.A = 1 }", 3, 23)]
+    [InlineData("init() { A = 1; C().A = 1 }", 3, 21)]
+    [InlineData("init() { A = 1 }\nfunc F() { A = 1 }", 4, 12)]
+    public void LetProperty_IsAssignedOnlyByTheConstructionOfItsObject(string members, int line, int column)
+        => AssertSingleError($"class C {{\nlet A: Int\n{members} }}\nfunc Main() {{ }}", DiagnosticDescriptors.Binder.CannotAssignToLet, line, column);
+
+    // The initializers run in both constructors, and are reported once.
+    [Theory]
+    [InlineData("init { let a: Int; Print(a) }", "SILK2030", 26)]
+    [InlineData("init { let a: Int; a = 1; a = 2 }", "SILK2031", 27)]
+    [InlineData("init { while true { break; Print(1) } }", "SILK2032", 28)]
+    [InlineData("init(a: String) { let a1: Int; Print(a1) }", "SILK2030", 38)]
+    [InlineData("init(a: String) { let a1: Int; a1 = 1; a1 = 2 }", "SILK2031", 40)]
+    [InlineData("init(a: String) { return; Print(1) }", "SILK2032", 27)]
+    [InlineData("init(n: Int = if true { let a: Int; a } else { 1 }, m: Int) { }", "SILK2030", 37)]
+    public void CodeOfConstruction_IsFollowedLikeAFunction(string member, string id, int column)
+    {
+        var (_, diagnostics, text) = Analyze($"class C {{\n{member}\ninit(a: Int) {{ }}\ninit(a: Bool) {{ }} }}\nfunc Main() {{ }}");
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal((id, (2, column)), (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start)));
+    }
+
+    /// <summary>
+    /// A property that is assigned with an error is not reported again.
+    /// </summary>
+    [Theory]
+    [InlineData("var A: Int set(v) { field = v }\ninit { F() }", "SILK2137 2:5: Property 'A' must have an initializer because it has a backing field and a custom setter")]
+    [InlineData("let A: Int get() { let field = 1; return field }\ninit { F() }", "SILK2140 2:24: 'field' is a keyword inside a property accessor and cannot be declared")]
+    [InlineData("let A: Int\ninit { A = Missing; F() }", "SILK2001 3:12: The name 'Missing' does not exist in the current context")]
+    [InlineData("let A: Int\ninit { Missing(A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
+    [InlineData("let A: Int\ninit { Missing(self.A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
+    [InlineData("let A: Int\ninit { Missing((self).A); F() }", "SILK2002 3:8: The function 'Missing' does not exist")]
+    [InlineData("var A: Int\ninit { Int.TryParse(\"5\", &A); F() }", "SILK2093 3:27: '&' needs a variable, and a property is not one")]
+    [InlineData("var A: Int\ninit { Int.TryParse(\"5\", &self.A); F() }", "SILK2093 3:27: '&' needs a variable, and a property is not one")]
+    public void PropertyWithAnError_CountsAsAssigned(string members, string error)
+        => AssertErrors($"class C {{\n{members}\nfunc F() {{ }} }}\nfunc Main() {{ }}", error);
+
+    // What the abandoned statement does, and so what is assigned after it, is not known.
+    [Fact]
+    public void AbandonedStatementInABlock_LeavesTheRestOfConstructionUnknown()
+        => AssertOnlySyntaxErrors("class C {\nlet A: Int\ninit { let = 1 }\ninit { F() }\nfunc F() { } }\nfunc Main() { }");
+
     // ---- Methods, and functions without a body ----
 
     [Theory]

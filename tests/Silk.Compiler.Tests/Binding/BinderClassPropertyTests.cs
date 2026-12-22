@@ -13,7 +13,7 @@ public sealed class BinderClassPropertyTests
     private static PropertySymbol BindOnly(string property)
     {
         var program = AssertNoDiagnostics($"class C {{\n{property}\nfunc F(): Int = 1 }}\nfunc Main() {{ }}");
-        return Assert.Single(Assert.Single(program.Constructors).Symbol.DeclaringType.Properties);
+        return Assert.Single(Assert.Single(program.Types).Symbol.Properties);
     }
 
     /// <summary>
@@ -61,11 +61,11 @@ public sealed class BinderClassPropertyTests
     }
 
     [Fact]
-    public void Initializers_AreTheBodyOfTheConstructor_InSourceOrder()
+    public void Initializers_AreStoredInTheBackingFields_InSourceOrder()
     {
         var program = AssertNoDiagnostics("class C(let P: Int) {\nvar A = 2L\nfunc F() { }\nlet B: Long = P\n}\nfunc Main() { }");
 
-        var body = Assert.Single(program.Constructors).Body;
+        var body = Assert.Single(program.Types).Initializers;
         Assert.Equal(
             ["<A>k__BackingField", "<B>k__BackingField"],
             body.Statements.Select(static statement => Assert.IsAssignableFrom<Symbol>(Assert.IsType<BoundFieldAssignmentStatement>(statement).Field).Name));
@@ -184,15 +184,6 @@ public sealed class BinderClassPropertyTests
             "SILK2014 2:12: The type 'Missing' could not be found",
             "SILK2130 3:9: Property 'B' must have a type annotation because it has no initializer");
 
-    /// <summary>
-    /// Until an <c>init</c> can be used, whether it assigns a property is not known.
-    /// </summary>
-    [Fact]
-    public void PropertyOfAClassWithAnInit_MayBeAssignedThere()
-        => AssertErrors(
-            "class C {\ninit(n: Int) { X = n }\nvar X: Int\nlet Y: Int = X\n}\nfunc Main() { C(1).X }",
-            "SILK2015 2:1: An 'init' in a class is not yet supported by the compiler");
-
     [Theory]
     [InlineData("var a: Int = 1")]
     [InlineData("var a: Int")]
@@ -222,7 +213,7 @@ public sealed class BinderClassPropertyTests
         var program = AssertNoDiagnostics($"class C {{ var P: Long = 0 }}\nfunc Main() {{ let c = C(); let n = 1; {statement} }}");
 
         var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[^1]).Expression);
-        Assert.Same(Assert.Single(Assert.Single(program.Constructors).Symbol.DeclaringType.Properties).Setter, call.Function);
+        Assert.Same(Assert.Single(Assert.Single(program.Types).Symbol.Properties).Setter, call.Function);
         Assert.Equal("c", Assert.IsType<BoundVariableExpression>(call.Receiver).Variable.Name);
         var assigned = Assert.Single(call.Arguments);
         Assert.Equal((value, TypeSymbol.Long), (assigned.GetType().Name, assigned.Type));
