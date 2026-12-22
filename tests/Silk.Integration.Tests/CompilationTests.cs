@@ -445,7 +445,7 @@ public sealed class CompilationTests
                 $"{Binder.PropertyNamedLikeCommonMember.Id} 9:18: A property cannot be named 'ToString', because every struct has a member with that name",
                 $"{Binder.MutatingOverride.Id} 10:14: 'GetHashCode' cannot be 'mutating', because it is also called on values that may not change",
                 $"{Binder.OverridesNoSignature.Id} 11:19: 'GetType(Int)' overrides nothing; 'Any' declares 'GetType()'",
-                $"{Binder.UnknownArgumentName.Id} 16:18: 'Point.Copy' has no parameter named 'Z'",
+                $"{Binder.UnknownArgumentName.Id} 16:25: 'Named.Copy' has no parameter named 'Z'",
             ]
         },
         {

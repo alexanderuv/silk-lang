@@ -142,7 +142,6 @@ internal sealed partial class Binder
         }
 
         ReportReturnTypeCycles();
-        CheckOverrideReturnTypes();
 
         // A Main the parser abandoned is declared, typed Error, so it is not missing.
         if (mainFunction is not null)
@@ -381,7 +380,13 @@ internal sealed partial class Binder
         if (held is not null)
             _heldInferenceDiagnostics.Add(symbol, held);
 
-        return _functionsInCycles.Contains(symbol) ? TypeSymbol.Error : bodyType ?? TypeSymbol.Error;
+        if (_functionsInCycles.Contains(symbol) || bodyType is null)
+            return TypeSymbol.Error;
+
+        // Like the type itself, this is found only once, so it is reported for good even from a trial.
+        return _overrides.TryGetValue(symbol, out var overridden) && !CheckOverrideReturnType(declaration, bodyType, overridden, _programDiagnostics)
+            ? TypeSymbol.Error
+            : bodyType;
     }
 
     /// <summary>
@@ -1179,12 +1184,10 @@ internal sealed partial class Binder
 
         if (IsInstanceMethod(call.Function))
         {
-            // A method called by its name alone runs on the struct that the code around it is in. A
-            // mutating method in place of one that every struct has was reported where it is declared.
+            // A method called by its name alone runs on the struct that the code around it is in.
             receiver ??= BindSelfExpression(syntax.Callee, context, calledByName: call.Function);
             if (receiver is BoundErrorExpression
                 || call.Function is MethodSymbol { IsMutating: true } method
-                && !method.DeclaringType.IsReplacement(method)
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, method.DisplayName, syntax, receiver, context))
             {
                 return new BoundErrorExpression(syntax);

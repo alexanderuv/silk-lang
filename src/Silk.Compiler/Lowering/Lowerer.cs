@@ -58,8 +58,9 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Returns the constructors, functions and Main of <paramref name="program"/>, with every body and
-    /// parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs; its diagnostics and global scope, which flow analysis
-    /// and emitting do not use, are not carried over.
+    /// parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs. The
+    /// diagnostics and global scope of the program, which flow analysis and emitting do not use, are
+    /// not carried over.
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
     {

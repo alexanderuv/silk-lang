@@ -18,7 +18,6 @@ namespace Silk.Compiler.Symbols;
 internal sealed class StructSymbol : NamedTypeSymbol
 {
     private readonly List<MethodSymbol> _methods = [];
-    private readonly HashSet<MethodSymbol> _replacements = [];
     private ConstructorSymbol? _constructor;
     private MethodSymbol? _copyMethod;
 
@@ -142,19 +141,12 @@ internal sealed class StructSymbol : NamedTypeSymbol
         if (replaced is null)
             return;
 
-        _replacements.Add(method);
         CommonMethods = CommonMethods.Remove(replaced);
         if (replaced == ToStringMethod)
             ToStringMethod = method;
         else if (replaced == GetHashCodeMethod)
             GetHashCodeMethod = method;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> has the signature of a method that every struct has and
-    /// takes its place. One that may not has been reported.
-    /// </summary>
-    public bool IsReplacement(MethodSymbol method) => _replacements.Contains(method);
 
     /// <summary>
     /// Finds the property <paramref name="name"/>.

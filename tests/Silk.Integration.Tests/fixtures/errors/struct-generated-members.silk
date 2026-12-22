@@ -13,6 +13,6 @@ struct Named(let ToString: Int) {
 
 func Main() {
     let p = Point(1, 2)
-    Print(p.Copy(Z: 5))
+    Print(Named(1).Copy(Z: 5))
     Print(p)
 }

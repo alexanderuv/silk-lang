@@ -1,4 +1,5 @@
 using System.Globalization;
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -225,6 +226,13 @@ public sealed class StructTextTests
         var zero = Create("Named");
         Assert.Equal("Named(Name=null, At=Point(X=0, Y=0))", zero.ToString());
         Assert.Equal(true, Call(zero, "Same"));
+        using (var output = new StringWriter { NewLine = "\n" })
+        {
+            using (ConsoleCapture.RedirectTo(output))
+                Call(zero, "PrintName");
+            Assert.Equal("null\n", output.ToString());
+        }
+
         var copy = Call(zero, "Copy", null, Create("Point", 1, 2))!;
         Assert.Equal("Named(Name=null, At=Point(X=1, Y=2))", copy.ToString());
         Assert.False(copy.Equals(zero));

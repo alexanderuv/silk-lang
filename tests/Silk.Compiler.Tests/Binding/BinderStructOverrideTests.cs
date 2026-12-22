@@ -17,6 +17,8 @@ public sealed class BinderStructOverrideTests
     [InlineData("func Copy(a: Int, b: String): S = self", "SILK2123 2:6: 'Copy(Int, String)' is defined for every struct and cannot be declared")]
     [InlineData("override func Copy(a: Int, b: String): S = self", "SILK2123 2:15: 'Copy(Int, String)' is defined for every struct and cannot be declared")]
     [InlineData("mutating func Equals(other: S): Bool = true", "SILK2123 2:15: 'Equals(S)' is defined for every struct and cannot be declared")]
+    [InlineData("func Copy(x: Int, y: String): Int = 1", "SILK2123 2:6: 'Copy(Int, String)' is defined for every struct and cannot be declared")]
+    [InlineData("override func GetHashCode() = \"\"", "SILK2126 2:15: 'GetHashCode' returns 'String', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("func GetType(): Int = 1", "SILK2123 2:6: 'GetType()' is defined for every struct and cannot be declared")]
     [InlineData("override func GetType(): Int = 1", "SILK2123 2:15: 'GetType()' is defined for every struct and cannot be declared")]
     [InlineData("override func Foo(): Int = 1", "SILK2124 2:15: 'Foo' overrides nothing; no base type of 'S' has a member named 'Foo'")]
@@ -40,19 +42,41 @@ public sealed class BinderStructOverrideTests
             $$"""
             struct S(var A: Int, let B: String) {
             {{member}}
-            func Get(): Int = 1 }
+            func Get(): Int = 1
+            func Use(): Int { let c: S = Copy(B: "e"); let t: String = ToString(); return GetHashCode() }
+            }
             func Main() {
                 let s = S(1, "b")
                 Print(s)
                 Print("$s ${s.Get()} ${s == s}")
                 s.ToString()
-                s.GetHashCode()
                 s.Equals(s)
-                s.GetType()
-                s.Copy(2, "c")
+                let text: String = s.ToString()
+                let hash: Int = s.GetHashCode()
+                let equal: Bool = s.Equals(s)
+                let type: Type = s.GetType()
+                let copy: S = s.Copy(A: 2, B: "c").Copy(B: "d").Copy()
             }
             """,
             error);
+
+    [Fact]
+    public void BodyOfAnInvalidMember_IsStillChecked()
+        => AssertErrors(
+            "struct S {\nfunc ToString(): String = 1\nfunc F(a: Int): Int = 1 }\nfunc Main() { F(S().ToString() ? 1 : 2) }\nfunc F(a: Int) { }",
+            "SILK2122 2:6: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
+            "SILK2009 2:27: Cannot convert type 'Int' to 'String'");
+
+    [Fact]
+    public void WrongInferredReturnType_FoundWhileChoosingAnOverload_IsReportedOnce()
+        => AssertErrors(
+            """
+            func Main() { F(true ? S().ToString() : "a"); F(false ? S().ToString() : "b") }
+            func F(a: Int) { }
+            func F(a: String) { }
+            struct S { override func ToString() = 1 }
+            """,
+            "SILK2126 4:26: 'ToString' returns 'Int', but 'Any.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it");
 
     [Theory]
     [InlineData("Equals")]

@@ -23,9 +23,8 @@ internal sealed partial class Binder
     private readonly List<StructSymbol> _structs = [];
     // The names that the members of each struct have in its body.
     private readonly Dictionary<StructSymbol, TypeScope> _memberScopes = [];
-    // The declared overrides, each with the generated method it replaces. Their return types are
-    // checked once every body is bound, since they may be inferred.
-    private readonly List<(MethodSymbol Override, FunctionSymbol Overridden)> _overrides = [];
+    // The overrides whose return types are inferred, each with the generated method it replaces.
+    private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
 
     /// <summary>
     /// Declares the names of the structs of <paramref name="unit"/>. Structs with the same name and
@@ -175,10 +174,15 @@ internal sealed partial class Binder
             return;
 
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
-        if (isNameFree)
-            CheckOverride(method, declaration, replaced);
-        type.AddMethod(method, replaced);
         _declaredFunctions.Add(method);
+        if (isNameFree && !CheckOverride(method, declaration, replaced) && replaced is not null)
+        {
+            // Whether a call means this method or the one that every struct has is not known.
+            DeclareFailedMember(type, method.Name);
+            return;
+        }
+
+        type.AddMethod(method, replaced);
     }
 
     /// <summary>
@@ -188,7 +192,8 @@ internal sealed partial class Binder
     /// <param name="method">The method.</param>
     /// <param name="declaration">Its declaration.</param>
     /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
-    private void CheckOverride(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
+    /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
+    private bool CheckOverride(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
     {
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
@@ -198,14 +203,20 @@ internal sealed partial class Binder
         }
         else if (!method.IsOverride)
         {
-            if (replaced is not null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
+            if (replaced is null)
+                return true;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
         }
         else if (replaced is not null)
         {
-            _overrides.Add((method, replaced));
-            if (declaration.Modifiers.FirstOrDefault(static modifier => modifier.Kind == ModifierKind.Mutating) is { } mutating)
+            var mutating = declaration.Modifiers.FirstOrDefault(static modifier => modifier.Kind == ModifierKind.Mutating);
+            if (mutating is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
+
+            if (!method.IsReturnTypeInferred)
+                return CheckOverrideReturnType(declaration, method.ReturnType, replaced, _diagnostics) && mutating is null;
+            _overrides.Add(method, replaced);
+            return mutating is null;
         }
         else if (_core.Object.Methods.FirstOrDefault(declared => IsNamed(declared, method.Name) && !declared.IsStatic) is not { } declared)
         {
@@ -216,30 +227,31 @@ internal sealed partial class Binder
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.OverridesNoSignature, span, SignatureInItsType(method), TypeSymbol.Any.Name, SignatureInItsType(declared));
         }
+
+        return false;
     }
 
     /// <summary>
-    /// Reports each override whose return type, written or inferred, is not that of the method it
-    /// overrides. The two that a struct can override return a <c>String</c> and an <c>Int</c>, which
-    /// have no subtypes.
+    /// Checks that <paramref name="returnType"/>, written in <paramref name="declaration"/> or inferred
+    /// from its body, is that of <paramref name="overridden"/>, or reports to
+    /// <paramref name="diagnostics"/> that it is not. The two methods that a struct can override return
+    /// a <c>String</c> and an <c>Int</c>, which have no subtypes.
     /// </summary>
-    private void CheckOverrideReturnTypes()
+    private static bool CheckOverrideReturnType(
+        FunctionDeclaration declaration, TypeSymbol returnType, FunctionSymbol overridden, DiagnosticBag diagnostics)
     {
-        foreach (var (method, overridden) in _overrides)
-        {
-            if (method.ReturnType == overridden.ReturnType || method.ReturnType == TypeSymbol.Error)
-                continue;
+        if (returnType == overridden.ReturnType || returnType == TypeSymbol.Error)
+            return true;
 
-            var declaration = DeclarationOf(method);
-            var (actual, expected) = TypeNames.Of(method.ReturnType, overridden.ReturnType);
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch,
-                declaration.ReturnType?.Span ?? declaration.Name.Span,
-                method.Name,
-                actual,
-                TypeSymbol.Any.Name,
-                expected);
-        }
+        var (actual, expected) = TypeNames.Of(returnType, overridden.ReturnType);
+        diagnostics.Report(
+            DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch,
+            declaration.ReturnType?.Span ?? declaration.Name.Span,
+            overridden.Name,
+            actual,
+            TypeSymbol.Any.Name,
+            expected);
+        return false;
     }
 
     /// <summary>
